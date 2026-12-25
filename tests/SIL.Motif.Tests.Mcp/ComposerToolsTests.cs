@@ -29,4 +29,28 @@ public sealed class ComposerToolsTests
             .ToArray();
         Assert.Equal(["output", "left", "right", "input_categories"], forbidden);
     }
+
+    [Fact]
+    public void SnakeCaseNamesRecursesIntoNestedAllOfAndOneOfCombinators()
+    {
+        var schema = JsonNode.Parse("""
+            {
+              "type": "object",
+              "properties": { "firstField": { "type": "string" }, "secondField": { "type": "string" } },
+              "oneOf": [
+                {
+                  "allOf": [
+                    { "required": ["firstField"] },
+                    { "oneOf": [ { "not": { "required": ["secondField"] } } ] }
+                  ]
+                }
+              ]
+            }
+            """)!.AsObject();
+
+        var converted = ComposerTools.SnakeCaseNames(schema);
+        var allOf = converted["oneOf"]![0]!["allOf"]!.AsArray();
+        Assert.Equal("first_field", allOf[0]!["required"]![0]!.GetValue<string>());
+        Assert.Equal("second_field", allOf[1]!["oneOf"]![0]!["not"]!["required"]![0]!.GetValue<string>());
+    }
 }

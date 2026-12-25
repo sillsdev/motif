@@ -34,14 +34,18 @@ public sealed class ComposeVerbDispatchTests
     }
 
     [Fact]
-    public void EditAnalysisDecisionChangesTsvRejectsIntentAndCiteSource()
+    public void EditAnalysisDecisionChangesTsvRoutesThroughGuardAndComposer()
     {
         var root = MachineScope.UniqueScratch("motif-tsv-dispatch-");
+        var outside = MachineScope.UniqueScratch("motif-tsv-outside-");
         Directory.CreateDirectory(root);
+        Directory.CreateDirectory(outside);
         try
         {
-            var project = Path.Combine(root, "fake.fwdata");
-            var tsv = Path.Combine(root, "answers.tsv");
+            var projectDir = Path.Combine(root, "proj");
+            Directory.CreateDirectory(projectDir);
+            var project = Path.Combine(projectDir, "fake.fwdata");
+            var tsv = Path.Combine(projectDir, "answers.tsv");
             File.WriteAllText(tsv, "change\tc1\tapprove\n");
 
             var both = CliInProcess.Run(root, null, false,
@@ -55,12 +59,41 @@ public sealed class ComposeVerbDispatchTests
                 "--changes-tsv", tsv, "--cite-source", "src");
             Assert.NotEqual(0, cited.ExitCode);
             Assert.Contains("--changes-tsv cannot be combined with --cite-source", cited.Output + cited.Error);
+
+            var outsideTsv = Path.Combine(outside, "outside.tsv");
+            File.WriteAllText(outsideTsv, "SECRET_TSV_CANARY\n");
+            var guarded = CliInProcess.Run(root, null, false,
+                "--autonomous", "compose-edit-analysis-decision", "--draft", "d", "--project", project,
+                "--changes-tsv", outsideTsv, "--json");
+            Assert.NotEqual(0, guarded.ExitCode);
+            Assert.Contains("read.input-outside-allowed-roots", guarded.Output + guarded.Error, StringComparison.Ordinal);
+            Assert.DoesNotContain("SECRET_TSV_CANARY", guarded.Output + guarded.Error, StringComparison.Ordinal);
+
+            var invalidTsv = Path.Combine(projectDir, "bad.tsv");
+            File.WriteAllText(invalidTsv, "change\tc1\tshrug\n");
+            var parsedInvalid = CliInProcess.Run(root, null, false,
+                "compose-edit-analysis-decision", "--draft", "d", "--project", project,
+                "--changes-tsv", invalidTsv, "--json");
+            Assert.NotEqual(0, parsedInvalid.ExitCode);
+            Assert.Contains("draft.invalid", parsedInvalid.Output + parsedInvalid.Error, StringComparison.Ordinal);
+
+            var validDispatched = CliInProcess.Run(root, null, false,
+                "compose-edit-analysis-decision", "--draft", "d", "--project", project,
+                "--changes-tsv", tsv, "--json");
+            Assert.NotEqual(0, validDispatched.ExitCode);
+            var validText = validDispatched.Output + validDispatched.Error;
+            Assert.DoesNotContain("Usage:", validText, StringComparison.Ordinal);
+            Assert.DoesNotContain("read.input-outside-allowed-roots", validText, StringComparison.Ordinal);
+            Assert.DoesNotContain("draft.invalid", validText, StringComparison.Ordinal);
         }
         finally
         {
-            try { Directory.Delete(root, recursive: true); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            foreach (var dir in new[] { root, outside })
+            {
+                try { Directory.Delete(dir, recursive: true); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
         }
     }
 

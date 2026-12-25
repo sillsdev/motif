@@ -227,6 +227,25 @@ public sealed class IntentShapeTests
         var withoutOverride = ProposalCommands.ComposerDescriptors.Single(d => d.Verb == "compose-author-alternate-form");
         Assert.Null(withoutOverride.CliUsage);
     }
+
+    [Fact]
+    public void StringArrayOrNestedEmitsOneOfSchemaAndValidatesObjectItems()
+    {
+        var itemShape = IntentShape.Of(Field.Text("text", required: true), Field.Ids("notes", IdRole.Opaque));
+        var shape = IntentShape.Of(Field.StringArrayOrNested("segments", itemShape, required: true));
+
+        var schema = shape.ToJsonSchema();
+        var oneOf = Assert.IsType<JsonArray>(schema["properties"]!["segments"]!["items"]!["oneOf"]);
+        Assert.Equal(2, oneOf.Count);
+        Assert.Equal("array", oneOf[0]!["type"]!.GetValue<string>());
+        Assert.Equal("string", oneOf[0]!["items"]!["type"]!.GetValue<string>());
+        Assert.Equal("object", oneOf[1]!["type"]!.GetValue<string>());
+        Assert.False(oneOf[1]!["additionalProperties"]!.GetValue<bool>());
+
+        shape.RequireClosed(JsonDocument.Parse("""{"segments":[["a","b"],{"text":"c","notes":["n"]}]}""").RootElement, "T");
+        Assert.Throws<ContractParseException>(() =>
+            shape.RequireClosed(JsonDocument.Parse("""{"segments":[{"text":"c","extra":1}]}""").RootElement, "T"));
+    }
 }
 
 [Trait("MotifTestLevel", "Unit")]
@@ -257,22 +276,4 @@ public sealed class ReplacementRuleTests
         Assert.False(ReplacementRule.SameTarget(MoInflAffMsaSlotsOperationKinds.AddRefSlots).Matches(
             JsonDocument.Parse(json).RootElement,
             Op(CanonicalId.Mint(), MoInflAffMsaSlotsOperationKinds.AddRefSlots)));
-    [Fact]
-    public void StringArrayOrNestedEmitsOneOfSchemaAndValidatesObjectItems()
-    {
-        var itemShape = IntentShape.Of(Field.Text("text", required: true), Field.Ids("notes", IdRole.Opaque));
-        var shape = IntentShape.Of(Field.StringArrayOrNested("segments", itemShape, required: true));
-
-        var schema = shape.ToJsonSchema();
-        var oneOf = Assert.IsType<JsonArray>(schema["properties"]!["segments"]!["items"]!["oneOf"]);
-        Assert.Equal(2, oneOf.Count);
-        Assert.Equal("array", oneOf[0]!["type"]!.GetValue<string>());
-        Assert.Equal("string", oneOf[0]!["items"]!["type"]!.GetValue<string>());
-        Assert.Equal("object", oneOf[1]!["type"]!.GetValue<string>());
-        Assert.False(oneOf[1]!["additionalProperties"]!.GetValue<bool>());
-
-        shape.RequireClosed(JsonDocument.Parse("""{"segments":[["a","b"],{"text":"c","notes":["n"]}]}""").RootElement, "T");
-        Assert.Throws<ContractParseException>(() =>
-            shape.RequireClosed(JsonDocument.Parse("""{"segments":[{"text":"c","extra":1}]}""").RootElement, "T"));
-    }
 }

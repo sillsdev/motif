@@ -87,7 +87,7 @@ internal static class ComposerTools
     }
 
     /// <summary>The intent shape with top-level names in snake_case; nested names stay camelCase.</summary>
-    private static JsonObject SnakeCaseNames(JsonObject shape)
+    internal static JsonObject SnakeCaseNames(JsonObject shape)
     {
         var result = shape.DeepClone().AsObject();
         var properties = new JsonObject();
@@ -119,8 +119,9 @@ internal static class ComposerTools
             copy["required"] = new JsonArray(required.Select(name => (JsonNode)Schema.Snake(name!.GetValue<string>())).ToArray());
         if (copy["not"] is JsonObject not)
             copy["not"] = SnakeCaseBranch(not);
-        if (copy["anyOf"] is JsonArray anyOf)
-            copy["anyOf"] = new JsonArray(anyOf.Select(item => (JsonNode)SnakeCaseBranch(item!.AsObject())).ToArray());
+        foreach (var combinator in new[] { "anyOf", "allOf", "oneOf" })
+            if (copy[combinator] is JsonArray branches)
+                copy[combinator] = new JsonArray(branches.Select(item => (JsonNode)SnakeCaseBranch(item!.AsObject())).ToArray());
         return copy;
     }
 
