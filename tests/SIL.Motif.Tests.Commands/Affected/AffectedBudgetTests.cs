@@ -484,4 +484,24 @@ public sealed class AffectedBudgetTests(PristineProjectFixture pristine)
         Assert.Equal(TimeSpan.FromMinutes(45), budget.SlotWait);
         Assert.Single(invoker.Calls);
     }
+
+    [Fact]
+    public void ATrialScreenPreservesAnExplicitAmbientWaitTimeout()
+    {
+        var marks = Marks();
+        var name = marks.Queries.Single().Name;
+        var clock = new SteppedClock(DateTimeOffset.UnixEpoch);
+        var explicitTimeout = TimeSpan.FromSeconds(42);
+        var invoker = new Fake((screen, _, _, _) => Task.FromResult(Done(screen, name, NoRows())));
+        using var budget = new AffectedBudget(TimeSpan.FromMinutes(30), clock, boundSlotWait: false);
+
+        using (PanGlossSlotWait.Begin("trial before-assess", "project.fwdata", explicitTimeout))
+        {
+            var run = Screen(invoker, marks, budget);
+            Assert.Null(run.WholeCorpusReason);
+        }
+
+        Assert.Equal(2, invoker.Calls.Count);
+        Assert.All(invoker.Calls, call => Assert.Equal(explicitTimeout, call.SlotWait));
+    }
 }

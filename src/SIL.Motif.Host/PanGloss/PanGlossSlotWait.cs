@@ -59,6 +59,14 @@ public static class PanGlossSlotWait
         return new Restore(previous);
     }
 
+    /// <summary>Labels queued runs while keeping any ambient slot-wait timeout and deadline intact.</summary>
+    internal static IDisposable BeginPreservingDeadline(string purpose, string projectPath)
+    {
+        var previous = Ambient.Value;
+        Ambient.Value = new Scope(purpose, projectPath, previous?.Timeout, previous?.DeadlineTimestamp);
+        return new Restore(previous);
+    }
+
     /// <summary>One line naming whoever holds the slots now, or null when no live holder is recorded.</summary>
     public static string? DescribeCurrentHolder() =>
         DescribeHolder(MachinePanGlossQueue.GetDefaultSlotNames(MachineScope.SlotScope));

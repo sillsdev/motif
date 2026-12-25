@@ -578,7 +578,7 @@ internal static class ObjectMarks
                 {
                     case IPhSegmentRule rule: found.Add(MarkKind.PhonRule, rule.Guid); followed = true; break;
                     case IPhEnvironment environment: Environment(environment, found, shallow: false, followOwners: true); followed = true; break;
-                    case IPhPhonContext { Owner: IPhPhonData } pooled: Context(pooled, found, shallow: false, []); followed = true; break;
+                    case IPhPhonContext { Owner: IPhPhonData } pooled: Context(pooled, found, shallow: false, [pooled.Guid]); followed = true; break;
                     case IMoForm { Owner: ILexEntry owner }: Entry(owner, found, []); followed = true; break;
                 }
             }

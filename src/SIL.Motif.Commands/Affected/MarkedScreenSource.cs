@@ -158,7 +158,9 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
         // The deadline stops the side in the slot wait or the parser; the invoker kills the child.
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Token);
         using var admissions = PanGlossSlotWait.Collect();
-        using var slotWait = PanGlossSlotWait.Begin("affected screen", input.Project ?? "", budget.SlotWaitAllowance);
+        using var slotWait = budget.SlotWaitAllowance is { } allowance
+            ? PanGlossSlotWait.Begin("affected screen", input.Project ?? "", allowance)
+            : PanGlossSlotWait.BeginPreservingDeadline("affected screen", input.Project ?? "");
         Action<bool>? onAdmissionWait = budget.BoundSlotWait
             ? null
             : waiting =>

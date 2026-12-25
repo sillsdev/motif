@@ -34,10 +34,13 @@ public sealed record TrialEnqueued(JobEnqueuedResponse Job, string? BaselineWarn
               (Affected.RepairedBaselineRows > 0 ? $"; parsed {Affected.RepairedBaselineRows:N0} words with no saved Baseline parse" : "") +
               (Affected.NoBaselineRow > 0 ? $"; {Affected.NoBaselineRow:N0} words are UNMEASURED (no saved Baseline parse)" : "") + CostNote;
 
-    private string UnmarkableNote =>
-        Affected?.WholeCorpusOperationId is { Length: > 0 } opId
-            ? $"; {opId}: {Affected.WholeCorpusDetail}"
-            : Affected?.WholeCorpusDetail is { Length: > 0 } detail ? $"; {detail}" : "";
+    private string UnmarkableNote => (Affected?.WholeCorpusOperationId, Affected?.WholeCorpusDetail) switch
+    {
+        ({ Length: > 0 } opId, { Length: > 0 } detail) => $"; {opId}: {detail}",
+        ({ Length: > 0 } opId, _) => $"; {opId}",
+        (_, { Length: > 0 } detail) => $"; {detail}",
+        _ => "",
+    };
 
     private string CostNote => Affected?.ScreenCost is { } cost ? $". {cost.Line}" : "";
 }
