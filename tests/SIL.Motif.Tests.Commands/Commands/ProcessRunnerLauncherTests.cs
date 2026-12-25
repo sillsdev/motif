@@ -160,6 +160,49 @@ public sealed class ProcessRunnerLauncherTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void ALiveRunnerWithADifferentMemoryBudgetIsWarnedAboutWhenRequestedBudgetDiffers()
+    {
+        var root = MachineScope.UniqueScratch("motif-budget-runner-");
+        Directory.CreateDirectory(root);
+        try
+        {
+            RunnerIdentity.Publish(root, 1L << 30);
+            var launcher = new ProcessRunnerLauncher(IsolatedRunner.Options(root) with
+            {
+                WorkerExecutable = Path.Combine(root, "absent", "SIL.Motif.Worker"),
+            });
+
+            using (MotifSettings.Push((MotifSettings.MemoryBudget, "6G")))
+            {
+                var warnings = new List<string>();
+                launcher.Start(Path.Combine(root, "project.fwdata"), warnings.Add);
+                var mismatch = Assert.Single(warnings, warning => warning.Contains("MOTIF_MEMORY_BUDGET", StringComparison.Ordinal));
+                Assert.Contains("1024 MB", mismatch, StringComparison.Ordinal);
+                Assert.Contains("6144 MB", mismatch, StringComparison.Ordinal);
+                Assert.Contains("motif worker stop", mismatch, StringComparison.Ordinal);
+            }
+
+            using (MotifSettings.Push((MotifSettings.MemoryBudget, "1G")))
+            {
+                var warnings = new List<string>();
+                launcher.Start(Path.Combine(root, "project.fwdata"), warnings.Add);
+                Assert.DoesNotContain(warnings, warning => warning.Contains("MOTIF_MEMORY_BUDGET", StringComparison.Ordinal));
+            }
+
+            using (MotifSettings.Push((MotifSettings.MemoryBudget, null)))
+            {
+                var warnings = new List<string>();
+                launcher.Start(Path.Combine(root, "project.fwdata"), warnings.Add);
+                Assert.DoesNotContain(warnings, warning => warning.Contains("MOTIF_MEMORY_BUDGET", StringComparison.Ordinal));
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void ALaunchedRunnerDoesNotInheritALockTheCallerHolds()
     {
         if (HostPlatform.IsWindows)

@@ -71,6 +71,8 @@ public sealed class ProcessRunnerLauncher : IJobRunnerLauncher
         ArgumentException.ThrowIfNullOrWhiteSpace(projectPath);
         if (WorkerRunnerIdentity.StaleWarning(Options.Root) is { } stale)
             reportWarning?.Invoke(stale);
+        if (WorkerRunnerIdentity.MemoryBudgetMismatchWarning(Options.Root) is { } budgetMismatch)
+            reportWarning?.Invoke(budgetMismatch);
         var executable = Locate(Options.WorkerExecutable);
         if (executable is null)
         {

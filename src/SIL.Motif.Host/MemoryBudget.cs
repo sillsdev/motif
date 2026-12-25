@@ -179,6 +179,9 @@ public static class MemoryBudget
     /// <summary>The budget now, in bytes.</summary>
     public static long LimitBytes => _ledger.LimitBytes;
 
+    /// <summary>The configured starting budget before any project is opened, in bytes.</summary>
+    public static long BaseBytes => _ledger.BaseBytes;
+
     /// <summary>Names the command this flow runs, so a refusal can say which one went over; also the point where a limit that could not be lowered is tried again.</summary>
     public static IDisposable Command(string command)
     {

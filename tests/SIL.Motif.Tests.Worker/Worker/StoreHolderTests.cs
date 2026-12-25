@@ -2,6 +2,7 @@ using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Host.Platform;
 using System.Diagnostics;
+using System.Globalization;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker;
@@ -306,6 +307,37 @@ public sealed class StoreHolderTests : IDisposable
         var deadPid = DeadPid();
         File.WriteAllText(RunnerIdentity.PathFor(root), deadPid + "\nold build");
         Assert.Null(RunnerIdentity.ReadLive(root));
+    }
+
+    [Fact]
+    public void TheRunnerIdentityRecordsMemoryBudgetAndDetectsMismatchesWhenRequested()
+    {
+        var root = Path.Combine(_directory, "budget-root");
+        var oneGig = 1L << 30;
+
+        RunnerIdentity.Publish(root, oneGig);
+        Assert.Equal(oneGig, RunnerIdentity.ReadLiveMemoryBudgetBytes(root));
+        Assert.Null(RunnerIdentity.MemoryBudgetMismatchWarning(root, requestedSetting: null));
+        Assert.Null(RunnerIdentity.MemoryBudgetMismatchWarning(root, requestedSetting: "1G"));
+        Assert.Null(RunnerIdentity.MemoryBudgetMismatchWarning(root, requestedSetting: "1024M"));
+        Assert.Null(RunnerIdentity.MemoryBudgetMismatchWarning(root, requestedSetting: "not-a-size"));
+
+        var warning = RunnerIdentity.MemoryBudgetMismatchWarning(root, requestedSetting: "6G");
+        Assert.NotNull(warning);
+        Assert.Contains(Environment.ProcessId.ToString(CultureInfo.InvariantCulture), warning, StringComparison.Ordinal);
+        Assert.Contains("1024 MB", warning, StringComparison.Ordinal);
+        Assert.Contains("6144 MB", warning, StringComparison.Ordinal);
+        Assert.Contains("motif worker stop", warning, StringComparison.Ordinal);
+
+        // Older 3-line identity files without a budget line stay backward-compatible.
+        File.WriteAllText(RunnerIdentity.PathFor(root), Environment.ProcessId + "\n" + RunnerIdentity.BuildId + "\n" + RunnerProcess.SelfStartText);
+        Assert.Null(RunnerIdentity.ReadLiveMemoryBudgetBytes(root));
+        Assert.Null(RunnerIdentity.MemoryBudgetMismatchWarning(root, requestedSetting: "6G"));
+
+        // A dead runner emits no mismatch warning.
+        File.WriteAllText(RunnerIdentity.PathFor(root), DeadPid() + "\n" + RunnerIdentity.BuildId + "\n" + RunnerProcess.SelfStartText + "\n" + oneGig);
+        Assert.Null(RunnerIdentity.ReadLiveMemoryBudgetBytes(root));
+        Assert.Null(RunnerIdentity.MemoryBudgetMismatchWarning(root, requestedSetting: "6G"));
     }
 
     [Fact]

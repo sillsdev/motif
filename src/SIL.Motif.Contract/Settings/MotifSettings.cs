@@ -71,7 +71,7 @@ public static class MotifSettings
         "The memory ceiling for one parser process: a size such as 4GiB, a byte count, or none.");
 
     public static readonly Setting MemoryBudget = Operator("MOTIF_MEMORY_BUDGET",
-        "Replaces the 1 GB budget for the managed memory of a Motif process, for diagnosis: a size such as 2G or a byte count. On macOS arm64 the .NET 10 runtime ignores the limit after it is set, so there the budget is not enforced and every invocation that sets this variable prints a warning saying so.");
+        "Replaces the 1 GB budget for the managed memory of a Motif process, for diagnosis: a size such as 2G or a byte count. It applies when a process starts; an already-running worker keeps its starting budget until stopped with `motif worker stop`, and launching with a different `MOTIF_MEMORY_BUDGET` prints a warning. On macOS arm64 the .NET 10 runtime ignores the limit after it is set, so there the budget is not enforced and every invocation that sets this variable prints a warning saying so.");
 
     public static readonly Setting WritingSystemRepositoryPath = Operator("MOTIF_WRITING_SYSTEM_REPOSITORY_PATH",
         "Selects the shared writing-system repository folder in place of the one FieldWorks keeps.");
