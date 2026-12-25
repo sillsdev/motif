@@ -10,7 +10,7 @@ namespace SIL.Motif.Commands.Queries;
 internal static class QueryHypothesisInputsReader
 {
     internal static QueryHypothesisInputs Read(QueryRecord query, ProjectLocator project, MotifDatabase database,
-        IReadOnlyCollection<(string Form, string Entry)>? formEntries)
+        IReadOnlyCollection<(string Form, string Entry)>? formEntries, SegmentClasses? classes = null)
     {
         var change = query.Change!;
         var heldOut = change.HeldOut ?? [];
@@ -39,7 +39,7 @@ internal static class QueryHypothesisInputsReader
             return words;
         }
         return new QueryHypothesisInputs(Words(change.WordSets, weights), Words(discovery), Words(heldOut), formEntries ?? [],
-            () => ReadParse(database, project), weights.Count == 0 ? null : weights);
+            () => ReadParse(database, project), weights.Count == 0 ? null : weights, classes);
     }
 
     private static QueryParseEvidence? ReadParse(MotifDatabase database, ProjectLocator project)

@@ -14,8 +14,6 @@ internal static class LetterSwaps
 {
     private const int LetterCount = 5;
 
-    private static readonly string[] LetterGroups = ["pbf", "td", "kgqc", "szxj", "mn", "lr", "wy", "h"];
-
     /// <summary>One predicted form, the swap made from it, and whether the swap is in fact an attested word.</summary>
     internal readonly record struct Swap(string Base, string Form, bool Attested);
 
@@ -27,9 +25,9 @@ internal static class LetterSwaps
     /// seeded hash picks which forms are swapped; the others are left out and the kept ones stay in their given order.
     /// </summary>
     internal static Made Make(string change, IReadOnlyList<string> forms, IReadOnlyList<CorpusWord> corpus, Func<string, string> fold,
-        Func<string, bool> isAttested, int? limit, long seed)
+        Func<string, bool> isAttested, int? limit, long seed, SegmentClasses? classes = null)
     {
-        var letters = LettersFor(change, corpus, fold, out var gained);
+        var letters = LettersFor(change, corpus, fold, classes ?? SegmentClasses.Empty, out var gained);
         if (gained.Length == 0 || letters.Count == 0) return new Made([], letters, gained);
         var candidates = new List<(int Index, string Form, int At)>();
         for (var index = 0; index < forms.Count; index++)
@@ -52,7 +50,8 @@ internal static class LetterSwaps
         return new Made(swaps, letters, gained);
     }
 
-    private static List<string> LettersFor(string change, IReadOnlyList<CorpusWord> corpus, Func<string, string> fold, out string gained)
+    private static IReadOnlyList<string> LettersFor(string change, IReadOnlyList<CorpusWord> corpus, Func<string, string> fold,
+        SegmentClasses classes, out string gained)
     {
         gained = "";
         var arrow = change.IndexOf('>', StringComparison.Ordinal);
@@ -61,17 +60,6 @@ internal static class LetterSwaps
         var target = fold(change[(arrow + 1)..].Split('@', 2)[0].Trim());
         gained = target;
         if (target.Length == 0) return [];
-        var frequency = new Dictionary<char, int>();
-        foreach (var word in corpus)
-            foreach (var letter in fold(word.Form))
-                if (char.IsLetter(letter)) frequency[letter] = frequency.GetValueOrDefault(letter) + 1;
-        var vowel = target.Length == 1 && "aeiou".Contains(target[0], StringComparison.Ordinal);
-        var group = LetterGroups.FirstOrDefault(g => g.Contains(target, StringComparison.Ordinal)) ?? "";
-        return [.. frequency.Keys
-            .Where(c => !(dropped.Length == 1 && dropped[0] == c) && !(target.Length == 1 && target[0] == c) &&
-                "aeiou".Contains(c, StringComparison.Ordinal) == vowel)
-            .OrderBy(c => group.Length > 0 && group.Contains(c, StringComparison.Ordinal) ? 0 : 1)
-            .ThenByDescending(c => frequency[c]).ThenBy(c => c)
-            .Take(LetterCount).Select(c => c.ToString())];
+        return classes.PickControls(dropped, target, LetterCount, corpus.Select(word => fold(word.Form)));
     }
 }

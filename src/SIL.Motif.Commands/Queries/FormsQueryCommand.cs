@@ -9,9 +9,11 @@ using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Parsimony;
+using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.Config;
 using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Commands.Queries;
@@ -167,6 +169,7 @@ public static class FormsQueryCommand
                         return CommandOutcome<FormsQueryResponse>.Refused(notMeasured);
                     QueryResult result;
                     IReadOnlyList<string> hypothesisNotes = [];
+                    var classes = NeedsSegmentClasses(query) ? ReadSegmentClasses(database, project) : null;
                     if (query.From == QuerySources.Forms)
                     {
                         if ((query.Where?.Any(condition => condition?.Col == "tokens") == true ||
@@ -182,14 +185,14 @@ public static class FormsQueryCommand
                             if (!matcher.Succeeded) return CommandOutcome<FormsQueryResponse>.Refused(matcher.Refusal!);
                             phon = new PhonSession(matcher.Value!, segmentTest: PhonSegmentTest.Normalize(query.SegmentTest));
                         }
-                        result = FormQuery.Run(query, snapshot.Snapshot.Forms, snapshot.Snapshot.Graphemes, phon);
+                        result = FormQuery.Run(query, snapshot.Snapshot.Forms, snapshot.Snapshot.Graphemes, phon, classes);
                     }
                     else if (query.Change is not null)
                     {
                         if (query.From != QuerySources.Stems)
                             return CommandOutcome<FormsQueryResponse>.Refused(new Refusal(RefusalCodes.QueryInvalid,
                                 FailureReason.InvalidArgument, "A hypothesised change applies to the stems source."));
-                        var inputs = QueryHypothesisInputsReader.Read(query, project, database, formEntries);
+                        var inputs = QueryHypothesisInputsReader.Read(query, project, database, formEntries, classes);
                         result = FormQuery.RunHypothesis(query, snapshot.Snapshot.Stems ?? [], snapshot.Snapshot.Graphemes, inputs);
                         hypothesisNotes = result.Notes ?? [];
                     }
@@ -202,7 +205,7 @@ public static class FormsQueryCommand
                             QuerySources.Objects => snapshot.Snapshot.Objects,
                             _ => throw new ArgumentException($"Unknown query source '{query.From}'."),
                         };
-                        result = FormQuery.RunRows(query, rows ?? [], snapshot.Snapshot.Graphemes);
+                        result = FormQuery.RunRows(query, rows ?? [], snapshot.Snapshot.Graphemes, classes);
                     }
                     if (result.Evidence?.SameShape is { } shape)
                     {
@@ -315,6 +318,22 @@ public static class FormsQueryCommand
             ?? QueryExprTools.Required(query.Filter).Select(QueryExprTools.ToCondition).OfType<QueryCondition>()
                 .FirstOrDefault(c => c.Col == "target-kind" && c.Op is "is" or "in"))
             ?.Value.Split(',', StringSplitOptions.TrimEntries);
+
+    private static bool NeedsSegmentClasses(QueryRecord query) =>
+        query.Change is not null ||
+        (query.From is QuerySources.Forms or QuerySources.Stems &&
+         ((query.Where ?? []).Any(c => c?.Col is "shape" or "syllables") ||
+          (query.Group ?? []).Any(g => g is "shape" or "syllables") ||
+          QueryExprTools.Leaves(query.Filter).Any(leaf => leaf.Field is "shape" or "syllables") ||
+          query.Distinct is "shape" or "syllables"));
+
+    private static SegmentClasses ReadSegmentClasses(MotifDatabase database, SIL.Motif.Contract.Projects.ProjectLocator project)
+    {
+        var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project));
+        if (baseline is null || !File.Exists(baseline.FwDataPath)) return SegmentClasses.Empty;
+        using var reader = BaselineReadScope.Open(baseline.FwDataPath);
+        return FormSegmentation.Classes(reader.Cache);
+    }
 
     internal static IReadOnlyList<FoldRule> ProjectFold(SIL.Motif.Contract.Projects.ProjectLocator project)
     {

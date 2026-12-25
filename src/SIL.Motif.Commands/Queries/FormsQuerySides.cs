@@ -20,7 +20,8 @@ internal static class FormsQuerySides
 {
     private sealed record Condition(bool Vs, QueryCondition Inner);
 
-    private sealed record ReadSide(QuerySideState State, IReadOnlyList<QuerySideRow> Rows, IReadOnlyList<string> Graphemes, string? UnreadNote);
+    private sealed record ReadSide(QuerySideState State, IReadOnlyList<QuerySideRow> Rows, IReadOnlyList<string> Graphemes,
+        string? UnreadNote, SegmentClasses? Classes = null);
 
     private const string FormsNext = "motif query forms --at <proposalId> --vs baseline --project <fwdata>";
 
@@ -142,7 +143,7 @@ internal static class FormsQuerySides
         var note = states.Notes.First(item => item.Flag == name);
         states.TrialIds.TryGetValue(name, out var trialId);
         var cost = "its parse columns are this grammar's own parse of the project's words" + Cost(spent) + (unread is null ? "" : "; " + unread);
-        return new ReadSide(new QuerySideState(name, QuerySideNames.Ready, note.State, trialId, note.Label, note.Note is null ? cost : note.Note + "; " + cost), rows, read.Graphemes, unread);
+        return new ReadSide(new QuerySideState(name, QuerySideNames.Ready, note.State, trialId, note.Label, note.Note is null ? cost : note.Note + "; " + cost), rows, read.Graphemes, unread, read.Classes);
     }
 
     private static RowParse ParseOf(SideCacheReader.SideForm row, ParsedReadings? parsed, IReadOnlyList<ReadingTarget> retire)
@@ -213,7 +214,7 @@ internal static class FormsQuerySides
         var formConditions = conditions.Where(condition => !IsParseColumn(condition.Col)).ToList();
         var rows = side.Rows.Where(row => parseConditions.All(condition => ParseMatches(row, condition)))
             .Select(row => row.Form).ToList();
-        return FormQuery.Run(template with { Where = formConditions }, rows, side.Graphemes);
+        return FormQuery.Run(template with { Where = formConditions }, rows, side.Graphemes, classes: side.Classes);
     }
 
     private static bool ParseMatches(QuerySideRow row, QueryCondition condition)

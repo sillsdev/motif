@@ -14,7 +14,7 @@ public sealed class LexiconSubjectReaders(LcmCache cache, AllomorphAttestation? 
     private readonly LexiconFilter _uses = new();
     private readonly Dictionary<Guid, string?> _names = [];
     private RedundantStemIndex? _redundancy;
-    private readonly Dictionary<string, IReadOnlyDictionary<char, string[]>> _segments = [];
+    private readonly Dictionary<string, (IReadOnlyDictionary<char, string[]> Index, SegmentClasses Classes)> _segments = [];
 
     /// <summary>The custom field columns the request names.</summary>
     internal IReadOnlyList<CustomColumn> Custom { get; init; } = [];
@@ -28,13 +28,13 @@ public sealed class LexiconSubjectReaders(LcmCache cache, AllomorphAttestation? 
     /// <summary>The writing systems whose lexeme forms were read as single code points because the project has no grapheme codes in them.</summary>
     public SortedSet<string> CodePointSystems { get; } = new(StringComparer.Ordinal);
 
-    private IReadOnlyDictionary<char, string[]> Segments(string? ws)
+    private (IReadOnlyDictionary<char, string[]> Index, SegmentClasses Classes) Segments(string? ws)
     {
         var key = ws ?? cache.ServiceLocator.WritingSystemManager.GetStrFromWs(cache.DefaultVernWs);
-        if (_segments.TryGetValue(key, out var index)) return index;
+        if (_segments.TryGetValue(key, out var cached)) return cached;
         var graphemes = FormSegmentation.Graphemes(cache, key);
         if (graphemes.Count == 0) CodePointSystems.Add(key);
-        return _segments[key] = FormShape.Index(graphemes);
+        return _segments[key] = (FormShape.Index(graphemes), FormSegmentation.Classes(cache, key));
     }
 
     /// <summary>One row per lexical entry carrying the columns in <paramref name="needed"/>.</summary>
@@ -62,9 +62,9 @@ public sealed class LexiconSubjectReaders(LcmCache cache, AllomorphAttestation? 
         {
             var lexeme = entry.LexemeFormOA is { } form ? WritingSystemTextReader.First(cache, form.Form) : null;
             var text = lexeme?.Text;
-            var segments = string.IsNullOrEmpty(text) ? null : Segments(lexeme!.WritingSystem);
-            if (needed.Contains("shape")) values["shape"] = segments is null ? null : FormShape.Get(text!, segments, "shape");
-            if (needed.Contains("syllables")) values["syllables"] = segments is null ? null : long.Parse(FormShape.Get(text!, segments, "syllables"), System.Globalization.CultureInfo.InvariantCulture);
+            var segments = string.IsNullOrEmpty(text) ? null : ((IReadOnlyDictionary<char, string[]> Index, SegmentClasses Classes)?)Segments(lexeme!.WritingSystem);
+            if (needed.Contains("shape")) values["shape"] = segments is null ? null : FormShape.Get(text!, segments.Value.Index, "shape", segments.Value.Classes);
+            if (needed.Contains("syllables")) values["syllables"] = segments is null ? null : long.Parse(FormShape.Get(text!, segments.Value.Index, "syllables", segments.Value.Classes), System.Globalization.CultureInfo.InvariantCulture);
         }
         if (needed.Contains("morph-type")) values["morph-type"] = entry.LexemeFormOA?.MorphTypeRA is { } type ? Name(type) : null;
         if (needed.Contains("category"))

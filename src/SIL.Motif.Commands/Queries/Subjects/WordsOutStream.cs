@@ -64,18 +64,21 @@ internal static class WordsOutStream
             : plainSelect;
         var needsShape = group.Count == 0 && (WordsAnswer.Names(selected, "shape") || WordsAnswer.Names(selected, "syllables"));
         IReadOnlyDictionary<char, string[]>? shapeIndex = null;
+        SegmentClasses? segmentClasses = null;
+        IReadOnlyList<string>? shapeGraphemes = null;
         if (needsShape)
         {
-            var graphemes = string.IsNullOrWhiteSpace(request.ProjectPath) ? [] : store.Graphemes(request.ProjectPath);
-            shapeIndex = FormShape.Index(graphemes);
-            if (graphemes.Count == 0) WordsSubject.AddWarning(answer, FormSegmentation.CodePointWarning(["the words"]));
+            shapeGraphemes = string.IsNullOrWhiteSpace(request.ProjectPath) ? [] : store.Graphemes(request.ProjectPath);
+            segmentClasses = string.IsNullOrWhiteSpace(request.ProjectPath) ? SegmentClasses.Empty : store.SegmentClasses(request.ProjectPath);
+            shapeIndex = FormShape.Index(shapeGraphemes);
+            if (shapeGraphemes.Count == 0) WordsSubject.AddWarning(answer, FormSegmentation.CodePointWarning(["the words"]));
         }
         if (WordsSubject.MissingAtWarning(request, selected, group, outcome) is { } missingAt)
             WordsSubject.AddWarning(answer, missingAt);
 
         if (outcome.WhatIfDraft is not null || outcome.Approved is not null)
         {
-            if (needsShape) WordsAnswer.AddShape(answer, string.IsNullOrWhiteSpace(request.ProjectPath) ? [] : store.Graphemes(request.ProjectPath));
+            if (needsShape) WordsAnswer.AddShape(answer, shapeGraphemes ?? [], segmentClasses);
             if (declaredChanges is not null) answer["expectations"] = declaredChanges.Judge(WordsSubject.ChangedRows(answer));
             var arranged = WordsAnswer.Arrange(answer, group, selected, request.Sort, request.Having, withParse);
             if (!arranged.Succeeded) return arranged;
@@ -132,9 +135,9 @@ internal static class WordsOutStream
         if (!SubjectFiles.TryWriteStream(output.Path, output.Force, request.ProjectPath, actor, stream =>
             {
                 if (slots is not null)
-                    StreamSelected(stream, answer, rows, indices, matched, offset, limit, output.Format, slots, glossWs, shapeIndex, whatIfByWord, storedAnalyses, chosenPresets, cancellationToken);
+                    StreamSelected(stream, answer, rows, indices, matched, offset, limit, output.Format, slots, glossWs, shapeIndex, segmentClasses, whatIfByWord, storedAnalyses, chosenPresets, cancellationToken);
                 else
-                    StreamUnselected(stream, answer, rows, indices, matched, offset, limit, output.Format, request.Select, glossWs, shapeIndex, whatIfByWord, cancellationToken);
+                    StreamUnselected(stream, answer, rows, indices, matched, offset, limit, output.Format, request.Select, glossWs, shapeIndex, segmentClasses, whatIfByWord, cancellationToken);
             }, out var digest, out var error))
             return SubjectEngine.Refuse<JsonObject>(ReadSubjects.Words, error, "out", [], ReadSubjects.Words.Example);
 
@@ -383,6 +386,7 @@ internal static class WordsOutStream
         ColumnSlot[] slots,
         IReadOnlyList<string>? glossWs,
         IReadOnlyDictionary<char, string[]>? shapeIndex,
+        SegmentClasses? segmentClasses,
         Dictionary<string, WhatIfWord>? whatIfByWord,
         WordsStoredAnalyses? storedAnalyses,
         IReadOnlyList<string> chosenPresets,
@@ -424,13 +428,13 @@ internal static class WordsOutStream
                         foreach (var (propName, col) in nested)
                         {
                             json.WritePropertyName(propName);
-                            WriteJsonColumn(json, row, col, glossWs, shapeIndex, estimate, storedAnalyses, chosenPresets);
+                            WriteJsonColumn(json, row, col, glossWs, shapeIndex, segmentClasses, estimate, storedAnalyses, chosenPresets);
                         }
                         json.WriteEndObject();
                     }
                     else
                     {
-                        WriteJsonColumn(json, row, slot.SingleColumn!, glossWs, shapeIndex, estimate, storedAnalyses, chosenPresets);
+                        WriteJsonColumn(json, row, slot.SingleColumn!, glossWs, shapeIndex, segmentClasses, estimate, storedAnalyses, chosenPresets);
                     }
                 }
                 json.WriteEndObject();
@@ -453,11 +457,11 @@ internal static class WordsOutStream
                     }
                     else if (slot.Nested is { } nested)
                     {
-                        WriteTsvNested(buffer, nestedBuffer, json, row, nested, listSep, glossWs, shapeIndex, estimate, storedAnalyses, chosenPresets);
+                        WriteTsvNested(buffer, nestedBuffer, json, row, nested, listSep, glossWs, shapeIndex, segmentClasses, estimate, storedAnalyses, chosenPresets);
                     }
                     else
                     {
-                        WriteTsvColumn(buffer, row, slot.SingleColumn!, listSep, shapeIndex, estimate, storedAnalyses);
+                        WriteTsvColumn(buffer, row, slot.SingleColumn!, listSep, shapeIndex, segmentClasses, estimate, storedAnalyses);
                     }
                 }
             }
@@ -478,6 +482,7 @@ internal static class WordsOutStream
         string? rawSelect,
         IReadOnlyList<string>? glossWs,
         IReadOnlyDictionary<char, string[]>? shapeIndex,
+        SegmentClasses? segmentClasses,
         Dictionary<string, WhatIfWord>? whatIfByWord,
         CancellationToken cancellationToken)
     {
@@ -491,7 +496,7 @@ internal static class WordsOutStream
         {
             cancellationToken.ThrowIfCancellationRequested();
             var sourceRow = rows[index];
-            var mapped = BuildSingleReshapedRow(sourceRow, glossWs, shapeIndex, whatIfByWord);
+            var mapped = BuildSingleReshapedRow(sourceRow, glossWs, shapeIndex, segmentClasses, whatIfByWord);
             if (isJsonl)
             {
                 var typed = new JsonObject { ["type"] = "row" };
@@ -528,7 +533,7 @@ internal static class WordsOutStream
     }
 
     private static JsonObject BuildSingleReshapedRow(CorpusFormRow row, IReadOnlyList<string>? glossWs,
-        IReadOnlyDictionary<char, string[]>? shapeIndex, Dictionary<string, WhatIfWord>? whatIfByWord)
+        IReadOnlyDictionary<char, string[]>? shapeIndex, SegmentClasses? segmentClasses, Dictionary<string, WhatIfWord>? whatIfByWord)
     {
         var raw = ProjectionJson.ToNode(row)!.AsObject();
         if (glossWs is not null)
@@ -542,8 +547,8 @@ internal static class WordsOutStream
         var mapped = WordsAnswer.ReshapeRow(raw);
         if (shapeIndex is not null)
         {
-            mapped["shape"] = FormShape.Get(row.Form, shapeIndex, "shape");
-            mapped["syllables"] = long.Parse(FormShape.Get(row.Form, shapeIndex, "syllables"), CultureInfo.InvariantCulture);
+            mapped["shape"] = FormShape.Get(row.Form, shapeIndex, "shape", segmentClasses);
+            mapped["syllables"] = long.Parse(FormShape.Get(row.Form, shapeIndex, "syllables", segmentClasses), CultureInfo.InvariantCulture);
         }
         if (whatIfByWord is not null)
         {
@@ -622,15 +627,15 @@ internal static class WordsOutStream
     }
 
     private static void WriteJsonColumn(Utf8JsonWriter writer, CorpusFormRow row, string column,
-        IReadOnlyList<string>? glossWs, IReadOnlyDictionary<char, string[]>? shapeIndex, WhatIfWord? estimate,
+        IReadOnlyList<string>? glossWs, IReadOnlyDictionary<char, string[]>? shapeIndex, SegmentClasses? segmentClasses, WhatIfWord? estimate,
         WordsStoredAnalyses? storedAnalyses, IReadOnlyList<string> chosenPresets)
     {
         switch (column)
         {
             case "form": writer.WriteStringValue(OutputText.Nfc(row.Form)); return;
             case "tokens": writer.WriteNumberValue(row.Tokens); return;
-            case "shape": writer.WriteStringValue(FormShape.Get(row.Form, shapeIndex!, "shape")); return;
-            case "syllables": writer.WriteNumberValue(long.Parse(FormShape.Get(row.Form, shapeIndex!, "syllables"), CultureInfo.InvariantCulture)); return;
+            case "shape": writer.WriteStringValue(FormShape.Get(row.Form, shapeIndex!, "shape", segmentClasses)); return;
+            case "syllables": writer.WriteNumberValue(long.Parse(FormShape.Get(row.Form, shapeIndex!, "syllables", segmentClasses), CultureInfo.InvariantCulture)); return;
             case "parse.state": WriteOptionalNfc(writer, row.ParseState); return;
             case "readings": WriteOptionalInt(writer, row.Readings); return;
             case "cause": WriteOptionalString(writer, row.Cause); return;
@@ -725,7 +730,7 @@ internal static class WordsOutStream
 
     private static void WriteTsvNested(ArrayBufferWriter<byte> buffer, ArrayBufferWriter<byte> temp, Utf8JsonWriter json, CorpusFormRow row,
         List<(string Property, string Column)> nested, char listSep, IReadOnlyList<string>? glossWs,
-        IReadOnlyDictionary<char, string[]>? shapeIndex, WhatIfWord? estimate, WordsStoredAnalyses? storedAnalyses, IReadOnlyList<string> chosenPresets)
+        IReadOnlyDictionary<char, string[]>? shapeIndex, SegmentClasses? segmentClasses, WhatIfWord? estimate, WordsStoredAnalyses? storedAnalyses, IReadOnlyList<string> chosenPresets)
     {
         temp.Clear();
         json.Reset(temp);
@@ -733,7 +738,7 @@ internal static class WordsOutStream
         foreach (var (propName, col) in nested)
         {
             json.WritePropertyName(propName);
-            WriteJsonColumn(json, row, col, glossWs, shapeIndex, estimate, storedAnalyses, chosenPresets);
+            WriteJsonColumn(json, row, col, glossWs, shapeIndex, segmentClasses, estimate, storedAnalyses, chosenPresets);
         }
         json.WriteEndObject();
         json.Flush();
@@ -741,14 +746,14 @@ internal static class WordsOutStream
     }
 
     private static void WriteTsvColumn(ArrayBufferWriter<byte> buffer, CorpusFormRow row, string column, char listSep,
-        IReadOnlyDictionary<char, string[]>? shapeIndex, WhatIfWord? estimate, WordsStoredAnalyses? storedAnalyses)
+        IReadOnlyDictionary<char, string[]>? shapeIndex, SegmentClasses? segmentClasses, WhatIfWord? estimate, WordsStoredAnalyses? storedAnalyses)
     {
         switch (column)
         {
             case "form": WriteSanitized(buffer, OutputText.Nfc(row.Form)); return;
             case "tokens": WriteLong(buffer, row.Tokens); return;
-            case "shape": WriteSanitized(buffer, FormShape.Get(row.Form, shapeIndex!, "shape")); return;
-            case "syllables": WriteSanitized(buffer, FormShape.Get(row.Form, shapeIndex!, "syllables")); return;
+            case "shape": WriteSanitized(buffer, FormShape.Get(row.Form, shapeIndex!, "shape", segmentClasses)); return;
+            case "syllables": WriteSanitized(buffer, FormShape.Get(row.Form, shapeIndex!, "syllables", segmentClasses)); return;
             case "parse.state": if (row.ParseState is not null) WriteSanitized(buffer, OutputText.Nfc(row.ParseState)); return;
             case "readings": if (row.Readings is { } r) WriteLong(buffer, r); return;
             case "cause": if (row.Cause is not null) WriteSanitized(buffer, row.Cause); return;

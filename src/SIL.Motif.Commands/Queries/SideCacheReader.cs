@@ -13,20 +13,21 @@ internal static class SideCacheReader
     /// <summary>One lexicon form, whether its spelling is a word of the project, and how often that word occurs in its Texts.</summary>
     public sealed record SideForm(QueryForm Form, bool IsWord, int Tokens);
 
-    /// <summary>The forms of the lexicon, and the project's graphemes.</summary>
-    public sealed record Side(IReadOnlyList<SideForm> Rows, IReadOnlyList<string> Graphemes);
+    /// <summary>The forms of the lexicon, the project's graphemes, and its phoneme-inventory classes.</summary>
+    public sealed record Side(IReadOnlyList<SideForm> Rows, IReadOnlyList<string> Graphemes, SegmentClasses? Classes = null);
 
     public static Side Read(LcmCache cache)
     {
         var words = ReadWords(cache);
         var graphemes = ReadGraphemes(cache);
+        var classes = FormSegmentation.Classes(cache);
         var rows = new List<SideForm>();
         foreach (var form in ReadForms(cache))
         {
             var found = words.TryGetValue(form.Form.Normalize(NormalizationForm.FormC), out var tokens);
             rows.Add(new SideForm(form with { Tokens = tokens > 0 ? tokens : null }, found, tokens));
         }
-        return new Side(rows, graphemes);
+        return new Side(rows, graphemes, classes);
     }
 
     // Every variant type of the reference, by name, as one "; "-joined value; "untyped" when it has none.

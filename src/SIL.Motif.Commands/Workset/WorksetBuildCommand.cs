@@ -47,7 +47,7 @@ public static class WorksetBuildCommand
                 var fold = QueryFold.Compile(QueryFold.ResolveProject(QueryFold.Default, FormsQueryCommand.ProjectFold(project)));
                 var corpus = GroupQueryCommand.ReadCorpus(cache, out var notes);
                 return CommandOutcome<WorksetBuildResponse>.Success(WorksetPlanner.Plan(found.HypothesisId, found.ChangeText,
-                    found.Predictions, corpus, fold, max, sanity, seed, notes));
+                    found.Predictions, corpus, fold, max, sanity, seed, notes, FormSegmentation.Classes(cache)));
             }));
         }
         catch (QueryRefusalException refused)
