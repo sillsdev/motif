@@ -247,7 +247,15 @@ public sealed class AllomorphRetargetOperationsTests
         {
             RestoreDirectory(snapshotDir, _workDir, meta.FwDataName);
             var cache = new FwDataProjectLoader().LoadPrivateCache(Path.Combine(_workDir, meta.FwDataName));
-            return BindWorld(cache, meta, owned);
+            try
+            {
+                return BindWorld(cache, meta, owned);
+            }
+            catch
+            {
+                cache.Dispose();
+                throw;
+            }
         }
 
         private static World BindWorld(LcmCache cache, SnapshotMeta meta, bool owned)
@@ -347,7 +355,8 @@ public sealed class AllomorphRetargetOperationsTests
                 using var command = connection.CreateCommand();
                 command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
                 using var reader = command.ExecuteReader();
-                if (!reader.Read() || reader.GetInt32(0) != 0 || reader.GetInt32(1) != 0)
+                // Columns: busy, log frames, checkpointed frames; the last two are -1 outside WAL mode.
+                if (!reader.Read() || reader.GetInt64(0) != 0 || reader.GetInt64(1) > 0)
                     throw new IOException($"SQLite checkpoint remained busy for {databasePath}.");
             }
             StoreFiles.Quiesce(databasePath);

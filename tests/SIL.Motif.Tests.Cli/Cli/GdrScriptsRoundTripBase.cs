@@ -41,11 +41,6 @@ public abstract class GdrScriptsRoundTripBase(PristineProjectFixture pristine) :
     protected static void SeedScripts(LcmCache cache)
     {
         SeededGdrs.Seed(cache);
-        SeedScriptsWithoutGdrs(cache);
-    }
-
-    protected static void SeedScriptsWithoutGdrs(LcmCache cache)
-    {
         SeededGdrs.SeedTableStyles(cache);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
@@ -60,26 +55,6 @@ public abstract class GdrScriptsRoundTripBase(PristineProjectFixture pristine) :
                 cache.LangProject.StylesOC.Add(style);
                 style.Name = name;
                 style.Type = StyleType.kstParagraph;
-            }
-        });
-    }
-
-    protected static void AddQueryBlock(LcmCache cache, string expect)
-    {
-        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-        {
-            var record = SeededGdrs.Records(cache).PossibilitiesOS
-                .Single(item => item.Abbreviation.get_String(cache.DefaultAnalWs).Text == "GDR-2");
-            record.DiscussionOA = cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
-            foreach (var line in new[]
-                     {
-                         "```motif-query", "id: all", "title: All", "run: motif query forms",
-                         "expect: " + expect, "```",
-                     })
-            {
-                var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
-                record.DiscussionOA.ParagraphsOS.Add(paragraph);
-                paragraph.Contents = TsStringUtils.MakeString(line, cache.DefaultAnalWs);
             }
         });
     }
@@ -109,27 +84,20 @@ public abstract class GdrScriptsRoundTripBase(PristineProjectFixture pristine) :
         Assert.True(expected == actual, "expected " + System.Text.Json.JsonSerializer.Serialize(expected) +
             " but was " + System.Text.Json.JsonSerializer.Serialize(actual));
 
-    protected async Task<string> ShowAsync(string path, string id, string? asOf = null) =>
-        await ShowInAsync(_root, path, id, asOf);
-
-    protected static async Task<string> ShowInAsync(string workerRoot, string path, string id, string? asOf = null)
+    protected async Task<string> ShowAsync(string path, string id, string? asOf = null)
     {
         var arguments = new List<string> { "guide", "show", "--project", path, id, "--format", "fw-md" };
         if (asOf is not null) arguments.AddRange(["--as-of", asOf]);
-        var run = await CliInProcess.RunAsync(CliProcess.CreateStartInfo(workerRoot, null, true, arguments.ToArray()));
+        var run = await CliInProcess.RunAsync(CliProcess.CreateStartInfo(_root, null, true, arguments.ToArray()));
         Assert.True(run.ExitCode == 0, run.Error);
         return run.Output;
     }
 
-    protected async Task<GdrEditResponse> EditAsync(string path, string id, string markdown) =>
-        await EditInAsync(_root, path, id, markdown);
-
-    protected static async Task<GdrEditResponse> EditInAsync(string workerRoot, string path, string id, string markdown)
+    protected async Task<GdrEditResponse> EditAsync(string path, string id, string markdown)
     {
-        Directory.CreateDirectory(workerRoot);
-        var file = Path.Combine(workerRoot, "edit-" + Guid.NewGuid().ToString("N") + ".md");
+        var file = Path.Combine(_root, "edit-" + Guid.NewGuid().ToString("N") + ".md");
         File.WriteAllBytes(file, new UTF8Encoding(false).GetBytes(markdown));
-        var edit = await CliInProcess.RunAsync(workerRoot, null, true, "guide", "edit", "--project", path, id, "--from-file", file, "--json");
+        var edit = await CliInProcess.RunAsync(_root, null, true, "guide", "edit", "--project", path, id, "--from-file", file, "--json");
         Assert.True(edit.ExitCode == 0, edit.Error + edit.Output);
         return ProjectionJson.Deserialize<GdrEditResponse>(edit.Output)!;
     }
@@ -143,11 +111,9 @@ public abstract class GdrScriptsRoundTripBase(PristineProjectFixture pristine) :
         return text[..start] + "::: {field=discussion}\n" + body + "\n:::\n";
     }
 
-    protected void Apply(string path) => ApplyIn(_root, path);
-
-    protected static void ApplyIn(string workerRoot, string path)
+    protected void Apply(string path)
     {
-        var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(workerRoot));
+        var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(_root));
         try
         {
             var applied = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person),
@@ -159,7 +125,7 @@ public abstract class GdrScriptsRoundTripBase(PristineProjectFixture pristine) :
         {
             runner.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), workerRoot).Succeeded);
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), _root).Succeeded);
     }
 
     /// <summary>What LibLCM holds: the title, and each paragraph's runs as text|tag.</summary>
@@ -199,7 +165,22 @@ public abstract class GdrScriptsRoundTripBase(PristineProjectFixture pristine) :
         using (var cache = pristine.NewScratch())
         {
             SeededGdrs.Seed(cache);
-            AddQueryBlock(cache, expect);
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var record = SeededGdrs.Records(cache).PossibilitiesOS
+                    .Single(item => item.Abbreviation.get_String(cache.DefaultAnalWs).Text == "GDR-2");
+                record.DiscussionOA = cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
+                foreach (var line in new[]
+                         {
+                             "```motif-query", "id: all", "title: All", "run: motif query forms",
+                             "expect: " + expect, "```",
+                         })
+                {
+                    var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+                    record.DiscussionOA.ParagraphsOS.Add(paragraph);
+                    paragraph.Contents = TsStringUtils.MakeString(line, cache.DefaultAnalWs);
+                }
+            });
             new FwDataProjectLoader().SavePrivate(cache);
             path = cache.ProjectId.Path;
         }
