@@ -57,6 +57,63 @@ public sealed class TrialGateEvidenceTests
     }
 
     [Fact]
+    public void StoppedWordInBothCorpusAndGateSetIsCountedAndListedOncePerSide()
+    {
+        var evidence = new TrialGateEvidence();
+        var corpus = Case("saat", false) with
+        {
+            CaseKey = "sha256:ff518129",
+            Before = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Unavailable, Parsed = null, StopReasons = ["invalid-evidence"] },
+        };
+        var gold = Case("saat", false, "reference") with
+        {
+            CaseKey = "sha256:0d77ebd8",
+            Before = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Unavailable, Parsed = null, StopReasons = ["invalid-evidence"] },
+        };
+        var otherSide = Case("saat", false) with
+        {
+            CaseKey = "sha256:ff518129",
+            After = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Stopped, Parsed = false, StopReasons = ["time-limit"] },
+        };
+        evidence.Add(corpus, null);
+        evidence.Add(gold, new HashSet<string> { "set" });
+        evidence.Add(otherSide, null);
+
+        Assert.Equal(2, evidence.StoppedTotal);
+        Assert.Equal(2, evidence.StoppedWords.Count);
+        var before = Assert.Single(evidence.StoppedWords, item => item.Side == Side.Before);
+        Assert.Equal("sha256:0d77ebd8", before.CaseKey);
+        Assert.Equal("saat", before.Word);
+        var after = Assert.Single(evidence.StoppedWords, item => item.Side == Side.After);
+        Assert.Equal("saat", after.Word);
+    }
+
+    [Fact]
+    public void StoppedWordInTwoWritingSystemsOnSameSideKeepsBoth()
+    {
+        var evidence = new TrialGateEvidence();
+        var ws1 = Case("saat", false) with
+        {
+            CaseKey = "sha256:01",
+            WritingSystemId = "ws1",
+            Before = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Stopped, Parsed = false, StopReasons = ["time-limit"] },
+        };
+        var ws2 = Case("saat", false) with
+        {
+            CaseKey = "sha256:02",
+            WritingSystemId = "ws2",
+            Before = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Stopped, Parsed = false, StopReasons = ["memory-limit"] },
+        };
+        var ws1Dup = ws1 with { CaseKey = "sha256:03" };
+        evidence.Add(ws1, null);
+        evidence.Add(ws2, null);
+        evidence.Add(ws1Dup, null);
+
+        Assert.Equal(2, evidence.StoppedTotal);
+        Assert.Equal(["sha256:01", "sha256:02"], evidence.StoppedWords.Select(item => item.CaseKey));
+    }
+
+    [Fact]
     public void AnApprovedWordWithSeveralReadingsBeforeThatGainsAnUnapprovedOneIsHeld() =>
         Assert.Equal(["w"], Held(Case("w", true,
             Row(Side.Before, "a", true), Row(Side.Before, "b", false),
@@ -145,6 +202,42 @@ public sealed class TrialGateEvidenceTests
     }
 
     [Fact]
+    public void AGoldWordWhoseOldReadingOnlyGainsAFeatureValueAlongsideANewReadingIsHeldNotReplaced()
+    {
+        static string Id(int value) => SIL.Motif.Contract.Ids.CanonicalId.FromGuid(
+            new Guid(value, 0, 0, [1, 2, 3, 4, 5, 6, 7, 8])).Value;
+        static ReadingRow Signed(Side side, ReadingSignature signature) =>
+            new(signature.Id, side, IdentityState.Exact,
+                signature.Morphemes.Select(m => new Morph(m.AllomorphId, m.MsaId, [], "", "")).ToArray(),
+                true, [], []) { Signature = signature };
+
+        var feat1 = new ReadingFeatureValue(ReadingFeatureRole.Inflection, [Id(7)], [Id(8)]);
+        var feat2 = new ReadingFeatureValue(ReadingFeatureRole.Inflection, [Id(7)], [Id(8), Id(9)]);
+        var oldSig = new ReadingSignature([
+            new ReadingMorpheme(Id(1), Id(10), [], ReadingSenseStatus.Resolved, Id(11), Id(12), null, true, null, []),
+            new ReadingMorpheme(Id(2), Id(20), [], ReadingSenseStatus.Resolved, Id(21), Id(22), null, false, null, [feat1]),
+        ]);
+        var updatedSig = new ReadingSignature([
+            new ReadingMorpheme(Id(1), Id(10), [], ReadingSenseStatus.Resolved, Id(11), Id(12), null, true, null, []),
+            new ReadingMorpheme(Id(2), Id(20), [], ReadingSenseStatus.Resolved, Id(21), Id(22), null, false, null, [feat2]),
+        ]);
+        var converbSig = new ReadingSignature([
+            new ReadingMorpheme(Id(3), Id(30), [], ReadingSenseStatus.Resolved, Id(31), Id(32), null, true, null, []),
+        ]);
+
+        var evidence = new TrialGateEvidence();
+        evidence.Add(Case("gold-feat", false, "reference",
+            Signed(Side.Before, oldSig),
+            Signed(Side.After, updatedSig),
+            Signed(Side.After, converbSig)),
+            new HashSet<string> { "set" });
+
+        Assert.Equal(["gold-feat"], evidence.HeldWords);
+        Assert.Empty(evidence.BaselineReplacedWords);
+        Assert.False(evidence.HoldIdentityUnavailable);
+    }
+
+    [Fact]
     public void AWordWithNoApprovalIsNeverHeld() =>
         Assert.Empty(Held(Case("w", false, Row(Side.Before, "a", false), Row(Side.After, "a", false), Row(Side.After, "b", false))));
 
@@ -217,6 +310,18 @@ public sealed class TrialGateEvidenceTests
             Row(Side.After, "x", false, exact: false)),
             new HashSet<string>());
         Assert.Empty(evidence.DoubledWords);
+        Assert.False(evidence.HoldIdentityUnavailable);
+    }
+
+    [Fact]
+    public void AnOutsideWordWhoseReadingIsReplacedBySeveralIsDoubled()
+    {
+        var evidence = new TrialGateEvidence();
+        evidence.Add(Case("gutma", false,
+            Row(Side.Before, "old", false),
+            Row(Side.After, "new1", false), Row(Side.After, "new2", false), Row(Side.After, "new3", false)),
+            new HashSet<string>());
+        Assert.Equal(["gutma"], evidence.DoubledWords);
         Assert.False(evidence.HoldIdentityUnavailable);
     }
 

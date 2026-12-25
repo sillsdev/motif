@@ -32,6 +32,18 @@ public sealed class ReadingDeltaBuilderTests
         Assert.Equal(["doubled"], forms[2].Classes);
     }
 
+    [Fact]
+    public void ReplacedReadingThatGrowsInCountIsAlsoDoubled()
+    {
+        var forms = ReadingDeltaBuilder.Compute([
+            Word("replaced-more", [1], [2, 3, 4]),
+            Word("partial-more", [1, 2], [1, 3, 4]),
+        ]).ToDictionary(form => form.Word, StringComparer.Ordinal);
+
+        Assert.Equal(["changed", "doubled"], forms["replaced-more"].Classes.Order(StringComparer.Ordinal));
+        Assert.Equal(["doubled"], forms["partial-more"].Classes);
+    }
+
     [Theory]
     [InlineData(new[] { 1, 2 }, new[] { 1, 2, 3 }, true)]
     [InlineData(new[] { 1 }, new[] { 2 }, false)]

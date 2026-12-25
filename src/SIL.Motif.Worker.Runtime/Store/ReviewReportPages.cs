@@ -1652,23 +1652,27 @@ public sealed partial class ReviewReportRepository
         new(TargetKind.Resource, "variants", $"motif://projects/{Uri.EscapeDataString(project)}/trial-reports/{Uri.EscapeDataString(report.Value)}/sets/{Uri.EscapeDataString(set)}/cells/{Uri.EscapeDataString(cell)}/variants", null, null);
     private static ReadTarget ChildLink(string project, ReviewReportId report, string key, string kind) =>
         new(TargetKind.Resource, kind, $"motif://projects/{Uri.EscapeDataString(project)}/trial-reports/{Uri.EscapeDataString(report.Value)}/cases/{Uri.EscapeDataString(key)}/{kind}", null, null);
-    /// <summary>Streams every stopped case of a report in case-key then side order, one row at a time, never loading the list.</summary>
+    /// <summary>Streams each distinct stopped word, side and writing system in case-key then side order, never loading the list.</summary>
     public IEnumerable<TrialStoppedWord> StreamStoppedCases(string projectKey, ReviewReportId report)
     {
         using var connection = _database.OpenConnection();
         using var transaction = connection.BeginTransaction();
         RequireDetail(connection, transaction, projectKey, report);
         using var command = PageCommand(connection, transaction,
-            "SELECT CaseKey,Word,FactsJson FROM ReviewReportCases WHERE ReportId=$report ORDER BY CaseKey;", ("$report", report.Value));
+            "SELECT CaseKey,Word,WritingSystemId,FactsJson FROM ReviewReportCases WHERE ReportId=$report ORDER BY CaseKey;", ("$report", report.Value));
         using var reader = command.ExecuteReader();
+        var seen = new HashSet<(string Word, Side Side, string? WritingSystemId)>();
         while (reader.Read())
         {
-            using var facts = JsonDocument.Parse(reader.GetString(2));
+            var caseKey = reader.GetString(0);
+            var word = reader.GetString(1);
+            var ws = reader.IsDBNull(2) ? null : reader.GetString(2);
+            using var facts = JsonDocument.Parse(reader.GetString(3));
             foreach (var (name, side) in new[] { ("before", Side.Before), ("after", Side.After) })
             {
                 var observed = facts.RootElement.GetProperty(name).Deserialize<ReviewCaseSideFacts>(ReviewJson.Options)!;
-                if (observed.Completion is Completion.Stopped or Completion.Unavailable)
-                    yield return new TrialStoppedWord(reader.GetString(0), reader.GetString(1), side, observed.StopReasons, observed.StopDetails ?? [])
+                if (observed.Completion is Completion.Stopped or Completion.Unavailable && seen.Add((word, side, ws)))
+                    yield return new TrialStoppedWord(caseKey, word, side, observed.StopReasons, observed.StopDetails ?? [])
                     { Outcome = observed.Outcome };
             }
         }

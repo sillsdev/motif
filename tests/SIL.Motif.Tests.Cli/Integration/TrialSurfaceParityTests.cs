@@ -77,10 +77,11 @@ public sealed class TrialSurfaceParityPart3Tests : TrialSurfaceParityBase
             Assert.EndsWith(before["reason"]!.GetValue<string>(), reason, StringComparison.Ordinal);
             now["reason"] = before["reason"]!.DeepClone();
         }
-        // Parser work has new fields, no section of its own, and another limitation text.
+        // Parser work and summary.warnings.added are newer report fields absent from the old golden.
         foreach (var report in new[] { oldReport["report"]!, reportLine["report"]! })
         {
             report["summary"]!.AsObject().Remove("parserWork");
+            report["summary"]!["warnings"]!.AsObject().Remove("added");
             var sections = report["summary"]!["sectionCounts"]!.AsArray();
             foreach (var section in sections.Where(item => item!["section"]!.GetValue<string>() == "parser-work").ToArray())
                 sections.Remove(section);

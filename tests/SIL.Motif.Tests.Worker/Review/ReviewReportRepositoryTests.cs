@@ -476,6 +476,49 @@ public sealed class ReviewReportRepositoryTests : IDisposable
         Assert.Null(_repository.ReadPins(new ReviewReportId("review-report/absent")));
     }
 
+    [Fact]
+    public async Task StreamStoppedCasesDeduplicatesSameWordOnSameSideAcrossCaseKeys()
+    {
+        var corpus = new ReviewCaseDelta("sha256:ff", "wk", "saat", "ws", false, false, false, [], [], [], [])
+        {
+            Before = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Unavailable, Parsed = null, StopReasons = ["invalid-evidence"] },
+        };
+        var gold = new ReviewCaseDelta("sha256:0d", "wk", "saat", "ws", false, false, false, [], [], [], [])
+        {
+            Before = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Unavailable, Parsed = null, StopReasons = ["invalid-evidence"] },
+        };
+        var after = new ReviewCaseDelta("sha256:ff", "wk", "saat", "ws", false, false, false, [], [], [], [])
+        {
+            After = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Stopped, Parsed = false, StopReasons = ["time-limit"] },
+        };
+        var id = await _repository.PublishAsync(Publication("stopped-dedup"), Cases(corpus, gold), CancellationToken.None);
+        var streamed = _repository.StreamStoppedCases("project", id).ToArray();
+        var row = Assert.Single(streamed);
+        Assert.Equal("sha256:0d", row.CaseKey);
+        Assert.Equal("saat", row.Word);
+        Assert.Equal(Side.Before, row.Side);
+
+        var id2 = await _repository.PublishAsync(Publication("stopped-both-sides"), Cases(after, gold), CancellationToken.None);
+        var both = _repository.StreamStoppedCases("project", id2).ToArray();
+        Assert.Equal(2, both.Length);
+        Assert.Contains(both, item => item.Side == Side.Before && item.Word == "saat");
+        Assert.Contains(both, item => item.Side == Side.After && item.Word == "saat");
+    }
+
+    [Fact]
+    public async Task StreamStoppedCasesKeepsSharedSpellingInDifferentWritingSystems()
+    {
+        var ws1 = new ReviewCaseDelta("sha256:01", "wk", "saat", "ws1", false, false, false, [], [], [], [])
+        {
+            Before = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Stopped, Parsed = false, StopReasons = ["time-limit"] },
+        };
+        var ws1Dup = ws1 with { CaseKey = "sha256:03" };
+        var ws2 = ws1 with { CaseKey = "sha256:02", WritingSystemId = "ws2" };
+        var id = await _repository.PublishAsync(Publication("stopped-multi-ws"), Cases(ws1, ws1Dup, ws2), CancellationToken.None);
+        var streamed = _repository.StreamStoppedCases("project", id).ToArray();
+        Assert.Equal(["sha256:01", "sha256:02"], streamed.Select(item => item.CaseKey));
+    }
+
     private static ReviewCaseDelta Case(string key) => new(key, key, key, "ws", false, false, false, [], [], [], []);
     private static async IAsyncEnumerable<ReviewCaseDelta> Cases(params ReviewCaseDelta[] cases)
     {

@@ -401,6 +401,28 @@ public sealed class JobProgressProjectionTests(PristineProjectFixture pristine)
             TimeSpan.Zero, MotifProductVersion.CurrentText, cancelOnTimeout: true);
 
         Assert.Equal("true", waited.Refusal!.Facts!["unclaimed"]);
+        Assert.Equal("cancelled", waited.Refusal.Facts["status"]);
+        Assert.Equal("cancelled", waited.Refusal.Facts["jobStatus"]);
+        Assert.Contains("Start a new run with a longer --wait-timeout-ms", waited.Refusal.Message, StringComparison.Ordinal);
+        Assert.Equal("job-wait-ended-cancelled", SIL.Motif.Contract.Commands.RefusalCatalog.WaitOutcomeHelp(waited.Refusal));
+    }
+
+    [Fact]
+    public void CompletedWithAssessmentFailureSurfacesStoredFailureDetailWithoutAFailureCode()
+    {
+        var jobId = CreateRunningTrial(out var fwDataPath);
+        using (var database = OpenStore(fwDataPath))
+        {
+            var jobs = new JobRepository(database);
+            var running = jobs.Get(jobId)!;
+            var published = jobs.PublishDryRun(jobId, "{}", running.Version);
+            jobs.Transition(jobId, JobStatus.CompletedWithAssessmentFailure, published.Version,
+                JobFailureCategory.None, """{"detail":"Targets no longer exist."}""");
+        }
+
+        var shown = JobCommands.Show(new ShowJobRequest(fwDataPath, jobId, MotifProductVersion.CurrentText));
+        Assert.True(shown.Succeeded, shown.Refusal?.Message);
+        Assert.Equal("Targets no longer exist.", shown.Value!.FailureDetail);
     }
 
     [Fact]

@@ -711,7 +711,8 @@ public static class JobCommands
                 TrialProgress = trialProgress,
                 StageProgress = stageProgress,
                 FailureCode = FailureCodeOf(job),
-                FailureDetail = FailureCodeOf(job) is null && job.Status != JobStatus.Failed ? null :
+                FailureDetail = FailureCodeOf(job) is null &&
+                    job.Status is not (JobStatus.Failed or JobStatus.CompletedWithAssessmentFailure) ? null :
                     FailureField(job.ResultJson, "message") ?? FailureField(job.ResultJson, "detail"),
                 WordsDone = int.TryParse(FailureField(job.ResultJson, "wordsDone"), out var done) ? done : null,
                 WordsNotDone = int.TryParse(FailureField(job.ResultJson, "wordsNotDone"), out var notDone) ? notDone : null,

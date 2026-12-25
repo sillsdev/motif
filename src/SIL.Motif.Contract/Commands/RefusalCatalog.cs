@@ -43,10 +43,11 @@ public static partial class RefusalCatalog
         if (refusal.Code == RefusalCodes.JobWaitFailed) return "job-wait-failed";
         if (refusal.Code is not (RefusalCodes.JobWaitTimeout or RefusalCodes.JobWaitCancelled or
             RefusalCodes.JobWaitCleanupUnconfirmed)) return null;
-        var status = refusal.Facts.GetValueOrDefault("status") ?? refusal.Facts.GetValueOrDefault("jobStatus");
+        var status = refusal.Facts.GetValueOrDefault("jobStatus") ?? refusal.Facts.GetValueOrDefault("status");
         if (refusal.Facts.GetValueOrDefault("cleanup") == "incomplete")
             return refusal.Facts.GetValueOrDefault("terminal") == "true" ? "job-wait-cleanup" : "job-wait-unconfirmed";
-        if (status == "cancelled") return "job-wait-ended-cancelled";
+        if (status == "cancelled" || refusal.Facts.GetValueOrDefault("jobCancelled") == "true")
+            return "job-wait-ended-cancelled";
         return refusal.Facts.GetValueOrDefault("terminal") == "true" ? "job-wait-ended" : null;
     }
 

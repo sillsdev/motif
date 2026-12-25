@@ -49,7 +49,7 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
     [InlineData("doubled", "approved", "approved other", "plain", "plain", TrialGateState.Unmeasured)]
     [InlineData("third reading", "approved other", "approved other plain", "plain", "plain", TrialGateState.Unmeasured)]
     [InlineData("unapproved swapped", "approved", "approved", "plain", "other", TrialGateState.Green)]
-    [InlineData("split", "approved", "approved", "plain", "plain2 other", TrialGateState.Green)]
+    [InlineData("split", "approved", "approved", "plain", "plain2 other", TrialGateState.Unmeasured)]
     public void CheckAndATrialAgree(string which, string approvedBefore, string approvedAfter, string otherBefore,
         string otherAfter, TrialGateState expected)
     {
@@ -81,11 +81,11 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
             Assert.Equal(SeededProject.UnanalysedWordForm, Assert.Single(check.StoppedParsing.Rows).Word);
             Assert.Equal(0, check.Lost.Total);
         }
-        if (which is "doubled" or "third reading")
+        if (which is "doubled" or "third reading" or "split")
         {
             Assert.NotNull(check.Hold);
             var row = Assert.Single(check.Doubled.Rows);
-            var had = which == "doubled" ? 1 : 2;
+            var had = which == "third reading" ? 2 : 1;
             Assert.Equal((had, had + 1), (row.Before, row.After));
         }
     }

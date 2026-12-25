@@ -12,11 +12,12 @@ internal sealed class TrialGateEvidence
     private readonly HashSet<string> _noParse = new(StringComparer.Ordinal);
     private readonly HashSet<string> _approved = new(StringComparer.Ordinal);
     private readonly List<TrialLostReading> _readings = [];
-    private readonly SortedSet<TrialStoppedWord> _stopped = new(Comparer<TrialStoppedWord>.Create((left, right) =>
+    private readonly SortedSet<(TrialStoppedWord Row, string? WritingSystemId)> _stopped = new(Comparer<(TrialStoppedWord Row, string? WritingSystemId)>.Create((left, right) =>
     {
-        var byCase = string.CompareOrdinal(left.CaseKey, right.CaseKey);
-        return byCase != 0 ? byCase : left.Side.CompareTo(right.Side);
+        var byCase = string.CompareOrdinal(left.Row.CaseKey, right.Row.CaseKey);
+        return byCase != 0 ? byCase : left.Row.Side.CompareTo(right.Row.Side);
     }));
+    private readonly HashSet<(string Word, Side Side, string? WritingSystemId)> _stoppedSeen = [];
     private long _stoppedTotal;
     private readonly HashSet<string> _blockingStopped = new(StringComparer.Ordinal);
     private readonly HashSet<string> _declaredCapped;
@@ -75,7 +76,8 @@ internal sealed class TrialGateEvidence
                 reading.Approved, reading.ReferenceConfirmed, reading.AssertionIds));
         foreach (var (side, facts) in new[] { (Side.Before, item.Before), (Side.After, item.After) })
             if (facts.Completion is Completion.Stopped or Completion.Unavailable)
-                NoteStopped(new TrialStoppedWord(item.CaseKey, item.Word, side, facts.StopReasons, facts.StopDetails ?? []) { Outcome = facts.Outcome });
+                NoteStopped(new TrialStoppedWord(item.CaseKey, item.Word, side, facts.StopReasons, facts.StopDetails ?? []) { Outcome = facts.Outcome },
+                    item.WritingSystemId);
         NoteGainTarget(item);
         var declared = _declaredCapped.Contains(Key(item.Word));
         if (declared) _declaredSeen.Add(Key(item.Word));
@@ -87,12 +89,35 @@ internal sealed class TrialGateEvidence
             _blockingStopped.Add(item.Word);
     }
 
-    // Only the first cases in order are kept, so memory does not grow with the stopped count.
-    private void NoteStopped(TrialStoppedWord stopped)
+    // Only the first stopped case per word, side and writing system is counted and kept, bounded in memory.
+    private void NoteStopped(TrialStoppedWord stopped, string? writingSystemId)
     {
-        _stoppedTotal++;
-        _stopped.Add(stopped);
-        if (_stopped.Count > ReportView.StoppedWordsShown) _stopped.Remove(_stopped.Max!);
+        var entry = (stopped, writingSystemId);
+        if (_stoppedSeen.Add((stopped.Word, stopped.Side, writingSystemId)))
+        {
+            _stoppedTotal++;
+            _stopped.Add(entry);
+            if (_stopped.Count > ReportView.StoppedWordsShown) _stopped.Remove(_stopped.Max);
+            return;
+        }
+        // Keep the lexicographically smallest CaseKey when the same word, side and WS arrive from two sets.
+        var matches = _stopped.Where(item => item.Row.Side == stopped.Side && item.Row.Word == stopped.Word &&
+            item.WritingSystemId == writingSystemId).ToArray();
+        if (matches.Length > 0)
+        {
+            var existing = matches[0];
+            if (string.CompareOrdinal(stopped.CaseKey, existing.Row.CaseKey) < 0)
+            {
+                _stopped.Remove(existing);
+                _stopped.Add(entry);
+            }
+        }
+        else if (_stopped.Count == ReportView.StoppedWordsShown &&
+                 string.CompareOrdinal(stopped.CaseKey, _stopped.Max.Row.CaseKey) < 0)
+        {
+            _stopped.Add(entry);
+            _stopped.Remove(_stopped.Max);
+        }
     }
 
     // A target is gained in any case that gained it, else already parsed in any case that parsed before.
@@ -158,6 +183,8 @@ internal sealed class TrialGateEvidence
         if (outside)
         {
             if (keepsAll && morePossible && CompetingParse.Gains(mostBefore, mostAfter)) _doubled.Add(item.Word);
+            else if (before.Length > 0 && novelUnsignedBefore.Length == 0 && novelUnsignedAfter.Length == 0 &&
+                morePossible && CompetingParse.Gains(mostBefore, mostAfter)) _doubled.Add(item.Word);
             else if (before.Length > 0 && novelUnsignedBefore.Length > 0 && morePossible && CompetingParse.Gains(unapprovedBefore, mostAfter))
                 _undecided.Add(item.Word);
         }
@@ -165,8 +192,9 @@ internal sealed class TrialGateEvidence
             _held.Add(item.Word);
         else if (before.Length > 0 && morePossible && CompetingParse.Gains(unapprovedBefore, mostAfter))
         {
-            // Held: one Baseline Reading kept, all signed. Replaced: all signed, none kept. Else undecided.
-            var keepsOne = exactBefore.Any(old => exactAfter.Any(now => now.IdentityDigest == old.IdentityDigest));
+            // Held: one Baseline Reading kept (same identity or morphemes), all signed. Replaced: none kept.
+            var keepsOne = exactBefore.Any(old => exactAfter.Any(now =>
+                now.IdentityDigest == old.IdentityDigest || SameMorphemesIgnoringFeatures(old, now)));
             var allSigned = novelUnsignedBefore.Length == 0 && novelUnsignedAfter.Length == 0;
             if (keepsOne && allSigned) _held.Add(item.Word);
             else if (allSigned) _replaced.Add(item.Word);
@@ -203,8 +231,26 @@ internal sealed class TrialGateEvidence
             Guid.Parse(pair.First.MsaId!) == Guid.Parse(pair.Second.MsaId!) &&
             pair.First.InflTypeIds.Select(Guid.Parse).SequenceEqual(pair.Second.InflTypeIds.Select(Guid.Parse)));
 
+    private static bool SameMorphemesIgnoringFeatures(ReadingRow left, ReadingRow right)
+    {
+        if (left.Signature is not { } a || right.Signature is not { } b) return false;
+        if (a.Morphemes.Length != b.Morphemes.Length) return false;
+        for (var i = 0; i < a.Morphemes.Length; i++)
+        {
+            var lm = a.Morphemes[i];
+            var rm = b.Morphemes[i];
+            if (lm.EntryId != rm.EntryId || lm.SenseId != rm.SenseId || lm.SenseStatus != rm.SenseStatus ||
+                !lm.SenseCandidates.SequenceEqual(rm.SenseCandidates, StringComparer.Ordinal) ||
+                lm.MsaId != rm.MsaId || lm.AllomorphId != rm.AllomorphId ||
+                lm.InflectionTypeId != rm.InflectionTypeId || lm.IsStem != rm.IsStem ||
+                lm.Derivation != rm.Derivation)
+                return false;
+        }
+        return true;
+    }
+
     internal IReadOnlyList<string> HeldWords => _held.Order(StringComparer.Ordinal).ToArray();
-    /// <summary>Words outside the approved and gold words that keep every Baseline Reading and gain more, in no case held as approved.</summary>
+    /// <summary>Words outside the approved and gold words that parsed before and gained more Readings after, in no case held as approved.</summary>
     internal IReadOnlyList<string> DoubledWords => _doubled.Except(_held).Order(StringComparer.Ordinal).ToArray();
 
     internal bool HoldIdentityUnavailable => _undecided.Count > 0;
@@ -218,7 +264,7 @@ internal sealed class TrialGateEvidence
     internal TrialLosses Losses => new(_noParse.Order(StringComparer.Ordinal).ToArray(),
         _approved.Order(StringComparer.Ordinal).ToArray(),
         _readings.OrderBy(item => item.Word, StringComparer.Ordinal).ThenBy(item => item.ReadingIdentity, StringComparer.Ordinal).ToArray());
-    internal IReadOnlyList<TrialStoppedWord> StoppedWords => _stopped.ToArray();
+    internal IReadOnlyList<TrialStoppedWord> StoppedWords => _stopped.Select(entry => entry.Row).ToArray();
     internal long StoppedTotal => _stoppedTotal;
     /// <summary>Declared words that stopped at the parser work limit or memory limit, each with the limit it hit; they do not fail the gate.</summary>
     internal IReadOnlyList<string> ExpectedCappedWords =>
