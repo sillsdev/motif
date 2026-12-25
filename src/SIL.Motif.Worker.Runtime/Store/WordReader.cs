@@ -37,6 +37,16 @@ internal static class WordReader
         return words;
     }
 
+    /// <summary>The chain's winning raw rows for <paramref name="wordForms"/> (or every word when null), without decoding morphs or judgements.</summary>
+    public static Dictionary<string, WordLayers.RawRow> ReadRaw(SqliteConnection connection, SqliteTransaction? transaction,
+        string assessmentId, IReadOnlySet<string>? wordForms = null)
+    {
+        RepositoryReadCounters.QueryExecuted();
+        return LayerOf(connection, transaction, assessmentId) is { } layer
+            ? WordLayers.ReadRaw(connection, transaction, layer, wordForms)
+            : new Dictionary<string, WordLayers.RawRow>(StringComparer.Ordinal);
+    }
+
     /// <summary>What the rows of the Assessment's words say without decoding their readings, in its own order.</summary>
     public static List<LayerFacts> Facts(SqliteConnection connection, SqliteTransaction? transaction,
         string assessmentId, IReadOnlyList<string>? wordForms = null)

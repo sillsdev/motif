@@ -225,6 +225,9 @@ public static class TrialReviewEvidence
     internal static bool OutranksWord(AssessedWord candidate, AssessedWord? held) =>
         held is null || IsWordComplete(candidate).CompareTo(IsWordComplete(held)) >= 0;
 
+    internal static bool OutranksRawRow(WordLayers.RawRow candidate, WordLayers.RawRow held) =>
+        candidate.IsComplete.CompareTo(held.IsComplete) >= 0;
+
     /// <summary>The better of a form's assessed row and the row a case's observation retained for it.</summary>
     internal static AssessedWord? Best(AssessedWord? assessed, TrialReviewObservation? observation, string form) =>
         ResolvePartialWord(observation, form) is { } retained && OutranksWord(retained, assessed) ? retained : assessed;
@@ -319,6 +322,34 @@ public static class TrialReviewEvidence
         if (partial.ExpandedForms?.FirstOrDefault(e => string.Equals(e.Word, form, StringComparison.Ordinal)) is { } exp)
             return PartialWord(exp) with { LowercaseOf = lowercaseOf };
         return null;
+    }
+
+    internal static bool LoadPartitionRawRows(
+        AssessmentRepository repository,
+        IReadOnlyList<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)> partitions,
+        Func<string?, IReadOnlySet<string>?> formsForWs,
+        Dictionary<(string? WritingSystemId, string Word), WordLayers.RawRow> target,
+        bool ignoreMissing = false)
+    {
+        var allLoaded = true;
+        foreach (var (ws, ids) in partitions)
+        {
+            if (formsForWs(ws) is not { Count: > 0 } words) continue;
+            foreach (var id in ids)
+            {
+                try
+                {
+                    foreach (var (_, row) in repository.ReadRawRows(id, words))
+                        if (!target.TryGetValue((ws, row.Word), out var held) || OutranksRawRow(row, held))
+                            target[(ws, row.Word)] = row;
+                }
+                catch (Exception exception) when (ignoreMissing && exception is KeyNotFoundException or AssessmentExpiredException or InvalidDataException)
+                {
+                    allLoaded = false;
+                }
+            }
+        }
+        return allLoaded;
     }
 
     internal static bool LoadPartitionWords(
