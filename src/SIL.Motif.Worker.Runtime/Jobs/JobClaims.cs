@@ -129,7 +129,13 @@ public sealed class JobClaims : IJobClaimProtocol
                 "UPDATE Jobs SET Status = 'running', OwnerId = $owner, ClaimToken = $token, " +
                 "LeaseUntilUtc = $until, HeartbeatUtc = $now, NotBeforeUtc = NULL, " +
                 "UpdatedUtc = MAX(CreatedUtc, UpdatedUtc, $now), Version = Version + 1, " +
-                "Attempt = Attempt + CASE WHEN Status = 'running' THEN 1 ELSE 0 END " +
+                "Attempt = Attempt + CASE WHEN Status = 'running' THEN 1 ELSE 0 END, " +
+                "ProgressJson = CASE WHEN Status = 'running' THEN " +
+                "CASE WHEN ProgressJson IS NOT NULL AND json_valid(ProgressJson) " +
+                "AND (json_type(ProgressJson, '$.TerminalCleanupDeadline') IS NOT NULL " +
+                "OR json_type(ProgressJson, '$.TerminalCleanupUnconfirmed') IS NOT NULL) " +
+                "THEN json_set(ProgressJson, '$.StatusProgress', json('null')) ELSE NULL END " +
+                "ELSE ProgressJson END " +
                 "WHERE JobId = (SELECT JobId FROM Jobs WHERE ProjectKey = $project AND ArchivedUtc IS NULL " +
                 "AND (" + QueuedAndDue + " OR " + RunningAndExpired + ") AND " + ParserMatches +
                 " ORDER BY " + ClaimOrder + " LIMIT 1) " +

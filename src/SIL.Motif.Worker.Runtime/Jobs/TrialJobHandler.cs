@@ -1021,7 +1021,8 @@ internal sealed class TrialJobHandler
                 var saved = readRulings ? ReadRulings(scratch?.PeekCache()) : null;
                 var dryRun = await _runDryRun(scratch, plan, laneToken).ConfigureAwait(false);
                 var rulings = saved is null ? null : saved.With(ReadRulings(scratch?.PeekCache()));
-                claim.PublishDryRun(DryRunJobHandler.BuildPublishedDryRunJson(dryRun));
+                if (!claim.Job.DryRunPublished)
+                    claim.PublishDryRun(DryRunJobHandler.BuildPublishedDryRunJson(dryRun));
 
                 var cache = scratch?.PeekCache();
                 // The parser is asked about the same NFD spelling an Assess asks about, and a Selection stores.

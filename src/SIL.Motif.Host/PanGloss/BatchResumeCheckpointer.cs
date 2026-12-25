@@ -38,6 +38,9 @@ internal sealed class BatchResumeCheckpointer
     private bool _initialized;
     private bool _aborted;
 
+    /// <summary>Whether this checkpointer has written at least one chunk to the resume store.</summary>
+    internal bool HasFlushed => _initialized;
+
     internal BatchResumeCheckpointer(
         TimeProvider clock,
         string folder,
