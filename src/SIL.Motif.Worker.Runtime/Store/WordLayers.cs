@@ -336,6 +336,82 @@ internal static class WordLayers
         }
     }
 
+    /// <summary>What a chain's winning rows say for a word without decoding morphs, judgements, or full extra JSON.</summary>
+    internal readonly record struct RawRow(
+        string Word,
+        long LayerId,
+        int Ending,
+        byte[]? Readings,
+        string? LowercaseOf,
+        bool HasWhole)
+    {
+        public bool IsComplete => (Ending & Unfinished) == 0;
+        public bool HasMorphology => (Ending & HasEvidence) != 0;
+        public bool IsInventoryRejected => (Ending & Unfinished) == 0 && (Ending & InvalidShape) != 0;
+    }
+
+    /// <summary>
+    /// Reads the chain's winning raw rows for <paramref name="words"/> (or every word when null), without decoding
+    /// morphs, judgements, or full extra JSON. Preserves the exact layer-chain precedence of <see cref="Read"/>.
+    /// </summary>
+    public static Dictionary<string, RawRow> ReadRaw(SqliteConnection connection, SqliteTransaction? transaction,
+        long layerId, IReadOnlySet<string>? words = null)
+    {
+        if (words is { Count: 0 }) return new Dictionary<string, RawRow>(StringComparer.Ordinal);
+        const int jsonEachLimit = 1024;
+        var filterInSql = words is { Count: > 0 and < jsonEachLimit };
+        using var command = Command(connection, transaction, """
+            SELECT Word, Ending, Readings,
+                   CASE WHEN ExtraJson IS NOT NULL THEN json_extract(ExtraJson, '$.lowercaseOf') END,
+                   CASE WHEN Readings IS NULL AND ExtraJson IS NOT NULL AND json_extract(ExtraJson, '$.whole') IS NOT NULL THEN 1 ELSE 0 END
+            FROM WordResults WHERE LayerId = $layer
+            """ + (filterInSql ? " AND Word IN (SELECT value FROM json_each($words));" : ";"));
+        var layer = command.Parameters.Add("$layer", SqliteType.Integer);
+        if (filterInSql) command.Parameters.AddWithValue("$words", JsonSerializer.Serialize(words));
+
+        var winners = new Dictionary<string, RawRow>(words is null ? 0 : Math.Min(words.Count, 1024), StringComparer.Ordinal);
+        foreach (var id in Chain(connection, transaction, layerId))
+        {
+            layer.Value = id;
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                var word = reader.GetString(0);
+                if (words is not null && !filterInSql && !words.Contains(word)) continue;
+                winners[word] = new RawRow(
+                    word,
+                    id,
+                    reader.GetInt32(1),
+                    reader.IsDBNull(2) ? null : (byte[])reader[2],
+                    reader.IsDBNull(3) ? null : reader.GetString(3),
+                    reader.GetInt64(4) != 0);
+            }
+        }
+
+        return winners;
+    }
+
+    /// <summary>Counts counted readings and detects any unidentified reading without decoding morphs or allocating.</summary>
+    internal static (int Counted, bool HasUnidentified) InspectReadings(byte[]? bytes)
+    {
+        if (bytes is null) return (0, false);
+        var at = 0;
+        var count = Count(bytes, ref at);
+        var counted = 0;
+        var unidentified = false;
+        for (var i = 0; i < count; i++)
+        {
+            var flags = (int)Next(bytes, ref at);
+            for (var left = Count(bytes, ref at); left > 0; left--) Next(bytes, ref at);
+            if ((flags & NotCounted) != 0) continue;
+            counted++;
+            if ((flags & Unidentified) != 0) unidentified = true;
+        }
+
+        return at == bytes.Length ? (counted, unidentified)
+            : throw new InvalidDataException("Stored readings have extra bytes.");
+    }
+
     /// <summary>The word as the newest layer of the chain that holds it has it, or null.</summary>
     public static AssessedWord? Find(SqliteConnection connection, SqliteTransaction? transaction, long layerId,
         string word) =>

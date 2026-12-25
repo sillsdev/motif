@@ -23,6 +23,48 @@ internal static class AmbiguityPatternCover
     /// <summary>The marked forms and, when the patterns could not be read, the limitation that says so.</summary>
     internal sealed record Marked(IReadOnlyList<ReadingDeltaForm> Forms, string? Limitation);
 
+    /// <summary>When set, supplies the matcher <see cref="TryOpenPatterns"/> returns without opening the Baseline copy.</summary>
+    internal static readonly AsyncLocal<GuidePatternMatcher?> PatternsForTests = new();
+
+    /// <summary>Opens the current Baseline's approved ambiguity patterns once, reporting whether loading failed.</summary>
+    internal static (GuidePatternMatcher? Patterns, bool Failed) TryOpenPatterns(MotifDatabase database, string projectKey)
+    {
+        if (PatternsForTests.Value is { } injected) return (injected.Counting == 0 ? null : injected, false);
+        try
+        {
+            // No Baseline record means no patterns to read; a record whose copy is gone is a failed read.
+            if (new SIL.Motif.Worker.Baselines.BaselineRepository(database).GetCurrent(projectKey) is not { } baseline) return (null, false);
+            if (!File.Exists(baseline.FwDataPath) && !Directory.Exists(baseline.FwDataPath)) return (null, true);
+            using var reader = BaselineReadCache.Open(baseline.FwDataPath);
+            var patterns = GuidePatternMatcher.Build(reader.Cache, SIL.Motif.Commands.Queries.Subjects.GuideSubject.IndexOf(reader.Cache));
+            return (patterns.Counting == 0 ? null : patterns, false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // LCM can fail in many ways; no pattern then covers a word, so every double stays flagged, visibly.
+            return (null, true);
+        }
+    }
+
+    /// <summary>Marks doubled words using a matcher already opened by <see cref="TryOpenPatterns"/>.</summary>
+    internal static Marked Mark(MotifDatabase database, string projectKey, IReadOnlyList<ReadingDeltaForm> forms,
+        GuidePatternMatcher? preloaded, bool preloadFailed)
+    {
+        var candidates = forms.Where(IsCandidate).ToArray();
+        if (candidates.Length == 0) return new Marked(forms, null);
+        if (preloadFailed) return new Marked(forms, PatternsUnavailable);
+        if (preloaded is null) return new Marked(forms, null);
+        try
+        {
+            var disapproved = DisapprovedWords(database, candidates.Select(form => form.Word).ToArray());
+            return new Marked(Mark(forms, preloaded, disapproved), null);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return new Marked(forms, PatternsUnavailable);
+        }
+    }
+
     /// <summary>
     /// The forms with the pattern each doubled one fits. The patterns come only from the current Baseline's published copy, never from the Trial copy,
     /// so a Proposal cannot excuse its own doubles (the gate is also held by the Trial being current). A Baseline that cannot be read leaves every
@@ -32,22 +74,8 @@ internal static class AmbiguityPatternCover
     {
         var candidates = forms.Where(IsCandidate).ToArray();
         if (candidates.Length == 0) return new Marked(forms, null);
-        try
-        {
-            // No Baseline record means no patterns to read; a record whose copy is gone is a failed read.
-            if (new SIL.Motif.Worker.Baselines.BaselineRepository(database).GetCurrent(projectKey) is not { } baseline) return new Marked(forms, null);
-            if (!File.Exists(baseline.FwDataPath) && !Directory.Exists(baseline.FwDataPath)) return new Marked(forms, PatternsUnavailable);
-            using var reader = BaselineReadCache.Open(baseline.FwDataPath);
-            var patterns = GuidePatternMatcher.Build(reader.Cache, SIL.Motif.Commands.Queries.Subjects.GuideSubject.IndexOf(reader.Cache));
-            if (patterns.Counting == 0) return new Marked(forms, null);
-            var disapproved = DisapprovedWords(database, candidates.Select(form => form.Word).ToArray());
-            return new Marked(Mark(forms, patterns, disapproved), null);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            // LCM can fail in many ways; no pattern then covers a word, so every double stays flagged, visibly.
-            return new Marked(forms, PatternsUnavailable);
-        }
+        var (patterns, failed) = TryOpenPatterns(database, projectKey);
+        return Mark(database, projectKey, forms, patterns, failed);
     }
 
     /// <summary>

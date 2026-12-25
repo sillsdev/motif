@@ -1481,6 +1481,13 @@ public sealed class AssessmentRepository : IAssessmentRepository
     /// The words whose result differs from the base's and the base's words this Assessment lacks; every word when it
     /// names no base.
     /// </summary>
+    internal Dictionary<string, WordLayers.RawRow> ReadRawRows(string assessmentId, IReadOnlySet<string>? wordForms = null)
+    {
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction(deferred: true);
+        return WordReader.ReadRaw(connection, transaction, assessmentId, wordForms);
+    }
+
     internal OwnDeltaWords ReadOwnDeltaWords(string assessmentId)
     {
         using var connection = _database.OpenConnection();
