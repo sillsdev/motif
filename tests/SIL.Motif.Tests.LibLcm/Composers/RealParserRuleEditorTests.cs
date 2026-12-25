@@ -25,6 +25,7 @@ namespace SIL.Motif.Tests.Composers;
 /// the velar nasal.
 /// </summary>
 [Collection(LcmCacheParallelCollections.Group3)]
+[Trait("MotifTestLevel", "System")]
 public sealed class RealParserRuleEditorTests(
     RealParserRuleEditorTests.Templates templates,
     ITestOutputHelper output)
@@ -48,30 +49,38 @@ public sealed class RealParserRuleEditorTests(
 
         public Templates(PristineProjectFixture pristine)
         {
-            _preparedDir = Path.Combine(_root, "prepared");
-            _featuredDir = Path.Combine(_root, "featured");
-
-            string preparedSource;
-            using (var prepared = pristine.NewScratch())
+            try
             {
-                RealParserProject.PrepareForParsing(prepared, Letters);
-                _fwDataName = Path.GetFileName(prepared.ProjectId.Path);
-                preparedSource = Path.GetDirectoryName(prepared.ProjectId.Path)!;
-            }
-            StageTemplate(preparedSource, _preparedDir);
+                _preparedDir = Path.Combine(_root, "prepared");
+                _featuredDir = Path.Combine(_root, "featured");
 
-            string featuredSource;
-            using (var featured = pristine.NewScratch())
-            {
-                RealParserProject.PrepareForParsing(featured);
-                var built = BuildChain(featured, featured: true);
-                FeaturedNames = built.Names;
-                FeaturedRules = built.Rules;
-                FeaturedPhonemes = built.Phonemes;
-                new FwDataProjectLoader().SavePrivate(featured);
-                featuredSource = Path.GetDirectoryName(featured.ProjectId.Path)!;
+                string preparedSource;
+                using (var prepared = pristine.NewScratch())
+                {
+                    RealParserProject.PrepareForParsing(prepared, Letters);
+                    _fwDataName = Path.GetFileName(prepared.ProjectId.Path);
+                    preparedSource = Path.GetDirectoryName(prepared.ProjectId.Path)!;
+                }
+                StageTemplate(preparedSource, _preparedDir);
+
+                string featuredSource;
+                using (var featured = pristine.NewScratch())
+                {
+                    RealParserProject.PrepareForParsing(featured);
+                    var built = BuildChain(featured, featured: true);
+                    FeaturedNames = built.Names;
+                    FeaturedRules = built.Rules;
+                    FeaturedPhonemes = built.Phonemes;
+                    new FwDataProjectLoader().SavePrivate(featured);
+                    featuredSource = Path.GetDirectoryName(featured.ProjectId.Path)!;
+                }
+                StageTemplate(featuredSource, _featuredDir);
             }
-            StageTemplate(featuredSource, _featuredDir);
+            catch
+            {
+                Dispose();
+                throw;
+            }
         }
 
         internal LcmCache OpenPreparedCopy() => OpenTemplateCopy(_preparedDir, "prepared");
@@ -252,6 +261,7 @@ public sealed class RealParserRuleEditorTests(
         {
             var row = rows[i];
             Assert.False(row.Capped || row.TimedOut || row.InvalidShape, words[i]);
+            Assert.False(row.Screened, words[i]);
             Assert.Empty(row.Unavailable);
             Assert.Null(row.Refusal);
             var readings = row.Analyses.Select(analysis => string.Join("+", analysis.Morphs.Select(morph =>
