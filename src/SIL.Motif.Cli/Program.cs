@@ -4248,6 +4248,12 @@ static (Dictionary<string, string> Flags, List<string> Positionals, IReadOnlyLis
         if (token.StartsWith("--", StringComparison.Ordinal))
         {
             var name = token[2..];
+            // Bare canonical ids can start with "--"; keep one positional unless it names a known flag.
+            if (CliFlagCheck.IsPlainCanonicalId(token))
+            {
+                positionals.Add(token);
+                continue;
+            }
             if (name is "latest" or "invocations" or "wait-terminal" or "refresh-report" or "trace" or "apply" or "bulk" or "effects" or "no-background" or "verbose" or "replace" or "json" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "affected" or "thorough" or "no-wait" or "with-counts" or "no-run" or "with-store" or "build" or "validate" or "claims" || (tokens.Length > 0 && tokens[0] == "backlog" && name is "done" or "open" or "closed" or "question" or "blocked" or "cascade" or "no-parent"))
             {
                 Set(name, "true");

@@ -151,7 +151,7 @@ public sealed class ComposeCommandTests(PristineProjectFixture pristine)
         var firstIds = first.Value!.Intents.Single().Operations.Select(operation => operation.OperationId).ToArray();
 
         var second = ProposalCommands.Compose(new(setup.Path, Version, "replace",
-            [Step("compose-edit-affix-slot", SlotEdit(CanonicalId.FromGuid(setup.SlotGuid, "other-").Value))], null), TestActors.Person);
+            [Step("compose-edit-affix-slot", SlotEdit(CanonicalId.FromGuid(setup.SlotGuid, "other-").Value, expectedOptional: true))], null), TestActors.Person);
 
         Assert.True(second.Succeeded, second.Refusal?.Message);
         var document = ReadDraft(setup.Path, "replace");
@@ -217,7 +217,8 @@ public sealed class ComposeCommandTests(PristineProjectFixture pristine)
     private static int[] Replay(string path) => ReadDraft(path, "stable").ComposerProvenance
         .Select(entry => entry.GetProperty("composeCall").GetInt32() * 10 + entry.GetProperty("position").GetInt32()).ToArray();
 
-    private static object SlotEdit(string target) => new { target, expectedOptional = false, optional = true };
+    private static object SlotEdit(string target, bool expectedOptional = false, bool optional = true) =>
+        new { target, expectedOptional, optional };
 
     private sealed record SlotFixture(string Path, string Slot, Guid SlotGuid);
 

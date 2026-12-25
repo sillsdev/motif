@@ -16,15 +16,19 @@ public static class EditAffixTemplateComposer
     private const string Rationale = "Authored by the EditAffixTemplate composer.";
 
     /// <summary>Requires exact expected sequences, then adds, removes and moves slots to reach the requested ones.</summary>
-    public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, EditAffixTemplateIntent intent)
+    public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, EditAffixTemplateIntent intent,
+        bool checkExpected = true)
     {
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(intent);
         var template = ReferenceFieldLowering.Resolve<IMoInflAffixTemplate>(cache, intent.Target, ConstructName);
         var currentPrefix = template.PrefixSlotsRS.Select(slot => CanonicalId.FromGuid(slot.Guid)).ToArray();
         var currentSuffix = template.SuffixSlotsRS.Select(slot => CanonicalId.FromGuid(slot.Guid)).ToArray();
-        RequireExpected(intent.Target, "prefix", intent.ExpectedPrefixSlots, currentPrefix);
-        RequireExpected(intent.Target, "suffix", intent.ExpectedSuffixSlots, currentSuffix);
+        if (checkExpected)
+        {
+            RequireExpected(intent.Target, "prefix", intent.ExpectedPrefixSlots, currentPrefix);
+            RequireExpected(intent.Target, "suffix", intent.ExpectedSuffixSlots, currentSuffix);
+        }
         RequireUnique(intent.Target, "prefix", intent.PrefixSlots);
         RequireUnique(intent.Target, "suffix", intent.SuffixSlots);
         RequireSlotsOfCategory(cache, template, intent);

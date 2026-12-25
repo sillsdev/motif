@@ -18,7 +18,8 @@ public static class EditNaturalClassComposer
     private const string ConstructName = "EditNaturalClass";
 
     /// <summary>Composes segment-member additions and removals after comparing the expected current identities.</summary>
-    public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, EditNaturalClassIntent intent)
+    public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, EditNaturalClassIntent intent,
+        bool checkExpected = true)
     {
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(intent);
@@ -32,7 +33,7 @@ public static class EditNaturalClassComposer
             throw new InvalidOperationException($"'{ConstructName}': a segment class must have at least one member.");
 
         var current = naturalClass.SegmentsRC.Select(SoundSystemAuthoring.Id).ToArray();
-        if (!current.ToHashSet(CanonicalId.ByGuid).SetEquals(expected))
+        if (checkExpected && !current.ToHashSet(CanonicalId.ByGuid).SetEquals(expected))
             throw new InvalidOperationException(
                 $"'{ConstructName}': target '{intent.Target.Value}' members differ from the expected member list.");
 

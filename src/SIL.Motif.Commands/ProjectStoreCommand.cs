@@ -476,6 +476,10 @@ public static class ProjectStoreCommand
         IOException { InnerException: SqliteException sqlite }
             when SqliteConnections.IsBusy(sqlite) || sqlite.SqliteErrorCode == 10 => new Refusal(
             ioCode, FailureReason.Busy, StorageFailureMessage, OperationFacts(fwDataPath, exception)),
+        IOException io when IsProjectFileSharingViolation(io, fwDataPath) => new Refusal(
+            ioCode, FailureReason.Busy,
+            $"The project file '{Path.GetFileName(fwDataPath)}' is in use by another process. Try again in a moment.",
+            OperationFacts(fwDataPath, exception)),
         FileNotFoundException { FileName: { } lockPath } when lockPath.EndsWith(".use.lock", StringComparison.Ordinal) => new Refusal(
             ioCode, FailureReason.Refused, StorageFailureMessage, MissingLockFacts(fwDataPath, exception, lockPath)),
         IOException or UnauthorizedAccessException => new Refusal(
@@ -514,6 +518,17 @@ public static class ProjectStoreCommand
             facts["backupReceiptPath"] = backup.ReceiptPath;
         }
         return new Refusal(RefusalCodes.StoreUpgradeFailed, FailureReason.Refused, failure.Message, facts);
+    }
+
+    private static bool IsProjectFileSharingViolation(IOException exception, string fwDataPath)
+    {
+        if (!ProjectFileHeldException.IsSharingViolation(exception) &&
+            !ProjectFileHeldException.MentionsSharingViolation(exception))
+            return false;
+        var detail = exception.ToString();
+        return detail.Contains(".fwdata", StringComparison.OrdinalIgnoreCase) ||
+               (!string.IsNullOrEmpty(fwDataPath) &&
+                detail.Contains(Path.GetFileName(fwDataPath), StringComparison.OrdinalIgnoreCase));
     }
 
     private static Dictionary<string, string> VersionFacts(MotifStoreVersionException version, string fwDataPath)

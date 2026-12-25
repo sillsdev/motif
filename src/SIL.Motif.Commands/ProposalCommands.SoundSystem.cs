@@ -567,12 +567,22 @@ public static partial class ProposalCommands
                         ? previous.Operations.Where(operation => replaces(authored, operation)).Select(operation => operation.OperationId.Value)
                         : []))
                 .ToHashSet(StringComparer.Ordinal);
-            var replacedSet = steps
-                .SelectMany(step => step.Authored is { } authored && step.ReplacePrevious is { } replaces
-                    ? previous.Operations.Where(operation => replaces(authored, operation) &&
-                        !(step.Verb == "compose-edit-natural-class" &&
-                            operation.Target is { } target && createdNaturalClasses.Contains(target.ToGuid())))
-                    : [])
+            var stepReplacedOps = Enumerable.Range(0, steps.Count).Select(_ => new List<OperationEnvelope>()).ToArray();
+            for (var stepIndex = 0; stepIndex < steps.Count; stepIndex++)
+            {
+                var step = steps[stepIndex];
+                if (step.Authored is not { } authored || step.ReplacePrevious is not { } replaces) continue;
+                foreach (var operation in previous.Operations)
+                {
+                    if (!replaces(authored, operation)) continue;
+                    if (step.Verb == "compose-edit-natural-class" &&
+                        operation.Target is { } target && createdNaturalClasses.Contains(target.ToGuid()))
+                        continue;
+                    stepReplacedOps[stepIndex].Add(operation);
+                }
+            }
+            var replacedSet = stepReplacedOps
+                .SelectMany(list => list)
                 .Select(operation => operation.OperationId.Value)
                 .Concat(identityReplaced)
                 .ToHashSet(StringComparer.Ordinal);
@@ -594,6 +604,70 @@ public static partial class ProposalCommands
             var stepGuides = new OperationGuideRefs?[steps.Count];
             string? shadowedUnreadable = null;
             var shadowedReport = advisories is null ? null : StoredShadowedReport(database, project, out shadowedUnreadable);
+            var checkedAgainstDraft = new bool[steps.Count];
+            var deferredVerifySteps = new HashSet<int>();
+            static bool ReferencesDeclaredLabel(JsonElement element, IReadOnlyDictionary<string, int> labels, bool textual = false) =>
+                element.ValueKind switch
+                {
+                    JsonValueKind.String when !textual && element.GetString() is { } text &&
+                        text.StartsWith('@') && ParseBatchReference(text) is { } reference =>
+                        labels.ContainsKey(reference.Label),
+                    JsonValueKind.Array => element.EnumerateArray().Any(item => ReferencesDeclaredLabel(item, labels, textual)),
+                    JsonValueKind.Object => element.EnumerateObject().Any(prop =>
+                        ReferencesDeclaredLabel(prop.Value, labels, textual || LookupReferences.IsTextField(prop.Name))),
+                    _ => false,
+                };
+            var stepsToInspect = Enumerable.Range(0, steps.Count)
+                .Where(index => !steps[index].Independent && steps[index].Definition is not null &&
+                    stepReplacedOps[index].Count > 0)
+                .ToArray();
+            if (stepsToInspect.Length > 0)
+            {
+                // Verify expected lists against the full Draft before dropping replaced operations.
+                ProjectReadCache.ReadSaved(project, (_, draftCache) =>
+                {
+                    var handler = draftCache.ServiceLocator.GetInstance<IActionHandler>();
+                    using var unit = new NonUndoableUnitOfWorkHelper(handler);
+                    unit.RollBack = false;
+                    using var writes = DeferredWrites.Begin(draftCache);
+                    foreach (var operation in OperationExecutionOrder.Sort(previous.Operations))
+                        OperationHandlerRegistry.Resolve(operation.Kind, "Draft expected-state check")
+                            .ApplyAndCaptureEffect(draftCache, operation, new List<CanonicalId>());
+                    var verifyFailures = new List<ComposeStepException>();
+                    foreach (var index in stepsToInspect)
+                    {
+                        var step = steps[index];
+                        if (declaredLabels.Count > 0 && step.Authored is { } candidate &&
+                            ReferencesDeclaredLabel(candidate, declaredLabels))
+                        {
+                            deferredVerifySteps.Add(index);
+                            continue;
+                        }
+                        try
+                        {
+                            var looked = step.Authored is { } toLook
+                                ? LookupReferences.Resolve(draftCache, toLook)
+                                : step.Authored;
+                            var normalized = looked is { } raw && step.Verb is { } verb
+                                ? ResolveSoundObjectNames(draftCache, verb, raw)
+                                : looked;
+                            if (normalized is not { } authoredInput ||
+                                EditsCreatedNaturalClass(step, authoredInput, createdNaturalClasses))
+                                continue;
+                            step.Definition!.Compose(draftCache, authoredInput, proposalId, () => CanonicalId.Mint());
+                            checkedAgainstDraft[index] = true;
+                        }
+                        catch (Exception exception) when (exception is not ProjectWritingSystemsUnavailableException)
+                        {
+                            if (!describeBatchFailure && step.ExpandedFrom is null)
+                                throw new ComposeStepException(index, exception);
+                            verifyFailures.Add(new ComposeStepException(index, exception));
+                        }
+                    }
+                    if (verifyFailures.Count > 0) throw new ComposeStepFailures(verifyFailures);
+                    return true;
+                });
+            }
             var composed = ProjectReadCache.ReadSaved(project, (_, cache) =>
             {
                 if (retained.Any(operation => operation.DependsOn.Any(dependency =>
@@ -607,11 +681,18 @@ public static partial class ProposalCommands
                 foreach (var operation in OperationExecutionOrder.Sort(retained))
                 {
                     // Names become available as their creators run; replacement edits must stay out of the scratch.
-                    if (!(operation.Target is { } target && createdNaturalClasses.Contains(target.ToGuid())) &&
-                        steps.Any(step => ReplacesNamedNaturalClassEdit(cache, step, operation)))
+                    if (!(operation.Target is { } target && createdNaturalClasses.Contains(target.ToGuid())))
                     {
-                        replacedSet.Add(operation.OperationId.Value);
-                        continue;
+                        var matched = false;
+                        for (var stepIndex = 0; stepIndex < steps.Count; stepIndex++)
+                        {
+                            if (!ReplacesNamedNaturalClassEdit(cache, steps[stepIndex], operation)) continue;
+                            if (stepReplacedOps[stepIndex].All(existing => existing.OperationId != operation.OperationId))
+                                stepReplacedOps[stepIndex].Add(operation);
+                            replacedSet.Add(operation.OperationId.Value);
+                            matched = true;
+                        }
+                        if (matched) continue;
                     }
                     if (operation.DependsOn.Any(dependency => replacedSet.Contains(dependency.OperationId.Value)))
                         throw new InvalidOperationException(
@@ -699,7 +780,28 @@ public static partial class ProposalCommands
                                 input = step.ResolvePlacementLabels && definition.Verb == PhonologicalRuleComposerVerb
                                     ? ResolveRulePlacementLabels(authoredInput, availableLabels, declaredLabels, index)
                                     : authoredInput;
-                                operations = definition.Compose(cache, input, proposalId, () => CanonicalId.Mint());
+                                if (deferredVerifySteps.Contains(index) &&
+                                    !EditsCreatedNaturalClass(step, input, createdNaturalClasses))
+                                {
+                                    // Batch labels are now resolved; check expected lists against the full Draft.
+                                    var priorOps = previous.Operations.Concat(batchAdded).ToArray();
+                                    ProjectReadCache.ReadSaved(project, (_, draftCache) =>
+                                    {
+                                        var draftHandler = draftCache.ServiceLocator.GetInstance<IActionHandler>();
+                                        using var draftUnit = new NonUndoableUnitOfWorkHelper(draftHandler);
+                                        draftUnit.RollBack = false;
+                                        using var draftWrites = DeferredWrites.Begin(draftCache);
+                                        foreach (var operation in OperationExecutionOrder.Sort(priorOps))
+                                            OperationHandlerRegistry.Resolve(operation.Kind, "Draft expected-state check")
+                                                .ApplyAndCaptureEffect(draftCache, operation, new List<CanonicalId>());
+                                        definition.Compose(draftCache, input, proposalId, () => CanonicalId.Mint());
+                                        return true;
+                                    });
+                                    checkedAgainstDraft[index] = true;
+                                }
+                                operations = checkedAgainstDraft[index]
+                                    ? definition.ComposeReplacing(cache, input, proposalId, () => CanonicalId.Mint())
+                                    : definition.Compose(cache, input, proposalId, () => CanonicalId.Mint());
                             }
                             else
                             {
@@ -932,8 +1034,10 @@ public static partial class ProposalCommands
             // A validate-only run reports what a real run would stage and leaves the stored Draft as it was.
             if (!validateOnly && !TrySaveLoadedDraft(database, repository, draftName, loadedJson, draft))
                 return CommandOutcome<ComposedOperationsResponse[]>.Refused(DraftRevisionConflict(draftName));
-            return CommandOutcome<ComposedOperationsResponse[]>.Success(steps.Zip(composed, (step, result) =>
+            return CommandOutcome<ComposedOperationsResponse[]>.Success(steps.Zip(composed, (step, result) => (step, result))
+                .Select((pair, stepIndex) =>
             {
+                var (step, result) = pair;
                 var operations = result.Added.Select(operation => new OperationSummary(
                     operation.OperationId.Value, operation.Kind, operation.EntityId?.Value)).ToArray();
                 var related = result.Related?.Where(item => item.Kind is not (MergePhonemeComposer.NewlyMetRuleKind or MergePhonemeComposer.UncheckedRuleKind))
@@ -944,6 +1048,10 @@ public static partial class ProposalCommands
                     .Select(item => new UncheckedRule(item.Id, item.Name, item.Where?.FirstOrDefault() ?? "")).ToArray();
                 var listed = operations.Length > ComposedOperationsResponse.ListedOperationLimit
                     ? operations[..ComposedOperationsResponse.ListedOperationLimit] : operations;
+                var replaced = stepReplacedOps[stepIndex].Count > 0
+                    ? stepReplacedOps[stepIndex].Select(operation => new OperationSummary(
+                        operation.OperationId.Value, operation.Kind, operation.EntityId?.Value)).ToArray()
+                    : null;
                 return new ComposedOperationsResponse(draftName, step.Composer, listed,
                     draft.Operations.Count, related)
                 {
@@ -951,6 +1059,7 @@ public static partial class ProposalCommands
                     NewlyMetRules = newlyMet is { Length: > 0 } ? newlyMet : null,
                     UncheckedRules = unchecked_ is { Length: > 0 } ? unchecked_ : null,
                     CreatedObjects = CreatedObjectsForOperations(operations),
+                    ReplacedOperations = replaced,
                 };
             }).ToArray());
         }

@@ -16,7 +16,8 @@ public static class OrderAllomorphsComposer
     private const string Rationale = "Authored by the OrderAllomorphs composer.";
 
     /// <summary>Requires exact current order and emits moves without creating, deleting or reparenting forms.</summary>
-    public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, OrderAllomorphsIntent intent)
+    public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, OrderAllomorphsIntent intent,
+        bool checkExpected = true)
     {
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(intent);
@@ -26,7 +27,7 @@ public static class OrderAllomorphsComposer
         var current = entry.AlternateFormsOS.Select(form => CanonicalId.FromGuid(form.Guid)).ToArray();
         var expected = Unique(intent.ExpectedAlternates, "expectedAlternates");
         var requested = Unique(intent.Alternates, "alternates");
-        if (!expected.SequenceEqual(current))
+        if (checkExpected && !expected.SequenceEqual(current))
             throw new InvalidOperationException(
                 $"'{ConstructName}': target '{intent.Target.Value}' alternate forms differ from the expected order.");
         if (entry.LexemeFormOA is { } lexemeForm && requested.Contains(CanonicalId.FromGuid(lexemeForm.Guid)))

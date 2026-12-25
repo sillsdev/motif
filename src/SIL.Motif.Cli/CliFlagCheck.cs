@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using SIL.Motif.Commands.Catalog;
+using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Query;
 
 namespace SIL.Motif.Cli;
@@ -51,6 +52,27 @@ internal static class CliFlagCheck
     internal static IReadOnlyList<string>? DeclaredFlags(string commandName) =>
         DeclaredByCommandLazy.Value.TryGetValue(commandName, out var declared) ? declared : null;
 
+    private static readonly Lazy<HashSet<string>> AllFlagsLazy = new(() =>
+        ByFamilyLazy.Value.Values.SelectMany(flags => flags).ToHashSet(StringComparer.Ordinal));
+
+    /// <summary>True when <paramref name="name"/> is a declared flag name on any catalogued command.</summary>
+    internal static bool IsKnownFlagName(string name) => AllFlagsLazy.Value.Contains(name);
+
+    private static bool IsNearKnownFlag(string name) =>
+        AllFlagsLazy.Value.Any(flag => Math.Abs(flag.Length - name.Length) <= 2 && Distance(name, flag) <= 2);
+
+    /// <summary>
+    /// True for a bare 22-character canonical id starting with <c>--</c> that has canonical zero trailing bits
+    /// and neither matches nor sits within edit distance 2 of any declared CLI flag name.
+    /// </summary>
+    internal static bool IsPlainCanonicalId(string token) =>
+        token.StartsWith("--", StringComparison.Ordinal) &&
+        token.Length == CanonicalId.SuffixLength &&
+        CanonicalId.TryParse(token, out var parsed) &&
+        parsed.CanonicalSuffix == parsed.Suffix &&
+        !IsKnownFlagName(token[2..]) &&
+        !IsNearKnownFlag(token[2..]);
+
     /// <summary>
     /// The refusal for the first flag the command does not declare, or null when every flag is declared or the command has
     /// no descriptor. The message names the flag and, within edit distance 2 of a declared one, suggests it; the usage line is
@@ -59,7 +81,8 @@ internal static class CliFlagCheck
     internal static (string Message, string Usage)? Unknown(string commandName, IEnumerable<string> flags)
     {
         if (KnownFlags(commandName) is not { } known) return null;
-        var unknown = flags.FirstOrDefault(flag => !known.Contains(flag, StringComparer.Ordinal));
+        var unknown = flags.FirstOrDefault(flag =>
+            !known.Contains(flag, StringComparer.Ordinal) && !IsPlainCanonicalId("--" + flag));
         if (unknown is null) return null;
         if (unknown.Contains('='))
         {

@@ -342,7 +342,7 @@ public sealed class WfiAnalysisOperationsTests : IDisposable
     }
 
     [Fact]
-    public void CollectedChangeFromEarlierBaseline_IsNoLongerFit()
+    public void CollectedChangeFromEarlierBaseline_StillFitsWhenTargetIsUnchangedUnlessSameBaselineIsRequired()
     {
         var old = new BaselineToken("project", "sha256:" + new string('a', 64), "1",
             "2026-01-01T00:00:00Z", "sha256:" + new string('b', 64));
@@ -358,10 +358,45 @@ public sealed class WfiAnalysisOperationsTests : IDisposable
             CanonicalId.Mint(), null, [operation]);
 
         Assert.True(Assert.Single(ChangeFitPreflight.Check(_cache, proposal, old)).StillFits);
-        var fit = Assert.Single(ChangeFitPreflight.Check(_cache, proposal, current));
-        Assert.False(fit.StillFits);
-        Assert.Contains("Baseline", fit.Reason, StringComparison.Ordinal);
-        Assert.Equal("earlier-baseline-change", fit.ChangeId);
+        Assert.True(Assert.Single(ChangeFitPreflight.Check(_cache, proposal, current)).StillFits);
+        var otherProject = new BaselineToken("other-project", "sha256:" + new string('c', 64), "1",
+            "2026-01-02T00:00:00Z", "sha256:" + new string('d', 64));
+        var wrongProject = Assert.Single(ChangeFitPreflight.Check(_cache, proposal, otherProject));
+        Assert.False(wrongProject.StillFits);
+        Assert.Contains("Baseline", wrongProject.Reason, StringComparison.Ordinal);
+        var strict = Assert.Single(ChangeFitPreflight.Check(_cache, proposal, current, requireSameBaseline: true));
+        Assert.False(strict.StillFits);
+        Assert.Contains("Baseline", strict.Reason, StringComparison.Ordinal);
+        Assert.Equal("earlier-baseline-change", strict.ChangeId);
+    }
+
+    [Fact]
+    public void CollectedChangeFromEarlierBaseline_RefusesWhenItsWordOrAnalysisChanges()
+    {
+        var old = new BaselineToken("project", "sha256:" + new string('a', 64), "1",
+            "2026-01-01T00:00:00Z", "sha256:" + new string('b', 64));
+        var current = new BaselineToken("project", "sha256:" + new string('c', 64), "1",
+            "2026-01-02T00:00:00Z", "sha256:" + new string('d', 64));
+        var deletedAnalysisId = CanonicalId.Mint();
+        var wordEdited = new ChangeFitFingerprint(CanonicalId.FromGuid(_wordform.Guid).Value,
+            null, "other-form", JsonSerializer.Serialize(old), SpellingStatus: _wordform.SpellingStatus);
+        var analysisDeleted = new ChangeFitFingerprint(CanonicalId.FromGuid(_wordform.Guid).Value,
+            deletedAnalysisId.Value, "motif-analysis-test", JsonSerializer.Serialize(old));
+        var proposal = new Proposal(new Dictionary<string, string> { ["analysis"] = "1.0" },
+            CanonicalId.Mint(), null, [
+                new OperationEnvelope(CanonicalId.Mint(), "analysis/wfiWordform/setSpellingStatus",
+                    target: CanonicalId.FromGuid(_wordform.Guid),
+                    after: JsonSerializer.SerializeToElement(new { value = 2 }),
+                    extensions: JsonSerializer.SerializeToElement(new { changeId = "word-edited", changeFit = wordEdited })),
+                new OperationEnvelope(CanonicalId.Mint(), "analysis/wfiAnalysis/deleteAnalysis",
+                    target: deletedAnalysisId,
+                    extensions: JsonSerializer.SerializeToElement(new { changeId = "analysis-deleted", changeFit = analysisDeleted })),
+            ]);
+
+        var results = ChangeFitPreflight.Check(_cache, proposal, current).ToDictionary(item => item.ChangeId!);
+        Assert.False(results["word-edited"].StillFits);
+        Assert.False(results["analysis-deleted"].StillFits);
+        Assert.Contains("deleted", results["analysis-deleted"].Reason, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

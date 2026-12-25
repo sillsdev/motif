@@ -32,6 +32,10 @@ namespace SIL.Motif.Commands;
 /// Whether an operation already in the Draft is an earlier edit this intent replaces in place.
 /// </param>
 /// <param name="RelatedObjects">Existing objects the change affects, reported for review.</param>
+/// <param name="BuildReplacing">
+/// Lowers a replacement edit against the retained state after <paramref name="Build"/> verified expectations
+/// against the full Draft.
+/// </param>
 internal sealed record DraftComposer(
     string Verb,
     string Composer,
@@ -39,7 +43,8 @@ internal sealed record DraftComposer(
     Func<LcmCache, JsonElement, CanonicalId, IReadOnlyList<OperationEnvelope>> Build,
     Action<IReadOnlyList<OperationEnvelope>, JsonElement, IReadOnlyList<OperationEnvelope>>? ValidateAppend = null,
     Func<JsonElement, OperationEnvelope, bool>? ReplacePrevious = null,
-    Func<LcmCache, JsonElement, IReadOnlyList<ComposedRelatedObject>>? RelatedObjects = null);
+    Func<LcmCache, JsonElement, IReadOnlyList<ComposedRelatedObject>>? RelatedObjects = null,
+    Func<LcmCache, JsonElement, CanonicalId, IReadOnlyList<OperationEnvelope>>? BuildReplacing = null);
 
 public static partial class ProposalCommands
 {
@@ -73,7 +78,9 @@ public static partial class ProposalCommands
                 var intent = EditNaturalClassIntentParser.Parse(input);
                 return EditNaturalClassComposer.ReadAffectedUsers(cache, intent.Target)
                     .Concat(EditNaturalClassComposer.ReadCodelessMemberWarnings(cache, intent)).ToArray();
-            }),
+            },
+            BuildReplacing: (cache, input, _) =>
+                EditNaturalClassComposer.Build(cache, EditNaturalClassIntentParser.Parse(input), checkExpected: false)),
         new("compose-relink-natural-class", "RelinkNaturalClass", ["natural-classes", "phonological-rules"], (cache, input, _) =>
                 RelinkNaturalClassComposer.Build(cache, RelinkNaturalClassIntentParser.Parse(input)),
             ValidateAppend: (staged, input, operations) => RelinkNaturalClassComposer.RequireEarlierCreation(
@@ -118,7 +125,9 @@ public static partial class ProposalCommands
                 MoInflAffixSlotOptionalOperationKinds.SetOptional, MoInflAffixSlotOptionalOperationKinds.ClearOptional,
                 MoInflAffixSlotNameOperationKinds.SetName, MoInflAffixSlotNameOperationKinds.ClearName),
             RelatedObjects: (cache, input) => EditAffixSlotComposer.ReadAffectedUsers(cache,
-                EditAffixSlotIntentParser.Parse(input))),
+                EditAffixSlotIntentParser.Parse(input)),
+            BuildReplacing: (cache, input, _) =>
+                EditAffixSlotComposer.Build(cache, EditAffixSlotIntentParser.Parse(input), checkExpected: false)),
         new("compose-edit-affix-template", "EditAffixTemplate", ["affix-slots-and-templates"], (cache, input, _) =>
                 EditAffixTemplateComposer.Build(cache, EditAffixTemplateIntentParser.Parse(input)),
             ReplacePrevious: (input, operation) => ReplacesTarget(input, operation,
@@ -127,11 +136,15 @@ public static partial class ProposalCommands
                 MoInflAffixTemplatePrefixSlotsOperationKinds.MovePrefixSlots,
                 MoInflAffixTemplateSuffixSlotsOperationKinds.AddRefSuffixSlots,
                 MoInflAffixTemplateSuffixSlotsOperationKinds.RemoveRefSuffixSlots,
-                MoInflAffixTemplateSuffixSlotsOperationKinds.MoveSuffixSlots)),
+                MoInflAffixTemplateSuffixSlotsOperationKinds.MoveSuffixSlots),
+            BuildReplacing: (cache, input, _) =>
+                EditAffixTemplateComposer.Build(cache, EditAffixTemplateIntentParser.Parse(input), checkExpected: false)),
         new("compose-edit-inflectional-affix", "EditInflectionalAffix", ["affix-slots-and-templates"], (cache, input, _) =>
                 EditInflectionalAffixComposer.Build(cache, EditInflectionalAffixIntentParser.Parse(input)),
             ReplacePrevious: (input, operation) => ReplacesTarget(input, operation,
-                MoInflAffMsaSlotsOperationKinds.AddRefSlots, MoInflAffMsaSlotsOperationKinds.RemoveRefSlots)),
+                MoInflAffMsaSlotsOperationKinds.AddRefSlots, MoInflAffMsaSlotsOperationKinds.RemoveRefSlots),
+            BuildReplacing: (cache, input, _) =>
+                EditInflectionalAffixComposer.Build(cache, EditInflectionalAffixIntentParser.Parse(input), checkExpected: false)),
         new("compose-edit-allomorph-condition", "EditAllomorphCondition", ["conditioned-allomorphy"], (cache, input, _) =>
                 EditAllomorphConditionComposer.Build(cache, EditAllomorphConditionIntentParser.Parse(input)),
             ReplacePrevious: (input, operation) => ReplacesTarget(input, operation,
@@ -141,11 +154,15 @@ public static partial class ProposalCommands
                 MoAffixAllomorphPhoneEnvOperationKinds.RemoveRefPhoneEnv,
                 MoAffixAllomorphPositionOperationKinds.AddRefPosition,
                 MoAffixAllomorphPositionOperationKinds.RemoveRefPosition,
-                MoAffixAllomorphPositionOperationKinds.MovePosition)),
+                MoAffixAllomorphPositionOperationKinds.MovePosition),
+            BuildReplacing: (cache, input, _) =>
+                EditAllomorphConditionComposer.Build(cache, EditAllomorphConditionIntentParser.Parse(input), checkExpected: false)),
         new("order-allomorphs", "OrderAllomorphs", ["conditioned-allomorphy"], (cache, input, _) =>
                 OrderAllomorphsComposer.Build(cache, OrderAllomorphsIntentParser.Parse(input)),
             ReplacePrevious: (input, operation) => ReplacesTarget(input, operation,
-                LexEntryAlternateFormsOperationKinds.MoveAlternateForms)),
+                LexEntryAlternateFormsOperationKinds.MoveAlternateForms),
+            BuildReplacing: (cache, input, _) =>
+                OrderAllomorphsComposer.Build(cache, OrderAllomorphsIntentParser.Parse(input), checkExpected: false)),
         new("compose-author-text", "AuthorText", ["texts-and-analyses"], (cache, input, _) =>
             AuthorTextDraftBuilder.Build(cache, AuthorTextIntentParser.Parse(input)),
             RelatedObjects: (cache, input) => AuthorTextExisting.Check(cache, AuthorTextIntentParser.Parse(input)) is { } held ? [held] : []),

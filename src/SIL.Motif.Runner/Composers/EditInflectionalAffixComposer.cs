@@ -16,7 +16,8 @@ public static class EditInflectionalAffixComposer
     private const string Rationale = "Authored by the EditInflectionalAffix composer.";
 
     /// <summary>Checks the MSA subtype, category and expected set before emitting reference operations.</summary>
-    public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, EditInflectionalAffixIntent intent)
+    public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, EditInflectionalAffixIntent intent,
+        bool checkExpected = true)
     {
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(intent);
@@ -27,7 +28,7 @@ public static class EditInflectionalAffixComposer
 
         var current = msa.SlotsRC.Select(slot => CanonicalId.FromGuid(slot.Guid))
             .OrderBy(id => id.Value, StringComparer.Ordinal).ToArray();
-        if (!current.SequenceEqual(intent.ExpectedSlots))
+        if (checkExpected && !current.SequenceEqual(intent.ExpectedSlots))
             throw new InvalidOperationException(
                 $"'{ConstructName}': target '{intent.Target.Value}' slot memberships differ from the expected set.");
 

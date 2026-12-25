@@ -210,6 +210,9 @@ public static class ProposalCommandRenderer
             sb.AppendLine(op.EntityId is { Length: > 0 } created
                 ? $"  {op.OperationId}  ({op.Kind}) creates {created}"
                 : $"  {op.OperationId}  ({op.Kind})");
+        if (r.ReplacedOperations is { Count: > 0 } replaced)
+            sb.AppendLine($"Replaced {replaced.Count} previous Draft operation(s): " +
+                string.Join(", ", replaced.Select(op => op.OperationId)) + ".");
         if (r.RelatedObjects is { Count: > 0 } related)
         {
             foreach (var direction in related.Where(item => item.Kind == DerivationDirection.Kind))

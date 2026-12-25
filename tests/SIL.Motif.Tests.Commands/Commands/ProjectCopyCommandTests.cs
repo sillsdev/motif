@@ -294,6 +294,54 @@ public sealed class ProjectCopyCommandTests : IDisposable
     }
 
     [Fact]
+    public void ACopiedStoreClearsOriginalWorkerPathsFromEarlierAssessments()
+    {
+        var project = SourceWithStore();
+        var originalRun = Path.Combine(_root, "original-worker", "runs", "inv-1");
+        Directory.CreateDirectory(originalRun);
+        var evidence = JsonSerializer.Serialize(new
+        {
+            InvocationId = "inv-1",
+            SourcePath = Path.Combine(originalRun, "source.fwdata"),
+            SourceBytesSha256 = "sha256:source",
+            ExecutableBytesSha256 = "sha256:exe",
+            WordsPath = Path.Combine(originalRun, "words.txt"),
+            WordsSha256 = "sha256:words",
+            TsvPath = Path.Combine(originalRun, "batch.tsv"),
+            TsvSha256 = "sha256:tsv",
+            StandardErrorPath = Path.Combine(originalRun, "stderr.txt"),
+            StandardErrorSha256 = "sha256:err",
+            AnalysesPath = Path.Combine(originalRun, "analyses.jsonl"),
+            AnalysesSha256 = "sha256:analyses",
+            ImportedSnapshotPath = Path.Combine(originalRun, "snapshot.fwdata"),
+            ImportedSnapshotSha256 = "sha256:snapshot",
+            PerWordTimeoutMs = 1000,
+            PerWordParserWorkLimit = 100000,
+            Threads = 1,
+        });
+        File.WriteAllText(Path.Combine(originalRun, "source.fwdata"), "original");
+        Execute(StoreOf(project),
+            "INSERT INTO AssessmentInvocations (InvocationId, EvidenceJson) VALUES ('inv-1', '" +
+            evidence.Replace("'", "''") + "');");
+
+        var copied = CopyWithStore(project);
+
+        Assert.True(copied.Succeeded, copied.Refusal?.Message);
+        Directory.Delete(Path.Combine(_root, "original-worker"), recursive: true);
+        var copiedJson = (string)Scalar(StoreOf(Destination),
+            "SELECT EvidenceJson FROM AssessmentInvocations WHERE InvocationId = 'inv-1';")!;
+        Assert.DoesNotContain("original-worker", copiedJson, StringComparison.Ordinal);
+        using var parsed = JsonDocument.Parse(copiedJson);
+        foreach (var field in new[]
+        {
+            "SourcePath", "WordsPath", "TsvPath", "StandardErrorPath", "AnalysesPath",
+            "ImportedSnapshotPath", "ImportedSnapshotSha256",
+        })
+            Assert.Equal(JsonValueKind.Null, parsed.RootElement.GetProperty(field).ValueKind);
+        Assert.Equal("sha256:source", parsed.RootElement.GetProperty("SourceBytesSha256").GetString());
+    }
+
+    [Fact]
     public void ACopyHasItsFilesItsOwnStoreAndABaselineAtOnce()
     {
         var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), TestActors.Person, _managedRoot);

@@ -46,6 +46,11 @@ internal sealed class LegacyComposerAdapter(DraftComposer legacy) : IComposerDef
         Legacy.Build(cache, authored, proposalId);
 
     /// <inheritdoc />
+    public IReadOnlyList<OperationEnvelope> ComposeReplacing(
+        LcmCache cache, JsonElement authored, CanonicalId proposalId, Func<CanonicalId> mintId) =>
+        (Legacy.BuildReplacing ?? Legacy.Build)(cache, authored, proposalId);
+
+    /// <inheritdoc />
     public void ValidateAppend(
         IReadOnlyList<OperationEnvelope> staged, JsonElement authored, IReadOnlyList<OperationEnvelope> additions) =>
         Legacy.ValidateAppend?.Invoke(staged, authored, additions);
