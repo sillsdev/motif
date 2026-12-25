@@ -554,6 +554,99 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
         Assert.True(merged.IsValidObject);
     }
 
+    [Theory]
+    [InlineData(LexEntryRefTags.krtVariant)]
+    [InlineData(LexEntryRefTags.krtComplexForm)]
+    public void MergingEntriesRefusesWhenSurvivorBecomesLinkedToMergedAfterTheDryRun(int refType)
+    {
+        var (proposal, merged, survivor) = Merge();
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        NonUndo(() =>
+        {
+            var link = _cache.ServiceLocator.GetInstance<ILexEntryRefFactory>().Create();
+            survivor.EntryRefsOS.Add(link);
+            link.RefType = refType;
+            link.ComponentLexemesRS.Add(merged);
+        });
+
+        var refusal = Assert.Throws<PreconditionRefusal>(() =>
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+
+        Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
+        Assert.True(merged.IsValidObject);
+    }
+
+    [Fact]
+    public void MergingEntriesRefusesWhenALexicalRelationBetweenThemIsAddedAfterTheDryRun()
+    {
+        var (proposal, merged, survivor) = Merge();
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        NonUndo(() => AddLexRelation(survivor, merged));
+
+        var refusal = Assert.Throws<PreconditionRefusal>(() =>
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+
+        Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
+        Assert.True(merged.IsValidObject);
+    }
+
+    [Fact]
+    public void MergingEntriesAllowsAnUnrelatedLexicalRelationAfterTheDryRun()
+    {
+        var (proposal, merged, _) = Merge();
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        ILexEntry third = null!;
+        NonUndo(() =>
+        {
+            third = _cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
+            AddLexRelation(merged, third);
+        });
+        var id = merged.Guid;
+
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person);
+
+        Assert.False(_cache.ServiceLocator.ObjectRepository.IsValidObjectId(id));
+    }
+
+    [Fact]
+    public void MergingSensesAllowsAWordAnalysisAddedAfterTheDryRun()
+    {
+        var (entry, merged, oldMsa, _) = SenseWithTwoAnalyses();
+        ILexSense survivor = null!;
+        NonUndo(() =>
+        {
+            survivor = _cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+            entry.SensesOS.Add(survivor);
+            survivor.MorphoSyntaxAnalysisRA = oldMsa;
+        });
+        var proposal = Proposal(Operation(LexSenseMergeOperationKinds.Merge, merged,
+            new { owner = Id(entry), topLevel = true, into = Id(survivor), force = false }));
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        IWfiMorphBundle bundle = null!;
+        NonUndo(() =>
+        {
+            var services = _cache.ServiceLocator;
+            var wordform = services.GetInstance<IWfiWordformFactory>().Create();
+            var analysis = services.GetInstance<IWfiAnalysisFactory>().Create();
+            wordform.AnalysesOC.Add(analysis);
+            bundle = services.GetInstance<IWfiMorphBundleFactory>().Create();
+            analysis.MorphBundlesOS.Add(bundle);
+            bundle.SenseRA = merged;
+        });
+        var id = merged.Guid;
+
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person);
+
+        Assert.False(_cache.ServiceLocator.ObjectRepository.IsValidObjectId(id));
+        Assert.Equal(survivor, bundle.SenseRA);
+    }
+
+    [Fact]
+    public void OwnedGraphGuardReferencesWithNoRootsReturnsEmpty()
+    {
+        Assert.Empty(OwnedGraphGuard.References(_cache, []));
+    }
+
     private (ILexEntry Entry, ILexSense Sense, IMoStemMsa OldMsa, IMoStemMsa NewMsa) SenseWithTwoAnalyses()
     {
         ILexEntry entry = null!;
@@ -574,6 +667,18 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
             sense.MorphoSyntaxAnalysisRA = oldMsa;
         });
         return (entry, sense, oldMsa, newMsa);
+    }
+
+    private void AddLexRelation(ICmObject first, ICmObject second)
+    {
+        var services = _cache.ServiceLocator;
+        var list = _cache.LangProject.LexDbOA.ReferencesOA ??= services.GetInstance<ICmPossibilityListFactory>().Create();
+        var type = services.GetInstance<ILexRefTypeFactory>().Create();
+        list.PossibilitiesOS.Add(type);
+        var relation = services.GetInstance<ILexReferenceFactory>().Create();
+        type.MembersOC.Add(relation);
+        relation.TargetsRS.Add(first);
+        relation.TargetsRS.Add(second);
     }
 
     private static JsonElement Json(object value)

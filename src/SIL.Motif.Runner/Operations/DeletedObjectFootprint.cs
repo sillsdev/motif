@@ -9,7 +9,8 @@ namespace SIL.Motif.Runner.Operations;
 /// <summary>
 /// Binds every object a Proposal deletes, with what it owns, the contexts and constraints that may go with it and
 /// what refers to it, into the footprint, so a change made after the Dry Run is drift. A handler's own footprint need
-/// not repeat this. A merge moves incoming references to the survivor, so they are not bound for what it merges away.
+/// not repeat this. For a merge, ordinary incoming references move to the survivor and are left unbound, while links
+/// from inside the survivor or from a lexical relation sharing it are bound.
 /// </summary>
 /// <remarks>
 /// A deleted object is one an operation's slots name without a field (<see cref="OperationSlot"/>). A kind that
@@ -27,14 +28,26 @@ public static class DeletedObjectFootprint
         var repository = cache.ServiceLocator.ObjectRepository;
         var deleted = new SortedDictionary<Guid, ICmObject>();
         var losesReferences = new HashSet<Guid>();
+        var mergeSurvivors = new Dictionary<Guid, HashSet<int>>();
         foreach (var operation in proposal.Operations)
         {
             var merges = operation.Kind is LexEntryMergeOperationKinds.Merge or LexSenseMergeOperationKinds.Merge;
+            var survivorHvos = merges ? MergeSurvivorHvos(cache, operation) : null;
             foreach (var id in Deletes(cache, operation))
                 if (!minted.Contains(id) && repository.TryGetObject(id.ToGuid(), out var item))
                 {
                     deleted[item.Guid] = item;
-                    if (!merges) losesReferences.Add(item.Guid);
+                    if (!merges)
+                    {
+                        losesReferences.Add(item.Guid);
+                        mergeSurvivors.Remove(item.Guid);
+                    }
+                    else if (survivorHvos is not null && !losesReferences.Contains(item.Guid))
+                    {
+                        if (!mergeSurvivors.TryGetValue(item.Guid, out var members))
+                            mergeSurvivors[item.Guid] = members = [];
+                        members.UnionWith(survivorHvos);
+                    }
                 }
             foreach (var id in BoundGraphs(cache, operation))
                 if (!minted.Contains(id) && repository.TryGetObject(id.ToGuid(), out var item))
@@ -43,10 +56,10 @@ public static class DeletedObjectFootprint
         if (deleted.Count == 0) return [];
 
         var roots = deleted.Values.ToArray();
-        var referenced = roots.Where(root => losesReferences.Contains(root.Guid)).ToArray();
+        var referenced = roots.Where(root => losesReferences.Contains(root.Guid) || mergeSurvivors.ContainsKey(root.Guid)).ToArray();
         var references = referenced.Length == 0
             ? new Dictionary<Guid, string>()
-            : referenced.Zip(OwnedGraphGuard.References(cache, referenced))
+            : referenced.Zip(OwnedGraphGuard.References(cache, referenced, mergeSurvivors))
                 .ToDictionary(pair => pair.First.Guid, pair => OwnedGraphGuard.Digest(pair.Second));
         return roots.Select(root =>
         {
@@ -55,6 +68,23 @@ public static class DeletedObjectFootprint
             if (references.TryGetValue(root.Guid, out var incoming)) value["references"] = incoming;
             return new ExpectedEffect(CanonicalId.FromGuid(root.Guid), Field, value, value);
         }).ToArray();
+    }
+
+    private static int[]? MergeSurvivorHvos(LcmCache cache, OperationEnvelope operation)
+    {
+        try
+        {
+            var into = operation.Kind == LexEntryMergeOperationKinds.Merge
+                ? LexEntryMergePayload.Parse(OperationSlotRegistry.After(operation)).Into
+                : LexSenseMergePayload.Parse(OperationSlotRegistry.After(operation)).Into;
+            return cache.ServiceLocator.ObjectRepository.TryGetObject(into.ToGuid(), out var survivor)
+                ? OwnedGraphGuard.Members(survivor).Select(item => item.Hvo).ToArray()
+                : null;
+        }
+        catch (ContractParseException)
+        {
+            return null;
+        }
     }
 
     // A payload that does not parse deletes nothing.
