@@ -24,6 +24,7 @@ internal sealed class AuthorAffixProcessAllomorphDefinition : ComposerDefinition
             Field.Text("name", required: true),
             Field.Id("phoneme", IdRole.Reference),
             Field.Id("naturalClass", IdRole.Reference),
+            Field.Id("boundaryMarker", IdRole.Reference),
             Field.Flag("remaining")), required: true, many: true),
         Field.Nested("output", IntentShape.Of(
             Field.Text("copy"),

@@ -111,8 +111,10 @@ public static class AuthorAffixProcessAllomorphComposer
     private static string Signature(AuthorAffixProcessAllomorphIntent intent)
     {
         var names = intent.Input.Select((part, index) => (part.Name, index)).ToDictionary(pair => pair.Name, pair => pair.index);
-        var input = intent.Input.Select(part => part.Remaining ? "V" : part.Phoneme is { } phone
-            ? "S" + phone.ToGuid() : "N" + part.NaturalClass!.Value.ToGuid());
+        var input = intent.Input.Select(part => part.Remaining ? "V"
+            : part.Phoneme is { } phone ? "S" + phone.ToGuid()
+            : part.BoundaryMarker is { } marker ? "B" + marker.ToGuid()
+            : "N" + part.NaturalClass!.Value.ToGuid());
         var output = intent.Output.SelectMany(step =>
             step.Copy is { } name ? new[] { "C" + names[name] } :
             step.Modify is { } modified ? new[] { "M" + names[modified] + ":" + step.ModifyFeatures!.Value.ToGuid() } :
@@ -128,6 +130,7 @@ public static class AuthorAffixProcessAllomorphComposer
         {
             IPhVariable => "V",
             IPhSimpleContextSeg { FeatureStructureRA: { } phone } => "S" + phone.Guid,
+            IPhSimpleContextBdry { FeatureStructureRA: { } marker } => "B" + marker.Guid,
             IPhSimpleContextNC { FeatureStructureRA: { } naturalClass } => "N" + naturalClass.Guid,
             _ => "?",
         });

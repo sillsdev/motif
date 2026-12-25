@@ -7,9 +7,9 @@ using SIL.Motif.Contract.Parsing;
 
 namespace SIL.Motif.Runner.Composers;
 
-/// <summary>A named top-level match: one phoneme, one natural class, or the remaining stem sequence.</summary>
+/// <summary>A named top-level match: one phoneme, one natural class, one boundary marker, or the remaining stem sequence.</summary>
 public sealed record AffixProcessInputPart(string Name, CanonicalId? Phoneme = null,
-    CanonicalId? NaturalClass = null, bool Remaining = false);
+    CanonicalId? NaturalClass = null, bool Remaining = false, CanonicalId? BoundaryMarker = null);
 
 /// <summary>
 /// One realization step: copy a named input part, insert a nonempty phoneme sequence, insert one segment of a natural
@@ -48,13 +48,14 @@ public static class AuthorAffixProcessIntentParser
     {
         return SoundSystemIntentParsing.Array(authored, "input").Select(part =>
         {
-            SoundSystemIntentParsing.Object(part, "affix input", "name", "phoneme", "naturalClass", "remaining");
+            SoundSystemIntentParsing.Object(part, "affix input", "name", "phoneme", "naturalClass", "boundaryMarker", "remaining");
             if (part.TryGetProperty("remaining", out var remaining) && remaining.ValueKind != JsonValueKind.True)
                 throw new ContractParseException("An input's remaining value must be true.");
             return new AffixProcessInputPart(SoundSystemIntentParsing.Text(part, "name"),
                 part.TryGetProperty("phoneme", out _) ? SoundSystemIntentParsing.Id(part, "phoneme") : null,
                 part.TryGetProperty("naturalClass", out _) ? SoundSystemIntentParsing.Id(part, "naturalClass") : null,
-                part.TryGetProperty("remaining", out _));
+                part.TryGetProperty("remaining", out _),
+                part.TryGetProperty("boundaryMarker", out _) ? SoundSystemIntentParsing.Id(part, "boundaryMarker") : null);
         }).ToArray();
     }
 
@@ -107,8 +108,9 @@ internal static class AffixProcessIntentShape
             var part = input[index];
             if (part is null || string.IsNullOrWhiteSpace(part.Name) || !copies.TryAdd(part.Name, 0))
                 throw new InvalidOperationException("Input part names must be nonblank and unique.");
-            if ((part.Phoneme is null ? 0 : 1) + (part.NaturalClass is null ? 0 : 1) + (part.Remaining ? 1 : 0) != 1)
-                throw new InvalidOperationException("An input part needs exactly one phoneme, natural class or remaining stem.");
+            if ((part.Phoneme is null ? 0 : 1) + (part.NaturalClass is null ? 0 : 1) +
+                (part.BoundaryMarker is null ? 0 : 1) + (part.Remaining ? 1 : 0) != 1)
+                throw new InvalidOperationException("An input part needs exactly one phoneme, natural class, boundary marker or remaining stem.");
         }
         var expanded = 0;
         var inserts = false;

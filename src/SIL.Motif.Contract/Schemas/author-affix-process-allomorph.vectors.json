@@ -417,6 +417,58 @@
         ]
       },
       "schemaAccept": true
+    },
+    {
+      "name": "boundary-marker-input-and-insert",
+      "accept": true,
+      "intent": {
+        "entry": "AAAAAAAAAAAAAAAAAAAAAA",
+        "input": [
+          {
+            "name": "rest",
+            "remaining": true
+          },
+          {
+            "name": "b",
+            "boundaryMarker": "AAAAAAAAAAAAAAAAAAAAAQ"
+          }
+        ],
+        "output": [
+          {
+            "copy": "rest"
+          },
+          {
+            "insert": [
+              "AAAAAAAAAAAAAAAAAAAAAQ"
+            ]
+          }
+        ]
+      },
+      "schemaAccept": true
+    },
+    {
+      "name": "phoneme-and-boundary-marker-ambiguous",
+      "accept": false,
+      "intent": {
+        "entry": "AAAAAAAAAAAAAAAAAAAAAA",
+        "input": [
+          {
+            "name": "b",
+            "phoneme": "AAAAAAAAAAAAAAAAAAAAAQ",
+            "boundaryMarker": "AAAAAAAAAAAAAAAAAAAAAg"
+          },
+          {
+            "name": "rest",
+            "remaining": true
+          }
+        ],
+        "output": [
+          {
+            "copy": "rest"
+          }
+        ]
+      },
+      "schemaAccept": false
     }
   ]
 }

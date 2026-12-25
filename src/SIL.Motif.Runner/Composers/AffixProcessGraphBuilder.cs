@@ -22,6 +22,7 @@ internal static class AffixProcessGraphBuilder
         foreach (var part in input)
         {
             if (part.Phoneme is { } phone) AffixProcessSemanticValidator.RequirePhoneme(cache, phone);
+            if (part.BoundaryMarker is { } marker) AffixProcessSemanticValidator.RequireBoundaryMarker(cache, marker);
             if (part.NaturalClass is { } naturalClass) AffixProcessSemanticValidator.RequireNaturalClass(cache, naturalClass);
         }
         foreach (var unit in output.Where(step => step.Insert is not null).SelectMany(step => step.Insert!))
@@ -47,11 +48,16 @@ internal static class AffixProcessGraphBuilder
         CanonicalId? priorInput = null;
         foreach (var part in input)
         {
-            var concreteClass = part.Remaining ? "PhVariable" : part.Phoneme is not null ? "PhSimpleContextSeg" : "PhSimpleContextNC";
+            var concreteClass = part.Remaining ? "PhVariable"
+                : part.Phoneme is not null ? "PhSimpleContextSeg"
+                : part.BoundaryMarker is not null ? "PhSimpleContextBdry"
+                : "PhSimpleContextNC";
             var id = Create(MoAffixProcessInputOperationKinds.Create, concreteClass, priorInput);
             parts.Add(part.Name, id);
             if (part.Phoneme is { } phone)
                 Add(PhSimpleContextSegFeatureStructureOperationKinds.SetFeatureStructure, id, new { @ref = phone.Value });
+            if (part.BoundaryMarker is { } marker)
+                Add(PhSimpleContextBdryFeatureStructureOperationKinds.SetFeatureStructure, id, new { @ref = marker.Value });
             if (part.NaturalClass is { } naturalClass)
                 Add(PhSimpleContextNCFeatureStructureOperationKinds.SetFeatureStructure, id, new { @ref = naturalClass.Value });
             priorInput = id;

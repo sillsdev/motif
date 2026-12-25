@@ -141,6 +141,24 @@
             "additionalProperties": false,
             "required": [
               "name",
+              "boundaryMarker"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              "boundaryMarker": {
+                "$ref": "#/$defs/CanonicalId"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
               "remaining"
             ],
             "properties": {

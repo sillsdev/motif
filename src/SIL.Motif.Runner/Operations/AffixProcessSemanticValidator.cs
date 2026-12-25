@@ -227,8 +227,16 @@ internal static class AffixProcessSemanticValidator
     {
         if (unit is IPhPhoneme phone)
             return RequirePhoneme(cache, CanonicalId.FromGuid(phone.Guid));
+        if (unit is not IPhBdryMarker marker)
+            throw new InvalidOperationException("An affix boundary marker must belong to the project's first phoneme set.");
+        return RequireBoundaryMarker(cache, CanonicalId.FromGuid(marker.Guid));
+    }
+
+    internal static IPhBdryMarker RequireBoundaryMarker(LcmCache cache, CanonicalId id)
+    {
+        var marker = ReferenceFieldLowering.Resolve<IPhBdryMarker>(cache, id, "affix process");
         var firstSet = cache.LangProject.PhonologicalDataOA.PhonemeSetsOS.FirstOrDefault();
-        if (unit is not IPhBdryMarker marker || firstSet is null || marker.Owner?.Guid != firstSet.Guid)
+        if (firstSet is null || !firstSet.BoundaryMarkersOC.Contains(marker) || marker.Owner?.Guid != firstSet.Guid)
             throw new InvalidOperationException("An affix boundary marker must belong to the project's first phoneme set.");
         return marker;
     }
