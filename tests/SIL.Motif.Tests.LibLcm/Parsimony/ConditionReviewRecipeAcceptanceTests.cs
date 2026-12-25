@@ -45,16 +45,183 @@ namespace SIL.Motif.Tests.Parsimony;
 [Collection(LcmCacheParallelCollections.Group3)]
 [Trait("MotifTestLevel", "System")]
 public sealed partial class ConditionReviewRecipeAcceptanceTests(
-    PristineProjectFixture pristine, ITestOutputHelper output) : IDisposable
+    PristineProjectFixture pristine, ConditionReviewRecipeAcceptanceTests.SharedFixture shared,
+    ITestOutputHelper output) : IDisposable, IClassFixture<ConditionReviewRecipeAcceptanceTests.SharedFixture>
 {
     private const string ProductVersion = "0.1.0";
     private readonly string _root = MachineScope.UniqueScratch("motif-condition-review-");
 
+    public sealed class SharedFixture : IDisposable
+    {
+        private readonly string _root = MachineScope.UniqueScratch("motif-condition-review-shared-");
+        private readonly string _broadTemplateDir;
+        private readonly string _broadWorkRoot;
+        private readonly string _broadWorkerRoot;
+        private readonly string _broadInitializedSnapshotDir;
+        private readonly string _broadReportedSnapshotDir;
+        private readonly string _uncondFallbackTemplateDir;
+        private readonly string _uncondNoFallbackTemplateDir;
+        private PanGlossInvoker? _invoker;
+        private BroadEnvironmentFixture? _broadFixture;
+        private string? _broadRecordTypeId;
+        private BaselineToken? _broadBaselineToken;
+        private RecipeVerificationRun? _broadBeforeRun;
+        private ParsimonyReportResponse? _broadNcExcessReport;
+        private UnconditionedAllomorphFixture? _uncondFallbackFixture;
+        private UnconditionedAllomorphFixture? _uncondNoFallbackFixture;
+
+        public SharedFixture()
+        {
+            _broadTemplateDir = Path.Combine(_root, "broad-template");
+            _broadWorkRoot = Path.Combine(_root, "broad-work");
+            _broadWorkerRoot = Path.Combine(_broadWorkRoot, "worker");
+            _broadInitializedSnapshotDir = Path.Combine(_root, "broad-initialized");
+            _broadReportedSnapshotDir = Path.Combine(_root, "broad-reported");
+            _uncondFallbackTemplateDir = Path.Combine(_root, "uncond-fallback-template");
+            _uncondNoFallbackTemplateDir = Path.Combine(_root, "uncond-no-fallback-template");
+        }
+
+        internal PanGlossInvoker GetInvoker() => _invoker ??= new PanGlossInvoker(PanGlossExecutable.TryLocate());
+
+        internal string BroadProjectPath => Path.Combine(_broadWorkRoot, "project", "project.fwdata");
+        internal string BroadWorkerRoot => _broadWorkerRoot;
+
+        internal (BroadEnvironmentFixture Fixture, string RecordTypeId, BaselineToken Token)
+            EnsureBroadEnvironmentInitialized(PristineProjectFixture pristine)
+        {
+            if (_broadFixture is null)
+            {
+                var projectDir = Path.Combine(_broadTemplateDir, "project");
+                Directory.CreateDirectory(projectDir);
+                using (var cache = pristine.NewScratch())
+                {
+                    _broadFixture = MakeBroadEnvironment(cache, includeWrongContextNegative: true);
+                    NotebookJudgmentFixture.InitializeReservedField(cache);
+                    _broadRecordTypeId = AddNotebookRecordType(cache);
+                    new FwDataProjectLoader().SavePrivate(cache);
+                    CopyDirectory(Path.GetDirectoryName(cache.ProjectId.Path)!, projectDir);
+                    var fwdata = Directory.GetFiles(projectDir, "*.fwdata").Single();
+                    if (!string.Equals(Path.GetFileName(fwdata), "project.fwdata", StringComparison.Ordinal))
+                    {
+                        var renamed = Path.Combine(projectDir, "project.fwdata");
+                        File.Move(fwdata, renamed, overwrite: true);
+                    }
+                    _broadBaselineToken = Token(cache);
+                }
+
+                CopyDirectory(_broadTemplateDir, _broadWorkRoot);
+                Directory.CreateDirectory(_broadWorkerRoot);
+                var initialized = ProjectInitializationCommand.Initialize(
+                    new ProjectInitializationRequest(BroadProjectPath, ProjectInitializationCommand.ConfirmationPhrase),
+                    _broadWorkerRoot);
+                Assert.True(initialized.Succeeded, initialized.Refusal?.Message);
+                CopyDirectory(_broadWorkRoot, _broadInitializedSnapshotDir);
+            }
+            return (_broadFixture, _broadRecordTypeId!, _broadBaselineToken!);
+        }
+
+        internal void RestoreBroadEnvironmentInitialized(PristineProjectFixture pristine)
+        {
+            _ = EnsureBroadEnvironmentInitialized(pristine);
+            RestoreDirectory(Directory.Exists(_broadReportedSnapshotDir)
+                ? _broadReportedSnapshotDir : _broadInitializedSnapshotDir, _broadWorkRoot);
+        }
+
+        internal async Task<(BroadEnvironmentFixture Fixture, string RecordTypeId, BaselineToken Token,
+            ParsimonyReportResponse Report)> EnsureBroadEnvironmentReportedAsync(PristineProjectFixture pristine)
+        {
+            var (fixture, recordTypeId, token) = EnsureBroadEnvironmentInitialized(pristine);
+            if (_broadNcExcessReport is null)
+            {
+                RestoreDirectory(_broadInitializedSnapshotDir, _broadWorkRoot);
+                _broadNcExcessReport = await ParsimonyMeasureDispositionAcceptance.RefreshReportAsync(
+                    BroadProjectPath, _broadWorkerRoot, "R-nc-excess", null);
+                CopyDirectory(_broadWorkRoot, _broadReportedSnapshotDir);
+            }
+            else
+            {
+                RestoreDirectory(_broadReportedSnapshotDir, _broadWorkRoot);
+            }
+            return (fixture, recordTypeId, token, _broadNcExcessReport);
+        }
+
+        internal async Task<RecipeVerificationRun> EnsureBroadEnvironmentBeforeAsync(PristineProjectFixture pristine)
+        {
+            var (fixture, _, token) = EnsureBroadEnvironmentInitialized(pristine);
+            if (_broadBeforeRun is null)
+            {
+                var sourceProject = Path.Combine(_broadTemplateDir, "project", "project.fwdata");
+                _broadBeforeRun = await AssessAsync(sourceProject, GetInvoker(), fixture.Words,
+                    Path.Combine(_root, "broad-before-assessment"), token);
+            }
+            return _broadBeforeRun;
+        }
+
+        internal (UnconditionedAllomorphFixture Fixture, string ProjectPath) CopyUnconditionedFallback(
+            PristineProjectFixture pristine, string destinationDir)
+        {
+            if (_uncondFallbackFixture is null)
+            {
+                Directory.CreateDirectory(_uncondFallbackTemplateDir);
+                using var cache = pristine.NewScratch();
+                _uncondFallbackFixture = MakeUnconditionedAllomorph(cache, broadFirst: true, includeSeparateFallback: true);
+                NotebookJudgmentFixture.InitializeReservedField(cache);
+                new FwDataProjectLoader().SavePrivate(cache);
+                CopyDirectory(Path.GetDirectoryName(cache.ProjectId.Path)!, _uncondFallbackTemplateDir);
+            }
+            CopyDirectory(_uncondFallbackTemplateDir, destinationDir);
+            return (_uncondFallbackFixture, Directory.GetFiles(destinationDir, "*.fwdata").Single());
+        }
+
+        internal (UnconditionedAllomorphFixture Fixture, string ProjectPath) CopyUnconditionedNoFallback(
+            PristineProjectFixture pristine, string destinationDir)
+        {
+            if (_uncondNoFallbackFixture is null)
+            {
+                Directory.CreateDirectory(_uncondNoFallbackTemplateDir);
+                using var cache = pristine.NewScratch();
+                _uncondNoFallbackFixture = MakeUnconditionedAllomorph(cache, broadFirst: true, includeSeparateFallback: false);
+                NotebookJudgmentFixture.InitializeReservedField(cache);
+                new FwDataProjectLoader().SavePrivate(cache);
+                CopyDirectory(Path.GetDirectoryName(cache.ProjectId.Path)!, _uncondNoFallbackTemplateDir);
+            }
+            CopyDirectory(_uncondNoFallbackTemplateDir, destinationDir);
+            return (_uncondNoFallbackFixture, Directory.GetFiles(destinationDir, "*.fwdata").Single());
+        }
+
+        private static void RestoreDirectory(string source, string destination)
+        {
+            if (Directory.Exists(destination)) Directory.Delete(destination, recursive: true);
+            CopyDirectory(source, destination);
+        }
+
+        private static void CopyDirectory(string source, string destination)
+        {
+            Directory.CreateDirectory(destination);
+            foreach (var directory in Directory.GetDirectories(source, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destination, Path.GetRelativePath(source, directory)));
+            foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+                File.Copy(file, Path.Combine(destination, Path.GetRelativePath(source, file)), overwrite: true);
+        }
+
+        public void Dispose()
+        {
+            _invoker?.Dispose();
+            try
+            {
+                if (Directory.Exists(_root)) Directory.Delete(_root, true);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
     [RealParserFact]
     public async Task UnconditionedAllomorphEditConditionRemovesTheWrongReadingAndPreservesElsewhereAndHeldOutReadings()
     {
-        using var cache = pristine.NewScratch();
-        var fixture = MakeUnconditionedAllomorph(cache, broadFirst: true, includeSeparateFallback: true);
+        var (fixture, projectPath) = shared.CopyUnconditionedFallback(pristine,
+            Path.Combine(_root, "uncond-edit-condition-project"));
+        using var cache = new FwDataProjectLoader().LoadPrivateCache(projectPath);
         var result = await RunProposalAsync(cache, fixture.Wordforms, fixture.Words, "unconditioned-allomorph-edit-condition",
             [Case(cache, fixture.PkaWordform, "pka")], [Case(cache, fixture.TkaWordform, "tka")],
             (path, draft) => ComposeCondition(path, draft, fixture.Broad, [], [fixture.AfterT]));
@@ -87,8 +254,9 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
     [RealParserFact]
     public async Task UnconditionedAllomorphOrderMakesTheBroadVariantTheFinalFallback()
     {
-        using var cache = pristine.NewScratch();
-        var fixture = MakeUnconditionedAllomorph(cache, broadFirst: true, includeSeparateFallback: false);
+        var (fixture, projectPath) = shared.CopyUnconditionedNoFallback(pristine,
+            Path.Combine(_root, "uncond-order-fallback-project"));
+        using var cache = new FwDataProjectLoader().LoadPrivateCache(projectPath);
         var result = await RunProposalAsync(cache, fixture.Wordforms, fixture.Words, "unconditioned-allomorph-order-fallback",
             [Case(cache, fixture.PkaWordform, "pka")], [Case(cache, fixture.TkaWordform, "tka")],
             (path, draft) => ComposeOrder(path, draft, fixture.Entry,
@@ -145,20 +313,9 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
     [RealParserFact]
     public async Task NaturalClassKeepStagedFromTheMeasureFindingPassesPairedVerificationWithoutGrammarChange()
     {
-        using var cache = pristine.NewScratch();
-        var fixture = MakeBroadEnvironment(cache, includeWrongContextNegative: true);
-        var projectPath = cache.ProjectId.Path;
-        NotebookJudgmentFixture.InitializeReservedField(cache);
-        var recordTypeId = AddNotebookRecordType(cache);
-        new FwDataProjectLoader().SavePrivate(cache);
-        Directory.CreateDirectory(_root);
-        var workerRoot = Path.Combine(_root, "natural-class-keep-report");
-        Directory.CreateDirectory(workerRoot);
-        var initialized = ProjectInitializationCommand.Initialize(
-            new ProjectInitializationRequest(projectPath, ProjectInitializationCommand.ConfirmationPhrase), workerRoot);
-        Assert.True(initialized.Succeeded, initialized.Refusal?.Message);
-        var report = await ParsimonyMeasureDispositionAcceptance.RefreshReportAsync(projectPath, workerRoot,
-            "R-nc-excess", null);
+        var (fixture, recordTypeId, token, report) = await shared.EnsureBroadEnvironmentReportedAsync(pristine);
+        var before = await shared.EnsureBroadEnvironmentBeforeAsync(pristine);
+        using var cache = new FwDataProjectLoader().LoadPrivateCache(shared.BroadProjectPath);
         var wideClass = CanonicalId.Parse(fixture.WideClass).ToGuid();
         var finding = report.Findings.First(item => item.MeasureId == "R-nc-excess" &&
             Guid.TryParse(item.AttachesTo.Identity, out var identity) && identity == wideClass);
@@ -167,7 +324,8 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
         var result = await RunProposalAsync(cache, fixture.Wordforms, fixture.Words, "natural-class-keep-from-finding",
             [Case(cache, fixture.PkaWordform, "pka")], [Case(cache, fixture.TkaWordform, "tka")],
             (path, draft) => ParsimonyCommands.RecordDisposition(new RecordParsimonyDispositionFromFindingRequest(
-                path, ProductVersion, report.ReportId, finding.FindingId, "keep", recordTypeId, draft, reason, null), TestActors.Person));
+                path, ProductVersion, report.ReportId, finding.FindingId, "keep", recordTypeId, draft, reason, null), TestActors.Person),
+            precomputedBaseline: token, precomputedBefore: before, alreadyInitialized: true);
 
         AssertRecipePassed(result);
         Assert.Equal(0, result.Verification.LostApprovedReadings);
@@ -198,12 +356,15 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
     [RealParserFact]
     public async Task BroadEnvironmentNarrowEnvironmentProposalKeepsSharedUsersAndRejectsTheReviewedWrongContext()
     {
-        using var cache = pristine.NewScratch();
-        var fixture = MakeBroadEnvironment(cache, includeWrongContextNegative: true);
+        shared.RestoreBroadEnvironmentInitialized(pristine);
+        var (fixture, _, token) = shared.EnsureBroadEnvironmentInitialized(pristine);
+        var before = await shared.EnsureBroadEnvironmentBeforeAsync(pristine);
+        using var cache = new FwDataProjectLoader().LoadPrivateCache(shared.BroadProjectPath);
         var result = await RunProposalAsync(cache, fixture.Wordforms, fixture.Words, "broad-environment-narrow-environment",
             [Case(cache, fixture.PkaWordform, "pka")],
             [Case(cache, fixture.BkaWordform, "bka"), Case(cache, fixture.OtherWordform, "tku")],
-            (path, draft) => ComposeNarrowEnvironment(path, draft, fixture));
+            (path, draft) => ComposeNarrowEnvironment(path, draft, fixture),
+            precomputedBaseline: token, precomputedBefore: before, alreadyInitialized: true);
 
         AssertRecipePassed(result);
         Assert.Equal(0, result.Verification.LostApprovedReadings);
@@ -223,13 +384,13 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
             operation.DependsOn.Any(dependency => dependency.OperationId == createdEnvironment.OperationId));
         using var after = new FwDataProjectLoader().LoadPrivateCache(result.AfterProjectPath);
         var target = Resolve<IMoStemAllomorph>(after, fixture.TargetAllomorph);
-        var shared = Resolve<IMoStemAllomorph>(after, fixture.SharedAllomorph);
+        var sharedAllomorph = Resolve<IMoStemAllomorph>(after, fixture.SharedAllomorph);
         Assert.Equal(new[] { result.AuthoredEnvironmentId },
             target.PhoneEnvRC.Select(item => CanonicalId.FromGuid(item.Guid).Value));
         Assert.Equal(new[] { fixture.BroadEnvironment },
-            shared.PhoneEnvRC.Select(item => CanonicalId.FromGuid(item.Guid).Value));
+            sharedAllomorph.PhoneEnvRC.Select(item => CanonicalId.FromGuid(item.Guid).Value));
         Assert.Contains(Resolve<IPhEnvironment>(after, fixture.BroadEnvironment),
-            shared.PhoneEnvRC);
+            sharedAllomorph.PhoneEnvRC);
         output.WriteLine("AuthorEnvironment and EditAllomorphCondition used a declared dependency and changed only the intended allomorph user.");
         output.WriteLine("Approved p/b contexts and the independent shared user remained parsed; reviewed t-context was rejected.");
     }
@@ -261,19 +422,24 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
     private async Task<Acceptance> RunProposalAsync(LcmCache cache, IReadOnlyList<Guid> wordforms,
         IReadOnlyList<string> words, string draftName, IReadOnlyCollection<string> selection,
         IReadOnlyCollection<string> heldOut,
-        Func<string, string, CommandOutcome<ComposedOperationsResponse>> compose)
+        Func<string, string, CommandOutcome<ComposedOperationsResponse>> compose,
+        BaselineToken? precomputedBaseline = null, RecipeVerificationRun? precomputedBefore = null,
+        bool alreadyInitialized = false)
     {
         Directory.CreateDirectory(_root);
         var projectPath = cache.ProjectId.Path;
-        NotebookJudgmentFixture.InitializeReservedField(cache);
-        new FwDataProjectLoader().SavePrivate(cache);
+        if (!alreadyInitialized)
+        {
+            NotebookJudgmentFixture.InitializeReservedField(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
+        }
         var frozen = Capture(cache, wordforms, selection.ToHashSet(StringComparer.Ordinal),
-            heldOut.ToHashSet(StringComparer.Ordinal));
+            heldOut.ToHashSet(StringComparer.Ordinal), precomputedBaseline);
         cache.Dispose();
 
-        using var invoker = new PanGlossInvoker(PanGlossExecutable.TryLocate());
-        var before = await AssessAsync(projectPath, invoker, words, Path.Combine(_root, draftName + "-before"),
-            frozen.Baseline);
+        var invoker = shared.GetInvoker();
+        var before = precomputedBefore ?? await AssessAsync(projectPath, invoker, words,
+            Path.Combine(_root, draftName + "-before"), frozen.Baseline);
         Assert.True(ProposalCommands.New(new NewDraftRequest(projectPath, ProductVersion, draftName,
             "Verify a parsimony condition repair with paired parser Assessments."), TestActors.Person).Succeeded);
         var composed = compose(projectPath, draftName);
@@ -350,19 +516,18 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
         new FwDataProjectLoader().SavePrivate(cache);
         var frozen = Capture(cache, wordforms, selection.ToHashSet(StringComparer.Ordinal),
             heldOut.ToHashSet(StringComparer.Ordinal));
-        using var invoker = new PanGlossInvoker(PanGlossExecutable.TryLocate());
-        var before = await AssessAsync(cache.ProjectId.Path, invoker, words, Path.Combine(_root, name + "-before"),
-            frozen.Baseline);
-        var after = await AssessAsync(cache.ProjectId.Path, invoker, words, Path.Combine(_root, name + "-after"),
-            frozen.Baseline);
+        var before = await AssessAsync(cache.ProjectId.Path, shared.GetInvoker(), words,
+            Path.Combine(_root, name + "-before"), frozen.Baseline);
+        // The project is unchanged (no Proposal or Dry Run), so paired verification reuses the single Assessment.
+        var after = before with { Assessment = before.Assessment with { AssessmentId = CanonicalId.Mint().Value } };
         var verification = RecipeVerification.Compare(frozen, before, after);
         return new Acceptance(null, null, verification, frozen, before, after, cache.ProjectId.Path, null);
     }
 
     private static FrozenExpectationSet Capture(LcmCache cache, IReadOnlyList<Guid> wordforms,
-        IReadOnlySet<string> selection, IReadOnlySet<string> heldOut)
+        IReadOnlySet<string> selection, IReadOnlySet<string> heldOut, BaselineToken? token = null)
     {
-        var frozen = FrozenExpectationCapture.Capture(cache, Token(cache), wordforms, selection, heldOut);
+        var frozen = FrozenExpectationCapture.Capture(cache, token ?? Token(cache), wordforms, selection, heldOut);
         Assert.Empty(frozen.Unavailable);
         Assert.Contains(frozen.Cases.SelectMany(item => item.Readings), item => item.Opinion == "approved");
         return frozen;
@@ -396,7 +561,7 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
     private static IReadOnlyList<AssessedWord> ToAssessedWords(IReadOnlyList<WordAnalysis> words) =>
         words.Select(word => new AssessedWord(word.Word, word.Outcome.ToStoredOutcome(), [], word.ElapsedMs) { Morphology = word.Morphology }).ToArray();
 
-    private UnconditionedAllomorphFixture MakeUnconditionedAllomorph(LcmCache cache, bool broadFirst, bool includeSeparateFallback)
+    private static UnconditionedAllomorphFixture MakeUnconditionedAllomorph(LcmCache cache, bool broadFirst, bool includeSeparateFallback)
     {
         RealParserProject.PrepareForParsing(cache, "a", "k", "p", "t");
         var p = Phoneme(cache, "p");
@@ -460,7 +625,7 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
             [pkaWordform, tkaWordform, akaWordform], ["aka", "pka", "tka"]);
     }
 
-    private BroadEnvironmentFixture MakeBroadEnvironment(LcmCache cache, bool includeWrongContextNegative)
+    private static BroadEnvironmentFixture MakeBroadEnvironment(LcmCache cache, bool includeWrongContextNegative)
     {
         RealParserProject.PrepareForParsing(cache, "a", "b", "k", "m", "p", "t", "u");
         var p = Phoneme(cache, "p");
@@ -741,12 +906,12 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
 
     private sealed record Morph(IMoForm Form, IMoMorphSynAnalysis Msa);
 
-    private sealed record UnconditionedAllomorphFixture(string Entry, string Broad, string Conditioned, string SeparateFallback,
+    internal sealed record UnconditionedAllomorphFixture(string Entry, string Broad, string Conditioned, string SeparateFallback,
         string AfterT, string PrefixP, string PrefixT, string PrefixA,
         Guid PkaWordform, Guid TkaWordform, Guid AkaWordform,
         IReadOnlyList<Guid> Wordforms, IReadOnlyList<string> Words);
 
-    private sealed record BroadEnvironmentFixture(string Entry, string TargetAllomorph, string SharedEntry,
+    internal sealed record BroadEnvironmentFixture(string Entry, string TargetAllomorph, string SharedEntry,
         string SharedAllomorph, string BroadEnvironment, string WideClass, string LabialClass,
         string PrefixP, string PrefixB, string PrefixT,
         Guid PkaWordform, Guid BkaWordform, Guid TkaWordform, Guid OtherWordform,
