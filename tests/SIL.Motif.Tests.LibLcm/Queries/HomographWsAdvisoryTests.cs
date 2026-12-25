@@ -71,4 +71,26 @@ public sealed class HomographWsAdvisoryTests(PristineProjectFixture pristine)
         Assert.Contains(vernWs, advisory.Message, StringComparison.Ordinal);
         Assert.Contains("compose-set-homograph-ws", advisory.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void WhitespaceOrPaddedHomographWsEmitsAdvisory()
+    {
+        using var cache = pristine.NewScratch();
+        var vernWs = Vern(cache);
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            cache.LangProject.HomographWs = "   ");
+
+        var whitespace = GrammarAdvisorySweep.HomographWritingSystemAdvisory(cache);
+        Assert.NotNull(whitespace);
+        Assert.Equal(GrammarCheckAdvisoryCodes.HomographWritingSystemMismatch, whitespace.Code);
+        Assert.Contains("whitespace", whitespace.Message, StringComparison.Ordinal);
+
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            cache.LangProject.HomographWs = $" {vernWs} ");
+
+        var padded = GrammarAdvisorySweep.HomographWritingSystemAdvisory(cache);
+        Assert.NotNull(padded);
+        Assert.Equal(GrammarCheckAdvisoryCodes.HomographWritingSystemMismatch, padded.Code);
+        Assert.Contains($"' {vernWs} '", padded.Message, StringComparison.Ordinal);
+    }
 }

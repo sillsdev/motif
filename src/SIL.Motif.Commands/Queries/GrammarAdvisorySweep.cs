@@ -58,12 +58,14 @@ internal static class GrammarAdvisorySweep
     {
         var currentVernacular = cache.ServiceLocator.WritingSystems.CurrentVernacularWritingSystems;
         if (currentVernacular.Count == 0) return null;
-        var configured = cache.LangProject.HomographWs?.Trim() ?? string.Empty;
+        var configured = cache.LangProject.HomographWs ?? string.Empty;
         if (configured.Length > 0 &&
             currentVernacular.Any(system => string.Equals(system.Id, configured, StringComparison.Ordinal)))
             return null;
         var defaultVernacular = currentVernacular[0].Id;
-        var currentLabel = configured.Length == 0 ? "(unset)" : $"'{configured}'";
+        var currentLabel = configured.Length == 0
+            ? "(unset)"
+            : string.IsNullOrWhiteSpace(configured) ? $"whitespace ('{configured}')" : $"'{configured}'";
         var vernList = string.Join(", ", currentVernacular.Select(system => $"'{system.Id}'"));
         return new GrammarCheckAdvisory(GrammarCheckAdvisoryCodes.HomographWritingSystemMismatch,
             $"LanguageProject.HomographWs is {currentLabel}, which is not one of the project's current vernacular " +

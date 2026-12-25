@@ -19,6 +19,7 @@ internal sealed class HomographNumbering
     private readonly ILexEntry _entry;
     private readonly string? _newText;
     private readonly string? _beforeKey;
+    private readonly string[] _beforeCandidateKeys;
     private readonly Dictionary<Guid, int> _before = [];
 
     private HomographNumbering(ILexEntry entry, string? newText)
@@ -26,6 +27,31 @@ internal sealed class HomographNumbering
         _entry = entry;
         _newText = newText;
         _beforeKey = entry.HomographFormKey;
+        _beforeCandidateKeys = CaptureCandidateKeys(entry, _beforeKey, newText);
+    }
+
+    private static string[] CaptureCandidateKeys(ILexEntry entry, string? beforeKey, string? newText)
+    {
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        static void Add(HashSet<string> set, string? value)
+        {
+            if (!string.IsNullOrEmpty(value)) set.Add(value);
+        }
+        Add(keys, beforeKey);
+        Add(keys, newText);
+        // Snapshot "???" and lexeme-form buckets to avoid false 0 -> N diffs.
+        Add(keys, "???");
+        var homographWs = entry.Cache.LangProject.HomographWs;
+        var wsHandle = string.IsNullOrEmpty(homographWs) ? 0 : entry.Cache.WritingSystemFactory.GetWsFromStr(homographWs);
+        if (wsHandle > 0)
+        {
+            var lexeme = entry.LexemeFormOA?.Form.get_String(wsHandle)?.Text;
+            Add(keys, lexeme);
+            Add(keys, lexeme?.Trim('-', '=', '~', ' '));
+        }
+        if (!string.IsNullOrEmpty(newText))
+            Add(keys, newText.Trim('-', '=', '~', ' '));
+        return keys.ToArray();
     }
 
     /// <summary>Records the numbers of the entry and of every entry that shares its form now or will share the new form.</summary>
@@ -43,7 +69,9 @@ internal sealed class HomographNumbering
     private IEnumerable<ILexEntry> Candidates()
     {
         var repository = _entry.Cache.ServiceLocator.GetInstance<ILexEntryRepository>();
-        var keys = new[] { _beforeKey, _entry.HomographFormKey, _newText }.Where(key => !string.IsNullOrEmpty(key)).Distinct();
+        var keys = _beforeCandidateKeys.Concat(new[] { _entry.HomographFormKey, _newText })
+            .Where(key => !string.IsNullOrEmpty(key))
+            .Distinct(StringComparer.Ordinal);
         return keys.SelectMany(key => repository.GetHomographs(key!)).Where(other => other.IsValidObject);
     }
 
@@ -59,6 +87,7 @@ internal sealed class HomographNumbering
                 yield return other;
             foreach (var guid in _before.Keys)
             {
+                if (seen.Contains(guid)) continue;
                 if (repository.TryGetObject(guid, out var previous) && previous.IsValidObject)
                     yield return previous;
             }
@@ -78,16 +107,23 @@ internal sealed class HomographNumbering
             homographNumbers = ordered.Select(change => new
             {
                 entry = CanonicalId.FromGuid(change.Entry.Guid).Value,
-                form,
+                form = change.Entry.HomographFormKey ?? string.Empty,
                 before = change.Before,
                 after = change.After,
                 isThisEntry = change.Entry.Guid == _entry.Guid,
             }),
             summary = "Homograph numbers as FieldWorks assigns them for '" + form + "': " + string.Join("; ",
-                ordered.Select(change => (change.Entry.Guid == _entry.Guid ? "this entry" : "existing entry " +
-                    CanonicalId.FromGuid(change.Entry.Guid).Value) + " " +
-                    change.Before.ToString(CultureInfo.InvariantCulture) + " -> " +
-                    change.After.ToString(CultureInfo.InvariantCulture))) + ".",
+                ordered.Select(change =>
+                {
+                    var entryForm = change.Entry.HomographFormKey ?? string.Empty;
+                    var label = change.Entry.Guid == _entry.Guid ? "this entry" : "existing entry " +
+                        CanonicalId.FromGuid(change.Entry.Guid).Value;
+                    if (!string.Equals(entryForm, form, StringComparison.Ordinal))
+                        label += " ('" + entryForm + "')";
+                    return label + " " +
+                        change.Before.ToString(CultureInfo.InvariantCulture) + " -> " +
+                        change.After.ToString(CultureInfo.InvariantCulture);
+                })) + ".",
         });
     }
 }

@@ -113,4 +113,82 @@ public sealed class LexEntryCitationFormHomographTests(PristineProjectFixture pr
         // Live cache remains unchanged after Dry Run.
         Assert.Equal([1, 2], new[] { Get<ILexEntry>(cache, first).HomographNumber, Get<ILexEntry>(cache, second).HomographNumber });
     }
+
+    [Fact]
+    public void ClearCitationForm_RevertingToExistingHomographBucket_ReportsTrueBeforeNumbersAndPerEntryForm()
+    {
+        using var cache = pristine.NewScratch();
+        var vernWs = Vern(cache);
+        var verb = AddCategory(cache, "Verb");
+        var pair1 = AddStem(cache, "noro", verb).Entry;
+        var pair2 = AddStem(cache, "noro", verb).Entry;
+        var mover = AddStem(cache, "noro", verb).Entry;
+        var oldCit1 = AddStem(cache, "tulo", verb).Entry;
+        var oldCit2 = AddStem(cache, "veko", verb).Entry;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            cache.LangProject.HomographWs = vernWs;
+            Get<ILexEntry>(cache, mover).CitationForm.set_String(cache.DefaultVernWs, "tulo");
+        });
+        Assert.Equal([1, 2], new[] { Get<ILexEntry>(cache, pair1).HomographNumber, Get<ILexEntry>(cache, pair2).HomographNumber });
+        Assert.Equal([1, 2], new[] { Get<ILexEntry>(cache, oldCit1).HomographNumber, Get<ILexEntry>(cache, mover).HomographNumber });
+        Assert.Equal(0, Get<ILexEntry>(cache, oldCit2).HomographNumber);
+
+        var proposal = Proposal([ClearCitationForm(mover, vernWs)]);
+        var dryRun = ScratchDryRun.Of(cache, proposal);
+        var preview = Assert.Single(dryRun.ExpectedEffects, effect => effect.Preview is not null).Preview!.Value;
+
+        var numbers = preview.GetProperty("homographNumbers").EnumerateArray().ToArray();
+        // Existing 'noro' entries already had numbers 1 and 2, so they must never appear as 0 -> N diffs.
+        foreach (var row in numbers)
+        {
+            var id = row.GetProperty("entry").GetString();
+            var before = row.GetProperty("before").GetInt32();
+            if (id == pair1.Value || id == pair2.Value)
+                Assert.True(before > 0, $"Unchanged destination entry {id} reported false before={before}.");
+            if (id == oldCit1.Value)
+                Assert.Equal("tulo", row.GetProperty("form").GetString());
+            if (id == mover.Value)
+                Assert.Equal("noro", row.GetProperty("form").GetString());
+        }
+        Assert.Contains(numbers, n => n.GetProperty("entry").GetString() == oldCit1.Value &&
+            n.GetProperty("before").GetInt32() == 1 && n.GetProperty("after").GetInt32() == 0);
+        Assert.Contains(numbers, n => n.GetProperty("entry").GetString() == mover.Value &&
+            n.GetProperty("before").GetInt32() == 2 && n.GetProperty("after").GetInt32() == 3);
+    }
+
+    [Fact]
+    public void SetCitationForm_EnteringPreExistingQuestionMarkBucket_DoesNotEmitFalseZeroToN()
+    {
+        using var cache = pristine.NewScratch();
+        var vernWs = Vern(cache);
+        var analWs = Anal(cache);
+        var verb = AddCategory(cache, "Verb");
+        var existing1 = AddStem(cache, "rako", verb).Entry;
+        var existing2 = AddStem(cache, "mira", verb).Entry;
+        var incoming = AddStem(cache, "luno", verb).Entry;
+
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            cache.LangProject.HomographWs = analWs;
+            Get<ILexEntry>(cache, existing1).CitationForm.set_String(cache.DefaultVernWs, "rako");
+            Get<ILexEntry>(cache, existing2).CitationForm.set_String(cache.DefaultVernWs, "mira");
+        });
+        var beforeExisting1 = Get<ILexEntry>(cache, existing1).HomographNumber;
+        var beforeExisting2 = Get<ILexEntry>(cache, existing2).HomographNumber;
+        Assert.True(beforeExisting1 > 0 && beforeExisting2 > 0);
+
+        var proposal = Proposal([SetCitationForm(incoming, vernWs, "luno")]);
+        var dryRun = ScratchDryRun.Of(cache, proposal);
+        var preview = Assert.Single(dryRun.ExpectedEffects, effect => effect.Preview is not null).Preview!.Value;
+
+        var numbers = preview.GetProperty("homographNumbers").EnumerateArray().ToArray();
+        Assert.DoesNotContain(numbers, n => n.GetProperty("entry").GetString() == existing1.Value);
+        Assert.DoesNotContain(numbers, n => n.GetProperty("entry").GetString() == existing2.Value);
+        var thisEntry = Assert.Single(numbers, n => n.GetProperty("isThisEntry").GetBoolean());
+        Assert.Equal(incoming.Value, thisEntry.GetProperty("entry").GetString());
+        Assert.Equal("???", thisEntry.GetProperty("form").GetString());
+        Assert.Equal(0, thisEntry.GetProperty("before").GetInt32());
+        Assert.True(thisEntry.GetProperty("after").GetInt32() > 0);
+    }
 }
