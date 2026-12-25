@@ -115,7 +115,11 @@ public sealed class ProjectCopyCommandTests : IClassFixture<ProjectCopyCommandTe
             if (_pristineTemplateDir is not null) return _pristineTemplateDir;
             var templateDir = Path.Combine(_root, "pristine-template");
             var staging = templateDir + ".staging";
-            TryDeleteDirectory(staging);
+            if (Directory.Exists(staging))
+            {
+                TryQuiesceAllDatabases(staging);
+                Directory.Delete(staging, recursive: true);
+            }
             try
             {
                 string sourceDir;
@@ -142,7 +146,11 @@ public sealed class ProjectCopyCommandTests : IClassFixture<ProjectCopyCommandTe
             if (_wordListTemplates.TryGetValue(sourcePath, out var existing)) return existing;
             var templateDir = Path.Combine(_root, "wl-template-" + _wordListTemplates.Count);
             var staging = templateDir + ".staging";
-            TryDeleteDirectory(staging);
+            if (Directory.Exists(staging))
+            {
+                TryQuiesceAllDatabases(staging);
+                Directory.Delete(staging, recursive: true);
+            }
             try
             {
                 string sourceDir;
@@ -284,7 +292,11 @@ public sealed class ProjectCopyCommandTests : IClassFixture<ProjectCopyCommandTe
         {
             QuiesceAllDatabases(sourceDir, checkpoint: true);
             var staging = snapshotDir + ".staging";
-            TryDeleteDirectory(staging);
+            if (Directory.Exists(staging))
+            {
+                TryQuiesceAllDatabases(staging);
+                Directory.Delete(staging, recursive: true);
+            }
             try
             {
                 CopyDirectory(sourceDir, staging);

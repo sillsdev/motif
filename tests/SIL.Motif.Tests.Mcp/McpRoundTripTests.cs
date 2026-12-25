@@ -217,16 +217,21 @@ public sealed class McpRoundTripTests(
         public CopiedWalkthroughProject RestoreCorpusBaselineProject(PristineProjectFixture pristine)
         {
             EnsureTemplate(pristine);
+            var fwDataPath = Path.Combine(_corpusWorkDir, "project", Path.GetFileName(_template!.FwDataPath));
             if (!_corpusBuilt)
             {
                 try
                 {
-                    if (Directory.Exists(_corpusWorkDir)) Directory.Delete(_corpusWorkDir, recursive: true);
+                    if (Directory.Exists(_corpusWorkDir))
+                    {
+                        EvictAllProjects(_corpusWorkDir);
+                        TryQuiesceAllDatabases(_corpusWorkDir);
+                        Directory.Delete(_corpusWorkDir, recursive: true);
+                    }
                     var projectDir = Path.Combine(_corpusWorkDir, "project");
                     var managedRoot = Path.Combine(_corpusWorkDir, "managed");
                     Directory.CreateDirectory(managedRoot);
                     CopyDirectory(_templateSnapshotDir, projectDir);
-                    var fwDataPath = Path.Combine(projectDir, Path.GetFileName(_template!.FwDataPath));
                     RegisterCorpus(fwDataPath);
                     var captured = BaselineCaptureCommand.Capture(
                         new BaselineCaptureRequest(fwDataPath, NoBackground: true), managedRoot);
@@ -236,17 +241,17 @@ public sealed class McpRoundTripTests(
                 }
                 catch
                 {
+                    SIL.Motif.Commands.Queries.TryWordSessions.Evict(fwDataPath);
                     TryDeleteDirectory(_corpusSnapshotDir);
                     TryQuiesceAllDatabases(_corpusWorkDir);
                     TryDeleteDirectory(_corpusWorkDir);
                     throw;
                 }
             }
+            SIL.Motif.Commands.Queries.TryWordSessions.Evict(fwDataPath);
             RestoreDirectory(_corpusSnapshotDir, _corpusWorkDir);
             return new CopiedWalkthroughProject(
-                _corpusWorkDir,
-                Path.Combine(_corpusWorkDir, "project", Path.GetFileName(_template!.FwDataPath)),
-                Path.Combine(_corpusWorkDir, "managed"),
+                _corpusWorkDir, fwDataPath, Path.Combine(_corpusWorkDir, "managed"),
                 Seed, Text, FirstMsaId, TextId, ownsRoot: false);
         }
 
@@ -273,7 +278,11 @@ public sealed class McpRoundTripTests(
         {
             if (checkpoint) QuiesceAllDatabases(sourceDir, checkpoint: true);
             var staging = snapshotDir + ".staging";
-            TryDeleteDirectory(staging);
+            if (Directory.Exists(staging))
+            {
+                TryQuiesceAllDatabases(staging);
+                Directory.Delete(staging, recursive: true);
+            }
             try
             {
                 CopyDirectory(sourceDir, staging);
@@ -294,6 +303,7 @@ public sealed class McpRoundTripTests(
                 .ToArray();
             if (Directory.Exists(targetDir))
             {
+                EvictAllProjects(targetDir);
                 TryQuiesceAllDatabases(targetDir);
                 Directory.Delete(targetDir, recursive: true);
             }
@@ -352,6 +362,13 @@ public sealed class McpRoundTripTests(
             catch (UnauthorizedAccessException) { }
         }
 
+        internal static void EvictAllProjects(string dir)
+        {
+            if (!Directory.Exists(dir)) return;
+            foreach (var fwData in Directory.EnumerateFiles(dir, "*.fwdata", SearchOption.AllDirectories))
+                SIL.Motif.Commands.Queries.TryWordSessions.Evict(fwData);
+        }
+
         public void Dispose()
         {
             var errors = new List<Exception>();
@@ -371,6 +388,9 @@ public sealed class McpRoundTripTests(
             Cleanup(() => _readOnlyNoBaselineProject?.Dispose());
             Cleanup(_sessionGate.Dispose);
             Cleanup(() => _template?.Dispose());
+            Cleanup(() => EvictAllProjects(_baselineWorkDir));
+            Cleanup(() => EvictAllProjects(_corpusWorkDir));
+            Cleanup(() => EvictAllProjects(_root));
             TryQuiesceAllDatabases(_baselineWorkDir);
             TryQuiesceAllDatabases(_corpusWorkDir);
             TryQuiesceAllDatabases(_root);
@@ -393,6 +413,7 @@ public sealed class McpRoundTripTests(
 
         public void Dispose()
         {
+            SIL.Motif.Commands.Queries.TryWordSessions.Evict(FwDataPath);
             SeededWalkthroughFixture.TryQuiesceAllDatabases(root);
             if (!ownsRoot) return;
             try { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
