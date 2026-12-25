@@ -115,6 +115,14 @@ public static class TrialReviewTextRenderer
         foreach (var stopped in report.StoppedWords ?? [])
             text.AppendLine(stopped.Word + " (" + stopped.Side.ToString().ToLowerInvariant() + "): " +
                 string.Join(", ", stopped.Reasons) + "; " + string.Join("; ", stopped.Details));
+        if (report.Summary.Warnings is { NewCount: > 0 } warnings)
+        {
+            text.AppendLine($"New warnings: {warnings.NewCount}" + (warnings.Added is { Count: > 0 }
+                ? " (summary.warnings.added)" : " (motif warnings --proposal " + report.Pins.ProposalId + ")"));
+            foreach (var item in warnings.Added ?? [])
+                text.AppendLine($"  [{item.Severity}] {item.Code}: {item.Description}" +
+                    (item.SubjectIds.Count > 0 ? " (" + string.Join(", ", item.SubjectIds) + ")" : ""));
+        }
         text.AppendLine($"Incomplete: {Count(report.Summary.Incomplete.AffectedWords)} wordforms; {Count(report.Summary.Incomplete.RequiredCases)} required cases");
         if (report.Limitations.Count != 0 || report.Summary.Incomplete.EvidenceGapCount != 0)
             text.AppendLine("Some comparisons could not be made; see Incomplete and limitations.");

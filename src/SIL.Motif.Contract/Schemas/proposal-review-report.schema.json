@@ -1495,12 +1495,45 @@
         },
         "unavailable": {
           "type": "string"
+        },
+        "added": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NewWarning"
+          }
         }
       },
       "required": [
         "newCount",
         "resolvedCount",
         "preExistingCount"
+      ],
+      "additionalProperties": false
+    },
+    "NewWarning": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "severity": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "subjectIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "code",
+        "severity",
+        "description",
+        "subjectIds"
       ],
       "additionalProperties": false
     },

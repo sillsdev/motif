@@ -53,6 +53,32 @@ public sealed class ReviewReportExpandedTests
     }
 
     [Fact]
+    public void WarningSummaryAddedRoundTripsStrictlyAndMatchesTheSchema()
+    {
+        var bare = new WarningSummary(0, 0, 0);
+        var bareJson = JsonSerializer.Serialize(bare, ReviewJson.Options);
+        Assert.False(JsonNode.Parse(bareJson)!.AsObject().ContainsKey("added"));
+        AssertSchema(bareJson, "WarningSummary");
+
+        var summary = new WarningSummary(1, 0, 0)
+        {
+            Added = [new NewWarning("rule.skip", "warning", "Skipped rule", ["obj-1"])],
+        };
+        var json = JsonSerializer.Serialize(summary, ReviewJson.Options);
+        AssertSchema(json, "WarningSummary");
+        var back = JsonSerializer.Deserialize<WarningSummary>(json, ReviewJson.Options)!;
+        var item = Assert.Single(back.Added!);
+        Assert.Equal("rule.skip", item.Code);
+        Assert.Equal("warning", item.Severity);
+        Assert.Equal("Skipped rule", item.Description);
+        Assert.Equal(["obj-1"], item.SubjectIds);
+
+        var extra = JsonNode.Parse(json)!.AsObject();
+        extra["added"]![0]!["extra"] = 1;
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<WarningSummary>(extra.ToJsonString(), ReviewJson.Options));
+    }
+
+    [Fact]
     public void RetirementRowCountsRequireASignatureAndRejectInvalidValues()
     {
         var signature = new SIL.Motif.Contract.HandAnalysis.ReadingSignature(

@@ -762,6 +762,24 @@ public sealed record NegativeSummary(
 }
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record NewWarning(
+    [property: JsonRequired] string Code,
+    [property: JsonRequired] string Severity,
+    [property: JsonRequired] string Description,
+    [property: JsonRequired] IReadOnlyList<string> SubjectIds) : IJsonOnDeserialized, IJsonOnSerializing
+{
+    void IJsonOnDeserialized.OnDeserialized() => Validate();
+    void IJsonOnSerializing.OnSerializing() => Validate();
+
+    private void Validate()
+    {
+        if (Code is null || Severity is null || Description is null ||
+            SubjectIds is null || SubjectIds.Any(item => item is null))
+            throw new JsonException("Invalid NewWarning.");
+    }
+}
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record WarningSummary(
     [property: JsonRequired]
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] long? NewCount,
@@ -770,9 +788,16 @@ public sealed record WarningSummary(
     [property: JsonRequired]
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] long? PreExistingCount) : IJsonOnDeserialized, IJsonOnSerializing
 {
+    /// <summary>The maximum number of new warnings named in <see cref="Added"/>.</summary>
+    public const int MaxAddedShown = 50;
+
     /// <summary>Why the counts are null; absent when they are integers, so null never reads as zero.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Unavailable { get; init; }
+
+    /// <summary>Up to <see cref="MaxAddedShown"/> new warnings with their code, text and affected objects; omitted when none or unavailable.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<NewWarning>? Added { get; init; }
 
     void IJsonOnDeserialized.OnDeserialized() => Validate();
     void IJsonOnSerializing.OnSerializing() => Validate();
@@ -781,7 +806,8 @@ public sealed record WarningSummary(
     {
         if (NewCount is < 0 or > 9007199254740991L ||
             ResolvedCount is < 0 or > 9007199254740991L ||
-            PreExistingCount is < 0 or > 9007199254740991L)
+            PreExistingCount is < 0 or > 9007199254740991L ||
+            Added is { } added && added.Any(item => item is null))
             throw new JsonException("Invalid WarningSummary.");
     }
 }

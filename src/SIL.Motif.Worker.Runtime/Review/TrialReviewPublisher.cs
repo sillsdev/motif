@@ -390,7 +390,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             parsimony?.Pins ?? [], inputs.EvidenceManifestDigest, algorithm);
         var parseCost = ParseCostBuilder.Build(work, workPairs,
             ParserWorkSum.WorkCap(repository, partitionsBefore), ParserWorkSum.WorkCap(repository, partitionsAfter));
-        var summary = BuildSummary(facts, inputs, ledger, overlappingLosses.Count, negativeSets.Order(StringComparer.Ordinal).ToArray(), hasWarnings)
+        var warningRows = hasWarnings ? WarningRows(ledger.BeforeWarnings!, ledger.AfterWarnings!) : null;
+        var summary = BuildSummary(facts, inputs, ledger, overlappingLosses.Count, negativeSets.Order(StringComparer.Ordinal).ToArray(), hasWarnings, warningRows)
             with { Gains = BuildGains(facts, inputs, proposal.Operations, unmeasuredCases), RuleAttempts = BuildRuleAttempts(inputs, proposal.Operations, new HypothesisRuleAttemptLedger(new HypothesisRepository(_database))), GdrSync = ClaimsTouched(ledger, changedWords, proposal.ProposalId.Value), ShadowedAlternates = ledger.ShadowedAlternates,
                 ParseCost = parseCost.PairedWords == 0 && parseCost.Rows.Count == 0 ? null : parseCost };
         if (dryRun is not null) summary = summary with { Effects = new EffectsSummary(dryRun.Value.Count, true) };
@@ -608,7 +609,6 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             MeasuredFormsCount = measuredFormsCount,
             ParsedBeforeFormsCount = parsedBeforeFormsCount,
         };
-        var warningRows = hasWarnings ? WarningRows(ledger.BeforeWarnings!, ledger.AfterWarnings!) : null;
         estimate = checked(estimate + (long)((warningRows?.Count ?? 0) + (parsimony?.Rows.Count ?? 0)) * 2_200L);
         var sections = new List<string> { "evidence" };
         if (warningRows is not null) sections.Add("warnings");
@@ -746,23 +746,22 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         }
     }
 
-    private static IReadOnlyList<ReviewSectionItem>? WarningRows(IReadOnlyList<GrammarWarning> before,
+    private static IReadOnlyList<ReviewSectionItem> WarningRows(IReadOnlyList<GrammarWarning> before,
         IReadOnlyList<GrammarWarning> after)
     {
-        Dictionary<string, (GrammarWarning Warning, ReviewDiagnostic Diagnostic)>? Map(IReadOnlyList<GrammarWarning> warnings)
+        Dictionary<string, (GrammarWarning Warning, ReviewDiagnostic Diagnostic)> Map(IReadOnlyList<GrammarWarning> warnings)
         {
             var rows = new Dictionary<string, (GrammarWarning, ReviewDiagnostic)>(StringComparer.Ordinal);
             foreach (var warning in warnings)
             {
                 var diagnostic = ReviewDiagnosticIdentity.FromGrammarWarning(warning);
-                if (!ReviewDiagnosticIdentity.TryCreate(diagnostic, out var id)) return null;
+                if (!ReviewDiagnosticIdentity.TryCreate(diagnostic, out var id)) continue;
                 rows.TryAdd(id, (warning, diagnostic));
             }
             return rows;
         }
         var old = Map(before);
         var current = Map(after);
-        if (old is null || current is null) return null;
         return old.Keys.Union(current.Keys).Order(StringComparer.Ordinal).Select(id =>
         {
             var hasBefore = old.TryGetValue(id, out var earlier);
@@ -862,17 +861,34 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         return RuleAttemptSummary.Create(shapes, ledger, inputs.ParsimonyBlockOn ?? []);
     }
 
-    private static WarningSummary WarningCounts(TrialReviewLedger ledger, ReviewAccumulatedFacts facts, bool hasWarnings)
+    private static WarningSummary WarningCounts(TrialReviewLedger ledger, ReviewAccumulatedFacts facts,
+        bool hasWarnings, IReadOnlyList<ReviewSectionItem>? warningRows)
     {
         if (!hasWarnings || facts.Findings is null)
             return new WarningSummary(null, null, null) { Unavailable = "paired-warning-evidence-unavailable" };
         var removed = facts.Findings.RemovedWarnings.Count;
+        var addedIds = facts.Findings.AddedWarnings.ToHashSet(StringComparer.Ordinal);
+        NewWarning[]? added = null;
+        if (addedIds.Count > 0 && warningRows is not null)
+        {
+            added = warningRows.Select(item => item.Row).OfType<DiagnosticRow>()
+                .Where(row => addedIds.Contains(row.EventId))
+                .OrderBy(row => row.Code, StringComparer.Ordinal)
+                .ThenBy(row => row.Description, StringComparer.Ordinal)
+                .Take(WarningSummary.MaxAddedShown)
+                .Select(row => new NewWarning(row.Code, row.Severity, row.Description, row.SubjectIds))
+                .ToArray();
+        }
         return new WarningSummary(facts.Findings.AddedWarnings.Count, removed,
-            Math.Max(0, ledger.BeforeWarnings!.Count - removed));
+            Math.Max(0, ledger.BeforeWarnings!.Count - removed))
+        {
+            Added = added is { Length: > 0 } ? added : null,
+        };
     }
 
     private static ReviewSummary BuildSummary(ReviewAccumulatedFacts facts, FrozenReviewInputs inputs, TrialReviewLedger ledger,
-        long overlappingLosses, IReadOnlyList<string> negativeSets, bool hasWarnings)
+        long overlappingLosses, IReadOnlyList<string> negativeSets, bool hasWarnings,
+        IReadOnlyList<ReviewSectionItem>? warningRows)
     {
         var work = facts.ParserWork ?? new ParserWorkChange();
         var flags = new List<FlagFact>();
@@ -909,7 +925,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 ReviewCoverage.DeltaPoints(facts.TokensBefore, facts.TokensAfter, true)),
             new CoverageSummary(facts.SetCountsByRole.GetValueOrDefault("paradigm-cells"), facts.CellsBefore, facts.CellsAfter,
                 ReviewCoverage.DeltaPoints(facts.CellsBefore, facts.CellsAfter, true)),
-            facts.Controls, facts.Negatives, work, WarningCounts(ledger, facts, hasWarnings),
+            facts.Controls, facts.Negatives, work, WarningCounts(ledger, facts, hasWarnings, warningRows),
             facts.Findings?.Measures.Select(measure => new ParsimonySummary(measure.Group, measure.MeasureId,
                 measure.Limitation is null ? measure.Added.Count : null, measure.Limitation is null ? measure.Removed.Count : null,
                 measure.Limitation is null ? measure.EvidenceChanged.Count : null, measure.Unit,
