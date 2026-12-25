@@ -352,6 +352,15 @@
     "title": "Author an affix slot",
     "description": "Stages a named inflectional affix slot owned by an existing category and can assign existing inflectional affixes to it in the same Draft. Inspect its Dry Run and Trial before a person Applies the Proposal.",
     "source": "Hand-written from command behavior.",
+    "fields": {
+      "draft": "The draft name from motif_start_proposal.",
+      "category": "Canonical id of the existing category that owns the new slot.",
+      "name": "Slot name in the project's writing system.",
+      "ws": "Writing system tag for the slot name.",
+      "optional": "Whether forms may omit this slot.",
+      "assignments": "Optional canonical ids of existing inflectional affix MSAs to assign.",
+      "copyAssignmentsFrom": "Optional id of an existing slot whose affix MSAs the new slot also takes (an obligatory twin of an optional slot)."
+    },
     "goals": [
       "Add a slot for a plural suffix that attaches to nouns",
       "Make a slot for a subject prefix on verbs",
@@ -367,6 +376,15 @@
     "title": "Author an affix template",
     "description": "Stages an active alternative template on an existing category, using ordered prefix and suffix slots that belong to the category or an ancestor. It preserves existing template order and records whether a word can end after this template. Nothing touches the live project until Apply.",
     "source": "Hand-written from command behavior.",
+    "fields": {
+      "draft": "The draft name from motif_start_proposal.",
+      "category": "Canonical id of the existing category that owns the template.",
+      "name": "Template name in the project's writing system.",
+      "ws": "Writing system tag for the template name.",
+      "prefixSlots": "Ordered canonical ids of prefix slots.",
+      "suffixSlots": "Ordered canonical ids of suffix slots.",
+      "final": "Whether a word can end after this template; true for a word-final template, false only when a derivation continues from it."
+    },
     "goals": [
       "Arrange the prefix and suffix slots of a verb",
       "Build a template for the order of noun affixes",
@@ -538,6 +556,14 @@
     "title": "Author inflection class",
     "description": "Adds an inflection class or subclass, such as a noun class, to a Draft. Its owner is explicit and the category's default is unchanged; use the created id when authoring a stem.",
     "source": "Hand-written from the closed intent and composer contract.",
+    "fields": {
+      "draft": "The Draft name from motif_start_proposal.",
+      "category": "Canonical id of the category owning this class tree.",
+      "name": "Inflection class name, such as a noun class.",
+      "ws": "Writing system tag for the name and abbreviation.",
+      "abbreviation": "Optional short class label.",
+      "parent": "Optional existing parent class in the declared category."
+    },
     "goals": [
       "Add a noun class",
       "Define a gender or agreement class that nouns are assigned to",
@@ -627,6 +653,13 @@
     "title": "Author a part of speech",
     "description": "Stages a new part of speech, at the top of the category list or under an existing category, with its name and optional abbreviation. Later composer calls in the same Draft can use it as the category of entries, slots and affixes.",
     "source": "Hand-written from command behavior.",
+    "fields": {
+      "draft": "The draft name from motif_start_proposal.",
+      "name": "Category name, such as noun; unique among the project's categories.",
+      "ws": "Writing system tag for the name and abbreviation.",
+      "abbreviation": "Optional short label, such as n.",
+      "parent": "Optional canonical id of an existing category to place this one under."
+    },
     "goals": [
       "Add a category for verbs the project lacks",
       "Create a subcategory such as transitive verb",
@@ -1066,6 +1099,12 @@
     "title": "Edit an ad hoc prohibition",
     "description": "Stages one explicit Disabled value for a flat allomorph or morpheme prohibition in a Draft. The expected value guards against stale evidence; Motif never Applies this change automatically. Nothing touches the live project until Apply.",
     "source": "Hand-written from command behavior.",
+    "fields": {
+      "draft": "The draft name from motif_start_proposal.",
+      "target": "Canonical id of one flat allomorph or morpheme prohibition.",
+      "expectedDisabled": "The value the target must currently have.",
+      "disabled": "The explicit Disabled value to write."
+    },
     "goals": [
       "Turn off a rule that forbids two forms together",
       "Switch a prohibition back on",
@@ -1430,6 +1469,12 @@
     "title": "Edit an inflectional affix",
     "description": "Changes which existing category slots an inflectional affix MSA uses. Other MSA kinds and slots outside the category hierarchy are refused; Motif stages a Draft and never Applies it automatically. Nothing touches the live project until Apply.",
     "source": "Hand-written from command behavior.",
+    "fields": {
+      "draft": "The draft name from motif_start_proposal.",
+      "target": "Canonical id of the existing inflectional affix MSA.",
+      "expectedSlots": "Current slot ids assigned to the MSA.",
+      "slots": "Requested slot ids; order has no meaning."
+    },
     "goals": [
       "Move an affix into a different slot",
       "Change which slots an inflectional affix can fill"

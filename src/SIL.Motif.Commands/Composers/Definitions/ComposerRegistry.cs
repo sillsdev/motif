@@ -6,6 +6,12 @@ internal static class ComposerDefinitions
     /// <summary>One instance of every typed definition.</summary>
     public static IReadOnlyList<IComposerDefinition> All { get; } = 
     [
+        new AuthorPartOfSpeechDefinition(),
+        new AuthorInflectionClassDefinition(),
+        new AuthorAffixSlotDefinition(),
+        new AuthorAffixTemplateDefinition(),
+        new EditAdhocProhibitionDefinition(),
+        new EditInflectionalAffixDefinition(),
         new AuthorAffixProcessDefinition(),
         new AuthorAffixProcessAllomorphDefinition(),
         new AuthorFeatureValueDefinition(),

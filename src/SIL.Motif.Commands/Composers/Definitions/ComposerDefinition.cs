@@ -41,6 +41,13 @@ internal abstract class ComposerDefinition<TIntent> : IComposerDefinition
     /// <summary>Lowers the parsed intent to the operations that author it.</summary>
     public abstract IReadOnlyList<OperationEnvelope> Lower(ComposeContext context, TIntent intent);
 
+    /// <summary>
+    /// Lowers a replacement edit against the retained state after <see cref="Lower"/> verified expectations
+    /// against the full Draft; defaults to <see cref="Lower"/>.
+    /// </summary>
+    public virtual IReadOnlyList<OperationEnvelope> LowerReplacing(ComposeContext context, TIntent intent) =>
+        Lower(context, intent);
+
     /// <summary>Existing objects the change affects, reported for review; null when it reports none.</summary>
     public virtual IReadOnlyList<ComposedRelatedObject>? RelatedObjects(LcmCache cache, TIntent intent) => null;
 
@@ -82,6 +89,13 @@ internal abstract class ComposerDefinition<TIntent> : IComposerDefinition
     {
         Shape.RequireClosed(authored, Composer);
         return Lower(new ComposeContext(cache, proposalId, mintId), Parse(authored));
+    }
+
+    IReadOnlyList<OperationEnvelope> IComposerDefinition.ComposeReplacing(
+        LcmCache cache, JsonElement authored, CanonicalId proposalId, Func<CanonicalId> mintId)
+    {
+        Shape.RequireClosed(authored, Composer);
+        return LowerReplacing(new ComposeContext(cache, proposalId, mintId), Parse(authored));
     }
 
     void IComposerDefinition.ValidateAppend(

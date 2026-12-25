@@ -43,18 +43,12 @@ internal static class AgentTools
         "compose-author-environment",
         "compose-author-phonological-rule",
         "compose-author-metathesis-rule",
-        "compose-author-part-of-speech",
         "compose-author-inflection-feature",
-        "compose-author-inflection-class",
         "compose-author-stem-name",
         "compose-author-lexical-entry",
         "compose-author-alternate-form",
-        "compose-author-affix-slot",
-        "compose-author-affix-template",
-        "compose-edit-adhoc-prohibition",
         "compose-edit-affix-slot",
         "compose-edit-affix-template",
-        "compose-edit-inflectional-affix",
         "compose-edit-allomorph-condition",
         "order-allomorphs",
         "compose-author-text",
@@ -422,7 +416,8 @@ internal static class AgentTools
                 r => $"Draft now has {r.OperationCount} operations. Run motif_dry_run and motif_trial, revise, then Finalize."))) { Requests = [typeof(ComposeAuthorMetathesisRuleRequest)] },
 
         new("motif_add_affix_slot",
-            string.Empty,
+            ComposerTools.Describe("compose-author-affix-slot") +
+            "\nDraftName: The name of the Draft being authored.\nIntentJson: The closed semantic intent JSON accepted by this composer.",
             AgentClass.Draft,
             Schema.Object(
                 ("draft", Schema.String("The draft name from motif_start_proposal."), true),
@@ -439,7 +434,7 @@ internal static class AgentTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorAffixSlot(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"),
                 a.IntentJson("category", "name", "ws", "optional", "assignments", "copyAssignmentsFrom")), c.Actor),
-                r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; nothing touches the live project until Apply."))) { Requests = [typeof(ComposeAuthorAffixSlotRequest)] },
+                r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; nothing touches the live project until Apply."))) { ComposerVerb = "compose-author-affix-slot" },
 
         new("motif_add_inflection_feature",
             string.Empty,
@@ -459,7 +454,8 @@ internal static class AgentTools
             { Requests = [typeof(ComposeAuthorInflectionFeatureRequest)] },
 
         new("motif_add_inflection_class",
-            string.Empty,
+            ComposerTools.Describe("compose-author-inflection-class") +
+            "\nDraftName: The Draft to append the authored operations to.\nIntentJson: The closed inflection class input, resolved against the prepared Draft.",
             AgentClass.Draft,
             Schema.Object(
                 ("draft", Schema.String("The Draft name from motif_start_proposal."), true),
@@ -472,7 +468,7 @@ internal static class AgentTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorInflectionClass(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"), a.IntentJson("category", "name", "ws", "abbreviation", "parent")), c.Actor),
                 r => "Use a createdObjects[].id from this response when authoring a stem; Dry Run and Trial before Finalize.")))
-            { Requests = [typeof(ComposeAuthorInflectionClassRequest)] },
+            { ComposerVerb = "compose-author-inflection-class" },
 
         new("motif_add_stem_name",
             string.Empty,
@@ -548,7 +544,8 @@ internal static class AgentTools
                 r => $"Draft now has {r.OperationCount} changes. Dry Run, try the affected words with motif_explain, then Finalize; nothing touches the live project until Apply."))) { Requests = [typeof(ComposeAuthorAlternateFormRequest)] },
 
         new("motif_add_part_of_speech",
-            string.Empty,
+            ComposerTools.Describe("compose-author-part-of-speech") +
+            "\nDraftName: The name of the Draft being authored.\nIntentJson: The closed semantic intent JSON accepted by this composer.",
             AgentClass.Draft,
             Schema.Object(
                 ("draft", Schema.String("The draft name from motif_start_proposal."), true),
@@ -563,10 +560,11 @@ internal static class AgentTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorPartOfSpeech(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"),
                 a.IntentJson("name", "ws", "abbreviation", "parent")), c.Actor),
-                r => $"Draft now has {r.OperationCount} changes. Use a createdObjects[].id as the category of new entries, slots and affixes; Dry Run, then Finalize; nothing touches the live project until Apply."))) { Requests = [typeof(ComposeAuthorPartOfSpeechRequest)] },
+                r => $"Draft now has {r.OperationCount} changes. Use a createdObjects[].id as the category of new entries, slots and affixes; Dry Run, then Finalize; nothing touches the live project until Apply."))) { ComposerVerb = "compose-author-part-of-speech" },
 
         new("motif_add_affix_template",
-            string.Empty,
+            ComposerTools.Describe("compose-author-affix-template") +
+            "\nDraftName: The name of the Draft being authored.\nIntentJson: The closed semantic intent JSON accepted by this composer.",
             AgentClass.Draft,
             Schema.Object(
                 ("draft", Schema.String("The draft name from motif_start_proposal."), true),
@@ -582,7 +580,7 @@ internal static class AgentTools
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorAffixTemplate(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"), AuthorAffixTemplateIntent(a)), c.Actor),
-                r => $"Draft now has {r.OperationCount} operations. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; nothing touches the live project until Apply."))) { Requests = [typeof(ComposeAuthorAffixTemplateRequest)] },
+                r => $"Draft now has {r.OperationCount} operations. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; nothing touches the live project until Apply."))) { ComposerVerb = "compose-author-affix-template" },
 
         new("motif_compose_batch",
             string.Empty,
@@ -632,7 +630,8 @@ internal static class AgentTools
                 new(c.ProjectPath, c.ProductVersion, a.Required("draft"), "retire-redundant-zero-affix", a.Required("intent_json")), c.Actor),
                 r => $"Draft now has {r.OperationCount} operations. Run motif_dry_run and motif_trial, revise, then Finalize for a person to Apply."))) { CitesGuide = true },
         new("motif_edit_adhoc_prohibition",
-            string.Empty,
+            ComposerTools.Describe("compose-edit-adhoc-prohibition") +
+            "\nDraftName: The name of the Draft being authored.\nIntentJson: The closed semantic intent JSON accepted by this composer.",
             AgentClass.Draft,
             Schema.Object(
                 ("draft", Schema.String("The draft name from motif_start_proposal."), true),
@@ -646,7 +645,7 @@ internal static class AgentTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(
                 ProposalCommands.ComposeEditAdhocProhibition(new(c.ProjectPath, c.ProductVersion,
                     a.Required("draft"), EditAdhocProhibitionIntent(a)), c.Actor),
-                r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; nothing touches the live project until Apply."))) { Requests = [typeof(ComposeEditAdhocProhibitionRequest)] },
+                r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; nothing touches the live project until Apply."))) { ComposerVerb = "compose-edit-adhoc-prohibition" },
 
         new("motif_edit_affix_slot",
             string.Empty,
@@ -684,7 +683,8 @@ internal static class AgentTools
                 c.ProjectPath, c.ProductVersion, a.Required("draft"), EditAffixTemplateIntent(a)), c.Actor),
                 r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; nothing touches the live project until Apply."))) { Requests = [typeof(ComposeEditAffixTemplateRequest)] },
         new("motif_edit_inflectional_affix",
-            string.Empty,
+            ComposerTools.Describe("compose-edit-inflectional-affix") +
+            "\nDraftName: The name of the Draft being authored.\nIntentJson: The closed semantic intent JSON accepted by this composer.",
             AgentClass.Draft,
             Schema.Object(
                 ("draft", Schema.String("The draft name from motif_start_proposal."), true),
@@ -697,7 +697,7 @@ internal static class AgentTools
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeEditInflectionalAffix(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"), EditInflectionalAffixIntent(a)), c.Actor),
-                r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; nothing touches the live project until Apply."))) { Requests = [typeof(ComposeEditInflectionalAffixRequest)] },
+                r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; nothing touches the live project until Apply."))) { ComposerVerb = "compose-edit-inflectional-affix" },
         new("motif_edit_allomorph_condition",
             string.Empty,
             AgentClass.Draft,

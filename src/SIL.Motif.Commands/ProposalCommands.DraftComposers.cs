@@ -98,26 +98,15 @@ public static partial class ProposalCommands
             }),
         new("compose-author-metathesis-rule", "AuthorMetathesisRule", ["phonological-rules"], (cache, input, _) =>
             AuthorMetathesisRuleComposer.Build(cache, AuthorMetathesisRuleIntentParser.Parse(input))),
-        new("compose-author-part-of-speech", "AuthorPartOfSpeech", ["lexical-entries-and-glosses", "inflection-classes", "affix-slots-and-templates"], (cache, input, _) =>
-            AuthorPartOfSpeechComposer.Build(cache, AuthorPartOfSpeechIntentParser.Parse(input))),
         new("compose-author-lexical-entry", "AuthorLexicalEntry", ["lexical-entries-and-glosses", "senses-and-definitions"], (cache, input, _) =>
                 AuthorLexicalEntryComposer.Build(cache, AuthorLexicalEntryIntentParser.Parse(input)),
             RelatedObjects: (cache, input) => DerivationDirection.Read(cache, AuthorLexicalEntryIntentParser.Parse(input).Msa)),
         new("compose-author-inflection-feature", "AuthorInflectionFeature", ["inflection-features"], (cache, input, _) =>
             AuthorInflectionFeatureComposer.Build(cache, AuthorInflectionFeatureIntentParser.Parse(input))),
-        new("compose-author-inflection-class", "AuthorInflectionClass", ["inflection-classes", "noun-class-and-gender"], (cache, input, _) =>
-            AuthorInflectionClassComposer.Build(cache, AuthorInflectionClassIntentParser.Parse(input))),
         new("compose-author-stem-name", "AuthorStemName", ["stem-alternation"], (cache, input, _) =>
             AuthorStemNameComposer.Build(cache, AuthorStemNameIntentParser.Parse(input))),
         new("compose-author-alternate-form", "AuthorAlternateForm", ["stem-alternation", "conditioned-allomorphy", "lexical-entries-and-glosses"], (cache, input, _) =>
             AuthorAlternateFormComposer.Build(cache, AuthorAlternateFormIntentParser.Parse(input))),
-        new("compose-author-affix-slot", "AuthorAffixSlot", ["affix-slots-and-templates"], (cache, input, _) =>
-            AuthorAffixSlotComposer.Build(cache, AuthorAffixSlotIntentParser.Parse(input))),
-        new("compose-author-affix-template", "AuthorAffixTemplate", ["affix-slots-and-templates"], (cache, input, _) =>
-            AuthorAffixTemplateComposer.Build(cache, AuthorAffixTemplateIntentParser.Parse(input))),
-        new("compose-edit-adhoc-prohibition", "EditAdhocProhibition", ["conditioned-allomorphy"], (cache, input, _) =>
-                EditAdhocProhibitionComposer.Build(cache, EditAdhocProhibitionIntentParser.Parse(input)),
-            ValidateAppend: (staged, _, operations) => ValidateUniqueAdhocDisabledWrites(staged, operations)),
         new("compose-edit-affix-slot", "EditAffixSlot", ["affix-slots-and-templates"], (cache, input, _) =>
                 EditAffixSlotComposer.Build(cache, EditAffixSlotIntentParser.Parse(input)),
             ReplacePrevious: (input, operation) => ReplacesTarget(input, operation,
@@ -138,12 +127,6 @@ public static partial class ProposalCommands
                 MoInflAffixTemplateSuffixSlotsOperationKinds.MoveSuffixSlots),
             BuildReplacing: (cache, input, _) =>
                 EditAffixTemplateComposer.Build(cache, EditAffixTemplateIntentParser.Parse(input), checkExpected: false)),
-        new("compose-edit-inflectional-affix", "EditInflectionalAffix", ["affix-slots-and-templates"], (cache, input, _) =>
-                EditInflectionalAffixComposer.Build(cache, EditInflectionalAffixIntentParser.Parse(input)),
-            ReplacePrevious: (input, operation) => ReplacesTarget(input, operation,
-                MoInflAffMsaSlotsOperationKinds.AddRefSlots, MoInflAffMsaSlotsOperationKinds.RemoveRefSlots),
-            BuildReplacing: (cache, input, _) =>
-                EditInflectionalAffixComposer.Build(cache, EditInflectionalAffixIntentParser.Parse(input), checkExpected: false)),
         new("compose-edit-allomorph-condition", "EditAllomorphCondition", ["conditioned-allomorphy"], (cache, input, _) =>
                 EditAllomorphConditionComposer.Build(cache, EditAllomorphConditionIntentParser.Parse(input)),
             ReplacePrevious: (input, operation) => ReplacesTarget(input, operation,
