@@ -34,14 +34,281 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
-public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDisposable
+public sealed class AnalysisMarkingsTests(
+    PristineProjectFixture pristine,
+    AnalysisMarkingsTests.SharedAnalysisFixture shared)
+    : IClassFixture<AnalysisMarkingsTests.SharedAnalysisFixture>
 {
-    private readonly string _root = MachineScope.Scratch("SIL.Motif.Tests.CommandScratch", Guid.NewGuid().ToString("N"));
+    public sealed class SharedAnalysisFixture : IDisposable
+    {
+        private readonly string _root = MachineScope.UniqueScratch("motif-analysis-markings-shared-");
+        private readonly List<string> _workDirs = [];
+        private SnapshotTemplate? _base;
+        private SnapshotTemplate? _singleAnalysis;
+
+        internal Scenario RestoreBase(PristineProjectFixture pristine)
+        {
+            _base ??= BuildSnapshot(pristine, "base", "base-word", (_, _, _, _) => (Guid.Empty, Guid.Empty));
+            return Restore(_base);
+        }
+
+        internal (Scenario Scenario, Guid AnalysisId) RestoreSingleAnalysis(PristineProjectFixture pristine)
+        {
+            _singleAnalysis ??= BuildSnapshot(pristine, "single-analysis", "single-word",
+                (cache, wordformId, _, _) => (AddBareAnalysis(cache, wordformId), Guid.Empty));
+            var scenario = Restore(_singleAnalysis);
+            return (scenario, _singleAnalysis.AnalysisId);
+        }
+
+        internal (Scenario Scenario, Guid AnalysisId) BuildBundledAnalysis(PristineProjectFixture pristine)
+        {
+            var built = BuildInWorkDir(pristine, "bundled-work", "remove-changed-reading",
+                (cache, wordformId, _, msaId) =>
+                {
+                    var analysis = AddBundledAnalysis(cache, wordformId, pristine.Seed.FirstLexemeFormId, msaId);
+                    return (analysis.Guid, Guid.Empty);
+                });
+            return (built.Scenario, built.AnalysisId);
+        }
+
+        internal (Scenario Scenario, Guid AnalysisId, Guid TextId) BuildBulkAnalysis(PristineProjectFixture pristine)
+        {
+            var built = BuildInWorkDir(pristine, "bulk-work", "remove-bulk",
+                (cache, wordformId, word, msaId) =>
+                {
+                    var analysis = AddBundledAnalysis(cache, wordformId, pristine.Seed.FirstLexemeFormId, msaId);
+                    var text = cache.ServiceLocator.GetInstance<ITextFactory>().Create();
+                    text.ContentsOA = cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
+                    var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+                    text.ContentsOA.ParagraphsOS.Add(paragraph);
+                    paragraph.Contents = TsStringUtils.MakeString(word, cache.DefaultVernWs);
+                    paragraph.SegmentsOS[0].AnalysesRS.Add(analysis);
+                    return (analysis.Guid, text.Guid);
+                });
+            return (built.Scenario, built.AnalysisId, built.TextId);
+        }
+
+        internal (Scenario Scenario, string[] AnalysisIds) BuildGroupAnalysis(PristineProjectFixture pristine)
+        {
+            var analysisIds = new List<string>();
+            var built = BuildInWorkDir(pristine, "group-work", "stamp-group",
+                (cache, wordformId, _, _) =>
+                {
+                    for (var i = 0; i < 2; i++)
+                        analysisIds.Add(CanonicalId.FromGuid(AddBareAnalysis(cache, wordformId)).Value);
+                    return (Guid.Empty, Guid.Empty);
+                });
+            return (built.Scenario, analysisIds.ToArray());
+        }
+
+        private static Guid AddBareAnalysis(LcmCache cache, Guid wordformId)
+        {
+            var wordform = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().GetObject(wordformId);
+            var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
+            wordform.AnalysesOC.Add(analysis);
+            return analysis.Guid;
+        }
+
+        private static IWfiAnalysis AddBundledAnalysis(LcmCache cache, Guid wordformId, Guid formId, Guid msaId)
+        {
+            var wordform = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().GetObject(wordformId);
+            var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
+            wordform.AnalysesOC.Add(analysis);
+            var bundle = cache.ServiceLocator.GetInstance<IWfiMorphBundleFactory>().Create();
+            analysis.MorphBundlesOS.Add(bundle);
+            bundle.MorphRA = cache.ServiceLocator.GetInstance<IMoFormRepository>().GetObject(formId);
+            bundle.MsaRA = cache.ServiceLocator.GetInstance<IMoMorphSynAnalysisRepository>().GetObject(msaId);
+            return analysis;
+        }
+
+        private SnapshotTemplate BuildSnapshot(
+            PristineProjectFixture pristine,
+            string name,
+            string word,
+            Func<LcmCache, Guid, string, Guid, (Guid AnalysisId, Guid TextId)> seed)
+        {
+            var workDir = Path.Combine(_root, name + "-work");
+            var snapshotDir = Path.Combine(_root, name + "-snapshot");
+            _workDirs.Add(workDir);
+            try
+            {
+                var built = BuildInWorkDir(pristine, name + "-work", word, seed);
+                SnapshotDirectoryAtomic(workDir, built.Scenario.Path, snapshotDir);
+                return new SnapshotTemplate(workDir, snapshotDir, built.Scenario, built.AnalysisId);
+            }
+            catch
+            {
+                QuiesceAndTryDeleteWorkDir(workDir);
+                TryDeleteDirectory(snapshotDir);
+                throw;
+            }
+        }
+
+        private BuiltScenario BuildInWorkDir(
+            PristineProjectFixture pristine,
+            string workName,
+            string word,
+            Func<LcmCache, Guid, string, Guid, (Guid AnalysisId, Guid TextId)> seed)
+        {
+            var workDir = Path.Combine(_root, workName);
+            if (!_workDirs.Contains(workDir)) _workDirs.Add(workDir);
+            QuiesceAndTryDeleteWorkDir(workDir);
+
+            string copiedPath;
+            Guid wordformId = Guid.Empty;
+            Guid msaId = Guid.Empty;
+            Guid analysisId = Guid.Empty;
+            Guid textId = Guid.Empty;
+            using (var cache = pristine.NewScratch())
+            {
+                var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>()
+                    .GetObject(pristine.Seed.FirstEntryId);
+                msaId = entry.MorphoSyntaxAnalysesOC.First().Guid;
+                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                {
+                    wordformId = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
+                        .Create(TsStringUtils.MakeString(word, cache.DefaultVernWs)).Guid;
+                    (analysisId, textId) = seed(cache, wordformId, word, msaId);
+                });
+                copiedPath = cache.ProjectId.Path;
+                new FwDataProjectLoader().SavePrivate(cache);
+            }
+
+            var copiedDir = Path.GetDirectoryName(copiedPath)!;
+            CopyDirectory(copiedDir, workDir);
+            var path = Path.Combine(workDir, Path.GetFileName(copiedPath));
+            var baselineRoot = Path.Combine(workDir, "baselines");
+            Directory.CreateDirectory(baselineRoot);
+            Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), baselineRoot).Succeeded);
+            var token = CurrentBaseline(path).Baseline.Token;
+            var scenario = new Scenario(path, word, CanonicalId.FromGuid(wordformId).Value,
+                pristine.Seed.FirstLexemeFormId.ToString("D"), msaId.ToString("D"), token);
+            return new BuiltScenario(scenario, analysisId, textId);
+        }
+
+        private static Scenario Restore(SnapshotTemplate template)
+        {
+            var path = RestoreDirectory(template.SnapshotDir, template.WorkDir);
+            return template.Scenario with { Path = path };
+        }
+
+        private static string StorePathFor(string fwDataPath)
+        {
+            var full = Path.GetFullPath(fwDataPath);
+            var project = new ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string fwDataPath, string targetDir)
+        {
+            var storePath = StorePathFor(fwDataPath);
+            StoreFiles.Quiesce(storePath);
+            if (File.Exists(storePath))
+                MotifDatabase.CheckpointHeldExclusively(storePath);
+            var stagingDir = targetDir + ".staging";
+            TryDeleteDirectory(stagingDir);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                TryDeleteDirectory(targetDir);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static string RestoreDirectory(string snapshotDir, string workDir)
+        {
+            var fwDataName = Path.GetFileName(Directory.GetFiles(snapshotDir, "*.fwdata").Single());
+            var workFwDataPath = Path.Combine(workDir, fwDataName);
+            var workStorePath = StorePathFor(workFwDataPath);
+            TryQuiesce(workStorePath);
+            if (Directory.Exists(workDir))
+            {
+                QuiesceAllDatabases(workDir);
+                Directory.Delete(workDir, recursive: true);
+            }
+            TryDeleteOrphanSidecars(workStorePath);
+            CopyDirectory(snapshotDir, workDir);
+            return workFwDataPath;
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+            }
+        }
+
+        private static void QuiesceAllDatabases(string directory)
+        {
+            try
+            {
+                foreach (var fwData in Directory.EnumerateFiles(directory, "*.fwdata", SearchOption.AllDirectories))
+                    TryQuiesce(StorePathFor(fwData));
+                foreach (var db in Directory.EnumerateFiles(directory, "*.motif.db", SearchOption.AllDirectories))
+                    TryQuiesce(db);
+                foreach (var db in Directory.EnumerateFiles(directory, "motif.db", SearchOption.AllDirectories))
+                    TryQuiesce(db);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void TryQuiesce(string storePath)
+        {
+            try { StoreFiles.Quiesce(storePath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void TryDeleteOrphanSidecars(string storePath)
+        {
+            try { StoreFiles.DeleteOrphanSidecars(storePath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void QuiesceAndTryDeleteWorkDir(string workDir)
+        {
+            if (!Directory.Exists(workDir)) return;
+            QuiesceAllDatabases(workDir);
+            TryDeleteDirectory(workDir);
+        }
+
+        private static void TryDeleteDirectory(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            foreach (var workDir in _workDirs)
+                QuiesceAndTryDeleteWorkDir(workDir);
+            QuiesceAndTryDeleteWorkDir(_root);
+        }
+
+        private sealed record BuiltScenario(Scenario Scenario, Guid AnalysisId, Guid TextId);
+        private sealed record SnapshotTemplate(string WorkDir, string SnapshotDir, Scenario Scenario, Guid AnalysisId);
+    }
 
     [Fact]
     public void PendingChangeSnapshotCanDriveRedoThroughThePutCommand()
     {
-        var scenario = NewScenario("redo-spelling");
+        var scenario = shared.RestoreBase(pristine);
         var initial = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!;
         var intent = new ChangeIntent("redo-spelling", "incorrect-spelling", scenario.WordformId,
             scenario.Word);
@@ -121,27 +388,7 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
     [Fact]
     public void RemoveAnalysisNoLongerFitsAfterItsReadingChanges()
     {
-        var scenario = NewScenario("remove-changed-reading");
-        Guid analysisId = Guid.Empty;
-        using (var cache = new FwDataProjectLoader().LoadPrivateCache(scenario.Path))
-        {
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-            {
-                var wordform = cache.ServiceLocator.GetInstance<IWfiWordformRepository>()
-                    .GetObject(CanonicalId.Parse(scenario.WordformId).ToGuid());
-                var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
-                wordform.AnalysesOC.Add(analysis);
-                var bundle = cache.ServiceLocator.GetInstance<IWfiMorphBundleFactory>().Create();
-                analysis.MorphBundlesOS.Add(bundle);
-                bundle.MorphRA = cache.ServiceLocator.GetInstance<IMoFormRepository>()
-                    .GetObject(Guid.Parse(scenario.FormId));
-                bundle.MsaRA = cache.ServiceLocator.GetInstance<IMoMorphSynAnalysisRepository>()
-                    .GetObject(Guid.Parse(scenario.MsaId));
-                analysisId = analysis.Guid;
-            });
-            new FwDataProjectLoader().Save(cache);
-        }
-        CaptureBaseline(scenario.Path);
+        var (scenario, analysisId) = shared.BuildBundledAnalysis(pristine);
         AssertStoredAnalysisInCurrentBaseline(scenario, analysisId);
         var initial = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!;
         var staged = PendingChanges.RemoveAnalysis(new RemoveAnalysisRequest(scenario.Path, ProductVersion,
@@ -175,35 +422,7 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
     [Fact]
     public void RemoveAnalysisDeduplicatesSelectionAndCollectsEveryAnalysisUsedByAText()
     {
-        var scenario = NewScenario("remove-bulk");
-        Guid analysisId = Guid.Empty;
-        Guid textId = Guid.Empty;
-        using (var cache = new FwDataProjectLoader().LoadPrivateCache(scenario.Path))
-        {
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-            {
-                var wordform = cache.ServiceLocator.GetInstance<IWfiWordformRepository>()
-                    .GetObject(CanonicalId.Parse(scenario.WordformId).ToGuid());
-                var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
-                wordform.AnalysesOC.Add(analysis);
-                var bundle = cache.ServiceLocator.GetInstance<IWfiMorphBundleFactory>().Create();
-                analysis.MorphBundlesOS.Add(bundle);
-                bundle.MorphRA = cache.ServiceLocator.GetInstance<IMoFormRepository>()
-                    .GetObject(Guid.Parse(scenario.FormId));
-                bundle.MsaRA = cache.ServiceLocator.GetInstance<IMoMorphSynAnalysisRepository>()
-                    .GetObject(Guid.Parse(scenario.MsaId));
-                var text = cache.ServiceLocator.GetInstance<ITextFactory>().Create();
-                textId = text.Guid;
-                text.ContentsOA = cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
-                var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
-                text.ContentsOA.ParagraphsOS.Add(paragraph);
-                paragraph.Contents = TsStringUtils.MakeString(scenario.Word, cache.DefaultVernWs);
-                paragraph.SegmentsOS[0].AnalysesRS.Add(analysis);
-                analysisId = analysis.Guid;
-            });
-            new FwDataProjectLoader().Save(cache);
-        }
-        CaptureBaseline(scenario.Path);
+        var (scenario, analysisId, textId) = shared.BuildBulkAnalysis(pristine);
         AssertStoredAnalysisInCurrentBaseline(scenario, analysisId);
         var initial = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!;
         var duplicateIds = new[] { CanonicalId.FromGuid(analysisId).Value, CanonicalId.FromGuid(analysisId).Value };
@@ -256,7 +475,7 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
     [Fact]
     public void APersonsPutIsStampedAsPersonAndAnMcpCallerIsRefusedItsRemoval()
     {
-        var scenario = NewScenario("stamp-put");
+        var scenario = shared.RestoreBase(pristine);
         var revision = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!.Revision;
         var changeId = CanonicalId.Mint().Value;
         var staged = PendingChanges.Put(new PutPendingChangeRequest(scenario.Path, ProductVersion, revision,
@@ -275,21 +494,7 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
     [Fact]
     public void AnMcpCallerRemovesItsOwnPutAnalysisRemoval()
     {
-        var scenario = NewScenario("stamp-put-agent");
-        Guid analysisId = Guid.Empty;
-        using (var cache = new FwDataProjectLoader().LoadPrivateCache(scenario.Path))
-        {
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-            {
-                var wordform = cache.ServiceLocator.GetInstance<IWfiWordformRepository>()
-                    .GetObject(CanonicalId.Parse(scenario.WordformId).ToGuid());
-                var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
-                wordform.AnalysesOC.Add(analysis);
-                analysisId = analysis.Guid;
-            });
-            new FwDataProjectLoader().Save(cache);
-        }
-        CaptureBaseline(scenario.Path);
+        var (scenario, analysisId) = shared.RestoreSingleAnalysis(pristine);
         var initial = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!;
         var changeId = CanonicalId.Mint().Value;
         var staged = PendingChanges.RemoveAnalysis(new RemoveAnalysisRequest(scenario.Path, ProductVersion,
@@ -307,21 +512,7 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
     [InlineData(false)]
     public void RemoveAnalysisBySelectionStampsWhoStagedIt(bool byAgent)
     {
-        var scenario = NewScenario("stamp-remove-" + byAgent);
-        Guid analysisId = Guid.Empty;
-        using (var cache = new FwDataProjectLoader().LoadPrivateCache(scenario.Path))
-        {
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-            {
-                var wordform = cache.ServiceLocator.GetInstance<IWfiWordformRepository>()
-                    .GetObject(CanonicalId.Parse(scenario.WordformId).ToGuid());
-                var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
-                wordform.AnalysesOC.Add(analysis);
-                analysisId = analysis.Guid;
-            });
-            new FwDataProjectLoader().Save(cache);
-        }
-        CaptureBaseline(scenario.Path);
+        var (scenario, analysisId) = shared.RestoreSingleAnalysis(pristine);
         var initial = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!;
 
         var staged = PendingChanges.RemoveAnalysis(new RemoveAnalysisRequest(scenario.Path, ProductVersion,
@@ -335,24 +526,7 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
     [Fact]
     public void AnMcpCallerIsRefusedAGroupWithAPersonsMemberAndNothingIsRemoved()
     {
-        var scenario = NewScenario("stamp-group");
-        var analysisIds = new List<string>();
-        using (var cache = new FwDataProjectLoader().LoadPrivateCache(scenario.Path))
-        {
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-            {
-                var wordform = cache.ServiceLocator.GetInstance<IWfiWordformRepository>()
-                    .GetObject(CanonicalId.Parse(scenario.WordformId).ToGuid());
-                for (var i = 0; i < 2; i++)
-                {
-                    var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
-                    wordform.AnalysesOC.Add(analysis);
-                    analysisIds.Add(CanonicalId.FromGuid(analysis.Guid).Value);
-                }
-            });
-            new FwDataProjectLoader().Save(cache);
-        }
-        CaptureBaseline(scenario.Path);
+        var (scenario, analysisIds) = shared.BuildGroupAnalysis(pristine);
         var groupId = CanonicalId.Mint().Value;
         foreach (var analysisId in analysisIds)
         {
@@ -391,22 +565,7 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
     [Fact]
     public void ExplicitActorControlsAuthorshipAcrossPendingChangeOperations()
     {
-        var scenario = NewScenario("explicit-actor-pending");
-        Guid analysisId = Guid.Empty;
-        using (var cache = new FwDataProjectLoader().LoadPrivateCache(scenario.Path))
-        {
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-            {
-                var wordform = cache.ServiceLocator.GetInstance<IWfiWordformRepository>()
-                    .GetObject(CanonicalId.Parse(scenario.WordformId).ToGuid());
-                var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
-                wordform.AnalysesOC.Add(analysis);
-                analysisId = analysis.Guid;
-            });
-            new FwDataProjectLoader().Save(cache);
-        }
-        CaptureBaseline(scenario.Path);
-        scenario = scenario with { BaselineToken = CurrentBaseline(scenario.Path).Baseline.Token };
+        var (scenario, analysisId) = shared.RestoreSingleAnalysis(pristine);
         var explicitAgent = TestActors.McpAs("explicit-agent");
         var explicitPerson = TestActors.PersonAs("explicit-person");
         var initial = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!;
@@ -442,38 +601,6 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
 
         var allowedPersonRemove = RemoveAs(scenario.Path, personSpellingId, explicitPerson);
         Assert.True(allowedPersonRemove.Succeeded, allowedPersonRemove.Refusal?.Message);
-    }
-
-    private Scenario NewScenario(string word)
-    {
-        using var cache = pristine.NewScratch();
-        var project = cache.ServiceLocator.GetInstance<ILexEntryRepository>()
-            .GetObject(pristine.Seed.FirstEntryId);
-        var msaId = project.MorphoSyntaxAnalysesOC.First().Guid;
-        Guid wordformId = Guid.Empty;
-        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-            wordformId = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                .Create(TsStringUtils.MakeString(word, cache.DefaultVernWs)).Guid);
-        var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().Save(cache);
-        var root = Path.Combine(_root, Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
-        var token = CurrentBaseline(path).Baseline.Token;
-        return new Scenario(path, word, CanonicalId.FromGuid(wordformId).Value,
-            pristine.Seed.FirstLexemeFormId.ToString("D"), msaId.ToString("D"), token);
-    }
-
-    private void CaptureBaseline(string path)
-    {
-        var root = Path.Combine(_root, Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
-    }
-
-    public void Dispose()
-    {
-        if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
     }
 
     private static void AssertStoredAnalysisInCurrentBaseline(Scenario scenario, Guid analysisId)
@@ -518,6 +645,6 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
 
     private static string ProductVersion => MotifProductVersion.CurrentText;
 
-    private sealed record Scenario(string Path, string Word, string WordformId, string FormId, string MsaId,
+    internal sealed record Scenario(string Path, string Word, string WordformId, string FormId, string MsaId,
         BaselineToken BaselineToken);
 }
