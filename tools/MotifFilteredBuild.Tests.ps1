@@ -131,6 +131,21 @@ try {
 
     $buildText = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '../build.ps1')
     if ($buildText -notmatch 'Invoke-MotifStampedCompile[\s\S]*?if \(\$LASTEXITCODE -ne 0\) \{ Exit-Run 1 \}') { throw 'build.ps1 must compile with Invoke-MotifStampedCompile and exit non-zero when it fails.' }
+
+    $null = Invoke-Compile 'Motif.sln' -Force
+    Assert-Equal (Join-Path $root 'Motif.sln') $builds[0].Target 'The full solution builds directly.'
+    if ($builds[0].Arguments -cnotcontains $keepConfiguration) { throw 'A full solution build must pass its configuration to references outside the solution.' }
+
+    $realDebugDll = Join-Path (Split-Path -Parent $PSScriptRoot) 'bin/Debug/SIL.TextEditing.dll'
+    if (Test-Path -LiteralPath $realDebugDll -PathType Leaf) {
+        Assert-Equal $false (Test-MotifAssemblyJitOptimized -Path $realDebugDll) 'A Debug-compiled textediting DLL must be detected as unoptimized.'
+        $fakeReleaseRoot = Join-Path $root 'fake-release'
+        $fakeReleaseDir = Join-Path $fakeReleaseRoot 'bin/Release'
+        New-Item -ItemType Directory -Force -Path $fakeReleaseDir | Out-Null
+        Copy-Item -LiteralPath $realDebugDll -Destination (Join-Path $fakeReleaseDir 'SIL.TextEditing.dll')
+        $found = @(Get-MotifUnoptimizedReleaseAssemblies -RepoRoot $fakeReleaseRoot -Configuration 'Release')
+        Assert-Equal 'SIL.TextEditing.dll' ($found -join ',') 'Release assembly check must flag a Debug-compiled textediting DLL.'
+    }
 }
 finally {
     Remove-Item -LiteralPath Function:\dotnet -ErrorAction SilentlyContinue
