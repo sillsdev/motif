@@ -27,6 +27,15 @@ public sealed class DeclaredReadingChanges
         _doubled = [.. doubled.Select(Key)];
     }
 
+    /// <summary>Every word declared across loss, changed, and doubled expectations (NFD keys).</summary>
+    internal IReadOnlySet<string> AllDeclaredKeys()
+    {
+        var all = new HashSet<string>(_lost, StringComparer.Ordinal);
+        all.UnionWith(_changed);
+        all.UnionWith(_doubled);
+        return all;
+    }
+
     /// <summary>The key a word is matched by: its NFD form, so a precomposed and a decomposed spelling are one word.</summary>
     public static string Key(string word) => word.Normalize(NormalizationForm.FormD);
 
@@ -92,14 +101,15 @@ public sealed class DeclaredReadingChanges
         };
         var seen = new Dictionary<string, List<(string Form, long Tokens, string Kind)>>(StringComparer.Ordinal);
         foreach (var name in classes.Select(item => item.Name)) seen[name] = [];
-        long unjudged = 0, gained = 0;
+        long unjudged = 0, gained = 0, notParsed = 0;
         foreach (var row in rows)
         {
             var matched = false;
             foreach (var (name, isClass, _) in classes)
                 if (isClass(row.Kind)) { seen[name].Add(row); matched = true; }
             if (matched) continue;
-            if (row.Kind is BaselineSet.Unknown or BaselineSet.Unpaired) unjudged++;
+            if (row.Kind == BaselineSet.NotParsed) { unjudged++; notParsed++; }
+            else if (row.Kind is BaselineSet.Unknown or BaselineSet.Unpaired) unjudged++;
             else if (row.Kind == BaselineSet.Gained) gained++;
         }
         var block = new JsonObject();
@@ -126,8 +136,9 @@ public sealed class DeclaredReadingChanges
             .Select(row => (JsonNode)new JsonObject { ["form"] = row.Form, ["tokens"] = row.Tokens, ["changeKind"] = row.Kind })]);
         block["undeclared"] = undeclaredCount;
         block["unjudged"] = unjudged;
+        if (notParsed > 0) block["notParsed"] = notParsed;
         block["gained"] = gained;
-        block["met"] = undeclaredCount == 0;
+        block["met"] = undeclaredCount == 0 && notParsed == 0;
         return block;
     }
 }

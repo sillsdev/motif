@@ -58,6 +58,8 @@ If PanGloss is killed or terminated without memory evidence, Assess refuses with
 
 Each Assessment has a whole-run time limit, including retries; it is a time on this computer, not a measure of parser work. The project Parsing setting defaults to 3,600 seconds; `--max-seconds <seconds>` overrides it for this run, with a minimum of 60 seconds. If the limit is reached, Motif stops the parser, reports the number of words done and not done, records a `stopped-by-budget` job, and saves no Assessment. The command exits with code 5.
 
+`--max-words <n|all>` caps how many words this run parses (overriding `[parser] max-words`, which defaults to `1000`). Explicitly named words (`--words`, declared gate word sets) are always parsed even when there are more of them than the limit; any remaining budget takes words with two or more readings now and then a deterministic sample (half by frequency, half random by seed). Words left out are reported as `not-parsed` in rows and counts, and a limited run never replaces or overwrites a full Coverage Assessment.
+
 ## A large list
 
 `--words <file>` reads a UTF-8 file with one word per line, so a list of thousands of words needs no other preparation. The full JSON result grows with the list. Add `--summary` to print only the counts and one page of words, each with its outcome, whether its reading was accepted or guess-only, its `parserWork` when the parser counted them (a skipped word has none) and its `stoppedBy` when a limit stopped it; `--cursor <nextCursor>` and `--limit <n>` choose the page (by default as many words from the start as fit the 8 KB read budget; `--limit` is exact), and the output says which words it shows, such as “showing 1-25 of 7206”. The Assessment is stored whole either way.

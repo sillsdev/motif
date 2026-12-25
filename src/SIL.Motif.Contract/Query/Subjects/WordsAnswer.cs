@@ -95,6 +95,7 @@ public static class WordsAnswer
         Copy(engine, "totals", answer);
         Copy(engine, "readingsInfo", answer);
         if (engine["baselineInfo"] is { } vsInfo) answer["vsInfo"] = vsInfo.DeepClone();
+        Copy(engine, "maxWords", answer);
         Copy(engine, "phon", answer);
         Copy(engine, "realizes", answer);
         Copy(engine, "sample", answer);
@@ -171,7 +172,12 @@ public static class WordsAnswer
         if (row["vs"] is JsonObject vs)
         {
             mapped["changeKind"] = vs["changeKind"]?.DeepClone();
-            mapped["vs"] = new JsonObject { ["parseState"] = vs["parseState"]?.DeepClone(), ["readings"] = vs["readings"]?.DeepClone() };
+            var vsState = vs["parseState"]?.GetValue<string>();
+            mapped["vs"] = new JsonObject
+            {
+                ["parseState"] = vs["parseState"]?.DeepClone(),
+                ["readings"] = vsState == SIL.Motif.Contract.Query.Readings.ReadingStates.NotParsed ? null : vs["readings"]?.DeepClone(),
+            };
         }
         return mapped;
     }

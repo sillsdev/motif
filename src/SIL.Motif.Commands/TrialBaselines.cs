@@ -32,8 +32,10 @@ public static class TrialBaselines
 
     /// <summary>Assesses the words, or the project's default Selection when none are named.</summary>
     public static CommandOutcome<AssessCommandResponse> Assess(string projectPath, IReadOnlyList<string> words,
-        string managedRoot, string? parserPath, CancellationToken cancellationToken, bool noBackground = false) =>
-        Assess(projectPath, words, managedRoot, parserPath, cancellationToken, null, noBackground: noBackground);
+        string managedRoot, string? parserPath, CancellationToken cancellationToken, bool noBackground = false,
+        string? maxWords = null, bool defaultToAll = true) =>
+        Assess(projectPath, words, managedRoot, parserPath, cancellationToken, null, noBackground: noBackground,
+            maxWords: maxWords ?? (defaultToAll ? "all" : null));
 
     /// <summary>Measures the before words under the deterministic limits chosen for their Trial.</summary>
     internal static CommandOutcome<AssessCommandResponse> Assess(string projectPath, IReadOnlyList<string> words,
@@ -41,10 +43,10 @@ public static class TrialBaselines
         ProjectParseLease? admission = null, string? writingSystemId = null,
         Action<IReadOnlyList<ParseWordEvidence>>? onPartial = null, IReadOnlyCollection<string>? alsoProtect = null,
         Action<IReadOnlyList<string>, string?>? onDispatched = null, bool requireExplicitRefresh = false,
-        bool noBackground = false, bool includeWordRows = true, int? budgetSeconds = null) =>
+        bool noBackground = false, bool includeWordRows = true, int? budgetSeconds = null, string? maxWords = "all") =>
         AssessCommand.AssessWithLimits(new AssessRequest(projectPath,
             words.Count == 0 ? null : new SelectionRequest(false, [], words, false, null), NoBackground: noBackground,
-            BudgetSeconds: budgetSeconds),
+            BudgetSeconds: budgetSeconds, MaxWords: maxWords),
             managedRoot, parserPath ?? PanGlossExecutable.TryLocate(), null, cancellationToken, limits, recordBudgetStop: false,
             admission: admission, reuseBefore: true, writingSystemId: writingSystemId, onPartial: onPartial,
             alsoProtect: alsoProtect, onDispatched: onDispatched, requireExplicitRefresh: requireExplicitRefresh,
@@ -59,7 +61,7 @@ public static class TrialBaselines
         BaselineToken screened, bool requireExplicitRefresh, CancellationToken cancellationToken) =>
         AssessCommand.AssessWithLimits(new AssessRequest(request.FwDataPath,
             new SelectionRequest(false, [], words, false, null), NoBackground: request.NoBackground,
-            BudgetSeconds: request.BudgetSeconds),
+            BudgetSeconds: request.BudgetSeconds, MaxWords: "all"),
             managedRoot, parserPath ?? PanGlossExecutable.TryLocate(), null, cancellationToken, limits, recordBudgetStop: false,
             admission: admission, requireExplicitRefresh: requireExplicitRefresh, includeWordRows: false,
             repair: new BaselineRowRepairRun(screened));

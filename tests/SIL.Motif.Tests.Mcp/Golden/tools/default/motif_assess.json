@@ -1,6 +1,6 @@
 {
   "name": "motif_assess",
-  "description": "Measure a Selection. Runs PanGloss over chosen Texts or word forms and stores the resulting Assessments. After FieldWorks saves project changes, capture a new Baseline before measuring them. A word whose lowercase form differs and is not listed is also parsed as an extra row marked lowercaseOf, so the result reports inputWords, lowercaseWords and the stoppedWords separately.\nCommand: assess. Agent class: Evaluate.\nno_background: True runs any Baseline recapture this needs in the foreground only: no Source index or Parsimony job is queued and no runner is woken, so nothing commits after the command returns.",
+  "description": "Measure a Selection. Runs PanGloss over chosen Texts or word forms and stores the resulting Assessments. After FieldWorks saves project changes, capture a new Baseline before measuring them. A word whose lowercase form differs and is not listed is also parsed as an extra row marked lowercaseOf, so the result reports inputWords, lowercaseWords and the stoppedWords separately.\nCommand: assess. Agent class: Evaluate.\nno_background: True runs any Baseline recapture this needs in the foreground only: no Source index or Parsimony job is queued and no runner is woken, so nothing commits after the command returns.\nmax_words: Maximum number of words to parse (positive whole number or all); overrides [parser] max-words, defaulting to 1000.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -26,6 +26,10 @@
       "no_background": {
         "type": "boolean",
         "description": "True runs any Baseline recapture in the foreground only: no Source index or Parsimony job is queued and no runner is woken, so nothing commits after the tool returns."
+      },
+      "max_words": {
+        "type": "string",
+        "description": "Maximum number of words to parse (positive whole number or \u0027all\u0027); overrides [parser] max-words, defaulting to 1000."
       },
       "detail": {
         "type": "string",

@@ -50,6 +50,7 @@ internal static class SubjectQueryTool
         ("expect_loss", Schema.String("words, with vs: a file of the words meant to lose every reading, read as the Trial's expect-loss. The answer gains an expectations block: counts of lost, changed and doubled words, which are declared, the declared words that did not change, and the first undeclared words with tokens; met is false when one is undeclared (the CLI exits 6 then)."), false),
         ("expect_changed", Schema.String("words, with vs: a file of the words whose readings are meant to change: any change to a word that parsed before except a loss or a second reading (readings-changed, more-readings, fewer-readings, msa-retarget, features-changed); gained words need no declaration."), false),
         ("expect_gold_doubled", Schema.String("words, with vs: a file of word, tab, reason lines for the words meant to gain a second reading, read as the Trial's expect-gold-doubled; judged into the expectations block."), false),
+        ("max_words", Schema.String("words: maximum number of words to parse (positive whole number or 'all'); overrides [parser] max-words, defaulting to 1000."), false),
         ("batch", Schema.Array("Subjects: many questions answered from one open of the state; give it with from, at and in only. Each item is an object keyed by subject, where, select, group, having, examples, sort, limit and cursor.", new JsonObject { ["type"] = "object" }), false),
         ("schema", Schema.Boolean("Return the columns, presets and default select of the subject named by from, or the query document schema when from is absent."), false),
     ];
@@ -103,7 +104,7 @@ internal static class SubjectQueryTool
             args.Optional("segments"), args.Flag("split_hyphens"), args.Flag("affected"),
             args.Copy()["budget_ms"] is { } budgetNode ? budgetNode.GetValue<long>() : null,
             args.Optional("expect_loss"), args.Optional("expect_changed"), args.Optional("expect_gold_doubled"),
-            args.Optional("scope"));
+            args.Optional("scope"), args.Optional("max_words"));
         var outcome = SubjectQueryCommand.Run(request, context.Actor, cancellation);
         return ToolOutcome.From(outcome, outcome.Succeeded ? MoreRows(outcome.Value!) : null);
     }

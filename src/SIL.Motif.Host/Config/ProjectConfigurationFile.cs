@@ -45,7 +45,7 @@ public static class ProjectConfigurationFile
     private static readonly HashSet<string> RegressionKeys = new(StringComparer.Ordinal) { "gate" };
     private static readonly HashSet<string> GainGateKeys = new(StringComparer.Ordinal) { "mode", "min-attested-per-object" };
     private static readonly HashSet<string> ParsimonyKeys = new(StringComparer.Ordinal) { "block-on", "fold" };
-    private static readonly HashSet<string> ParserKeys = new(StringComparer.Ordinal) { "work-limit", "second-pass-work-limit", "affected-budget-ms" };
+    private static readonly HashSet<string> ParserKeys = new(StringComparer.Ordinal) { "work-limit", "second-pass-work-limit", "affected-budget-ms", "max-words" };
     private static readonly HashSet<string> AgentsKeys = new(StringComparer.Ordinal) { "may-remove-unknown-author" };
     private static readonly HashSet<string> AlertsKeys = new(StringComparer.Ordinal) { "doubled-slop" };
 
@@ -70,6 +70,7 @@ public static class ProjectConfigurationFile
         ParserWorkLimit? projectWorkLimit = null;
         ParserWorkLimit? secondPassWorkLimit = null;
         int? affectedBudgetMs = null;
+        MaxWordsLimit? maxWords = null;
         double? doubledSlop = null;
         bool? mayRemoveUnknownAuthor = null;
         int? trialCanary = null;
@@ -141,7 +142,7 @@ public static class ProjectConfigurationFile
                     break;
                 case ParserTable:
                     if (!ParserKeys.Contains(key)) throw UnknownKey(path, lineNumber, key, "[parser]");
-                    if ((key switch { "work-limit" => projectWorkLimit is not null, "affected-budget-ms" => affectedBudgetMs is not null, _ => secondPassWorkLimit is not null }))
+                    if ((key switch { "work-limit" => projectWorkLimit is not null, "affected-budget-ms" => affectedBudgetMs is not null, "max-words" => maxWords is not null, _ => secondPassWorkLimit is not null }))
                         throw Malformed(path, lineNumber, $"duplicate key '{key}'");
                     if (key == "affected-budget-ms")
                     {
@@ -149,6 +150,7 @@ public static class ProjectConfigurationFile
                         if (affectedBudgetMs > ProjectConfiguration.AffectedBudgetMaximumMs)
                             throw Malformed(path, lineNumber, $"'{key}' must be at most {ProjectConfiguration.AffectedBudgetMaximumMs} (24 hours), found '{rawValue}'");
                     }
+                    else if (key == "max-words") maxWords = ParseMaxWords(path, lineNumber, key, rawValue);
                     else if (key == "work-limit") projectWorkLimit = ParseParserWorkLimit(path, lineNumber, key, rawValue);
                     else secondPassWorkLimit = ParseParserWorkLimit(path, lineNumber, key, rawValue);
                     break;
@@ -232,6 +234,7 @@ public static class ProjectConfigurationFile
             new GainGatePolicy(gateMode ?? GainGatePolicy.Default.Mode,
                 gateMinimum ?? GainGatePolicy.Default.MinAttestedPerObject),
             blockOn, fold, gateSets) { ParserWorkLimit = projectWorkLimit, SecondPassWorkLimit = secondPassWorkLimit, AffectedBudgetMs = affectedBudgetMs,
+            MaxWords = maxWords,
             DoubledSlop = doubledSlop ?? ProjectConfiguration.DefaultDoubledSlop,
             MayRemoveUnknownAuthor = mayRemoveUnknownAuthor ?? false, TrialCanary = trialCanary ?? ProjectConfiguration.DefaultTrialCanary,
             RetentionBackups = retentionBackups ?? ProjectConfiguration.DefaultRetentionBackups };
@@ -246,7 +249,7 @@ public static class ProjectConfigurationFile
         sb.AppendLine($"gate = {Bool(configuration.GateOnRegression)}");
         sb.AppendLine();
 
-        if (configuration.ParserWorkLimit is not null || configuration.SecondPassWorkLimit is not null || configuration.AffectedBudgetMs is not null)
+        if (configuration.ParserWorkLimit is not null || configuration.SecondPassWorkLimit is not null || configuration.AffectedBudgetMs is not null || configuration.MaxWords is not null)
         {
             sb.AppendLine();
             sb.AppendLine($"[{ParserTable}]");
@@ -255,6 +258,8 @@ public static class ProjectConfigurationFile
                 sb.AppendLine($"second-pass-work-limit = {secondPassLimit.ToArgument()}");
             if (configuration.AffectedBudgetMs is { } affectedBudget)
                 sb.AppendLine($"affected-budget-ms = {affectedBudget.ToString(CultureInfo.InvariantCulture)}");
+            if (configuration.MaxWords is { } configuredMaxWords)
+                sb.AppendLine($"max-words = {configuredMaxWords.ToArgument()}");
         }
 
         if (configuration.DoubledSlop != ProjectConfiguration.DefaultDoubledSlop)
@@ -476,6 +481,19 @@ public static class ProjectConfigurationFile
     }
 
     private static string Bool(bool value) => value ? "true" : "false";
+
+    private static MaxWordsLimit ParseMaxWords(string path, int lineNumber, string key, string rawValue)
+    {
+        var candidate = rawValue.Length >= 2 && rawValue[0] == '"' && rawValue[^1] == '"' ? rawValue[1..^1] : rawValue;
+        if (StringComparer.OrdinalIgnoreCase.Equals(candidate, "all")) return MaxWordsLimit.All;
+        if (rawValue.Length >= 2 && rawValue[0] == '"')
+            throw Malformed(path, lineNumber, $"'{key}' must be a positive whole number or \"all\", found '{rawValue}'");
+        try { return MaxWordsLimit.Parse(candidate); }
+        catch (FormatException)
+        {
+            throw Malformed(path, lineNumber, $"'{key}' must be a positive whole number or 'all', found '{rawValue}'");
+        }
+    }
 
     private static ParserWorkLimit ParseParserWorkLimit(string path, int lineNumber, string key, string rawValue)
     {

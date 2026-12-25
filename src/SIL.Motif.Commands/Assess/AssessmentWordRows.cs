@@ -54,14 +54,17 @@ internal static class AssessmentWordRows
     internal static FixFirstPriority? FixFirst(AssessmentWordResult row) =>
         CompareSemantics.FixFirst(CompareWordFacts.Of(row), row.MissedApproved);
 
-    /// <summary>How many searches completed, stopped at a limit, or were refused, with recorded refusal reasons.</summary>
+    /// <summary>How many searches completed, stopped at a limit, were refused, or were left not-parsed, with recorded refusal reasons.</summary>
     internal static string CompletionSummary(IReadOnlyCollection<AssessmentWordResult> words)
     {
-        var refusals = words.Select(word => ParserRefusals.Of(word.Morphology, word.Outcome))
+        var notParsed = words.Count(word => word.Outcome == SIL.Motif.Contract.Query.Readings.ReadingStates.NotParsed);
+        var measured = notParsed == 0 ? words : words.Where(word => word.Outcome != SIL.Motif.Contract.Query.Readings.ReadingStates.NotParsed).ToArray();
+        var refusals = measured.Select(word => ParserRefusals.Of(word.Morphology, word.Outcome))
             .Where(refusal => refusal is not null).ToArray();
         var summary = CompletionSummary(
-            words.Count(word => !word.IsIncomplete && ParserRefusals.Of(word.Morphology, word.Outcome) is null),
-            words.Count(word => word.IsIncomplete), refusals.Length);
+            measured.Count(word => !word.IsIncomplete && ParserRefusals.Of(word.Morphology, word.Outcome) is null),
+            measured.Count(word => word.IsIncomplete), refusals.Length);
+        if (notParsed > 0) summary += $" {notParsed} not parsed.";
         return refusals.Length == 0 ? summary : summary + " " + string.Join(" ",
             refusals.GroupBy(refusal => refusal!.Reason).Select(group =>
                 $"{group.Count():N0} {(group.Count() == 1 ? "word" : "words")}: {group.Key}"));

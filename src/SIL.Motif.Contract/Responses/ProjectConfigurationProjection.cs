@@ -28,6 +28,10 @@ public sealed record ProjectConfigurationProjection(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int? AffectedBudgetMs { get; init; }
 
+    /// <summary>The maximum number of words a run parses by default (<c>[parser] max-words</c>); null when none is declared (1000).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public MaxWordsLimit? MaxWords { get; init; }
+
     /// <summary>Whether an agent may remove unknown-author changes (<c>[agents] may-remove-unknown-author</c>); off by default.</summary>
     public bool MayRemoveUnknownAuthor { get; init; }
 }

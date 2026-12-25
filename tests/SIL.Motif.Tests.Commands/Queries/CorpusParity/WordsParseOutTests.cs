@@ -392,7 +392,7 @@ public sealed class WordsParseOutScaleTests(ITestOutputHelper output) : IDisposa
         var cacheRoot = Path.Combine(_folder, $"cache-{totalTypes}");
         var catalog = BuildCatalog(msaCount);
         var builder = new SyntheticBuilder(_folder, parsedTypes, readingsPerParsed, msaCount);
-        var request = new SubjectQueryRequest("p.fwdata", "words", "file:" + grammarPath, Select: "form,tokens,parse.state,readings,+parse", In: "corpus:" + corpusPath);
+        var request = new SubjectQueryRequest("p.fwdata", "words", "file:" + grammarPath, Select: "form,tokens,parse.state,readings,+parse", In: "corpus:" + corpusPath, MaxWords: "all");
 
         GC.Collect();
         GC.WaitForPendingFinalizers();
@@ -410,6 +410,7 @@ public sealed class WordsParseOutScaleTests(ITestOutputHelper output) : IDisposa
         var fileMb = new FileInfo(outPath).Length >> 20;
         output.WriteLine($"format={format}, types={totalTypes}, parsed={parsedTypes}, readings={readingsPerParsed}: peakAboveStart={peakAboveStartMb} MB, held={heldMb} MB, file={fileMb} MB");
         Assert.Equal(totalTypes, outcome.Value!["out"]!["rows"]!.GetValue<int>());
+        Assert.Equal(0, outcome.Value!["readingsInfo"]?["notParsed"]?.GetValue<int>() ?? 0);
         Assert.True(peakAboveStartMb < maxPeakMb, $"Peak managed memory above start was {peakAboveStartMb} MB (expected < {maxPeakMb} MB)");
     }
 }

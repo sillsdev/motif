@@ -1404,6 +1404,26 @@ internal static class RealizesParseIndexCache
         }
     }
 
+    /// <summary>Reads an already-cached index for <paramref name="words"/> without acquiring a build lock or running PanGloss; null when absent.</summary>
+    internal static RealizesParseIndex? TryPeek(string root, string grammarPath, IReadOnlyList<string> words,
+        IRealizesIndexBuilder builder, CancellationToken cancellationToken, string? vernacularWritingSystem = null)
+    {
+        try
+        {
+            var keyed = Keys(words);
+            if (keyed.Count == 0 || !Directory.Exists(root)) return null;
+            vernacularWritingSystem ??= TryReadDefaultVernacular(grammarPath);
+            using var grammar = builder.Prepare(grammarPath, root, cancellationToken);
+            if (grammar.Note is not null) return null;
+            var path = Path.Combine(root, KeyFor(grammar.Digest, keyed, builder.Identity, vernacularWritingSystem));
+            return File.Exists(path) ? TryRead(path, static _ => { }) : null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or RealizesIndexException)
+        {
+            return null;
+        }
+    }
+
     private static ParseIndexAt GetOrBuildOnce(string root, string grammarPath, IReadOnlyList<string> words, IRealizesIndexBuilder builder,
         Action<string> notice, CancellationToken cancellationToken, string? project, BuildWaiting? waiting, IReadOnlyList<string>? covering,
         string? vernacularWritingSystem)

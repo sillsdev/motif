@@ -144,7 +144,7 @@ internal sealed class ExportReadings(WordsExportFile.Content export, SignatureFo
     /// <summary>What the export covers of these words; a word it lacks counts as having no answer.</summary>
     public ReadingsReport Report(IReadOnlyList<string> words)
     {
-        int capped = 0, timedOut = 0, failed = 0, unsegmentable = 0, absent = 0;
+        int capped = 0, timedOut = 0, failed = 0, unsegmentable = 0, absent = 0, notParsed = 0;
         foreach (var word in words)
             switch (Get(word)?.State)
             {
@@ -153,9 +153,15 @@ internal sealed class ExportReadings(WordsExportFile.Content export, SignatureFo
                 case ReadingStates.TimedOut: timedOut++; break;
                 case ReadingStates.Failed: failed++; break;
                 case ReadingStates.Unsegmentable: unsegmentable++; break;
+                case ReadingStates.NotParsed: notParsed++; break;
             }
-        var complete = capped + timedOut + failed == 0;
+        var complete = capped + timedOut + failed + notParsed == 0;
+        var parts = new List<string>();
+        if (absent + capped + timedOut + failed > 0)
+            parts.Add($"The export, written by {export.Header.Build}: {absent} of these words are not in it, {capped} stopped at the work limit and {timedOut} at the word timeout.");
+        if (notParsed > 0)
+            parts.Add($"{notParsed} words in the export were not parsed due to a max-words limit.");
         return new ReadingsReport(complete, words.Count, capped, timedOut, failed, unsegmentable, 0, "export",
-            complete ? null : $"The export, written by {export.Header.Build}: {absent} of these words are not in it, {capped} stopped at the work limit and {timedOut} at the word timeout.");
+            parts.Count == 0 ? null : string.Join(" ", parts), notParsed);
     }
 }

@@ -39,6 +39,18 @@ public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null
     IReadOnlyList<string>? Twin = null, [property: JsonIgnore] string? BaselineGrammarPath = null, string? Approved = null, bool NoWait = false,
     [property: JsonIgnore] string? WhatIfDraft = null, string? Out = null, string? At = null, string? Vs = null, string? Cursor = null, string? Format = null)
 {
+    /// <summary>The <c>max-words</c> limit applied by <c>query words</c> (positive whole number or <c>all</c>); null reads <c>[parser] max-words</c> or defaults to 1000.</summary>
+    [JsonIgnore]
+    public string? MaxWords { get; init; }
+
+    /// <summary>Words explicitly named by the caller (tier (a)); always parsed even when exceeding <see cref="MaxWords"/>.</summary>
+    [JsonIgnore]
+    public IReadOnlySet<string>? ExplicitWords { get; init; }
+
+    /// <summary>Seed for the deterministic random half of tier (e) when <see cref="MaxWords"/> limits the parse.</summary>
+    [JsonIgnore]
+    public long? MaxWordsSeed { get; init; }
+
     /// <summary>
     /// The approved analyses the project already holds, for a caller that has opened it: each word with one key per approved analysis (see <c>ApprovedAnalysisKey</c>),
     /// compared with the readings of the parse as the <c>Approved</c> file is. Never sent by a person: it has no flag and is not in a request's JSON.
@@ -173,7 +185,8 @@ public sealed record CorpusFormRow(string Form, long Tokens, string? ParseState 
 /// <param name="UnknownMsa">Distinct analysis ids in the parse that the project's lexicon does not have (a grammar and project that do not match); they make the counts incomplete.</param>
 /// <param name="MorphClasses"><c>project</c> when the project's lexicon named each morph's entry and class, else <c>unavailable</c> and entry ids and classes are absent.</param>
 /// <param name="Note">What an incomplete or class-less run means for the answer; null when nothing needs saying.</param>
-public sealed record ReadingsReport(bool Complete, int Types, int Capped, int TimedOut, int Failed, int Unsegmentable, int UnknownMsa, string MorphClasses, string? Note);
+/// <param name="NotParsed">Words left unparsed by a <c>max-words</c> limit.</param>
+public sealed record ReadingsReport(bool Complete, int Types, int Capped, int TimedOut, int Failed, int Unsegmentable, int UnknownMsa, string MorphClasses, string? Note, int NotParsed = 0);
 
 /// <summary>One word's loss under <c>--at retire:</c>.</summary>
 /// <param name="Word">The word.</param>
@@ -309,6 +322,10 @@ public sealed record CorpusFormsResponse(string Schema, CorpusSummary Corpus, st
     [JsonPropertyName("parseLimits"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ParseLimitsUsed? ParseLimits { get; init; }
 
+    /// <summary>The <c>max-words</c> budget applied to this read; null when the read parsed nothing.</summary>
+    [JsonPropertyName("maxWords"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Assess.MaxWordsReport? MaxWords { get; init; }
+
     /// <summary>With <see cref="CorpusFormsRequest.WithExport"/>: the readings of every matched word and the digest of the grammar that gave them; never in the JSON.</summary>
     [JsonIgnore]
     public WordsExportBody? Export { get; init; }
@@ -443,8 +460,8 @@ public static class CorpusFormsQuery
         if (twins is not null && TwinSet.IsColumn(column)) return twins.Value(row.Word.Form, column);
         if (readings is null) return row.Get(column);
         var word = readings.Get(row.Word.Form);
-        if (column == ReadingsColumn) return word is null ? [] : [word.Readings.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)];
-        if (column == SignatureColumn) return word is null ? [] : [BaselineSet.SignatureText(word)];
+        if (column == ReadingsColumn) return word is null || word.State == ReadingStates.NotParsed ? [] : [word.Readings.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)];
+        if (column == SignatureColumn) return word is null || word.State == ReadingStates.NotParsed ? [] : [BaselineSet.SignatureText(word)];
         if (ReadingColumns.IsColumn(column)) return ReadingColumns.Values(word, column, keepReading);
         // A word with no parse entry is counted failed by the readings report, so it groups there.
         if (column == ParseStateColumn) return [word?.State ?? ReadingStates.Failed];
@@ -467,8 +484,8 @@ public static class CorpusFormsQuery
         {
             var wordReadings = readings?.Get(word.Form);
             return new CorpusFormRow(word.Form, word.Tokens, readings is null ? word.ParseState : wordReadings?.State ?? "absent",
-                phon is { Ran: true } ? phon.MatchesFor(word.Form) : null, Readings: wordReadings?.Readings.Count, Twins: twins?.Cells(word.Form),
-                Signature: baseline is not null && wordReadings is { } at ? BaselineSet.SignatureText(at) : null, Vs: baseline?.Cell(word.Form), AtForm: baseline?.AtForm(word.Form), Disposition: word.Disposition, Guide: word.Guide,
+                phon is { Ran: true } ? phon.MatchesFor(word.Form) : null, Readings: wordReadings is null || wordReadings.State == ReadingStates.NotParsed ? null : wordReadings.Readings.Count, Twins: twins?.Cells(word.Form),
+                Signature: baseline is not null && wordReadings is { } at && at.State != ReadingStates.NotParsed ? BaselineSet.SignatureText(at) : null, Vs: baseline?.Cell(word.Form), AtForm: baseline?.AtForm(word.Form), Disposition: word.Disposition, Guide: word.Guide,
                 Parse: withParse && includeParse ? RowParse.Of(word.Form, wordReadings) : null,
                 Cause: withCause ? ReadingColumns.Values(wordReadings, ReadingColumns.Cause) is [var cause] ? cause : null : null,
                 CauseDetail: withCause ? ReadingColumns.Values(wordReadings, ReadingColumns.CauseDetail) is [var detail] ? detail : null : null,
@@ -490,8 +507,8 @@ public static class CorpusFormsQuery
             if (baseline is not null && BaselineSet.IsColumn(column)) return baseline.Value(Row.Word.Form, column);
             if (readings is null) return Row.Get(column);
             var word = readings.Get(Row.Word.Form);
-            if (column == ReadingsColumn) return word is null ? [] : [word.Readings.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)];
-            if (column == SignatureColumn) return word is null ? [] : [BaselineSet.SignatureText(word)];
+            if (column == ReadingsColumn) return word is null || word.State == ReadingStates.NotParsed ? [] : [word.Readings.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)];
+            if (column == SignatureColumn) return word is null || word.State == ReadingStates.NotParsed ? [] : [BaselineSet.SignatureText(word)];
             if (column == ParseStateColumn) return word is null ? Row.Get(column) : [word.State];
             if (ReadingColumns.IsColumn(column)) return ReadingColumns.Values(word, column);
             if (OnlyViaLowering.TryTarget(column, out var target))

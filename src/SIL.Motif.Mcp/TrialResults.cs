@@ -10,6 +10,7 @@ namespace SIL.Motif.Mcp;
 internal static class TrialResults
 {
     internal static CommandOutcome<AssessCommandResponse> Assess(ServerContext context, IReadOnlyList<string> words,
-        CancellationToken cancellation, bool noBackground = false) => TrialBaselines.Assess(context.ProjectPath, words,
-            RunnerOptions.ResolveRoot(), context.ParserPath, cancellation, noBackground);
+        CancellationToken cancellation, bool noBackground = false, string? maxWords = null) =>
+        TrialBaselines.Assess(context.ProjectPath, words,
+            RunnerOptions.ResolveRoot(), context.ParserPath, cancellation, noBackground, maxWords, defaultToAll: false);
 }

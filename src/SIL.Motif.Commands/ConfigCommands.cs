@@ -49,6 +49,7 @@ public static class ConfigCommands
             ParserWorkLimit = configuration.ParserWorkLimit,
             SecondPassWorkLimit = configuration.SecondPassWorkLimit,
             AffectedBudgetMs = configuration.AffectedBudgetMs,
+            MaxWords = configuration.MaxWords,
             MayRemoveUnknownAuthor = configuration.MayRemoveUnknownAuthor,
         };
 }

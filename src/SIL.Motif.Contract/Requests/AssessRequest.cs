@@ -19,6 +19,8 @@ namespace SIL.Motif.Contract.Requests;
 /// leaves the choice to the toml or the default. A non-null list is an explicit collect: an unknown name is refused with
 /// <c>assess.unsupported-kind</c>, and an empty list is refused with <c>assess.collect-empty</c>.</param>
 /// <param name="NoBackground">True runs any Baseline recapture this needs in the foreground only: no Source index or Parsimony job is queued and no runner is woken, so nothing commits after the command returns.</param>
+/// <param name="MaxWords">Maximum number of words to parse (positive whole number or <c>all</c>); overrides <c>[parser] max-words</c>, defaulting to 1000.</param>
+/// <param name="Seed">Optional seed for the deterministic random half of a limited run's sample.</param>
 public sealed record AssessRequest(
     string ProjectPath,
     SelectionRequest? Selection = null,
@@ -27,4 +29,6 @@ public sealed record AssessRequest(
     string? ReplaceAssessmentId = null,
     int? BudgetSeconds = null,
     IReadOnlyList<string>? Collect = null,
-    bool NoBackground = false);
+    bool NoBackground = false,
+    string? MaxWords = null,
+    long? Seed = null);
