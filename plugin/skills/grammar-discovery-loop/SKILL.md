@@ -34,6 +34,18 @@ Every Proposal is tracked by a Backlog item, and `finalize` refuses a Proposal w
    slot, allomorph, alternate form, prohibition, inflection class, stem name or exception feature; cleanup may only remove or merge.
    Finalize files a tracking item when none is linked, and copies the record onto the item.
 
+## Parallel corpus stages
+
+Before mining or drafting lexical Proposals, run three early parallel-corpus stages:
+
+1. **Collect parallel sources** ("setup corpus"): check OPUS, BibleNLP/ebible, and other open online sources.
+   Verify each licence before keeping any file: no NC/ND terms, and check outgoing licence compatibility.
+2. **Review sources**: sample each source and assess dialect, spelling and normalization (apostrophe codepoints,
+   extended-Latin diacritics, combining marks), versification or line-alignment offsets (for example Psalm
+   superscriptions), translation style, and UI/MT noise. Mark each source `use`, `reference-only`, or `reject`.
+3. **Use parallel sources**: include aligned translations on every reader/audit sheet, and run parallel gloss,
+   sense, and transliteration checks before lexical Proposals. Statistics suggest; they never decide.
+
 ## Steps
 
 Each step names its MCP tool; the tool's description gives the arguments. Project tools take `project: "<p>.fwdata"`.
