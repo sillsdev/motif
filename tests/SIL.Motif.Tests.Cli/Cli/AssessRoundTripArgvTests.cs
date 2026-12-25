@@ -382,9 +382,10 @@ public sealed class AssessRoundTripArgvTests : IDisposable
         using var lane = new SteppedLane(DateTimeOffset.UtcNow);
         using var installed = TimingLanes.Use(lane);
         AssessCommand.BudgetDurationForTests.Value = TimeSpan.FromSeconds(8);
+        Task<CliProcessResult>? pending = null;
         try
         {
-            var pending = Task.Run(() => CliInProcess.Run(_workerRoot, parser, false,
+            pending = Task.Run(() => CliInProcess.Run(_workerRoot, parser, false,
                 "assess", project, "--words", wordsPath, "--max-seconds", "60", "--json"));
             await Wait.ForAsync(() => (File.Exists(heartbeat) && TryReadProcessId(parserIdPath) is not null) || pending.IsCompleted,
                 TimeSpan.FromSeconds(30));
@@ -404,7 +405,16 @@ public sealed class AssessRoundTripArgvTests : IDisposable
             Assert.Equal(0L, ReadAssessmentCount(project));
             Assert.Equal(0L, ReadInvocationCount(project));
         }
-        finally { AssessCommand.BudgetDurationForTests.Value = null; }
+        finally
+        {
+            if (pending is { IsCompleted: false })
+            {
+                lane.Advance(TimeSpan.FromSeconds(8));
+                try { await Wait.Bound(pending, "the budget-limited assess CLI run to stop", TimeSpan.FromMinutes(1)); }
+                catch { }
+            }
+            AssessCommand.BudgetDurationForTests.Value = null;
+        }
     }
 
     [Fact]

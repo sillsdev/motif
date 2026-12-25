@@ -274,7 +274,7 @@ public static class AssessCommand
                 var message = recordBudgetStop
                     ? $"Parsing stopped at the time limit: {completed} words done, {unfinished} not done. No Assessment was saved."
                     : TimeLimitStop.Message(limit, completed, Volatile.Read(ref total),
-                        parsingStarted is { } parserStart ? System.Diagnostics.Stopwatch.GetElapsedTime(parserStart) : null,
+                        parsingStarted is { } parserStart ? clock.GetElapsedTime(parserStart) : null,
                         pastFirstPass: false, frozenLimits?.SecondPass is not null);
                 var jobId = CanonicalId.Mint("job/").Value;
                 var resultJson = JsonSerializer.Serialize(new
@@ -538,7 +538,7 @@ public static class AssessCommand
                         SlowestWord = wordProgress.SlowestWord,
                     });
                 };
-                parsingStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+                parsingStarted = clock.GetTimestamp();
                 // By the whole Selection, so a large run's short retry batch does not enter the small lane.
                 using var admissions = PanGlossSlotWait.CollectForWords(selectedWords);
                 produced = assessor.ProduceAsync(scope, exportedCandidate, wordProgress =>
