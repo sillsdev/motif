@@ -161,6 +161,7 @@ public static class ChangeVocabulary
             ["AuthorLexemeForm"] = ("Add lexeme form", "Add a lexeme form"),
             ["ChangeAffixKind"] = ("Change affix kind", "Change an affix between inflectional, derivational and unclassified"),
             ["AuthorExceptionFeature"] = ("Add exception feature", "Add an exception feature"),
+            ["EditExceptionFeature"] = ("Change exception feature", "Rename or describe an exception feature"),
             ["EditPhonologicalRuleFeatures"] = ("Change rule features", "Change the features a rule requires or excludes"),
             ["EditPhonologicalRule"] = ("Edit rule", "Edit a phonological rule in place"),
             ["OrderPhonologicalRules"] = ("Reorder rules", "Change the order in which phonological rules apply"),

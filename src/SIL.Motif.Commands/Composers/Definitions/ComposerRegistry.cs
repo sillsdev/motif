@@ -48,6 +48,7 @@ internal static class ComposerDefinitions
         new EditAffixInflectionClassesDefinition(),
         new EditDerivationalAffixRestrictionDefinition(),
         new AuthorExceptionFeatureDefinition(),
+        new EditExceptionFeatureDefinition(),
         new EditExceptionFeaturesDefinition(),
         new AddExceptionFeaturesDefinition(),
         new TagStemsByQueryDefinition(),
