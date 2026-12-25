@@ -2923,7 +2923,7 @@ try
                     break;
                 case "backlog import":
                     if (positionals.Count != 1 || !flags.TryGetValue("file", out var backlogFile)) return Usage(UsageLineFor(backlogName), asJson);
-                    result = RenderCommand(BacklogCommands.Import(new ImportBacklogRequest(backlogProject, CliProductVersion(), backlogFile)));
+                    result = RenderCommand(BacklogCommands.Import(new ImportBacklogRequest(backlogProject, CliProductVersion(), backlogFile), actor));
                     break;
                 default:
                     return Usage("Usage: motif backlog (add | list | show | edit | close | label | link | unlink | export | import) ... --project <fwdata>", asJson);
@@ -3052,7 +3052,7 @@ try
                 }
                 var bulk = WordTypeDispositionCommands.RecordFromFile(new DisposeFromFileRequest(bulkProject, CliProductVersion(),
                     flags["from-file"], inputFormat, flags.ContainsKey("replace"), flags.ContainsKey("dry-run"),
-                    outputLines, dispositionBy));
+                    outputLines, dispositionBy), actor);
                 result = RenderCommand(bulk, successAsJson: !outputLines);
                 if (outputLines && bulk.Succeeded)
                     result = result with { Output = DispositionRenderer.RenderFromFileLines(bulk.Value!) };
@@ -3250,7 +3250,7 @@ try
             if (!flags.TryGetValue("log", out var activityLog))
                 return Usage(UsageLineFor("activity"), asJson);
             if (!PagingFlags.TryOptionalLimit(flags, out var activityLimit)) return PagingUsage(PagingFlags.LimitMessage);
-            result = RenderCommand(ActivityQuery.Read(new ActivityRequest(activityLog, activityLimit, flags.GetValueOrDefault("cursor")), SIL.Motif.Mcp.ToolProfile.Builtin.Tools.Select(selection => selection.Tool)));
+            result = RenderCommand(ActivityQuery.Read(new ActivityRequest(activityLog, activityLimit, flags.GetValueOrDefault("cursor")), SIL.Motif.Mcp.ToolProfile.Builtin.Tools.Select(selection => selection.Tool), actor));
             break;
 
 

@@ -66,6 +66,16 @@ public static class CoverageCommands
         Func<MeasureNeeds, CommandOutcome<MeasureInputs>> store)
     {
         ArgumentNullException.ThrowIfNull(actor);
+        if (ReadFileGuard.Check(request.LedgerPath, request.FwDataPath, actor, argument: "ledger_path") is { } ledgerRefused)
+            return CommandOutcome<CoverageResponse>.Refused(ledgerRefused);
+        if (ReadFileGuard.Check(request.SidecarPath, request.FwDataPath, actor, argument: "sidecar_path") is { } sidecarRefused)
+            return CommandOutcome<CoverageResponse>.Refused(sidecarRefused);
+        if (ReadFileGuard.Check(request.FrequencyPath, request.FwDataPath, actor, argument: "frequency_path") is { } frequencyRefused)
+            return CommandOutcome<CoverageResponse>.Refused(frequencyRefused);
+        if (ReadFileGuard.CheckDirectory(request.AuditDirectory, request.FwDataPath, actor, argument: "audit_directory") is { } auditRefused)
+            return CommandOutcome<CoverageResponse>.Refused(auditRefused);
+        if (ReadFileGuard.Check(request.ProtectedSetPath, request.FwDataPath, actor, argument: "protected_set_path") is { } protectedRefused)
+            return CommandOutcome<CoverageResponse>.Refused(protectedRefused);
         var measured = MeasureWhole(request, store);
         if (!measured.Succeeded) return measured;
         var widest = measured.Value!;

@@ -95,4 +95,29 @@ public sealed class ReadOutConfinementCliTests : IDisposable
         Assert.Equal(0, Run("parsimony", "measures", "--project", "p.fwdata", "--out", own, "--autonomous").ExitCode);
         Assert.Equal(0, Run("parsimony", "measures", "--project", "p.fwdata", "--out", own, "--force", "--autonomous").ExitCode);
     }
+
+    [Fact]
+    public void AnAutonomousOutsideInputReadIsRefusedWhileAPersonIsNotConfined()
+    {
+        Directory.CreateDirectory(_outside);
+        var secret = Path.Combine(_outside, "secret.txt");
+        File.WriteAllText(secret, "SECRET_CLI_CANARY");
+
+        var refusedExplain = Run("explain", "--load", secret, "--autonomous");
+        Assert.NotEqual(0, refusedExplain.ExitCode);
+        Assert.Contains("read.input-outside-allowed-roots", refusedExplain.Output + refusedExplain.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("SECRET_CLI_CANARY", refusedExplain.Output + refusedExplain.Error, StringComparison.Ordinal);
+
+        var refusedActivity = Run("activity", "--log", secret, "--autonomous");
+        Assert.NotEqual(0, refusedActivity.ExitCode);
+        Assert.Contains("read.input-outside-allowed-roots", refusedActivity.Output + refusedActivity.Error, StringComparison.Ordinal);
+
+        var refusedCoverage = Run("coverage", "--project", "absent.fwdata", "--ledger", secret, "--sidecar", secret, "--frequency", secret, "--autonomous");
+        Assert.NotEqual(0, refusedCoverage.ExitCode);
+        Assert.Contains("read.input-outside-allowed-roots", refusedCoverage.Output + refusedCoverage.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("SECRET_CLI_CANARY", refusedCoverage.Output + refusedCoverage.Error, StringComparison.Ordinal);
+
+        var personExplain = Run("explain", "--load", secret);
+        Assert.DoesNotContain("read.input-outside-allowed-roots", personExplain.Output + personExplain.Error, StringComparison.Ordinal);
+    }
 }

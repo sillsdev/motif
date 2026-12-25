@@ -113,7 +113,7 @@ public sealed class AssessWordsFileIngressTests(PristineProjectFixture pristine)
         Assert.True(capture.Succeeded, capture.Refusal?.Message);
 
         var words = new[] { "motifa", "motifb", "motifc" };
-        var wordsFile = Path.Combine(project.ManagedRoot, "words.txt");
+        var wordsFile = Path.Combine(Path.GetDirectoryName(project.FwDataPath)!, "words.txt");
         File.WriteAllLines(wordsFile, words);
         var parser = RecordingParser(project, "assess-parser", words);
         var context = Context(project.FwDataPath, parser);

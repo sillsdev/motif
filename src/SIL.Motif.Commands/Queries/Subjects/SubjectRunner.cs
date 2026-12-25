@@ -62,6 +62,8 @@ public static class SubjectRunner
         IReadOnlyList<SubjectQuery> queries, SubjectOut? output, Actor actor, CancellationToken cancellationToken = default, AllomorphAttestation? attested = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
+        if (ReadFileGuard.CheckQueryState(at, projectPath, actor, argument: "at") is { } atRefused)
+            return CommandOutcome<IReadOnlyList<CommandOutcome<JsonObject>>>.Refused(atRefused);
         var next = $"motif query {queries.FirstOrDefault()?.Subject ?? "entries"} --project <fwdata> --at baseline";
         if (!QueryState.TryParse("at", string.IsNullOrWhiteSpace(at) ? QueryState.BaselineText : at, States, next, out var state, out var refusal))
             return CommandOutcome<IReadOnlyList<CommandOutcome<JsonObject>>>.Refused(refusal);

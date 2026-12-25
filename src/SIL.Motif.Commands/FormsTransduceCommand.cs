@@ -43,6 +43,8 @@ public static class FormsTransduceCommand
         string? rules = null;
         if (!string.IsNullOrWhiteSpace(request.ConverterRules))
         {
+            if (ReadFileGuard.Check(request.ConverterRules, request.ProjectPath, actor, argument: "converter_rules") is { } confined)
+                return CommandOutcome<FormsTransduceResponse>.Refused(confined);
             try
             {
                 var rulesPath = MachineScope.FullPath(request.ConverterRules);

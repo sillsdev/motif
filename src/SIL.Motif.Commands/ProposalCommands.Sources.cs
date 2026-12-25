@@ -22,6 +22,25 @@ public static partial class ProposalCommands
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(actor);
+        if (ReadFileGuard.CheckDirectory(request.Folder, request.ProjectPath, actor, argument: "folder") is { } folderRefused)
+            return CommandOutcome<SourceStageResponse>.Refused(folderRefused);
+        if (ReadFileGuard.Check(request.Bundle, request.ProjectPath, actor, argument: "bundle") is { } bundleRefused)
+            return CommandOutcome<SourceStageResponse>.Refused(bundleRefused);
+        if (!string.IsNullOrWhiteSpace(request.Path))
+        {
+            var cwd = MachineScope.CurrentDirectory;
+            string candidate;
+            try
+            {
+                candidate = Path.IsPathRooted(request.Path) || string.IsNullOrWhiteSpace(request.ProjectPath)
+                    ? request.Path
+                    : Path.GetFullPath(request.Path, Path.Combine(Path.GetDirectoryName(MachineScope.FullPath(request.ProjectPath, cwd))!, "corpora"));
+            }
+            catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+            { candidate = request.Path; }
+            if (ReadFileGuard.CheckDirectory(candidate, request.ProjectPath, actor, cwd, argument: "path") is { } pathRefused)
+                return CommandOutcome<SourceStageResponse>.Refused(pathRefused);
+        }
         if (request.Folder is not null && !Directory.Exists(request.Folder))
             return CommandOutcome<SourceStageResponse>.Refused(new Refusal(RefusalCodes.SourceFolderMissing,
                 FailureReason.NotFound, $"The folder '{request.Folder}' does not exist on this machine.",

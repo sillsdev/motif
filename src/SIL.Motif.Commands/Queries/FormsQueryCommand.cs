@@ -97,6 +97,10 @@ public static class FormsQueryCommand
         string? parserPath, IRealizesIndexBuilder? indexBuilder, string? cacheRoot)
     {
         ArgumentNullException.ThrowIfNull(actor);
+        if (ReadFileGuard.CheckQueryState(request.Query.At, request.FwDataPath, actor, argument: "at") is { } atRefused)
+            return CommandOutcome<FormsQueryResponse>.Refused(atRefused);
+        if (ReadFileGuard.CheckQueryState(request.Query.Vs, request.FwDataPath, actor, argument: "vs") is { } vsRefused)
+            return CommandOutcome<FormsQueryResponse>.Refused(vsRefused);
         var outcome = RunUnlimited(request, cache, parserPath, indexBuilder, cacheRoot);
         return outcome.Succeeded ? Page(outcome.Value!, request, actor) : outcome;
     }

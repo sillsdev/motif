@@ -18,6 +18,20 @@ public static class SubjectQueryCommand
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(actor);
+        if (ReadFileGuard.CheckQueryState(request.At, request.ProjectPath, actor, argument: "at") is { } atRefused)
+            return CommandOutcome<JsonObject>.Refused(atRefused);
+        if (ReadFileGuard.CheckQueryState(request.Vs, request.ProjectPath, actor, argument: "vs") is { } vsRefused)
+            return CommandOutcome<JsonObject>.Refused(vsRefused);
+        if (ReadFileGuard.CheckWordSource(request.In, request.ProjectPath, actor, argument: "in") is { } inRefused)
+            return CommandOutcome<JsonObject>.Refused(inRefused);
+        if (ReadFileGuard.Check(request.Segments, request.ProjectPath, actor, argument: "segments") is { } segRefused)
+            return CommandOutcome<JsonObject>.Refused(segRefused);
+        if (ReadFileGuard.Check(request.ExpectLoss, request.ProjectPath, actor, argument: "expect_loss") is { } lossRefused)
+            return CommandOutcome<JsonObject>.Refused(lossRefused);
+        if (ReadFileGuard.Check(request.ExpectChanged, request.ProjectPath, actor, argument: "expect_changed") is { } changedRefused)
+            return CommandOutcome<JsonObject>.Refused(changedRefused);
+        if (ReadFileGuard.Check(request.ExpectGoldDoubled, request.ProjectPath, actor, argument: "expect_gold_doubled") is { } doubledRefused)
+            return CommandOutcome<JsonObject>.Refused(doubledRefused);
         var output = request.Out is null ? null : new SubjectOut(request.Out, request.Format ?? "tsv", request.Force, request.Limit);
         if (request.Out is null && (request.Format is not null || request.Force))
             return Refuse(request.Subject, "--format and --force go with --out.", "out");
@@ -129,6 +143,10 @@ public static class SubjectQueryCommand
         CancellationToken cancellationToken = default, string? source = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
+        if (ReadFileGuard.CheckQueryState(at, projectPath, actor, argument: "at") is { } atRefused)
+            return CommandOutcome<IReadOnlyList<JsonObject>>.Refused(atRefused);
+        if (ReadFileGuard.CheckWordSource(source, projectPath, actor, argument: "in") is { } inRefused)
+            return CommandOutcome<IReadOnlyList<JsonObject>>.Refused(inRefused);
         var good = slots.Where(slot => slot.Bad is null).Select(slot => slot.Request!).ToList();
         AllomorphAttestation? attested = null;
         if (!string.IsNullOrWhiteSpace(source))

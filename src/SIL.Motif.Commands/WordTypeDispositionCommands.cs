@@ -2,6 +2,7 @@ using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Dispositions;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Worker.Store;
 
@@ -67,10 +68,12 @@ public static class WordTypeDispositionCommands
     /// Gives the word types in a file a disposition: one transaction, a result for every row, and the rows that can be
     /// recorded are written even when others contradict or are invalid. A dry run reports the same results and writes nothing.
     /// </summary>
-    public static CommandOutcome<DisposeFromFileResponse> RecordFromFile(DisposeFromFileRequest request)
+    public static CommandOutcome<DisposeFromFileResponse> RecordFromFile(DisposeFromFileRequest request, Actor? actor = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (string.IsNullOrWhiteSpace(request.FilePath)) return Invalid<DisposeFromFileResponse>("Name the file with --from-file <path>.");
+        if (actor is not null && ReadFileGuard.Check(request.FilePath, request.FwDataPath, actor, argument: "file_path") is { } confined)
+            return CommandOutcome<DisposeFromFileResponse>.Refused(confined);
         var inputFormat = request.InputFormat?.Trim();
         if (inputFormat is { Length: > 0 } && !DispositionFileReader.Formats.Contains(inputFormat))
             return Invalid<DisposeFromFileResponse>($"The file format must be one of: {string.Join(", ", DispositionFileReader.Formats)}.");

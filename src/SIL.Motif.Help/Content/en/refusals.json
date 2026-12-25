@@ -911,6 +911,10 @@
     "why": "A Text GUID named by --in texts: or by the default Selection is not a Text in this project. List the project's Texts to find valid ids.",
     "source": "Hand-written from Refusals.Query.cs and QueryTexts."
   },
+  "read.input-outside-allowed-roots": {
+    "why": "An agent may read input files only under the project's folder, the working directory, the allowed --out folders, or folders listed in MOTIF_ALLOWED_READ_ROOTS. Move the file into an allowed folder or configure MOTIF_ALLOWED_READ_ROOTS.",
+    "source": "Hand-written from Refusals.ReadOut.cs and ReadFileGuard."
+  },
   "read.out-is-directory": {
     "why": "The --out path points to an existing directory, and no command replaces a directory with an output file. Name a file path instead.",
     "source": "Hand-written from Refusals.ReadOut.cs and OutFileGuard."

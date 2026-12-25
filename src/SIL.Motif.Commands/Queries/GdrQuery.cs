@@ -152,6 +152,10 @@ public static class GdrQuery
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(actor);
+        if (ReadFileGuard.Check(request.Approved, request.ProjectPath, actor, argument: "approved") is { } approvedRefused)
+            return CommandOutcome<GdrCheckResponse>.Refused(approvedRefused);
+        if (ReadFileGuard.Check(request.File, request.ProjectPath, actor, argument: "file") is { } fileRefused)
+            return CommandOutcome<GdrCheckResponse>.Refused(fileRefused);
         if (request.Wording) return WordingScan(request);
         if (request.File is not null || request.Allow is not null)
             return CommandOutcome<GdrCheckResponse>.Refused(new Refusal(RefusalCodes.GrammarReadInvalidRequest, FailureReason.InvalidArgument, "--file and --allow go with --wording."));

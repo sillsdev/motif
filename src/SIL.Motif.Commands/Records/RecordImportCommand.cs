@@ -40,6 +40,8 @@ public static partial class RecordImportCommand
         ArgumentNullException.ThrowIfNull(actor);
         if ((request.FilePath is null) == (request.DirPath is null))
             return Refused(RefusalCodes.RecordImportFileOrDir, FailureReason.InvalidArgument, "Give --file or --dir, not both.");
+        if (actor.IsAgent && RefuseOutsideAgentRoots(request.ProjectPath, (request.FilePath ?? request.DirPath)!, MachineScope.CurrentDirectory) is { } outside)
+            return CommandOutcome<RecordImportResponse>.Refused(outside);
         if (request.DirPath is not null) return SplitDirResponse(RunDir(request, actor), request);
         if (PagingRefusal(request, RecordImportPaging.PageSize) is { } paging) return CommandOutcome<RecordImportResponse>.Refused(paging);
         if (request.Strict && request.DraftName is null)
@@ -455,28 +457,13 @@ public static partial class RecordImportCommand
     /// folders an agent may write <c>--out</c> to (a record export lands in the last).
     /// </summary>
     /// <returns>The refusal, or <see langword="null"/> when the path may be read.</returns>
-    public static Refusal? RefuseOutsideAgentRoots(string projectPath, string filePath, string workingDirectory)
-    {
-        string real;
-        List<string> roots;
-        try
-        {
-            real = OutFileGuard.RealPath(MachineScope.FullPath(filePath, workingDirectory));
-            roots = [OutFileGuard.RealPath(Path.GetDirectoryName(MachineScope.FullPath(projectPath, workingDirectory))!), .. OutFileGuard.AllowedRoots(projectPath),
-                OutFileGuard.RealPath(workingDirectory)];
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException
-            or NotSupportedException)
-        {
-            return Unreadable(filePath);
-        }
-        return roots.Any(root => OutFileGuard.Inside(real, root, HostPaths.IgnoreCase, Path.DirectorySeparatorChar)) ? null : Unreadable(filePath);
-    }
+    public static Refusal? RefuseOutsideAgentRoots(string projectPath, string filePath, string workingDirectory) =>
+        ReadFileGuard.IsInsideRoots(projectPath, filePath, workingDirectory) ? null : Unreadable(filePath);
 
     private static Refusal Unreadable(string filePath) => new(
         RefusalCodes.RecordImportFileUnreadable,
         FailureReason.InvalidArgument,
-        "An agent may read a record file only under the project's folder, the working directory or the folders an agent may write --out to.",
+        "An agent may read a record file only under the project's folder, the working directory, the folders an agent may write --out to, or MOTIF_ALLOWED_READ_ROOTS.",
         new Dictionary<string, string> { ["file"] = Path.GetFileName(filePath) });
 
     private static string? Clip(string? text, int length)
