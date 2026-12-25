@@ -57,6 +57,12 @@ public abstract class ApplyPromotionGatingFixtureBase
         _fwDataPath = scratch.ProjectId.Path;
     }
 
+    protected ApplyPromotionGatingFixtureBase(SeededProject seed, string fwDataPath)
+    {
+        _seed = seed;
+        _fwDataPath = fwDataPath;
+    }
+
     protected Guid CreateWordform(string form)
     {
         var loader = new FwDataProjectLoader();
