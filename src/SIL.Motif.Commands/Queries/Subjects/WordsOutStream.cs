@@ -157,6 +157,7 @@ internal static class WordsOutStream
         if (request.Signature is not null) header["signature"] = request.Signature;
         if (withParse && outcome.ParseInfo is { } parseHeader) header["parseInfo"] = parseHeader.ToJson();
         if (outcome.ParseLimits is { } parseLimits) header["parseLimits"] = ProjectionJson.ToNode(parseLimits);
+        if (outcome.MaxWords is { } maxWordsInfo) header["maxWords"] = ProjectionJson.ToNode(maxWordsInfo);
         return WordsAnswer.Reshape(responseHeader, group, header);
     }
 
