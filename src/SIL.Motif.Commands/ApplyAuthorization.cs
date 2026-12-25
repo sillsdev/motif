@@ -125,8 +125,17 @@ internal static class ApplyAuthorization
 
     private static Refusal? UnmeasuredWordsRefusal(MotifDatabase database, ProjectLocator project, CanonicalId proposalId)
     {
-        if (NewestCorpusTrial(database, project, proposalId) is not { } corpus ||
-            corpus.Input.Affected is not { NoBaselineRow: > 0 } affected) return null;
+        if (NewestCorpusTrial(database, project, proposalId) is not { } corpus) return null;
+        if (corpus.Input.Affected is { MaxWords.Limited: true } limited)
+        {
+            var maxWords = limited.MaxWords!;
+            return new Refusal(RefusalCodes.ApplyTrialLimited, FailureReason.Refused,
+                $"The last Trial of the corpus was limited by --max-words {maxWords.Limit} (seed {maxWords.Seed}): " +
+                $"{maxWords.NotParsed} of {maxWords.Total} word(s) were not parsed, so it cannot authorize an Apply. " +
+                "Run: " + Queries.TrialAdvice.Command(project.FullFwDataPath, proposalId.Value) + " --max-words all",
+                new Dictionary<string, string> { ["proposalId"] = proposalId.Value, ["jobId"] = corpus.JobId });
+        }
+        if (corpus.Input.Affected is not { NoBaselineRow: > 0 } affected) return null;
         var jobId = corpus.JobId;
         var next = affected.UnmeasuredReason ??
             "Parse every corpus word on the current Baseline, then rerun the Trial. Run: motif assess " +

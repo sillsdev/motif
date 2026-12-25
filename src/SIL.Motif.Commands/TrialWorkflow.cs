@@ -32,7 +32,8 @@ public sealed record TrialEnqueued(JobEnqueuedResponse Job, string? BaselineWarn
             ? $"affected: the whole corpus, {Affected.Count:N0} words ({Affected.WholeCorpusReason}{UnmarkableNote})" + CostNote
             : $"affected: {Affected.Count:N0} of {Affected.UniverseWords:N0} words ({Affected.Digest})" +
               (Affected.RepairedBaselineRows > 0 ? $"; parsed {Affected.RepairedBaselineRows:N0} words with no saved Baseline parse" : "") +
-              (Affected.NoBaselineRow > 0 ? $"; {Affected.NoBaselineRow:N0} words are UNMEASURED (no saved Baseline parse)" : "") + CostNote;
+              (Affected.NoBaselineRow > 0 ? $"; {Affected.NoBaselineRow:N0} words are UNMEASURED (no saved Baseline parse)" : "") +
+              (Affected.MaxWords is { Limited: true } maxWords ? $"; {maxWords.NotParsed:N0} not parsed (max-words {maxWords.Limit}; seed {maxWords.Seed}; limited — cannot authorize Apply)" : "") + CostNote;
 
     private string UnmarkableNote => (Affected?.WholeCorpusOperationId, Affected?.WholeCorpusDetail) switch
     {

@@ -666,6 +666,11 @@ internal interface IRealizesIndexBuilder
     string Identity { get; }
 
     /// <summary>
+    /// Returns the grammar's digest if it can be known without spawning a parser, copying files, or mutating the cache; otherwise null.
+    /// </summary>
+    string? PeekDigest(string grammarPath, string cacheRoot) => BatchInvocationEvidence.DigestSource(grammarPath);
+
+    /// <summary>
     /// Fixes the grammar one query parses: its <see cref="PreparedGrammar.Digest"/> names what the parser reads (never the texts or anything else
     /// in the project) and <see cref="PreparedGrammar.Path"/> holds the very bytes that digest stands for, which a build must be given.
     /// <paramref name="cacheRoot"/> is the index cache, where a builder may remember digests.
@@ -729,6 +734,30 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
     /// remembered, and a private copy digested by itself is parsed. A grammar that is already a snapshot, or any other file, is copied into a
     /// private folder as it was read, and digested from that copy.
     /// </summary>
+    public string? PeekDigest(string grammarPath, string cacheRoot)
+    {
+        try
+        {
+            var extension = Path.GetExtension(grammarPath);
+            if (extension.Equals(".fwdata", StringComparison.OrdinalIgnoreCase) ||
+                extension.Equals(".fwbackup", StringComparison.OrdinalIgnoreCase))
+            {
+                var identity = SourceIdentity(grammarPath);
+                return identity is null ? null : GrammarDigestMemo.Peek(cacheRoot, identity);
+            }
+            if (extension.Equals(".json", StringComparison.OrdinalIgnoreCase))
+                return null;
+            if (!File.Exists(grammarPath))
+                return null;
+            using var stream = File.OpenRead(grammarPath);
+            return "sha256:" + Convert.ToHexStringLower(SHA256.HashData(stream));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     public PreparedGrammar Prepare(string grammarPath, string cacheRoot, CancellationToken cancellationToken)
     {
         var extension = Path.GetExtension(grammarPath);
@@ -1404,21 +1433,27 @@ internal static class RealizesParseIndexCache
         }
     }
 
-    /// <summary>Reads an already-cached index for <paramref name="words"/> without acquiring a build lock or running PanGloss; null when absent.</summary>
+    /// <summary>
+    /// Reads an already-cached index for <paramref name="words"/> strictly read-only: never acquires a build lock, never spawns PanGloss,
+    /// never copies files, and never touches timestamps or deletes corrupt cache entries. Returns null when absent, uncached, or unreadable.
+    /// </summary>
     internal static RealizesParseIndex? TryPeek(string root, string grammarPath, IReadOnlyList<string> words,
         IRealizesIndexBuilder builder, CancellationToken cancellationToken, string? vernacularWritingSystem = null)
     {
         try
         {
+            _ = cancellationToken;
             var keyed = Keys(words);
             if (keyed.Count == 0 || !Directory.Exists(root)) return null;
             vernacularWritingSystem ??= TryReadDefaultVernacular(grammarPath);
-            using var grammar = builder.Prepare(grammarPath, root, cancellationToken);
-            if (grammar.Note is not null) return null;
-            var path = Path.Combine(root, KeyFor(grammar.Digest, keyed, builder.Identity, vernacularWritingSystem));
-            return File.Exists(path) ? TryRead(path, static _ => { }) : null;
+            var digest = builder.PeekDigest(grammarPath, root);
+            if (digest is null) return null;
+            var path = Path.Combine(root, KeyFor(digest, keyed, builder.Identity, vernacularWritingSystem));
+            if (!File.Exists(path)) return null;
+            using var stream = File.OpenRead(path);
+            return RealizesParseIndex.Read(stream);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or RealizesIndexException)
+        catch (Exception exception) when (exception is IOException or InvalidDataException or ArgumentException or FormatException or UnauthorizedAccessException or RealizesIndexException)
         {
             return null;
         }
@@ -1840,6 +1875,9 @@ internal sealed class BuildLock : IDisposable
 internal sealed class NoBuildIndexBuilder(Func<IRealizesIndexBuilder> inner) : IRealizesIndexBuilder
 {
     public string Identity => inner().Identity;
+
+    public string? PeekDigest(string grammarPath, string cacheRoot) =>
+        inner().PeekDigest(grammarPath, cacheRoot);
 
     public PreparedGrammar Prepare(string grammarPath, string cacheRoot, CancellationToken cancellationToken) =>
         inner().Prepare(grammarPath, cacheRoot, cancellationToken);

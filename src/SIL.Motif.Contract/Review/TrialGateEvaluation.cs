@@ -40,18 +40,20 @@ public static class TrialGateEvaluation
 
     private const string NothingMeasured = "No text was measured:";
 
+    private const string LimitedTrialPrefix = "Limited Trial (max-words ";
+
     private const string ChangedCanary = " canary word(s) changed their analyses: ";
 
     private const string UncomparableCanary = " canary word(s) could not be compared with their Baseline analyses: ";
 
     /// <summary>
-    /// Whether a gate reason holds the Trial for what was or was not measured: no words at all, or a canary word.
-    /// Expected rows and limits on readings say nothing about either, so a check cannot pass over such a gate.
+    /// Whether a gate reason holds the Trial for what was or was not measured: no words at all, a limited max-words run, or a canary word.
+    /// Expected rows and limits on readings say nothing about any of them, so a check cannot pass over such a gate.
     /// </summary>
     /// <param name="reason">The reason of a gate made by <see cref="GateOf"/>.</param>
     public static bool HoldsOnMeasurement(string? reason) => reason is not null &&
-        (reason.Contains(NothingMeasured, StringComparison.Ordinal) || reason.Contains(ChangedCanary, StringComparison.Ordinal) ||
-         reason.Contains(UncomparableCanary, StringComparison.Ordinal));
+        (reason.Contains(NothingMeasured, StringComparison.Ordinal) || reason.Contains(LimitedTrialPrefix, StringComparison.Ordinal) ||
+         reason.Contains(ChangedCanary, StringComparison.Ordinal) || reason.Contains(UncomparableCanary, StringComparison.Ordinal));
 
     private static string CanaryReason(IReadOnlyList<string> words, string what)
     {
@@ -93,6 +95,8 @@ public static class TrialGateEvaluation
             yield return "0 words in the Texts and corpus (report.affected.universeWords)";
         if (report.Affected is { NoBaselineRow: > 0 } gap)
             yield return gap.NoBaselineRow + " word(s) with no saved Baseline parse (report.affected.noBaselineRow)";
+        if (report.Affected?.MaxWords is { Limited: true } limited)
+            yield return limited.NotParsed + " word(s) not parsed due to max-words limit (report.affected.maxWords)";
         if (report.Summary is { } summary)
         {
             var notMeasured = (summary.Incomplete.Before.NotMeasured ?? 0) + (summary.Incomplete.After.NotMeasured ?? 0);
@@ -213,6 +217,12 @@ public static class TrialGateEvaluation
                 gap.NoBaselineRow + " word(s) have no saved Baseline parse and were not measured. " + (gap.UnmeasuredReason ??
                     "Parse every corpus word on the current Baseline, then rerun the Trial. Run: " +
                     "`motif assess <fwdata> --words <corpus-words-file> --all-wordforms --no-background`"),
+                lostCount, matched, [], stopped);
+        if (result.Report.Affected?.MaxWords is { Limited: true } limited)
+            return new TrialGate(TrialGateState.Unmeasured,
+                LimitedTrialPrefix + limited.Limit + "; seed " + limited.Seed + "): " + limited.NotParsed + " of " + limited.Total +
+                " word(s) were not parsed, so this Trial cannot authorize an Apply. " +
+                "Run `motif trial --project <fwdata> <proposalId> --max-words all --wait` over its Affected Set; Apply reads that Trial.",
                 lostCount, matched, [], stopped);
         if (UnusableReason(result) is { } unusable)
             return new TrialGate(TrialGateState.Unmeasured, unusable, lostCount, matched, unexpected, stopped);

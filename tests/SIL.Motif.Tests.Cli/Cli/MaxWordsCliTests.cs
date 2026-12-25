@@ -109,4 +109,19 @@ public sealed class MaxWordsCliTests
         var text = SubjectQueryCli.RenderText(answer, new Dictionary<string, string>(), ["words"]);
         Assert.Contains("# max-words: 4 (seed 11); 4 parsed, 6 not parsed of 10", text, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-1")]
+    [InlineData("abc")]
+    public void TrialCliRejectsInvalidMaxWordsFlag(string raw)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var exit = global::SIL.Motif.Cli.Program.Run(
+            ["trial", "--project", "Sample.fwdata", "proposal/abc", "--max-words", raw],
+            output, error, new Dictionary<string, string?>(StringComparer.Ordinal), static (_, _) => { });
+
+        Assert.NotEqual(0, exit);
+    }
 }

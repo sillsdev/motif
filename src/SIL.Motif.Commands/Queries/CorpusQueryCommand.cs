@@ -397,9 +397,10 @@ public static class CorpusQueryCommand
                 var activeCacheRoot = cacheRoot ?? RealizesParseIndexCache.DefaultRoot;
                 var activeBuilder = indexBuilder ?? RealizesQuery.BatchBuilder(parserPath, readLimits.Value);
                 HashSet<string>? ambiguousFromCache = null;
+                HashSet<string>? parsedFromCache = null;
                 if (!effectiveMaxWords.IsAll && allCorpusWords.Count > effectiveMaxWords.Count!.Value)
                 {
-                    // Tier (d): pull words with >= 2 readings from any already-cached full index (never builds).
+                    // Read tier (d) and tier (b) parsed status from any cached full index.
                     var peeked = RealizesParseIndexCache.TryPeek(activeCacheRoot, request.GrammarPath!, allCorpusWords,
                         activeBuilder, cancellationToken, catalogUsed?.VernacularWritingSystem)
                         ?? (comparing && request.BaselineGrammarPath is { } vsPeekPath
@@ -410,14 +411,40 @@ public static class CorpusQueryCommand
                     if (peeked is not null)
                     {
                         ambiguousFromCache = [];
+                        parsedFromCache = [];
                         foreach (var w in allCorpusWords)
-                            if (peeked.Get(w) is { Analyses.Count: >= 2 }) ambiguousFromCache.Add(w);
+                        {
+                            var entry = peeked.Get(w);
+                            if (entry is { Analyses.Count: >= 1 }) parsedFromCache.Add(w);
+                            if (entry is { Analyses.Count: >= 2 }) ambiguousFromCache.Add(w);
+                        }
                     }
+                }
+                var changedMatch = request.ChangedMatch;
+                var changeBias = request.ChangeBias switch
+                {
+                    "unparsed-first" => WordBudgetChangeBias.UnparsedFirst,
+                    "parsed-first" => WordBudgetChangeBias.ParsedFirst,
+                    _ => WordBudgetChangeBias.None,
+                };
+                if (!effectiveMaxWords.IsAll && allCorpusWords.Count > effectiveMaxWords.Count!.Value &&
+                    changedMatch is null && !string.IsNullOrWhiteSpace(request.ProjectPath) &&
+                    request.At is not null &&
+                    QueryState.TryParse("at", request.At, [QueryStateKind.Proposal, QueryStateKind.Draft], "", out var atState, out _) &&
+                    atState is not null)
+                {
+                    var hints = TryReadChangeHints(request.ProjectPath, atState.Value, allCorpusWords);
+                    changedMatch = hints.ChangedMatch;
+                    if (changeBias == WordBudgetChangeBias.None) changeBias = hints.Bias;
                 }
                 var budgetSelection = WordBudgetSelector.Select(
                     [.. allCorpusWords.Select(word => (word, corpus.TryGet(word, out var held) ? held!.Tokens : 0L))],
                     effectiveMaxWords,
                     explicitWords: explicitWords,
+                    changedMatch: changedMatch,
+                    changeBias: changeBias,
+                    currentlyParsed: request.CurrentlyParsed ?? parsedFromCache,
+                    screenDiffers: request.ScreenDiffers,
                     ambiguous: ambiguousFromCache,
                     seed: budgetSeed);
                 var words = budgetSelection.Selected;
@@ -725,6 +752,32 @@ public static class CorpusQueryCommand
             parts.Add($"The baseline grammar left {baseline.NotParsed} words not-parsed due to the max-words limit.");
         var note = string.Join(" ", parts);
         return target with { Complete = target.Complete && baseline.Complete, Note = target.Note is null ? note : target.Note + " " + note };
+    }
+
+    private static WordBudgetChangeHints.Hints TryReadChangeHints(string projectPath, string proposalOrDraft, IReadOnlyList<string> candidateWords)
+    {
+        try
+        {
+            var outcome = ProjectStoreCommand.ReadExisting(projectPath, CommandOutcome<WordBudgetChangeHints.Hints>.Success(WordBudgetChangeHints.Empty),
+                (database, project) =>
+                {
+                    var baseline = new SIL.Motif.Worker.Baselines.BaselineRepository(database)
+                        .GetCurrent(SIL.Motif.Worker.Projects.ProjectWorkspaceKey.Compute(project));
+                    if (baseline is null || !File.Exists(baseline.FwDataPath))
+                        return CommandOutcome<WordBudgetChangeHints.Hints>.Success(WordBudgetChangeHints.Empty);
+                    using var before = SIL.Motif.Host.Baselines.BaselineReadCache.Open(baseline.FwDataPath);
+                    var ops = Affected.AffectedRunner.OperationsOf(database, proposalOrDraft, before.Cache);
+                    if (!ops.Succeeded)
+                        return CommandOutcome<WordBudgetChangeHints.Hints>.Success(WordBudgetChangeHints.Empty);
+                    return CommandOutcome<WordBudgetChangeHints.Hints>.Success(
+                        WordBudgetChangeHints.From(ops.Value!, candidateWords, before: before.Cache));
+                });
+            return outcome.Succeeded && outcome.Value is not null ? outcome.Value : WordBudgetChangeHints.Empty;
+        }
+        catch (Exception)
+        {
+            return WordBudgetChangeHints.Empty;
+        }
     }
 
     private static HashSet<string> CollectExplicitWords(QueryExpr? where, IReadOnlySet<string>? callerExplicit,

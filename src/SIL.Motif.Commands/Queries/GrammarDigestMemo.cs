@@ -52,19 +52,27 @@ internal static partial class GrammarDigestMemo
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    /// <summary>The remembered digest, or null; reading an entry counts as using it.</summary>
-    public static string? Read(string cacheRoot, string identity)
+    /// <summary>The remembered digest, or null; never touches the file's timestamps.</summary>
+    public static string? Peek(string cacheRoot, string identity)
     {
         var path = PathOf(cacheRoot, identity);
         try
         {
             if (!File.Exists(path)) return null;
             var digest = File.ReadAllText(path);
-            if (!IsDigest(digest)) return null;
-            try { File.SetLastWriteTimeUtc(path, DateTime.UtcNow); } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
-            return digest;
+            return IsDigest(digest) ? digest : null;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>The remembered digest, or null; reading an entry counts as using it.</summary>
+    public static string? Read(string cacheRoot, string identity)
+    {
+        var digest = Peek(cacheRoot, identity);
+        if (digest is null) return null;
+        var path = PathOf(cacheRoot, identity);
+        try { File.SetLastWriteTimeUtc(path, DateTime.UtcNow); } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        return digest;
     }
 
     /// <summary>Whether <paramref name="digest"/> is <c>sha256:</c> and 64 lowercase hex digits.</summary>

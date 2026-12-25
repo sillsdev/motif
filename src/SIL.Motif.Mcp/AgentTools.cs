@@ -867,6 +867,7 @@ internal static class AgentTools
             Schema.Object([("proposal", Schema.String("The full Proposal id, as motif_start_proposal or motif_proposals returned it."), true),
                 ("job", Schema.String("Resume this queued Trial job; no other input may change."), false),
                 ("scope", Schema.String("What to parse: 'auto' (default) is the words the Proposal can change, which Motif computes and freezes, plus a seeded canary from outside it, only if this project's last screen took under half a full parse, or on a first try of a long parse; otherwise every word; 'affected' always finds them; 'all' is every word of the Texts and the corpus. Not with job.", "auto", "affected", "all"), false),
+                ("max_words", Schema.String("Cap full parses for this Trial to a positive whole number, or 'all' to parse every selected word. A limited Trial is never green and cannot pass the gate. Not with job."), false),
                 ("negative_words", Schema.StringArray("Attested counterexamples that should not parse."), false),
                 ("expect_loss", Schema.StringArray("Words the change intends to lose, frozen when the Trial is queued. They are reported in the saved gate and do not make it a loss; any other lost word does. A resumed Trial cannot change them."), false),
                 ("expect_gold_doubled", Schema.StringArray("Words allowed to gain a Reading, each as the word, a tab and the reason, frozen when the Trial is queued. They are reported and do not hold the report. A resumed Trial cannot change them."), false),
@@ -885,7 +886,7 @@ internal static class AgentTools
                 FieldNames = new Dictionary<string, string?>
                 {
                     ["ProposalId"] = "proposal", ["JobId"] = "job",
-                    ["Scope"] = "scope", ["NegativeWords"] = "negative_words",
+                    ["Scope"] = "scope", ["MaxWords"] = "max_words", ["MaxWordsSeed"] = null, ["NegativeWords"] = "negative_words",
                     ["Timeout"] = "wait_seconds", ["WaitForTerminal"] = "wait_terminal",
                     ["Words"] = null, ["AllWords"] = null,
                     ["ExpectedDraftRevision"] = null, ["Limits"] = null, ["BaselineAssessmentIds"] = null,
@@ -1808,7 +1809,7 @@ internal static class AgentTools
         var wait = TimeSpan.FromSeconds(Math.Clamp(args.Int("wait_seconds", 40), 1, 300));
         var job = args.Optional("job");
         string? affectedNote = null;
-        if (job is not null && (args.Has("scope") || args.Has("negative_words") || args.Has("expect_loss") || args.Has("expect_gold_doubled") || args.Has("expect_capped") || args.Has("expect_gain") || args.Has("expect_open") || args.Has("no_background")))
+        if (job is not null && (args.Has("scope") || args.Has("max_words") || args.Has("negative_words") || args.Has("expect_loss") || args.Has("expect_gold_doubled") || args.Has("expect_capped") || args.Has("expect_gain") || args.Has("expect_open") || args.Has("no_background")))
             return ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument, "A resumed Trial cannot change its inputs.");
         long? waitedMs = null;
         if (job is null)
@@ -1822,7 +1823,7 @@ internal static class AgentTools
                 return ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument, openProblem);
             var request = new EnqueueTrialRequest(context.ProjectPath, context.ProductVersion, proposal,
                 Scope: args.Optional("scope"), NegativeWords: negatives, NoBackground: args.Flag("no_background"))
-                { ExpectedLosses = args.List("expect_loss"),
+                { MaxWords = args.Optional("max_words"), ExpectedLosses = args.List("expect_loss"),
                     ExpectedGoldDoubled = goldDoubled.Count == 0 ? null : goldDoubled, ExpectedCapped = args.Has("expect_capped") ? args.List("expect_capped") : null,
                     ExpectedGain = args.Has("expect_gain") ? args.List("expect_gain") : null,
                     ExpectedOpen = stayOpen.Count == 0 ? null : stayOpen };

@@ -32,6 +32,12 @@ public sealed record EnqueueTrialRequest(
     /// <summary>Time limit in seconds for the Trial's run and its before side; null uses the saved Parsing setting.</summary>
     public int? BudgetSeconds { get; init; }
 
+    /// <summary>The <c>max-words</c> limit for this Trial (positive whole number or <c>all</c>); null reads <c>[parser] max-words</c>, defaulting to unlimited for Trials.</summary>
+    public string? MaxWords { get; init; }
+
+    /// <summary>Optional seed for the deterministic random half of tier (e) when <see cref="MaxWords"/> limits the Trial.</summary>
+    public long? MaxWordsSeed { get; init; }
+
     /// <summary>Words the author declares as intended losses before this Trial is queued.</summary>
     public IReadOnlyList<string>? ExpectedLosses { get; init; }
 

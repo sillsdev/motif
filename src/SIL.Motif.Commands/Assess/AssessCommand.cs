@@ -384,6 +384,7 @@ public static class AssessCommand
             BeforeAssessmentReuse.ReuseDecision? reuseDecision = null;
             IReadOnlyList<string> servedIds = [];
             var servedRows = 0;
+            IReadOnlyList<AssessedWord> limitedServedRows = [];
             var exportedCandidate = Path.GetDirectoryName(baseline.FwDataPath)!;
             IReadOnlyList<ProducedAssessment> produced;
             try
@@ -433,6 +434,7 @@ public static class AssessCommand
                 // The lowercase wordforms are rows of their own, so every per-word context and total covers them.
                 parsedWords = scope.ParsedWords;
                 var earlierSave = reuseParserPath is null ? null : new EarlierSave(baseline.FwDataPath, project, reuseParserPath);
+                BeforeAssessmentReuse.PartialReuse? reusablePartial = null;
                 if (repair is null && !maxWords.IsAll)
                 {
                     var explicitWords = CollectExplicitWords(composition, projectConfiguration, project, namedSelections);
@@ -459,11 +461,12 @@ public static class AssessCommand
                         // Valid stored Baseline rows cost nothing toward max-words.
                         if (reuseParserPath is not null &&
                             BeforeAssessmentReuse.FindPartial(database, assessments, baseline.Token, scope, baselineReader.Cache,
-                                reuseParserPath, cancellationToken, earlierSave) is { } reusablePartial)
+                                reuseParserPath, cancellationToken, earlierSave) is { } foundPartial)
                         {
+                            reusablePartial = foundPartial;
                             var fullCasing = scope.Casing!;
                             freeWords = composition.Selection.Words
-                                .Where(word => fullCasing.Expand([word]).Words.All(reusablePartial.ServedWords.Contains))
+                                .Where(word => fullCasing.Expand([word]).Words.All(foundPartial.ServedWords.Contains))
                                 .ToHashSet(StringComparer.Ordinal);
                             if (freeWords.Count == 0) freeWords = null;
                         }
@@ -536,8 +539,8 @@ public static class AssessCommand
                 }
                 // No stored run served every word: serve the words a stored run holds complete and parse only the rest.
                 if (reuseParserPath is not null && reuseDecision?.AssessmentId is null &&
-                    BeforeAssessmentReuse.FindPartial(database, assessments, baseline.Token, scope, baselineReader.Cache,
-                        reuseParserPath, cancellationToken, earlierSave) is { } partial)
+                    (reusablePartial ?? BeforeAssessmentReuse.FindPartial(database, assessments, baseline.Token, scope, baselineReader.Cache,
+                        reuseParserPath, cancellationToken, earlierSave)) is { } partial)
                 {
                     var casing = scope.Casing!;
                     var unserved = composition.Selection.Words
@@ -546,6 +549,11 @@ public static class AssessCommand
                     {
                         servedRows = scope.ParsedWords.Count(partial.ServedWords.Contains);
                         servedIds = partial.AssessmentIds;
+                        if (isLimitedRun)
+                        {
+                            var servedWordForms = scope.ParsedWords.Where(partial.ServedWords.Contains).ToHashSet(StringComparer.Ordinal);
+                            limitedServedRows = ReadServedCoverageRows(assessments, servedIds, servedWordForms);
+                        }
                         if (!isLimitedRun) BeforeAssessmentReuse.Carry(database, assessments, servedIds, baseline.Token);
                         if (unserved.Length > 0)
                         {
@@ -569,7 +577,44 @@ public static class AssessCommand
                                 limits.PerWordParserWorkLimit) { Casing = casing, SecondPass = limits.SecondPass };
                             parsedWords = scope.ParsedWords;
                         }
-                        else if (!isLimitedRun)
+                        else if (isLimitedRun)
+                        {
+                            // Every selected word is already served free; return without re-parsing or saving a full Assessment.
+                            var servedResults = BuildServedWordResults(limitedServedRows, includeWordRows, baselineReader.Cache,
+                                project, baseline.Token, composition.Descriptor.TextIds, Path.GetFileNameWithoutExtension(request.ProjectPath));
+                            var notParsedOnly = notParsedWords.Select(word => new AssessmentWordResult(
+                                word, SIL.Motif.Contract.Query.Readings.ReadingStates.NotParsed,
+                                IsIncomplete: false, "Not parsed (max-words limit)", null)).ToArray();
+                            var combined = notParsedOnly.Length == 0 ? servedResults : [.. servedResults, .. notParsedOnly];
+                            var summary = includeWordRows
+                                ? AssessmentWordRows.CompletionSummary(combined)
+                                : $"{SummarizeRecordedWords(limitedServedRows).CompletionSummary} {notParsedOnly.Length} not parsed.";
+                            summary += $" Limited run (max-words {maxWords.ToArgument()}; seed {budgetSeed}); not saved as a Coverage Assessment.";
+                            var correctness = includeWordRows
+                                ? FormatCorrectnessStatus(servedResults.Any(word => word.Correctness is not null),
+                                    servedResults.Sum(word => word.Correctness?.Matched ?? 0),
+                                    servedResults.Sum(word => word.Correctness?.Expected ?? 0),
+                                    servedResults.Count(word => word.Correctness?.Status == "covered"),
+                                    servedResults.Count(word => word.Correctness?.Status == "unmatched"),
+                                    servedResults.Count(word => word.Correctness?.Unavailable.Count > 0 || word.Morphology?.InvalidShape == true),
+                                    servedResults.Count(word => word.Correctness?.Expected == 0))
+                                : SummarizeRecordedWords(limitedServedRows).CorrectnessStatus;
+                            return CommandOutcome<AssessCommandResponse>.Success(new AssessCommandResponse(
+                                baseline, fullProjection, [], summary + Environment.NewLine)
+                                {
+                                    Population = population,
+                                    ReusedEvidence = true,
+                                    ParseReuse = new ParseReuseReport(servedRows, 0, null),
+                                    Words = combined,
+                                    PerWordTimeLimitMs = limits.PerWordLimit is { } servedLimitedLimit ? (long)servedLimitedLimit.TotalMilliseconds : null,
+                                    PerWordParserWorkLimit = limits.PerWordParserWorkLimit,
+                                    CompletionSummary = summary,
+                                    CorrectnessStatus = correctness,
+                                    SelectionDescriptor = fullDescriptor,
+                                    ParseLimit = budgetSelection?.ToReport(saved: false),
+                                });
+                        }
+                        else
                         {
                             try
                             {
@@ -898,18 +943,41 @@ public static class AssessCommand
                     composition.Descriptor, assessor.Name, scopeJson, scopeDigest, invocation.InvocationId,
                     pendingRecords.Select(record => new RetainedInvocationMember(record.Kind, record.AssessmentId))
                         .ToArray());
+                var servedWordResults = limitedServedRows.Count == 0
+                    ? Array.Empty<AssessmentWordResult>()
+                    : BuildServedWordResults(limitedServedRows, includeWordRows,
+                        postBaselineReaderCache: null, project, baseline.Token, composition.Descriptor.TextIds,
+                        Path.GetFileNameWithoutExtension(request.ProjectPath), baseline.FwDataPath);
                 var notParsedRows = notParsedWords.Count == 0 ? Array.Empty<AssessmentWordResult>() : notParsedWords
                     .Select(word => new AssessmentWordResult(
                         word, SIL.Motif.Contract.Query.Readings.ReadingStates.NotParsed,
                         IsIncomplete: false, "Not parsed (max-words limit)", null))
                     .ToArray();
-                var allWords = notParsedRows.Length == 0 ? words : [.. words, .. notParsedRows];
-                if (notParsedRows.Length > 0)
+                var measuredWords = servedWordResults.Length == 0 ? words : [.. servedWordResults, .. words];
+                var allWords = notParsedRows.Length == 0 ? measuredWords : [.. measuredWords, .. notParsedRows];
+                if (notParsedRows.Length > 0 || servedWordResults.Length > 0)
                 {
-                    completionSummary = includeWordRows
-                        ? AssessmentWordRows.CompletionSummary(allWords)
-                        : $"{completionSummary} {notParsedRows.Length} not parsed.";
-                    completionSummary += $" Limited run (max-words {maxWords.ToArgument()}; seed {budgetSeed}); not saved as a Coverage Assessment.";
+                    if (notParsedRows.Length > 0)
+                    {
+                        completionSummary = includeWordRows
+                            ? AssessmentWordRows.CompletionSummary(allWords)
+                            : $"{SummarizeRecordedWords(limitedServedRows.Concat(pendingRecords.FirstOrDefault(record => record.Kind == AssessmentKind.Coverage.ToStoredKind())?.Words ?? []).ToArray()).CompletionSummary} {notParsedRows.Length} not parsed.";
+                        completionSummary += $" Limited run (max-words {maxWords.ToArgument()}; seed {budgetSeed}); not saved as a Coverage Assessment.";
+                    }
+                    else if (includeWordRows)
+                    {
+                        completionSummary = AssessmentWordRows.CompletionSummary(allWords);
+                    }
+                    if (includeWordRows && servedWordResults.Length > 0)
+                    {
+                        correctnessStatus = FormatCorrectnessStatus(measuredWords.Any(word => word.Correctness is not null),
+                            measuredWords.Sum(word => word.Correctness?.Matched ?? 0),
+                            measuredWords.Sum(word => word.Correctness?.Expected ?? 0),
+                            measuredWords.Count(word => word.Correctness?.Status == "covered"),
+                            measuredWords.Count(word => word.Correctness?.Status == "unmatched"),
+                            measuredWords.Count(word => word.Correctness?.Unavailable.Count > 0 || word.Morphology?.InvalidShape == true),
+                            measuredWords.Count(word => word.Correctness?.Expected == 0));
+                    }
                 }
                 var summaryMarkdown = completionSummary + Environment.NewLine;
                 var maxWordsReport = budgetSelection?.ToReport(saved: !isLimitedRun);
@@ -1155,37 +1223,7 @@ public static class AssessCommand
         foreach (var word in composition.Descriptor.PastedWords)
             explicitWords.Add(word);
         // Declared gate word sets are also explicit (tier (a)).
-        if (configuration.GateWordSets is { Count: > 0 } gateIds)
-        {
-            var gateSet = gateIds.ToHashSet(StringComparer.Ordinal);
-            var configDir = Path.GetDirectoryName(ProjectConfigurationReader.PathFor(project)) ?? string.Empty;
-            foreach (var reviewSet in configuration.ReviewWordSets)
-            {
-                if (!gateSet.Contains(reviewSet.Id)) continue;
-                if (reviewSet.Selection is { } selectionName && namedSelections.Get(selectionName) is { } saved)
-                    foreach (var word in saved.AddedWords) explicitWords.Add(word);
-                else if (reviewSet.Manifest is { } manifest)
-                {
-                    var manifestPath = Path.IsPathRooted(manifest) ? manifest : Path.Combine(configDir, manifest);
-                    if (File.Exists(manifestPath))
-                    {
-                        try
-                        {
-                            foreach (var line in File.ReadLines(manifestPath))
-                            {
-                                if (string.IsNullOrWhiteSpace(line)) continue;
-                                using var doc = JsonDocument.Parse(line);
-                                if (doc.RootElement.TryGetProperty("word", out var w) && w.GetString() is { Length: > 0 } form)
-                                    explicitWords.Add(form);
-                                else if (doc.RootElement.TryGetProperty("type", out var t) && t.GetString() is { Length: > 0 } typeForm)
-                                    explicitWords.Add(typeForm);
-                            }
-                        }
-                        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException) { }
-                    }
-                }
-            }
-        }
+        explicitWords.UnionWith(DeclaredGateWords.Collect(configuration, project, namedSelections));
         if (explicitWords.Count == 0) return explicitWords;
         var byKey = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var word in composition.Selection.Words)
@@ -1195,6 +1233,67 @@ public static class AssessCommand
             if (byKey.TryGetValue(SIL.Motif.Contract.Dispositions.WordTypeKey.Of(item), out var canonical))
                 expanded.Add(canonical);
         return expanded;
+    }
+
+    private static IReadOnlyList<AssessedWord> ReadServedCoverageRows(
+        AssessmentRepository assessments, IReadOnlyList<string> servedIds, HashSet<string> wantedForms)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var rows = new List<AssessedWord>(wantedForms.Count);
+        foreach (var id in servedIds)
+        {
+            var header = assessments.GetHeader(id);
+            if (header is null || header.Kind != AssessmentKind.Coverage.ToStoredKind()) continue;
+            var record = assessments.Get(id);
+            if (record.Words is null) continue;
+            foreach (var word in record.Words)
+                if (wantedForms.Contains(word.Word) && seen.Add(word.Word))
+                    rows.Add(word);
+        }
+        return rows;
+    }
+
+    private static AssessmentWordResult[] BuildServedWordResults(
+        IReadOnlyList<AssessedWord> servedRows, bool includeWordRows, LcmCache? postBaselineReaderCache,
+        ProjectLocator project, SIL.Motif.Contract.Baselines.BaselineToken baselineToken,
+        IReadOnlyList<Guid> textIds, string projectName, string? baselineFwDataPath = null)
+    {
+        if (!includeWordRows || servedRows.Count == 0) return [];
+        if (postBaselineReaderCache is not null)
+            return EnrichServedRows(servedRows, postBaselineReaderCache, project, baselineToken, textIds, projectName);
+        if (baselineFwDataPath is null)
+            return servedRows.Select(AssessmentWordRows.FromRecorded).ToArray();
+        using var reader = BaselineReadScope.Open(baselineFwDataPath);
+        return EnrichServedRows(servedRows, reader.Cache, project, baselineToken, textIds, projectName);
+    }
+
+    private static AssessmentWordResult[] EnrichServedRows(
+        IReadOnlyList<AssessedWord> servedRows, LcmCache cache, ProjectLocator project,
+        SIL.Motif.Contract.Baselines.BaselineToken baselineToken, IReadOnlyList<Guid> textIds, string projectName)
+    {
+        var words = servedRows.Select(AssessmentWordRows.FromRecorded).ToArray();
+        var judgments = WordJudgments.Read(cache, project, baselineToken, servedRows.Select(r => r.Word).ToArray(), textIds, true);
+        var closedCategories = ParserReadingReader.ClosedCategories(cache);
+        for (var i = 0; i < words.Length; i++)
+        {
+            var word = words[i];
+            var readings = word.Morphology is null ? null
+                : ParserReadingReader.Read(cache, projectName, word.Morphology, judgments.Navigation.LinkFor, closedCategories);
+            var storedAnalyses = judgments.Stored!.Analyses[word.Word];
+            var row = word with
+            {
+                Readings = readings,
+                TryWordLink = judgments.Stored.WordLinks.GetValueOrDefault(word.Word),
+                HasNoWordform = !judgments.Stored.PresentWords.Contains(word.Word),
+                WordWritingSystem = judgments.Stored.WordWritingSystems.GetValueOrDefault(word.Word),
+                ScriptSpelling = judgments.Stored.ScriptSpellings.GetValueOrDefault(word.Word),
+                ExpectedAnalysis = AssessmentWordRows.ExpectedAnalysis(storedAnalyses),
+                StoredAnalyses = storedAnalyses,
+                StoredAnalysesAvailable = true,
+            };
+            words[i] = row with { FixFirst = AssessmentWordRows.FixFirst(row), Comparison = CompareSemantics.Compare(row) };
+        }
+        return words;
     }
 
     private static string ResolveProductVersion() => MotifProductVersion.CurrentText;

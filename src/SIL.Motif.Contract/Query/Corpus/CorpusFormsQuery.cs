@@ -51,6 +51,22 @@ public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null
     [JsonIgnore]
     public long? MaxWordsSeed { get; init; }
 
+    /// <summary>Words containing the changed form or sound (tier (b)).</summary>
+    [JsonIgnore]
+    public IReadOnlySet<string>? ChangedMatch { get; init; }
+
+    /// <summary>Direction for tier (b): <c>"unparsed-first"</c> for an added morpheme, or <c>"parsed-first"</c> for a rule or removal.</summary>
+    [JsonIgnore]
+    public string? ChangeBias { get; init; }
+
+    /// <summary>Words whose screen answer differs between the two compared sides (tier (c)).</summary>
+    [JsonIgnore]
+    public IReadOnlySet<string>? ScreenDiffers { get; init; }
+
+    /// <summary>Words known to have at least one reading now (used by tier (b) bias).</summary>
+    [JsonIgnore]
+    public IReadOnlySet<string>? CurrentlyParsed { get; init; }
+
     /// <summary>
     /// The approved analyses the project already holds, for a caller that has opened it: each word with one key per approved analysis (see <c>ApprovedAnalysisKey</c>),
     /// compared with the readings of the parse as the <c>Approved</c> file is. Never sent by a person: it has no flag and is not in a request's JSON.
