@@ -186,9 +186,9 @@ internal sealed class MoMorphDataCompoundRuleBeforeCompoundingHandler(string kin
     public ExpectedEffect ReadCurrentFootprint(LcmCache cache, OperationEnvelope operation)
     {
         var payload = MoMorphDataCompoundRuleBeforeCompoundingPayload.Parse(OperationSlotRegistry.After(operation), kind);
-        var rule = ResolveRule(cache, payload.Rule);
         var (id, morphData) = TargetResolution.Resolve<IMoMorphData>(cache, operation, kind);
-        var current = BooleanFieldAlternatives.ToAlternatives(CompoundRuleBeforeCompoundingParserParameters.Read(morphData.ParserParameters, rule.Guid, option));
+        // Read by GUID so a compound rule created earlier in the same Proposal still probes cleanly.
+        var current = BooleanFieldAlternatives.ToAlternatives(CompoundRuleBeforeCompoundingParserParameters.Read(morphData.ParserParameters, payload.Rule.ToGuid(), option));
         return new ExpectedEffect(id, snapshotField, current, current);
     }
 
