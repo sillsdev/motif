@@ -39,6 +39,8 @@ public abstract class PanGlossContainmentJob : IDisposable
 
     private static readonly TimeSpan PostKillGrace = TimeSpan.FromSeconds(1);
 
+    internal const string TerminationStepDataKey = "MotifTerminationStep";
+
     private readonly List<(PanGlossChildProcess Process, int Id)> _started = [];
 
     /// <summary>Records a process this job started, so the queue can prove none still runs before it reports the job finished.</summary>
@@ -135,19 +137,19 @@ public abstract class PanGlossContainmentJob : IDisposable
                 }
                 catch (Exception graceException)
                 {
-                    graceException.Data["motif.step"] = step;
+                    graceException.Data[TerminationStepDataKey] = step;
                     scope?.MarkUnconfirmed();
                     throw;
                 }
                 return;
             }
-            exception.Data["motif.step"] = step;
+            exception.Data[TerminationStepDataKey] = step;
             scope?.MarkUnconfirmed();
             throw;
         }
         catch (Exception exception)
         {
-            exception.Data["motif.step"] = step;
+            exception.Data[TerminationStepDataKey] = step;
             scope?.MarkUnconfirmed();
             throw;
         }

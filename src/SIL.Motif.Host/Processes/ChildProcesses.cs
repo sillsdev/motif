@@ -95,7 +95,7 @@ internal sealed class ChildProcesses(PanGlossContainmentJob job)
         }
         catch (Exception exception) when (exception is OperationCanceledException or Win32Exception or IOException)
         {
-            var step = exception.Data["motif.step"] as string;
+            var step = exception.Data[PanGlossContainmentJob.TerminationStepDataKey] as string;
             return step is null ? $"{exception.GetType().Name}: {exception.Message}" : $"step={step}, {exception.GetType().Name}: {exception.Message}";
         }
     }
