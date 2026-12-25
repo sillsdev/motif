@@ -13,6 +13,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Gdr;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
@@ -23,6 +24,7 @@ using SIL.Motif.Runner.Operations;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Projects;
+using SIL.Motif.Worker.Store;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
@@ -35,57 +37,135 @@ public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatte
     private readonly IDisposable? _parser = FakeParser.WhenNonePinned();
     internal sealed record Seeded(string Path, string[] Msas, string Pos, string Wrong, Guid Wordform = default);
 
-    /// <summary>Pre-built blank and single-pattern project snapshots restored per test to avoid rebuilding LcmCache and initial Apply.</summary>
-    public sealed class GuidePatternFixture(PristineProjectFixture pristine) : IDisposable
+    /// <summary>Pre-built project snapshots built and restored at one stable work directory so SQLite absolute paths remain valid.</summary>
+    public sealed class GuidePatternFixture : IDisposable
     {
+        private readonly PristineProjectFixture _pristine;
         private readonly string _root = MachineScope.UniqueScratch("motif-guide-pattern-fixture-");
-        private Seeded? _blankMeta;
-        private string? _blankSnapshot;
-        private string? _blankWork;
-        private Seeded? _onePatternMeta;
-        private string? _onePatternSnapshot;
-        private string? _onePatternWork;
+        private readonly string _workDir;
+        private readonly string _workFwDataPath;
+        private readonly Dictionary<string, (Seeded Meta, string Snapshot)> _snapshots = new(StringComparer.Ordinal);
+        private string? _fakeParserPath;
 
-        internal Seeded BlankProject()
+        public GuidePatternFixture(PristineProjectFixture pristine)
         {
-            if (_blankSnapshot is null)
-            {
-                _blankSnapshot = Path.Combine(_root, "blank-snapshot");
-                _blankWork = Path.Combine(_root, "blank-work");
-                Directory.CreateDirectory(_blankWork);
-                _blankMeta = SeedInto(_blankWork);
-                CheckpointSqlite(_blankMeta.Path);
-                CopyDirectory(_blankWork, _blankSnapshot);
-                return _blankMeta;
-            }
-            Restore(_blankSnapshot, _blankWork!);
-            return _blankMeta! with { Path = Path.Combine(_blankWork!, NewLangProjFixture.ProjectName + ".fwdata") };
+            _pristine = pristine;
+            _workDir = Path.Combine(_root, "work");
+            _workFwDataPath = Path.Combine(_workDir, NewLangProjFixture.ProjectName + ".fwdata");
         }
 
-        internal Seeded WithOnePattern()
+        internal string FakeParserPath
         {
-            if (_onePatternSnapshot is null)
+            get
             {
-                _onePatternSnapshot = Path.Combine(_root, "one-pattern-snapshot");
-                _onePatternWork = Path.Combine(_root, "one-pattern-work");
-                Directory.CreateDirectory(_onePatternWork);
-                _onePatternMeta = SeedInto(_onePatternWork);
-                Assert.True(Add(_onePatternMeta).Succeeded);
-                Applied(_onePatternMeta.Path);
-                CheckpointSqlite(_onePatternMeta.Path);
-                CopyDirectory(_onePatternWork, _onePatternSnapshot);
-                return _onePatternMeta;
+                if (_fakeParserPath is not null) return _fakeParserPath;
+                var path = FakeParser.Copy(Path.Combine(_root, "fake-parser"));
+                FakeParser.WriteGrammarDigest(path, new string('b', 64));
+                _fakeParserPath = path;
+                return path;
             }
-            Restore(_onePatternSnapshot, _onePatternWork!);
-            return _onePatternMeta! with { Path = Path.Combine(_onePatternWork!, NewLangProjFixture.ProjectName + ".fwdata") };
+        }
+
+        internal Seeded BlankProject() => GetOrBuild("blank", () =>
+        {
+            ClearWorkDir();
+            return SeedInto(_workDir);
+        });
+
+        internal Seeded WithOnePattern() => GetOrBuild("one-pattern", () =>
+        {
+            var meta = LoadParent("blank");
+            Assert.True(Add(meta).Succeeded);
+            Applied(meta.Path);
+            return meta;
+        });
+
+        internal Seeded WithOnePatternAndClaimEdit() => GetOrBuild("one-pattern-claim", () =>
+        {
+            var meta = LoadParent("one-pattern");
+            StageClaimEdit(meta.Path);
+            return meta;
+        });
+
+        internal Seeded WithOneAgentPattern() => GetOrBuild("agent-pattern", () =>
+        {
+            var meta = LoadParent("blank");
+            Assert.True(AddAs(meta, TestActors.McpAs("lane-a")).Succeeded);
+            Applied(meta.Path);
+            return meta;
+        });
+
+        internal Seeded WithOnePosPattern() => GetOrBuild("pos-pattern", () =>
+        {
+            var meta = LoadParent("blank");
+            Assert.True(GuidePatternCommands.Add(new GuidePatternAddRequest(meta.Path, "GDR-2",
+                [meta.Msas[0] + "+" + meta.Msas[1], meta.Msas[2]], Pos: meta.Pos), TestActors.Person).Succeeded);
+            Applied(meta.Path);
+            return meta;
+        });
+
+        internal Seeded WithOnePatternAndStaleClaim() => GetOrBuild("one-pattern-stale-claim", () =>
+        {
+            var meta = LoadParent("one-pattern");
+            EditGuide(meta.Path, cache => SetClaim(cache, "A changed claim."));
+            Recapture(meta.Path);
+            return meta;
+        });
+
+        internal Seeded WithOnePatternAndDeletedAnalysis() => GetOrBuild("one-pattern-deleted-analysis", () =>
+        {
+            var meta = LoadParent("one-pattern");
+            EditGuide(meta.Path, cache => ((ILexEntry)cache.ServiceLocator.ObjectRepository.GetObject(CanonicalId.Parse(meta.Msas[2]).ToGuid()).Owner).Delete());
+            Recapture(meta.Path);
+            return meta;
+        });
+
+        internal Seeded WithOnePatternAndGloss() => GetOrBuild("one-pattern-gloss", () =>
+        {
+            var meta = LoadParent("blank");
+            EditGuide(meta.Path, cache => SetGloss(cache, meta.Msas[2], cache.DefaultAnalWs, "first gloss", create: true));
+            Recapture(meta.Path);
+            Assert.True(Add(meta).Succeeded);
+            Applied(meta.Path);
+            return meta;
+        });
+
+        private Seeded GetOrBuild(string key, Func<Seeded> build)
+        {
+            if (_snapshots.TryGetValue(key, out var existing))
+            {
+                Restore(existing.Snapshot, _workDir, _workFwDataPath);
+                return existing.Meta;
+            }
+            var snapshot = Path.Combine(_root, key + "-snapshot");
+            var meta = build();
+            SnapshotDirectoryAtomic(_workDir, _workFwDataPath, snapshot);
+            _snapshots[key] = (meta, snapshot);
+            return meta;
+        }
+
+        private Seeded LoadParent(string parentKey) =>
+            parentKey == "blank" ? BlankProject() : WithOnePattern();
+
+        private void ClearWorkDir()
+        {
+            var storePath = StorePathFor(_workFwDataPath);
+            TryQuiesce(storePath);
+            if (Directory.Exists(_workDir))
+            {
+                QuiesceDatabasesUnder(_workDir);
+                Directory.Delete(_workDir, recursive: true);
+            }
+            TryDeleteOrphanSidecars(storePath);
+            Directory.CreateDirectory(_workDir);
         }
 
         private Seeded SeedInto(string dir)
         {
             var msas = new List<string>();
-            string pos = "", wrong = "";
+            string pos = "", wrong = "", sourceDir;
             var wordform = Guid.Empty;
-            using (var cache = pristine.NewScratch())
+            using (var cache = _pristine.NewScratch())
             {
                 SeededGdrs.Seed(cache);
                 NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -108,42 +188,105 @@ public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatte
                     wordform = cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create(TsStringUtils.MakeString(ParityWord, cache.DefaultVernWs)).Guid;
                 });
                 new FwDataProjectLoader().SavePrivate(cache);
-                PristineProjectFixture.CopyFieldWorksProjectFiles(Path.GetDirectoryName(cache.ProjectId.Path)!, dir);
+                sourceDir = Path.GetDirectoryName(cache.ProjectId.Path)!;
             }
+            PristineProjectFixture.CopyFieldWorksProjectFiles(sourceDir, dir);
             var path = Path.Combine(dir, NewLangProjFixture.ProjectName + ".fwdata");
             Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
             return new Seeded(path, [.. msas], pos, wrong, wordform);
         }
 
-        private static void CheckpointSqlite(string projectPath)
+        private static string StorePathFor(string fwDataPath)
         {
-            using var database = ProjectMotifDatabase.Open(projectPath);
-            using var connection = database.OpenConnection();
-            using var command = connection.CreateCommand();
-            command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
-            command.ExecuteNonQuery();
+            var full = Path.GetFullPath(fwDataPath);
+            var project = new ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
         }
 
-        private static void Restore(string snapshot, string work)
+        private static void SnapshotDirectoryAtomic(string sourceDir, string fwDataPath, string targetDir)
         {
-            if (Directory.Exists(work)) Directory.Delete(work, true);
+            var storePath = StorePathFor(fwDataPath);
+            TryQuiesce(storePath);
+            if (File.Exists(storePath))
+                MotifDatabase.CheckpointHeldExclusively(storePath);
+            QuiesceDatabasesUnder(sourceDir);
+            var stagingDir = targetDir + ".staging";
+            TryDeleteDirectoryWithQuiesce(stagingDir);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                TryDeleteDirectoryWithQuiesce(targetDir);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectoryWithQuiesce(stagingDir);
+                throw;
+            }
+        }
+
+        private static void Restore(string snapshot, string work, string workFwDataPath)
+        {
+            var storePath = StorePathFor(workFwDataPath);
+            TryQuiesce(storePath);
+            if (Directory.Exists(work))
+            {
+                QuiesceDatabasesUnder(work);
+                Directory.Delete(work, recursive: true);
+            }
+            TryDeleteOrphanSidecars(storePath);
             CopyDirectory(snapshot, work);
         }
 
         private static void CopyDirectory(string source, string destination)
         {
             Directory.CreateDirectory(destination);
-            foreach (var file in Directory.EnumerateFiles(source))
-                File.Copy(file, Path.Combine(destination, Path.GetFileName(file)), overwrite: true);
             foreach (var dir in Directory.EnumerateDirectories(source))
                 CopyDirectory(dir, Path.Combine(destination, Path.GetFileName(dir)));
+            foreach (var file in Directory.EnumerateFiles(source))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                File.Copy(file, Path.Combine(destination, Path.GetFileName(file)), overwrite: true);
+            }
+        }
+
+        private static void QuiesceDatabasesUnder(string directory)
+        {
+            if (!Directory.Exists(directory)) return;
+            try
+            {
+                foreach (var db in Directory.EnumerateFiles(directory, "*.motif.db", SearchOption.AllDirectories))
+                    TryQuiesce(db);
+                foreach (var db in Directory.EnumerateFiles(directory, "motif.db", SearchOption.AllDirectories))
+                    TryQuiesce(db);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void TryQuiesce(string storePath)
+        {
+            try { StoreFiles.Quiesce(storePath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void TryDeleteOrphanSidecars(string storePath)
+        {
+            try { StoreFiles.DeleteOrphanSidecars(storePath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void TryDeleteDirectoryWithQuiesce(string path)
+        {
+            if (!Directory.Exists(path)) return;
+            QuiesceDatabasesUnder(path);
+            try { Directory.Delete(path, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
 
         public void Dispose()
         {
-            try { if (Directory.Exists(_root)) Directory.Delete(_root, true); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            TryDeleteDirectoryWithQuiesce(_workDir);
+            TryDeleteDirectoryWithQuiesce(_root);
         }
     }
 
@@ -152,6 +295,18 @@ public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatte
 
     // Restores the snapshot that already has one applied pattern on GDR-2 (msas[0]+msas[1] vs msas[2]).
     private Seeded ProjectWithOnePattern() => fixture.WithOnePattern();
+
+    private Seeded ProjectWithOnePatternAndClaimEdit() => fixture.WithOnePatternAndClaimEdit();
+
+    private Seeded ProjectWithOneAgentPattern() => fixture.WithOneAgentPattern();
+
+    private Seeded ProjectWithOnePosPattern() => fixture.WithOnePosPattern();
+
+    private Seeded ProjectWithOnePatternAndStaleClaim() => fixture.WithOnePatternAndStaleClaim();
+
+    private Seeded ProjectWithOnePatternAndDeletedAnalysis() => fixture.WithOnePatternAndDeletedAnalysis();
+
+    private Seeded ProjectWithOnePatternAndGloss() => fixture.WithOnePatternAndGloss();
 
     private const string ParityWord = "parity-pattern";
 
@@ -303,9 +458,7 @@ public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatte
     [Fact]
     public void AnAgentsPatternCountsOnceAppliedAndAPersonApprovesItToThePersonTierWithoutChangingWhatItCounts()
     {
-        var project = Project();
-        Assert.True(AddAs(project, TestActors.McpAs("lane-a")).Succeeded);
-        Applied(project.Path);
+        var project = ProjectWithOneAgentPattern();
         var before = OnlyPattern(project.Path);
         var id = before["id"]!.GetValue<string>();
         Assert.Equal("agent", before["tier"]!.GetValue<string>());
@@ -339,9 +492,7 @@ public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatte
     [Fact]
     public void AnAgentCannotApplyARetirementItStagedBeforeAPersonApprovedThePattern()
     {
-        var project = Project();
-        Assert.True(AddAs(project, TestActors.McpAs("lane-a")).Succeeded);
-        Applied(project.Path);
+        var project = ProjectWithOneAgentPattern();
         var id = OnlyPattern(project.Path)["id"]!.GetValue<string>();
         var created = ProposalCommands.New(new NewDraftRequest(project.Path, MotifProductVersion.CurrentText, "retire-draft", "Retire"), TestActors.McpAs("lane-a"));
         Assert.True(created.Succeeded, created.Refusal?.Message);
@@ -450,11 +601,7 @@ public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatte
     [Fact]
     public void AGlossOnALinkedAnalysisStalesThePatternThatNamesIt()
     {
-        var project = Project();
-        EditGuide(project.Path, cache => SetGloss(cache, project.Msas[2], cache.DefaultAnalWs, "first gloss", create: true));
-        Recapture(project.Path);
-        Assert.True(Add(project).Succeeded);
-        Applied(project.Path);
+        var project = ProjectWithOnePatternAndGloss();
         Assert.Equal("ok", OnlyPattern(project.Path)["state"]!.GetValue<string>());
         EditGuide(project.Path, cache => SetGloss(cache, project.Msas[2], cache.DefaultAnalWs, "new gloss", create: false));
         var stale = OnlyPattern(project.Path);
@@ -527,9 +674,7 @@ public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatte
         Assert.Equal("dangling", dangling["state"]!.GetValue<string>());
         Assert.DoesNotContain(dangling["problems"]!.AsArray(), problem => problem!.GetValue<string>().StartsWith("stale", StringComparison.Ordinal));
 
-        var other = ProjectWithOnePattern();
-        EditGuide(other.Path, cache => SetClaim(cache, "A new claim."));
-        Recapture(other.Path);
+        var other = ProjectWithOnePatternAndStaleClaim();
         var id = OnlyPattern(other.Path)["id"]!.GetValue<string>();
         Assert.True(GuidePatternCommands.Retire(new GuidePatternRetireRequest(other.Path, id), TestActors.Person).Succeeded);
         Applied(other.Path);
@@ -575,9 +720,7 @@ public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatte
     [Fact]
     public void ADeletedAnalysisReadsDanglingAWrongClassNarrowingToo()
     {
-        var project = Project();
-        Assert.True(GuidePatternCommands.Add(new GuidePatternAddRequest(project.Path, "GDR-2", [project.Msas[0] + "+" + project.Msas[1], project.Msas[2]], Pos: project.Pos), TestActors.Person).Succeeded);
-        Applied(project.Path);
+        var project = ProjectWithOnePosPattern();
         Assert.Equal("ok", OnlyPattern(project.Path)["state"]!.GetValue<string>());
 
         using (var cacheLease = ProjectApplyLease.TryAcquire(project.Path)!)
@@ -759,8 +902,7 @@ public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatte
         }
 
         var bound = TimeSpan.FromMinutes(5);
-        var parserPath = FakeParser.Copy(Path.Combine(Path.GetDirectoryName(project.Path)!, "fake-parser"));
-        FakeParser.WriteGrammarDigest(parserPath, new string('b', 64));
+        var parserPath = fixture.FakeParserPath;
         await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(RootFor(project.Path), parserPath));
         var pending = PendingChanges.Load(new PendingChangesRequest(project.Path, version)).Value!;
         await DraftTrials.RunAsync(project.Path, pending.DraftId!, [ParityWord], runner);
@@ -778,8 +920,7 @@ public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatte
     [Fact]
     public void ApplyIsRefusedWhileAProposalLeavesAPatternStaleAndWritesNothing()
     {
-        var project = ProjectWithOnePattern();
-        StageClaimEdit(project.Path);
+        var project = ProjectWithOnePatternAndClaimEdit();
 
         var refused = ApplyRefusal(project.Path);
 
@@ -793,8 +934,7 @@ public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatte
     [Fact]
     public void OneScopedReaffirmWithAReasonLetsTheProposalApplyAndTheReasonIsKept()
     {
-        var project = ProjectWithOnePattern();
-        StageClaimEdit(project.Path);
+        var project = ProjectWithOnePatternAndClaimEdit();
 
         var reaffirmed = GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "  Wording only; the split still holds  "), TestActors.Person);
 
@@ -814,8 +954,7 @@ public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatte
     [Fact]
     public void AReaffirmWithoutAReasonIsRefusedAndStagesNothing()
     {
-        var project = ProjectWithOnePattern();
-        StageClaimEdit(project.Path);
+        var project = ProjectWithOnePatternAndClaimEdit();
 
         foreach (var reason in new[] { "", "   ", "two\nlines", new string('x', GuidePatternBlock.MaxReasonLength + 1) })
         {
@@ -840,9 +979,7 @@ public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatte
     [Fact]
     public void StalenessAlreadyInTheProjectDoesNotBlockAnUnrelatedProposalAndASectionReaffirmClearsIt()
     {
-        var project = ProjectWithOnePattern();
-        EditGuide(project.Path, cache => SetClaim(cache, "The claim changed outside Motif."));
-        Recapture(project.Path);
+        var project = ProjectWithOnePatternAndStaleClaim();
         Assert.Equal("stale", OnlyPattern(project.Path)["state"]!.GetValue<string>());
 
         StageClaimEdit(project.Path, "GDR-1");
@@ -862,8 +999,7 @@ public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatte
     [Fact]
     public void AnIdentityWithSpacesIsKeptWholeAndReadsBack()
     {
-        var project = ProjectWithOnePattern();
-        StageClaimEdit(project.Path);
+        var project = ProjectWithOnePatternAndClaimEdit();
 
         var reaffirmed = GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "still holds | really"), TestActors.PersonAs("lane worker"));
         Assert.True(reaffirmed.Succeeded, reaffirmed.Refusal?.Code + ": " + reaffirmed.Refusal?.Message);
@@ -877,8 +1013,7 @@ public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatte
     [Fact]
     public void ADraftEditedAfterTheReaffirmReadsStaleAgainAndIsRefused()
     {
-        var project = ProjectWithOnePattern();
-        StageClaimEdit(project.Path);
+        var project = ProjectWithOnePatternAndClaimEdit();
         Assert.True(GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "wording only"), TestActors.Person).Succeeded);
         var again = GdrEditCommands.Edit(new GdrEditRequest(project.Path, "GDR-2", "## How it works\n\nA second, different claim."), TestActors.Person);
         Assert.True(again.Succeeded, again.Refusal?.Message);
@@ -889,11 +1024,7 @@ public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatte
     [Fact]
     public void AClaimEditTouchesAnAlreadyStalePatternSoItNeedsAReaffirmAndAMorphemeChangeAloneIsReaffirmable()
     {
-        var project = Project();
-        EditGuide(project.Path, cache => SetGloss(cache, project.Msas[2], cache.DefaultAnalWs, "first gloss", create: true));
-        Recapture(project.Path);
-        Assert.True(Add(project).Succeeded);
-        Applied(project.Path);
+        var project = ProjectWithOnePatternAndGloss();
         EditGuide(project.Path, cache => SetGloss(cache, project.Msas[2], cache.DefaultAnalWs, "changed gloss", create: false));
         Recapture(project.Path);
         var pattern = OnlyPattern(project.Path);
@@ -914,9 +1045,7 @@ public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatte
     [Fact]
     public void ADanglingPatternTheProposalTouchesIsRefusedWithARetireNextStepAndCannotBeReaffirmed()
     {
-        var project = ProjectWithOnePattern();
-        EditGuide(project.Path, cache => ((ILexEntry)cache.ServiceLocator.ObjectRepository.GetObject(CanonicalId.Parse(project.Msas[2]).ToGuid()).Owner).Delete());
-        Recapture(project.Path);
+        var project = ProjectWithOnePatternAndDeletedAnalysis();
         Assert.Equal("dangling", OnlyPattern(project.Path)["state"]!.GetValue<string>());
 
         StageClaimEdit(project.Path);
@@ -925,9 +1054,7 @@ public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatte
         Assert.Contains("guide pattern retire", refused.Value.Message, StringComparison.Ordinal);
         Assert.Equal("guide-pattern.nothing-stale", GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "x"), TestActors.Person).Refusal!.Code);
 
-        var unrelated = ProjectWithOnePattern();
-        EditGuide(unrelated.Path, cache => ((ILexEntry)cache.ServiceLocator.ObjectRepository.GetObject(CanonicalId.Parse(unrelated.Msas[2]).ToGuid()).Owner).Delete());
-        Recapture(unrelated.Path);
+        var unrelated = ProjectWithOnePatternAndDeletedAnalysis();
         StageClaimEdit(unrelated.Path, "GDR-1");
         Assert.Null(ApplyRefusal(unrelated.Path));
     }
@@ -935,8 +1062,7 @@ public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatte
     [Fact]
     public void ASectionScopeNamesAKnownSectionAndOnlyReaffirmsStalenessThere()
     {
-        var project = ProjectWithOnePattern();
-        StageClaimEdit(project.Path);
+        var project = ProjectWithOnePatternAndClaimEdit();
 
         Assert.Equal("guide.not-found", GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "x", "GDR-404"), TestActors.Person).Refusal!.Code);
         Assert.Equal("guide-pattern.nothing-stale", GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "x", "GDR-1"), TestActors.Person).Refusal!.Code);
@@ -946,16 +1072,13 @@ public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatte
     [Fact]
     public void AnAgentReaffirmsOnlyItsOwnPatternsAndNeverAPersons()
     {
-        var project = Project();
-        Assert.True(AddAs(project, TestActors.McpAs("lane-a")).Succeeded);
-        Applied(project.Path);
+        var project = ProjectWithOneAgentPattern();
         StageClaimEdit(project.Path);
 
         var own = GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "holds"), TestActors.McpAs("lane-a"));
         Assert.True(own.Succeeded, own.Refusal?.Code + ": " + own.Refusal?.Message);
 
-        var persons = ProjectWithOnePattern();
-        StageClaimEdit(persons.Path);
+        var persons = ProjectWithOnePatternAndClaimEdit();
         Assert.Equal(RefusalCodes.GuidePatternNotYours, GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(persons.Path, "holds"), TestActors.McpAs("lane-a")).Refusal!.Code);
         Assert.True(GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(persons.Path, "a person may"), TestActors.Person).Succeeded);
     }
@@ -1094,9 +1217,7 @@ public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatte
     [Fact]
     public void AnAppliedPatternCoversAWordThroughTheRealGuideAndItsNarrowingCarriers()
     {
-        var project = Project();
-        Assert.True(GuidePatternCommands.Add(new GuidePatternAddRequest(project.Path, "GDR-2", [project.Msas[0] + "+" + project.Msas[1], project.Msas[2]], Pos: project.Pos), TestActors.Person).Succeeded);
-        Applied(project.Path);
+        var project = ProjectWithOnePosPattern();
         using var cache = new FwDataProjectLoader().LoadCache(project.Path);
         SIL.Motif.Contract.Query.Readings.WordReading Reading(params string[] msas) => new([.. msas.Select((msa, at) =>
             new SIL.Motif.Contract.Query.Readings.ReadingMorph(msa, msa, "", new SIL.Motif.Contract.Query.Readings.MorphPlace.Placed([new SIL.Motif.Contract.Query.Readings.MorphSpan(at, at + 1)]), null, null, (at == 0 ? SIL.Motif.Contract.Query.Readings.MorphKinds.Stem : "affix")))]);

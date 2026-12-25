@@ -6,10 +6,14 @@ using SIL.Motif.Commands.Records;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Projects;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Model.DryRun;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker.Store;
 using SIL.TextEditing.Markdown.Records;
 using SIL.TextEditing.Project;
 using Xunit;
@@ -26,10 +30,12 @@ public sealed class RuleFormulaImportTests(PristineProjectFixture pristine, Rule
 
     public sealed class Template : IDisposable
     {
-        private readonly string _root = SIL.Motif.Host.MachineScope.UniqueScratch("motif-rule-formula-template-");
+        private readonly string _root = MachineScope.UniqueScratch("motif-rule-formula-template-");
         private readonly string _templateDir;
         private readonly string _unrenderableDir;
         private readonly string _fwDataName;
+        private readonly Dictionary<string, string> _importedSnapshots = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, string> _importedWorkDirs = new(StringComparer.Ordinal);
         private int _next;
 
         internal LcmCache ReadOnlyCache { get; }
@@ -48,13 +54,15 @@ public sealed class RuleFormulaImportTests(PristineProjectFixture pristine, Rule
         public Template(PristineProjectFixture pristine)
         {
             _templateDir = Path.Combine(_root, "template");
+            string templateSourceDir;
             using (var cache = pristine.NewScratch())
             {
                 Build(cache);
                 new FwDataProjectLoader().SavePrivate(cache);
                 _fwDataName = Path.GetFileName(cache.ProjectId.Path);
-                PristineProjectFixture.CopyFieldWorksProjectFiles(Path.GetDirectoryName(cache.ProjectId.Path)!, _templateDir);
+                templateSourceDir = Path.GetDirectoryName(cache.ProjectId.Path)!;
             }
+            SnapshotDirectoryAtomic(templateSourceDir, fwDataPath: null, _templateDir);
             ReadOnlyCache = OpenCopy(_templateDir);
             ReadOnlySchema = ProjectRecordSchema.Generate(ReadOnlyCache, ProjectRecordSchema.LexiconEntryOverlay);
             ReadOnlyExporter = new ProjectRecordExporter(ReadOnlyCache, ReadOnlySchema);
@@ -63,12 +71,14 @@ public sealed class RuleFormulaImportTests(PristineProjectFixture pristine, Rule
             ReadOnlyWritable = new RecordWritableFields(ReadOnlySchema);
 
             _unrenderableDir = Path.Combine(_root, "unrenderable");
+            string unrenderableSourceDir;
             using (var cache = OpenCopy(_templateDir))
             {
                 BuildUnrenderable(cache);
                 new FwDataProjectLoader().SavePrivate(cache);
-                PristineProjectFixture.CopyFieldWorksProjectFiles(Path.GetDirectoryName(cache.ProjectId.Path)!, _unrenderableDir);
+                unrenderableSourceDir = Path.GetDirectoryName(cache.ProjectId.Path)!;
             }
+            SnapshotDirectoryAtomic(unrenderableSourceDir, fwDataPath: null, _unrenderableDir);
             ReadOnlyUnrenderableCache = OpenCopy(_unrenderableDir);
             ReadOnlyUnrenderableSchema = ProjectRecordSchema.Generate(ReadOnlyUnrenderableCache, ProjectRecordSchema.LexiconEntryOverlay);
             ReadOnlyUnrenderableExporter = new ProjectRecordExporter(ReadOnlyUnrenderableCache, ReadOnlyUnrenderableSchema);
@@ -78,19 +88,140 @@ public sealed class RuleFormulaImportTests(PristineProjectFixture pristine, Rule
 
         internal LcmCache OpenScratch() => OpenCopy(_templateDir);
 
+        internal string CopyTemplatePath()
+        {
+            var dir = Path.Combine(_root, "copy-" + Interlocked.Increment(ref _next));
+            CopyDirectory(_templateDir, dir);
+            return Path.Combine(dir, _fwDataName);
+        }
+
+        internal string RestoreImported(string key, string? input, string? output)
+        {
+            if (!_importedWorkDirs.TryGetValue(key, out var workDir))
+            {
+                workDir = Path.Combine(_root, "imported-work-" + key);
+                _importedWorkDirs[key] = workDir;
+            }
+            var fwDataPath = Path.Combine(workDir, _fwDataName);
+            if (!_importedSnapshots.TryGetValue(key, out var snapshotDir))
+            {
+                snapshotDir = Path.Combine(_root, "imported-snap-" + key);
+                RestoreDirectory(_templateDir, workDir, fwDataPath);
+                Import(fwDataPath, "seed", input, output);
+                SnapshotDirectoryAtomic(workDir, fwDataPath, snapshotDir);
+                _importedSnapshots[key] = snapshotDir;
+                return fwDataPath;
+            }
+            RestoreDirectory(snapshotDir, workDir, fwDataPath);
+            return fwDataPath;
+        }
+
         private LcmCache OpenCopy(string sourceDir)
         {
             var dir = Path.Combine(_root, "copy-" + Interlocked.Increment(ref _next));
-            PristineProjectFixture.CopyFieldWorksProjectFiles(sourceDir, dir);
+            CopyDirectory(sourceDir, dir);
             return new FwDataProjectLoader().LoadPrivateCache(Path.Combine(dir, _fwDataName));
+        }
+
+        private static string StorePathFor(string fwDataPath)
+        {
+            var full = Path.GetFullPath(fwDataPath);
+            var project = new ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string? fwDataPath, string targetDir)
+        {
+            if (fwDataPath is not null)
+            {
+                var storePath = StorePathFor(fwDataPath);
+                TryQuiesce(storePath);
+                if (File.Exists(storePath))
+                    MotifDatabase.CheckpointHeldExclusively(storePath);
+            }
+            QuiesceDatabasesUnder(sourceDir);
+            var stagingDir = targetDir + ".staging";
+            TryDeleteDirectoryWithQuiesce(stagingDir);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                TryDeleteDirectoryWithQuiesce(targetDir);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectoryWithQuiesce(stagingDir);
+                throw;
+            }
+        }
+
+        private static void RestoreDirectory(string snapshotDir, string workDir, string workFwDataPath)
+        {
+            var storePath = StorePathFor(workFwDataPath);
+            TryQuiesce(storePath);
+            if (Directory.Exists(workDir))
+            {
+                QuiesceDatabasesUnder(workDir);
+                Directory.Delete(workDir, recursive: true);
+            }
+            TryDeleteOrphanSidecars(storePath);
+            CopyDirectory(snapshotDir, workDir);
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+            }
+        }
+
+        private static void QuiesceDatabasesUnder(string directory)
+        {
+            if (!Directory.Exists(directory)) return;
+            try
+            {
+                foreach (var db in Directory.EnumerateFiles(directory, "*.motif.db", SearchOption.AllDirectories))
+                    TryQuiesce(db);
+                foreach (var db in Directory.EnumerateFiles(directory, "motif.db", SearchOption.AllDirectories))
+                    TryQuiesce(db);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void TryQuiesce(string storePath)
+        {
+            try { StoreFiles.Quiesce(storePath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void TryDeleteOrphanSidecars(string storePath)
+        {
+            try { StoreFiles.DeleteOrphanSidecars(storePath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void TryDeleteDirectoryWithQuiesce(string path)
+        {
+            if (!Directory.Exists(path)) return;
+            QuiesceDatabasesUnder(path);
+            try { Directory.Delete(path, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
 
         public void Dispose()
         {
             ReadOnlyCache.Dispose();
             ReadOnlyUnrenderableCache.Dispose();
-            try { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); }
-            catch { /* best effort */ }
+            foreach (var workDir in _importedWorkDirs.Values)
+                TryDeleteDirectoryWithQuiesce(workDir);
+            TryDeleteDirectoryWithQuiesce(_root);
         }
     }
 
@@ -280,11 +411,15 @@ public sealed class RuleFormulaImportTests(PristineProjectFixture pristine, Rule
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
     }
 
-    private (string Path, int Step) Start()
-    {
-        using var cache = template.OpenScratch();
-        return (cache.ProjectId.Path, 0);
-    }
+    private (string Path, int Step) Start() => (template.CopyTemplatePath(), 0);
+
+    private string RestoreCStarCopy() => template.RestoreImported("c-star-copy", "[C] *", "$1 $2 a");
+
+    private string RestoreCvStarCopy() => template.RestoreImported("cv-star-copy", "[C] [V] *", "$1 $2 $3 a");
+
+    private string RestoreCStarInsertA() => template.RestoreImported("c-star-insert-a", "[C] *", "$1 a $2");
+
+    private string RestoreCvStarModifyVoi() => template.RestoreImported("cv-star-modify-voi", "[C] [V] *", "$1~[voi:+] $2 $3");
 
     /// <summary>Applies steps via lowerer, validators, and handlers, then checks save/reopen.</summary>
     private void WalkFast(params (string? Input, string? Output)[] steps)
@@ -348,19 +483,26 @@ public sealed class RuleFormulaImportTests(PristineProjectFixture pristine, Rule
             reopened.LangProject.PhonologicalDataOA.ContextsOS.Count(context => context.ReferringObjects.Any()));
     }
 
-    /// <summary>Applies each pair in turn and requires the project to export exactly that text.</summary>
-    private void Walk(params (string? Input, string? Output)[] steps)
+    private static void AssertFormulaState(string path, string? expectedInput, string? expectedOutput)
     {
-        var (path, _) = Start();
-        for (var i = 0; i < steps.Length; i++)
+        using var cache = new FwDataProjectLoader().LoadCache(path);
+        if (expectedInput is { } input) Assert.Equal(input, FormulaOf(cache, "input"));
+        if (expectedOutput is { } output) Assert.Equal(output, FormulaOf(cache, "output"));
+        Assert.Empty(PlanEdit(cache, _ => { }, out _).ChangeSet.Changes);
+        Assert.Equal(cache.LangProject.PhonologicalDataOA.ContextsOS.Count,
+            cache.LangProject.PhonologicalDataOA.ContextsOS.Count(context => context.ReferringObjects.Any()));
+    }
+
+    /// <summary>Applies each pair in turn and requires the project to export exactly that text.</summary>
+    private void Walk(params (string? Input, string? Output)[] steps) =>
+        WalkFrom(Start().Path, firstStep: 0, steps);
+
+    private static void WalkFrom(string path, int firstStep, params (string? Input, string? Output)[] steps)
+    {
+        for (var i = firstStep; i < steps.Length; i++)
         {
             Import(path, "step" + i, steps[i].Input, steps[i].Output);
-            using var cache = new FwDataProjectLoader().LoadCache(path);
-            if (steps[i].Input is { } input) Assert.Equal(input, FormulaOf(cache, "input"));
-            if (steps[i].Output is { } output) Assert.Equal(output, FormulaOf(cache, "output"));
-            Assert.Empty(PlanEdit(cache, _ => { }, out _).ChangeSet.Changes);
-            Assert.Equal(cache.LangProject.PhonologicalDataOA.ContextsOS.Count,
-                cache.LangProject.PhonologicalDataOA.ContextsOS.Count(context => context.ReferringObjects.Any()));
+            AssertFormulaState(path, steps[i].Input, steps[i].Output);
         }
     }
 
@@ -424,11 +566,20 @@ public sealed class RuleFormulaImportTests(PristineProjectFixture pristine, Rule
         WalkFast(("[C] *", first + " $2"), ("[C] *", second + " $2"));
 
     [Fact]
-    public void ACopyAndAModifyPointAtTheColumnTheTextNames() => Walk(("[C] *", "$1 $2 a"), ("[C] *", "$2 $1 a"), ("[C] [V] *", "$2~[voi:+] $1 $3"));
+    public void ACopyAndAModifyPointAtTheColumnTheTextNames()
+    {
+        var path = RestoreCStarCopy();
+        AssertFormulaState(path, "[C] *", "$1 $2 a");
+        WalkFrom(path, firstStep: 1, ("[C] *", "$1 $2 a"), ("[C] *", "$2 $1 a"), ("[C] [V] *", "$2~[voi:+] $1 $3"));
+    }
 
     [Fact]
-    public void AnInputAndOutputEditedTogetherSetEveryContentAgainstTheNewInput() =>
-        Walk(("[C] *", "$1 a $2"), ("[V] [C] *", "$2 a $3 $1"));
+    public void AnInputAndOutputEditedTogetherSetEveryContentAgainstTheNewInput()
+    {
+        var path = RestoreCStarInsertA();
+        AssertFormulaState(path, "[C] *", "$1 a $2");
+        WalkFrom(path, firstStep: 1, ("[C] *", "$1 a $2"), ("[V] [C] *", "$2 a $3 $1"));
+    }
 
     [Fact]
     public void EachModifyGetsItsOwnAnonymousClassAsFieldWorksCreatesIt()
@@ -481,8 +632,7 @@ public sealed class RuleFormulaImportTests(PristineProjectFixture pristine, Rule
     [Fact]
     public void AnInputOnlyChangeThatRetargetsAModifyAtAStemVariableIsRefused()
     {
-        var (path, _) = Start();
-        Import(path, "modify", "[C] [V] *", "$1~[voi:+] $2 $3");
+        var path = RestoreCvStarModifyVoi();
         using var cache = new FwDataProjectLoader().LoadCache(path);
         Refused(cache, "* [V] *", null, RefusalCodes.RuleNotationContextNotAllowed);
     }
@@ -549,46 +699,51 @@ public sealed class RuleFormulaImportTests(PristineProjectFixture pristine, Rule
         return (process.InputOS.Select(item => item.Guid).ToList(), process.OutputOS.Select(item => item.Guid).ToList());
     }
 
-    private static Guid? ContentOf(string path, Guid output)
+    private static (List<Guid> Inputs, List<Guid> Outputs, List<Guid?> Contents) MembersAndContents(string path)
     {
         using var cache = new FwDataProjectLoader().LoadCache(path);
-        var mapping = cache.ServiceLocator.GetObject(output);
-        return mapping switch { IMoCopyFromInput copy => copy.ContentRA?.Guid, IMoModifyFromInput modify => modify.ContentRA?.Guid, _ => null };
+        var process = cache.LangProject.LexDbOA.Entries.Single(e => e.Guid == EntryId).AlternateFormsOS.OfType<IMoAffixProcess>().Single();
+        return (
+            process.InputOS.Select(item => item.Guid).ToList(),
+            process.OutputOS.Select(item => item.Guid).ToList(),
+            process.OutputOS.Select(mapping => mapping switch
+            {
+                IMoCopyFromInput copy => copy.ContentRA?.Guid,
+                IMoModifyFromInput modify => modify.ContentRA?.Guid,
+                _ => (Guid?)null,
+            }).ToList());
     }
 
     [Fact]
     public void AFeatureChangeInOneColumnKeepsEveryGuid()
     {
-        var (path, _) = Start();
-        Import(path, "one", "[C] [V] *", "$1 $2 $3 a");
+        var path = RestoreCvStarCopy();
         var before = Members(path);
         Import(path, "two", "[C] [Vd] *", "$1 $2 $3 a");
-        var after = Members(path);
+        var after = MembersAndContents(path);
         Assert.Equal(before.Inputs, after.Inputs);
         Assert.Equal(before.Outputs, after.Outputs);
-        Assert.Equal(after.Inputs[2], ContentOf(path, after.Outputs[2]));
+        Assert.Equal(after.Inputs[2], after.Contents[2]);
     }
 
     [Fact]
     public void AReorderKeepsGuidsByPositionWithChangedContents()
     {
-        var (path, _) = Start();
-        Import(path, "one", "[C] [V] *", "$1 $2 $3 a");
+        var path = RestoreCvStarCopy();
         var before = Members(path);
         Import(path, "two", "[V] [C] *", "$3 $1 $2 a");
-        var after = Members(path);
+        var after = MembersAndContents(path);
         Assert.Equal(before.Inputs, after.Inputs);
         Assert.Equal(before.Outputs, after.Outputs);
-        Assert.Equal(after.Inputs[2], ContentOf(path, after.Outputs[0]));
-        Assert.Equal(after.Inputs[0], ContentOf(path, after.Outputs[1]));
-        Assert.Equal(after.Inputs[1], ContentOf(path, after.Outputs[2]));
+        Assert.Equal(after.Inputs[2], after.Contents[0]);
+        Assert.Equal(after.Inputs[0], after.Contents[1]);
+        Assert.Equal(after.Inputs[1], after.Contents[2]);
     }
 
     [Fact]
     public void AnInsertionAtTheEndKeepsTheEarlierGuids()
     {
-        var (path, _) = Start();
-        Import(path, "one", "[C] *", "$1 $2 a");
+        var path = RestoreCStarCopy();
         var before = Members(path);
         Import(path, "two", "[C] * [V]", "$1 $2 a $3");
         var after = Members(path);
@@ -601,16 +756,15 @@ public sealed class RuleFormulaImportTests(PristineProjectFixture pristine, Rule
     [Fact]
     public void AKindChangeAtOnePositionRecreatesOnlyThatObject()
     {
-        var (path, _) = Start();
-        Import(path, "one", "[C] [V] *", "$1 $2 $3 a");
+        var path = RestoreCvStarCopy();
         var before = Members(path);
         Import(path, "two", "[C] # *", null);
-        var after = Members(path);
+        var after = MembersAndContents(path);
         Assert.Equal(before.Inputs[0], after.Inputs[0]);
         Assert.NotEqual(before.Inputs[1], after.Inputs[1]);
         Assert.Equal(before.Inputs[2], after.Inputs[2]);
         Assert.Equal(before.Outputs, after.Outputs);
-        Assert.Equal(after.Inputs[1], ContentOf(path, after.Outputs[1]));
+        Assert.Equal(after.Inputs[1], after.Contents[1]);
         Import(path, "three", null, "$1 $2 $3 <a i>");
         var last = Members(path);
         Assert.Equal(after.Outputs, last.Outputs);
@@ -619,8 +773,7 @@ public sealed class RuleFormulaImportTests(PristineProjectFixture pristine, Rule
     [Fact]
     public void AnOutputKindChangeRecreatesOnlyThatMapping()
     {
-        var (path, _) = Start();
-        Import(path, "one", "[C] *", "$1 a $2");
+        var path = RestoreCStarInsertA();
         var before = Members(path);
         Import(path, "two", "[C] *", "$1 [V] $2");
         var after = Members(path);
@@ -633,15 +786,14 @@ public sealed class RuleFormulaImportTests(PristineProjectFixture pristine, Rule
     [Fact]
     public void ACopyFollowsTheKeptContextWhenOnlyTheInputChanges()
     {
-        var (path, _) = Start();
-        Import(path, "one", "[C] [V] *", "$1 $2 $3 a");
+        var path = RestoreCvStarCopy();
         var before = Members(path);
         Import(path, "two", "[C] + *", null);
-        var after = Members(path);
+        var after = MembersAndContents(path);
         Assert.Equal(before.Outputs, after.Outputs);
         Assert.Equal(before.Inputs[0], after.Inputs[0]);
         for (var i = 0; i < 3; i++)
-            Assert.Equal(after.Inputs[i], ContentOf(path, after.Outputs[i]));
+            Assert.Equal(after.Inputs[i], after.Contents[i]);
     }
 
     [Fact]
@@ -649,21 +801,24 @@ public sealed class RuleFormulaImportTests(PristineProjectFixture pristine, Rule
     {
         var (path, _) = Start();
         Import(path, "one", "<[C] [V] [C]> *", "$1 $2 a");
-        var before = Members(path);
-        List<Guid> Parts()
+        (List<Guid> Inputs, List<Guid> Parts) Snapshot()
         {
             using var cache = new FwDataProjectLoader().LoadCache(path);
-            return ((IPhSequenceContext)cache.ServiceLocator.GetObject(before.Inputs[0])).MembersRS.Select(member => member.Guid).ToList();
+            var process = cache.LangProject.LexDbOA.Entries.Single(e => e.Guid == EntryId).AlternateFormsOS.OfType<IMoAffixProcess>().Single();
+            var inputs = process.InputOS.Select(item => item.Guid).ToList();
+            var parts = ((IPhSequenceContext)cache.ServiceLocator.GetObject(inputs[0])).MembersRS.Select(member => member.Guid).ToList();
+            return (inputs, parts);
         }
-        var members = Parts();
+        var before = Snapshot();
         Import(path, "two", "<[V] a> *", null);
-        var after = Members(path);
-        var changed = Parts();
-        Assert.Equal(before.Inputs, after.Inputs);
-        Assert.Equal(2, changed.Count);
-        Assert.Equal(members[0], changed[0]);
-        Assert.NotEqual(members[1], changed[1]);
         using var cache = new FwDataProjectLoader().LoadCache(path);
+        var process = cache.LangProject.LexDbOA.Entries.Single(e => e.Guid == EntryId).AlternateFormsOS.OfType<IMoAffixProcess>().Single();
+        var afterInputs = process.InputOS.Select(item => item.Guid).ToList();
+        var changed = ((IPhSequenceContext)cache.ServiceLocator.GetObject(before.Inputs[0])).MembersRS.Select(member => member.Guid).ToList();
+        Assert.Equal(before.Inputs, afterInputs);
+        Assert.Equal(2, changed.Count);
+        Assert.Equal(before.Parts[0], changed[0]);
+        Assert.NotEqual(before.Parts[1], changed[1]);
         Assert.Equal(cache.LangProject.PhonologicalDataOA.ContextsOS.Count,
             cache.LangProject.PhonologicalDataOA.ContextsOS.Count(context => context.ReferringObjects.Any()));
         Assert.Equal(2, cache.LangProject.PhonologicalDataOA.ContextsOS.Count);
@@ -693,8 +848,7 @@ public sealed class RuleFormulaImportTests(PristineProjectFixture pristine, Rule
     [Fact]
     public void AnEditedModifyKeepsItsClassWhenOnlyTheColumnMoves()
     {
-        var (path, _) = Start();
-        Import(path, "one", "[C] [V] *", "$1~[voi:+] $2 $3");
+        var path = RestoreCvStarModifyVoi();
         using var cache = new FwDataProjectLoader().LoadCache(path);
         var lowering = Lower(cache, null, "$2~[voi:+] $1 $3");
         Assert.DoesNotContain(lowering.Operations, operation => operation.Kind.Contains("phPhonData/createNaturalClasses", StringComparison.OrdinalIgnoreCase));
@@ -746,8 +900,7 @@ public sealed class RuleFormulaImportTests(PristineProjectFixture pristine, Rule
     [Fact]
     public void AnInputOnlyChangeThatWouldLeaveAnOutputPointingAtARemovedColumnIsRefused()
     {
-        var (path, _) = Start();
-        Import(path, "setup", "[C] *", "$1 $2 a");
+        var path = RestoreCStarCopy();
         using var cache = new FwDataProjectLoader().LoadCache(path);
         Refused(cache, "*", null, RefusalCodes.RuleNotationDanglingIndex);
     }
