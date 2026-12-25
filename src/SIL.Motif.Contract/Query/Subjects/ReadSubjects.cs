@@ -118,10 +118,11 @@ public static class ReadSubjects
     [
         "phoneme", "natural_class", "environment", "part_of_speech", "inflection_feature", "phonological_rule", "affix_template",
         "affix_slot", "inflection_class", "phonological_feature", "stratum", "morph_type", "exception_feature", "stem_name", "compound_rule", "adhoc_prohibition",
+        "variant_type",
     ];
 
-    /// <summary>Grammar objects: one row per phoneme, class, environment, category, feature, rule, template, slot, stratum, morph type or stem name.</summary>
-    public static readonly SubjectDescriptor Objects = new("objects", "ICmObject", "One row per grammar object of the project: phonology, categories, features, templates, slots, rules, compound rules and ad hoc prohibitions.",
+    /// <summary>Grammar objects: one row per phoneme, class, environment, category, feature, rule, template, slot, stratum, morph type, stem name, compound rule, ad hoc prohibition or variant type.</summary>
+    public static readonly SubjectDescriptor Objects = new("objects", "ICmObject", "One row per grammar object of the project: phonology, categories, features, templates, slots, rules, compound rules, ad hoc prohibitions and variant types.",
     [
         Text("id", "The object's canonical id."),
         Text("class", "The kind of grammar object: " + string.Join(", ", ObjectClasses) + "."),
@@ -129,16 +130,16 @@ public static class ReadSubjects
         Text("label", "The object's name."),
         Text("abbreviation", "The object's abbreviation."),
         Text("graphemes", "A phoneme's letters: the written form of each of its codes, the default vernacular writing system's bare and any other as <ws>: <text>, separated by ' / '. A dependent vowel sign and an independent vowel can share a label and differ here."),
-        Text("parent", "The name of the owning category, class or feature value that holds it."),
+        Text("parent", "The name of the owning category, class, variant type or feature value that holds it."),
         Text("notation", "An environment's string form, or a phonological rule written as input → output / left _ right with every right-hand side."),
         Text("whole-word", "true for an environment that anchors a word boundary on both sides of the target.", Booleans),
-        Many("features", "A phoneme's phonological features, one name:value entry each, such as voice:+; test with has, such as --where 'features has voice:+'. A blank value shows as name:*; quote a name with a space or comma. A phoneme with no features has none; null for any other object."),
+        Many("features", "A phoneme's phonological features or an irregularly inflected variant type's inflection features, one name:value entry each, such as voice:+ or Case:ACC; test with has, such as --where 'features has voice:+'. A blank value shows as name:*; quote a name with a space or comma. Empty when it has none; null for any other object."),
         Many("members", "A natural class's members, one entry each: the phoneme names of a segment class in name order, or the defining name:value features of a feature-defined class (a blank value shows as name:*); test with has, such as --where 'members has b'. Null for any other object."),
         Count("member-count", "How many phonemes a segment natural class lists, or how many morphemes or allomorphs an ad hoc prohibition names (its first and its rest)."),
         Count("adjacency", "An ad hoc prohibition's adjacency, the integer FieldWorks stores: 0 anywhere, 1 somewhere-to-right, 2 somewhere-to-left, 3 adjacent-to-right, 4 adjacent-to-left (the names compose-author-adhoc-prohibition takes); null for any other object."),
         Text("member-ids", "An ad hoc prohibition's members in order, first then rest, as canonical ids separated by ', ': allomorph ids for an allomorph prohibition, morpheme (MSA) ids for a morpheme prohibition; null for any other object."),
         Text("member-labels", "The same members as readable names, separated by ', ': a form's text with its entry's headword, or an analysis's entry headword and kind."),
-        Many("slots", "An affix template's slots in word order, one name each: the prefix slots outermost first, then [stem], then the suffix slots; test with has, such as --where 'slots has Tense'. Null for any other object."),
+        Many("slots", "An affix template's slots in word order (prefix slots outermost first, then [stem], then suffix slots), or an irregularly inflected variant type's slots in name order; test with has, such as --where 'slots has Tense'. Null for any other object."),
         Count("uses", "How many objects refer to it."),
         Text("kind", "A compound rule's kind: endo (endocentric, MoEndoCompound) or exo (exocentric, MoExoCompound); null for any other object.", ["endo", "exo"]),
         Text("left-category", "A compound rule's left member: the category it requires."),
