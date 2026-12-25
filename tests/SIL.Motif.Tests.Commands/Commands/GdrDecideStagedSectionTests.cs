@@ -22,8 +22,167 @@ namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Grammar Guide decisions and edits of a section added earlier in the same Draft (#772).</summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
-public sealed class GdrDecideStagedSectionTests(PristineProjectFixture pristine)
+public sealed class GdrDecideStagedSectionTests(
+    PristineProjectFixture pristine,
+    GdrDecideStagedSectionTests.SharedGdrFixture shared)
+    : IClassFixture<GdrDecideStagedSectionTests.SharedGdrFixture>
 {
+    public sealed class SharedGdrFixture : IDisposable
+    {
+        private readonly string _root = MachineScope.UniqueScratch("motif-gdr-decide-shared-");
+        private readonly List<string> _workDirs = [];
+        private (string WorkDir, string SnapshotDir, string FwDataPath)? _headings;
+
+        internal string RestoreHeadings(PristineProjectFixture pristine)
+        {
+            if (_headings is null)
+            {
+                var workDir = Path.Combine(_root, "headings-work");
+                var snapshotDir = Path.Combine(_root, "headings-snapshot");
+                _workDirs.Add(workDir);
+                try
+                {
+                    var path = BuildProjectInWorkDir(pristine, workDir, HeadingStyles);
+                    SnapshotDirectoryAtomic(workDir, path, snapshotDir);
+                    _headings = (workDir, snapshotDir, path);
+                }
+                catch
+                {
+                    QuiesceAndTryDeleteWorkDir(workDir);
+                    TryDeleteDirectory(snapshotDir);
+                    throw;
+                }
+            }
+            var template = _headings.Value;
+            return RestoreDirectory(template.SnapshotDir, template.WorkDir);
+        }
+
+        internal string BuildHeadingsSeeded(PristineProjectFixture pristine)
+        {
+            var workDir = Path.Combine(_root, "headings-seeded-work");
+            _workDirs.Add(workDir);
+            try
+            {
+                return BuildProjectInWorkDir(pristine, workDir, HeadingStyles, SeededGdrs.Seed);
+            }
+            catch
+            {
+                QuiesceAndTryDeleteWorkDir(workDir);
+                throw;
+            }
+        }
+
+        private static string BuildProjectInWorkDir(PristineProjectFixture pristine, string workDir, params Action<LcmCache>[] seeds)
+        {
+            QuiesceAndTryDeleteWorkDir(workDir);
+            string copiedPath;
+            using (var cache = pristine.NewScratch())
+            {
+                foreach (var seed in seeds) seed(cache);
+                copiedPath = cache.ProjectId.Path;
+                new FwDataProjectLoader().SavePrivate(cache);
+            }
+            var copiedDir = Path.GetDirectoryName(copiedPath)!;
+            CopyDirectory(copiedDir, workDir);
+            var path = Path.Combine(workDir, Path.GetFileName(copiedPath));
+            Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
+            return path;
+        }
+
+        private static string StorePathFor(string fwDataPath)
+        {
+            var full = Path.GetFullPath(fwDataPath);
+            var project = new SIL.Motif.Contract.Projects.ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string fwDataPath, string targetDir)
+        {
+            var storePath = StorePathFor(fwDataPath);
+            StoreFiles.Quiesce(storePath);
+            if (File.Exists(storePath))
+                MotifDatabase.CheckpointHeldExclusively(storePath);
+            var stagingDir = targetDir + ".staging";
+            TryDeleteDirectory(stagingDir);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                TryDeleteDirectory(targetDir);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static string RestoreDirectory(string snapshotDir, string workDir)
+        {
+            var fwDataName = Path.GetFileName(Directory.GetFiles(snapshotDir, "*.fwdata").Single());
+            var workFwDataPath = Path.Combine(workDir, fwDataName);
+            var workStorePath = StorePathFor(workFwDataPath);
+            StoreFiles.Quiesce(workStorePath);
+            if (Directory.Exists(workDir))
+            {
+                StoreFiles.DeleteOrphanSidecars(workStorePath);
+                Directory.Delete(workDir, recursive: true);
+            }
+            CopyDirectory(snapshotDir, workDir);
+            StoreFiles.DeleteOrphanSidecars(workStorePath);
+            return workFwDataPath;
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+            }
+        }
+
+        private static void QuiesceAndTryDeleteWorkDir(string workDir)
+        {
+            if (!Directory.Exists(workDir)) return;
+            foreach (var fwData in Directory.EnumerateFiles(workDir, "*.fwdata", SearchOption.TopDirectoryOnly))
+            {
+                var storePath = StorePathFor(fwData);
+                StoreFiles.Quiesce(storePath);
+                StoreFiles.DeleteOrphanSidecars(storePath);
+            }
+            foreach (var db in Directory.EnumerateFiles(workDir, "*.motif.db", SearchOption.AllDirectories))
+            {
+                StoreFiles.Quiesce(db);
+                StoreFiles.DeleteOrphanSidecars(db);
+            }
+            TryDeleteDirectory(workDir);
+        }
+
+        private static void TryDeleteDirectory(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            foreach (var workDir in _workDirs)
+                QuiesceAndTryDeleteWorkDir(workDir);
+            TryDeleteDirectory(_root);
+        }
+    }
+
     private const string Body = "### How it works\n\nFirst paragraph.";
 
     [Fact]
@@ -64,6 +223,9 @@ public sealed class GdrDecideStagedSectionTests(PristineProjectFixture pristine)
             AsOf(oneShot, "GDR-1", PendingChanges.DraftName) + "\n\nLast paragraph."), TestActors.Person);
         Assert.True(edit.Succeeded, edit.Refusal?.Message);
         Applied(oneShot);
+        var oneShotDiscussion = DiscussionOf(oneShot, "GDR-1");
+        var oneShotRecord = GdrQuery.ShowWhole(new GdrShowRequest(oneShot, "GDR-1")).Value!.Record with { Id = "" };
+        var oneShotMarkdown = Markdown(oneShot, "GDR-1");
 
         var twoStep = ProjectWith(HeadingStyles);
         Assert.True(GdrAddCommands.Add(new GdrAddRequest(twoStep, "Stems", Markdown: Body), TestActors.Person).Succeeded);
@@ -75,11 +237,10 @@ public sealed class GdrDecideStagedSectionTests(PristineProjectFixture pristine)
         Applied(twoStep);
 
         // The record's guid differs between the two projects; its fields do not.
-        Assert.Equal(DiscussionOf(twoStep, "GDR-1"), DiscussionOf(oneShot, "GDR-1"));
-        Assert.Equal(GdrQuery.ShowWhole(new GdrShowRequest(twoStep, "GDR-1")).Value!.Record with { Id = "" },
-            GdrQuery.ShowWhole(new GdrShowRequest(oneShot, "GDR-1")).Value!.Record with { Id = "" });
-        Assert.Contains("I am choosing a", Markdown(oneShot, "GDR-1"), StringComparison.Ordinal);
-        Assert.Contains("Last paragraph.", Markdown(oneShot, "GDR-1"), StringComparison.Ordinal);
+        Assert.Equal(DiscussionOf(twoStep, "GDR-1"), oneShotDiscussion);
+        Assert.Equal(GdrQuery.ShowWhole(new GdrShowRequest(twoStep, "GDR-1")).Value!.Record with { Id = "" }, oneShotRecord);
+        Assert.Contains("I am choosing a", oneShotMarkdown, StringComparison.Ordinal);
+        Assert.Contains("Last paragraph.", oneShotMarkdown, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -236,12 +397,11 @@ public sealed class GdrDecideStagedSectionTests(PristineProjectFixture pristine)
 
     private string ProjectWith(params Action<LcmCache>[] seeds)
     {
-        using var cache = pristine.NewScratch();
-        foreach (var seed in seeds) seed(cache);
-        var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().SavePrivate(cache);
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
-        return path;
+        if (seeds.Length == 1 && seeds[0] == HeadingStyles)
+            return shared.RestoreHeadings(pristine);
+        if (seeds.Length == 2 && seeds[0] == HeadingStyles && seeds[1] == SeededGdrs.Seed)
+            return shared.BuildHeadingsSeeded(pristine);
+        throw new InvalidOperationException($"Unexpected seed list ({seeds.Length}).");
     }
 
     private static void HeadingStyles(LcmCache cache) => NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
