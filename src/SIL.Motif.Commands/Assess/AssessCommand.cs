@@ -69,8 +69,6 @@ public static class AssessCommand
     private const string TokeniserName = "none";
     private const string TokeniserVersion = "1";
 
-    private static readonly IReadOnlyList<AssessmentKind> CollectedKinds = [AssessmentKind.Coverage];
-
     /// <summary>Measures the project, resolving the managed root the real installation uses.</summary>
     public static CommandOutcome<AssessCommandResponse> Assess(
         AssessRequest request, Action<AssessmentProgress>? onProgress = null,
@@ -360,6 +358,7 @@ public static class AssessCommand
                 composition.Descriptor.ExcludedTextIds);
 
             var budgetSeed = request.Seed ?? 0;
+            AssessPlan? plan = null;
             WordBudgetSelection? budgetSelection = null;
             IReadOnlyList<string> notParsedWords = [];
             var isLimitedRun = false;
@@ -384,7 +383,6 @@ public static class AssessCommand
             var selectedWords = composition.Selection.Words.Count;
             AssessmentScope.Words scope;
             IReadOnlyList<string> parsedWords = composition.Selection.Words;
-            BeforeAssessmentReuse.ReuseDecision? reuseDecision = null;
             IReadOnlyList<string> servedIds = [];
             var servedRows = 0;
             IReadOnlyList<AssessedWord> limitedServedRows = [];
@@ -394,57 +392,63 @@ public static class AssessCommand
             {
                 var supportedKinds = assessor.SupportedKinds
                     .Where(kind => kind != AssessmentKind.PhonologyExamples).ToArray();
-                IReadOnlyList<AssessmentKind> collected;
-                // Request list, then toml scope, then the built-in default; the first two are explicit.
-                var collectNames = request.Collect ?? configured.Collect;
-                if (collectNames.Count == 0)
+                var collectPlan = AssessPlanner.ResolveCollect(
+                    request.Collect, configured.Collect, supportedKinds, followScopeCollect);
+                if (collectPlan.Collect is null)
                 {
-                    collected = supportedKinds.Contains(AssessmentKind.Correctness)
-                        ? CollectedKinds.Append(AssessmentKind.Correctness).ToArray() : CollectedKinds;
-                }
-                else
-                {
-                    var unknown = collectNames.FirstOrDefault(name =>
-                        !Enum.TryParse<AssessmentKind>(name, ignoreCase: true, out var parsed) || !Enum.IsDefined(parsed));
-                    if (unknown is not null)
-                        return CommandOutcome<AssessCommandResponse>.Refused(new Refusal(
-                            "assess.unsupported-kind", FailureReason.Refused,
-                            $"Collect names '{unknown}', which is not an Assessment kind.",
-                            new Dictionary<string, string> { ["kind"] = unknown }));
-                    // Follow the scope list directly when asked (a Trial's before side).
-                    var parsedKinds = collectNames
-                        .Select(name => Enum.Parse<AssessmentKind>(name, ignoreCase: true));
-                    collected = (followScopeCollect ? parsedKinds : parsedKinds.Prepend(AssessmentKind.Coverage))
-                        .Distinct().ToArray();
-                }
-                var unsupported = collected.Where(kind => !supportedKinds.Contains(kind)).ToArray();
-                if (unsupported.Length > 0)
+                    var details = collectPlan.RefusalKind is { } kind
+                        ? new Dictionary<string, string> { ["kind"] = kind }
+                        : null;
                     return CommandOutcome<AssessCommandResponse>.Refused(new Refusal(
-                        "assess.unsupported-kind", FailureReason.Refused,
-                        $"The Assessor does not declare required Assessment kind '{unsupported[0]}'.",
-                        new Dictionary<string, string> { ["kind"] = unsupported[0].ToString() }));
+                        collectPlan.RefusalCode!, FailureReason.Refused, collectPlan.RefusalMessage!, details));
+                }
+                var collected = collectPlan.Collect;
                 var parserWorkLimit = request.PerWordParserWorkLimit ?? selectionRequest.PerWordParserWorkLimit ??
                     defaultLimits?.PerWordParserWorkLimit ?? configured.PerWordParserWorkLimit;
                 var policy = defaultLimits is null
                     ? SelectionLimitPolicy.Estimated(parserWorkLimit)
                     : SelectionLimitPolicy.WithWorkLimit(defaultLimits, parserWorkLimit);
-                var limits = frozenLimits ?? (request.PerWordLimitMs is { } ms
-                    ? new TrialLimits(TimeSpan.FromMilliseconds(ms), parserWorkLimit)
-                    : ParseRunLimits.ForRun(database, ParseRunLimits.ReadRate(assessments), baseline.Token, policy,
-                        limitParserPath, BeforeAssessmentReuse.PrimaryKind(collected), collected).Limits);
+                AssessLimitPlan limitPlan;
+                if (frozenLimits is not null || request.PerWordLimitMs is not null)
+                {
+                    limitPlan = AssessPlanner.PlanLimits(new AssessLimitInput(
+                        frozenLimits, request.PerWordLimitMs, request.PerWordParserWorkLimit,
+                        selectionRequest.PerWordParserWorkLimit, defaultLimits, configured.PerWordParserWorkLimit,
+                        ParserWorkLimitEstimator.TypicalMachineRate, HasBaseline: false, collected, limitParserPath,
+                        PanGlossAssessor.AssessorName, []));
+                }
+                else
+                {
+                    var adopted = ParseRunLimits.ForRun(database, ParseRunLimits.ReadRate(assessments), baseline.Token, policy,
+                        limitParserPath, AssessPlanner.PrimaryKind(collected), collected);
+                    limitPlan = new AssessLimitPlan(adopted.Limits, adopted.Detail,
+                        adopted.Detail is null ? "policy" : "adopted-safety-net");
+                }
+                var limits = limitPlan.Limits;
+                var casing = LowercasePass.ForCache(baselineReader.Cache, writingSystemId, baseline.FwDataPath);
                 scope = new AssessmentScope.Words(composition.Selection.Words, collected,
                     limits.PerWordLimit, limits.PerWordParserWorkLimit)
-                { Casing = LowercasePass.ForCache(baselineReader.Cache, writingSystemId, baseline.FwDataPath), SecondPass = limits.SecondPass };
+                { Casing = casing, SecondPass = limits.SecondPass };
                 // The lowercase wordforms are rows of their own, so every per-word context and total covers them.
                 parsedWords = scope.ParsedWords;
+                Dictionary<string, IReadOnlyList<string>>? wordFormsByWord = null;
+                if (reuseParserPath is not null || !maxWords.IsAll)
+                {
+                    foreach (var word in composition.Selection.Words)
+                    {
+                        if (casing.LowercaseOf(word) is not { } lower) continue;
+                        wordFormsByWord ??= new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+                        wordFormsByWord[word] = [word, lower];
+                    }
+                }
                 var earlierSave = reuseParserPath is null ? null : new EarlierSave(baseline.FwDataPath, project, reuseParserPath);
                 BeforeAssessmentReuse.PartialReuse? reusablePartial = null;
+                var budgetInput = new AssessBudgetInput();
                 if (repair is null && !maxWords.IsAll)
                 {
-                    var explicitWords = CollectExplicitWords(composition, projectConfiguration, project, namedSelections);
+                    var rawExplicit = CollectRawExplicitWords(composition, projectConfiguration, project, namedSelections);
                     IReadOnlySet<string>? ambiguousWords = null;
                     IReadOnlyDictionary<string, long>? wordFrequencies = null;
-                    HashSet<string>? freeWords = null;
                     if (composition.Selection.Words.Count > maxWords.Count!.Value)
                     {
                         var tokenJsonNow = JsonSerializer.Serialize(baseline.Token, MotifJson.CreateOptions());
@@ -463,58 +467,52 @@ public static class AssessCommand
                                 .OccurrencesByWord
                                 .ToDictionary(pair => pair.Key, pair => (long)pair.Value, StringComparer.Ordinal);
                         // Valid stored Baseline rows cost nothing toward max-words.
-                        if (reuseParserPath is not null &&
-                            BeforeAssessmentReuse.FindPartial(database, assessments, baseline.Token, scope, baselineReader.Cache,
-                                reuseParserPath, cancellationToken, earlierSave) is { } foundPartial)
-                        {
-                            reusablePartial = foundPartial;
-                            var fullCasing = scope.Casing!;
-                            freeWords = composition.Selection.Words
-                                .Where(word => fullCasing.Expand([word]).Words.All(foundPartial.ServedWords.Contains))
-                                .ToHashSet(StringComparer.Ordinal);
-                            if (freeWords.Count == 0) freeWords = null;
-                        }
+                        if (reuseParserPath is not null)
+                            reusablePartial = BeforeAssessmentReuse.FindPartial(database, assessments, baseline.Token, scope,
+                                baselineReader.Cache, reuseParserPath, cancellationToken, earlierSave);
                     }
-                    var candidates = composition.Selection.Words
-                        .Select(w => (w, wordFrequencies is not null && wordFrequencies.TryGetValue(w, out var count) ? count : 0L))
-                        .ToArray();
-                    budgetSelection = WordBudgetSelector.Select(
-                        candidates, maxWords, explicitWords: explicitWords, ambiguous: ambiguousWords, freeWords: freeWords, seed: budgetSeed);
-                    notParsedWords = budgetSelection.NotParsed;
-                    isLimitedRun = budgetSelection.IsLimited;
-                    if (isLimitedRun)
+                    budgetInput = new AssessBudgetInput(
+                        ExplicitWords: rawExplicit,
+                        Ambiguous: ambiguousWords,
+                        Frequencies: wordFrequencies);
+                }
+                var initialPartial = reusablePartial is null ? null
+                    : new PartialReuseResult(reusablePartial.AssessmentIds, reusablePartial.ServedWords);
+                var budgetPlan = AssessPlanner.PlanBudget(
+                    composition.Selection.Words, maxWords, budgetSeed, budgetInput,
+                    initialPartial, wordFormsByWord, repair is not null, request.ReplaceAssessmentId is not null);
+                if (budgetPlan.RefusalCode is not null)
+                    return CommandOutcome<AssessCommandResponse>.Refused(new Refusal(
+                        budgetPlan.RefusalCode, FailureReason.InvalidArgument, budgetPlan.RefusalMessage!));
+
+                budgetSelection = budgetPlan.Selection;
+                notParsedWords = budgetPlan.NotParsedWords;
+                isLimitedRun = budgetPlan.IsLimited;
+
+                FullReuseResult? fullReuse = null;
+                if (reuseParserPath is not null && !isLimitedRun)
+                {
+                    var decision = BeforeAssessmentReuse.Find(database, assessments, baseline.Token,
+                        composition.Selection, scope, baselineReader.Cache, reuseParserPath, cancellationToken, earlierSave);
+                    fullReuse = new FullReuseResult(decision.AssessmentId, decision.Refusal);
+                    if (fullReuse.AssessmentId is null && reusablePartial is null)
                     {
-                        if (request.ReplaceAssessmentId is not null)
-                            return CommandOutcome<AssessCommandResponse>.Refused(new Refusal(
-                                "assess.invalid-replacement", FailureReason.InvalidArgument,
-                                "A limited --max-words run cannot replace a full Assessment; pass --max-words all."));
-                        var narrowed = SIL.Motif.Host.Corpus.Selection.Create(
-                            composition.Selection.Name, budgetSelection.Selected, composition.Selection.Provenance);
-                        var narrowedDescriptor = composition.Descriptor with
-                        {
-                            PastedWords = composition.Descriptor.PastedWords.Where(narrowed.Words.Contains).ToArray(),
-                            ResolvedWords = narrowed.Words,
-                            ResolvedSha256 = narrowed.Sha256,
-                        };
-                        composition = composition with
-                        {
-                            Selection = narrowed,
-                            Descriptor = narrowedDescriptor with
-                            {
-                                DescriptorSha256 = SIL.Motif.Contract.Canonicalization.SelectionDescriptorDigest.Compute(narrowedDescriptor),
-                            },
-                        };
-                        scope = new AssessmentScope.Words(composition.Selection.Words, collected,
-                            limits.PerWordLimit, limits.PerWordParserWorkLimit)
-                        { Casing = scope.Casing, SecondPass = limits.SecondPass };
-                        parsedWords = scope.ParsedWords;
+                        reusablePartial = BeforeAssessmentReuse.FindPartial(database, assessments, baseline.Token, scope,
+                            baselineReader.Cache, reuseParserPath, cancellationToken, earlierSave);
                     }
                 }
-                reuseDecision = reuseParserPath is null || isLimitedRun ? null : BeforeAssessmentReuse.Find(database, assessments, baseline.Token,
-                    composition.Selection, scope, baselineReader.Cache, reuseParserPath, cancellationToken, earlierSave);
-                if (reuseDecision?.AssessmentId is { } reused)
+                var finalPartial = reusablePartial is null ? null
+                    : new PartialReuseResult(reusablePartial.AssessmentIds, reusablePartial.ServedWords);
+                plan = AssessPlanner.BuildExecutionPlan(
+                    limitPlan, budgetPlan, collected, reuseParserPath is not null, repair is not null,
+                    wordFormsByWord, fullReuse, finalPartial);
+
+                servedIds = plan.ServedAssessmentIds;
+                servedRows = plan.ServedRowCount;
+                if (plan.Mode == AssessExecutionMode.FullReuse)
                 {
-                    BeforeAssessmentReuse.Carry(database, assessments, [reused], baseline.Token);
+                    var reused = plan.ReusedAssessmentId!;
+                    if (plan.AllowCarryBindings) BeforeAssessmentReuse.Carry(database, assessments, [reused], baseline.Token);
                     try
                     {
                         var pruned = StorePruneCommand.RunHeld(database, project, admission ?? parseLease!,
@@ -536,136 +534,103 @@ public static class AssessCommand
                         {
                             Population = population,
                             ReusedEvidence = true,
-                            ParseReuse = new ParseReuseReport(parsedWords.Count, 0, null),
+                            ParseReuse = new ParseReuseReport(plan.ServedRowCount, 0, null),
                             PerWordTimeLimitMs = limits.PerWordLimit is { } reusedLimit ? (long)reusedLimit.TotalMilliseconds : null,
                             PerWordParserWorkLimit = limits.PerWordParserWorkLimit,
                         });
                 }
-                // No stored run served every word: serve the words a stored run holds complete and parse only the rest.
-                if (reuseParserPath is not null && reuseDecision?.AssessmentId is null &&
-                    (reusablePartial ?? BeforeAssessmentReuse.FindPartial(database, assessments, baseline.Token, scope, baselineReader.Cache,
-                        reuseParserPath, cancellationToken, earlierSave)) is { } partial)
+                if (plan.Mode == AssessExecutionMode.ServedOnlyLimited)
                 {
-                    var casing = scope.Casing!;
-                    var unserved = composition.Selection.Words
-                        .Where(word => !casing.Expand([word]).Words.All(partial.ServedWords.Contains)).ToArray();
-                    if (unserved.Length < composition.Selection.Words.Count)
+                    limitedServedRows = ReadServedCoverageRows(assessments, servedIds, plan.ServedWordForms);
+                    // Every selected word is already served free; return without re-parsing or saving a full Assessment.
+                    var servedResults = BuildServedWordResults(limitedServedRows, includeWordRows, baselineReader.Cache,
+                        project, baseline.Token, composition.Descriptor.TextIds, Path.GetFileNameWithoutExtension(request.ProjectPath));
+                    var notParsedOnly = notParsedWords.Select(word => new AssessmentWordResult(
+                        word, SIL.Motif.Contract.Query.Readings.ReadingStates.NotParsed,
+                        IsIncomplete: false, "Not parsed (max-words limit)", null)).ToArray();
+                    var combined = notParsedOnly.Length == 0 ? servedResults : [.. servedResults, .. notParsedOnly];
+                    var summary = includeWordRows
+                        ? AssessmentWordRows.CompletionSummary(combined)
+                        : $"{SummarizeRecordedWords(limitedServedRows).CompletionSummary} {notParsedOnly.Length} not parsed.";
+                    summary += $" Limited run (max-words {maxWords.ToArgument()}; seed {budgetSeed}); not saved as a Coverage Assessment.";
+                    var correctness = includeWordRows
+                        ? FormatCorrectnessStatus(servedResults.Any(word => word.Correctness is not null),
+                            servedResults.Sum(word => word.Correctness?.Matched ?? 0),
+                            servedResults.Sum(word => word.Correctness?.Expected ?? 0),
+                            servedResults.Count(word => word.Correctness?.Status == "covered"),
+                            servedResults.Count(word => word.Correctness?.Status == "unmatched"),
+                            servedResults.Count(word => word.Correctness?.Unavailable.Count > 0 || word.Morphology?.InvalidShape == true),
+                            servedResults.Count(word => word.Correctness?.Expected == 0))
+                        : SummarizeRecordedWords(limitedServedRows).CorrectnessStatus;
+                    return CommandOutcome<AssessCommandResponse>.Success(new AssessCommandResponse(
+                        baseline, fullProjection, [], summary + Environment.NewLine)
+                        {
+                            Population = population,
+                            ReusedEvidence = true,
+                            ParseReuse = new ParseReuseReport(servedRows, 0, null),
+                            Words = combined,
+                            PerWordTimeLimitMs = limits.PerWordLimit is { } servedLimitedLimit ? (long)servedLimitedLimit.TotalMilliseconds : null,
+                            PerWordParserWorkLimit = limits.PerWordParserWorkLimit,
+                            CompletionSummary = summary,
+                            CorrectnessStatus = correctness,
+                            SelectionDescriptor = fullDescriptor,
+                            ParseLimit = budgetSelection?.ToReport(saved: false),
+                        });
+                }
+                if (plan.Mode == AssessExecutionMode.ServedOnlyReuse)
+                {
+                    if (plan.AllowCarryBindings) BeforeAssessmentReuse.Carry(database, assessments, servedIds, baseline.Token);
+                    try
                     {
-                        servedIds = partial.AssessmentIds;
-                        if (isLimitedRun)
+                        var pruned = StorePruneCommand.RunHeld(database, project, admission ?? parseLease!,
+                            AssessmentRetention.StandaloneRetainedPerKind, managedRoot, cancellationToken,
+                            protectedAssessments: [.. servedIds, .. alsoProtect ?? []], releaseSupersededSources: true);
+                        if (!pruned.Succeeded)
+                            ProjectDiagnosticLog.Append(request.ProjectPath, "Assess reused evidence but could not prune old evidence.",
+                                new InvalidOperationException(pruned.Refusal!.Message));
+                    }
+                    catch (Exception exception) when (exception is not OperationCanceledException)
+                    {
+                        ProjectDiagnosticLog.Append(request.ProjectPath, "Assess reused evidence but could not prune old evidence.", exception);
+                    }
+                    if (onDispatched is not null)
+                    {
+                        var wantedForms = scope.ParsedWords.ToHashSet(StringComparer.Ordinal);
+                        var seenInvocations = new HashSet<string>(StringComparer.Ordinal);
+                        foreach (var id in servedIds)
                         {
-                            // Restrict served rows to words wholly served (never partial-casing pairs also in unserved).
-                            var unservedSet = unserved.ToHashSet(StringComparer.Ordinal);
-                            var servedSelectionWords = composition.Selection.Words.Where(word => !unservedSet.Contains(word)).ToArray();
-                            var servedWordForms = casing.Expand(servedSelectionWords).Words.ToHashSet(StringComparer.Ordinal);
-                            servedRows = servedWordForms.Count;
-                            limitedServedRows = ReadServedCoverageRows(assessments, servedIds, servedWordForms);
-                        }
-                        else
-                        {
-                            servedRows = scope.ParsedWords.Count(partial.ServedWords.Contains);
-                        }
-                        if (!isLimitedRun) BeforeAssessmentReuse.Carry(database, assessments, servedIds, baseline.Token);
-                        if (unserved.Length > 0)
-                        {
-                            var narrowed = SIL.Motif.Host.Corpus.Selection.Create(
-                                composition.Selection.Name, unserved, composition.Selection.Provenance);
-                            var narrowedDescriptor = composition.Descriptor with
-                            {
-                                PastedWords = composition.Descriptor.PastedWords.Where(narrowed.Words.Contains).ToArray(),
-                                ResolvedWords = narrowed.Words,
-                                ResolvedSha256 = narrowed.Sha256,
-                            };
-                            composition = composition with
-                            {
-                                Selection = narrowed,
-                                Descriptor = narrowedDescriptor with
-                                {
-                                    DescriptorSha256 = SIL.Motif.Contract.Canonicalization.SelectionDescriptorDigest.Compute(narrowedDescriptor),
-                                },
-                            };
-                            scope = new AssessmentScope.Words(unserved, collected, limits.PerWordLimit,
-                                limits.PerWordParserWorkLimit) { Casing = casing, SecondPass = limits.SecondPass };
-                            parsedWords = scope.ParsedWords;
-                        }
-                        else if (isLimitedRun)
-                        {
-                            // Every selected word is already served free; return without re-parsing or saving a full Assessment.
-                            var servedResults = BuildServedWordResults(limitedServedRows, includeWordRows, baselineReader.Cache,
-                                project, baseline.Token, composition.Descriptor.TextIds, Path.GetFileNameWithoutExtension(request.ProjectPath));
-                            var notParsedOnly = notParsedWords.Select(word => new AssessmentWordResult(
-                                word, SIL.Motif.Contract.Query.Readings.ReadingStates.NotParsed,
-                                IsIncomplete: false, "Not parsed (max-words limit)", null)).ToArray();
-                            var combined = notParsedOnly.Length == 0 ? servedResults : [.. servedResults, .. notParsedOnly];
-                            var summary = includeWordRows
-                                ? AssessmentWordRows.CompletionSummary(combined)
-                                : $"{SummarizeRecordedWords(limitedServedRows).CompletionSummary} {notParsedOnly.Length} not parsed.";
-                            summary += $" Limited run (max-words {maxWords.ToArgument()}; seed {budgetSeed}); not saved as a Coverage Assessment.";
-                            var correctness = includeWordRows
-                                ? FormatCorrectnessStatus(servedResults.Any(word => word.Correctness is not null),
-                                    servedResults.Sum(word => word.Correctness?.Matched ?? 0),
-                                    servedResults.Sum(word => word.Correctness?.Expected ?? 0),
-                                    servedResults.Count(word => word.Correctness?.Status == "covered"),
-                                    servedResults.Count(word => word.Correctness?.Status == "unmatched"),
-                                    servedResults.Count(word => word.Correctness?.Unavailable.Count > 0 || word.Morphology?.InvalidShape == true),
-                                    servedResults.Count(word => word.Correctness?.Expected == 0))
-                                : SummarizeRecordedWords(limitedServedRows).CorrectnessStatus;
-                            return CommandOutcome<AssessCommandResponse>.Success(new AssessCommandResponse(
-                                baseline, fullProjection, [], summary + Environment.NewLine)
-                                {
-                                    Population = population,
-                                    ReusedEvidence = true,
-                                    ParseReuse = new ParseReuseReport(servedRows, 0, null),
-                                    Words = combined,
-                                    PerWordTimeLimitMs = limits.PerWordLimit is { } servedLimitedLimit ? (long)servedLimitedLimit.TotalMilliseconds : null,
-                                    PerWordParserWorkLimit = limits.PerWordParserWorkLimit,
-                                    CompletionSummary = summary,
-                                    CorrectnessStatus = correctness,
-                                    SelectionDescriptor = fullDescriptor,
-                                    ParseLimit = budgetSelection?.ToReport(saved: false),
-                                });
-                        }
-                        else
-                        {
-                            try
-                            {
-                                var pruned = StorePruneCommand.RunHeld(database, project, admission ?? parseLease!,
-                                    AssessmentRetention.StandaloneRetainedPerKind, managedRoot, cancellationToken,
-                                    protectedAssessments: [.. servedIds, .. alsoProtect ?? []], releaseSupersededSources: true);
-                                if (!pruned.Succeeded)
-                                    ProjectDiagnosticLog.Append(request.ProjectPath, "Assess reused evidence but could not prune old evidence.",
-                                        new InvalidOperationException(pruned.Refusal!.Message));
-                            }
-                            catch (Exception exception) when (exception is not OperationCanceledException)
-                            {
-                                ProjectDiagnosticLog.Append(request.ProjectPath, "Assess reused evidence but could not prune old evidence.", exception);
-                            }
-                            if (onDispatched is not null)
-                            {
-                                var wantedForms = scope.ParsedWords.ToHashSet(StringComparer.Ordinal);
-                                var seenInvocations = new HashSet<string>(StringComparer.Ordinal);
-                                foreach (var id in servedIds)
-                                {
-                                    if (assessments.GetHeader(id)?.Invocation is not { } servedInvocation ||
-                                        !seenInvocations.Add(servedInvocation.InvocationId) ||
-                                        BatchInvocationEvidence.ReadVerifiedWords(servedInvocation) is not { } servedBatch)
-                                        continue;
-                                    var matching = servedBatch.Where(wantedForms.Contains).ToArray();
-                                    if (matching.Length > 0) onDispatched(matching, servedInvocation.ExecutableBytesSha256);
-                                }
-                            }
-                            return CommandOutcome<AssessCommandResponse>.Success(new AssessCommandResponse(
-                                baseline, composition.Projection, servedIds, string.Empty)
-                                {
-                                    Population = population,
-                                    ServedAssessmentIds = servedIds,
-                                    ReusedEvidence = true,
-                                    ParseReuse = new ParseReuseReport(servedRows, 0, null),
-                                    PerWordTimeLimitMs = limits.PerWordLimit is { } servedLimit ? (long)servedLimit.TotalMilliseconds : null,
-                                    PerWordParserWorkLimit = limits.PerWordParserWorkLimit,
-                                });
+                            if (assessments.GetHeader(id)?.Invocation is not { } servedInvocation ||
+                                !seenInvocations.Add(servedInvocation.InvocationId) ||
+                                BatchInvocationEvidence.ReadVerifiedWords(servedInvocation) is not { } servedBatch)
+                                continue;
+                            var matching = servedBatch.Where(wantedForms.Contains).ToArray();
+                            if (matching.Length > 0) onDispatched(matching, servedInvocation.ExecutableBytesSha256);
                         }
                     }
+                    return CommandOutcome<AssessCommandResponse>.Success(new AssessCommandResponse(
+                        baseline, composition.Projection, servedIds, string.Empty)
+                        {
+                            Population = population,
+                            ServedAssessmentIds = servedIds,
+                            ReusedEvidence = true,
+                            ParseReuse = new ParseReuseReport(servedRows, 0, null),
+                            PerWordTimeLimitMs = limits.PerWordLimit is { } servedLimit ? (long)servedLimit.TotalMilliseconds : null,
+                            PerWordParserWorkLimit = limits.PerWordParserWorkLimit,
+                        });
+                }
+                if (plan.Mode == AssessExecutionMode.PartialReuseAndParse)
+                {
+                    if (plan.IsLimited)
+                        limitedServedRows = ReadServedCoverageRows(assessments, servedIds, plan.ServedWordForms);
+                    if (plan.AllowCarryBindings)
+                        BeforeAssessmentReuse.Carry(database, assessments, servedIds, baseline.Token);
+                }
+                if (plan.Mode == AssessExecutionMode.PartialReuseAndParse || plan.IsLimited)
+                {
+                    composition = NarrowComposition(composition, plan.WordsToDispatch);
+                    scope = new AssessmentScope.Words(plan.WordsToDispatch, collected, limits.PerWordLimit,
+                        limits.PerWordParserWorkLimit) { Casing = casing, SecondPass = limits.SecondPass };
+                    parsedWords = scope.ParsedWords;
                 }
                 var timeLimit = limits.PerWordLimit;
                 baselineReader.Dispose();
@@ -1000,7 +965,7 @@ public static class AssessCommand
                 {
                     ServedAssessmentIds = isLimitedRun ? [] : servedIds,
                     ParseReuse = reuseParserPath is null ? null
-                        : new ParseReuseReport(servedRows, parsedWords.Count, servedRows > 0 ? null : reuseDecision?.Refusal),
+                        : new ParseReuseReport(servedRows, parsedWords.Count, servedRows > 0 ? null : plan.ReuseRefusal),
                     Words = allWords,
                     PerWordTimeLimitMs = scope.PerWordLimit is { } timeLimit ? (long)timeLimit.TotalMilliseconds : null,
                     PerWordParserWorkLimit = scope.PerWordParserWorkLimit,
@@ -1021,7 +986,7 @@ public static class AssessCommand
                     AssessmentStage.Complete, assessmentIds.Count, assessmentIds.Count, completionSummary));
                 if (cancellationToken.IsCancellationRequested)
                     return CommandOutcome<AssessCommandResponse>.Refused(Stop());
-                if (isLimitedRun)
+                if (!plan.AllowUpdateBaselineRows)
                 {
                     // A limited run MUST NEVER replace a full Coverage Assessment or make Baseline rows look complete.
                     return CommandOutcome<AssessCommandResponse>.Success(response);
@@ -1029,7 +994,7 @@ public static class AssessCommand
                 try
                 {
                     // A repair keeps its rows only: with no retained invocation, nothing holds its Baseline copy.
-                    if (repair is null) retainedInvocations.Record(retained, pendingRecords, cancellationToken);
+                    if (plan.AllowSaveCoverage) retainedInvocations.Record(retained, pendingRecords, cancellationToken);
                     else assessments.RecordBatch(pendingRecords);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -1039,7 +1004,7 @@ public static class AssessCommand
                 foreach (var (resumeDir, resumeKey, consumedWords) in resumeTargets)
                     ParseResumeStore.RemoveConsumed(resumeDir, resumeKey, consumedWords);
                 // Retained before housekeeping, so a later failure keeps saved artifacts; a repair's go with its lease.
-                if (repair is null)
+                if (plan.AllowSaveCoverage)
                     foreach (var lease in artifactLeases) lease.Retain();
                 try
                 {
@@ -1224,7 +1189,7 @@ public static class AssessCommand
               "Search completion is reported separately for each word."
             : "Correctness unavailable: this Assessment did not collect approved morphology comparisons.";
 
-    private static HashSet<string> CollectExplicitWords(
+    private static HashSet<string> CollectRawExplicitWords(
         SelectionComposition composition,
         ProjectConfiguration configuration,
         ProjectLocator project,
@@ -1236,19 +1201,31 @@ public static class AssessCommand
             explicitWords.Add(word);
         // Declared gate word sets are also explicit (tier (a)).
         explicitWords.UnionWith(DeclaredGateWords.Collect(configuration, project, namedSelections));
-        if (explicitWords.Count == 0) return explicitWords;
-        var byKey = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var word in composition.Selection.Words)
-            byKey.TryAdd(SIL.Motif.Contract.Dispositions.WordTypeKey.Of(word), word);
-        var expanded = new HashSet<string>(explicitWords, StringComparer.Ordinal);
-        foreach (var item in explicitWords)
-            if (byKey.TryGetValue(SIL.Motif.Contract.Dispositions.WordTypeKey.Of(item), out var canonical))
-                expanded.Add(canonical);
-        return expanded;
+        return explicitWords;
+    }
+
+    private static SelectionComposition NarrowComposition(SelectionComposition composition, IReadOnlyList<string> words)
+    {
+        var narrowed = SIL.Motif.Host.Corpus.Selection.Create(
+            composition.Selection.Name, words, composition.Selection.Provenance);
+        var narrowedDescriptor = composition.Descriptor with
+        {
+            PastedWords = composition.Descriptor.PastedWords.Where(narrowed.Words.Contains).ToArray(),
+            ResolvedWords = narrowed.Words,
+            ResolvedSha256 = narrowed.Sha256,
+        };
+        return composition with
+        {
+            Selection = narrowed,
+            Descriptor = narrowedDescriptor with
+            {
+                DescriptorSha256 = SIL.Motif.Contract.Canonicalization.SelectionDescriptorDigest.Compute(narrowedDescriptor),
+            },
+        };
     }
 
     private static IReadOnlyList<AssessedWord> ReadServedCoverageRows(
-        AssessmentRepository assessments, IReadOnlyList<string> servedIds, HashSet<string> wantedForms)
+        AssessmentRepository assessments, IReadOnlyList<string> servedIds, IReadOnlySet<string> wantedForms)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var rows = new List<AssessedWord>(wantedForms.Count);
