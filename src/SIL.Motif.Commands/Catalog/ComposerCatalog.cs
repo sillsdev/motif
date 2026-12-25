@@ -17,13 +17,6 @@ public static class ComposerCatalog
     // Not grammar, so never cited: compose-author-text writes corpus text.
     internal static readonly string[] GuideExemptComposers = ["compose-author-text"];
 
-    // Verbs from ProposalCommands.LegacyComposers(), mirrored so citations avoid its static initializer.
-    internal static readonly string[] LegacyComposerVerbs =
-    [
-        "compose-author-text",
-        "compose-edit-analysis-decision",
-    ];
-
     private static readonly HashSet<string> TypedComposerVerbs =
         new(Descriptors.Select(descriptor => descriptor.Verb), StringComparer.Ordinal);
 
@@ -31,6 +24,5 @@ public static class ComposerCatalog
     public static bool CitesGuideSections(string name) =>
         !GuideExemptComposers.Contains(name, StringComparer.Ordinal) &&
         (TypedComposerVerbs.Contains(name)
-            || LegacyComposerVerbs.Contains(name, StringComparer.Ordinal)
             || GuideCitingVerbs.Contains(name, StringComparer.Ordinal));
 }

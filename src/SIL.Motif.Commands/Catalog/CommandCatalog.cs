@@ -149,10 +149,6 @@ public static class CommandCatalog
             }) },
         new CommandDescriptor(
             "add-delete-lexeme-form", typeof(AddDeleteLexemeFormRequest), typeof(DeleteLexemeFormAddedResponse), CommandSurface.Autonomous, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "add-delete-lexeme-form", new[] { "add-delete-lexeme-form --project <fwdata> --draft <name> --target <canonicalId> [--json]" }) },
-        new CommandDescriptor("compose-author-text", typeof(ComposeAuthorTextRequest),
-            typeof(ComposedOperationsResponse), CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "compose-author-text", new[] { "compose-author-text --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]" }) },
-        new CommandDescriptor("compose-edit-analysis-decision", typeof(ComposeEditAnalysisDecisionRequest),
-            typeof(ComposedOperationsResponse), CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "compose-edit-analysis-decision", new[] { "compose-edit-analysis-decision --draft <name> --project <fwdata> (--intent '<closed intent JSON>' | --changes-tsv <file>) [--json]" }) },
         new CommandDescriptor("compose-batch", typeof(ComposeBatchRequest),
             typeof(ComposedBatchResponse), CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "compose-batch", new[] { "compose-batch --draft <name> --project <fwdata> --intents <file.json> [--validate] [--json]" }) },
         new CommandDescriptor("compose", typeof(ComposeRequest),

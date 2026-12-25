@@ -420,7 +420,6 @@
   "SIL.Motif.Tests.Commands.IntentShapeTests": 0.0,
   "SIL.Motif.Tests.Commands.JobProgressProjectionTests": 41.4,
   "SIL.Motif.Tests.Commands.KnownProjectsQueryTests": 14.0,
-  "SIL.Motif.Tests.Commands.LegacyComposerAdapterTests": 0.0,
   "SIL.Motif.Tests.Commands.LetterSwapsTests": 0.1,
   "SIL.Motif.Tests.Commands.LexicalEntryQueryTests": 5.1,
   "SIL.Motif.Tests.Commands.LexiconDocumentImportTests": 8.7,

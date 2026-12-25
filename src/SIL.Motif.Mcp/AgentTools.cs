@@ -32,23 +32,18 @@ internal static class AgentTools
         ProduceDifference { get; set; } = (request, reference) => ProposalDifferenceCommands.ProduceRead(request, reference);
 
     private static readonly (string, JsonObject, bool)[] NoArguments = [];
-    private static readonly string[] BatchComposerVerbs =
-    [
-        "compose-author-text",
-        "compose-edit-analysis-decision",
-    ];
 
-    /// <summary>The one list of verbs a compose step or batch entry may name: the hand-written composers and every typed one.</summary>
+    /// <summary>The one list of verbs a compose step or batch entry may name: every typed composer an agent may use.</summary>
     internal static IReadOnlySet<string> StepVerbs { get; } =
-        BatchComposerVerbs.Concat(ComposerTools.StepVerbs).ToHashSet(StringComparer.Ordinal);
+        ComposerTools.StepVerbs.ToHashSet(StringComparer.Ordinal);
 
     public static IReadOnlyList<AgentTool> All { get; } = BuildAll();
 
     private static IReadOnlyList<AgentTool> BuildAll()
     {
         var tools = CatalogTools.Build(BuildAdapters()).Concat(ComposerTools.Build()).ToArray();
-        var batchSchema = ComposeBatchSchema(tools);
-        var composeSchema = ComposeSchema(tools);
+        var batchSchema = ComposeBatchSchema();
+        var composeSchema = ComposeSchema();
         return tools.Select(tool => tool.Name == "motif_compose_batch"
                 ? tool with { InputSchema = batchSchema }
                 : tool.Name == "motif_compose" ? tool with { InputSchema = composeSchema } : tool)
@@ -732,7 +727,8 @@ internal static class AgentTools
                 a.IntentJson("target", "expectedAlternates", "alternates")), c.Actor),
                 r => $"Draft now has {r.OperationCount} moves. Run motif_dry_run and motif_trial, revise, then Finalize; nothing touches the live project until Apply."))) { ComposerVerb = "order-allomorphs" },
         new("motif_add_text",
-            string.Empty,
+            ComposerTools.Describe("compose-author-text") +
+            "\nDraftName: The name of the Draft being authored.\nIntentJson: The closed semantic intent JSON accepted by this composer.",
             AgentClass.Draft,
             Schema.Object(
                 ("draft", Schema.String("The draft name from motif_start_proposal."), true),
@@ -748,9 +744,10 @@ internal static class AgentTools
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorText(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"), a.IntentJson("title", "ws", "analysisWs", "paragraphs")), c.Actor),
-                r => $"Draft now has {r.OperationCount} changes. Created ids are listed in createdObjects. Run motif_dry_run, revise, then Finalize; nothing touches the live project until Apply."))) { Requests = [typeof(ComposeAuthorTextRequest)] },
+                r => $"Draft now has {r.OperationCount} changes. Created ids are listed in createdObjects. Run motif_dry_run, revise, then Finalize; nothing touches the live project until Apply."))) { ComposerVerb = "compose-author-text" },
         new("motif_decide_analysis",
-            string.Empty,
+            ComposerTools.Describe("compose-edit-analysis-decision") +
+            "\nDraftName: The name of the Draft being authored.\nIntentJson: The closed semantic intent JSON accepted by this composer.",
             AgentClass.Draft,
             Schema.Object(
                 ("draft", Schema.String("The draft name from motif_start_proposal."), true),
@@ -777,7 +774,7 @@ internal static class AgentTools
                 c.ProjectPath, c.ProductVersion, a.Required("draft"),
                 a.IntentJson("decision", "wordform", "morphs", "intendedForm", "note", "change", "group", "rationale"),
                 Autonomous: true), c.Actor),
-                r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run, revise, then Finalize; nothing touches the live project until Apply."))) { Requests = [typeof(ComposeEditAnalysisDecisionRequest)] },
+                r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run, revise, then Finalize; nothing touches the live project until Apply."))) { ComposerVerb = "compose-edit-analysis-decision" },
         new("motif_parsimony_record_types",
             string.Empty,
             AgentClass.Read,
@@ -1246,27 +1243,11 @@ internal static class AgentTools
         return schema;
     }
 
-    private static (string Verb, JsonObject Schema)[] StepIntentSchemas(IReadOnlyList<AgentTool> tools)
-    {
-        var typedIntents = ProposalCommands.ComposerDescriptors
+    private static (string Verb, JsonObject Schema)[] StepIntentSchemas() =>
+        ProposalCommands.ComposerDescriptors
             .Where(composer => composer.InSteps)
-            .Select(ComposerTools.BatchIntentSchema);
-        var supportedIntents = BatchComposerVerbs
-            .Select(verb =>
-            {
-                var command = CommandCatalog.All.SingleOrDefault(candidate => candidate.Name == verb)
-                    ?? throw new InvalidOperationException($"Batch composer '{verb}' is missing from the command catalog.");
-                if (command.ResponseType != typeof(ComposedOperationsResponse))
-                    throw new InvalidOperationException($"Batch composer '{verb}' does not return composed operations.");
-                var tool = tools.SingleOrDefault(candidate => candidate.Requests.Contains(command.RequestType))
-                    ?? throw new InvalidOperationException($"Batch composer '{verb}' has no MCP adapter.");
-                return BatchIntentSchema(verb, tool.InputSchema)
-                    ?? throw new InvalidOperationException($"Batch composer '{verb}' has no structured MCP intent schema.");
-            })
-            .Concat(typedIntents)
+            .Select(ComposerTools.BatchIntentSchema)
             .ToArray();
-        return supportedIntents;
-    }
 
     // Repeating one change over many stems is the commonest padding, so the schema says what it usually means.
     private static JsonObject ForEachSchema()
@@ -1278,9 +1259,9 @@ internal static class AgentTools
         return schema;
     }
 
-    private static JsonObject ComposeBatchSchema(IReadOnlyList<AgentTool> tools)
+    private static JsonObject ComposeBatchSchema()
     {
-        var supportedIntents = StepIntentSchemas(tools);
+        var supportedIntents = StepIntentSchemas();
         var citation = Schema.Object(
             ("source", Schema.String("Where this change came from."), true),
             ("locator", Schema.String("Optional page, section or other source location."), false));
@@ -1308,12 +1289,12 @@ internal static class AgentTools
     }
 
     // A step offers the same verbs a batch entry does: every composer an agent may use.
-    private static JsonObject ComposeSchema(IReadOnlyList<AgentTool> tools)
+    private static JsonObject ComposeSchema()
     {
         var citation = Schema.Object(
             ("source", Schema.String("Where this change came from."), true),
             ("locator", Schema.String("Optional page, section or other source location."), false));
-        var branches = new JsonArray(StepIntentSchemas(tools).Select(pair => (JsonNode)Schema.Object(
+        var branches = new JsonArray(StepIntentSchemas().Select(pair => (JsonNode)Schema.Object(
             ("verb", Schema.String("Composing verb for this step.", pair.Verb), true),
             ("intent", pair.Schema.DeepClone().AsObject(), true),
             ("as", Schema.String("Optional label that a later step writes as @label (or @label:kind) as a whole value in " +
@@ -1416,77 +1397,6 @@ internal static class AgentTools
                 : $"Draft now has {result.OperationCount} changes from {result.IntentTotal ?? result.Intents.Count} intents; " +
                 "every operation is listed. " + AdvisoryNote(result) +
                 "Dry Run the Draft, then Finalize for a person to Apply.");
-    }
-
-    private static (string Verb, JsonObject Schema)? BatchIntentSchema(string verb, JsonObject toolSchema)
-    {
-        var sourceProperties = toolSchema["properties"]?.AsObject();
-        if (sourceProperties is null || sourceProperties.ContainsKey("intent_json") || sourceProperties.ContainsKey("intentJson"))
-            return null;
-        var canonicalToolSchema = CanonicalizeSchema(toolSchema);
-        sourceProperties = canonicalToolSchema["properties"]!.AsObject();
-        var properties = new JsonObject();
-        foreach (var (name, schema) in sourceProperties)
-            if (name is not ("draft" or "project"))
-                properties[name] = schema?.DeepClone();
-        if (properties.Count == 0) return null;
-
-        var required = new JsonArray();
-        if (canonicalToolSchema["required"] is JsonArray requiredProperties)
-            foreach (var name in requiredProperties.Select(value => value?.GetValue<string>())
-                         .Where(name => name is not null and not ("draft" or "project")))
-                required.Add(name);
-        var intent = new JsonObject
-        {
-            ["type"] = "object",
-            ["description"] = $"Structured intent for {verb}.",
-            ["properties"] = properties,
-            ["additionalProperties"] = false,
-        };
-        if (required.Count > 0) intent["required"] = required;
-        foreach (var keyword in new[] { "allOf", "oneOf", "anyOf", "not" })
-            if (canonicalToolSchema[keyword] is { } constraint) intent[keyword] = constraint.DeepClone();
-        return (verb, intent);
-    }
-
-    private static JsonObject CanonicalizeSchema(JsonObject schema)
-    {
-        var canonical = schema.DeepClone().AsObject();
-        if (canonical["properties"] is JsonObject sourceProperties)
-        {
-            var properties = new JsonObject();
-            foreach (var (name, value) in sourceProperties)
-                properties[CanonicalIntentName(name)] = value is JsonObject propertySchema
-                    ? CanonicalizeSchema(propertySchema)
-                    : value?.DeepClone();
-            canonical["properties"] = properties;
-        }
-        if (canonical["required"] is JsonArray required)
-            canonical["required"] = new JsonArray(required.Select(value =>
-                (JsonNode?)JsonValue.Create(CanonicalIntentName(value!.GetValue<string>()))).ToArray());
-        if (canonical["items"] is JsonObject items) canonical["items"] = CanonicalizeSchema(items);
-        foreach (var keyword in new[] { "oneOf", "anyOf", "allOf" })
-            if (canonical[keyword] is JsonArray branches)
-                canonical[keyword] = new JsonArray(branches.Select(value =>
-                    (JsonNode?)CanonicalizeSchema(value!.AsObject())).ToArray());
-        if (canonical["not"] is JsonObject not) canonical["not"] = CanonicalizeSchema(not);
-        if (canonical["dependentRequired"] is JsonObject dependent)
-        {
-            var renamed = new JsonObject();
-            foreach (var (name, others) in dependent)
-                renamed[CanonicalIntentName(name)] = new JsonArray(others!.AsArray()
-                    .Select(other => (JsonNode)CanonicalIntentName(other!.GetValue<string>())).ToArray());
-            canonical["dependentRequired"] = renamed;
-        }
-        return canonical;
-    }
-
-    private static string CanonicalIntentName(string name)
-    {
-        var parts = name.Split('_', StringSplitOptions.RemoveEmptyEntries);
-        return parts.Length < 2
-            ? name
-            : parts[0] + string.Concat(parts.Skip(1).Select(part => char.ToUpperInvariant(part[0]) + part[1..]));
     }
 
     private static JsonObject NaturalClassRelinkContexts()

@@ -711,11 +711,6 @@ try
             return Usage(citationError!, asJson);
     }
 
-    CommandOutcome<ComposedOperationsResponse> ComposeWithCitation(string project, string draft, string intent,
-        Func<CommandOutcome<ComposedOperationsResponse>> compose) => commandCitation is null
-        ? compose()
-        : ProposalCommands.ComposeIntent(new(project, CliProductVersion(), draft, verb, intent, commandCitation, commandPolicy.AutonomousEnabled), actor);
-
     // A destination this caller may not write is refused before the command reads or computes anything.
     if ((OutFileGuard.ForbiddenOutput(flags.GetValueOrDefault("out"), actor)
             ?? OutFileGuard.ForbiddenOutput(flags.GetValueOrDefault("write-receipt"), actor)) is { } forbidden)
@@ -769,6 +764,23 @@ try
                 {
                     return Usage("The --entries-file is not usable: " + exception.Message, asJson);
                 }
+            }
+            if (typedVerb == "compose-edit-analysis-decision" && flags.TryGetValue("changes-tsv", out var decisionTsvPath))
+            {
+                if (!flags.TryGetValue("draft", out var decisionDraft) ||
+                    !flags.TryGetValue("project", out var decisionProject) ||
+                    flags.ContainsKey("intent"))
+                    return Usage("Usage: motif " + CommandCatalog.ComposerUsage(typedVerb), asJson);
+                if (flags.ContainsKey("cite-source"))
+                    return Usage("--changes-tsv cannot be combined with --cite-source: cite each Answer in its rationale column.", asJson);
+                if (GuardInputRead(decisionTsvPath, decisionProject, "changes-tsv") is { } decisionRefused)
+                {
+                    result = RenderCommand(CommandOutcome<object>.Refused(decisionRefused));
+                    break;
+                }
+                result = RenderProposal(ProposalCommands.ComposeEditAnalysisDecision(new ComposeEditAnalysisDecisionRequest(
+                    decisionProject, CliProductVersion(), decisionDraft, "", commandPolicy.AutonomousEnabled, File.ReadAllText(decisionTsvPath)), actor));
+                break;
             }
             if (!flags.TryGetValue("draft", out var typedDraft) ||
                 !flags.TryGetValue("project", out var typedProject) ||
@@ -923,38 +935,6 @@ try
                 : null;
             result = RenderProposal(ProposalCommands.Compose(new ComposeRequest(
                 callComposeProject, CliProductVersion(), callComposeProposal, callComposeSteps, callComposeRemove, commandPolicy.AutonomousEnabled), actor));
-            break;
-
-        case "compose-author-text":
-            if (!flags.TryGetValue("draft", out var authorTextDraft) ||
-                !flags.TryGetValue("project", out var authorTextProject) ||
-                !flags.TryGetValue("intent", out var authorTextIntent))
-                return Usage("Usage: motif compose-author-text --draft <name> --project <fwdata> " +
-                    "--intent '<closed intent JSON>'", asJson);
-            result = RenderProposal(ComposeWithCitation(authorTextProject, authorTextDraft, authorTextIntent,
-                () => ProposalCommands.ComposeAuthorText(new ComposeAuthorTextRequest(
-                    authorTextProject, CliProductVersion(), authorTextDraft, authorTextIntent), actor)));
-            break;
-
-        case "compose-edit-analysis-decision":
-            var decisionTsvPath = flags.GetValueOrDefault("changes-tsv");
-            var decisionIntent = "";
-            if (!flags.TryGetValue("draft", out var decisionDraft) ||
-                !flags.TryGetValue("project", out var decisionProject) ||
-                (decisionTsvPath is null ? !flags.TryGetValue("intent", out decisionIntent!) : flags.ContainsKey("intent")))
-                return Usage("Usage: motif compose-edit-analysis-decision --draft <name> --project <fwdata> " +
-                    "(--intent '<closed intent JSON>' | --changes-tsv <file>)", asJson);
-            if (decisionTsvPath is not null && flags.ContainsKey("cite-source"))
-                return Usage("--changes-tsv cannot be combined with --cite-source: cite each Answer in its rationale column.", asJson);
-            if (GuardInputRead(decisionTsvPath, decisionProject, "changes-tsv") is { } decisionRefused)
-            {
-                result = RenderCommand(CommandOutcome<object>.Refused(decisionRefused));
-                break;
-            }
-            var decisionTsv = decisionTsvPath is null ? null : File.ReadAllText(decisionTsvPath);
-            result = RenderProposal(ComposeWithCitation(decisionProject, decisionDraft, decisionIntent,
-                () => ProposalCommands.ComposeEditAnalysisDecision(new ComposeEditAnalysisDecisionRequest(
-                    decisionProject, CliProductVersion(), decisionDraft, decisionIntent, commandPolicy.AutonomousEnabled, decisionTsv), actor)));
             break;
 
         case "promote-gloss":

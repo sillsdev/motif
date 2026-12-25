@@ -7,29 +7,31 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class ComposerRegistryTests
 {
     [Fact]
-    public void ATypedDefinitionAndTheLegacyTableShareOneVerbSpace()
+    public void TheRegistryHoldsAll135ComposersAsTypedDefinitions()
     {
         var verbs = ProposalCommands.DraftComposers.Keys;
+        Assert.Equal(135, ProposalCommands.DraftComposers.Count);
+        Assert.Equal(135, ComposerDefinitions.All.Count);
         Assert.Contains("compose-author-feature-value", verbs);
         Assert.Contains("compose-author-phoneme", verbs);
+        Assert.Contains("compose-author-text", verbs);
+        Assert.Contains("compose-edit-analysis-decision", verbs);
         Assert.Equal("AuthorFeatureValue", ProposalCommands.DraftComposers["compose-author-feature-value"].Composer);
         Assert.Equal(verbs.Count(), verbs.Distinct(StringComparer.Ordinal).Count());
-    }
-
-    [Fact]
-    public void AVerbDeclaredByATypedDefinitionAndALegacyComposerThrowsAtConstruction()
-    {
-        var legacy = new DraftComposer("compose-author-feature-value", "Other", ["sound-inventory"], (_, _, _) => []);
-        var failure = Assert.Throws<InvalidOperationException>(() =>
-            ComposerRegistry.Build(ComposerDefinitions.All, [legacy]));
-        Assert.Contains("compose-author-feature-value", failure.Message);
+        Assert.All(ProposalCommands.DraftComposers, pair =>
+        {
+            Assert.Equal(pair.Key, pair.Value.Verb);
+            Assert.Contains(pair.Value, ComposerDefinitions.All);
+            Assert.NotNull(pair.Value.Shape);
+            Assert.NotNull(pair.Value.Exposure);
+        });
     }
 
     [Fact]
     public void TwoTypedDefinitionsOfOneVerbThrowAtConstruction()
     {
         var definition = new AuthorFeatureValueDefinition();
-        Assert.Throws<InvalidOperationException>(() => ComposerRegistry.Build([definition, definition], []));
+        Assert.Throws<InvalidOperationException>(() => ComposerRegistry.Build([definition, definition]));
     }
 
     [Theory]

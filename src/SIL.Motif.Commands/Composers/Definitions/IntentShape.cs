@@ -72,6 +72,9 @@ internal enum IntentFieldKind
 /// <param name="Max">For an integer field, the inclusive maximum.</param>
 /// <param name="MinItems">For an array field, the minimum item count.</param>
 /// <param name="MaxItems">For an array field, the maximum item count.</param>
+/// <param name="AllowStringArrayItem">
+/// For a nested array field, whether each item may also be an array of strings (emitting JSON Schema <c>oneOf</c>).
+/// </param>
 internal sealed record IntentField(
     string Name,
     IntentFieldKind Kind,
@@ -88,7 +91,8 @@ internal sealed record IntentField(
     int? Min = null,
     int? Max = null,
     int? MinItems = null,
-    int? MaxItems = null)
+    int? MaxItems = null,
+    bool AllowStringArrayItem = false)
 {
     /// <summary>Keeps the field accepted by <see cref="IntentShape.RequireClosed(JsonElement, string)"/> and link tracking, but omits it from JSON Schema.</summary>
     public IntentField OmitFromSchema() => this with { InSchema = false };
@@ -142,6 +146,10 @@ internal static class Field
     /// <summary>An array of arrays of objects matching <paramref name="shape"/>.</summary>
     public static IntentField NestedGroups(string name, IntentShape shape, bool required = false) =>
         new(name, IntentFieldKind.Nested, required, IdRole.Opaque, null, shape, true, NestedArray: true);
+
+    /// <summary>An array whose items are either an array of strings or an object matching <paramref name="shape"/>.</summary>
+    public static IntentField StringArrayOrNested(string name, IntentShape shape, bool required = false) =>
+        new(name, IntentFieldKind.Nested, required, IdRole.Opaque, null, shape, true, AllowStringArrayItem: true);
 }
 
 /// <summary>
@@ -408,9 +416,20 @@ internal sealed class IntentShape
                     ["type"] = "array",
                     ["items"] = new JsonObject { ["type"] = "array", ["items"] = field.Shape!.ToJsonSchema() },
                 }
-                : field.Many
-                    ? new JsonObject { ["type"] = "array", ["items"] = field.Shape!.ToJsonSchema() }
-                    : field.Shape!.ToJsonSchema(),
+                : field.AllowStringArrayItem
+                    ? new JsonObject
+                    {
+                        ["type"] = "array",
+                        ["items"] = new JsonObject
+                        {
+                            ["oneOf"] = new JsonArray(
+                                new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" } },
+                                field.Shape!.ToJsonSchema()),
+                        },
+                    }
+                    : field.Many
+                        ? new JsonObject { ["type"] = "array", ["items"] = field.Shape!.ToJsonSchema() }
+                        : field.Shape!.ToJsonSchema(),
         };
         if (field.MinItems is { } minItems) schema["minItems"] = minItems;
         if (field.MaxItems is { } maxItems) schema["maxItems"] = maxItems;
