@@ -45,7 +45,9 @@ internal sealed class FullParseScreenSource(IRealizesIndexBuilder builder, strin
     public ScreenRun Screen(ScreenInput input, Action<string> notice, CancellationToken cancellationToken)
     {
         var built = RealizesParseIndexCache.GetOrBuild(cacheRoot, input.GrammarPath, input.Words, builder, notice, cancellationToken,
-            input.Project, input.Waiting);
+            input.Project, input.Waiting,
+            vernacularWritingSystem: RealizesParseIndexCache.TryReadDefaultVernacular(input.GrammarPath)
+                ?? RealizesParseIndexCache.TryReadDefaultVernacular(input.Project));
         return new ScreenRun(Name, builder.Identity, Map(built.Index, input.Words), !built.Built, built.Seconds);
     }
 

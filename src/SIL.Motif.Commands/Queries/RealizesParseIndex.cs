@@ -8,14 +8,17 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Xml;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Dispositions;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Query.Corpus;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
+using SIL.Motif.Host.Projects;
 using SIL.Motif.Worker;
 using SIL.Motif.Host.Timing;
 
@@ -225,10 +228,10 @@ internal readonly record struct BatchRow(string? Schema, int SchemaVersion, stri
 internal sealed class RealizesParseIndex
 {
     /// <summary>The format tag; a file with another header is not read, so an index of an older format is rebuilt, never misread.</summary>
-    internal const string Header = "motif-realizes-parse-index/v7";
+    internal const string Header = "motif-realizes-parse-index/v8";
 
     /// <summary>The cache file suffix for this format, so older formats are never opened under the same key.</summary>
-    internal const string FileTag = "v7";
+    internal const string FileTag = "v8";
 
     public RealizesParseIndex(IReadOnlyDictionary<string, IndexedWord> words) => Words = words;
 
@@ -1168,19 +1171,42 @@ internal static class RealizesParseIndexCache
     internal static List<string> Keys(IEnumerable<string> words) =>
         [.. words.Select(WordTypeKey.Of).Distinct(StringComparer.Ordinal)];
 
-    /// <summary>The file name for one grammar digest, word list and parser identity.</summary>
-    public static string KeyFor(string grammarDigest, IEnumerable<string> words, string parserIdentity) =>
-        $"{Bare(grammarDigest)[..16]}-{CorpusKey(words)}-{Bare(parserIdentity)[..16]}.{RealizesParseIndex.FileTag}.gz";
+    /// <summary>The file name for one grammar digest, word list, parser identity and resolved casing culture.</summary>
+    public static string KeyFor(string grammarDigest, IEnumerable<string> words, string parserIdentity,
+        string? vernacularWritingSystem = null) =>
+        $"{Bare(grammarDigest)[..16]}-{CorpusKey(words, vernacularWritingSystem)}-{Bare(parserIdentity)[..16]}.{RealizesParseIndex.FileTag}.gz";
 
-    private static string CorpusKey(IEnumerable<string> words) =>
-        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", Keys(words).Order(StringComparer.Ordinal)))))[..16];
+    private static string CorpusKey(IEnumerable<string> words, string? vernacularWritingSystem = null)
+    {
+        var culture = RealizesParseIndex.ResolveCulture(vernacularWritingSystem).Name;
+        var payload = string.Join("\n", Keys(words).Order(StringComparer.Ordinal));
+        if (culture.Length > 0) payload += "\n\0ws=" + culture;
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(payload)))[..16];
+    }
 
-    /// <summary>Whether any cached index for this word list exists under <paramref name="root"/>, without reading the grammar or parser.</summary>
-    internal static bool HasAnyFor(string root, IReadOnlyList<string> words)
+    /// <summary>Whether any cached index for this word list and resolved casing culture exists under <paramref name="root"/>, without reading the grammar or parser.</summary>
+    internal static bool HasAnyFor(string root, IReadOnlyList<string> words, string? vernacularWritingSystem = null)
     {
         if (words.Count == 0 || !Directory.Exists(root)) return false;
-        try { return Directory.EnumerateFiles(root, $"*-{CorpusKey(words)}-*.{RealizesParseIndex.FileTag}.gz").Any(); }
+        try { return Directory.EnumerateFiles(root, $"*-{CorpusKey(words, vernacularWritingSystem)}-*.{RealizesParseIndex.FileTag}.gz").Any(); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>Reads the project's default vernacular writing system tag from a saved <c>.fwdata</c> file, or null.</summary>
+    internal static string? TryReadDefaultVernacular(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path) ||
+            !path.EndsWith(".fwdata", StringComparison.OrdinalIgnoreCase))
+            return null;
+        try
+        {
+            return FwDataIdentityReader.Read(path).WritingSystems
+                .FirstOrDefault(ws => ws.Kind == WritingSystemKind.Vernacular && ws.IsDefault)?.Id;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or XmlException)
+        {
+            return null;
+        }
     }
 
     /// <summary>
@@ -1325,13 +1351,14 @@ internal static class RealizesParseIndexCache
 
     /// <summary>The cached index when one exists for this grammar, word list and parser build; null otherwise, and nothing is built.</summary>
     public static RealizesParseIndex? TryLoad(string root, string grammarPath, IReadOnlyList<string> words, IRealizesIndexBuilder builder,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, string? vernacularWritingSystem = null)
     {
         words = Keys(words);
+        vernacularWritingSystem ??= TryReadDefaultVernacular(grammarPath);
         try
         {
             using var grammar = builder.Prepare(grammarPath, root, cancellationToken);
-            var path = Path.Combine(root, KeyFor(grammar.Digest, words, builder.Identity));
+            var path = Path.Combine(root, KeyFor(grammar.Digest, words, builder.Identity, vernacularWritingSystem));
             if (grammar.Note is not null || !File.Exists(path)) return null;
             using var stream = File.OpenRead(path);
             return RealizesParseIndex.Read(stream);
@@ -1366,10 +1393,11 @@ internal static class RealizesParseIndexCache
         string? vernacularWritingSystem)
     {
         words = Keys(words);
+        vernacularWritingSystem ??= TryReadDefaultVernacular(grammarPath) ?? TryReadDefaultVernacular(project);
         var clock = Stopwatch.StartNew();
         var rateFile = Path.Combine(root, BuildRateFile);
         using var grammar = builder.Prepare(grammarPath, root, cancellationToken);
-        string PathNow() => Path.Combine(root, KeyFor(grammar.Digest, words, builder.Identity));
+        string PathNow() => Path.Combine(root, KeyFor(grammar.Digest, words, builder.Identity, vernacularWritingSystem));
         var path = PathNow();
         ParseIndexAt At(RealizesParseIndex index, bool built) => new(index, built, Math.Round(clock.Elapsed.TotalSeconds, 1), grammar.Digest);
         // A grammar read only in part answers this query and no other: nothing is read from the cache or written to it.
@@ -1387,7 +1415,7 @@ internal static class RealizesParseIndexCache
             finally { PanGlossIndexBuilder.DiscardBatch(parsed); }
         }
         if (grammar.Note is not null) return Unkept();
-        if (covering is not null && TryRead(Path.Combine(root, KeyFor(grammar.Digest, covering, builder.Identity)), notice) is { } whole
+        if (covering is not null && TryRead(Path.Combine(root, KeyFor(grammar.Digest, covering, builder.Identity, vernacularWritingSystem)), notice) is { } whole
             && words.All(word => whole.Get(word) is { Status: not (IndexedStatus.TimedOut or IndexedStatus.Failed) }))
             return At(whole, false);
         if (words.Count == 0) return At(new RealizesParseIndex(new Dictionary<string, IndexedWord>()), false);

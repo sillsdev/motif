@@ -199,4 +199,53 @@ public sealed class ReadingSpansTests : IDisposable
         Assert.Equal([new MorphSpan(0, 4)], reading.Morphs[0].Spans);
         Assert.Null(reading.Morphs[0].SpanReason);
     }
+
+    private sealed class FixedBatchBuilder(string jsonl) : IRealizesIndexBuilder
+    {
+        public string Identity { get; } = "ws-cache-test-0001";
+
+        public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken)
+        {
+            var path = Path.Combine(Directory.CreateTempSubdirectory("ws-cache-batch").FullName, "analyses.jsonl");
+            File.WriteAllText(path, jsonl);
+            return path;
+        }
+    }
+
+    [Fact]
+    public void CacheKeysIsolateCulturesAndDefaultToTheProjectVernacularWritingSystem()
+    {
+        var digest = "sha256:0123456789abcdef0123456789abcdef";
+        var id = "0123456789abcdef";
+        var invariantKey = RealizesParseIndexCache.KeyFor(digest, ["IŞIK"], id, null);
+        var trKey = RealizesParseIndexCache.KeyFor(digest, ["IŞIK"], id, "tr");
+        var trCustomKey = RealizesParseIndexCache.KeyFor(digest, ["IŞIK"], id, "tr-x-custom");
+        Assert.NotEqual(invariantKey, trKey);
+        Assert.Equal(trKey, trCustomKey);
+        Assert.EndsWith(".v8.gz", trKey, StringComparison.Ordinal);
+
+        var dotlessSurface = "ışık".Normalize(NormalizationForm.FormD);
+        var jsonl = "{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"word\":\"I\\u015eIK\""
+            + ",\"capped\":false,\"timedOut\":false,\"invalidShape\":false,\"analyses\":[{\"morphs\":[{\"form\":\"root\",\"msa\":\"m-root\"}],\"morphSpans\":{\"surface\":"
+            + JsonSerializer.Serialize(dotlessSurface)
+            + $",\"segmentCount\":{dotlessSurface.Length},\"morphemes\":[{{\"item\":0,\"reason\":null,\"rule\":null,\"spans\":[{{\"segments\":[0,0],\"offsets\":[0,{Encoding.UTF8.GetByteCount(dotlessSurface)}],\"text\":"
+            + JsonSerializer.Serialize(dotlessSurface) + "}]}],\"unattributed\":[]}}]}\n";
+
+        var cache = Path.Combine(_folder, "cache");
+        var plainGrammar = Path.Combine(_folder, "plain.json");
+        File.WriteAllText(plainGrammar, "{}");
+        var builder = new FixedBatchBuilder(jsonl);
+
+        // An invariant caller populates its own entry without poisoning the Turkish entry.
+        var invariantHit = RealizesParseIndexCache.GetOrBuild(cache, plainGrammar, ["IŞIK"], builder, _ => { }, default, vernacularWritingSystem: null);
+        Assert.Equal(RealizesReasons.SurfaceDiffers, invariantHit.Index.Get("IŞIK")!.Analyses[0].Problem);
+        var trHit = RealizesParseIndexCache.GetOrBuild(cache, plainGrammar, ["IŞIK"], builder, _ => { }, default, vernacularWritingSystem: "tr");
+        Assert.Null(trHit.Index.Get("IŞIK")!.Analyses[0].Problem);
+
+        // A .fwdata caller omitting vernacularWritingSystem still resolves 'tr'.
+        var fwdata = Path.Combine(_folder, "project.fwdata");
+        File.WriteAllText(fwdata, "<languageproject><rt class=\"LangProject\"><CurVernWss><Uni>tr</Uni></CurVernWss></rt></languageproject>");
+        var autoHit = RealizesParseIndexCache.GetOrBuild(cache, fwdata, ["IŞIK"], builder, _ => { }, default);
+        Assert.Null(autoHit.Index.Get("IŞIK")!.Analyses[0].Problem);
+    }
 }

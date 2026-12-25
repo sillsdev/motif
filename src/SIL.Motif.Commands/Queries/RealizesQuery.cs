@@ -133,7 +133,9 @@ internal static class RealizesQuery
                     {
                         index ??= RealizesParseIndexCache.GetOrBuild(context.CacheRoot, context.GrammarPath, [.. corpus.Select(word => word.Form)],
                             context.IndexBuilder(), context.Notice, cancellationToken, context.ProjectPath,
-                            waiting: context.NoWait ? BuildWaiting.Default with { NoWait = true } : null);
+                            waiting: context.NoWait ? BuildWaiting.Default with { NoWait = true } : null,
+                            vernacularWritingSystem: RealizesParseIndexCache.TryReadDefaultVernacular(context.GrammarPath)
+                                ?? RealizesParseIndexCache.TryReadDefaultVernacular(context.ProjectPath));
                     }
                     catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed(failed.Message); }
                     var (variants, parse) = RealizesCorpusSource.Collect(index.Index, (index.Built, index.Seconds),

@@ -366,10 +366,12 @@ public static class GrammarProgressCommand
     // The index the corpus verbs stored for this grammar, word list and PanGloss build; none is built here.
     private static RealizesParseIndex? CachedIndex(string grammarPath, IReadOnlyList<string> words)
     {
-        if (!RealizesParseIndexCache.HasAnyFor(RealizesParseIndexCache.DefaultRoot, words)) return null;
+        var vernacularWritingSystem = RealizesParseIndexCache.TryReadDefaultVernacular(grammarPath);
+        if (!RealizesParseIndexCache.HasAnyFor(RealizesParseIndexCache.DefaultRoot, words, vernacularWritingSystem)) return null;
         if (PanGlossExecutable.TryLocate() is not { } executable) return null;
         return RealizesParseIndexCache.TryLoad(RealizesParseIndexCache.DefaultRoot, grammarPath, words,
-            new PanGlossIndexBuilder(executable, ParseReadLimits.For(grammarPath, null, executable)), CancellationToken.None);
+            new PanGlossIndexBuilder(executable, ParseReadLimits.For(grammarPath, null, executable)), CancellationToken.None,
+            vernacularWritingSystem: vernacularWritingSystem);
     }
 
     private static (long? Time, long? Work) ReadLimits(AssessmentRecord assessment)

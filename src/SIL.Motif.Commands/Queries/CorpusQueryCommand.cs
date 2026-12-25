@@ -447,7 +447,8 @@ public static class CorpusQueryCommand
                         before = RealizesParseIndexCache.GetOrBuild(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, request.BaselineGrammarPath!,
                             pairing is null ? words : [.. words.Select(pairing.VsForm).Distinct(StringComparer.Ordinal)],
                             indexBuilder ?? RealizesQuery.BatchBuilder(parserPath, readLimits.Value), notice ?? (_ => { }), cancellationToken, request.ProjectPath,
-                            waiting: Waiting(request), vernacularWritingSystem: catalogUsed?.VernacularWritingSystem);
+                            waiting: Waiting(request),
+                            vernacularWritingSystem: RealizesParseIndexCache.TryReadDefaultVernacular(request.BaselineGrammarPath!) ?? catalogUsed?.VernacularWritingSystem);
                     }
                     catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed("The baseline grammar: " + failed.Message); }
                     using var baselineIdentity = ReadingIdentities.OpenOrRefuse(request.BaselineGrammarPath!);
