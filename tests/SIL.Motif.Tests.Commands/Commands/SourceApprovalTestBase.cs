@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 using System.Xml.Linq;
+using Microsoft.Data.Sqlite;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Core.Text;
@@ -32,8 +33,9 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
     protected readonly ConcurrentBag<TestTempDirectory> _folders = [];
 
     /// <summary>Pre-built default World snapshots (with and without analyses) restored per test to avoid rebuilding LcmCache and SourceAdd Apply.</summary>
-    public sealed class WorldTemplate(PristineProjectFixture pristine) : IDisposable
+    public sealed class WorldTemplate : IDisposable
     {
+        private readonly PristineProjectFixture _pristine;
         private readonly string _root = MachineScope.UniqueScratch("motif-source-approval-template-");
         private World? _withAnalysesMeta;
         private string? _withAnalysesSnapshot;
@@ -41,6 +43,19 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
         private World? _withoutAnalysesMeta;
         private string? _withoutAnalysesSnapshot;
         private string? _withoutAnalysesWork;
+
+        public WorldTemplate(PristineProjectFixture pristine)
+        {
+            try
+            {
+                _pristine = pristine;
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
 
         internal World Restore(bool analyses)
         {
@@ -80,14 +95,16 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
 
         private World BuildInto(string dir, bool analyses)
         {
-            TryDeleteDirectory(dir);
+            QuiesceDatabasesUnder(dir);
+            if (Directory.Exists(dir))
+                Directory.Delete(dir, recursive: true);
             Directory.CreateDirectory(dir);
             CanonicalId lampA = default, lampB = default, keeps = default, lampWordform = default;
             string copiedSource;
-            using (var cache = pristine.NewScratch())
+            using (var cache = _pristine.NewScratch())
             {
                 var ws = cache.DefaultVernWs;
-                var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId);
+                var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(_pristine.Seed.FirstEntryId);
                 NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 {
                     IWfiAnalysis Analysis(string text, bool withBundle)
@@ -117,7 +134,6 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
                     }
                     keeps = CanonicalId.FromGuid(Analysis("keeps", false).Guid);
                 });
-                SeededGdrs.Seed(cache);
                 new FwDataProjectLoader().SavePrivate(cache);
                 copiedSource = Path.GetDirectoryName(cache.ProjectId.Path)!;
             }
@@ -129,22 +145,25 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
             var added = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "WEB", "Test", "English", "MAT", Folder: folder), TestActors.Person);
             Assert.True(added.Succeeded, added.Refusal?.Message);
             Applied(path);
-            return new(path, folder, lampA, lampB, keeps, lampWordform, new Dictionary<string, CanonicalId>(StringComparer.Ordinal));
+            var baselineHash = HashBytes(File.ReadAllBytes(path));
+            return new(path, folder, lampA, lampB, keeps, lampWordform,
+                new Dictionary<string, CanonicalId>(StringComparer.Ordinal), baselineHash);
         }
 
         private static void SnapshotDirectoryAtomic(string sourceDir, string fwDataPath, string targetDir)
         {
             var storePath = StorePathFor(fwDataPath);
-            QuiesceDatabasesUnder(sourceDir);
-            StoreFiles.Quiesce(storePath);
-            if (File.Exists(storePath))
-                MotifDatabase.CheckpointHeldExclusively(storePath);
+            CheckpointDatabasesUnder(sourceDir, storePath);
             var stagingDir = targetDir + ".staging";
-            TryDeleteDirectory(stagingDir);
+            QuiesceDatabasesUnder(stagingDir);
+            if (Directory.Exists(stagingDir))
+                Directory.Delete(stagingDir, recursive: true);
             try
             {
                 CopyDirectory(sourceDir, stagingDir);
-                TryDeleteDirectory(targetDir);
+                QuiesceDatabasesUnder(targetDir);
+                if (Directory.Exists(targetDir))
+                    Directory.Delete(targetDir, recursive: true);
                 Directory.Move(stagingDir, targetDir);
             }
             catch
@@ -159,11 +178,13 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
             var fwDataName = Path.GetFileName(Directory.GetFiles(snapshotDir, "*.fwdata").Single());
             var workFwDataPath = Path.Combine(workDir, fwDataName);
             var workStorePath = StorePathFor(workFwDataPath);
+            var workDatabases = CollectDatabasesUnder(workDir, workStorePath);
             QuiesceDatabasesUnder(workDir);
             TryQuiesceStore(workStorePath);
             if (Directory.Exists(workDir))
                 Directory.Delete(workDir, recursive: true);
-            TryDeleteOrphanSidecars(workStorePath);
+            foreach (var db in workDatabases)
+                TryDeleteOrphanSidecars(db);
             CopyDirectory(snapshotDir, workDir);
         }
 
@@ -173,6 +194,9 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
         }
     }
 
+    private static string HashBytes(byte[] bytes) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+
     private static void CopyDirectory(string source, string destination)
     {
         Directory.CreateDirectory(destination);
@@ -181,6 +205,9 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
         foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
         {
             if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+            var name = Path.GetFileName(file);
+            if (name.Equals("motif.db-wal", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("motif.db-shm", StringComparison.OrdinalIgnoreCase)) continue;
             var target = Path.Combine(destination, Path.GetRelativePath(source, file));
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(file, target, overwrite: true);
@@ -192,6 +219,55 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
         var full = Path.GetFullPath(fwDataPath);
         var project = new SIL.Motif.Contract.Projects.ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
         return ProjectDatabaseCatalog.DatabasePathFor(project);
+    }
+
+    private static HashSet<string> CollectDatabasesUnder(string root, string? extraStorePath = null)
+    {
+        var dbs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (extraStorePath is not null) dbs.Add(extraStorePath);
+        if (!Directory.Exists(root)) return dbs;
+        foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+            foreach (var db in Directory.EnumerateFiles(root, pattern, SearchOption.AllDirectories))
+                dbs.Add(db);
+        return dbs;
+    }
+
+    private static void CheckpointDatabasesUnder(string root, string? extraStorePath = null)
+    {
+        var dbs = CollectDatabasesUnder(root, extraStorePath);
+        foreach (var db in dbs)
+        {
+            if (!File.Exists(db)) continue;
+            if (Path.GetFileName(db).Equals("motif.db", StringComparison.OrdinalIgnoreCase))
+            {
+                CheckpointMachineDatabase(db);
+            }
+            else
+            {
+                StoreFiles.Quiesce(db);
+                MotifDatabase.CheckpointHeldExclusively(db);
+            }
+        }
+    }
+
+    private static void CheckpointMachineDatabase(string dbPath)
+    {
+        StoreFiles.Quiesce(dbPath);
+        var cs = new SqliteConnectionStringBuilder
+        {
+            DataSource = dbPath,
+            Mode = SqliteOpenMode.ReadWrite,
+            Pooling = false,
+            DefaultTimeout = 30,
+        }.ToString();
+        using (var connection = new SqliteConnection(cs))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+            command.ExecuteNonQuery();
+        }
+        StoreFiles.Quiesce(dbPath);
     }
 
     private static void TryQuiesceStore(string storePath)
@@ -240,7 +316,7 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
 
     /// <summary>A disposable project copy seeded with one Paratext Source and its wordforms.</summary>
     public sealed record World(string Path, string Folder, CanonicalId LampA, CanonicalId LampB, CanonicalId Keeps, CanonicalId LampWordform,
-        IReadOnlyDictionary<string, CanonicalId> Extras);
+        IReadOnlyDictionary<string, CanonicalId> Extras, string? BaselineHash = null);
 
     protected static string Repeated(string word, int chapters, int verses, int words)
     {
@@ -298,7 +374,6 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
                 keeps = CanonicalId.FromGuid(Analysis("keeps", false).Guid);
                 foreach (var text in extras ?? []) extra[text] = CanonicalId.FromGuid(Analysis(text, false).Guid);
             });
-            SeededGdrs.Seed(cache);
             new FwDataProjectLoader().SavePrivate(cache);
             copiedSource = Path.GetDirectoryName(cache.ProjectId.Path)!;
         }
@@ -500,6 +575,9 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
             if (copiedId is { } copied)
                 File.WriteAllText(MotifDataPaths.InstallationIdBeside(theirsLocal), copied.ToString("D") + "\n");
             if (copiedIdFile is not null) File.Copy(copiedIdFile, MotifDataPaths.InstallationIdBeside(theirsLocal));
+            if (world.BaselineHash is { } baselineHash &&
+                HashBytes(File.ReadAllBytes(world.Path)) == baselineHash)
+                _lastCapturedHash = baselineHash;
         }
 
         public Guid TheirsId
@@ -554,19 +632,13 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
             return _world.Path;
         }
 
-        private static string HashBytes(byte[] bytes) =>
-            Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
-
         private string SnapshotState(string hash)
         {
             var targetDir = Path.Combine(_snapshotRoot, hash);
             var stagingDir = targetDir + ".staging";
             var storePath = StorePathFor(_world.Path);
             var rootDir = Root(_world.Path);
-            QuiesceDatabasesUnder(rootDir);
-            StoreFiles.Quiesce(storePath);
-            if (File.Exists(storePath))
-                MotifDatabase.CheckpointHeldExclusively(storePath);
+            CheckpointDatabasesUnder(rootDir, storePath);
             QuiesceDatabasesUnder(stagingDir);
             if (Directory.Exists(stagingDir))
                 Directory.Delete(stagingDir, recursive: true);
@@ -597,13 +669,15 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
         {
             var storePath = StorePathFor(_world.Path);
             var rootDir = Root(_world.Path);
+            var databases = CollectDatabasesUnder(rootDir, storePath);
             QuiesceDatabasesUnder(rootDir);
             TryQuiesceStore(storePath);
             if (File.Exists(storePath))
                 File.Delete(storePath);
-            TryDeleteOrphanSidecars(storePath);
             if (Directory.Exists(rootDir))
                 Directory.Delete(rootDir, recursive: true);
+            foreach (var db in databases)
+                TryDeleteOrphanSidecars(db);
             var snappedFwData = Path.Combine(snapshotDir, "project.fwdata");
             File.Copy(snappedFwData, _world.Path, overwrite: true);
             File.SetLastWriteTimeUtc(_world.Path, File.GetLastWriteTimeUtc(snappedFwData));
