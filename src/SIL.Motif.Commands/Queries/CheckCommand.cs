@@ -435,6 +435,25 @@ public static class CheckCommand
                 lostApproved.Add(new CheckReadings(word, approved.Select(reading => reading.Text).ToArray()));
             if (stoppedParsing.Contains(word))
                 stoppedRows.Add(new CheckReadings(word, old.Readings.Select(reading => reading.Text).ToArray()));
+            // A word the old grammar could not segment is judged on its own after the Draft.
+            if (old.Unknown == "not-segmentable" && now.Unknown is null)
+            {
+                if (now.Readings.Count > 0)
+                {
+                    gained.Add(new CheckGained(word, now.Readings.Select(r => r.Text).ToArray(), 0, now.Readings.Count)
+                    {
+                        Note = "before: could not be read",
+                    });
+                    if (held.Contains(word))
+                        doubled.Add(new CheckDoubled(word, 0, now.Readings.Count));
+                }
+                else
+                {
+                    if (unread.Contains(word)) open.Add(word);
+                    silent.Add(word);
+                }
+                continue;
+            }
             // A gold or approved word that never had a reading is not the Draft's doing.
             if (unread.Contains(word) && old.Unknown is null or "not-segmentable" && now.Unknown is null or "not-segmentable")
             {

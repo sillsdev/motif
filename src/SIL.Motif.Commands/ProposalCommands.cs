@@ -2331,8 +2331,8 @@ public static partial class ProposalCommands
             {
                 return CommandOutcome<ApplyProjection>.Refused(new Refusal(
                     "apply.dry-run-missing", FailureReason.Refused,
-                    $"Proposal {id} has no bound DryRun recorded. Run 'dry-run {id} --project <fwdata>' first, " +
-                    $"then 'apply --proposal {id} --force'.",
+                    $"Proposal {id} has no bound DryRun recorded. Run 'motif dry-run {id} --project <fwdata> --wait' first, " +
+                    $"then 'motif apply --proposal {id} --project <fwdata>'.",
                     Fact(("proposalId", id))));
             }
 

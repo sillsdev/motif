@@ -662,10 +662,12 @@ public static class TrialReadingDelta
         if (expectations is not null)
         {
             foreach (var w in expectations.GoldDoubledRows ?? []) words.Add(w.Split('\t', 2)[0].Trim());
-            foreach (var line in expectations.RetiredRows ?? [])
-                if (line.Split('\t', 2)[0].Trim() is { Length: > 0 } rw) words.Add(rw);
-            foreach (var line in expectations.AddedRows ?? [])
-                if (line.Split('\t', 2)[0].Trim() is { Length: > 0 } aw) words.Add(aw);
+            foreach (var line in (expectations.RetiredRows ?? []).Concat(expectations.AddedRows ?? []))
+                if (ReadingManifestFormat.TryParseRow(line, out var rowWord, out _, out _))
+                {
+                    words.Add(rowWord);
+                    words.Add(rowWord.Normalize(NormalizationForm.FormD));
+                }
         }
         var jobFacts = JobDeclarations(database, handle);
         foreach (var w in jobFacts.IntendedLosses) words.Add(w);

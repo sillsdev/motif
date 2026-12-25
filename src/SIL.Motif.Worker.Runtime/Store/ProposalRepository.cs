@@ -895,6 +895,34 @@ public sealed class ProposalRepository : IProposalRepository
         command.ExecuteNonQuery();
     }
 
+    /// <summary>
+    /// Atomically binds <paramref name="anchorJson"/> when the Proposal is open, finalized at
+    /// <paramref name="intentDigest"/>, and <paramref name="isBaselineCurrent"/> holds in the same transaction.
+    /// </summary>
+    internal bool SetAnchorIfCurrent(CanonicalId proposalId, string intentDigest, string anchorJson,
+        Func<SqliteConnection, SqliteTransaction, bool> isBaselineCurrent)
+    {
+        ArgumentNullException.ThrowIfNull(isBaselineCurrent);
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        if (!isBaselineCurrent(connection, transaction)) return false;
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            UPDATE Proposals SET AnchorJson = $anchor
+            WHERE ProposalId = $id
+              AND DraftName IS NULL
+              AND CurrentIntentDigest = $digest
+              AND Status NOT IN ('applied', 'rejected', 'superseded', 'withdrawn');
+            """;
+        command.Parameters.AddWithValue("$anchor", anchorJson);
+        command.Parameters.AddWithValue("$id", proposalId.Value);
+        command.Parameters.AddWithValue("$digest", intentDigest);
+        var updated = command.ExecuteNonQuery() == 1;
+        if (updated) transaction.Commit();
+        return updated;
+    }
+
     /// <inheritdoc />
     public ProposalRecord GetForTransition(CanonicalId proposalId)
     {
