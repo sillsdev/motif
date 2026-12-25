@@ -815,6 +815,10 @@
     "why": "No Grammar Guide section has that id or number in this project. List the Grammar Guide sections to see the ids.",
     "source": "Hand-written from Refusals.Guide.cs."
   },
+  "guide.style-cycle": {
+    "why": "Two or more project styles form a Based On cycle, so LibLCM cannot resolve the stylesheet. In FieldWorks, open Format > Styles, break the Based On cycle among the styles named in the message, save the project, and retry.",
+    "source": "Hand-written from Refusals.Guide.cs and GdrReader."
+  },
   "guide.wording": {
     "why": "The text uses wording that the Grammar Guide's wording rules disallow, so nothing was staged. Replace every item listed in the refusal facts with its suggested alternative.",
     "source": "Hand-written from Refusals.Guide.cs and GuideWordingRefusal."

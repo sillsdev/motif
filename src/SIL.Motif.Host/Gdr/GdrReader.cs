@@ -136,10 +136,11 @@ public static class GdrReader
         }
         catch (GdrRefusalException refused) when (refused.Refusal.Code == RefusalCodes.GdrStyleCycle)
         {
-            var cyclic = SIL.Motif.Host.WritingSystems.WritingSystemDisplayReader.FindCyclicStyleNames(cache);
-            if (cyclic.Count == 0) throw;
+            if (!SIL.Motif.Host.WritingSystems.WritingSystemDisplayReader.FindStyleCycle(cache, out var cyclic))
+                throw;
+            var detail = cyclic.Count > 0 ? string.Join(", ", cyclic) : "unnamed styles";
             throw new GdrRefusalException(new Refusal(RefusalCodes.GdrStyleCycle, FailureReason.StoreInconsistent,
-                $"The project's styles cannot be resolved. Styles forming a based-on cycle: {string.Join(", ", cyclic)}."));
+                $"The project's styles cannot be resolved. Styles forming a based-on cycle: {detail}."));
         }
         return new GdrShowResponse(Summary(cache, entry), converted)
         {

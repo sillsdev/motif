@@ -352,6 +352,69 @@ public sealed class SourcePassageQueryTests(ITestOutputHelper output) : IDisposa
         Assert.Equal(RefusalCodes.SourceIndexStale, SourceProgressQuery.Query(project.FullFwDataPath, FieldWorksTextsIndex.SourceId).Refusal?.Code);
     }
 
+    [Fact]
+    public void SourceProgressQueryBoundsHundredsOfStoredWarningsWithinTheReadBudget()
+    {
+        var project = Project();
+        using var database = Open(project);
+        var textId = Guid.NewGuid().ToString("D");
+        var warnings = Enumerable.Range(0, 120)
+            .Select(i => $"Text 'Sample {i}' ({textId}), word 'sample{i}': dangling MorphRA reference (missing-{i:D4}).")
+            .ToArray();
+        var identity = new SourceIndexIdentity("", "", "", "Active", "qaa",
+            ProgressSourceIdentity.Capture(project.FullFwDataPath)!.Serialize(), []) { Warnings = warnings };
+        var repository = new SourceIndexRepository(database);
+        var state = new SourceIndexState(FieldWorksTextsIndex.SourceId, FieldWorksTextsIndex.Kind,
+            Guid.NewGuid().ToString("N"), "digest", identity.Serialize(), "ready",
+            FieldWorksTextsIndex.TokenizerVersion, FieldWorksTextsIndex.AnchorVersion);
+        using (var stage = SourceIndexStage.Begin(state))
+        {
+            stage.AddPassage(new(textId, textId, "h", 0, 0));
+            using var completed = stage.Complete("digest");
+            Assert.True(repository.Publish(completed, ""));
+        }
+
+        var response = SourceProgressQuery.Query(project.FullFwDataPath, FieldWorksTextsIndex.SourceId);
+
+        Assert.True(response.Succeeded, response.Refusal?.Message);
+        Assert.True(response.Value!.Warnings.Count < warnings.Length);
+        Assert.Contains("omitted", response.Value.Warnings[^1], StringComparison.Ordinal);
+        var jsonBytes = System.Text.Encoding.UTF8.GetByteCount(
+            SIL.Motif.Contract.Responses.ProjectionJson.Serialize(response.Value));
+        Assert.True(jsonBytes < SIL.Motif.Contract.Query.Subjects.ReadBudget.Bytes,
+            $"Expected serialized progress response under 8 KB budget, got {jsonBytes} bytes.");
+    }
+
+    [Fact]
+    public void SourceProgressQueryClipsAnOversizedNonAsciiFirstWarningToTheJsonBudget()
+    {
+        var project = Project();
+        using var database = Open(project);
+        var textId = Guid.NewGuid().ToString("D");
+        var huge = string.Concat(Enumerable.Repeat("அ", 2000));
+        var identity = new SourceIndexIdentity("", "", "", "Active", "qaa",
+            ProgressSourceIdentity.Capture(project.FullFwDataPath)!.Serialize(), []) { Warnings = [huge, "second"] };
+        var repository = new SourceIndexRepository(database);
+        var state = new SourceIndexState(FieldWorksTextsIndex.SourceId, FieldWorksTextsIndex.Kind,
+            Guid.NewGuid().ToString("N"), "digest", identity.Serialize(), "ready",
+            FieldWorksTextsIndex.TokenizerVersion, FieldWorksTextsIndex.AnchorVersion);
+        using (var stage = SourceIndexStage.Begin(state))
+        {
+            stage.AddPassage(new(textId, textId, "h", 0, 0));
+            using var completed = stage.Complete("digest");
+            Assert.True(repository.Publish(completed, ""));
+        }
+
+        var response = SourceProgressQuery.Query(project.FullFwDataPath, FieldWorksTextsIndex.SourceId);
+
+        Assert.True(response.Succeeded, response.Refusal?.Message);
+        Assert.Equal(2, response.Value!.Warnings.Count);
+        Assert.EndsWith("...", response.Value.Warnings[0], StringComparison.Ordinal);
+        Assert.Contains("omitted", response.Value.Warnings[1], StringComparison.Ordinal);
+        var warningBytes = SIL.Motif.Contract.Query.Subjects.ReadBudget.EmittedBytes(response.Value.Warnings);
+        Assert.True(warningBytes <= 2048, $"Expected warnings JSON <= 2048 bytes, got {warningBytes}.");
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(201)]

@@ -20,10 +20,21 @@ public static class WritingSystemDisplayReader
     /// <summary>Returns the sorted names of styles that participate in a <c>BasedOnRA</c> cycle.</summary>
     public static IReadOnlyList<string> FindCyclicStyleNames(LcmCache cache)
     {
+        FindStyleCycle(cache, out var names);
+        return names;
+    }
+
+    /// <summary>
+    /// Detects any <c>BasedOnRA</c> cycle, including cycles made only of unnamed styles, and outputs the sorted
+    /// names of any named styles in those cycles.
+    /// </summary>
+    public static bool FindStyleCycle(LcmCache cache, out IReadOnlyList<string> cyclicNames)
+    {
         ArgumentNullException.ThrowIfNull(cache);
         var byGuid = cache.LangProject.StylesOC.ToDictionary(style => style.Guid);
         var complete = new HashSet<Guid>();
         var cyclic = new SortedSet<string>(StringComparer.Ordinal);
+        var found = false;
         foreach (var start in byGuid.Values)
         {
             if (complete.Contains(start.Guid)) continue;
@@ -34,6 +45,7 @@ public static class WritingSystemDisplayReader
             {
                 if (index.TryGetValue(current.Guid, out var loopStart))
                 {
+                    found = true;
                     for (var i = loopStart; i < path.Count; i++)
                         if (!string.IsNullOrEmpty(path[i].Name)) cyclic.Add(path[i].Name);
                     break;
@@ -43,7 +55,8 @@ public static class WritingSystemDisplayReader
             }
             foreach (var visited in path) complete.Add(visited.Guid);
         }
-        return [.. cyclic];
+        cyclicNames = [.. cyclic];
+        return found;
     }
 
     public static IReadOnlyList<WritingSystemDisplay> Read(LcmCache cache)
@@ -52,7 +65,7 @@ public static class WritingSystemDisplayReader
         var styles = Styles.Concat(cache.LangProject.StylesOC.Select(style => style.Name))
             .Distinct(StringComparer.Ordinal).ToArray();
         LcmStyleSheet? sheet = null;
-        if (FindCyclicStyleNames(cache).Count == 0)
+        if (!FindStyleCycle(cache, out _))
         {
             sheet = new LcmStyleSheet();
             sheet.Init(cache, cache.LangProject.Hvo, LangProjectTags.kflidStyles);

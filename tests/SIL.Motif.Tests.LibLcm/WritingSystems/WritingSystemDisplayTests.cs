@@ -169,4 +169,30 @@ public sealed class WritingSystemDisplayTests(PristineProjectFixture pristine)
         var cyclic = WritingSystemDisplayReader.FindCyclicStyleNames(cache);
         Assert.Equal(["CycleA", "CycleB"], cyclic);
     }
+
+    [Fact]
+    public void ReadHandlesACycleOfUnnamedStylesWithoutCrashing()
+    {
+        using var cache = pristine.NewScratch();
+        NonUndoableUnitOfWorkHelper.DoUsingNewOrCurrentUOW(cache.ActionHandlerAccessor, () =>
+        {
+            var factory = cache.ServiceLocator.GetInstance<IStStyleFactory>();
+            var first = factory.Create();
+            cache.LangProject.StylesOC.Add(first);
+            first.Name = "";
+            first.Rules = TsStringUtils.MakePropsBldr().GetTextProps();
+            var second = factory.Create();
+            cache.LangProject.StylesOC.Add(second);
+            second.Name = "";
+            second.Rules = TsStringUtils.MakePropsBldr().GetTextProps();
+            first.BasedOnRA = second;
+            second.BasedOnRA = first;
+        });
+
+        Assert.True(WritingSystemDisplayReader.FindStyleCycle(cache, out var names));
+        Assert.Empty(names);
+        var displays = WritingSystemDisplayReader.Read(cache);
+        Assert.NotEmpty(displays);
+        Assert.All(displays, display => Assert.Equal(10d, display.StyleSizes["Normal"]));
+    }
 }

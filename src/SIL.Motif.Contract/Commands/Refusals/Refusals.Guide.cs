@@ -90,6 +90,6 @@ public static partial class RefusalCatalog
             Command("guide show", Caller("project"), ("id", NextArg.Caller("id")), ("as_of", NextArg.Fact("draftName")))),
         Spec(RefusalCodes.GdrMovePosition, FailureReason.InvalidArgument, Command("guide list", Caller("project"))),
         Spec(RefusalCodes.GuideWording, FailureReason.InvalidArgument, NextStep.Repeat()),
-        Spec(RefusalCodes.GdrStyleCycle, FailureReason.StoreInconsistent),
+        Spec(RefusalCodes.GdrStyleCycle, FailureReason.StoreInconsistent, NextStep.PersonStep()),
     ];
 }

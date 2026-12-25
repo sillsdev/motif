@@ -1970,4 +1970,203 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
         Assert.NotEmpty(marks.Queries);
         Assert.Empty(marks.Unmarkable);
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AFinalSoloOptionalTemplateIsMarkedOnlyWhenASiblingNonFinalTemplateIsActive(bool withNonFinalSibling)
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        Guid slotId = Guid.Empty;
+        Guid finalTemplateId = Guid.Empty;
+        Guid affixId = Guid.Empty;
+        Edit(before, () =>
+        {
+            var pos = before.ServiceLocator.GetInstance<IPartOfSpeechRepository>().GetObject(pristine.Seed.PartOfSpeechId);
+            var slot = before.ServiceLocator.GetInstance<IMoInflAffixSlotFactory>().Create();
+            pos.AffixSlotsOC.Add(slot);
+            slot.Optional = true;
+            slotId = slot.Guid;
+
+            var finalTemplate = before.ServiceLocator.GetInstance<IMoInflAffixTemplateFactory>().Create();
+            pos.AffixTemplatesOS.Add(finalTemplate);
+            finalTemplate.Final = true;
+            finalTemplate.SuffixSlotsRS.Add(slot);
+            finalTemplateId = finalTemplate.Guid;
+
+            if (withNonFinalSibling)
+            {
+                var siblingSlot = before.ServiceLocator.GetInstance<IMoInflAffixSlotFactory>().Create();
+                pos.AffixSlotsOC.Add(siblingSlot);
+                var siblingTemplate = before.ServiceLocator.GetInstance<IMoInflAffixTemplateFactory>().Create();
+                pos.AffixTemplatesOS.Add(siblingTemplate);
+                siblingTemplate.Final = false;
+                siblingTemplate.SuffixSlotsRS.Add(siblingSlot);
+                var siblingEntry = before.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
+                var siblingMsa = before.ServiceLocator.GetInstance<IMoInflAffMsaFactory>().Create();
+                siblingEntry.MorphoSyntaxAnalysesOC.Add(siblingMsa);
+                siblingMsa.PartOfSpeechRA = pos;
+                siblingMsa.SlotsRC.Add(siblingSlot);
+                var siblingForm = before.ServiceLocator.GetInstance<IMoAffixAllomorphFactory>().Create();
+                siblingEntry.LexemeFormOA = siblingForm;
+                siblingForm.MorphTypeRA = before.ServiceLocator.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphSuffix);
+                siblingForm.Form.VernacularDefaultWritingSystem = SIL.LCModel.Core.Text.TsStringUtils.MakeString("-ta", before.DefaultVernWs);
+            }
+        });
+        Edit(after, () =>
+        {
+            var pos = after.ServiceLocator.GetInstance<IPartOfSpeechRepository>().GetObject(pristine.Seed.PartOfSpeechId);
+            var slot = after.ServiceLocator.GetInstance<IMoInflAffixSlotFactory>().Create(slotId);
+            pos.AffixSlotsOC.Add(slot);
+            slot.Optional = true;
+
+            var finalTemplate = after.ServiceLocator.GetInstance<IMoInflAffixTemplateFactory>().Create(finalTemplateId);
+            pos.AffixTemplatesOS.Add(finalTemplate);
+            finalTemplate.Final = true;
+            finalTemplate.SuffixSlotsRS.Add(slot);
+
+            if (withNonFinalSibling)
+            {
+                var siblingSlot = after.ServiceLocator.GetInstance<IMoInflAffixSlotFactory>().Create();
+                pos.AffixSlotsOC.Add(siblingSlot);
+                var siblingTemplate = after.ServiceLocator.GetInstance<IMoInflAffixTemplateFactory>().Create();
+                pos.AffixTemplatesOS.Add(siblingTemplate);
+                siblingTemplate.Final = false;
+                siblingTemplate.SuffixSlotsRS.Add(siblingSlot);
+                var siblingEntry = after.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
+                var siblingMsa = after.ServiceLocator.GetInstance<IMoInflAffMsaFactory>().Create();
+                siblingEntry.MorphoSyntaxAnalysesOC.Add(siblingMsa);
+                siblingMsa.PartOfSpeechRA = pos;
+                siblingMsa.SlotsRC.Add(siblingSlot);
+                var siblingForm = after.ServiceLocator.GetInstance<IMoAffixAllomorphFactory>().Create();
+                siblingEntry.LexemeFormOA = siblingForm;
+                siblingForm.MorphTypeRA = after.ServiceLocator.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphSuffix);
+                siblingForm.Form.VernacularDefaultWritingSystem = SIL.LCModel.Core.Text.TsStringUtils.MakeString("-ta", after.DefaultVernWs);
+            }
+
+            var entry = after.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
+            var msa = after.ServiceLocator.GetInstance<IMoInflAffMsaFactory>().Create();
+            entry.MorphoSyntaxAnalysesOC.Add(msa);
+            msa.PartOfSpeechRA = pos;
+            msa.SlotsRC.Add(slot);
+            var form = after.ServiceLocator.GetInstance<IMoAffixAllomorphFactory>().Create();
+            entry.LexemeFormOA = form;
+            form.MorphTypeRA = after.ServiceLocator.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphSuffix);
+            form.Form.VernacularDefaultWritingSystem = SIL.LCModel.Core.Text.TsStringUtils.MakeString("-k", after.DefaultVernWs);
+            affixId = entry.Guid;
+        });
+
+        var marks = Single(AffectedMarks.Compute([Op("lexical/lexEntry/create", affixId, after: new { })], before, after));
+        var marksFinalTemplate = marks.Query!.Before.Concat(marks.Query.After)
+            .Any(item => item.Kind == "template" && item.Id == finalTemplateId.ToString("D"));
+        Assert.Equal(withNonFinalSibling, marksFinalTemplate);
+    }
+
+    [Theory]
+    [InlineData("whitespace")]
+    [InlineData("bracket-no-env")]
+    [InlineData("bracket-mixed")]
+    [InlineData("infix-empty-env")]
+    [InlineData("infix-whitespace")]
+    [InlineData("half-circumfix")]
+    [InlineData("non-rule-type")]
+    public void NonLoadableAffixFormsDoNotKeepANonFinalSoloOptionalTemplateMarkedAsLoaded(string shape)
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        Guid slotId = Guid.Empty;
+        Guid templateId = Guid.Empty;
+        Guid addedId = Guid.Empty;
+
+        void SeedBase(LcmCache cache, bool withNewLoadable)
+        {
+            var pos = cache.ServiceLocator.GetInstance<IPartOfSpeechRepository>().GetObject(pristine.Seed.PartOfSpeechId);
+            var slotFactory = cache.ServiceLocator.GetInstance<IMoInflAffixSlotFactory>();
+            var slot = slotId == Guid.Empty ? slotFactory.Create() : slotFactory.Create(slotId);
+            pos.AffixSlotsOC.Add(slot);
+            slotId = slot.Guid;
+            slot.Optional = true;
+
+            var templateFactory = cache.ServiceLocator.GetInstance<IMoInflAffixTemplateFactory>();
+            var template = templateId == Guid.Empty ? templateFactory.Create() : templateFactory.Create(templateId);
+            pos.AffixTemplatesOS.Add(template);
+            templateId = template.Guid;
+            template.Final = false;
+            template.SuffixSlotsRS.Add(slot);
+
+            var existing = cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
+            var existingMsa = cache.ServiceLocator.GetInstance<IMoInflAffMsaFactory>().Create();
+            existing.MorphoSyntaxAnalysesOC.Add(existingMsa);
+            existingMsa.PartOfSpeechRA = pos;
+            existingMsa.SlotsRC.Add(slot);
+            var morphTypes = cache.ServiceLocator.GetInstance<IMoMorphTypeRepository>();
+            var form = cache.ServiceLocator.GetInstance<IMoAffixAllomorphFactory>().Create();
+            existing.LexemeFormOA = form;
+            switch (shape)
+            {
+                case "whitespace":
+                    form.MorphTypeRA = morphTypes.GetObject(MoMorphTypeTags.kguidMorphSuffix);
+                    form.Form.VernacularDefaultWritingSystem = SIL.LCModel.Core.Text.TsStringUtils.MakeString("   ", cache.DefaultVernWs);
+                    break;
+                case "bracket-no-env":
+                    form.MorphTypeRA = morphTypes.GetObject(MoMorphTypeTags.kguidMorphSuffix);
+                    form.Form.VernacularDefaultWritingSystem = SIL.LCModel.Core.Text.TsStringUtils.MakeString("[C^1]", cache.DefaultVernWs);
+                    break;
+                case "bracket-mixed":
+                    form.MorphTypeRA = morphTypes.GetObject(MoMorphTypeTags.kguidMorphSuffix);
+                    form.Form.VernacularDefaultWritingSystem = SIL.LCModel.Core.Text.TsStringUtils.MakeString("[...][C^1]", cache.DefaultVernWs);
+                    break;
+                case "infix-empty-env":
+                    form.MorphTypeRA = morphTypes.GetObject(MoMorphTypeTags.kguidMorphInfix);
+                    form.Form.VernacularDefaultWritingSystem = SIL.LCModel.Core.Text.TsStringUtils.MakeString("in", cache.DefaultVernWs);
+                    var emptyEnv = cache.ServiceLocator.GetInstance<IPhEnvironmentFactory>().Create();
+                    cache.LangProject.PhonologicalDataOA.EnvironmentsOS.Add(emptyEnv);
+                    emptyEnv.StringRepresentation = SIL.LCModel.Core.Text.TsStringUtils.MakeString("   ", cache.DefaultAnalWs);
+                    form.PositionRS.Add(emptyEnv);
+                    break;
+                case "infix-whitespace":
+                    form.MorphTypeRA = morphTypes.GetObject(MoMorphTypeTags.kguidMorphInfix);
+                    form.Form.VernacularDefaultWritingSystem = SIL.LCModel.Core.Text.TsStringUtils.MakeString("  \u25CC ", cache.DefaultVernWs);
+                    var validEnv = cache.ServiceLocator.GetInstance<IPhEnvironmentFactory>().Create();
+                    cache.LangProject.PhonologicalDataOA.EnvironmentsOS.Add(validEnv);
+                    validEnv.StringRepresentation = SIL.LCModel.Core.Text.TsStringUtils.MakeString("/ _ #", cache.DefaultAnalWs);
+                    form.PositionRS.Add(validEnv);
+                    break;
+                case "half-circumfix":
+                    form.MorphTypeRA = morphTypes.GetObject(MoMorphTypeTags.kguidMorphCircumfix);
+                    form.Form.VernacularDefaultWritingSystem = SIL.LCModel.Core.Text.TsStringUtils.MakeString("pre-suf", cache.DefaultVernWs);
+                    var prefixOnly = cache.ServiceLocator.GetInstance<IMoAffixAllomorphFactory>().Create();
+                    existing.AlternateFormsOS.Add(prefixOnly);
+                    prefixOnly.MorphTypeRA = morphTypes.GetObject(MoMorphTypeTags.kguidMorphPrefix);
+                    prefixOnly.Form.VernacularDefaultWritingSystem = SIL.LCModel.Core.Text.TsStringUtils.MakeString("pre", cache.DefaultVernWs);
+                    break;
+                case "non-rule-type":
+                    form.MorphTypeRA = morphTypes.GetObject(MoMorphTypeTags.kguidMorphParticle);
+                    form.Form.VernacularDefaultWritingSystem = SIL.LCModel.Core.Text.TsStringUtils.MakeString("pa", cache.DefaultVernWs);
+                    break;
+            }
+
+            if (withNewLoadable)
+            {
+                var added = cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
+                var msa = cache.ServiceLocator.GetInstance<IMoInflAffMsaFactory>().Create();
+                added.MorphoSyntaxAnalysesOC.Add(msa);
+                msa.PartOfSpeechRA = pos;
+                msa.SlotsRC.Add(slot);
+                var addedForm = cache.ServiceLocator.GetInstance<IMoAffixAllomorphFactory>().Create();
+                added.LexemeFormOA = addedForm;
+                addedForm.MorphTypeRA = morphTypes.GetObject(MoMorphTypeTags.kguidMorphSuffix);
+                addedForm.Form.VernacularDefaultWritingSystem = SIL.LCModel.Core.Text.TsStringUtils.MakeString("-k", cache.DefaultVernWs);
+                addedId = added.Guid;
+            }
+        }
+
+        Edit(before, () => SeedBase(before, withNewLoadable: false));
+        Edit(after, () => SeedBase(after, withNewLoadable: true));
+
+        var marks = Single(AffectedMarks.Compute([Op("lexical/lexEntry/create", addedId, after: new { })], before, after));
+        Assert.Contains(marks.Query!.Before.Concat(marks.Query.After),
+            item => item.Kind == "template" && item.Id == templateId.ToString("D"));
+    }
 }

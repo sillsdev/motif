@@ -102,7 +102,7 @@ public static class SourceProgressQuery
                         ConflictedApprovals = identity.ConflictedApprovals ?? [],
                         UnplacedText = [.. (identity.UnplacedText ?? []).Select(group =>
                             new SourceUnplacedGroup(group.Book, group.Reason, group.Verses, group.Characters, group.First))],
-                        Warnings = identity.Warnings ?? [],
+                        Warnings = BoundWarnings(identity.Warnings),
                         Total = detail == "passages" ? totalPassages : null,
                     };
                 }
@@ -110,6 +110,58 @@ public static class SourceProgressQuery
                 return CommandOutcome<SourceProgressResponse>.Success(limit is { } asked ? Cut(asked) : ReadBudget.Fit(window, Cut, reserve: ReadBudget.EnvelopeReserve));
             });
     }
+    private const int MaxWarningsBytes = 2048;
+
+    private static string[] BoundWarnings(string[]? warnings)
+    {
+        if (warnings is not { Length: > 0 }) return [];
+        const int suffixReserve = 64;
+        var kept = new List<string>();
+        var bytes = 2;
+        for (var i = 0; i < warnings.Length; i++)
+        {
+            var entry = warnings[i];
+            var entryBytes = ReadBudget.EmittedBytes(entry) + 1;
+            if (bytes + entryBytes > MaxWarningsBytes - suffixReserve)
+            {
+                if (kept.Count == 0)
+                {
+                    kept.Add(ClipToJsonBytes(entry, MaxWarningsBytes - suffixReserve));
+                    if (warnings.Length > 1) kept.Add($"... and {warnings.Length - 1} more warning(s) omitted.");
+                }
+                else
+                {
+                    kept.Add($"... and {warnings.Length - i} more warning(s) omitted.");
+                }
+                break;
+            }
+            kept.Add(entry);
+            bytes += entryBytes;
+        }
+        return [.. kept];
+    }
+
+    // Binary-searches on rune boundaries so JSON escaping (\uXXXX) and surrogate pairs stay valid and bounded.
+    private static string ClipToJsonBytes(string text, int maxBytes)
+    {
+        const string ellipsis = "...";
+        var lengths = new List<int> { 0 };
+        var pos = 0;
+        while (pos < text.Length)
+        {
+            pos += char.IsSurrogatePair(text, pos) ? 2 : 1;
+            lengths.Add(pos);
+        }
+        int low = 0, high = lengths.Count - 1;
+        while (low < high)
+        {
+            var mid = (low + high + 1) / 2;
+            if (ReadBudget.EmittedBytes(text[..lengths[mid]] + ellipsis) <= maxBytes) low = mid;
+            else high = mid - 1;
+        }
+        return low == 0 ? ellipsis : text[..lengths[low]] + ellipsis;
+    }
+
     private static CommandOutcome<SourceProgressResponse> Refuse(string code, FailureReason reason, string message) =>
         CommandOutcome<SourceProgressResponse>.Refused(new Refusal(code, reason, message));
 }

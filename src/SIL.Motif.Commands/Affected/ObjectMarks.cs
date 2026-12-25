@@ -4,6 +4,7 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
+using SIL.LCModel.Core.Phonology;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Runner.Operations;
 
@@ -272,12 +273,21 @@ internal static class ObjectMarks
     {
         var onFilled = filledSide.ServiceLocator.ObjectRepository.TryGetObject(templateId, out var filledObj)
             ? filledObj as IMoInflAffixTemplate : null;
-        if (onFilled is not { Final: false, Disabled: false }) return false;
+        if (onFilled is not { Disabled: false }) return false;
         var onEmpty = emptySide.ServiceLocator.ObjectRepository.TryGetObject(templateId, out var emptyObj)
             ? emptyObj as IMoInflAffixTemplate : null;
-        return onEmpty is null || !onEmpty.PrefixSlotsRS.Concat(onEmpty.SuffixSlotsRS)
-            .Any(other => other.Guid != slotId && HasLoadedAffix(other));
+        if (onEmpty is { Disabled: true }) return false;
+        if (onEmpty is not null && onEmpty.PrefixSlotsRS.Concat(onEmpty.SuffixSlotsRS)
+                .Any(other => other.Guid != slotId && HasLoadedAffix(other)))
+            return false;
+        // A final template only flips the bare stem when a sibling non-final template is active on the POS.
+        return !onFilled.Final || HasActiveNonFinalSibling(onFilled) ||
+            (onEmpty is not null && HasActiveNonFinalSibling(onEmpty));
     }
+
+    private static bool HasActiveNonFinalSibling(IMoInflAffixTemplate template) =>
+        template.Owner is IPartOfSpeech pos && pos.AffixTemplatesOS.Any(other =>
+            other.Guid != template.Guid && other is { Final: false, Disabled: false } && IsActiveTemplate(other));
 
     // The slots whose loaded affixes an edit of this object can change.
     private static IEnumerable<IMoInflAffixSlot> SlotsReached(ICmObject obj) => obj switch
@@ -290,20 +300,63 @@ internal static class ObjectMarks
         _ => [],
     };
 
-    // As HCLoader.IsValidRuleForm without the environment text: a parsed entry with a usable form.
+    // As PanGloss is_valid_rule_form / HCLoader.IsValidRuleForm: a parsed entry with a usable rule form.
     private static bool HasLoadedAffix(IMoInflAffixSlot slot) => slot.ReferringObjects.OfType<IMoInflAffMsa>().Any(msa =>
-        msa.Owner is ILexEntry { DoNotUseForParsing: false } entry &&
-        entry.AlternateFormsOS.Append(entry.LexemeFormOA).Any(IsLoadableAffixForm));
+        msa.Owner is ILexEntry { DoNotUseForParsing: false } entry && HasLoadableAffixEntry(entry));
+
+    private static bool HasLoadableAffixEntry(ILexEntry entry)
+    {
+        var forms = entry.AlternateFormsOS.Append(entry.LexemeFormOA).ToArray();
+        if (forms.Any(form => form is IMoAffixProcess process && (process.InputOS.Count > 1 || process.OutputOS.Count > 1)))
+            return true;
+        if (forms.Any(form => form?.MorphTypeRA?.Guid == MoMorphTypeTags.kguidMorphCircumfix))
+        {
+            return forms.Any(form => IsPrefixHalf(form) && IsLoadableAffixForm(form)) &&
+                forms.Any(form => IsSuffixHalf(form) && IsLoadableAffixForm(form));
+        }
+        return forms.Any(IsLoadableAffixForm);
+    }
+
+    private static bool IsPrefixHalf(IMoForm? form) => form?.MorphTypeRA?.Guid is { } type &&
+        (type == MoMorphTypeTags.kguidMorphPrefix || type == MoMorphTypeTags.kguidMorphPrefixingInterfix);
+
+    private static bool IsSuffixHalf(IMoForm? form) => form?.MorphTypeRA?.Guid is { } type &&
+        (type == MoMorphTypeTags.kguidMorphSuffix || type == MoMorphTypeTags.kguidMorphSuffixingInterfix);
 
     private static bool IsLoadableAffixForm(IMoForm? form)
     {
         if (form is IMoAffixProcess process) return process.InputOS.Count > 1 || process.OutputOS.Count > 1;
         if (form is not { IsAbstract: false, MorphTypeRA: { } type }) return false;
-        if (string.IsNullOrEmpty(form.Form.VernacularDefaultWritingSystem?.Text?.Replace("\u25CC", string.Empty)))
+        var guid = type.Guid;
+        var isInfix = guid == MoMorphTypeTags.kguidMorphInfix || guid == MoMorphTypeTags.kguidMorphInfixingInterfix;
+        if (!isInfix &&
+            guid != MoMorphTypeTags.kguidMorphPrefix && guid != MoMorphTypeTags.kguidMorphPrefixingInterfix &&
+            guid != MoMorphTypeTags.kguidMorphSuffix && guid != MoMorphTypeTags.kguidMorphSuffixingInterfix &&
+            guid != MoMorphTypeTags.kguidMorphProclitic && guid != MoMorphTypeTags.kguidMorphEnclitic)
             return false;
-        if (type.Guid == MoMorphTypeTags.kguidMorphInfix || type.Guid == MoMorphTypeTags.kguidMorphInfixingInterfix)
-            return form is IMoAffixAllomorph { PositionRS.Count: > 0 };
+        var text = form.Form.VernacularDefaultWritingSystem?.Text?.Replace("\u25CC", string.Empty);
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        // A bracket reduplication pattern other than standalone stem-copy `[...]` needs a valid environment.
+        if (text.Replace("[...]", string.Empty, StringComparison.Ordinal).Contains('['))
+            if (form is not IMoAffixAllomorph { PhoneEnvRC.Count: > 0 } affix ||
+                !affix.PhoneEnvRC.Any(env => IsValidEnvironment(affix.Cache, env)))
+                return false;
+        if (isInfix)
+            return form is IMoAffixAllomorph { PositionRS.Count: > 0 } infix &&
+                infix.PositionRS.Any(env => IsValidEnvironment(infix.Cache, env));
         return true;
+    }
+
+    private static bool IsValidEnvironment(LcmCache cache, IPhEnvironment environment)
+    {
+        var pattern = environment.StringRepresentation?.Text;
+        if (string.IsNullOrWhiteSpace(pattern)) return false;
+        var phonology = cache.LangProject.PhonologicalDataOA;
+        if (phonology is null) return true;
+        var recognizer = new PhonEnvRecognizer(
+            phonology.AllPhonemes().Select(phoneme => phoneme.Replace("\u25CC", string.Empty)).ToArray(),
+            phonology.AllNaturalClassAbbrs().ToArray());
+        return recognizer.Recognize(pattern);
     }
 
     // An object with no rule of its own stands for its owner.

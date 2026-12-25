@@ -79,7 +79,7 @@ internal static class FieldWorksTextsIndex
         }
         cancellationToken.ThrowIfCancellationRequested();
         var updatedIdentity = reader.Warnings.Count > 0
-            ? (identity with { Warnings = [.. reader.Warnings] }).Serialize()
+            ? (identity with { Warnings = reader.BoundedWarnings() }).Serialize()
             : null;
         using var stage = builder.Complete(Convert.ToHexStringLower(digest.GetHashAndReset()), updatedIdentity);
         if (!projectIdentity.MatchesMetadata(database.Project.FullFwDataPath)) return false;
@@ -133,7 +133,21 @@ internal static class FieldWorksTextsIndex
     {
         private readonly Dictionary<Guid, Word> _words = [];
         private readonly Dictionary<Guid, (string Key, List<(string Field, string Message)> Dangling)> _analysisKeys = [];
+        public const int MaxWarnings = 20;
+        public const int MaxWarningChars = 240;
         public SortedSet<string> Warnings { get; } = new(StringComparer.Ordinal);
+
+        public string[] BoundedWarnings()
+        {
+            if (Warnings.Count == 0) return [];
+            var result = Warnings.Take(MaxWarnings).Select(TruncateWarning).ToList();
+            if (Warnings.Count > MaxWarnings)
+                result.Add($"... and {Warnings.Count - MaxWarnings} more warning(s) omitted.");
+            return [.. result];
+        }
+
+        private static string TruncateWarning(string warning) =>
+            warning.Length <= MaxWarningChars ? warning : warning[..(MaxWarningChars - 3)] + "...";
 
         public List<Line> Read(IText text)
         {
@@ -142,18 +156,21 @@ internal static class FieldWorksTextsIndex
             var title = ReadTitle(text);
             foreach (var paragraph in text.ContentsOA?.ParagraphsOS.OfType<IStTxtPara>() ?? Enumerable.Empty<IStTxtPara>())
             {
-                ILookup<ISegment, AnalysisOccurrence> bySegment;
-                try
+                var occurrences = ReadParagraphOccurrences(text.Guid, title, paragraph);
+                var bySegment = occurrences.ToLookup(occurrence => occurrence.Segment);
+                var segmentCount = paragraph.SegmentsOS.Count;
+                for (var segmentIndex = 0; segmentIndex < segmentCount; segmentIndex++)
                 {
-                    bySegment = SegmentServices.GetAnalysisOccurrences(paragraph).ToLookup(occurrence => occurrence.Segment);
-                }
-                catch (KeyNotFoundException exception)
-                {
-                    Warnings.Add($"Text '{title}' ({text.Guid:D}), paragraph {paragraph.Guid:D}: dangling reference ({exception.Message}).");
-                    continue;
-                }
-                foreach (var segment in paragraph.SegmentsOS)
-                {
+                    ISegment segment;
+                    try
+                    {
+                        segment = paragraph.SegmentsOS[segmentIndex];
+                    }
+                    catch (KeyNotFoundException exception)
+                    {
+                        Warnings.Add($"Text '{title}' ({text.Guid:D}), paragraph {paragraph.Guid:D}: dangling segment reference ({exception.Message}).");
+                        continue;
+                    }
                     number++;
                     var tokens = new List<Token>();
                     foreach (var occurrence in bySegment[segment])
@@ -162,6 +179,27 @@ internal static class FieldWorksTextsIndex
                 }
             }
             return lines;
+        }
+
+        // Walks the iterator one step at a time so one bad reference keeps the occurrences read before it.
+        private List<AnalysisOccurrence> ReadParagraphOccurrences(Guid textId, string title, IStTxtPara paragraph)
+        {
+            var items = new List<AnalysisOccurrence>();
+            using var enumerator = SegmentServices.GetAnalysisOccurrences(paragraph).GetEnumerator();
+            while (true)
+            {
+                try
+                {
+                    if (!enumerator.MoveNext()) break;
+                    items.Add(enumerator.Current);
+                }
+                catch (KeyNotFoundException exception)
+                {
+                    Warnings.Add($"Text '{title}' ({textId:D}), paragraph {paragraph.Guid:D}: dangling reference ({exception.Message}).");
+                    break;
+                }
+            }
+            return items;
         }
 
         /// <summary>Hashes every value a row is made of; the same Text content gives the same value.</summary>
@@ -227,8 +265,19 @@ internal static class FieldWorksTextsIndex
                 {
                     var dangling = new List<(string Field, string Message)>();
                     var bundles = new List<MorphBundleContent>();
-                    foreach (var bundle in wfiAnalysis.MorphBundlesOS)
+                    var bundleCount = wfiAnalysis.MorphBundlesOS.Count;
+                    for (var bundleIndex = 0; bundleIndex < bundleCount; bundleIndex++)
                     {
+                        IWfiMorphBundle bundle;
+                        try
+                        {
+                            bundle = wfiAnalysis.MorphBundlesOS[bundleIndex];
+                        }
+                        catch (KeyNotFoundException exception)
+                        {
+                            dangling.Add(("MorphBundlesOS", exception.Message));
+                            continue;
+                        }
                         bundles.Add(new MorphBundleContent(
                             ReadBundleRef("MorphRA", () => bundle.MorphRA, dangling),
                             ReadBundleRef("MsaRA", () => bundle.MsaRA, dangling),
@@ -254,8 +303,14 @@ internal static class FieldWorksTextsIndex
             }
         }
 
-        private static string ReadTitle(IText text)
+        private string ReadTitle(IText text)
         {
+            var preferred = cache.DefaultAnalWs;
+            if (preferred != 0)
+            {
+                var value = text.Name.get_String(preferred)?.Text;
+                if (!string.IsNullOrEmpty(value)) return value;
+            }
             foreach (var ws in text.Name.AvailableWritingSystemIds.OrderBy(id => id))
             {
                 var value = text.Name.get_String(ws)?.Text;
