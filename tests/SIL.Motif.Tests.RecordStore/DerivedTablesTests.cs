@@ -1,8 +1,10 @@
 using SIL.Motif.Host;
+using SIL.Motif.Host.Store;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using SIL.Harmony.Changes;
 using SIL.Motif.RecordStore;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 using SIL.Motif.Tests.RecordStore.HandAnalyses;
 using Store = SIL.Motif.RecordStore.RecordStore;
@@ -329,10 +331,177 @@ public sealed partial class DeletionSafetyTests
 }
 
 /// <summary>Format 7 on generic stores built in the test: skewed GUIDs, tombstones and many random chunks.</summary>
-public sealed class DerivedTablesGenericTests : IDisposable
+public sealed class DerivedTablesGenericTests(DerivedTablesGenericTests.StoreTemplates templates)
+    : IClassFixture<DerivedTablesGenericTests.StoreTemplates>, IDisposable
 {
-    private readonly string root = MachineScope.UniqueScratch("motif-derived-");
-    private string Database => Path.Combine(root, "records.sqlite");
+    private readonly TestTempDirectory root = TestTempDirectory.Create("motif-derived-");
+    private string Database => root.Combine("records.sqlite");
+
+    public sealed class StoreTemplates : IDisposable
+    {
+        private readonly TestTempDirectory root;
+        private readonly string emptyDir;
+        private readonly string emptyFile;
+        private readonly string tombstoneDir;
+        private readonly string tombstoneFile;
+        private readonly SemaphoreSlim gate = new(1, 1);
+        private bool emptyBuilt;
+        private bool tombstoneBuilt;
+
+        public StoreTemplates()
+        {
+            try
+            {
+                root = TestTempDirectory.Create("motif-derived-base-");
+                emptyDir = root.Combine("empty");
+                emptyFile = Path.Combine(emptyDir, "records.sqlite");
+                tombstoneDir = root.Combine("tombstone");
+                tombstoneFile = Path.Combine(tombstoneDir, "records.sqlite");
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        internal async Task RestoreEmptyAsync(string destination)
+        {
+            await EnsureEmptyAsync();
+            RestoreFile(emptyFile, destination);
+        }
+
+        internal async Task RestoreTombstoneBaseAsync(string destination)
+        {
+            await EnsureTombstoneBaseAsync();
+            RestoreFile(tombstoneFile, destination);
+        }
+
+        private async Task EnsureEmptyAsync()
+        {
+            if (emptyBuilt) return;
+            await gate.WaitAsync();
+            try
+            {
+                if (emptyBuilt) return;
+                await BuildSnapshotAsync(emptyDir, async path =>
+                {
+                    await using var store = new Store(path);
+                });
+                emptyBuilt = true;
+            }
+            finally { gate.Release(); }
+        }
+
+        private async Task EnsureTombstoneBaseAsync()
+        {
+            if (tombstoneBuilt) return;
+            await EnsureEmptyAsync();
+            await gate.WaitAsync();
+            try
+            {
+                if (tombstoneBuilt) return;
+                await BuildSnapshotAsync(tombstoneDir, async path =>
+                {
+                    File.Copy(emptyFile, path, overwrite: true);
+                    File.SetLastWriteTimeUtc(path, File.GetLastWriteTimeUtc(emptyFile));
+                    var ids = Enumerable.Range(0, 40).Select(n => InChunk(n % 3 * 100, n));
+                    await using var store = new Store(path);
+                    await store.ImportAsync(ids.Select((id, n) => new RecordImport(Generic(id, n), new Dictionary<int, int>())), Guid.NewGuid());
+                });
+                tombstoneBuilt = true;
+            }
+            finally { gate.Release(); }
+        }
+
+        private static async Task BuildSnapshotAsync(string finalDir, Func<string, Task> build)
+        {
+            var stagingDir = finalDir + ".staging";
+            DeleteDirectoryFailFast(stagingDir);
+            Directory.CreateDirectory(stagingDir);
+            try
+            {
+                var stagedPath = Path.Combine(stagingDir, "records.sqlite");
+                await build(stagedPath);
+                CheckpointSqlite(stagedPath);
+                DeleteDirectoryFailFast(finalDir);
+                Directory.Move(stagingDir, finalDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static void RestoreFile(string source, string destination)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            QuiesceFileBestEffort(destination);
+            if (File.Exists(destination)) File.Delete(destination);
+            StoreFiles.DeleteOrphanSidecars(destination);
+            File.Copy(source, destination, overwrite: true);
+            File.SetLastWriteTimeUtc(destination, File.GetLastWriteTimeUtc(source));
+        }
+
+        private static void CheckpointSqlite(string path)
+        {
+            StoreFiles.Quiesce(path);
+            try
+            {
+                var builder = new SqliteConnectionStringBuilder
+                {
+                    DataSource = path,
+                    Mode = SqliteOpenMode.ReadWrite,
+                    Pooling = false,
+                    DefaultTimeout = 30
+                };
+                using var connection = new SqliteConnection(builder.ToString());
+                connection.Open();
+                using var command = connection.CreateCommand();
+                command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                using var reader = command.ExecuteReader();
+                if (!reader.Read() || reader.GetInt64(0) != 0 || reader.GetInt64(1) > 0)
+                    throw new IOException("The derived-table template store WAL could not be fully checkpointed.");
+            }
+            finally { StoreFiles.Quiesce(path); }
+        }
+
+        private static void DeleteDirectoryFailFast(string path)
+        {
+            if (!Directory.Exists(path)) return;
+            foreach (var db in Directory.EnumerateFiles(path, "*.sqlite", SearchOption.AllDirectories))
+                StoreFiles.Quiesce(db);
+            Directory.Delete(path, recursive: true);
+        }
+
+        public void Dispose()
+        {
+            gate.Dispose();
+            if (root is not null) TryDeleteDirectory(root.FullName);
+            root?.Dispose();
+        }
+    }
+
+    private static void QuiesceFileBestEffort(string path)
+    {
+        try { StoreFiles.Quiesce(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    private static void TryDeleteDirectory(string path)
+    {
+        if (!Directory.Exists(path)) return;
+        try
+        {
+            foreach (var pattern in new[] { "*.sqlite", "*.motif.db", "motif.db", "rows.db" })
+                foreach (var db in Directory.EnumerateFiles(path, pattern, SearchOption.AllDirectories))
+                    QuiesceFileBestEffort(db);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        try { Directory.Delete(path, recursive: true); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
 
     private static GenericRecord Generic(Guid id, int n) => new()
     {
@@ -350,7 +519,7 @@ public sealed class DerivedTablesGenericTests : IDisposable
 
     private async Task Import(IEnumerable<GenericRecord> records)
     {
-        Directory.CreateDirectory(root);
+        await templates.RestoreEmptyAsync(Database);
         await using var store = new Store(Database);
         await store.ImportAsync(records.Select(r => new RecordImport(r, new Dictionary<int, int>())), Guid.NewGuid());
     }
@@ -399,8 +568,7 @@ public sealed class DerivedTablesGenericTests : IDisposable
     [Fact]
     public async Task ATombstoneKeepsItsHeaderLeavesItsChunkAndIsNeverServed()
     {
-        var ids = Enumerable.Range(0, 40).Select(n => InChunk(n % 3 * 100, n)).ToArray();
-        await Import(ids.Select((id, n) => Generic(id, n)));
+        await templates.RestoreTombstoneBaseAsync(Database);
         var victim = InChunk(100, 999);
         await using (var store = new Store(Database))
         {
@@ -420,8 +588,8 @@ public sealed class DerivedTablesGenericTests : IDisposable
     [Fact]
     public async Task TheTombstoneReadPublicationsFallBackOnFindsEveryLatestDeletedRecord()
     {
-        var ids = Enumerable.Range(0, 20).Select(n => InChunk(n % 3 * 100, n)).ToArray();
-        await Import(ids.Select((id, n) => Generic(id, n)));
+        // Shares the 40-record store in chunks 0, 100 and 200 because only the added tombstones are asserted.
+        await templates.RestoreTombstoneBaseAsync(Database);
         var victims = new[] { InChunk(100, 200), InChunk(2000, 201) };
         await using var store = new Store(Database);
         Assert.Empty(await store.ReadTombstonesAsync());
@@ -448,7 +616,11 @@ public sealed class DerivedTablesGenericTests : IDisposable
         Assert.Equal(2000, total);
     }
 
-    public void Dispose() { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    public void Dispose()
+    {
+        TryDeleteDirectory(root.FullName);
+        root.Dispose();
+    }
 }
 
 /// <summary>The private Indonesian copy: chunk sums, the ranged read and verification on a real project.</summary>
