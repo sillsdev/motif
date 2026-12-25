@@ -686,6 +686,33 @@ public sealed class AuthorAlternateFormComposerTests : IDisposable
     }
 
     [Fact]
+    public void ASingleBeforeOrAfterNeighbourInTheMiddleOfTheListDerivesTheAdjacentGap()
+    {
+        var (entry, _, _) = AddInflectionalPrefix(_cache, "m", _category);
+        ApplyOps(_cache, AuthorAlternateFormComposer.Build(_cache, Prefix(entry, "ma")));
+        ApplyOps(_cache, AuthorAlternateFormComposer.Build(_cache, Prefix(entry, "mb")));
+        ApplyOps(_cache, AuthorAlternateFormComposer.Build(_cache, Prefix(entry, "mc")));
+        var initial = Get<ILexEntry>(_cache, entry).AlternateFormsOS.Select(Id).ToArray();
+
+        var nonAdjacent = Assert.Throws<InvalidOperationException>(() => AuthorAlternateFormComposer.Build(_cache,
+            Prefix(entry, "mx", placement: new Placement(initial[0], initial[2]))));
+        Assert.Contains("not adjacent", nonAdjacent.Message, StringComparison.Ordinal);
+
+        var beforeMiddle = AuthorAlternateFormComposer.Build(_cache,
+            Prefix(entry, "m1", placement: new Placement(null, initial[1])));
+        Assert.Equal(new Placement(initial[0], initial[1]), beforeMiddle[0].Placement);
+        ApplyOps(_cache, beforeMiddle);
+
+        var afterMiddle = AuthorAlternateFormComposer.Build(_cache,
+            Prefix(entry, "m2", placement: new Placement(initial[1], null)));
+        Assert.Equal(new Placement(initial[1], initial[2]), afterMiddle[0].Placement);
+        ApplyOps(_cache, afterMiddle);
+
+        Assert.Equal(["ma", "m1", "mb", "m2", "mc"], Get<ILexEntry>(_cache, entry).AlternateFormsOS
+            .Select(form => form.Form.BestVernacularAlternative.Text));
+    }
+
+    [Fact]
     public void WithoutAPlacementAnUnrestrictedFormGoesLastAndARestrictedFormGoesBeforeTheFirstUnrestrictedOne()
     {
         var environment = EnvironmentWithPattern("/ _ #");

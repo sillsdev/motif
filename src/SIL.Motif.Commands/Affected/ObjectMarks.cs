@@ -607,6 +607,15 @@ internal static class ObjectMarks
     // An exception feature reaches its holders and testers, and its own id is marked too.
     private static void Possibility(LcmCache cache, ICmPossibility possibility, Collector found, WalkMode mode)
     {
+        if (IsGuideItem(cache, possibility))
+        {
+            if (mode == WalkMode.Target)
+            {
+                found.NonCorpusText = true;
+                found.Inert.Add("a Grammar Guide section's prose is read by no parse");
+            }
+            return;
+        }
         var exception = IsExceptionFeature(cache, possibility);
         if (mode == WalkMode.Reference)
         {
@@ -637,10 +646,14 @@ internal static class ObjectMarks
         if (!string.IsNullOrEmpty(text)) found.Words.Add(SIL.Motif.Contract.Dispositions.WordTypeKey.Of(text));
     }
 
+    // A Guide item (section, pattern or pattern form) lives in a Guide list and is read by no parse.
+    private static bool IsGuideItem(LcmCache cache, ICmPossibility item) =>
+        GdrSectionSupport.ListHolding(item) is { } list &&
+        GdrSectionSupport.AllGuideLists(cache).Contains(list);
+
     // A Guide section's body is the Discussion of an item in a Guide list.
     private static bool IsGuideText(IStText text) =>
-        text.Owner is ICmPossibility item && GdrSectionSupport.ListHolding(item) is { } list &&
-        GdrSectionSupport.AllGuideLists(text.Cache).Contains(list);
+        text.Owner is ICmPossibility item && IsGuideItem(text.Cache, item);
 
     private static void Words(LcmCache cache, IStText text, Collector found)
     {
