@@ -603,6 +603,23 @@ public sealed class CliOptionParserTests : IDisposable
         Assert.True(CliOptionParser.Parse(selDefault,
             ["set-default", "--project", "p.fwdata", "--name", "n", "--add-words", "a", "--words-file", "w.txt"], commandWordCount: 1, enforceGroups: false).Ok);
 
+        // Explicit boolean on --force matches legacy Switch("force") behavior.
+        var backlogExport = CommandCatalog.Find("backlog export")!.Cli!.Syntax!;
+        var exportForceFalse = CliOptionParser.Parse(backlogExport,
+            ["export", "--project", "p.fwdata", "--out", "items.jsonl", "--force", "false"], commandWordCount: 1);
+        Assert.True(exportForceFalse.Ok, exportForceFalse.Error);
+        Assert.False(exportForceFalse.GetFlag("force"));
+        var exportForceBare = CliOptionParser.Parse(backlogExport,
+            ["export", "--project", "p.fwdata", "--out", "items.jsonl", "--force"], commandWordCount: 1);
+        Assert.True(exportForceBare.Ok, exportForceBare.Error);
+        Assert.True(exportForceBare.GetFlag("force"));
+
+        // Preserved domain refusal on conflicting options.
+        var openAndClosed = CliInProcess.Run(_root, null, true,
+            "backlog", "list", "--project", "p.fwdata", "--open", "--closed", "--json");
+        Assert.NotEqual(0, openAndClosed.ExitCode);
+        Assert.Contains("Give open or closed, not both.", openAndClosed.Error, StringComparison.Ordinal);
+
         Assert.Equal(1, CliInProcess.Run(_root, null, true, "parsimony", "status").ExitCode);
         Assert.Equal(1, CliInProcess.Run(_root, null, true, "selection", "show").ExitCode);
         Assert.Equal(1, CliInProcess.Run(_root, null, true, "backlog", "label", "list").ExitCode);
