@@ -383,6 +383,81 @@ public sealed class StoppedUpgradeTests : IDisposable
         Assert.Empty(notices.Notices);
     }
 
+    [Fact]
+    public async Task TwoLiveProcessesOpeningAnOlderStoreFinishTheUpgradeWithAllDataIntact()
+    {
+        var expected = UpgradedCounts();
+        var options = IsolatedRunner.Options(Path.Combine(_root, "wr"));
+        var firstStart = CliProcess.Start(options, "open", FwData, "--json");
+        var secondStart = CliProcess.Start(options, "open", FwData, "--json");
+        CliProcess.UnderFaultHost(firstStart, "--no-runner");
+        CliProcess.UnderFaultHost(secondStart, "--no-runner");
+        using var first = TestChildren.Start(firstStart);
+        using var second = TestChildren.Start(secondStart);
+        await Wait.Bound(Task.WhenAll(first.Exited, second.Exited), "both live opens to exit",
+            timeout: TimeSpan.FromSeconds(120));
+
+        var firstErr = await first.Error;
+        var secondErr = await second.Error;
+        // The fixture .fwdata is a stub, so each open stops at project.refused after the store upgrade finishes.
+        var sawUpgraded = false;
+        foreach (var (name, code, error) in new[] { ("first", first.ExitCode, firstErr), ("second", second.ExitCode, secondErr) })
+        {
+            if (code == 0) continue;
+            var body = System.Text.Json.Nodes.JsonNode.Parse(error)!.AsObject();
+            var refusalCode = body["code"]?.GetValue<string>();
+            Assert.True(refusalCode is RefusalCodes.ProjectRefused or RefusalCodes.ProjectBusy, $"{name} exit {code}: {error}");
+            if (body["detail"]?["storeUpgraded"]?.GetValue<string>() == "true") sawUpgraded = true;
+        }
+        Assert.True(sawUpgraded, $"Expected one open to report storeUpgraded=true. first={firstErr} second={secondErr}");
+        AssertEverything(expected);
+    }
+
+    [Fact]
+    public async Task ARealProcessKilledMidRestoreNeverReadsAsNoStoreAndRecovers()
+    {
+        Open();
+        var made = StoreBackupCommand.Backup(new StoreBackupRequest(FwData), Actor.Person("test"));
+        Assert.True(made.Succeeded, made.Refusal?.Message);
+        var expected = Counts(Store);
+        StoreFiles.Quiesce(Store);
+        var reached = Path.Combine(_root, "restore-old-store-moved.reached");
+        var start = CliProcess.Start(IsolatedRunner.Options(Path.Combine(_root, "wr")), "store", "restore",
+            made.Value!.BackupDirectory, "--project", FwData);
+        CliProcess.UnderFaultHost(start, "--no-runner", "--hold-at-restore-step", "old-store-moved", reached);
+        using var child = TestChildren.Start(start);
+        await Wait.UntilAsync(() => File.Exists(reached) || child.HasExited, "the restore to reach old-store-moved",
+            timeout: TimeSpan.FromSeconds(90));
+        if (child.HasExited)
+        {
+            await Wait.Bound(child.Exited, "the exited restore to finish draining");
+            Assert.Fail($"The restore exited with {child.ExitCode} before old-store-moved: {await child.Output} {await child.Error}");
+        }
+        Assert.True(child.Stop(), $"The killed restore (process {child.Id}) did not stop.");
+        Assert.False(File.Exists(Store));
+
+        var read = Backlog();
+        Assert.Equal(RefusalCodes.StoreOtherVersion, read.Refusal?.Code);
+        Assert.Contains("motif store restore '" + made.Value.BackupDirectory, read.Refusal!.Message, StringComparison.Ordinal);
+
+        var again = StoreBackupCommand.Restore(new StoreRestoreRequest(FwData, made.Value.BackupDirectory));
+        Assert.True(again.Succeeded, again.Refusal?.Message);
+        AssertEverything(expected);
+    }
+
+    [Fact]
+    public void RenderingAnUpgradedStoreWithoutAPreviousSchemaAvoidsAQuestionMark()
+    {
+        var text = SIL.Motif.Projection.Rendering.CommandTextRenderer.Render(
+            new ProjectSummaryProjection("sample", 0)
+            {
+                Store = new StoreOpenState(StoreOpenState.Upgraded, null, MotifSchema.CurrentSchema),
+            });
+
+        Assert.DoesNotContain("schema ?", text, StringComparison.Ordinal);
+        Assert.Contains($"upgraded to schema {MotifSchema.CurrentSchema} (previous schema unavailable)", text, StringComparison.Ordinal);
+    }
+
     private async Task KillOpenAt(string step)
     {
         var start = CliProcess.Start(IsolatedRunner.Options(Path.Combine(_root, "wr")), "open", FwData, "--json");

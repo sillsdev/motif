@@ -1,3 +1,4 @@
+using SIL.Motif.Commands;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Output;
 using SIL.Motif.Host.Platform;
@@ -65,6 +66,16 @@ internal static class Program
                         {
                             if (reached != step) return;
                             File.WriteAllText(reachedMarker, reached);
+                            Thread.Sleep(Timeout.Infinite);
+                        }));
+                        break;
+                    case "--hold-at-restore-step":
+                        var restoreStep = Value(faults, ref index);
+                        var restoreMarker = Value(faults, ref index);
+                        scopes.Add(StoreBackupCommand.StepHook.Set(reached =>
+                        {
+                            if (reached != restoreStep) return;
+                            File.WriteAllText(restoreMarker, reached);
                             Thread.Sleep(Timeout.Infinite);
                         }));
                         break;

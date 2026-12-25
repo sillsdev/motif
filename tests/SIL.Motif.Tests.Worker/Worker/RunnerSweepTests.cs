@@ -774,7 +774,8 @@ public sealed class RunnerSweepTests : IDisposable
         using var machine = MachineDatabase.Open(_options.Root);
         var known = new KnownProjectRegistry(machine);
         var broken = SeedProject(known, "broken-project");
-        var activity = new SIL.Motif.Worker.WorkerRuntime.SweepActivity();
+        using var clock = new SteppedClock(DateTimeOffset.UtcNow);
+        var activity = new SIL.Motif.Worker.WorkerRuntime.SweepActivity(clock: clock);
         var warnings = new List<string>();
         var outcomes = new List<bool>();
 
@@ -786,11 +787,12 @@ public sealed class RunnerSweepTests : IDisposable
                 listActive: _ => throw new Microsoft.Data.Sqlite.SqliteException("schema is newer", 1),
                 reportWarning: warnings.Add);
             outcomes.Add(outcome.HasActiveWork);
+            clock.Advance(SIL.Motif.Worker.WorkerRuntime.SweepActivity.MaxTransientBackoff);
         }
 
         Assert.Equal(new[] { true, true, false, false }, outcomes);
-        Assert.Equal(4, warnings.Count(warning => warning.Contains(broken.Project.FullFwDataPath,
-            StringComparison.Ordinal)));
+        Assert.Single(warnings, warning => warning.Contains(broken.Project.FullFwDataPath,
+            StringComparison.Ordinal));
         Assert.False(activity.HasActiveWork);
     }
 
@@ -800,7 +802,8 @@ public sealed class RunnerSweepTests : IDisposable
         using var machine = MachineDatabase.Open(_options.Root);
         var known = new KnownProjectRegistry(machine);
         SeedProject(known, "flaky-project");
-        var activity = new SIL.Motif.Worker.WorkerRuntime.SweepActivity(TimeSpan.Zero);
+        using var clock = new SteppedClock(DateTimeOffset.UtcNow);
+        var activity = new SIL.Motif.Worker.WorkerRuntime.SweepActivity(TimeSpan.Zero, clock: clock);
         var failing = new[] { true, true, false, true, true };
         var outcomes = new List<bool>();
 
@@ -814,6 +817,7 @@ public sealed class RunnerSweepTests : IDisposable
                     : runtime.Jobs.ListActive(runtime.WorkspaceKey),
                 reportWarning: _ => { });
             outcomes.Add(outcome.HasActiveWork);
+            clock.Advance(SIL.Motif.Worker.WorkerRuntime.SweepActivity.MaxTransientBackoff);
         }
 
         Assert.Equal(new[] { true, true, false, true, true }, outcomes);
@@ -1026,6 +1030,89 @@ public sealed class RunnerSweepTests : IDisposable
         Assert.Equal("queued-job", outcome.JobId);
         Assert.False(Directory.Exists(orphan));
         Assert.Empty(warnings);
+    }
+
+    [Fact]
+    public async Task AKnownProjectWithADifferentLocatorIsWarnedOnceAndSkippedUntilItsFilesChange()
+    {
+        using var machine = MachineDatabase.Open(_options.Root);
+        var known = new KnownProjectRegistry(machine);
+        var original = Path.Combine(_root, "original.fwdata");
+        var moved = Path.Combine(_root, "moved.fwdata");
+        File.WriteAllText(original, "placeholder");
+        File.WriteAllText(moved, "placeholder");
+        var originalProject = new ProjectLocator(original, "original");
+        var movedProject = new ProjectLocator(moved, "moved");
+        var movedStore = ProjectDatabaseCatalog.DatabasePathFor(movedProject);
+        using (var db = MotifDatabase.OpenOwned(movedStore, movedProject, MotifSchema.CurrentSchema, new Version(1, 0)))
+        {
+            _ = db.FullPath;
+        }
+        var originalStore = ProjectDatabaseCatalog.DatabasePathFor(originalProject);
+        Directory.CreateDirectory(Path.GetDirectoryName(originalStore)!);
+        File.Copy(movedStore, originalStore, overwrite: true);
+        known.Record(ProjectWorkspaceKey.Compute(originalProject), original, DateTimeOffset.UtcNow);
+        using var clock = new SteppedClock(DateTimeOffset.UtcNow);
+        var activity = new SIL.Motif.Worker.WorkerRuntime.SweepActivity(clock: clock);
+        var warnings = new List<string>();
+
+        var first = await SweepRun.ToEndAsync(known, _runtimes, _lanes, _options, new FakeInvoker(), OwnerId,
+            CancellationToken.None, activity, reportWarning: warnings.Add);
+        clock.Advance(TimeSpan.FromMinutes(10));
+        var second = await SweepRun.ToEndAsync(known, _runtimes, _lanes, _options, new FakeInvoker(), OwnerId,
+            CancellationToken.None, activity, reportWarning: warnings.Add);
+        var third = await SweepRun.ToEndAsync(known, _runtimes, _lanes, _options, new FakeInvoker(), OwnerId,
+            CancellationToken.None, activity, reportWarning: warnings.Add);
+
+        Assert.False(first.HasActiveWork);
+        Assert.False(second.HasActiveWork);
+        Assert.False(third.HasActiveWork);
+        var single = Assert.Single(warnings);
+        Assert.Contains("different project locator", single, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("will not be retried until the project or store file changes", single, StringComparison.Ordinal);
+
+        // Replacing the mismatched store with one registered to this project makes the next sweep succeed.
+        File.Delete(originalStore);
+        File.WriteAllText(original, "updated-placeholder");
+        var recovered = await SweepRun.ToEndAsync(known, _runtimes, _lanes, _options, new FakeInvoker(), OwnerId,
+            CancellationToken.None, activity, reportWarning: warnings.Add);
+        Assert.False(recovered.HasActiveWork);
+        Assert.Single(warnings);
+    }
+
+    [Fact]
+    public void TransientSweepFailuresBackOffDeduplicateWarningsAndReportSuppressedCountOnRecovery()
+    {
+        using var clock = new SteppedClock(DateTimeOffset.UnixEpoch);
+        var activity = new SIL.Motif.Worker.WorkerRuntime.SweepActivity(clock: clock);
+        var path = Path.Combine(_root, "transient.fwdata");
+        var store = Path.Combine(_root, "transient.motif.db");
+        var warnings = new List<string>();
+        var boom = new IOException("temporary lock");
+
+        var failed = new HashSet<string>(StringComparer.Ordinal);
+        activity.RecordProjectFailure(path, "be swept", store, boom, failed, warnings.Add);
+        Assert.Single(warnings);
+        Assert.True(activity.ShouldSkipFailure(path, store));
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.True(activity.ShouldSkipFailure(path, store));
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.False(activity.ShouldSkipFailure(path, store));
+
+        failed = new HashSet<string>(StringComparer.Ordinal);
+        activity.RecordProjectFailure(path, "be swept", store, boom, failed, warnings.Add);
+        Assert.Single(warnings);
+        clock.Advance(TimeSpan.FromSeconds(3));
+        Assert.True(activity.ShouldSkipFailure(path, store));
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.False(activity.ShouldSkipFailure(path, store));
+
+        // Next sweep succeeds, so the suppressed count is reported and backoff is cleared.
+        activity.ForgetRecoveredProjects([], [], warnings.Add);
+        Assert.Equal(2, warnings.Count);
+        Assert.Contains("1 suppressed duplicate warning(s)", warnings[1], StringComparison.Ordinal);
+        Assert.False(activity.ShouldSkipFailure(path, store));
     }
 
     private sealed class Disposer(Action dispose) : IDisposable

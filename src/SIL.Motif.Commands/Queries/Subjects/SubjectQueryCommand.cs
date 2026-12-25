@@ -13,7 +13,8 @@ public static class SubjectQueryCommand
     private static readonly string[] BatchKeys = ["subject", "where", "select", "group", "having", "examples", "sort", "limit", "cursor"];
 
     /// <summary>The subject of <paramref name="request"/> read once.</summary>
-    public static CommandOutcome<JsonObject> Run(SubjectQueryRequest request, Actor actor, CancellationToken cancellationToken = default)
+    public static CommandOutcome<JsonObject> Run(SubjectQueryRequest request, Actor actor, CancellationToken cancellationToken = default,
+        Action<string>? notice = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(actor);
@@ -69,7 +70,7 @@ public static class SubjectQueryCommand
         if (request.Pair is null && pairFlag is not null)
             return Refuse(request.Subject, $"--{pairFlag} narrows the pairs of --pair suffix|prefix, so it needs --pair on words.", pairFlag);
         if (isWords && request.Pair is not null) return WordsSubject.RunPairs(request, output, actor);
-        if (isWords) return WordsSubject.Run(request, output, actor, cancellationToken);
+        if (isWords) return WordsSubject.Run(request, output, actor, cancellationToken, notice: notice);
         if (isReadings) return ReadingsSubject.Run(request, ToQuery(request), output, actor, cancellationToken);
         if (isGuide && request.Affected) return GuideSubject.RunAffected(request, ToQuery(request), output, actor);
         if (request.Subject == ReadSubjects.Affected.Name) return AffectedSubject.Run(request, ToQuery(request), output, actor, cancellationToken);

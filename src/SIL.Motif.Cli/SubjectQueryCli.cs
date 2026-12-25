@@ -55,7 +55,8 @@ internal static class SubjectQueryCli
             flags.GetValueOrDefault("segments"), flags.ContainsKey("split-hyphens"), flags.ContainsKey("affected"), budgetMs,
             flags.GetValueOrDefault("expect-loss"), flags.GetValueOrDefault("expect-changed"), flags.GetValueOrDefault("expect-gold-doubled"),
             flags.GetValueOrDefault("scope"));
-        var outcome = SubjectQueryCommand.Run(request, actor, cancellationToken);
+        var outcome = SubjectQueryCommand.Run(request, actor, cancellationToken,
+            line => InvocationOutput.Notice(NoticeKinds.Progress, line));
         return Finish(outcome, asJson, flags, positionals);
     }
 
