@@ -90,7 +90,6 @@ public sealed class GenericRecord : IObjectBase<GenericRecord>
                 var distinct = RecordInitialization.Type(this, key) is 25 or 26;
                 values[key] = JsonSerializer.SerializeToElement(history.Visible(distinct));
             }
-            dirty.Clear();
             Volatile.Write(ref dirtyLists, null);
         }
     }
