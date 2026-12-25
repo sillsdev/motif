@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Microsoft.Data.Sqlite;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Infrastructure;
@@ -12,6 +13,7 @@ using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Analysis;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Baselines;
 using SIL.WritingSystems;
@@ -20,15 +22,301 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 [Collection(LcmCacheParallelCollections.Group0)]
-public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDisposable
+public sealed class ProgressQueryTests(
+    PristineProjectFixture pristine,
+    ProgressQueryTests.SharedProgressFixture shared)
+    : IClassFixture<ProgressQueryTests.SharedProgressFixture>, IDisposable
 {
-    private readonly string _root = MachineScope.Scratch("motif-progress-tests", Guid.NewGuid().ToString("N"));
-
-    public void Dispose()
+    public sealed class SharedProgressFixture : IDisposable
     {
-        try { Directory.Delete(_root, recursive: true); }
-        catch (IOException) { } catch (UnauthorizedAccessException) { }
+        private readonly TestTempDirectory _snapshotRoot = TestTempDirectory.Create("motif-progress-snap-");
+        private readonly TestTempDirectory _workRoot = TestTempDirectory.Create("motif-progress-work-");
+        private readonly string _workProjectDir;
+        private readonly string _workManagedDir;
+        private string? _fwDataFileName;
+        private string? _pristineCapturedDir;
+        private string? _approvalPreCaptureDir;
+        private string? _approvalCapturedDir;
+        private string? _preparedApprovalDir;
+        private PreparedApprovalInfo? _approvalInfo;
+
+        internal sealed record PreparedApprovalInfo(
+            string Proposal,
+            string WritingSystem,
+            Guid AnalysedWordformId,
+            Guid ApprovedAnalysisId,
+            Guid OtherWordformId);
+
+        public string ManagedRoot => _workManagedDir;
+
+        public SharedProgressFixture()
+        {
+            try
+            {
+                _workProjectDir = Path.Combine(_workRoot.FullName, "project");
+                _workManagedDir = Path.Combine(_workRoot.FullName, "managed");
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        internal string RestorePristineCaptured(PristineProjectFixture pristine)
+        {
+            EnsurePristineCaptured(pristine);
+            return RestoreSnapshot(_pristineCapturedDir!);
+        }
+
+        internal (string Path, PreparedApprovalInfo Info) RestoreApprovalPreCapture(PristineProjectFixture pristine)
+        {
+            EnsureApprovalSnapshots(pristine);
+            return (RestoreSnapshot(_approvalPreCaptureDir!), _approvalInfo!);
+        }
+
+        internal string RestoreApprovalCaptured(PristineProjectFixture pristine)
+        {
+            EnsureApprovalSnapshots(pristine);
+            return RestoreSnapshot(_approvalCapturedDir!);
+        }
+
+        internal (string Path, PreparedApprovalInfo Info) RestorePreparedApproval(PristineProjectFixture pristine)
+        {
+            EnsureApprovalSnapshots(pristine);
+            return (RestoreSnapshot(_preparedApprovalDir!), _approvalInfo!);
+        }
+
+        private void EnsurePristineCaptured(PristineProjectFixture pristine)
+        {
+            if (_pristineCapturedDir is not null) return;
+            var path = SeedFreshWorkProject(pristine);
+            var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), _workManagedDir);
+            Assert.True(captured.Succeeded, captured.Refusal?.Message);
+            var target = Path.Combine(_snapshotRoot.FullName, "pristine-captured");
+            SnapshotWorkspaceAtomic(target);
+            _pristineCapturedDir = target;
+        }
+
+        private void EnsureApprovalSnapshots(PristineProjectFixture pristine)
+        {
+            if (_preparedApprovalDir is not null) return;
+            var path = SeedFreshWorkProject(pristine);
+            SeededText text;
+            string writingSystem;
+            using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
+            {
+                text = SeededProject.SeedText(cache, pristine.Seed);
+                var ws = cache.ServiceLocator.WritingSystems.VernacularWritingSystems.First();
+                writingSystem = ws.Id;
+                ws.CharacterSets.Clear();
+                var main = new CharacterSetDefinition("main");
+                foreach (var character in "abcdefghijklmnopqrstuvwxyz") main.Characters.Add(character.ToString());
+                ws.CharacterSets.Add(main);
+                var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisRepository>().GetObject(text.ApprovedAnalysisId);
+                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor,
+                    () => cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, Opinions.noopinion));
+                new FwDataProjectLoader().SavePrivate(cache);
+            }
+            var preCapture = Path.Combine(_snapshotRoot.FullName, "approval-pre-capture");
+            SnapshotWorkspaceAtomic(preCapture);
+            _approvalPreCaptureDir = preCapture;
+
+            var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), _workManagedDir);
+            Assert.True(captured.Succeeded, captured.Refusal?.Message);
+            var approvalCaptured = Path.Combine(_snapshotRoot.FullName, "approval-captured");
+            SnapshotWorkspaceAtomic(approvalCaptured);
+            _approvalCapturedDir = approvalCaptured;
+
+            var pending = PendingChanges.Load(new PendingChangesRequest(path, "1.0"));
+            Assert.True(pending.Succeeded, pending.Refusal?.Message);
+            var staged = PendingChanges.Put(new PutPendingChangeRequest(path, "1.0", pending.Value!.Revision,
+                new ChangeIntent("identity-approve", AnalysisChangeKinds.Approve,
+                    CanonicalId.FromGuid(text.AnalysedWordformId).Value, SeededProject.AnalysedWordForm,
+                    StoredAnalysisId: CanonicalId.FromGuid(text.ApprovedAnalysisId).Value)), TestActors.Person);
+            Assert.True(staged.Succeeded, staged.Refusal?.Message);
+            DraftRationale.Author(path, PendingChanges.DraftName, "Approve a reading", "The reading is supported.");
+            var finalized = DraftRationale.Finalize(new FinalizeRequest(path, "1.0", PendingChanges.DraftName));
+            Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+            var measured = DryRunJobRunner.Run(path, "1.0", finalized.Value!.ProposalId);
+            Assert.True(measured.Succeeded, measured.Refusal?.Message);
+
+            var prepared = Path.Combine(_snapshotRoot.FullName, "prepared-approval");
+            SnapshotWorkspaceAtomic(prepared);
+            _approvalInfo = new PreparedApprovalInfo(
+                finalized.Value.ProposalId,
+                writingSystem,
+                text.AnalysedWordformId,
+                text.ApprovedAnalysisId,
+                text.UnanalysedWordformId);
+            _preparedApprovalDir = prepared;
+        }
+
+        private string SeedFreshWorkProject(PristineProjectFixture pristine)
+        {
+            var pristineFile = pristine.CopyProjectFile();
+            var pristineDir = Path.GetDirectoryName(pristineFile)!;
+            _fwDataFileName = Path.GetFileName(pristineFile);
+            ResetDirectory(_workProjectDir);
+            ResetDirectory(_workManagedDir);
+            CopyDirectory(pristineDir, _workProjectDir);
+            Directory.CreateDirectory(_workManagedDir);
+            return Path.Combine(_workProjectDir, _fwDataFileName);
+        }
+
+        private void SnapshotWorkspaceAtomic(string targetDir)
+        {
+            QuiesceAndCheckpoint(_workProjectDir);
+            QuiesceAndCheckpoint(_workManagedDir);
+            var stagingDir = targetDir + ".staging";
+            if (Directory.Exists(stagingDir))
+                Directory.Delete(stagingDir, recursive: true);
+            try
+            {
+                Directory.CreateDirectory(stagingDir);
+                CopyDirectory(_workProjectDir, Path.Combine(stagingDir, "project"));
+                if (Directory.Exists(_workManagedDir))
+                    CopyDirectory(_workManagedDir, Path.Combine(stagingDir, "managed"));
+                else
+                    Directory.CreateDirectory(Path.Combine(stagingDir, "managed"));
+                if (Directory.Exists(targetDir))
+                    Directory.Delete(targetDir, recursive: true);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private string RestoreSnapshot(string snapshotDir)
+        {
+            var projectSnapshot = Path.Combine(snapshotDir, "project");
+            var managedSnapshot = Path.Combine(snapshotDir, "managed");
+            ResetDirectory(_workProjectDir);
+            ResetDirectory(_workManagedDir);
+            DeleteOrphanSidecarsForSnapshot(projectSnapshot, _workProjectDir);
+            DeleteOrphanSidecarsForSnapshot(managedSnapshot, _workManagedDir);
+            CopyDirectory(projectSnapshot, _workProjectDir);
+            CopyDirectory(managedSnapshot, _workManagedDir);
+            return Path.Combine(_workProjectDir, _fwDataFileName!);
+        }
+
+        private static void ResetDirectory(string path)
+        {
+            QuiesceAllDatabases(path);
+            if (Directory.Exists(path))
+                Directory.Delete(path, recursive: true);
+        }
+
+        private static void DeleteOrphanSidecarsForSnapshot(string snapshotDir, string destDir)
+        {
+            if (!Directory.Exists(snapshotDir)) return;
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+                foreach (var sourceDb in Directory.EnumerateFiles(snapshotDir, pattern, SearchOption.AllDirectories))
+                {
+                    var relative = Path.GetRelativePath(snapshotDir, sourceDb);
+                    StoreFiles.DeleteOrphanSidecars(Path.Combine(destDir, relative));
+                }
+        }
+
+        private static void QuiesceAndCheckpoint(string root)
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+                foreach (var databasePath in Directory.EnumerateFiles(root, pattern, SearchOption.AllDirectories))
+                {
+                    StoreFiles.Quiesce(databasePath);
+                    if (!File.Exists(databasePath)) continue;
+                    if (databasePath.EndsWith(".motif.db", StringComparison.OrdinalIgnoreCase))
+                        MotifDatabase.CheckpointHeldExclusively(databasePath);
+                    else
+                        CheckpointMachineDatabase(databasePath);
+                }
+        }
+
+        private static void CheckpointMachineDatabase(string databasePath)
+        {
+            using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+                   {
+                       DataSource = databasePath,
+                       Mode = SqliteOpenMode.ReadWrite,
+                       Pooling = false,
+                       DefaultTimeout = 30,
+                   }.ToString()))
+            {
+                connection.Open();
+                using var command = connection.CreateCommand();
+                command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                using var reader = command.ExecuteReader();
+                // Columns: busy, log frames, checkpointed frames; the last two are -1 outside WAL mode.
+                if (!reader.Read() || reader.GetInt64(0) != 0 || reader.GetInt64(1) > 0)
+                    throw new IOException($"SQLite checkpoint remained busy for {databasePath}.");
+            }
+            StoreFiles.Quiesce(databasePath);
+        }
+
+        private static void QuiesceAllDatabases(string root)
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+            {
+                string[] paths;
+                try { paths = Directory.GetFiles(root, pattern, SearchOption.AllDirectories); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+                foreach (var databasePath in paths)
+                {
+                    try { StoreFiles.Quiesce(databasePath); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                }
+            }
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (IsSkippedCopyFile(file)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+                File.SetLastWriteTimeUtc(destination, File.GetLastWriteTimeUtc(file));
+            }
+        }
+
+        private static bool IsSkippedCopyFile(string file) =>
+            file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-wal", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-shm", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-journal", StringComparison.OrdinalIgnoreCase);
+
+        private static void TryDeleteDirectory(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            QuiesceAllDatabases(_workRoot.FullName);
+            QuiesceAllDatabases(_snapshotRoot.FullName);
+            _workRoot.Dispose();
+            _snapshotRoot.Dispose();
+        }
     }
+
+    private readonly TestTempDirectory _temp = TestTempDirectory.Create("motif-progress-tests-");
+    private string _root => _temp.FullName;
+
+    public void Dispose() => _temp.Dispose();
 
     [Fact]
     public void MissingProjectionIsARefusal()
@@ -89,8 +377,7 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
     [Fact]
     public void PendingPublicationNeverReturnsOldCountsAsCurrent()
     {
-        var path = pristine.CopyProjectFile();
-        Capture(path);
+        var path = shared.RestorePristineCaptured(pristine);
         var marked = ProjectStoreCommand.Run(path, MotifProductVersion.CurrentText, (database, _) =>
         {
             using var connection = database.OpenConnection();
@@ -102,20 +389,14 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
         Assert.True(marked.Succeeded, marked.Refusal?.Message);
         var result = ProgressQuery.Query(new ProgressRequest(path, new ProgressScope("texts")));
         Assert.Equal("progress.index-not-ready", result.Refusal?.Code);
-        Capture(path);
+        Capture(path, shared.ManagedRoot);
         Assert.True(ProgressQuery.Query(new ProgressRequest(path, new ProgressScope("texts"))).Succeeded);
     }
 
     [Fact]
     public void DurableApplyPublishesWithoutACurrentBaseline()
     {
-        var path = pristine.CopyProjectFile();
-        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
-        {
-            SeededProject.SeedText(cache, pristine.Seed);
-            new FwDataProjectLoader().SavePrivate(cache);
-        }
-        Capture(path);
+        var path = shared.RestoreApprovalCaptured(pristine);
         var before = ProgressQuery.Query(new ProgressRequest(path, new ProgressScope("texts")));
         Assert.True(before.Succeeded, before.Refusal?.Message);
         var proposal = ApplyReconciliationTests.CreateMeasuredProposal(path, "progress-apply",
@@ -137,26 +418,12 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
     [Fact]
     public void AppliedApprovalUpdatesTheChosenPlaces()
     {
-        var path = pristine.CopyProjectFile();
-        SeededText text;
-        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
-        {
-            text = SeededProject.SeedText(cache, pristine.Seed);
-            var ws = cache.ServiceLocator.WritingSystems.VernacularWritingSystems.First();
-            ws.CharacterSets.Clear();
-            var main = new CharacterSetDefinition("main");
-            foreach (var character in "abcdefghijklmnopqrstuvwxyz") main.Characters.Add(character.ToString());
-            ws.CharacterSets.Add(main);
-            var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisRepository>().GetObject(text.ApprovedAnalysisId);
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor,
-                () => cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, Opinions.noopinion));
-            new FwDataProjectLoader().SavePrivate(cache);
-        }
+        var (path, info) = shared.RestoreApprovalPreCapture(pristine);
         var occurrenceReads = 0;
         try
         {
             TextWordsProjectionBuilder.BeforeOccurrenceRead.Value = () => occurrenceReads++;
-            Capture(path);
+            Capture(path, shared.ManagedRoot);
             Assert.True(occurrenceReads > 0);
         }
         finally { TextWordsProjectionBuilder.BeforeOccurrenceRead.Value = null; }
@@ -167,8 +434,8 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
         Assert.True(pending.Succeeded, pending.Refusal?.Message);
         var staged = PendingChanges.Put(new PutPendingChangeRequest(path, "1.0", pending.Value!.Revision,
             new ChangeIntent("progress-approve", AnalysisChangeKinds.Approve,
-                CanonicalId.FromGuid(text.AnalysedWordformId).Value, SeededProject.AnalysedWordForm,
-                StoredAnalysisId: CanonicalId.FromGuid(text.ApprovedAnalysisId).Value)), TestActors.Person);
+                CanonicalId.FromGuid(info.AnalysedWordformId).Value, SeededProject.AnalysedWordForm,
+                StoredAnalysisId: CanonicalId.FromGuid(info.ApprovedAnalysisId).Value)), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         DraftRationale.Author(path, PendingChanges.DraftName, "Approve a reading", "The reading is supported.");
         var finalized = DraftRationale.Finalize(new FinalizeRequest(path, "1.0", PendingChanges.DraftName));
@@ -287,37 +554,8 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
 
     private (string Path, string Proposal, string WritingSystem, Guid OtherWordform) PrepareApproval()
     {
-        var path = pristine.CopyProjectFile();
-        SeededText text;
-        string writingSystem;
-        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
-        {
-            text = SeededProject.SeedText(cache, pristine.Seed);
-            var ws = cache.ServiceLocator.WritingSystems.VernacularWritingSystems.First();
-            writingSystem = ws.Id;
-            ws.CharacterSets.Clear();
-            var main = new CharacterSetDefinition("main");
-            foreach (var character in "abcdefghijklmnopqrstuvwxyz") main.Characters.Add(character.ToString());
-            ws.CharacterSets.Add(main);
-            var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisRepository>().GetObject(text.ApprovedAnalysisId);
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor,
-                () => cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, Opinions.noopinion));
-            new FwDataProjectLoader().SavePrivate(cache);
-        }
-        Capture(path);
-        var pending = PendingChanges.Load(new PendingChangesRequest(path, "1.0"));
-        Assert.True(pending.Succeeded, pending.Refusal?.Message);
-        var staged = PendingChanges.Put(new PutPendingChangeRequest(path, "1.0", pending.Value!.Revision,
-            new ChangeIntent("identity-approve", AnalysisChangeKinds.Approve,
-                CanonicalId.FromGuid(text.AnalysedWordformId).Value, SeededProject.AnalysedWordForm,
-                StoredAnalysisId: CanonicalId.FromGuid(text.ApprovedAnalysisId).Value)), TestActors.Person);
-        Assert.True(staged.Succeeded, staged.Refusal?.Message);
-        DraftRationale.Author(path, PendingChanges.DraftName, "Approve a reading", "The reading is supported.");
-        var finalized = DraftRationale.Finalize(new FinalizeRequest(path, "1.0", PendingChanges.DraftName));
-        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
-        var measured = DryRunJobRunner.Run(path, "1.0", finalized.Value!.ProposalId);
-        Assert.True(measured.Succeeded, measured.Refusal?.Message);
-        return (path, finalized.Value.ProposalId, writingSystem, text.UnanalysedWordformId);
+        var (path, info) = shared.RestorePreparedApproval(pristine);
+        return (path, info.Proposal, info.WritingSystem, info.OtherWordformId);
     }
 
     [Fact]
@@ -370,8 +608,7 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
     [Fact]
     public void AFailedSaveDoesNotPublishAProgressRevision()
     {
-        var path = pristine.CopyProjectFile();
-        Capture(path);
+        var path = shared.RestorePristineCaptured(pristine);
         var before = ProgressQuery.Query(new ProgressRequest(path, new ProgressScope("texts")));
         var proposal = ApplyReconciliationTests.CreateMeasuredProposal(path, "progress-unsaved",
             CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, SeededProject.FirstGloss + " unsaved");
@@ -394,30 +631,8 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
     [Fact]
     public void ReceiptRecoveryPublishesOnceAfterAnInterruptedPublication()
     {
-        var path = pristine.CopyProjectFile();
-        SeededText text;
-        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
-        {
-            text = SeededProject.SeedText(cache, pristine.Seed);
-            var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisRepository>().GetObject(text.ApprovedAnalysisId);
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor,
-                () => cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, Opinions.noopinion));
-            new FwDataProjectLoader().SavePrivate(cache);
-        }
-        Capture(path);
-        var pending = PendingChanges.Load(new PendingChangesRequest(path, "1.0"));
-        Assert.True(pending.Succeeded, pending.Refusal?.Message);
-        var staged = PendingChanges.Put(new PutPendingChangeRequest(path, "1.0", pending.Value!.Revision,
-            new ChangeIntent("recovery-approve", AnalysisChangeKinds.Approve,
-                CanonicalId.FromGuid(text.AnalysedWordformId).Value, SeededProject.AnalysedWordForm,
-                StoredAnalysisId: CanonicalId.FromGuid(text.ApprovedAnalysisId).Value)), TestActors.Person);
-        Assert.True(staged.Succeeded, staged.Refusal?.Message);
-        DraftRationale.Author(path, PendingChanges.DraftName, "Approve a reading", "The reading is supported.");
-        var finalized = DraftRationale.Finalize(new FinalizeRequest(path, "1.0", PendingChanges.DraftName));
-        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
-        var proposal = finalized.Value!.ProposalId;
-        var measured = DryRunJobRunner.Run(path, "1.0", proposal);
-        Assert.True(measured.Succeeded, measured.Refusal?.Message);
+        var (path, info) = shared.RestorePreparedApproval(pristine);
+        var proposal = info.Proposal;
         try
         {
             ProposalCommands.BeforeProgressPublication.Value = () => throw new IOException("Publication interrupted.");
@@ -450,10 +665,11 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
         public override void Save(LcmCache cache) { }
     }
 
-    private void Capture(string path)
+    private void Capture(string path, string? managedRoot = null)
     {
-        Directory.CreateDirectory(_root);
-        var result = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), _root);
+        var target = managedRoot ?? _root;
+        Directory.CreateDirectory(target);
+        var result = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), target);
         Assert.True(result.Succeeded, result.Refusal?.Message);
     }
 }
