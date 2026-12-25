@@ -210,7 +210,10 @@ public sealed class MachinePanGlossQueue : IDisposable
     {
         try
         {
-            using var cpuJob = (JobFactory ?? PanGlossContainment.CreateJob)();
+            var jobClass = lane.RecordsHolder ? PanGlossJobClass.Batch : PanGlossJobClass.Small;
+            using var cpuJob = JobFactory is not null
+                ? JobFactory()
+                : PanGlossContainment.CreateJob(PanGlossMemoryLimit.FromEnvironment(jobClass));
             JobAdmitted?.Invoke(cpuJob);
             var overlap = lane.RecordsHolder ? null : new OverlapSampler(_holderPath);
             var recorded = 0;

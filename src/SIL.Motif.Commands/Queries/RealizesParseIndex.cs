@@ -1058,7 +1058,7 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
         SweepAbandoned(MachineScope.TempRoot);
         try
         {
-            if (PanGlossMemoryLimit.FromEnvironment() is { } ceiling && ceiling < CeilingForMemoryFiles) return null;
+            if (PanGlossMemoryLimit.FromEnvironment(PanGlossJobClass.Small) is { } ceiling && ceiling < CeilingForMemoryFiles) return null;
         }
         // An unreadable setting keeps the files on disk.
         catch (PanGlossMemoryLimitSettingException) { return null; }

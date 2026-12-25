@@ -20,8 +20,14 @@ public sealed class PanGlossMemoryLimitSettingException(string message) : Except
 public static class PanGlossMemoryLimit
 {
 
-    /// <summary>The share of physical memory used as the ceiling when the variable is unset.</summary>
+    /// <summary>The share of physical memory used as the ceiling for a batch job when the variable is unset.</summary>
     public const double DefaultFraction = 0.75;
+
+    /// <summary>
+    /// The share of physical memory used as the ceiling for a small-lane job when the variable is unset, so a small
+    /// job running beside a batch stays within 90% of available memory together.
+    /// </summary>
+    public const double SmallFraction = 0.15;
 
     private const ulong BytesPerGibibyte = 1024UL * 1024 * 1024;
 
@@ -31,17 +37,25 @@ public static class PanGlossMemoryLimit
     ];
 
     /// <summary>The ceiling the environment asks for; null means none. Throws when the value is invalid.</summary>
-    public static ulong? FromEnvironment() =>
-        Resolve(MotifSettings.Text(MotifSettings.ParserMemoryLimit), PhysicalMemoryBytes());
+    public static ulong? FromEnvironment() => FromEnvironment(PanGlossJobClass.Batch);
+
+    /// <summary>The ceiling the environment asks for on <paramref name="jobClass"/>; null means none. Throws when the value is invalid.</summary>
+    public static ulong? FromEnvironment(PanGlossJobClass jobClass) =>
+        Resolve(MotifSettings.Text(MotifSettings.ParserMemoryLimit), PhysicalMemoryBytes(),
+            jobClass == PanGlossJobClass.Small ? SmallFraction : DefaultFraction);
 
     /// <summary>The memory the runtime reports as available to this process before Motif sets its own GC heap limit; total physical memory when unconfined.</summary>
     public static ulong PhysicalMemoryBytes() =>
         (ulong)Math.Max(1, MemoryBudget.HostAvailableMemoryBytes ?? GC.GetGCMemoryInfo().TotalAvailableMemoryBytes);
 
     /// <summary>Turns a setting into a ceiling in bytes, or null for none; an unset setting takes the default.</summary>
-    public static ulong? Resolve(string? setting, ulong physicalMemoryBytes)
+    public static ulong? Resolve(string? setting, ulong physicalMemoryBytes) =>
+        Resolve(setting, physicalMemoryBytes, DefaultFraction);
+
+    /// <summary>Turns a setting into a ceiling in bytes, or null for none; an unset setting takes <paramref name="defaultFraction"/>.</summary>
+    public static ulong? Resolve(string? setting, ulong physicalMemoryBytes, double defaultFraction)
     {
-        if (string.IsNullOrWhiteSpace(setting)) return (ulong)(physicalMemoryBytes * DefaultFraction);
+        if (string.IsNullOrWhiteSpace(setting)) return (ulong)(physicalMemoryBytes * defaultFraction);
         var text = setting.Trim();
         if (string.Equals(text, "none", StringComparison.OrdinalIgnoreCase)) return null;
         var digits = text;
@@ -59,7 +73,7 @@ public static class PanGlossMemoryLimit
         throw new PanGlossMemoryLimitSettingException(
             $"{MotifSettings.ParserMemoryLimit} is '{setting}', which is not a memory limit. Use a number of bytes such as 12884901888, " +
             "a number with a binary suffix such as 12GiB or 512MiB (KiB, MiB, GiB and TiB), or none to remove the " +
-            "limit. Unset, the limit is 75% of the memory available to Motif.");
+            "limit. Unset, the limit is 75% of the memory available to Motif for a batch job (15% for a small-lane job).");
     }
 
     /// <summary>A byte count in gibibytes, for a message a person reads.</summary>

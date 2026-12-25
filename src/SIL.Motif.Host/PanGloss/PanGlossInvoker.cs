@@ -182,7 +182,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
         request.Validate();
         var frame = PanGlossInvocationStore.Capture();
         PanGlossContainmentJob job;
-        try { job = PanGlossContainment.CreateJob(); }
+        try { job = PanGlossContainment.CreateJob(PanGlossMemoryLimit.FromEnvironment(PanGlossJobClass.Small)); }
         catch (PanGlossMemoryLimitSettingException exception) { return new PanGlossOutcome.Unavailable(exception.Message); }
         using var containment = job;
         var note = new PanGlossInvocationNote { Version = ParserExecutableIdentity.CachedVersion(executable) };
