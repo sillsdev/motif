@@ -765,4 +765,53 @@ public sealed class HelpCatalogTests
         Assert.NotEmpty(guides);
         Assert.All(guides, guide => Assert.Contains("# " + guide.Title, guide.HelpPage));
     }
+
+    [Fact]
+    public void LoadDefersRefusalsAndSubjectsUntilFirstRead()
+    {
+        var catalog = HelpCatalog.Load(System.Globalization.CultureInfo.GetCultureInfo("en"));
+
+        Assert.False(catalog.RefusalWhyLoaded);
+        Assert.False(catalog.SubjectsLoaded);
+        Assert.NotNull(catalog.Find(HelpEntryKind.Command, "open"));
+        Assert.False(catalog.RefusalWhyLoaded);
+        Assert.False(catalog.SubjectsLoaded);
+
+        Assert.NotNull(catalog.RefusalWhy(RefusalCodes.BaselineMissing));
+        Assert.True(catalog.RefusalWhyLoaded);
+        Assert.False(catalog.SubjectsLoaded);
+
+        Assert.NotEmpty(catalog.Subjects);
+        Assert.True(catalog.SubjectsLoaded);
+    }
+
+    [Fact]
+    public void LegacyComposerVerbsMatchProposalCommandsDraftComposers()
+    {
+        var typed = new HashSet<string>(ComposerCatalog.Descriptors.Select(d => d.Verb), StringComparer.Ordinal);
+        var actualLegacy = SIL.Motif.Commands.ProposalCommands.DraftComposers.Keys
+            .Where(verb => !typed.Contains(verb))
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        var declaredLegacy = ComposerCatalog.LegacyComposerVerbs
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Equal(actualLegacy, declaredLegacy);
+        Assert.Same(ComposerCatalog.Descriptors, SIL.Motif.Commands.ProposalCommands.ComposerDescriptors);
+        foreach (var verb in new[] { "compose", "compose-author-text", "compose-author-phoneme", "compose-author-affix-process", "open" })
+            Assert.Equal(SIL.Motif.Commands.ProposalCommands.CitesGuideSections(verb), ComposerCatalog.CitesGuideSections(verb));
+    }
+
+    [Fact]
+    public void CommandsChangeFitHelpersHaveNoModuleInitializers()
+    {
+        foreach (var typeName in new[] { "SIL.Motif.Commands.SourceApprovalFit", "SIL.Motif.Commands.SourceChangeFit" })
+        {
+            var type = typeof(CommandCatalog).Assembly.GetType(typeName, throwOnError: true)!;
+            var methods = type.GetMethods(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+            Assert.DoesNotContain(methods, method =>
+                method.GetCustomAttributes(typeof(System.Runtime.CompilerServices.ModuleInitializerAttribute), false).Length > 0);
+        }
+    }
 }

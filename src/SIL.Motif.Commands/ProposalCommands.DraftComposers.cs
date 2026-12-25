@@ -56,8 +56,7 @@ public static partial class ProposalCommands
     public static IReadOnlyList<string> ComposerVerbs { get; } = DraftComposers.Keys.ToArray();
 
     /// <summary>What front ends need to offer each typed composer definition, in definition order.</summary>
-    public static IReadOnlyList<ComposerDescriptor> ComposerDescriptors { get; } =
-        ComposerDefinitions.All.Select(definition => new ComposerDescriptor(definition)).ToArray();
+    public static IReadOnlyList<ComposerDescriptor> ComposerDescriptors => ComposerCatalog.Descriptors;
 
     private static DraftComposer[] LegacyComposers() => new DraftComposer[]
     {

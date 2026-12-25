@@ -138,6 +138,8 @@ internal static int Run(
     {
         using var text = InvocationOutput.Begin(OutputText.Displaying(error), NoticeMode.Text);
         MemoryBudget.ReportStartup();
+        if (TryRunHelpOrUsage(args, output, error, environment, out var helpExit))
+            return helpExit;
         return RunCore(args, output, error, environment, startRunner, assess, null);
     }
     // A --json call holds its streams until the end, for one envelope; a wait alone is also written at once.
@@ -149,16 +151,140 @@ internal static int Run(
     MemoryBudget.ReportStartup();
     try
     {
+        if (TryRunHelpOrUsage(args, heldOutput, heldError, environment, out var helpExit))
+            return helpExit;
         return RunCore(args, heldOutput, heldError, environment, startRunner, assess, named);
     }
     finally
     {
         notices = scope.Notices;
         var root = environment.TryGetValue(MotifSettings.WorkerRoot, out var configured) && !string.IsNullOrWhiteSpace(configured)
-            ? configured : RunnerOptions.DefaultRoot;
+            ? configured : MotifDataPaths.DefaultWorkerRoot;
         NoticeEnvelope.Write(output, error, heldOutput.ToString(), heldError.ToString(), notices,
             line => { if (named.Path is null || !ProjectDiagnosticLog.AppendLine(named.Path, line)) ProjectDiagnosticLog.AppendMachineLine(root, line); });
     }
+}
+
+// Runs empty-arg usage and help (`help ...`, `--help`, `<verb> --help`) without JIT-compiling RunCore.
+private static bool TryRunHelpOrUsage(
+    string[] args,
+    TextWriter output,
+    TextWriter error,
+    IReadOnlyDictionary<string, string?> environment,
+    out int exitCode)
+{
+    exitCode = 0;
+    if (args is [CommandSurfacePolicy.AutonomousFlag, var leadingVerb, .. var afterVerb])
+        args = [leadingVerb, CommandSurfacePolicy.AutonomousFlag, .. afterVerb];
+    if (HelpFlagRewrite(args) is { } helpArguments)
+        args = helpArguments;
+    if (args.Length > 0 && args[0] != "help")
+        return false;
+
+    output = OutputText.Displaying(output);
+    error = OutputText.Displaying(error);
+    using var ambient = AmbientEnvironment.Push(environment);
+    var flags = new Dictionary<string, string>(StringComparer.Ordinal);
+    var positionals = new List<string>();
+    for (var i = 1; i < args.Length; i++)
+    {
+        var token = args[i];
+        if (token.StartsWith("--", StringComparison.Ordinal))
+        {
+            var key = token[2..];
+            if (i + 1 < args.Length && !args[i + 1].StartsWith('-'))
+                flags[key] = args[++i];
+            else
+                flags[key] = "true";
+        }
+        else
+        {
+            positionals.Add(token);
+        }
+    }
+
+    var usageCommand = args.Length == 0 ? "cli" : "help";
+    CliCallNote.Current?.Name(usageCommand, flags, positionals);
+
+    var autonomousFlag = flags.TryGetValue("autonomous", out var autonomousRaw) && IsTruthyFlag(autonomousRaw);
+    var commandPolicy = CommandSurfacePolicy.FromEnvironment(
+        environment.GetValueOrDefault(MotifSettings.DeveloperCommands),
+        autonomousValue: environment.GetValueOrDefault(CommandSurfacePolicy.AutonomousEnvironmentVariable),
+        autonomousFlag: autonomousFlag);
+
+    if (args.Length == 0)
+    {
+        PrintUsage(error, commandPolicy);
+        exitCode = 1;
+        return true;
+    }
+
+    exitCode = HelpCommand.Run(args[1..], commandPolicy, output, error);
+    return true;
+}
+
+// The leading non-flag words name the verb; a help flag after `--` belongs to the forwarded command.
+private static string[]? HelpFlagRewrite(string[] arguments)
+{
+    if (arguments.Length == 0 || arguments[0] == "help") return null;
+    var separator = Array.IndexOf(arguments, "--");
+    var own = separator < 0 ? arguments : arguments[..separator];
+    if (!own.Any(argument => argument is "--help" or "-h")) return null;
+    var words = own.TakeWhile(argument => !argument.StartsWith('-')).ToArray();
+    var autonomous = own.Where(argument => argument == CommandSurfacePolicy.AutonomousFlag);
+    return ["help", .. words, .. autonomous];
+}
+
+private static bool IsTruthyFlag(string value) => !string.Equals(value, "false", StringComparison.OrdinalIgnoreCase);
+
+private static void PrintUsage(TextWriter writer, CommandSurfacePolicy policy)
+{
+    writer.WriteLine("Usage: motif <command> [options]");
+    writer.WriteLine();
+    PrintSection(writer, "Commands", "Commands:", policy);
+    PrintSection(
+        writer, "Configuration",
+        "Configuration (the declared Assessment scopes and policy beside the project):", policy);
+    PrintSection(
+        writer, "Reports", "Reports (a presentation of an Assessment's stored evidence; --kind is a registry):", policy);
+    PrintSection(writer, "Corpus", "Corpus (text Motif measures against; never part of the FieldWorks project):", policy);
+    PrintSection(writer, "Project", "Project (initialization, stored Selection and read-only Assessment summaries):", policy);
+    PrintSection(
+        writer, "Baseline",
+        "Baseline (a saved-file capture of a project FieldWorks may hold open, synchronous, no queue):", policy);
+    PrintSection(
+        writer, "Assess",
+        "Assess (a synchronous PanGloss run over a Selection, stored as Assessments; no queue):", policy);
+    PrintSection(
+        writer, "Trace",
+        "Trace (one word through the Baseline grammar, attempt by attempt, as Why This Analysis? reads it):", policy);
+    PrintSection(
+        writer, "Jobs", "Jobs (the durable queue; --project selects which project's queue, except list --all):", policy);
+    var jsonVerbs = CommandCatalog.CliCommands
+        .Where(command => command.Cli!.UsageLines.Any(line => line.Contains("[--json]", StringComparison.Ordinal)))
+        .Where(policy.IsAvailable)
+        .Select(command => command.Cli!.Verb)
+        .Distinct(StringComparer.Ordinal);
+    writer.WriteLine("Global options: --json  (structured output; supported by " +
+        string.Join('/', jsonVerbs) + ")");
+}
+
+/// <summary>Prints one usage banner section: its header, then every catalogued verb's usage line(s).</summary>
+private static void PrintSection(TextWriter writer, string section, string header, CommandSurfacePolicy policy)
+{
+    var verbs = CommandCatalog.CliCommands
+        .Where(command => command.Cli!.Section == section)
+        .Where(policy.IsAvailable)
+        .ToList();
+    if (verbs.Count == 0) return;
+
+    writer.WriteLine(header);
+    foreach (var verb in verbs)
+    {
+        foreach (var line in verb.Cli!.UsageLines)
+            writer.WriteLine("  " + line);
+    }
+    writer.WriteLine();
 }
 
 /// <summary>The project a call named, which the held-stream wrapper logs to.</summary>
@@ -183,7 +309,7 @@ private static int RunCore(
     if (args is [CommandSurfacePolicy.AutonomousFlag, var leadingVerb, ..var afterVerb])
         args = [leadingVerb, CommandSurfacePolicy.AutonomousFlag, .. afterVerb];
 string ResolveRoot() => environment.TryGetValue(MotifSettings.WorkerRoot, out var root)
-    && !string.IsNullOrWhiteSpace(root) ? root : RunnerOptions.DefaultRoot;
+    && !string.IsNullOrWhiteSpace(root) ? root : MotifDataPaths.DefaultWorkerRoot;
 
 // `<verb> --help` prints the page `help <verb>` does and exits 0, so a probe can trust the code.
 if (HelpFlagRewrite(args) is { } helpArguments)
@@ -3983,17 +4109,7 @@ static bool TryReadCitation(IReadOnlyDictionary<string, string> flags, out SIL.M
     }
 }
 
-// The leading non-flag words name the verb; a help flag after `--` belongs to the forwarded command.
-static string[]? HelpFlagRewrite(string[] arguments)
-{
-    if (arguments.Length == 0 || arguments[0] == "help") return null;
-    var separator = Array.IndexOf(arguments, "--");
-    var own = separator < 0 ? arguments : arguments[..separator];
-    if (!own.Any(argument => argument is "--help" or "-h")) return null;
-    var words = own.TakeWhile(argument => !argument.StartsWith('-')).ToArray();
-    var autonomous = own.Where(argument => argument == CommandSurfacePolicy.AutonomousFlag);
-    return ["help", .. words, .. autonomous];
-}
+
 
 static void Warn(string line) => InvocationOutput.Notice(NoticeKinds.Warning, line);
 static void Progress(string line) => InvocationOutput.Notice(NoticeKinds.Progress, line);
@@ -4220,55 +4336,7 @@ static int RefuseUnavailableCommand(
     return FailureEnvelope.ExitCodeFor(FailureReason.Refused);
 }
 
-static void PrintUsage(TextWriter writer, CommandSurfacePolicy policy)
-{
-    writer.WriteLine("Usage: motif <command> [options]");
-    writer.WriteLine();
-    PrintSection(writer, "Commands", "Commands:", policy);
-    PrintSection(
-        writer, "Configuration",
-        "Configuration (the declared Assessment scopes and policy beside the project):", policy);
-    PrintSection(
-        writer, "Reports", "Reports (a presentation of an Assessment's stored evidence; --kind is a registry):", policy);
-    PrintSection(writer, "Corpus", "Corpus (text Motif measures against; never part of the FieldWorks project):", policy);
-    PrintSection(writer, "Project", "Project (initialization, stored Selection and read-only Assessment summaries):", policy);
-    PrintSection(
-        writer, "Baseline",
-        "Baseline (a saved-file capture of a project FieldWorks may hold open, synchronous, no queue):", policy);
-    PrintSection(
-        writer, "Assess",
-        "Assess (a synchronous PanGloss run over a Selection, stored as Assessments; no queue):", policy);
-    PrintSection(
-        writer, "Trace",
-        "Trace (one word through the Baseline grammar, attempt by attempt, as Why This Analysis? reads it):", policy);
-    PrintSection(
-        writer, "Jobs", "Jobs (the durable queue; --project selects which project's queue, except list --all):", policy);
-    var jsonVerbs = CommandCatalog.CliCommands
-        .Where(command => command.Cli!.UsageLines.Any(line => line.Contains("[--json]", StringComparison.Ordinal)))
-        .Where(policy.IsAvailable)
-        .Select(command => command.Cli!.Verb)
-        .Distinct(StringComparer.Ordinal);
-    writer.WriteLine("Global options: --json  (structured output; supported by " +
-        string.Join('/', jsonVerbs) + ")");
-}
 
-/// <summary>Prints one usage banner section: its header, then every catalogued verb's usage line(s).</summary>
-static void PrintSection(TextWriter writer, string section, string header, CommandSurfacePolicy policy)
-{
-    var verbs = CommandCatalog.CliCommands
-        .Where(command => command.Cli!.Section == section)
-        .Where(policy.IsAvailable)
-        .ToList();
-    if (verbs.Count == 0) return;
-
-    writer.WriteLine(header);
-    foreach (var verb in verbs)
-    {
-        foreach (var line in verb.Cli!.UsageLines)
-            writer.WriteLine("  " + line);
-    }
-    writer.WriteLine();
-}
 
 static bool TryParseReadOccurrences(string? value, Guid textId,
     out IReadOnlyList<OccurrenceAnchor>? occurrences)
@@ -4476,7 +4544,7 @@ static string ReadBoundedUtf8File(string path, int maximumBytes)
 static ApplyAttribution ApplyAttributionFromFlags(Dictionary<string, string> flags) =>
     new(flags.GetValueOrDefault("message"), flags.TryGetValue("note", out var note) && IsTruthyFlag(note));
 
-static bool IsTruthyFlag(string value) => !string.Equals(value, "false", StringComparison.OrdinalIgnoreCase);
+
 
 static IReadOnlyList<string> ReadRepeatedFlagValues(Dictionary<string, string> flags, string name) =>
     flags.TryGetValue(name, out var value)

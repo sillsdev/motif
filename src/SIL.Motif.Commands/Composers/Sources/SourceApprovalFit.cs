@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using SIL.LCModel;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Runner.Operations;
@@ -14,12 +13,7 @@ internal static class SourceApprovalFit
     /// <summary>The domain the approval composer names in the fit evidence of its pending rows.</summary>
     internal const string Domain = "scripture-approval";
 
-#pragma warning disable CA2255 // Load-time registration makes the check available before any pending list is read.
-    [ModuleInitializer]
-    internal static void Register() => GenericChangeFits.Register(Domain, Check);
-#pragma warning restore CA2255
-
-    private static string? Check(LcmCache cache, Proposal proposal, OperationEnvelope operation, GenericChangeFit fit)
+    internal static string? Check(LcmCache cache, Proposal proposal, OperationEnvelope operation, GenericChangeFit fit)
     {
         if (operation.Kind is not (ScriptureApprovalOperationKinds.Approve or ScriptureApprovalOperationKinds.Clear)) return null;
         if (operation.Target is not { } target) return ChangeFitReasons.FingerprintIncomplete;

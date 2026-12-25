@@ -136,14 +136,15 @@ public sealed class HelpCatalog
     private readonly Lazy<IReadOnlyList<HelpEntry>> _entries;
     private readonly Lazy<Dictionary<string, HelpEntry>> _guideByCode;
 
-    private readonly IReadOnlyDictionary<string, string> _refusalWhy;
+    private readonly Lazy<IReadOnlyDictionary<string, string>> _refusalWhy;
+    private readonly Lazy<IReadOnlyList<SubjectHelp>> _subjects;
 
     private HelpCatalog(
         string locale, IReadOnlyList<HelpEntry> entries, Func<IReadOnlyList<HelpEntry>> readGuides,
-        IReadOnlyDictionary<string, string> refusalWhy, IReadOnlyList<SubjectHelp> subjects)
+        Func<IReadOnlyDictionary<string, string>> readRefusalWhy, Func<IReadOnlyList<SubjectHelp>> readSubjects)
     {
-        Subjects = subjects;
-        _refusalWhy = refusalWhy;
+        _subjects = new Lazy<IReadOnlyList<SubjectHelp>>(readSubjects);
+        _refusalWhy = new Lazy<IReadOnlyDictionary<string, string>>(readRefusalWhy);
         Locale = locale;
         _byCode = entries.ToDictionary(entry => (entry.Kind, entry.Code));
         // Guide titles come from the page text, so the Guide entries are built when first asked for.
@@ -152,6 +153,9 @@ public sealed class HelpCatalog
         _entries = new Lazy<IReadOnlyList<HelpEntry>>(() => entries.Concat(_guides.Value).ToArray());
     }
 
+    internal bool RefusalWhyLoaded => _refusalWhy.IsValueCreated;
+    internal bool SubjectsLoaded => _subjects.IsValueCreated;
+
     /// <summary>The root used for links to the Motif documentation site.</summary>
     public static string SiteRoot => SiteRootValue;
 
@@ -159,7 +163,7 @@ public sealed class HelpCatalog
     public string Locale { get; }
 
     /// <summary>Every composer Subject with its title and description, in id order.</summary>
-    public IReadOnlyList<SubjectHelp> Subjects { get; }
+    public IReadOnlyList<SubjectHelp> Subjects => _subjects.Value;
 
     /// <summary>All command, glossary, and Guide entries in stable kind and code order.</summary>
     public IReadOnlyList<HelpEntry> Entries => _entries.Value;
@@ -214,7 +218,7 @@ public sealed class HelpCatalog
                             ?? throw new InvalidDataException($"The Help Guide index '{GuideIndexResource}' is not embedded."));
                 return BuildGuideEntries(locale, ReadGuidePages(EnglishLocale), ReadGuidePages(locale));
             },
-            ReadRefusalWhy(locale), ReadSubjects(locale));
+            () => ReadRefusalWhy(locale), () => ReadSubjects(locale));
     }
 
     /// <summary>
@@ -222,7 +226,7 @@ public sealed class HelpCatalog
     /// Help has none. A translation supplies the codes it has; English fills the rest.
     /// </summary>
     /// <param name="code">The exact refusal code, such as <c>baseline.missing</c>.</param>
-    public string? RefusalWhy(string code) => _refusalWhy.GetValueOrDefault(code);
+    public string? RefusalWhy(string code) => _refusalWhy.Value.GetValueOrDefault(code);
 
     /// <summary>Finds an entry by its kind and exact code.</summary>
     /// <param name="kind">The entry category.</param>

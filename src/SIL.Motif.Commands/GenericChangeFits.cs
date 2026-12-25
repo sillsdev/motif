@@ -21,7 +21,11 @@ internal static class GenericChangeFits
     /// <summary>Reads one operation of a Proposal against the saved project.</summary>
     internal delegate string? Check(LcmCache cache, Proposal proposal, OperationEnvelope operation, GenericChangeFit fit);
 
-    private static readonly Dictionary<string, Check> Checks = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, Check> Checks = new(StringComparer.Ordinal)
+    {
+        [SourceApprovalFit.Domain] = SourceApprovalFit.Check,
+        [SourceChangeFit.Domain] = SourceChangeFit.Check,
+    };
 
     /// <summary>Registers the check of a domain; a domain has one.</summary>
     internal static void Register(string domain, Check check)

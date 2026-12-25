@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
@@ -16,12 +15,7 @@ internal static class SourceChangeFit
     /// <summary>The domain the Source composers name in the fit evidence of their pending rows.</summary>
     internal const string Domain = "scripture-source";
 
-#pragma warning disable CA2255 // Load-time registration makes the check available before any pending list is read.
-    [ModuleInitializer]
-    internal static void Register() => GenericChangeFits.Register(Domain, Check);
-#pragma warning restore CA2255
-
-    private static string? Check(LcmCache cache, Proposal proposal, OperationEnvelope operation, GenericChangeFit fit)
+    internal static string? Check(LcmCache cache, Proposal proposal, OperationEnvelope operation, GenericChangeFit fit)
     {
         try
         {
