@@ -167,23 +167,23 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
             CopyDirectory(snapshotDir, workDir);
         }
 
-        private static void CopyDirectory(string source, string destination)
-        {
-            Directory.CreateDirectory(destination);
-            foreach (var dir in Directory.GetDirectories(source, "*", SearchOption.AllDirectories))
-                Directory.CreateDirectory(Path.Combine(destination, Path.GetRelativePath(source, dir)));
-            foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
-            {
-                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
-                var target = Path.Combine(destination, Path.GetRelativePath(source, file));
-                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                File.Copy(file, target, overwrite: true);
-            }
-        }
-
         public void Dispose()
         {
             TryDeleteDirectory(_root);
+        }
+    }
+
+    private static void CopyDirectory(string source, string destination)
+    {
+        Directory.CreateDirectory(destination);
+        foreach (var dir in Directory.GetDirectories(source, "*", SearchOption.AllDirectories))
+            Directory.CreateDirectory(Path.Combine(destination, Path.GetRelativePath(source, dir)));
+        foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+        {
+            if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+            var target = Path.Combine(destination, Path.GetRelativePath(source, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(file, target, overwrite: true);
         }
     }
 
@@ -370,7 +370,12 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
     protected static IReadOnlyList<OccurrenceApproval> Approvals(World world)
     {
         using var cache = new FwDataProjectLoader().LoadCache(world.Path);
-        var passages = ParatextPassages.Read(world.Folder).ToDictionary(passage => passage.Locator);
+        return Approvals(cache, world.Folder);
+    }
+
+    protected static IReadOnlyList<OccurrenceApproval> Approvals(LcmCache cache, string folder)
+    {
+        var passages = ParatextPassages.Read(folder).ToDictionary(passage => passage.Locator);
         return SourceApprovals.Read(cache, "WEB").SelectMany(pair => SourceApprovals.Evaluate(cache, pair.Value, passages[pair.Key]))
             .OrderBy(approval => approval.Anchor, StringComparer.Ordinal).ToArray();
     }
@@ -384,9 +389,12 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
     protected static Opinions Opinion(string path, CanonicalId analysis)
     {
         using var cache = new FwDataProjectLoader().LoadCache(path);
-        return ((IWfiAnalysis)cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(analysis.ToGuid()))
-            .GetAgentOpinion(cache.LangProject.DefaultUserAgent);
+        return Opinion(cache, analysis);
     }
+
+    protected static Opinions Opinion(LcmCache cache, CanonicalId analysis) =>
+        ((IWfiAnalysis)cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(analysis.ToGuid()))
+            .GetAgentOpinion(cache.LangProject.DefaultUserAgent);
 
     protected static void SetOpinion(string path, CanonicalId analysis, Opinions opinion)
     {
@@ -473,14 +481,18 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
     {
         private readonly World _world;
         private readonly string _theirsHome;
-
+        private readonly string _snapshotRoot;
         private readonly InstallationMachine? _theirMachine;
+        private readonly Dictionary<string, string> _snapshots = new(StringComparer.Ordinal);
+        private string? _lastCapturedHash;
 
         public TwoInstallations(World world, Guid? copiedId = null, string? copiedIdFile = null, InstallationMachine? theirMachine = null)
         {
             _theirMachine = theirMachine;
             _world = world;
-            _theirsHome = Path.Combine(Path.GetDirectoryName(world.Path)!, "theirs-local-" + Guid.NewGuid().ToString("N")[..8]);
+            var dir = Path.GetDirectoryName(world.Path)!;
+            _theirsHome = Path.Combine(dir, "theirs-local-" + Guid.NewGuid().ToString("N")[..8]);
+            _snapshotRoot = Path.Combine(dir, "side-snapshots-" + Guid.NewGuid().ToString("N")[..8]);
             var theirsLocal = MotifDataPaths.ScriptureLocalIn(_theirsHome);
             Directory.CreateDirectory(Path.GetDirectoryName(theirsLocal)!);
             // The other installation has the same Source folder but its own local file.
@@ -509,8 +521,21 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
 
         public string Side(byte[] start, string name, Action work)
         {
-            File.WriteAllBytes(_world.Path, start);
-            Capture(_world.Path);
+            var hash = HashBytes(start);
+            if (_snapshots.TryGetValue(hash, out var snapshotDir))
+            {
+                RestoreState(snapshotDir);
+            }
+            else
+            {
+                if (_lastCapturedHash != hash)
+                {
+                    File.WriteAllBytes(_world.Path, start);
+                    Capture(_world.Path);
+                }
+                _snapshots[hash] = SnapshotState(hash);
+            }
+            _lastCapturedHash = null;
             work();
             Applied(_world.Path);
             var copy = Path.Combine(Path.GetDirectoryName(_world.Path)!, name + ".fwdata");
@@ -525,7 +550,65 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
             var clashes = MergeByGuid(ancestor, ours, theirs, _world.Path);
             Assert.DoesNotContain(clashes, clash => ApprovalItemGuids(_world.Path).Contains(Guid.Parse(clash.Guid)));
             Capture(_world.Path);
+            _lastCapturedHash = HashBytes(File.ReadAllBytes(_world.Path));
             return _world.Path;
+        }
+
+        private static string HashBytes(byte[] bytes) =>
+            Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+
+        private string SnapshotState(string hash)
+        {
+            var targetDir = Path.Combine(_snapshotRoot, hash);
+            var stagingDir = targetDir + ".staging";
+            var storePath = StorePathFor(_world.Path);
+            var rootDir = Root(_world.Path);
+            QuiesceDatabasesUnder(rootDir);
+            StoreFiles.Quiesce(storePath);
+            if (File.Exists(storePath))
+                MotifDatabase.CheckpointHeldExclusively(storePath);
+            TryDeleteDirectory(stagingDir);
+            try
+            {
+                Directory.CreateDirectory(stagingDir);
+                var snappedFwData = Path.Combine(stagingDir, "project.fwdata");
+                File.Copy(_world.Path, snappedFwData, overwrite: true);
+                File.SetLastWriteTimeUtc(snappedFwData, File.GetLastWriteTimeUtc(_world.Path));
+                if (File.Exists(storePath))
+                    File.Copy(storePath, Path.Combine(stagingDir, "store.motif.db"), overwrite: true);
+                if (Directory.Exists(rootDir))
+                    CopyDirectory(rootDir, Path.Combine(stagingDir, "root"));
+                TryDeleteDirectory(targetDir);
+                Directory.Move(stagingDir, targetDir);
+                return targetDir;
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private void RestoreState(string snapshotDir)
+        {
+            var storePath = StorePathFor(_world.Path);
+            var rootDir = Root(_world.Path);
+            QuiesceDatabasesUnder(rootDir);
+            TryQuiesceStore(storePath);
+            if (File.Exists(storePath))
+                File.Delete(storePath);
+            TryDeleteOrphanSidecars(storePath);
+            if (Directory.Exists(rootDir))
+                Directory.Delete(rootDir, recursive: true);
+            var snappedFwData = Path.Combine(snapshotDir, "project.fwdata");
+            File.Copy(snappedFwData, _world.Path, overwrite: true);
+            File.SetLastWriteTimeUtc(_world.Path, File.GetLastWriteTimeUtc(snappedFwData));
+            var snappedStore = Path.Combine(snapshotDir, "store.motif.db");
+            if (File.Exists(snappedStore))
+                File.Copy(snappedStore, storePath, overwrite: true);
+            var snappedRoot = Path.Combine(snapshotDir, "root");
+            if (Directory.Exists(snappedRoot))
+                CopyDirectory(snappedRoot, rootDir);
         }
     }
 

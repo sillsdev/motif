@@ -703,7 +703,11 @@ public sealed class SourceApprovalPart4Tests(PristineProjectFixture pristine, So
     public void ApprovingChoosesTheAnalysisAndApprovesItsUnknownOpinionAndASecondApplyHasNothingLeft()
     {
         var world = World_();
-        Assert.Equal(Opinions.noopinion, Opinion(world.Path, world.LampA));
+        using (var before = new FwDataProjectLoader().LoadCache(world.Path))
+        {
+            Assert.Equal(Opinions.noopinion, Opinion(before, world.LampA));
+            Assert.Empty(Approvals(before, world.Folder));
+        }
 
         var staged = Stage(world, "MAT 1:1#2", world.LampA);
 
@@ -711,13 +715,15 @@ public sealed class SourceApprovalPart4Tests(PristineProjectFixture pristine, So
         Assert.Contains(staged.Operations, operation => operation.Kind == "analysis/wfiAnalysis/addRefEvaluations");
         Assert.Contains(staged.Operations, operation => operation.Kind == ScriptureApprovalOperationKinds.Approve);
         Assert.NotEmpty(Pending(world.Path).Changes);
-        Assert.Empty(Approvals(world));
 
         Applied(world.Path);
 
-        Assert.Equal(Opinions.approves, Opinion(world.Path, world.LampA));
-        var approval = Assert.Single(Approvals(world));
-        Assert.Equal(("MAT 1:1#2", world.LampA.ToGuid(), ApprovalState.Approved), (approval.Anchor, approval.Analysis, approval.State));
+        using (var after = new FwDataProjectLoader().LoadCache(world.Path))
+        {
+            Assert.Equal(Opinions.approves, Opinion(after, world.LampA));
+            var approval = Assert.Single(Approvals(after, world.Folder));
+            Assert.Equal(("MAT 1:1#2", world.LampA.ToGuid(), ApprovalState.Approved), (approval.Anchor, approval.Analysis, approval.State));
+        }
         Assert.False(Apply(world.Path).Value?.Applied ?? false);
         Assert.Equal(0, Stage(world, "MAT 1:1#2", world.LampA).Approved);
     }
@@ -773,8 +779,8 @@ public sealed class SourceApprovalPart4Tests(PristineProjectFixture pristine, So
             Assert.Equal(["MAT 1"], read.Unreadable);
             Assert.Equal(["MAT 2"], read.Documents.Keys);
             Assert.Empty(read.Conflicts);
+            Assert.Equal(["MAT 2:1#2"], Approvals(cache, world.Folder).Select(approval => approval.Anchor));
         }
-        Assert.Equal(["MAT 2:1#2"], Approvals(world).Select(approval => approval.Anchor));
         Assert.Equal(((int?)1, "unreadable"), Progress(world));
 
         // The sub-items arrive without the field's definition, as from a copy that never had it.
@@ -889,8 +895,9 @@ public sealed class SourceApprovalPart4Tests(PristineProjectFixture pristine, So
     {
         var world = World_();
         SetOpinion(world.Path, world.LampB, Opinions.approves);
+        var reading = Reading(world.Path);
         SourceApprovalStageResponse Bulk() => ProposalCommands.StageSourceApprove(new SourceApproveRequest(world.Path, "WEB",
-            "MAT 1:1#2", Wordform: world.LampWordform.Value, Reading: Reading(world.Path), Bulk: true), TestActors.Person).Value!;
+            "MAT 1:1#2", Wordform: world.LampWordform.Value, Reading: reading, Bulk: true), TestActors.Person).Value!;
 
         // The reading is analysis A; FieldWorks guesses the approved B at the other Occurrences.
         Assert.Equal(1, Bulk().Approved);
