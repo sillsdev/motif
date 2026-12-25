@@ -10,6 +10,7 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Review;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
@@ -189,6 +190,55 @@ public sealed class CheckCommandTests(PristineProjectFixture pristine) : IDispos
         var response = CheckCommand.Compare(words, [], LowercasePass.None, before, after);
 
         Assert.Equal(150, response.Gained.Rows.Count);
+    }
+
+    [Fact]
+    public void AWordNotSegmentableBeforeIsJudgedOnItsAfterSide()
+    {
+        string[] words = ["now-read", "still-empty", "both-unseg", "capped-before"];
+        var before = new Dictionary<string, CheckCommand.Answer>(StringComparer.Ordinal)
+        {
+            ["now-read"] = new([], "not-segmentable", null),
+            ["still-empty"] = new([], "not-segmentable", null),
+            ["both-unseg"] = new([], "not-segmentable", null),
+            ["capped-before"] = new([], "capped", null),
+        };
+        var after = new Dictionary<string, CheckCommand.Answer>(StringComparer.Ordinal)
+        {
+            ["now-read"] = new([new("k1", "a:one")], null, null),
+            ["still-empty"] = new([], null, null),
+            ["both-unseg"] = new([], "not-segmentable", null),
+            ["capped-before"] = new([new("k2", "b:two")], null, null),
+        };
+
+        var response = CheckCommand.Compare(words, [], LowercasePass.None, before, after);
+
+        var gained = Assert.Single(response.Gained.Rows);
+        Assert.Equal("now-read", gained.Word);
+        Assert.Equal(0, gained.Before);
+        Assert.Equal(1, gained.After);
+        Assert.Equal(["a:one"], gained.Readings);
+        Assert.Equal("before: could not be read", gained.Note);
+        Assert.Equal(["still-empty"], response.NoReading.Rows);
+        Assert.Equal(["both-unseg", "capped-before"], response.Unknown.Rows.Select(row => row.Word));
+        Assert.Equal(TrialGateState.Unmeasured, response.Verdict);
+    }
+
+    [Fact]
+    public void OnlyNotSegmentableBeforeWordsBecomeGreenWhenAfterFinishesCleanly()
+    {
+        string[] words = ["now-read", "still-empty"];
+        var before = words.ToDictionary(w => w, _ => new CheckCommand.Answer([], "not-segmentable", null));
+        var after = new Dictionary<string, CheckCommand.Answer>(StringComparer.Ordinal)
+        {
+            ["now-read"] = new([new("k1", "a:one")], null, null),
+            ["still-empty"] = new([], null, null),
+        };
+
+        var response = CheckCommand.Compare(words, [], LowercasePass.None, before, after);
+
+        Assert.Equal(0, response.Unknown.Total);
+        Assert.Equal(TrialGateState.Green, response.Verdict);
     }
 
     // Every file of the project folder and its length and time; SQLite's own index files come and go with any read.

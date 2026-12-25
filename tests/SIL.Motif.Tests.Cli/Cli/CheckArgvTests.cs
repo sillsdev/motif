@@ -47,6 +47,21 @@ public sealed class CheckArgvTests
         Assert.Contains("and 20 more parser warnings; --json lists every one", text, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void TheTextShowsWhenBeforeCouldNotBeRead()
+    {
+        var gained = new CheckGained("new-word", ["a:one"], 0, 1) { Note = "before: could not be read" };
+        var check = new CheckResponse("d", "r", "baseline", 1, 0,
+            new CheckRows<CheckGained>(1, [gained]), new CheckRows<CheckReadings>(0, []), 0,
+            new CheckRows<CheckDoubled>(0, []), new CheckNever(0, 0, [], []), new CheckRows<CheckUnknown>(0, []),
+            new CheckRows<string>(0, []), [],
+            new CheckParserWork(0, 0, 0, new(0, 0, 0, 0, 0, 0), false), 0, null);
+
+        var text = global::SIL.Motif.Cli.Rendering.CheckText.Render(check);
+
+        Assert.Contains("new-word (0 -> 1; before: could not be read): a:one", text, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("nothing", 0)]
     [InlineData("other lost", 0)]

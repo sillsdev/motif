@@ -32,7 +32,7 @@ internal static class CheckText
             word => word);
         Rows("Same reading, other form", check.SameReading, row => $"{row.Word}: {row.Before} -> {row.After}");
         Rows("Words that gained other readings", check.Gained,
-            row => $"{row.Word} ({row.Before} -> {row.After}): " + string.Join(" | ", row.Readings));
+            row => $"{row.Word} ({row.Before} -> {row.After}{(row.Note is null ? "" : $"; {row.Note}")}): " + string.Join(" | ", row.Readings));
         Rows("Words that lost other readings", check.Lost, Readings);
         if (check.SameTextOtherObjects > 0)
             Line($"Words with readings that read the same but name other objects: {check.SameTextOtherObjects}");
@@ -46,7 +46,7 @@ internal static class CheckText
             foreach (var row in check.Never.Unknown) Line($"  unknown {row.Word}: {row.Why}");
         }
         Rows("Unknown, in neither list above", check.Unknown, row => $"{row.Word}: {row.Why} ({row.Side})");
-        Rows("Words with no reading before and after", check.NoReading, word => word);
+        Rows("Words with no reading before (or unsegmentable before) and after", check.NoReading, word => word);
         foreach (var warning in check.ParserWarnings.Take(CheckResponse.RowsShown)) text.AppendLine(warning);
         if (check.ParserWarnings.Count > CheckResponse.RowsShown)
             Line($"and {check.ParserWarnings.Count - CheckResponse.RowsShown} more parser warnings; --json lists every one");

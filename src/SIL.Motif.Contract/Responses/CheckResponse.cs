@@ -10,7 +10,12 @@ public sealed record CheckReadings(string Word, IReadOnlyList<string> Readings);
 public sealed record CheckReplaced(string Word, string Before, string After);
 
 /// <summary>The readings a word gained, with how many it had before and has with the Draft.</summary>
-public sealed record CheckGained(string Word, IReadOnlyList<string> Readings, int Before, int After);
+public sealed record CheckGained(string Word, IReadOnlyList<string> Readings, int Before, int After)
+{
+    /// <summary>Why the before side had no reading to compare, or null when it was read normally.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Note { get; init; }
+}
 
 /// <summary>A word a Trial would hold for <c>--expect-gold-doubled</c>, with its reading counts.</summary>
 public sealed record CheckDoubled(string Word, int Before, int After);
@@ -54,7 +59,7 @@ public sealed record CheckRows<T>(int Total, IReadOnlyList<T> Rows);
 /// <param name="Never">The forms that must not parse.</param>
 /// <param name="Unknown">Named words with no complete answer on some side; they are in neither Gained nor Lost.</param>
 /// <param name="ParserWork">Parser work before and after.</param>
-/// <param name="NoReading">Named words the parser finished and gave no reading, both before and after.</param>
+/// <param name="NoReading">Named words the parser finished with no reading after, and no reading or not segmentable before.</param>
 /// <param name="ParserWarnings">The warnings that leave words unknown because the parser skipped a rule.</param>
 /// <param name="Seconds">How long the check took.</param>
 /// <param name="MegabytesWritten">What this process and the parsers it ran wrote to disk; null where the system does not say.</param>
