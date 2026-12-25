@@ -9,7 +9,10 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
+using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Store;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Runner.Composers;
@@ -21,8 +24,197 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 [Collection(LcmCacheParallelCollections.Group2)]
-public sealed class RewriteLexemeFormPatternTests(PristineProjectFixture pristine)
+public sealed class RewriteLexemeFormPatternTests(
+    PristineProjectFixture pristine,
+    RewriteLexemeFormPatternTests.SharedRewriteFixture shared)
+    : IClassFixture<RewriteLexemeFormPatternTests.SharedRewriteFixture>
 {
+    public sealed class SharedRewriteFixture : IDisposable
+    {
+        private readonly string? _snapshotRoot;
+        private readonly string _workDir;
+        private readonly string _snapshotDir;
+        private string? _projectPath;
+        private bool _built;
+
+        public SharedRewriteFixture()
+        {
+            try
+            {
+                _snapshotRoot = MachineScope.UniqueScratch("motif-rewrite-lexeme-snapshots-");
+                _workDir = Path.Combine(_snapshotRoot, "work");
+                _snapshotDir = Path.Combine(_snapshotRoot, "snapshot");
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        internal string RestoreBaseProject(PristineProjectFixture pristine)
+        {
+            EnsureBuilt(pristine);
+            var storePath = StorePathFor(_projectPath!);
+            RestoreDirectory(_snapshotDir, _workDir, storePath);
+            return _projectPath!;
+        }
+
+        private void EnsureBuilt(PristineProjectFixture pristine)
+        {
+            if (_built) return;
+            try
+            {
+                var copied = pristine.CopyProjectFile();
+                var sourceDir = Path.GetDirectoryName(copied)!;
+                var fwDataName = Path.GetFileName(copied);
+                QuiesceDatabasesUnder(_workDir);
+                if (Directory.Exists(_workDir))
+                    Directory.Delete(_workDir, recursive: true);
+                CopyDirectory(sourceDir, _workDir);
+                var projectPath = Path.Combine(_workDir, fwDataName);
+                // Initialize the sibling project store schema once so each test skips schema creation.
+                var opened = ProjectStoreCommand.Run(projectPath, Version,
+                    (_, _) => CommandOutcome<string>.Success("ok"));
+                Assert.True(opened.Succeeded, opened.Refusal?.Message);
+                SnapshotDirectoryAtomic(_workDir, projectPath, _snapshotDir);
+                _projectPath = projectPath;
+                _built = true;
+            }
+            catch
+            {
+                QuiesceDatabasesUnder(_workDir);
+                TryDeleteDirectory(_workDir);
+                TryDeleteDirectory(_snapshotDir);
+                _projectPath = null;
+                _built = false;
+                throw;
+            }
+        }
+
+        private static string StorePathFor(string fwDataPath)
+        {
+            var full = Path.GetFullPath(fwDataPath);
+            var project = new ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string fwDataPath, string targetDir)
+        {
+            var storePath = StorePathFor(fwDataPath);
+            CheckpointDatabasesUnder(sourceDir, storePath);
+            var stagingDir = targetDir + ".staging";
+            QuiesceDatabasesUnder(stagingDir);
+            if (Directory.Exists(stagingDir))
+                Directory.Delete(stagingDir, recursive: true);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                QuiesceDatabasesUnder(targetDir);
+                if (Directory.Exists(targetDir))
+                    Directory.Delete(targetDir, recursive: true);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static void RestoreDirectory(string snapshotDir, string workDir, string extraDbPath)
+        {
+            var databases = CollectDatabasesUnder(workDir, extraDbPath);
+            QuiesceDatabasesUnder(workDir);
+            TryQuiesceStore(extraDbPath);
+            if (Directory.Exists(workDir))
+                Directory.Delete(workDir, recursive: true);
+            foreach (var db in databases)
+                StoreFiles.DeleteOrphanSidecars(db);
+            CopyDirectory(snapshotDir, workDir);
+        }
+
+        private static HashSet<string> CollectDatabasesUnder(string root, string? extraDbPath = null)
+        {
+            var dbs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (extraDbPath is not null) dbs.Add(extraDbPath);
+            if (!Directory.Exists(root)) return dbs;
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+                foreach (var db in Directory.EnumerateFiles(root, pattern, SearchOption.AllDirectories))
+                    dbs.Add(db);
+            return dbs;
+        }
+
+        private static void CheckpointDatabasesUnder(string root, string? extraDbPath = null)
+        {
+            foreach (var db in CollectDatabasesUnder(root, extraDbPath))
+            {
+                if (!File.Exists(db)) continue;
+                StoreFiles.Quiesce(db);
+                MotifDatabase.CheckpointHeldExclusively(db);
+            }
+        }
+
+        private static void CopyDirectory(string source, string destination)
+        {
+            Directory.CreateDirectory(destination);
+            foreach (var dir in Directory.GetDirectories(source, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destination, Path.GetRelativePath(source, dir)));
+            foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+            {
+                if (ShouldSkipCopyFile(file)) continue;
+                var target = Path.Combine(destination, Path.GetRelativePath(source, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(file, target, overwrite: true);
+                File.SetLastWriteTimeUtc(target, File.GetLastWriteTimeUtc(file));
+            }
+        }
+
+        private static bool ShouldSkipCopyFile(string file) =>
+            file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-wal", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-shm", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-journal", StringComparison.OrdinalIgnoreCase);
+
+        private static void TryQuiesceStore(string storePath)
+        {
+            try { StoreFiles.Quiesce(storePath); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        private static void QuiesceDatabasesUnder(string root)
+        {
+            if (!Directory.Exists(root)) return;
+            try
+            {
+                foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+                    foreach (var db in Directory.EnumerateFiles(root, pattern, SearchOption.AllDirectories))
+                        TryQuiesceStore(db);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        private static void TryDeleteDirectory(string path)
+        {
+            QuiesceDatabasesUnder(path);
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            if (_snapshotRoot is not null)
+                TryDeleteDirectory(_snapshotRoot);
+        }
+    }
+
     private const string Version = "0.1.0";
     private const string Verb = "compose-rewrite-lexeme-form";
     private const string Marked = " ** (w)";
@@ -35,11 +227,48 @@ public sealed class RewriteLexemeFormPatternTests(PristineProjectFixture pristin
 
     private World Seed(Action<LcmCache>? extra, params (string Form, string? Gloss)[] forms)
     {
-        using var cache = pristine.NewScratch();
-        var seeds = forms.Select(item => EmptySenseSeed.Add(cache, item.Form, item.Gloss)).ToArray();
+        var path = shared.RestoreBaseProject(pristine);
+        using var cache = new FwDataProjectLoader().LoadPrivateCache(path);
+        var seeds = AddEntriesInOneUnitOfWork(cache, forms);
         extra?.Invoke(cache);
         new FwDataProjectLoader().SavePrivate(cache);
         return new(cache.ProjectId.Path, cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id, seeds);
+    }
+
+    // One unit of work avoids committing once per entry when seeding large batches.
+    private static EmptySenseSeed[] AddEntriesInOneUnitOfWork(LcmCache cache, (string Form, string? Gloss)[] forms)
+    {
+        var seeds = new EmptySenseSeed[forms.Length];
+        if (forms.Length == 0) return seeds;
+        var services = cache.ServiceLocator;
+        var entryFactory = services.GetInstance<ILexEntryFactory>();
+        var formFactory = services.GetInstance<IMoStemAllomorphFactory>();
+        var morphType = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphStem);
+        var msaFactory = services.GetInstance<IMoStemMsaFactory>();
+        var senseFactory = services.GetInstance<ILexSenseFactory>();
+        var vernWs = cache.DefaultVernWs;
+        var analWs = cache.DefaultAnalWs;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            for (var i = 0; i < forms.Length; i++)
+            {
+                var (form, gloss) = forms[i];
+                var entry = entryFactory.Create();
+                var lexemeForm = formFactory.Create();
+                entry.LexemeFormOA = lexemeForm;
+                lexemeForm.MorphTypeRA = morphType;
+                lexemeForm.Form.set_String(vernWs, form);
+                var msa = msaFactory.Create();
+                entry.MorphoSyntaxAnalysesOC.Add(msa);
+                var sense = senseFactory.Create();
+                entry.SensesOS.Add(sense);
+                sense.MorphoSyntaxAnalysisRA = msa;
+                if (gloss is not null)
+                    sense.Gloss.set_String(analWs, gloss);
+                seeds[i] = new EmptySenseSeed(entry.Guid, sense.Guid, msa.Guid);
+            }
+        });
+        return seeds;
     }
 
     private static CommandOutcome<ComposedOperationsResponse> Compose(World world, string draft, object intent) =>
