@@ -432,6 +432,150 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
         Assert.Equal("changed", paragraph.Contents.Text);
     }
 
+    [Theory]
+    [InlineData("set")]
+    [InlineData("clear")]
+    public void ChangingASensesAnalysisRefusesWhenTheOldAnalysisChangedAfterTheDryRun(string mode)
+    {
+        var (entry, sense, oldMsa, newMsa) = SenseWithTwoAnalyses();
+        var proposal = Proposal(mode == "set"
+            ? Operation(LexSenseMorphoSyntaxAnalysisOperationKinds.SetMorphoSyntaxAnalysis, sense, new { @ref = Id(newMsa) })
+            : Operation(LexSenseMorphoSyntaxAnalysisOperationKinds.ClearMorphoSyntaxAnalysis, sense, new { }));
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        NonUndo(() => Edit(oldMsa.MsFeaturesOA));
+
+        var refusal = Assert.Throws<PreconditionRefusal>(() =>
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+
+        Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
+        Assert.Equal(oldMsa, sense.MorphoSyntaxAnalysisRA);
+        Assert.True(oldMsa.IsValidObject);
+        Assert.NotNull(entry);
+    }
+
+    [Fact]
+    public void ChangingASensesAnalysisAllowsANewReferenceToTheOldAnalysisAfterTheDryRun()
+    {
+        var (entry, sense, oldMsa, newMsa) = SenseWithTwoAnalyses();
+        var proposal = Proposal(Operation(LexSenseMorphoSyntaxAnalysisOperationKinds.SetMorphoSyntaxAnalysis, sense,
+            new { @ref = Id(newMsa) }));
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        NonUndo(() =>
+        {
+            var otherSense = _cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+            entry.SensesOS.Add(otherSense);
+            otherSense.MorphoSyntaxAnalysisRA = oldMsa;
+        });
+
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person);
+
+        Assert.Equal(newMsa, sense.MorphoSyntaxAnalysisRA);
+    }
+
+    [Fact]
+    public void ChangingABundlesAnalysisRefusesWhenTheOldAnalysisChangedAfterTheDryRun()
+    {
+        ILexEntry entry = null!;
+        IMoInflAffMsa oldMsa = null!, newMsa = null!;
+        IWfiMorphBundle bundle = null!;
+        NonUndo(() =>
+        {
+            var services = _cache.ServiceLocator;
+            entry = services.GetInstance<ILexEntryFactory>().Create();
+            entry.LexemeFormOA = services.GetInstance<IMoAffixAllomorphFactory>().Create();
+            oldMsa = services.GetInstance<IMoInflAffMsaFactory>().Create();
+            entry.MorphoSyntaxAnalysesOC.Add(oldMsa);
+            oldMsa.InflFeatsOA = services.GetInstance<IFsFeatStrucFactory>().Create();
+            newMsa = services.GetInstance<IMoInflAffMsaFactory>().Create();
+            entry.MorphoSyntaxAnalysesOC.Add(newMsa);
+            var wordform = services.GetInstance<IWfiWordformFactory>().Create();
+            var analysis = services.GetInstance<IWfiAnalysisFactory>().Create();
+            wordform.AnalysesOC.Add(analysis);
+            bundle = services.GetInstance<IWfiMorphBundleFactory>().Create();
+            analysis.MorphBundlesOS.Add(bundle);
+            bundle.MorphRA = entry.LexemeFormOA;
+            bundle.MsaRA = oldMsa;
+        });
+        var proposal = Proposal(Operation(MsaReferenceRetargetOperationKinds.SetBundleMsa, bundle,
+            new { from = Id(oldMsa), to = Id(newMsa) }));
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        NonUndo(() => Edit(oldMsa.InflFeatsOA));
+
+        var refusal = Assert.Throws<PreconditionRefusal>(() =>
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+
+        Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
+        Assert.Equal(oldMsa, bundle.MsaRA);
+    }
+
+    [Fact]
+    public void RetargetingAProhibitionRefusesWhenTheOldAnalysisChangedAfterTheDryRun()
+    {
+        var (_, _, oldMsa, newMsa) = SenseWithTwoAnalyses();
+        IMoMorphAdhocProhib rule = null!;
+        NonUndo(() =>
+        {
+            rule = _cache.ServiceLocator.GetInstance<IMoMorphAdhocProhibFactory>().Create();
+            _cache.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC.Add(rule);
+            rule.FirstMorphemeRA = oldMsa;
+        });
+        var proposal = Proposal(Operation(MsaReferenceRetargetOperationKinds.RetargetProhibitionMorphemes, rule,
+            new { from = Id(oldMsa), to = Id(newMsa) }));
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        NonUndo(() => Edit(oldMsa.MsFeaturesOA));
+
+        var refusal = Assert.Throws<PreconditionRefusal>(() =>
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+
+        Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
+        Assert.Equal(oldMsa, rule.FirstMorphemeRA);
+    }
+
+    [Fact]
+    public void ForcedSenseMergeRefusesWhenTheMergedSensesAnalysisChangedAfterTheDryRun()
+    {
+        var (entry, merged, oldMsa, newMsa) = SenseWithTwoAnalyses();
+        ILexSense survivor = null!;
+        NonUndo(() =>
+        {
+            survivor = _cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+            entry.SensesOS.Add(survivor);
+            survivor.MorphoSyntaxAnalysisRA = newMsa;
+        });
+        var proposal = Proposal(Operation(LexSenseMergeOperationKinds.Merge, merged,
+            new { owner = Id(entry), topLevel = true, into = Id(survivor), force = true }));
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        NonUndo(() => Edit(oldMsa.MsFeaturesOA));
+
+        var refusal = Assert.Throws<PreconditionRefusal>(() =>
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+
+        Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
+        Assert.True(merged.IsValidObject);
+    }
+
+    private (ILexEntry Entry, ILexSense Sense, IMoStemMsa OldMsa, IMoStemMsa NewMsa) SenseWithTwoAnalyses()
+    {
+        ILexEntry entry = null!;
+        ILexSense sense = null!;
+        IMoStemMsa oldMsa = null!, newMsa = null!;
+        NonUndo(() =>
+        {
+            var services = _cache.ServiceLocator;
+            entry = services.GetInstance<ILexEntryFactory>().Create();
+            entry.LexemeFormOA = services.GetInstance<IMoStemAllomorphFactory>().Create();
+            oldMsa = services.GetInstance<IMoStemMsaFactory>().Create();
+            entry.MorphoSyntaxAnalysesOC.Add(oldMsa);
+            oldMsa.MsFeaturesOA = services.GetInstance<IFsFeatStrucFactory>().Create();
+            newMsa = services.GetInstance<IMoStemMsaFactory>().Create();
+            entry.MorphoSyntaxAnalysesOC.Add(newMsa);
+            sense = services.GetInstance<ILexSenseFactory>().Create();
+            entry.SensesOS.Add(sense);
+            sense.MorphoSyntaxAnalysisRA = oldMsa;
+        });
+        return (entry, sense, oldMsa, newMsa);
+    }
+
     private static JsonElement Json(object value)
     {
         using var document = JsonDocument.Parse(JsonSerializer.Serialize(value));

@@ -76,11 +76,24 @@ public static class DeletedObjectFootprint
     {
         try
         {
+            ICmObject? target = null;
+            if (operation.Target is { } id) cache.ServiceLocator.ObjectRepository.TryGetObject(id.ToGuid(), out target);
             return operation.Kind switch
             {
-                StTxtParaContentsOperationKinds.Set or StTxtParaContentsOperationKinds.Clear when operation.Target is { } id => [id],
+                StTxtParaContentsOperationKinds.Set or StTxtParaContentsOperationKinds.Clear => Ids(target),
                 TextParagraphsOperationKinds.Set => TextParagraphsPayload.Parse(OperationSlotRegistry.After(operation))
                     .Changed.Select(change => change.Key).OfType<string>().Select(CanonicalId.Parse),
+                LexSenseMorphoSyntaxAnalysisOperationKinds.SetMorphoSyntaxAnalysis or
+                    LexSenseMorphoSyntaxAnalysisOperationKinds.ClearMorphoSyntaxAnalysis or
+                    LexSenseMergeOperationKinds.Merge => Ids((target as ILexSense)?.MorphoSyntaxAnalysisRA),
+                MsaReferenceRetargetOperationKinds.SetBundleMsa => Ids((target as IWfiMorphBundle)?.MsaRA),
+                MsaReferenceRetargetOperationKinds.RetargetProhibitionMorphemes =>
+                    [MsaReferenceRetargetPayload.Parse(OperationSlotRegistry.After(operation), operation.Kind).From],
+                MoMorphAdhocProhibFirstMorphemeOperationKinds.SetFirstMorpheme or
+                    MoMorphAdhocProhibFirstMorphemeOperationKinds.ClearFirstMorpheme =>
+                    Ids((target as IMoMorphAdhocProhib)?.FirstMorphemeRA),
+                MoMorphAdhocProhibRestOfMorphsOperationKinds.RemoveRefRestOfMorphs =>
+                    [MoMorphAdhocProhibRestOfMorphsMemberPayload.Parse(OperationSlotRegistry.After(operation), operation.Kind)],
                 _ => [],
             };
         }
@@ -109,8 +122,8 @@ public static class DeletedObjectFootprint
                 Ids(UnusedObjects.Wrappers(cache, feature).ToArray<ICmObject>()),
             _ => [],
         };
-
-        static IEnumerable<CanonicalId> Ids(params ICmObject?[] items) =>
-            items.OfType<ICmObject>().Select(item => CanonicalId.FromGuid(item.Guid));
     }
+
+    private static IEnumerable<CanonicalId> Ids(params ICmObject?[] items) =>
+        items.OfType<ICmObject>().Select(item => CanonicalId.FromGuid(item.Guid));
 }
