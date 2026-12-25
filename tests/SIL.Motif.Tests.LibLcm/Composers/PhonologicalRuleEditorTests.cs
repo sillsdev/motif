@@ -137,7 +137,7 @@ public sealed class PhonologicalRuleEditorTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void OptionalAndRepeatedItemsAreParsedForRulesAndRefusedInAllomorphEnvironments()
+    public void OptionalAndRepeatedItemsAreParsedForRulesAndAllomorphEnvironments()
     {
         var rule = AuthorPhonologicalRuleIntentParser.Parse(Json(new
         {
@@ -147,9 +147,18 @@ public sealed class PhonologicalRuleEditorTests(PristineProjectFixture pristine)
         }));
         Assert.Equal((0, 1), (rule.Left[0].Minimum, rule.Left[0].Maximum));
         Assert.Equal((2, -1), (rule.Right[0].Minimum, rule.Right[0].Maximum));
-        Assert.ThrowsAny<Exception>(() => AuthorEnvironmentIntentParser.Parse(Json(new
+        var environment = AuthorEnvironmentIntentParser.Parse(Json(new
         {
-            name = "e", left = new object[] { new { phoneme = CanonicalId.Mint().Value, optional = true } },
+            name = "e",
+            left = new object[] { new { phoneme = CanonicalId.Mint().Value, optional = true } },
+            right = new object[] { new { phoneme = CanonicalId.Mint().Value, minimum = 1, maximum = 2 } },
+        }));
+        Assert.Equal((0, 1), (environment.Left[0].Minimum, environment.Left[0].Maximum));
+        Assert.Equal((1, 2), (environment.Right[0].Minimum, environment.Right[0].Maximum));
+        Assert.Throws<ContractParseException>(() => AuthorEnvironmentIntentParser.Parse(Json(new
+        {
+            name = "e",
+            left = new object[] { new { naturalClass = CanonicalId.Mint().Value, variables = Array.Empty<object>() } },
             right = Array.Empty<object>(),
         })));
         Assert.ThrowsAny<Exception>(() => AuthorPhonologicalRuleIntentParser.Parse(Json(new
