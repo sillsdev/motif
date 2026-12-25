@@ -32,6 +32,7 @@ using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Texts;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Platform;
+using SIL.Motif.Host.Timing;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Store;
@@ -170,7 +171,8 @@ public static class AssessCommand
     {
         ArgumentNullException.ThrowIfNull(assessor);
         ArgumentNullException.ThrowIfNull(invoker);
-        var started = System.Diagnostics.Stopwatch.StartNew();
+        var clock = TimingLanes.Current.Clock;
+        var started = clock.GetTimestamp();
         long? waitedMs = null;
 
         var outcome = ProjectStoreCommand.Run(request.ProjectPath, ResolveProductVersion(), (database, project) =>
@@ -192,7 +194,7 @@ public static class AssessCommand
                 {
                     waitedMs = waited;
                     // The time limit counts the parse, not the wait.
-                    started.Restart();
+                    started = clock.GetTimestamp();
                 }
             }
             using var leaseHold = parseLease;
@@ -246,10 +248,9 @@ public static class AssessCommand
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Token);
             var callerToken = cancellationToken;
             var limit = BudgetDurationForTests.Value ?? TimeSpan.FromSeconds(seconds);
-            var remaining = limit - started.Elapsed;
+            var remaining = limit - clock.GetElapsedTime(started);
             long? parsingStarted = null;
-            if (remaining <= TimeSpan.Zero) budget.Cancel();
-            else budget.CancelAfter(remaining);
+            using var budgetTimer = TimingLanes.Current.After(remaining, budget.Cancel);
             cancellationToken = linked.Token;
             var done = 0;
             var total = request.Selection?.Words.Count ?? 0;
