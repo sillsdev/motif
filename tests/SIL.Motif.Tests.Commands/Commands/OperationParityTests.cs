@@ -10,8 +10,10 @@ using SIL.Motif.Contract.HumanJudgments;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsimony;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Gdr;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Store;
 using SIL.Motif.LiveHost.Baselines;
 using SIL.Motif.Runner.Composers;
 using SIL.Motif.Runner.Operations;
@@ -27,14 +29,22 @@ namespace SIL.Motif.Tests.Commands;
 /// covered here with zero exemptions, and a coverage guard fails if any new kind lacks a sample.
 /// </summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
-public sealed class OperationParityTests(PristineProjectFixture pristine)
+public sealed class OperationParityTests(
+    PristineProjectFixture pristine,
+    OperationParityTests.SharedParityFixture shared)
+    : IClassFixture<OperationParityTests.SharedParityFixture>
 {
+    private const string NoSeedKey = "no-seed";
+    private const string CategoriesSeedKey = "categories";
+
     /// <summary>Seeds a project and builds operations once for both scratch copies.</summary>
     private sealed record Sample(
-        IReadOnlyList<string> Kinds, Func<LcmCache, Guid> Seed, Func<LcmCache, Guid, OperationEnvelope[]> Operations)
+        IReadOnlyList<string> Kinds, Func<LcmCache, Guid> Seed, Func<LcmCache, Guid, OperationEnvelope[]> Operations,
+        string? SeedKey = null)
     {
-        public Sample(string kind, Func<LcmCache, Guid> seed, Func<LcmCache, Guid, OperationEnvelope[]> operations)
-            : this([kind], seed, operations) { }
+        public Sample(string kind, Func<LcmCache, Guid> seed, Func<LcmCache, Guid, OperationEnvelope[]> operations,
+            string? seedKey = null)
+            : this([kind], seed, operations, seedKey) { }
     }
 
     private static OperationEnvelope Op(string kind, CanonicalId? target = null, CanonicalId? entity = null,
@@ -141,6 +151,20 @@ public sealed class OperationParityTests(PristineProjectFixture pristine)
         return new Placement(after: Id(last), before: null);
     }
 
+    private static string GeneratedOwnerSeedKey(string kind, FieldWriteCapability write, string childClass)
+    {
+        if (kind == CmPossibilityListPossibilitiesOperationKinds.Create)
+            return childClass switch
+            {
+                "CmPossibility" => "poss:CmPossibility",
+                "PhPhonRuleFeat" => "poss:PhPhonRuleFeat",
+                _ => "poss:default",
+            };
+        var ownerClass = write.OwnerClass ?? write.DeclaringClass;
+        if (ownerClass == "PhTerminalUnit") ownerClass = "PhPhoneme";
+        return "owner:" + ownerClass;
+    }
+
     private static Sample GeneratedOwningCreateSample(string kind, FieldWriteCapability write, string childClass) => new(
         kind,
         cache => InUnitOfWork(cache, () => ResolveGeneratedOwner(cache, kind, write, childClass).Guid),
@@ -151,12 +175,14 @@ public sealed class OperationParityTests(PristineProjectFixture pristine)
                 ? new { @class = childClass }
                 : new { };
             return [Op(kind, Id(owner), CanonicalId.Mint(), after, AppendPlacement(cache, owner, write))];
-        });
+        },
+        GeneratedOwnerSeedKey(kind, write, childClass));
 
     private static Sample SimpleOwnerCreateSample(string kind, string ownerClass) => new(
         kind,
         cache => InUnitOfWork(cache, () => OwningFieldCapabilityTests.MakeOwner(cache, ownerClass).Guid),
-        (cache, ownerGuid) => [Op(kind, CanonicalId.FromGuid(ownerGuid), CanonicalId.Mint(), new { })]);
+        (cache, ownerGuid) => [Op(kind, CanonicalId.FromGuid(ownerGuid), CanonicalId.Mint(), new { })],
+        "owner:" + ownerClass);
 
     private static Sample TextCreateSample(bool parsed) => new(
         LangProjectTextsOperationKinds.Create,
@@ -395,7 +421,8 @@ public sealed class OperationParityTests(PristineProjectFixture pristine)
                     },
                     expected = new { },
                 }),
-        ]);
+        ],
+        custom ? null : NoSeedKey);
 
     private static Sample GuidePatternCreateSample() => new(
         GuidePatternOperationKinds.Create,
@@ -1981,34 +2008,200 @@ public sealed class OperationParityTests(PristineProjectFixture pristine)
     public void ApplyingAnOperationToTwoCopiesOfOneProjectMakesTheSameGrammar(string name)
     {
         var sample = Samples[name];
-        using var seeded = pristine.NewScratch();
-        var anchor = sample.Seed(seeded);
-        new FwDataProjectLoader().SavePrivate(seeded);
-        var saved = seeded.ProjectId.Path;
-        var folder = Path.GetDirectoryName(saved)!;
-        var copies = new[] { "trial", "apply" }.Select(role =>
+        var seedKey = ResolveSeedKey(sample);
+        var resetWs = name == "writing-system-edits";
+        string left;
+        string right;
+        if (seedKey is not null)
         {
-            var path = Path.Combine(folder, role + "-" + Guid.NewGuid().ToString("N") + ".fwdata");
-            File.Copy(saved, path);
-            return new FwDataProjectLoader().LoadScratchCopy(path);
-        }).ToArray();
-        try
-        {
-            var operations = sample.Operations(copies[0], anchor);
-            foreach (var cache in copies)
-                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-                {
-                    foreach (var operation in operations)
-                        OperationHandlerRegistry.Resolve(operation.Kind, "test").ApplyAndCaptureEffect(cache, operation, []);
-                });
-
-            var left = BaselineSemanticDigest.Compute(copies[0]);
-            var right = BaselineSemanticDigest.Compute(copies[1]);
-            Assert.Equal(left, right);
+            var (snapshotDir, anchor) = shared.GetOrSeedSnapshot(pristine, seedKey, sample.Seed);
+            OperationEnvelope[] operations;
+            var workPath = shared.RestoreSnapshot(snapshotDir, resetWritingSystems: resetWs);
+            using (var trial = new FwDataProjectLoader().LoadScratchCopy(workPath))
+            {
+                operations = sample.Operations(trial, anchor);
+                ApplyOperations(trial, operations);
+                left = BaselineSemanticDigest.Compute(trial);
+            }
+            workPath = shared.RestoreSnapshot(snapshotDir, resetWritingSystems: resetWs);
+            using (var apply = new FwDataProjectLoader().LoadScratchCopy(workPath))
+            {
+                ApplyOperations(apply, operations);
+                right = BaselineSemanticDigest.Compute(apply);
+            }
         }
-        finally
+        else
         {
-            foreach (var cache in copies) cache.Dispose();
+            var workPath = shared.RestorePristine(pristine);
+            OperationEnvelope[] operations;
+            using (var trial = new FwDataProjectLoader().LoadPrivateCache(workPath))
+            {
+                var anchor = sample.Seed(trial);
+                new FwDataProjectLoader().SavePrivate(trial);
+                operations = sample.Operations(trial, anchor);
+                ApplyOperations(trial, operations);
+                left = BaselineSemanticDigest.Compute(trial);
+            }
+            using (var apply = new FwDataProjectLoader().LoadScratchCopy(workPath))
+            {
+                ApplyOperations(apply, operations);
+                right = BaselineSemanticDigest.Compute(apply);
+            }
+        }
+
+        Assert.Equal(left, right);
+    }
+
+    private static string? ResolveSeedKey(Sample sample)
+    {
+        if (sample.SeedKey is not null) return sample.SeedKey;
+        if (sample.Seed == (Func<LcmCache, Guid>)NoSeed) return NoSeedKey;
+        if (sample.Seed == (Func<LcmCache, Guid>)SeedCategories) return CategoriesSeedKey;
+        return null;
+    }
+
+    private static void ApplyOperations(LcmCache cache, OperationEnvelope[] operations) =>
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            foreach (var operation in operations)
+                OperationHandlerRegistry.Resolve(operation.Kind, "test").ApplyAndCaptureEffect(cache, operation, []);
+        });
+
+    public sealed class SharedParityFixture : IDisposable
+    {
+        private readonly string _root = MachineScope.UniqueScratch("motif-operation-parity-shared-");
+        private readonly string _pristineDir;
+        private readonly string _workDir;
+        private readonly Dictionary<string, (string SnapshotDir, Guid Anchor)> _snapshots = new(StringComparer.Ordinal);
+        private string? _fwDataName;
+        private bool _workDirInitialized;
+        private bool _dirtyWritingSystems;
+
+        public SharedParityFixture()
+        {
+            Directory.CreateDirectory(_root);
+            _pristineDir = Path.Combine(_root, "pristine");
+            _workDir = Path.Combine(_root, "work");
+        }
+
+        internal (string SnapshotDir, Guid Anchor) GetOrSeedSnapshot(
+            PristineProjectFixture pristine, string seedKey, Func<LcmCache, Guid> seed)
+        {
+            EnsurePristine(pristine);
+            if (seedKey == NoSeedKey) return (_pristineDir, Guid.Empty);
+            if (_snapshots.TryGetValue(seedKey, out var cached)) return cached;
+
+            var workPath = RestoreSnapshot(_pristineDir, resetWritingSystems: true);
+            Guid anchor;
+            using (var seeded = new FwDataProjectLoader().LoadPrivateCache(workPath))
+            {
+                anchor = seed(seeded);
+                new FwDataProjectLoader().SavePrivate(seeded);
+            }
+            var snapshotDir = Path.Combine(_root, "snap-" + _snapshots.Count);
+            SnapshotDirectoryAtomic(_workDir, snapshotDir);
+            var entry = (snapshotDir, anchor);
+            _snapshots[seedKey] = entry;
+            return entry;
+        }
+
+        internal string RestorePristine(PristineProjectFixture pristine)
+        {
+            EnsurePristine(pristine);
+            var path = RestoreSnapshot(_pristineDir, resetWritingSystems: true);
+            _dirtyWritingSystems = true;
+            return path;
+        }
+
+        internal string RestoreSnapshot(string snapshotDir, bool resetWritingSystems)
+        {
+            var fwDataPath = Path.Combine(_workDir, _fwDataName!);
+            if (!_workDirInitialized || resetWritingSystems || _dirtyWritingSystems)
+            {
+                QuiesceStoresUnder(_workDir);
+                if (Directory.Exists(_workDir))
+                    Directory.Delete(_workDir, recursive: true);
+                CopyDirectory(snapshotDir, _workDir);
+                _workDirInitialized = true;
+                _dirtyWritingSystems = resetWritingSystems;
+            }
+            else
+            {
+                File.Copy(Path.Combine(snapshotDir, _fwDataName!), fwDataPath, overwrite: true);
+            }
+            return fwDataPath;
+        }
+
+        private void EnsurePristine(PristineProjectFixture pristine)
+        {
+            if (_fwDataName is not null) return;
+            var copiedFwData = pristine.CopyProjectFile();
+            _fwDataName = Path.GetFileName(copiedFwData);
+            var sourceDir = Path.GetDirectoryName(copiedFwData)!;
+            SnapshotDirectoryAtomic(sourceDir, _pristineDir);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string targetDir)
+        {
+            var stagingDir = targetDir + ".staging";
+            if (Directory.Exists(stagingDir))
+            {
+                QuiesceStoresUnder(stagingDir);
+                Directory.Delete(stagingDir, recursive: true);
+            }
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                if (Directory.Exists(targetDir))
+                {
+                    QuiesceStoresUnder(targetDir);
+                    Directory.Delete(targetDir, recursive: true);
+                }
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                if (Directory.Exists(stagingDir))
+                    try { Directory.Delete(stagingDir, recursive: true); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                throw;
+            }
+        }
+
+        private static void CopyDirectory(string sourceDir, string targetDir)
+        {
+            Directory.CreateDirectory(targetDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                var relative = Path.GetRelativePath(sourceDir, directory);
+                Directory.CreateDirectory(Path.Combine(targetDir, relative));
+            }
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                var relative = Path.GetRelativePath(sourceDir, file);
+                var destination = Path.Combine(targetDir, relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+            }
+        }
+
+        private static void QuiesceStoresUnder(string directory)
+        {
+            if (!Directory.Exists(directory)) return;
+            foreach (var store in Directory.GetFiles(directory, "*.motif.db", SearchOption.AllDirectories))
+            {
+                try { StoreFiles.Quiesce(store); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+        }
+
+        public void Dispose()
+        {
+            QuiesceStoresUnder(_root);
+            if (!Directory.Exists(_root)) return;
+            try { Directory.Delete(_root, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
 }
