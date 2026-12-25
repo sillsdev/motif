@@ -28,15 +28,256 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
-public sealed class EvidenceQueryBaselineTests : IDisposable
+public sealed class EvidenceQueryBaselineTests
+    : IClassFixture<EvidenceQueryBaselineTests.SharedEvidenceFixture>, IDisposable
 {
+    public sealed class SharedEvidenceFixture : IDisposable
+    {
+        private readonly string _root = MachineScope.UniqueScratch("motif-evidence-query-baseline-");
+        private readonly string _scratchWorkDir;
+        private readonly Dictionary<string, CachedSnapshot> _cached = new(StringComparer.Ordinal);
+
+        public SharedEvidenceFixture()
+        {
+            _scratchWorkDir = Path.Combine(_root, "scratch-work");
+            Directory.CreateDirectory(_root);
+        }
+
+        internal CapturedProject GetOrBuild(PristineProjectFixture pristine, bool analysedWordOutsideText,
+            bool includeOtherOpinions, string? secondaryForm, string? sharingWord)
+        {
+            var cacheKey = CacheKeyFor(analysedWordOutsideText, includeOtherOpinions, secondaryForm, sharingWord);
+            if (cacheKey is null)
+            {
+                return BuildInWorkDir(pristine, _scratchWorkDir, analysedWordOutsideText, includeOtherOpinions,
+                    secondaryForm, sharingWord);
+            }
+            if (!_cached.TryGetValue(cacheKey, out var snapshot))
+            {
+                var workDir = Path.Combine(_root, cacheKey + "-work");
+                var snapshotDir = Path.Combine(_root, cacheKey + "-snapshot");
+                try
+                {
+                    var built = BuildInWorkDir(pristine, workDir, analysedWordOutsideText, includeOtherOpinions,
+                        secondaryForm, sharingWord);
+                    var mtime = File.GetLastWriteTimeUtc(built.Path);
+                    SnapshotDirectoryAtomic(workDir, snapshotDir);
+                    snapshot = new CachedSnapshot(workDir, snapshotDir, built.ManagedRoot, Path.GetFileName(built.Path),
+                        built.TextId, built.Baseline, built.Morphology, mtime);
+                    _cached[cacheKey] = snapshot;
+                }
+                catch
+                {
+                    QuiesceAndTryDelete(workDir);
+                    TryDeleteDirectory(snapshotDir);
+                    throw;
+                }
+            }
+            return RestoreSnapshot(snapshot);
+        }
+
+        private static string? CacheKeyFor(bool analysedWordOutsideText, bool includeOtherOpinions,
+            string? secondaryForm, string? sharingWord)
+        {
+            if (analysedWordOutsideText || sharingWord is not null) return null;
+            if (!includeOtherOpinions && secondaryForm is null) return "default";
+            if (includeOtherOpinions && secondaryForm is null) return "other-opinions";
+            if (includeOtherOpinions && secondaryForm == "beta") return "other-opinions-beta";
+            return null;
+        }
+
+        private static CapturedProject BuildInWorkDir(PristineProjectFixture pristine, string workDir,
+            bool analysedWordOutsideText, bool includeOtherOpinions, string? secondaryForm, string? sharingWord)
+        {
+            QuiesceAndDelete(workDir);
+            string copiedPath;
+            Guid textId;
+            ParseWordEvidence morphology;
+            using (var cache = pristine.NewScratch())
+            {
+                var text = SeededProject.SeedText(cache, pristine.Seed);
+                textId = text.TextId;
+                if (includeOtherOpinions)
+                    SeedOtherOpinions(cache);
+                if (analysedWordOutsideText)
+                    NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                        cache.ServiceLocator.GetInstance<ITextRepository>().GetObject(text.TextId)
+                            .ContentsOA.ParagraphsOS.RemoveAt(0));
+                if (sharingWord is not null)
+                    SeedSharingWord(cache, sharingWord);
+                if (secondaryForm is not null)
+                    NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                    {
+                        cache.ServiceLocator.WritingSystemManager.GetOrSet("es", out var writingSystem);
+                        var wordform = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances()
+                            .Single(word => word.Form.VernacularDefaultWritingSystem.Text == SeededProject.AnalysedWordForm);
+                        wordform.Form.set_String(writingSystem.Handle, secondaryForm);
+                    });
+                var approved = Assert.Single(ApprovedMorphologyReader.Read(cache)[SeededProject.AnalysedWordForm]);
+                morphology = new ParseWordEvidence(ParseMorphEvidence.Schema, 0, SeededProject.AnalysedWordForm, 1,
+                    false, false, false, [new ParseAnalysis(approved.Morphs.Select(morph =>
+                        new ParseMorph(morph.Form, morph.Msa, morph.InflType, null)).ToArray())], []);
+                new FwDataProjectLoader().SavePrivate(cache);
+                copiedPath = cache.ProjectId.Path;
+            }
+            var projectDir = Path.Combine(workDir, "project");
+            var managedRoot = Path.Combine(workDir, "managed-root");
+            CopyDirectory(Path.GetDirectoryName(copiedPath)!, projectDir);
+            Directory.CreateDirectory(managedRoot);
+            var path = Path.Combine(projectDir, Path.GetFileName(copiedPath));
+            var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), managedRoot);
+            Assert.True(captured.Succeeded, captured.Refusal?.Message);
+            return new CapturedProject(path, textId, captured.Value!, morphology, managedRoot);
+        }
+
+        private static CapturedProject RestoreSnapshot(CachedSnapshot cached)
+        {
+            var workFwDataPath = Path.Combine(cached.WorkDir, "project", cached.FwDataName);
+            var dbPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { StorePathFor(workFwDataPath) };
+            if (Directory.Exists(cached.WorkDir))
+            {
+                foreach (var db in EnumerateDatabases(cached.WorkDir, includePlainMotifDb: true))
+                    dbPaths.Add(db);
+                QuiesceAllDatabases(cached.WorkDir);
+                Directory.Delete(cached.WorkDir, recursive: true);
+            }
+            foreach (var db in dbPaths)
+                TryDeleteOrphanSidecars(db);
+            CopyDirectory(cached.SnapshotDir, cached.WorkDir);
+            // Restore mtime so freshness checks never drift across copies.
+            File.SetLastWriteTimeUtc(workFwDataPath, cached.SourceFileLastWriteUtc);
+            return new CapturedProject(workFwDataPath, cached.TextId, cached.Baseline, cached.Morphology,
+                cached.ManagedRoot);
+        }
+
+        private static string StorePathFor(string fwDataPath)
+        {
+            var full = Path.GetFullPath(fwDataPath);
+            var project = new ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string targetDir)
+        {
+            QuiesceAllDatabases(sourceDir);
+            foreach (var storePath in EnumerateDatabases(sourceDir, includePlainMotifDb: false))
+                MotifDatabase.CheckpointHeldExclusively(storePath);
+            var stagingDir = targetDir + ".staging";
+            QuiesceAndDelete(stagingDir);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                QuiesceAndDelete(targetDir);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+            }
+        }
+
+        internal static void QuiesceAllDatabases(string directory)
+        {
+            try
+            {
+                foreach (var fwData in Directory.EnumerateFiles(directory, "*.fwdata", SearchOption.AllDirectories))
+                    TryQuiesce(StorePathFor(fwData));
+                foreach (var db in EnumerateDatabases(directory, includePlainMotifDb: true))
+                    TryQuiesce(db);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static IEnumerable<string> EnumerateDatabases(string directory, bool includePlainMotifDb)
+        {
+            if (!Directory.Exists(directory)) yield break;
+            foreach (var db in Directory.EnumerateFiles(directory, "*.motif.db", SearchOption.AllDirectories))
+                yield return db;
+            if (!includePlainMotifDb) yield break;
+            foreach (var db in Directory.EnumerateFiles(directory, "motif.db", SearchOption.AllDirectories))
+                yield return db;
+        }
+
+        private static void TryQuiesce(string storePath)
+        {
+            try { StoreFiles.Quiesce(storePath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void TryDeleteOrphanSidecars(string storePath)
+        {
+            try { StoreFiles.DeleteOrphanSidecars(storePath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void QuiesceAndDelete(string directory)
+        {
+            if (!Directory.Exists(directory)) return;
+            var dbPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var fwData in Directory.EnumerateFiles(directory, "*.fwdata", SearchOption.AllDirectories))
+                dbPaths.Add(StorePathFor(fwData));
+            foreach (var db in EnumerateDatabases(directory, includePlainMotifDb: true))
+                dbPaths.Add(db);
+            QuiesceAllDatabases(directory);
+            Directory.Delete(directory, recursive: true);
+            foreach (var db in dbPaths)
+                TryDeleteOrphanSidecars(db);
+        }
+
+        private static void QuiesceAndTryDelete(string directory)
+        {
+            if (!Directory.Exists(directory)) return;
+            QuiesceAllDatabases(directory);
+            TryDeleteDirectory(directory);
+        }
+
+        private static void TryDeleteDirectory(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            foreach (var snapshot in _cached.Values)
+                QuiesceAndTryDelete(snapshot.WorkDir);
+            QuiesceAndTryDelete(_scratchWorkDir);
+            QuiesceAndTryDelete(_root);
+        }
+
+        private sealed record CachedSnapshot(string WorkDir, string SnapshotDir, string ManagedRoot, string FwDataName,
+            Guid TextId, BaselineCaptureResponse Baseline, ParseWordEvidence Morphology, DateTime SourceFileLastWriteUtc);
+    }
+
     private readonly PristineProjectFixture _pristine;
+    private readonly SharedEvidenceFixture _shared;
     private readonly string _root = MachineScope.Scratch("SIL.Motif.EvidenceQueryBaselineTests",
         Guid.NewGuid().ToString("N"));
 
-    public EvidenceQueryBaselineTests(PristineProjectFixture pristine)
+    public EvidenceQueryBaselineTests(PristineProjectFixture pristine, SharedEvidenceFixture shared)
     {
         _pristine = pristine;
+        _shared = shared;
         Directory.CreateDirectory(_root);
     }
 
@@ -275,7 +516,7 @@ public sealed class EvidenceQueryBaselineTests : IDisposable
                 File.WriteAllText(project.Path, File.ReadAllText(project.Path)
                     .Replace(SeededProject.FirstGloss, "new Baseline gloss", StringComparison.Ordinal));
                 File.SetLastWriteTimeUtc(project.Path, project.Baseline.SourceLastWriteUtc.UtcDateTime.AddMinutes(1));
-                var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project.Path), _root);
+                var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project.Path), project.ManagedRoot);
                 Assert.True(captured.Succeeded, captured.Refusal?.Message);
                 Assert.NotEqual(project.Baseline.Token, captured.Value!.Token);
                 RecordAssessment(project with { Baseline = captured.Value }, [SeededProject.AnalysedWordForm],
@@ -617,80 +858,52 @@ public sealed class EvidenceQueryBaselineTests : IDisposable
     }
 
     private CapturedProject Capture(bool analysedWordOutsideText = false, bool includeOtherOpinions = false, string? secondaryForm = null,
-        string? sharingWord = null)
-    {
-        string path;
-        Guid textId;
-        ParseWordEvidence morphology;
-        using (var cache = _pristine.NewScratch())
+        string? sharingWord = null) =>
+        _shared.GetOrBuild(_pristine, analysedWordOutsideText, includeOtherOpinions, secondaryForm, sharingWord);
+
+    private static void SeedOtherOpinions(LcmCache cache) =>
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
-            var text = SeededProject.SeedText(cache, _pristine.Seed);
-            textId = text.TextId;
-            if (includeOtherOpinions)
-                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            var wordform = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances()
+                .Single(word => word.Form.VernacularDefaultWritingSystem.Text == SeededProject.AnalysedWordForm);
+            var source = wordform.HumanApprovedAnalyses.Single();
+            foreach (var opinion in new[] { Opinions.disapproves, Opinions.noopinion })
+            {
+                var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
+                wordform.AnalysesOC.Add(analysis);
+                analysis.CategoryRA = source.CategoryRA;
+                foreach (var original in source.MorphBundlesOS)
                 {
-                    var wordform = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances()
-                        .Single(word => word.Form.VernacularDefaultWritingSystem.Text == SeededProject.AnalysedWordForm);
-                    var source = wordform.HumanApprovedAnalyses.Single();
-                    foreach (var opinion in new[] { Opinions.disapproves, Opinions.noopinion })
-                    {
-                        var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
-                        wordform.AnalysesOC.Add(analysis);
-                        analysis.CategoryRA = source.CategoryRA;
-                        foreach (var original in source.MorphBundlesOS)
-                        {
-                            var bundle = cache.ServiceLocator.GetInstance<IWfiMorphBundleFactory>().Create();
-                            analysis.MorphBundlesOS.Add(bundle);
-                            bundle.MorphRA = original.MorphRA;
-                            bundle.MsaRA = original.MsaRA;
-                        }
-                        cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, opinion);
-                    }
-                });
-            if (analysedWordOutsideText)
-                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-                    cache.ServiceLocator.GetInstance<ITextRepository>().GetObject(text.TextId)
-                        .ContentsOA.ParagraphsOS.RemoveAt(0));
-            if (sharingWord is not null)
-                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-                {
-                    var services = cache.ServiceLocator;
-                    var source = services.GetInstance<IWfiWordformRepository>().AllInstances()
-                        .Single(word => word.Form.VernacularDefaultWritingSystem.Text == SeededProject.AnalysedWordForm)
-                        .HumanApprovedAnalyses.Single();
-                    var other = services.GetInstance<IWfiWordformFactory>().Create(
-                        TsStringUtils.MakeString(sharingWord, cache.DefaultVernWs));
-                    var analysis = services.GetInstance<IWfiAnalysisFactory>().Create();
-                    other.AnalysesOC.Add(analysis);
-                    analysis.CategoryRA = source.CategoryRA;
-                    foreach (var original in source.MorphBundlesOS)
-                    {
-                        var bundle = services.GetInstance<IWfiMorphBundleFactory>().Create();
-                        analysis.MorphBundlesOS.Add(bundle);
-                        bundle.MorphRA = original.MorphRA;
-                        bundle.MsaRA = original.MsaRA;
-                    }
-                    cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, Opinions.approves);
-                });
-            if (secondaryForm is not null)
-                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-                {
-                    cache.ServiceLocator.WritingSystemManager.GetOrSet("es", out var writingSystem);
-                    var wordform = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances()
-                        .Single(word => word.Form.VernacularDefaultWritingSystem.Text == SeededProject.AnalysedWordForm);
-                    wordform.Form.set_String(writingSystem.Handle, secondaryForm);
-                });
-            var approved = Assert.Single(ApprovedMorphologyReader.Read(cache)[SeededProject.AnalysedWordForm]);
-            morphology = new ParseWordEvidence(ParseMorphEvidence.Schema, 0, SeededProject.AnalysedWordForm, 1,
-                false, false, false, [new ParseAnalysis(approved.Morphs.Select(morph =>
-                    new ParseMorph(morph.Form, morph.Msa, morph.InflType, null)).ToArray())], []);
-            new FwDataProjectLoader().SavePrivate(cache);
-            path = cache.ProjectId.Path;
-        }
-        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), _root);
-        Assert.True(captured.Succeeded, captured.Refusal?.Message);
-        return new CapturedProject(path, textId, captured.Value!, morphology);
-    }
+                    var bundle = cache.ServiceLocator.GetInstance<IWfiMorphBundleFactory>().Create();
+                    analysis.MorphBundlesOS.Add(bundle);
+                    bundle.MorphRA = original.MorphRA;
+                    bundle.MsaRA = original.MsaRA;
+                }
+                cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, opinion);
+            }
+        });
+
+    private static void SeedSharingWord(LcmCache cache, string sharingWord) =>
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var services = cache.ServiceLocator;
+            var source = services.GetInstance<IWfiWordformRepository>().AllInstances()
+                .Single(word => word.Form.VernacularDefaultWritingSystem.Text == SeededProject.AnalysedWordForm)
+                .HumanApprovedAnalyses.Single();
+            var other = services.GetInstance<IWfiWordformFactory>().Create(
+                TsStringUtils.MakeString(sharingWord, cache.DefaultVernWs));
+            var analysis = services.GetInstance<IWfiAnalysisFactory>().Create();
+            other.AnalysesOC.Add(analysis);
+            analysis.CategoryRA = source.CategoryRA;
+            foreach (var original in source.MorphBundlesOS)
+            {
+                var bundle = services.GetInstance<IWfiMorphBundleFactory>().Create();
+                analysis.MorphBundlesOS.Add(bundle);
+                bundle.MorphRA = original.MorphRA;
+                bundle.MsaRA = original.MsaRA;
+            }
+            cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, Opinions.approves);
+        });
 
     private static void RecordAssessment(CapturedProject project, IReadOnlyList<string> words, bool parsed = true,
         string id = "assessment", string? missedLink = null, string grammarHash = "sha256:grammar")
@@ -723,11 +936,13 @@ public sealed class EvidenceQueryBaselineTests : IDisposable
         ));
     }
 
-    private sealed record CapturedProject(string Path, Guid TextId, BaselineCaptureResponse Baseline,
-        ParseWordEvidence Morphology);
+    internal sealed record CapturedProject(string Path, Guid TextId, BaselineCaptureResponse Baseline,
+        ParseWordEvidence Morphology, string ManagedRoot);
 
     public void Dispose()
     {
+        if (Directory.Exists(_root))
+            SharedEvidenceFixture.QuiesceAllDatabases(_root);
         try { Directory.Delete(_root, recursive: true); }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
