@@ -38,9 +38,9 @@ public sealed partial class DeletionSafetyTests
     [InlineData("wrong-reference-destination")]
     public async Task InconsistentSemanticMetadataCannotProveNativeWarningCounts(string defect)
     {
-        var seed = await Import();
-        IReadOnlyList<GenericRecord> records;
-        await using (var original = new Store(Database)) records = await original.ReadAsync();
+        Directory.CreateDirectory(root);
+        var seed = seeded.Seed;
+        var records = await seeded.ReadSeededRecordsAsync();
         var manifest = records.Single(r => r.Kind == "manifest");
         var schema = JsonNode.Parse(manifest.Values["schema"].GetRawText())!;
         var classes = schema["classes"]!.AsArray();

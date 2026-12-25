@@ -16,12 +16,6 @@ public sealed partial class DeletionSafetyTests
     private void AssertDerivedConsistent(string? path = null)
     {
         using var connection = Raw(path);
-        string One(string sql)
-        {
-            using var command = connection.CreateCommand();
-            command.CommandText = sql;
-            return (string)command.ExecuteScalar()!;
-        }
         var chunks = new SetDigest();
         using (var command = connection.CreateCommand())
         {
@@ -34,9 +28,18 @@ public sealed partial class DeletionSafetyTests
                 chunks = chunks.Combine(digest);
             }
         }
-        Assert.Equal(One("SELECT SnapshotDigest FROM RecordStoreState"), chunks.Final("snapshot"));
-        foreach (var column in new[] { "Revision", "SnapshotDigest", "ReplayDigest", "ContentDigest", "IndexDigest" })
-            Assert.Equal(One($"SELECT {column} FROM RecordStoreState"), One($"SELECT {column} FROM RecordPublicationBinding"));
+        (string Revision, string Snapshot, string Replay, string Content, string Index) ReadRow(string table)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = $"SELECT Revision, SnapshotDigest, ReplayDigest, ContentDigest, IndexDigest FROM {table}";
+            using var reader = command.ExecuteReader();
+            Assert.True(reader.Read());
+            return (reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4));
+        }
+        var state = ReadRow("RecordStoreState");
+        var binding = ReadRow("RecordPublicationBinding");
+        Assert.Equal(state.Snapshot, chunks.Final("snapshot"));
+        Assert.Equal(state, binding);
     }
 
     private List<(long Chunk, string Digest)> ChunkRows()
@@ -101,10 +104,11 @@ public sealed partial class DeletionSafetyTests
             await editor.CommitListOperationsAsync([await SwapFirstList(editor)], Guid.NewGuid());
         await using var store = new Store(Database);
         var full = await store.ReadAsync();
+        var byChunk = full.ToLookup(r => Store.ChunkOf(r.Id));
         var seen = 0;
         for (var chunk = 0; chunk < Store.ChunkCount; chunk++)
         {
-            var expected = full.Where(r => Store.ChunkOf(r.Id) == chunk).ToArray();
+            var expected = byChunk[chunk].ToArray();
             var ranged = await store.ReadChunkUnverifiedAsync(chunk);
             Assert.Equal(expected.Select(r => r.Id), ranged.Select(r => r.Id));
             Assert.Equal(expected.Select(Store.SnapshotItem), ranged.Select(Store.SnapshotItem));

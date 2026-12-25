@@ -79,9 +79,8 @@ public sealed partial class DeletionSafetyTests
     // Re-imports the seeded project's records into a second store, with one native record's provenance replaced.
     private async Task<(Store Target, Guid Changed, Guid Entry)> ReimportAsync(Func<NativeProvenance?, NativeProvenance?> change, bool legacy = false)
     {
-        var seed = await Import();
-        List<GenericRecord> records;
-        await using (var source = new Store(Database)) records = (await source.ReadAsync()).ToList();
+        Directory.CreateDirectory(root);
+        var records = await seeded.ReadSeededRecordsAsync();
         var coverage = records.Single(r => r.Kind == "native-coverage").Values["basis"].Deserialize<NativeImportCoverage>()!;
         var native = records.Where(r => r.Kind == "lcm").OrderBy(r => r.Id).ToList();
         var changed = native[native.Count / 2];
@@ -91,7 +90,7 @@ public sealed partial class DeletionSafetyTests
         var target = new Store(Path.Combine(root, "reimport.sqlite")) { LegacyProvenanceForTests = legacy };
         try { await target.ImportNativeAsync(imports, Guid.NewGuid(), coverage); }
         catch { await target.DisposeAsync(); throw; }
-        return (target, changed.Id, seed.FirstEntryId);
+        return (target, changed.Id, seeded.Seed.FirstEntryId);
     }
 
     [Fact]
@@ -124,9 +123,9 @@ public sealed partial class DeletionSafetyTests
 
     private async Task<Guid> LegacyFailingStoreAsync()
     {
-        var (target, _, entry) = await ReimportAsync(p => null, legacy: true);
-        await target.DisposeAsync();
-        return entry;
+        var template = await seeded.EnsureLegacyFailingStoreAsync();
+        SeededStoreFixture.CopyStore(template, ReimportPath);
+        return seeded.Seed.FirstEntryId;
     }
 
     [Fact]
@@ -160,10 +159,11 @@ public sealed partial class DeletionSafetyTests
         await using (var source = new Store(ReimportPath)) history = await source.ExportHistoryJsonAsync(1);
         var target = Path.Combine(root, "bootstrap.sqlite");
         await using var empty = new Store(target);
-        if (Directory.Exists(Database + ".resources"))
-            foreach (var file in Directory.EnumerateFiles(Database + ".resources", "*", SearchOption.AllDirectories))
+        var sourceResources = ReimportPath + ".resources";
+        if (Directory.Exists(sourceResources))
+            foreach (var file in Directory.EnumerateFiles(sourceResources, "*", SearchOption.AllDirectories))
             {
-                var copy = Path.Combine(target + ".resources", Path.GetRelativePath(Database + ".resources", file));
+                var copy = Path.Combine(target + ".resources", Path.GetRelativePath(sourceResources, file));
                 Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
                 File.Copy(file, copy);
             }
@@ -255,13 +255,9 @@ public sealed partial class DeletionSafetyTests
     public async Task MismatchedDerivedTablesTakeTheFullPathAndRefuseKeyedReadsNeverServeAnEmptyAnswer(string kind, string damage, string table)
     {
         var seed = await Import();
-        List<GenericRecord> all;
-        await using (var full = await FullPointAsync()) all = (await full.ReadAsync()).ToList();
-        var expected = (await new Func<Task<ReferenceIndexSnapshot>>(async () =>
-        {
-            await using var good = new Store(Database);
-            return await good.ReferencesAsync();
-        })()).DeletionImpact(seed.FirstEntryId).PlanToken;
+        string expected;
+        await using (var full = await FullPointAsync())
+            expected = (await full.ReferencesAsync()).DeletionImpact(seed.FirstEntryId).PlanToken;
         Damage(damage, chunk: Store.ChunkOf(seed.FirstEntryId));
         await using var certified = new Store(Database);
         var index = await certified.ReferencesAsync();
