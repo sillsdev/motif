@@ -30,8 +30,8 @@ public sealed class PostApplyBaselineRefreshTests(PristineProjectFixture pristin
             var start = CliProcess.Start(options, arguments);
             start.Environment[MotifSettings.DeveloperCommands] = "1";
             var result = arguments[0] is "dry-run" or "apply"
-                ? await CliProcess.RunAsync(start)
-                : SIL.Motif.Tests.TestFixtures.CliInProcess.Run(start, arguments);
+                ? await CliInProcess.RunDrainingAsync(start)
+                : CliInProcess.Run(start, arguments);
             output.WriteLine($"{arguments[0]} exit={result.ExitCode}; stdout={result.Output}; stderr={result.Error}");
             return result;
         }

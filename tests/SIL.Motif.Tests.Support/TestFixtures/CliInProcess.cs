@@ -84,7 +84,7 @@ public static class CliInProcess
             ? named : FakeParser.ExecutablePath;
         var root = start.Environment[MotifSettings.WorkerRoot]
             ?? throw new ArgumentException("The start names no worker root.", nameof(start));
-        await using var runner = new InProcessRunnerLauncher(new JobRunnerLaunchOptions(root, parser));
+        await using var runner = new InProcessRunnerLauncher(new JobRunnerLaunchOptions(root, parser), reconcileParkedJobs: true);
         using var worker = TestPoints.WorkerExecutable.Set(BuildOutput.Worker);
         var result = Invoke(start, ArgumentsOf(start), input: null, runner.Start, draining: true);
         await Wait.Bound(runner.WhenIdleAsync(), "the queued work to finish in the test process", TimeSpan.FromMinutes(5));

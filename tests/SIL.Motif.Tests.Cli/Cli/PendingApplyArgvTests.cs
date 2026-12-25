@@ -235,7 +235,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
             CanonicalId.FromGuid(senseId).Value, "en", "a later gloss"), TestActors.Person).Succeeded);
         var laterId = later.Value!.ProposalId;
 
-        // Runner-backed verbs go through the real daemon because ReconcileParkedJobs owns Baseline recapture.
+        // Real daemon: apply --all-pending spawns ProcessRunnerLauncher.FromEnvironment().
         async Task<(int ExitCode, string Output, string Error)> Cli(params string[] arguments)
         {
             var start = CliProcess.Start(runner.Options, arguments);
