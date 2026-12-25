@@ -1611,6 +1611,8 @@ public static class CommandTextRenderer
             lines.Add("Approvals for Passages the Source no longer has, so not counted: " + string.Join(", ", response.OrphanedApprovals));
         foreach (var group in response.UnplacedText)
             lines.Add($"{group.Book}: {group.Verses:N0} verses with text have no Segment ({group.Reason}); first {string.Join(", ", group.First)}");
+        foreach (var warning in response.Warnings)
+            lines.Add("Warning: " + warning);
         if (response.NextCursor is { } cursor) lines.Add("Next cursor: " + cursor);
         return string.Join(Environment.NewLine, lines) + Environment.NewLine;
     }

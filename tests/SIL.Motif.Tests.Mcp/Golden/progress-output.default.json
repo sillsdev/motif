@@ -466,7 +466,8 @@
         "unreadableApprovals",
         "orphanedApprovals",
         "conflictedApprovals",
-        "unplacedText"
+        "unplacedText",
+        "warnings"
       ],
       "properties": {
         "source": {
@@ -583,6 +584,12 @@
                 }
               }
             }
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
           }
         }
       }

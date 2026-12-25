@@ -54,4 +54,7 @@ public sealed record SourceProgressResponse(string Source, string EvidenceRevisi
 
     /// <summary>Verse text that reaches no Segment, by book and reason; the Source keeps it, and its word places are indexed as before.</summary>
     public IReadOnlyList<SourceUnplacedGroup> UnplacedText { get; init; } = [];
+
+    /// <summary>Non-fatal index-build warnings, such as dangling references in a Text's analysis.</summary>
+    public IReadOnlyList<string> Warnings { get; init; } = [];
 }

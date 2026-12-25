@@ -102,6 +102,7 @@ public static class SourceProgressQuery
                         ConflictedApprovals = identity.ConflictedApprovals ?? [],
                         UnplacedText = [.. (identity.UnplacedText ?? []).Select(group =>
                             new SourceUnplacedGroup(group.Book, group.Reason, group.Verses, group.Characters, group.First))],
+                        Warnings = identity.Warnings ?? [],
                         Total = detail == "passages" ? totalPassages : null,
                     };
                 }

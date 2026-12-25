@@ -78,7 +78,10 @@ internal static class FieldWorksTextsIndex
             TextStaged.Value?.Invoke(passageId);
         }
         cancellationToken.ThrowIfCancellationRequested();
-        using var stage = builder.Complete(Convert.ToHexStringLower(digest.GetHashAndReset()));
+        var updatedIdentity = reader.Warnings.Count > 0
+            ? (identity with { Warnings = [.. reader.Warnings] }).Serialize()
+            : null;
+        using var stage = builder.Complete(Convert.ToHexStringLower(digest.GetHashAndReset()), updatedIdentity);
         if (!projectIdentity.MatchesMetadata(database.Project.FullFwDataPath)) return false;
         return repository.Publish(stage, previous?.Generation ?? "");
     }
@@ -129,20 +132,33 @@ internal static class FieldWorksTextsIndex
     private sealed class TextReader(LcmCache cache, string writingSystem)
     {
         private readonly Dictionary<Guid, Word> _words = [];
-        private readonly Dictionary<Guid, string> _analysisKeys = [];
+        private readonly Dictionary<Guid, (string Key, List<(string Field, string Message)> Dangling)> _analysisKeys = [];
+        public SortedSet<string> Warnings { get; } = new(StringComparer.Ordinal);
 
         public List<Line> Read(IText text)
         {
             var lines = new List<Line>();
             var number = 0;
+            var title = ReadTitle(text);
             foreach (var paragraph in text.ContentsOA?.ParagraphsOS.OfType<IStTxtPara>() ?? Enumerable.Empty<IStTxtPara>())
             {
-                var bySegment = SegmentServices.GetAnalysisOccurrences(paragraph).ToLookup(occurrence => occurrence.Segment);
+                ILookup<ISegment, AnalysisOccurrence> bySegment;
+                try
+                {
+                    bySegment = SegmentServices.GetAnalysisOccurrences(paragraph).ToLookup(occurrence => occurrence.Segment);
+                }
+                catch (KeyNotFoundException exception)
+                {
+                    Warnings.Add($"Text '{title}' ({text.Guid:D}), paragraph {paragraph.Guid:D}: dangling reference ({exception.Message}).");
+                    continue;
+                }
                 foreach (var segment in paragraph.SegmentsOS)
                 {
                     number++;
-                    lines.Add(new(segment.Guid, number, segment.BaselineText?.Text ?? string.Empty,
-                        bySegment[segment].Select(Read).ToList()));
+                    var tokens = new List<Token>();
+                    foreach (var occurrence in bySegment[segment])
+                        if (TryRead(text.Guid, title, occurrence) is { } token) tokens.Add(token);
+                    lines.Add(new(segment.Guid, number, segment.BaselineText?.Text ?? string.Empty, tokens));
                 }
             }
             return lines;
@@ -172,25 +188,80 @@ internal static class FieldWorksTextsIndex
             return Convert.ToHexStringLower(hash.GetHashAndReset());
         }
 
-        private Token Read(AnalysisOccurrence occurrence)
+        private Token? TryRead(Guid textId, string title, AnalysisOccurrence occurrence)
         {
-            var analysis = occurrence.Analysis;
+            IAnalysis analysis;
+            try
+            {
+                analysis = occurrence.Analysis;
+            }
+            catch (KeyNotFoundException exception)
+            {
+                Warnings.Add($"Text '{title}' ({textId:D}), occurrence {occurrence.Index}: dangling analysis reference ({exception.Message}).");
+                return null;
+            }
             if (analysis is IPunctuationForm punctuation)
                 return new(occurrence.Index, punctuation.Form?.Text ?? string.Empty, null, null, null);
-            var (wordform, wfiAnalysis) = analysis switch
+            IWfiWordform wordform;
+            IWfiAnalysis? wfiAnalysis;
+            try
             {
-                IWfiGloss gloss => ((IWfiWordform)gloss.Owner.Owner, (IWfiAnalysis)gloss.Owner),
-                IWfiAnalysis wordAnalysis => ((IWfiWordform)wordAnalysis.Owner, wordAnalysis),
-                IWfiWordform bare => (bare, (IWfiAnalysis?)null),
-                _ => throw new NotSupportedException($"Unrecognized analysis kind: {analysis.GetType()}"),
-            };
+                (wordform, wfiAnalysis) = analysis switch
+                {
+                    IWfiGloss gloss => ((IWfiWordform)gloss.Owner.Owner, (IWfiAnalysis)gloss.Owner),
+                    IWfiAnalysis wordAnalysis => ((IWfiWordform)wordAnalysis.Owner, wordAnalysis),
+                    IWfiWordform bare => (bare, (IWfiAnalysis?)null),
+                    _ => throw new NotSupportedException($"Unrecognized analysis kind: {analysis.GetType()}"),
+                };
+            }
+            catch (KeyNotFoundException exception)
+            {
+                Warnings.Add($"Text '{title}' ({textId:D}), occurrence {occurrence.Index}: dangling word reference ({exception.Message}).");
+                return null;
+            }
             if (!_words.TryGetValue(wordform.Guid, out var word)) _words.Add(wordform.Guid, word = ReadWord(wordform));
             string? key = null;
-            if (wfiAnalysis is not null && !_analysisKeys.TryGetValue(wfiAnalysis.Guid, out key))
-                _analysisKeys.Add(wfiAnalysis.Guid, key = AnalysisContent.ComputeDigest(wfiAnalysis.MorphBundlesOS
-                    .Select(bundle => new MorphBundleContent(bundle.MorphRA?.Guid.ToString("D"),
-                        bundle.MsaRA?.Guid.ToString("D"), bundle.InflTypeRA?.Guid.ToString("D"))).ToList()));
+            if (wfiAnalysis is not null)
+            {
+                if (!_analysisKeys.TryGetValue(wfiAnalysis.Guid, out var cached))
+                {
+                    var dangling = new List<(string Field, string Message)>();
+                    var bundles = new List<MorphBundleContent>();
+                    foreach (var bundle in wfiAnalysis.MorphBundlesOS)
+                    {
+                        bundles.Add(new MorphBundleContent(
+                            ReadBundleRef("MorphRA", () => bundle.MorphRA, dangling),
+                            ReadBundleRef("MsaRA", () => bundle.MsaRA, dangling),
+                            ReadBundleRef("InflTypeRA", () => bundle.InflTypeRA, dangling)));
+                    }
+                    cached = (AnalysisContent.ComputeDigest(bundles), dangling);
+                    _analysisKeys.Add(wfiAnalysis.Guid, cached);
+                }
+                key = cached.Key;
+                foreach (var (field, message) in cached.Dangling)
+                    Warnings.Add($"Text '{title}' ({textId:D}), word '{word.Text}': dangling {field} reference ({message}).");
+            }
             return new(occurrence.Index, null, word, wfiAnalysis?.Guid, key);
+        }
+
+        private static string? ReadBundleRef(string field, Func<ICmObject?> read, List<(string Field, string Message)> dangling)
+        {
+            try { return read()?.Guid.ToString("D"); }
+            catch (KeyNotFoundException exception)
+            {
+                dangling.Add((field, exception.Message));
+                return null;
+            }
+        }
+
+        private static string ReadTitle(IText text)
+        {
+            foreach (var ws in text.Name.AvailableWritingSystemIds.OrderBy(id => id))
+            {
+                var value = text.Name.get_String(ws)?.Text;
+                if (!string.IsNullOrEmpty(value)) return value;
+            }
+            return "(Untitled Text)";
         }
 
         private Word ReadWord(IWfiWordform wordform)

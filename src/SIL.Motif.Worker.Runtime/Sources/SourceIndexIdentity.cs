@@ -32,6 +32,10 @@ internal sealed record SourceIndexIdentity(string Folder, string Context, string
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? InputDigest { get; init; }
 
+    /// <summary>Non-fatal index-build warnings, such as dangling references in a Text's analysis.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? Warnings { get; init; }
+
     public static SourceFileStamp[] Metadata(string folder) => Directory.EnumerateFiles(folder)
         .OrderBy(Path.GetFileName, StringComparer.Ordinal).Select(path => ReadStamp(path, observeFailure: false)).ToArray();
 
