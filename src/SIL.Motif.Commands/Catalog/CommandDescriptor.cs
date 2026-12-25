@@ -61,7 +61,22 @@ public sealed record CliCommandMetadata(
     string Section,
     string Verb,
     IReadOnlyList<string> UsageLines,
-    string? PositionalArgument = null);
+    string? PositionalArgument = null)
+{
+    /// <summary>
+    /// Typed option and positional declaration for this command, or <see langword="null"/> when the command
+    /// has not yet been migrated from raw usage lines.
+    /// </summary>
+    public CliCommandSyntax? Syntax { get; init; }
+
+    /// <summary>Creates metadata whose usage line is rendered directly from <paramref name="syntax"/>.</summary>
+    public static CliCommandMetadata FromSyntax(
+        string section,
+        string verb,
+        CliCommandSyntax syntax,
+        string? positionalArgument = null) =>
+        new(section, verb, new[] { syntax.RenderUsage() }, positionalArgument) { Syntax = syntax };
+}
 
 /// <summary>
 /// One entry in <see cref="CommandCatalog.All"/>: a catalogued command's stable name and the typed

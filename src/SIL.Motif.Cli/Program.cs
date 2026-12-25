@@ -1527,10 +1527,11 @@ try
             switch (positionals[0])
             {
                 case "show":
-                    if (positionals.Count != 1 || !flags.TryGetValue("project", out var configProject))
+                    var configParsed = CliOptionParser.Parse(SyntaxFor("config show"), rest, commandWordCount: 1);
+                    if (!configParsed.Ok)
                         return Usage(ConfigUsage(), asJson);
                     result = RenderCommand(
-                        ConfigCommands.Show(new ShowConfigRequest(configProject, CliProductVersion())));
+                        ConfigCommands.Show(new ShowConfigRequest(configParsed.GetValue("project")!, CliProductVersion())));
                     break;
 
                 default:
@@ -3632,36 +3633,38 @@ try
         case "store":
             if (positionals is ["backup"])
             {
-                if (!flags.TryGetValue("project", out var backupProject) ||
-                    flags.Keys.Any(key => key is not ("project" or "to" or "json")))
+                var backupParsed = CliOptionParser.Parse(SyntaxFor("store backup"), rest, commandWordCount: 1);
+                if (!backupParsed.Ok)
                     return Usage(UsageLineFor("store backup"), asJson);
                 result = RenderCommand(StoreBackupCommand.Backup(
-                    new StoreBackupRequest(backupProject, flags.GetValueOrDefault("to")), actor));
+                    new StoreBackupRequest(backupParsed.GetValue("project")!, backupParsed.GetValue("to")), actor));
                 break;
             }
             if (positionals is ["restore", ..])
             {
-                if (positionals.Count != 2 || !flags.TryGetValue("project", out var restoreProject) ||
-                    flags.Keys.Any(key => key is not ("project" or "force" or "json")))
+                var restoreParsed = CliOptionParser.Parse(SyntaxFor("store restore"), rest, commandWordCount: 1);
+                if (!restoreParsed.Ok)
                     return Usage(UsageLineFor("store restore"), asJson);
-                result = RenderCommand(StoreBackupCommand.Restore(new StoreRestoreRequest(restoreProject, positionals[1],
-                    flags.TryGetValue("force", out var restoreForce) && IsTruthyFlag(restoreForce))));
+                result = RenderCommand(StoreBackupCommand.Restore(new StoreRestoreRequest(
+                    restoreParsed.GetValue("project")!, restoreParsed.Positionals[0], restoreParsed.GetFlag("force"))));
                 break;
             }
             if (positionals is ["restore-point"])
             {
-                if (!flags.TryGetValue("project", out var pointProject) ||
-                    flags.Keys.Any(key => key is not ("project" or "json")))
+                var pointParsed = CliOptionParser.Parse(SyntaxFor("store restore-point"), rest, commandWordCount: 1);
+                if (!pointParsed.Ok)
                     return Usage(UsageLineFor("store restore-point"), asJson);
-                result = RenderCommand(ApplyRestorePoint.Restore(new StoreRestorePointRequest(pointProject)));
+                result = RenderCommand(ApplyRestorePoint.Restore(new StoreRestorePointRequest(pointParsed.GetValue("project")!)));
                 break;
             }
-            if (positionals is ["relocate"] && flags.TryGetValue("project", out var relocateProject) &&
-                flags.Keys.All(key => key is "project" or "confirm" or "match-by-name" or "json"))
+            if (positionals is ["relocate"])
             {
+                var relocateParsed = CliOptionParser.Parse(SyntaxFor("store relocate"), rest, commandWordCount: 1, enforceRequired: false);
+                if (!relocateParsed.Ok || !relocateParsed.TryGetValue("project", out var relocateProject))
+                    return Usage(UsageLineFor("store relocate"), asJson);
                 var relocateOutcome = StoreRelocateCommand.Run(
-                    new StoreRelocateRequest(relocateProject, flags.GetValueOrDefault("confirm"),
-                        flags.ContainsKey("match-by-name")),
+                    new StoreRelocateRequest(relocateProject, relocateParsed.GetValue("confirm"),
+                        relocateParsed.GetFlag("match-by-name")),
                     ResolveRoot());
                 if (relocateOutcome.Succeeded && relocateOutcome.Value!.RegistrationFailure is { } registrationFailure)
                     Warn("warning: this project could not be recorded for background work (" +
@@ -3669,17 +3672,20 @@ try
                 result = RenderCommand(relocateOutcome);
                 break;
             }
-            if (positionals is ["relocate"]) return Usage(UsageLineFor("store relocate"), asJson);
-            if (positionals.Count != 1 || positionals[0] is not "prune" ||
-                !flags.TryGetValue("project", out var storeProject) ||
-                flags.Keys.Any(key => key is not ("project" or "apply" or "plan" or "forget-missing" or "json")))
+            if (positionals is not ["prune"])
                 return Usage(UsageLineFor("store prune"), asJson);
-            var pruneApply = flags.TryGetValue("apply", out var pruneApplyFlag) && IsTruthyFlag(pruneApplyFlag);
-            if (pruneApply != flags.ContainsKey("plan")) return Usage(UsageLineFor("store prune"), asJson);
-            var forgetMissing = flags.TryGetValue("forget-missing", out var forgetFlag)
-                ? (forgetFlag is "true" or "all" ? StorePruneRequest.AllMissing : forgetFlag) : null;
-            result = RenderCommand(StorePruneCommand.Run(new StorePruneRequest(storeProject, pruneApply,
-                flags.GetValueOrDefault("plan"), forgetMissing)));
+            var pruneParsed = CliOptionParser.Parse(SyntaxFor("store prune"), rest, commandWordCount: 1);
+            if (!pruneParsed.Ok)
+                return Usage(UsageLineFor("store prune"), asJson);
+            var pruneApply = pruneParsed.GetFlag("apply");
+            if (pruneApply != pruneParsed.HasOption("plan")) return Usage(UsageLineFor("store prune"), asJson);
+            var forgetMissing = pruneParsed.GetValue("forget-missing") switch
+            {
+                "true" or "all" => StorePruneRequest.AllMissing,
+                var path => path,
+            };
+            result = RenderCommand(StorePruneCommand.Run(new StorePruneRequest(
+                pruneParsed.GetValue("project")!, pruneApply, pruneParsed.GetValue("plan"), forgetMissing)));
             break;
 
         case "assess":
@@ -4217,6 +4223,13 @@ static string UsageLineFor(string commandName)
     if (CommandCatalog.Find(commandName)?.Cli is { UsageLines.Count: > 0 } cli)
         return cli.UsageLines[0];
     throw new InvalidOperationException($"No usage line catalogued for '{commandName}'.");
+}
+
+static CliCommandSyntax SyntaxFor(string commandName)
+{
+    if (CommandCatalog.Find(commandName)?.Cli?.Syntax is { } syntax)
+        return syntax;
+    throw new InvalidOperationException($"No typed syntax catalogued for '{commandName}'.");
 }
 
 static int RefuseUnavailableCommand(
