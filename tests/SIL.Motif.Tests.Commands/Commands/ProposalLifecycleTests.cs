@@ -1,13 +1,16 @@
+using Microsoft.Data.Sqlite;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
+using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
-using SIL.Motif.Host;
-using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
+using SIL.Motif.Host.Store;
+using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Store;
 using Xunit;
@@ -15,9 +18,299 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 [Collection(LcmCacheParallelCollections.Group2)]
-public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
+public sealed class ProposalLifecycleTests(
+    PristineProjectFixture pristine,
+    ProposalLifecycleTests.SharedLifecycleFixture shared)
+    : IClassFixture<ProposalLifecycleTests.SharedLifecycleFixture>
 {
     private static string Version => MotifProductVersion.CurrentText;
+
+    public sealed class SharedLifecycleFixture : IDisposable
+    {
+        private readonly TestTempDirectory? _snapshotRoot;
+        private readonly string _workDir = "";
+        private readonly string _baseDir = "";
+        private readonly string _draftDir = "";
+        private readonly string _finalizedDir = "";
+        private string? _projectPath;
+        private string? _draftProposalId;
+        private string? _finalizedProposalId;
+        private bool _baseBuilt;
+        private bool _draftBuilt;
+        private bool _finalizedBuilt;
+
+        public SharedLifecycleFixture()
+        {
+            try
+            {
+                _snapshotRoot = TestTempDirectory.Create("motif-proposal-lifecycle-snapshots-");
+                _workDir = _snapshotRoot.Combine("work");
+                _baseDir = _snapshotRoot.Combine("base");
+                _draftDir = _snapshotRoot.Combine("draft");
+                _finalizedDir = _snapshotRoot.Combine("finalized");
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        internal string RestoreBase(PristineProjectFixture pristine)
+        {
+            EnsureBaseBuilt(pristine);
+            RestoreDirectory(_baseDir, _workDir);
+            return _projectPath!;
+        }
+
+        internal (string Path, string Id) RestoreDraft(PristineProjectFixture pristine)
+        {
+            EnsureDraftBuilt(pristine);
+            RestoreDirectory(_draftDir, _workDir);
+            return (_projectPath!, _draftProposalId!);
+        }
+
+        internal (string Path, string Id) RestoreFinalized(PristineProjectFixture pristine)
+        {
+            EnsureFinalizedBuilt(pristine);
+            RestoreDirectory(_finalizedDir, _workDir);
+            return (_projectPath!, _finalizedProposalId!);
+        }
+
+        private void EnsureBaseBuilt(PristineProjectFixture pristine)
+        {
+            if (_baseBuilt) return;
+            try
+            {
+                var copied = pristine.CopyProjectFile();
+                var sourceDir = Path.GetDirectoryName(copied)!;
+                var fwDataName = Path.GetFileName(copied);
+                var projectDir = Path.Combine(_workDir, Path.GetFileName(sourceDir));
+                ResetWorkDir(_workDir);
+                CopyDirectory(sourceDir, projectDir);
+                var projectPath = Path.Combine(projectDir, fwDataName);
+                SnapshotDirectoryAtomic(_workDir, _baseDir);
+                _projectPath = projectPath;
+                _baseBuilt = true;
+            }
+            catch
+            {
+                QuiesceAllDatabases(_workDir);
+                TryDeleteDirectory(_workDir);
+                TryDeleteDirectory(_baseDir);
+                _projectPath = null;
+                _baseBuilt = false;
+                throw;
+            }
+        }
+
+        private void EnsureDraftBuilt(PristineProjectFixture pristine)
+        {
+            if (_draftBuilt) return;
+            EnsureBaseBuilt(pristine);
+            try
+            {
+                RestoreDirectory(_baseDir, _workDir);
+                var path = _projectPath!;
+                var id = CreateDraft(path, pristine, "seed");
+                SnapshotDirectoryAtomic(_workDir, _draftDir);
+                _draftProposalId = id;
+                _draftBuilt = true;
+            }
+            catch
+            {
+                QuiesceAllDatabases(_workDir);
+                TryDeleteDirectory(_workDir);
+                TryDeleteDirectory(_draftDir);
+                _draftProposalId = null;
+                _draftBuilt = false;
+                throw;
+            }
+        }
+
+        private void EnsureFinalizedBuilt(PristineProjectFixture pristine)
+        {
+            if (_finalizedBuilt) return;
+            EnsureDraftBuilt(pristine);
+            try
+            {
+                RestoreDirectory(_draftDir, _workDir);
+                var path = _projectPath!;
+                Assert.True(DraftRationale.Finalize(new FinalizeRequest(path, Version, "seed")).Succeeded);
+                SnapshotDirectoryAtomic(_workDir, _finalizedDir);
+                _finalizedProposalId = _draftProposalId;
+                _finalizedBuilt = true;
+            }
+            catch
+            {
+                QuiesceAllDatabases(_workDir);
+                TryDeleteDirectory(_workDir);
+                TryDeleteDirectory(_finalizedDir);
+                _finalizedProposalId = null;
+                _finalizedBuilt = false;
+                throw;
+            }
+        }
+
+        private static string StorePathFor(string fwDataPath)
+        {
+            var full = Path.GetFullPath(fwDataPath);
+            var project = new ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string targetDir)
+        {
+            QuiesceAndCheckpoint(sourceDir);
+            var stagingDir = targetDir + ".staging";
+            TryDeleteDirectory(stagingDir);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                if (Directory.Exists(targetDir))
+                    Directory.Delete(targetDir, recursive: true);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static void RestoreDirectory(string snapshotDir, string workDir)
+        {
+            var stores = CollectStorePaths(snapshotDir, workDir);
+            QuiesceAllDatabases(workDir, stores);
+            if (Directory.Exists(workDir))
+                Directory.Delete(workDir, recursive: true);
+            foreach (var store in stores)
+                StoreFiles.DeleteOrphanSidecars(store);
+            CopyDirectory(snapshotDir, workDir);
+        }
+
+        private static void ResetWorkDir(string workDir)
+        {
+            var stores = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            QuiesceAllDatabases(workDir, stores);
+            if (Directory.Exists(workDir))
+                Directory.Delete(workDir, recursive: true);
+            foreach (var store in stores)
+                StoreFiles.DeleteOrphanSidecars(store);
+        }
+
+        private static HashSet<string> CollectStorePaths(string snapshotDir, string workDir)
+        {
+            var stores = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var pattern in new[] { "*.fwdata", "*.motif.db", "motif.db" })
+            {
+                foreach (var file in Directory.GetFiles(snapshotDir, pattern, SearchOption.AllDirectories))
+                {
+                    var projected = Path.Combine(workDir, Path.GetRelativePath(snapshotDir, file));
+                    stores.Add(pattern == "*.fwdata" ? StorePathFor(projected) : projected);
+                }
+            }
+            return stores;
+        }
+
+        private static void QuiesceAndCheckpoint(string root)
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+            {
+                foreach (var databasePath in Directory.EnumerateFiles(root, pattern, SearchOption.AllDirectories))
+                {
+                    StoreFiles.Quiesce(databasePath);
+                    if (!File.Exists(databasePath)) continue;
+                    if (databasePath.EndsWith(".motif.db", StringComparison.OrdinalIgnoreCase))
+                    {
+                        MotifDatabase.CheckpointHeldExclusively(databasePath);
+                        StoreFiles.Quiesce(databasePath);
+                    }
+                    else
+                    {
+                        CheckpointMachineDatabase(databasePath);
+                    }
+                }
+            }
+        }
+
+        private static void CheckpointMachineDatabase(string databasePath)
+        {
+            using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+                   {
+                       DataSource = databasePath,
+                       Mode = SqliteOpenMode.ReadWrite,
+                       Pooling = false,
+                       DefaultTimeout = 30,
+                   }.ToString()))
+            {
+                connection.Open();
+                using var command = connection.CreateCommand();
+                command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                using var reader = command.ExecuteReader();
+                // Columns: busy, log frames, checkpointed frames; the last two are -1 outside WAL mode.
+                if (!reader.Read() || reader.GetInt64(0) != 0 || reader.GetInt64(1) > 0)
+                    throw new IOException($"SQLite checkpoint remained busy for {databasePath}.");
+            }
+            StoreFiles.Quiesce(databasePath);
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (IsSkippedCopyFile(file)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+                File.SetLastWriteTimeUtc(destination, File.GetLastWriteTimeUtc(file));
+            }
+        }
+
+        private static bool IsSkippedCopyFile(string file) =>
+            file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-wal", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-shm", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-journal", StringComparison.OrdinalIgnoreCase);
+
+        private static void QuiesceAllDatabases(string root, HashSet<string>? collected = null)
+        {
+            if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return;
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+            {
+                string[] paths;
+                try { paths = Directory.GetFiles(root, pattern, SearchOption.AllDirectories); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+                foreach (var databasePath in paths)
+                {
+                    collected?.Add(databasePath);
+                    try { StoreFiles.Quiesce(databasePath); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                }
+            }
+        }
+
+        private static void TryDeleteDirectory(string path)
+        {
+            try
+            {
+                if (!string.IsNullOrEmpty(path) && Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            if (_snapshotRoot is null) return;
+            QuiesceAllDatabases(_snapshotRoot.FullName);
+            _snapshotRoot.Dispose();
+        }
+    }
 
     [Fact]
     public void ReopenProposalIsAnAgentCallableAutonomousCommandWithAnOptionalDraftName()
@@ -147,8 +440,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
     [Fact]
     public void ADraftIsFinalizedBeforeItIsDeclinedSoWhatWasDeclinedStaysReadable()
     {
-        var path = NewProject();
-        var id = Draft(path, "draft-declined");
+        var (path, id) = SeededDraft();
 
         Assert.True(ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, id), TestActors.Person).Succeeded);
 
@@ -161,8 +453,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
     [Fact]
     public void DecliningADraftWithAReasonFinalizesDeclinesAndSavesTheReasonInOneStep()
     {
-        var path = NewProject();
-        var id = Draft(path, "draft-declined-why");
+        var (path, id) = SeededDraft();
 
         Assert.True(ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, id, "Not this one."), TestActors.Person).Succeeded);
 
@@ -209,8 +500,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
     [Fact]
     public void WithdrawingAFinalizableDraftFinalizesAndWithdrawsItInOneStep()
     {
-        var path = NewProject();
-        var id = Draft(path, "draft-withdrawn");
+        var (path, id) = SeededDraft();
 
         var withdrawn = ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(path, id), TestActors.Person);
 
@@ -367,8 +657,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
     [Fact]
     public void AWithdrawnProposalsRunningTrialIsReportedAsAskedToStopNotCancelled()
     {
-        var path = NewProject();
-        var id = Draft(path, "running-jobs");
+        var (path, id) = SeededDraft();
         var trial = Queue(JobCommands.EnqueueTrial(new EnqueueTrialRequest(path, Version, id, Words: ["word"])));
         using (var database = ProjectMotifDatabase.Open(path))
             new JobRepository(database).Transition(trial, JobStatus.Running);
@@ -387,8 +676,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
     [Fact]
     public void AJobThatCannotBeCancelledIsReportedWithItsReasonNotDropped()
     {
-        var path = NewProject();
-        var id = Draft(path, "failing-cancel");
+        var (path, id) = SeededDraft();
         var trial = Queue(JobCommands.EnqueueTrial(new EnqueueTrialRequest(path, Version, id, Words: ["word"])));
 
         var result = ProposalLifecycleCommand.CancelOpenJobs(path, id, request => CommandOutcome<JobStatusResponse>.Refused(
@@ -430,13 +718,13 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
         return listed.Value!.Proposals.Select(item => item.ProposalId).ToArray();
     }
 
-    private string NewProject()
-    {
-        using var scratch = pristine.NewScratch();
-        return scratch.ProjectId.Path;
-    }
+    private string NewProject() => shared.RestoreBase(pristine);
 
-    private string Draft(string path, string name)
+    private (string Path, string Id) SeededDraft() => shared.RestoreDraft(pristine);
+
+    private string Draft(string path, string name) => CreateDraft(path, pristine, name);
+
+    private static string CreateDraft(string path, PristineProjectFixture pristine, string name)
     {
         var created = ProposalCommands.New(new NewDraftRequest(path, Version, name, name), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
@@ -446,13 +734,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
         return created.Value!.ProposalId;
     }
 
-    private (string Path, string Id) Finalized(string name)
-    {
-        var path = NewProject();
-        var id = Draft(path, name);
-        Assert.True(DraftRationale.Finalize(new FinalizeRequest(path, Version, name)).Succeeded);
-        return (path, id);
-    }
+    private (string Path, string Id) Finalized(string _) => shared.RestoreFinalized(pristine);
 
     private static ProposalRecord Record(string path, string id)
     {
