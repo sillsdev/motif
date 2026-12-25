@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Review;
@@ -38,8 +39,37 @@ using Xunit.Abstractions;
 
 namespace SIL.Motif.Tests.Commands.Review;
 
-public sealed class TrialWriteBudgetTests : IDisposable
+public sealed class TrialWriteBudgetTests : IClassFixture<TrialWriteBudgetTests.SharedProjectFixture>, IDisposable
 {
+    public sealed class SharedProjectFixture : IDisposable
+    {
+        private readonly PristineProjectFixture _pristine = new();
+        private readonly string _templateDir;
+        private LcmCache? _readOnlyCache;
+
+        public SharedProjectFixture()
+        {
+            // Reuse the disk-cached pristine seeded project instead of building a new LangProj per test.
+            var copiedFwData = _pristine.CopyProjectFile();
+            _templateDir = Path.GetDirectoryName(copiedFwData)!;
+        }
+
+        internal LcmCache ReadOnlyCache => _readOnlyCache ??= _pristine.NewScratch();
+
+        internal string CopyProjectInto(string root)
+        {
+            var destDir = Path.Combine(root, NewLangProjFixture.ProjectName);
+            PristineProjectFixture.CopyFieldWorksProjectFiles(_templateDir, destDir);
+            return Path.Combine(destDir, NewLangProjFixture.ProjectName + ".fwdata");
+        }
+
+        public void Dispose()
+        {
+            _readOnlyCache?.Dispose();
+            _pristine.Dispose();
+        }
+    }
+
     private const long TenThousandWriteBudgetBytes = 1L * 1024 * 1024;
     private const long HundredThousandWriteBudgetBytes = 10L * 1024 * 1024;
     private static readonly ReadingSignature SampleSignature = new([new ReadingMorpheme(
@@ -47,18 +77,52 @@ public sealed class TrialWriteBudgetTests : IDisposable
         ReadingSignatureFixture.StemMsaId, ReadingSignatureFixture.Id(5), null, true, null, [])]);
 
     private readonly ITestOutputHelper _output;
+    private readonly SharedProjectFixture _shared;
     private readonly string _root = MachineScope.UniqueScratch("motif-write-budget-");
 
-    public TrialWriteBudgetTests(ITestOutputHelper output) => _output = output;
+    public TrialWriteBudgetTests(ITestOutputHelper output, SharedProjectFixture shared)
+    {
+        _output = output;
+        _shared = shared;
+    }
 
     public void Dispose()
     {
+        QuiesceAllDatabases(_root);
         if (Directory.Exists(_root))
         {
             try { Directory.Delete(_root, recursive: true); }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
+    }
+
+    private static void QuiesceAllDatabases(string directory)
+    {
+        if (!Directory.Exists(directory)) return;
+        try
+        {
+            foreach (var fwData in Directory.EnumerateFiles(directory, "*.fwdata", SearchOption.AllDirectories))
+                TryQuiesce(StorePathFor(fwData));
+            foreach (var db in Directory.EnumerateFiles(directory, "*.motif.db", SearchOption.AllDirectories))
+                TryQuiesce(db);
+            foreach (var db in Directory.EnumerateFiles(directory, "motif.db", SearchOption.AllDirectories))
+                TryQuiesce(db);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    private static string StorePathFor(string fwDataPath)
+    {
+        var full = Path.GetFullPath(fwDataPath);
+        var project = new ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+        return ProjectDatabaseCatalog.DatabasePathFor(project);
+    }
+
+    private static void TryQuiesce(string storePath)
+    {
+        try { StoreFiles.Quiesce(storePath); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     [Fact]
@@ -481,16 +545,13 @@ public sealed class TrialWriteBudgetTests : IDisposable
         Assert.Equal(2L * 1024 * 1024, new FileInfo(backupFile).Length);
 
         // Verify MarkedScreenSource passes CacheDir only for the Baseline (before) side, never candidate (after).
-        SIL.Motif.Commands.Affected.AffectedMarks marks;
-        using (var loaded = new ScratchCacheFactory(new FwDataProjectLoader()).CreateFromFileCopy(projectPath, Path.Combine(_root, "mark-copy")))
-        {
-            var entry = loaded.LangProject.LexDbOA.Entries.First();
-            marks = SIL.Motif.Commands.Affected.AffectedMarks.Compute(
-                [new SIL.Motif.Contract.Model.OperationEnvelope(CanonicalId.Mint("op/"), "grammar/moForm/setForm",
-                    target: CanonicalId.FromGuid(entry.LexemeFormOA.Guid),
-                    after: JsonSerializer.SerializeToElement(new { ws = "en", text = "changed" }))],
-                loaded, loaded);
-        }
+        var loaded = _shared.ReadOnlyCache;
+        var entry = loaded.LangProject.LexDbOA.Entries.First();
+        var marks = SIL.Motif.Commands.Affected.AffectedMarks.Compute(
+            [new SIL.Motif.Contract.Model.OperationEnvelope(CanonicalId.Mint("op/"), "grammar/moForm/setForm",
+                target: CanonicalId.FromGuid(entry.LexemeFormOA.Guid),
+                after: JsonSerializer.SerializeToElement(new { ws = "en", text = "changed" }))],
+            loaded, loaded);
         var screenInvoker = new RecordingScreenInvoker();
         var screenSource = new SIL.Motif.Commands.Affected.MarkedScreenSource(screenInvoker);
         _ = screenSource.Screen(new SIL.Motif.Commands.Affected.MarkedScreenInput(projectPath, projectPath, marks, ["w0"], projectPath),
@@ -549,12 +610,7 @@ public sealed class TrialWriteBudgetTests : IDisposable
     private string CreateSyntheticProject()
     {
         Directory.CreateDirectory(_root);
-        using (var cache = NewLangProjFixture.CreateCache(_root))
-        {
-            SeededProject.Seed(cache);
-            new FwDataProjectLoader().SavePrivate(cache);
-        }
-        return NewLangProjFixture.FwDataPath(_root);
+        return _shared.CopyProjectInto(_root);
     }
 
     private static long MeasureDbAndAllSidecars(MotifDatabase database) =>
