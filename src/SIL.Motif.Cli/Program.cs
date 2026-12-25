@@ -2554,9 +2554,7 @@ try
                         return PagingUsage(PagingFlags.LimitMessage);
                     gdrListLimit = gdrListLimitNumber;
                 }
-                var gdrListNextFlags = gdrListParsed.Values
-                    .Where(flag => flag.Key is not ("out" or "force"))
-                    .ToDictionary(flag => flag.Key, flag => flag.Value[^1]);
+                var gdrListNextFlags = flags.Where(flag => flag.Key is not ("out" or "force")).ToDictionary(flag => flag.Key, flag => flag.Value);
                 result = RenderCommand(GdrQuery.List(new GdrListRequest(
                     gdrListParsed.GetValue("project")!, null, gdrListLimit, gdrListParsed.GetValue("cursor"),
                     gdrListParsed.GetValue("out"), gdrListParsed.GetFlag("force"),

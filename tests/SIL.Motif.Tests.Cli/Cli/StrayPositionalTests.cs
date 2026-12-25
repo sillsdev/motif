@@ -66,10 +66,19 @@ public sealed class StrayPositionalTests : IDisposable
     private static int LeadingWords(string[] argv) => argv.TakeWhile(word => !word.StartsWith('-') && word != "x").Count();
 
     public static IEnumerable<object[]> ReleasedForms() =>
-        CommandCatalog.CliCommands.Where(Released).SelectMany(command => command.Cli!.UsageLines
-            .Where(line => CliPositionalArity.IsUsageOf(command, line))
-            .SelectMany(Forms).Where(form => form.Argv.Length > 0 && form.Argv[0] == command.Cli.Verb.Split(' ')[0])
-            .Select(form => new object[] { command.Name, form.Argv, CliPositionalArity.MaxOfAlternative(form.Alternative) }));
+        CommandCatalog.CliCommands.Where(Released).SelectMany(command =>
+        {
+            var usageLines = command.Cli!.UsageLines.Where(line => CliPositionalArity.IsUsageOf(command, line)).ToArray();
+            return usageLines.SelectMany(Forms).Where(form => form.Argv.Length > 0 && form.Argv[0] == command.Cli.Verb.Split(' ')[0])
+                .Select(form => new object[]
+                {
+                    command.Name,
+                    form.Argv,
+                    command.Cli.Syntax is not null && usageLines.Length == 1 && !usageLines[0].Contains(" OR ", StringComparison.Ordinal)
+                        ? CliPositionalArity.MaxForDescriptor(command)
+                        : CliPositionalArity.MaxOfAlternative(form.Alternative),
+                });
+        });
 
     private int Run(string[] argv, out string error)
     {
