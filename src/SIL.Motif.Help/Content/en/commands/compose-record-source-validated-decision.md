@@ -8,4 +8,4 @@ To record why a word form is wrong or right without deciding anything in FieldWo
 
 Either way, `evidence` says why: a `tier` (for example `source-approved`, `misspelled-typo` or `ill-formed`), the cited `sources` (a dictionary, a grammar, a corpus or an example, each with an optional locator) and the facts the tier requires: a typo needs `intendedForm` and `editType`, an ill-formed word needs `violatedRule`, a nonstandard variant needs `standardForm`, and a source-approved analysis needs a dictionary, a grammar and a corpus source. Read the records back with `evidence show`.
 
-Motif stages the change in a Draft for a person to review. Only a person can Apply.
+Motif stages the change in a Draft for a person to review. Nothing touches the live project until Apply.

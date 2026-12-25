@@ -22,4 +22,4 @@ Refusal messages begin with a stable name:
 
 In FieldWorks: for each allomorph, Lexicon Edit, Environments, remove the environment; then Grammar, Phonology, Environments, Delete.
 
-Use this editor through the CLI. Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to cite the operation. Only a person can Apply the Proposal.
+Use this editor through the CLI. Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to cite the operation. Nothing touches the live project until Apply.

@@ -22,4 +22,4 @@ Each writing-system alternative must give `writingSystem`, `expectedText` and `t
 
 Record example words for affix entries in Note. FieldWorks has no built-in Note on stem allomorphs, affix allomorphs or affix processes: record an allomorph's spelling and example in its owning entry's Note. No artificial allomorph field is created. Project custom fields and the separate Extended Notes collection are different fields.
 
-Dry Run and Trial the Draft, then Finalize for review. Staging changes no saved FieldWorks data. Only a person can Apply.
+Dry Run and Trial the Draft, then Finalize for review. Staging changes no saved FieldWorks data. Nothing touches the live project until Apply.

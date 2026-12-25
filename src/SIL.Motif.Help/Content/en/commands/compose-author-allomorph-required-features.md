@@ -1,6 +1,6 @@
 # Add Required Features
 
-Stages an empty Required Features structure on one ordinary affix allomorph in a Draft. FieldWorks shows this as **Required Features**, on the lexeme form or an alternate form. The closed input is `{ "allomorph": "<form ID>" }`; the form may already exist or have been staged earlier in the Draft. Only a person can Apply.
+Stages an empty Required Features structure on one ordinary affix allomorph in a Draft. FieldWorks shows this as **Required Features**, on the lexeme form or an alternate form. The closed input is `{ "allomorph": "<form ID>" }`; the form may already exist or have been staged earlier in the Draft. Nothing touches the live project until Apply.
 
 Use the returned structure ID with [Author feature value](cmd:compose-author-feature-value), supplying `featStruc`, a morphosyntactic `feature` and its `value`. Required Features select this allomorph by the grammatical features of the stem it attaches to. They work on allomorphs of derivational affixes too: two prefix forms requiring transitive and intransitive respectively select matching stems and reject stems bearing the other value (`RealParserAllomorphGateTests`). A stem without a value is compatible with a requirement; use explicit stem values when testing the contrast.
 

@@ -6,17 +6,17 @@
   },
   "add-set-gloss": {
     "title": "Set a sense gloss",
-    "description": "Stages the explicitly authored gloss of one sense in one writing system in a Draft. Dry Run and Trial the Draft before Finalize; only a person can Apply.",
+    "description": "Stages the explicitly authored gloss of one sense in one writing system in a Draft. Dry Run and Trial the Draft before Finalize; nothing touches the live project until Apply.",
     "source": "The shared command catalog and typed request contract."
   },
   "apply --all-pending": {
     "title": "Apply pending changes",
-    "description": "Applies current pending changes to the FieldWorks project as one unit of work; the optional --message must be one line of at most 128 characters. Text summarizes counts and points to the full effects file; --effects prints it, --json keeps the full effects array, and a current Dry Run can waive Correctness for a judgment-only Proposal while mixed changes still need normal Readiness evidence. Autonomous mode requires a project-declared gate and the newest Trial's green verdict for its required words, current policy and live project state.",
+    "description": "Applies current pending changes to the FieldWorks project as one unit of work; the optional --message must be one line of at most 128 characters. Text summarizes counts and points to the full effects file; --effects prints it, --json keeps the full effects array, and a current Dry Run can waive Correctness for a judgment-only Proposal while mixed changes still need normal Readiness evidence. A person or an agent (--autonomous) may Apply; an agent needs a green Trial, declared expectations, and a cited Grammar Guide section (pending changes holding a person's approvals are refused with apply.person-approvals-need-person).",
     "source": "Hand-written from docs/cli-api.md and command behavior."
   },
   "apply --proposal": {
     "title": "Apply one Proposal",
-    "description": "Applies one Proposal to the FieldWorks project as one unit of work, using its latest Trial; Autonomous mode requires a project-declared gate and the newest Trial's green verdict for its required words, current policy and live project state. The optional --message must be one line of at most 128 characters. Text summarizes counts and points to the full effects file; --effects prints it, --json keeps the full effects array, and --force applies the bound Dry Run and skips Readiness, and Autonomous mode refuses it; MCP never applies.",
+    "description": "Applies one Proposal to the FieldWorks project as one unit of work, using its latest Trial; a person or an agent (--autonomous) may Apply, and an agent needs a green Trial, declared expectations, and a cited Grammar Guide section (Proposals holding a person's approvals are refused with apply.person-approvals-need-person). The optional --message must be one line of at most 128 characters, and --force applies the bound Dry Run and skips Readiness (refused in Autonomous mode); MCP never applies. Text summarizes counts and points to the full effects file; --effects prints it and --json keeps the full effects array.",
     "source": "Hand-written from command behavior."
   },
   "assess": {
@@ -101,7 +101,7 @@
   },
   "compose": {
     "title": "Compose steps in a Draft",
-    "description": "Stages one or more composing steps in a Draft in one call, each a composing command's name and closed intent, and can first remove earlier operations. A later step sees the earlier ones, and if any step or removal is refused, nothing changes. Only a person can Apply.",
+    "description": "Stages one or more composing steps in a Draft in one call, each a composing command's name and closed intent, and can first remove earlier operations. A later step sees the earlier ones, and if any step or removal is refused, nothing changes. Nothing touches the live project until Apply.",
     "source": "Hand-written from command behavior.",
     "guides": [
       "workflow"
@@ -150,7 +150,7 @@
   },
   "compose-add-inflection-feature-value": {
     "title": "Add inflection feature value",
-    "description": "Stages one more value for an existing closed inflection feature. The feature must belong to the morphosyntactic feature system, and the value name and abbreviation must be new to it. Only a person can Apply.",
+    "description": "Stages one more value for an existing closed inflection feature. The feature must belong to the morphosyntactic feature system, and the value name and abbreviation must be new to it. Nothing touches the live project until Apply.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "Draft name.",
@@ -195,7 +195,7 @@
   },
   "compose-add-phonological-feature-value": {
     "title": "Add a feature value",
-    "description": "Stages one more value for an existing closed phonological feature. The feature must belong to the phonological feature system, and the value name and abbreviation must be new to it. Only a person can Apply.",
+    "description": "Stages one more value for an existing closed phonological feature. The feature must belong to the phonological feature system, and the value name and abbreviation must be new to it. Nothing touches the live project until Apply.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "Draft name.",
@@ -257,7 +257,7 @@
   },
   "compose-add-vernacular-writing-system": {
     "title": "Add a writing system",
-    "description": "Stages one change that adds a writing system to the project's vernacular writing systems, such as a phonemic Latin one beside a native script. Fill it with forms transduce; only a person can Apply.",
+    "description": "Stages one change that adds a writing system to the project's vernacular writing systems, such as a phonemic Latin one beside a native script. Fill it with forms transduce; nothing touches the live project until Apply.",
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
       "draft": "Draft name.",
@@ -276,7 +276,7 @@
   },
   "compose-author-adhoc-prohibition": {
     "title": "Create an ad hoc prohibition",
-    "description": "Creates a morpheme or allomorph co-occurrence prohibition, FieldWorks' ad hoc rule, naming a first morpheme or allomorph and the ones it cannot occur with. The Dry Run says plainly what is prohibited next to what; duplicates and unknown morphemes or allomorphs are refused, and only a person can Apply the Draft.",
+    "description": "Creates a morpheme or allomorph co-occurrence prohibition, FieldWorks' ad hoc rule, naming a first morpheme or allomorph and the ones it cannot occur with. The Dry Run says plainly what is prohibited next to what; duplicates and unknown morphemes or allomorphs are refused; nothing touches the live project until Apply.",
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
       "draft": "Draft name.",
@@ -365,7 +365,7 @@
   },
   "compose-author-affix-template": {
     "title": "Author an affix template",
-    "description": "Stages an active alternative template on an existing category, using ordered prefix and suffix slots that belong to the category or an ancestor. It preserves existing template order and records whether a word can end after this template. Only a person can Apply.",
+    "description": "Stages an active alternative template on an existing category, using ordered prefix and suffix slots that belong to the category or an ancestor. It preserves existing template order and records whether a word can end after this template. Nothing touches the live project until Apply.",
     "source": "Hand-written from command behavior.",
     "goals": [
       "Arrange the prefix and suffix slots of a verb",
@@ -380,7 +380,7 @@
   },
   "compose-author-allomorph-required-features": {
     "title": "Add Required Features",
-    "description": "Stages Required Features on an ordinary affix allomorph in a Draft. Populate the returned structure with feature values to select the form by the stem's grammatical features, including on derivational affixes. Only a person can Apply.",
+    "description": "Stages Required Features on an ordinary affix allomorph in a Draft. Populate the returned structure with feature values to select the form by the stem's grammatical features, including on derivational affixes. Nothing touches the live project until Apply.",
     "source": "FieldWorks MorphologyParts.xml: MoAffixAllomorph-Detail-MsEnvFeatures and MoAffixAllomorph-Detail-MsEnvFeaturesForLexemeForm.",
     "fields": {
       "draft": "Draft name.",
@@ -439,7 +439,7 @@
   },
   "compose-author-compound-rule": {
     "title": "Create a compound rule",
-    "description": "Creates an endocentric or exocentric compound rule that joins a left and a right stem category, FieldWorks' compounding rule. An endocentric rule takes its category from the head member (or an override); an exocentric rule names its result category. The Dry Run says plainly what the rule joins and makes, and only a person can Apply the Draft.",
+    "description": "Creates an endocentric or exocentric compound rule that joins a left and a right stem category, FieldWorks' compounding rule. An endocentric rule takes its category from the head member (or an override); an exocentric rule names its result category. The Dry Run says plainly what the rule joins and makes; nothing touches the live project until Apply.",
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
       "draft": "Draft name.",
@@ -467,7 +467,7 @@
   },
   "compose-author-environment": {
     "title": "Author an environment",
-    "description": "Stages an environment with explicitly declared left and right contexts in a Draft. Contexts use project phonemes, natural classes or boundaries. Only a person can Apply.",
+    "description": "Stages an environment with explicitly declared left and right contexts in a Draft. Contexts use project phonemes, natural classes or boundaries. Nothing touches the live project until Apply.",
     "source": "Authored from the typed command contract.",
     "goals": [
       "Say that a form appears after a vowel",
@@ -482,7 +482,7 @@
   },
   "compose-author-exception-feature": {
     "title": "Add an exception feature",
-    "description": "Stages a new exception feature in the project's Exception Features list, the tag that stems carry and affixes or rules can require. It refuses a name the list already has. Only a person can Apply.",
+    "description": "Stages a new exception feature in the project's Exception Features list, the tag that stems carry and affixes or rules can require. It refuses a name the list already has. Nothing touches the live project until Apply.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "Draft name.",
@@ -503,7 +503,7 @@
   },
   "compose-author-feature-structure": {
     "title": "Author grammatical features",
-    "description": "Stages an empty feature structure on an existing or earlier-staged stem, inflectional affix or derivational affix MSA (side from or to) in a Draft, refusing an occupied slot even when its structure has no selections. Inflectional affix features are word requirements; use the returned exact structure identity to author selections. Only a person can Apply.",
+    "description": "Stages an empty feature structure on an existing or earlier-staged stem, inflectional affix or derivational affix MSA (side from or to) in a Draft, refusing an occupied slot even when its structure has no selections. Inflectional affix features are word requirements; use the returned exact structure identity to author selections. Nothing touches the live project until Apply.",
     "source": "Authored from the typed command contract.",
     "goals": [
       "Attach grammatical features to a stem",
@@ -516,7 +516,7 @@
   },
   "compose-author-feature-value": {
     "title": "Author a feature value",
-    "description": "Stages a closed feature specification in an existing or earlier-staged structure, with value omitted when unchosen. Inflectional affix requirements use current morphosyntactic definitions, and any supplied value must belong to the exact feature. Only a person can Apply.",
+    "description": "Stages a closed feature specification in an existing or earlier-staged structure, with value omitted when unchosen. Inflectional affix requirements use current morphosyntactic definitions, and any supplied value must belong to the exact feature. Nothing touches the live project until Apply.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "Draft name.",
@@ -565,7 +565,7 @@
   },
   "compose-author-lexeme-form": {
     "title": "Author a lexeme form",
-    "description": "Stages a lexeme form with explicitly authored spelling, writing system and morph type in a Draft. Dry Run and Trial the Draft before Finalize; only a person can Apply.",
+    "description": "Stages a lexeme form with explicitly authored spelling, writing system and morph type in a Draft. Dry Run and Trial the Draft before Finalize; nothing touches the live project until Apply.",
     "source": "The shared command catalog and typed request contract.",
     "goals": [
       "Set the lexeme form of an entry",
@@ -610,7 +610,7 @@
   },
   "compose-author-natural-class": {
     "title": "Author a natural class",
-    "description": "Stages a named segment natural class with explicitly declared phoneme members in a Draft. Members may name existing phonemes or phonemes created earlier through declared dependencies. Only a person can Apply.",
+    "description": "Stages a named segment natural class with explicitly declared phoneme members in a Draft. Members may name existing phonemes or phonemes created earlier through declared dependencies. Nothing touches the live project until Apply.",
     "source": "Authored from the typed command contract.",
     "goals": [
       "Make a vowel class for harmony rules",
@@ -640,7 +640,7 @@
   },
   "compose-author-phoneme": {
     "title": "Author a phoneme",
-    "description": "Stages a phoneme with literal representations, including symbols such as parentheses and slash, and optional explicit feature values. Put case spellings of the same sound on that phoneme; use its created identity in natural classes or phonological rules. Only a person can Apply.",
+    "description": "Stages a phoneme with literal representations, including symbols such as parentheses and slash, and optional explicit feature values. Put case spellings of the same sound on that phoneme; use its created identity in natural classes or phonological rules. Nothing touches the live project until Apply.",
     "source": "Authored from the typed command contract.",
     "goals": [
       "Add a missing consonant to the sound inventory",
@@ -655,7 +655,7 @@
   },
   "compose-author-phonological-feature": {
     "title": "Author a phonological feature",
-    "description": "Stages a closed phonological feature and its values, such as place with labial, coronal and velar, in the project's phonological feature system. Phonemes carry the values and a natural class can be defined by them. Defining the first feature of a featureless project changes how rewrite rules that name segment classes are read, so Trial the rules after it, and only a person can Apply.",
+    "description": "Stages a closed phonological feature and its values, such as place with labial, coronal and velar, in the project's phonological feature system. Phonemes carry the values and a natural class can be defined by them. Defining the first feature of a featureless project changes how rewrite rules that name segment classes are read, so Trial the rules after it; nothing touches the live project until Apply.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "Draft name.",
@@ -676,7 +676,7 @@
   },
   "compose-author-phonological-rule": {
     "title": "Author a phonological rule",
-    "description": "Stages one regular phonological rule in a Draft, with one or more ordered right-hand sides, each with its own Output, contexts and rule features, and up to eight items in each Input and Output sequence. Output classes allow lexical alternatives; overlapping right-hand sides use the first applicable case, while feature changes preserve other features and alpha variables express agreement or disagreement. Only a person can Apply.",
+    "description": "Stages one regular phonological rule in a Draft, with one or more ordered right-hand sides, each with its own Output, contexts and rule features, and up to eight items in each Input and Output sequence. Output classes allow lexical alternatives; overlapping right-hand sides use the first applicable case, while feature changes preserve other features and alpha variables express agreement or disagreement. Nothing touches the live project until Apply.",
     "source": "Hand-written from the regular rewrite-rule composer contract and command behavior.",
     "goals": [
       "Add a vowel harmony rule",
@@ -734,7 +734,7 @@
   },
   "compose-author-text": {
     "title": "Author a text",
-    "description": "Stages a Text with Free Translation, Literal Translation and Notes in a Draft. FieldWorks writing system rules determine its segments, words and punctuation; missing exact NFD wordforms are created. Only a person can Apply.",
+    "description": "Stages a Text with Free Translation, Literal Translation and Notes in a Draft. FieldWorks writing system rules determine its segments, words and punctuation; missing exact NFD wordforms are created. Nothing touches the live project until Apply.",
     "source": "Authored from the typed command contract.",
     "goals": [
       "Enter a text to analyse",
@@ -801,7 +801,7 @@
   },
   "compose-batch": {
     "title": "Compose many intents",
-    "description": "Stages every intent in a JSON file in one Draft with one project load, through the same checks as each composing command alone. If any intent is refused nothing is added and every refused intent is listed; --validate checks the batch without saving. A label and a Rationale are still required before Finalize, and only a person can Apply.",
+    "description": "Stages every intent in a JSON file in one Draft with one project load, through the same checks as each composing command alone. If any intent is refused nothing is added and every refused intent is listed; --validate checks the batch without saving. A label and a Rationale are still required before Finalize; nothing touches the live project until Apply.",
     "source": "Hand-written from command behavior.",
     "fields": {
       "validate": "Use only to check a batch before staging it: every intent is composed and every refusal is listed, and the Draft is left as it was; otherwise run the batch without it."
@@ -1064,7 +1064,7 @@
   },
   "compose-edit-adhoc-prohibition": {
     "title": "Edit an ad hoc prohibition",
-    "description": "Stages one explicit Disabled value for a flat allomorph or morpheme prohibition in a Draft. The expected value guards against stale evidence; Motif never Applies this change automatically. Only a person can Apply.",
+    "description": "Stages one explicit Disabled value for a flat allomorph or morpheme prohibition in a Draft. The expected value guards against stale evidence; Motif never Applies this change automatically. Nothing touches the live project until Apply.",
     "source": "Hand-written from command behavior.",
     "goals": [
       "Turn off a rule that forbids two forms together",
@@ -1144,7 +1144,7 @@
   },
   "compose-edit-affix-slot": {
     "title": "Edit an affix slot",
-    "description": "Changes whether an existing inflectional affix slot is optional, renames it, or both. The response lists every affix and template using the shared slot; Motif stages a Draft and never Applies it automatically. Only a person can Apply.",
+    "description": "Changes whether an existing inflectional affix slot is optional, renames it, or both. The response lists every affix and template using the shared slot; Motif stages a Draft and never Applies it automatically. Nothing touches the live project until Apply.",
     "source": "Hand-written from command behavior.",
     "goals": [
       "Make an affix slot optional",
@@ -1160,7 +1160,7 @@
   },
   "compose-edit-affix-template": {
     "title": "Edit an affix template",
-    "description": "Adds, removes or reorders the existing prefix or suffix slots of a known affix template. Motif stages a Draft without Applying it automatically. Only a person can Apply.",
+    "description": "Adds, removes or reorders the existing prefix or suffix slots of a known affix template. Motif stages a Draft without Applying it automatically. Nothing touches the live project until Apply.",
     "source": "Hand-written from command behavior.",
     "goals": [
       "Add a slot to a template",
@@ -1175,7 +1175,7 @@
   },
   "compose-edit-allomorph-condition": {
     "title": "Edit an allomorph condition",
-    "description": "Changes the environment references on one existing stem or affix allomorph after checking its current list. Shared environments remain unchanged for every other allomorph that uses them. Only a person can Apply.",
+    "description": "Changes the environment references on one existing stem or affix allomorph after checking its current list. Shared environments remain unchanged for every other allomorph that uses them. Nothing touches the live project until Apply.",
     "source": "Hand-written from command behavior.",
     "goals": [
       "Change where an allomorph is allowed to appear",
@@ -1262,7 +1262,7 @@
   },
   "compose-edit-compound-rule": {
     "title": "Edit a compound rule",
-    "description": "Stages changes to an endocentric or exocentric compound rule in a Draft: an explicit Disabled value, the part of speech of each member, the exception features a stem needs one of to stand as each member, and the compound's inflection class. A member's new category is reported in a Dry Run warning that lists the category before and after and what the change drops. A rule that builds non-words can be switched off or limited to tagged stems; the expected value guards against stale evidence, and only a person can Apply.",
+    "description": "Stages changes to an endocentric or exocentric compound rule in a Draft: an explicit Disabled value, the part of speech of each member, the exception features a stem needs one of to stand as each member, and the compound's inflection class. A member's new category is reported in a Dry Run warning that lists the category before and after and what the change drops. A rule that builds non-words can be switched off or limited to tagged stems; the expected value guards against stale evidence; nothing touches the live project until Apply.",
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
       "draft": "Draft name.",
@@ -1428,7 +1428,7 @@
   },
   "compose-edit-inflectional-affix": {
     "title": "Edit an inflectional affix",
-    "description": "Changes which existing category slots an inflectional affix MSA uses. Other MSA kinds and slots outside the category hierarchy are refused; Motif stages a Draft and never Applies it automatically. Only a person can Apply.",
+    "description": "Changes which existing category slots an inflectional affix MSA uses. Other MSA kinds and slots outside the category hierarchy are refused; Motif stages a Draft and never Applies it automatically. Nothing touches the live project until Apply.",
     "source": "Hand-written from command behavior.",
     "goals": [
       "Move an affix into a different slot",
@@ -1442,7 +1442,7 @@
   },
   "compose-edit-lexical-note": {
     "title": "Edit lexical notes",
-    "description": "Stages an entry Note or a named sense note, checking the current text separately in each writing system. Record example words for an affix and its allomorphs in the entry Note; only a person can Apply.",
+    "description": "Stages an entry Note or a named sense note, checking the current text separately in each writing system. Record example words for an affix and its allomorphs in the entry Note; nothing touches the live project until Apply.",
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
       "draft": "Draft name.",
@@ -1476,7 +1476,7 @@
   },
   "compose-edit-natural-class": {
     "title": "Edit a natural class",
-    "description": "Adds or removes phonemes from one existing segment natural class after checking its exact current members. The response lists rules, environments and insertions that still use the class. Only a person can Apply.",
+    "description": "Adds or removes phonemes from one existing segment natural class after checking its exact current members. The response lists rules, environments and insertions that still use the class. Nothing touches the live project until Apply.",
     "source": "Hand-written from command behavior.",
     "goals": [
       "Add a vowel to an existing class",
@@ -1491,7 +1491,7 @@
   },
   "compose-edit-natural-class-features": {
     "title": "Edit a class's features",
-    "description": "Stages a change to the feature values that define a feature-based natural class: set a constraint, where a feature the class already constrains takes the new value in place, and clear constraints. The class must keep at least one constraint and a segment class is refused, and the response lists the environments, rules and insertions that use the class. Only a person can Apply.",
+    "description": "Stages a change to the feature values that define a feature-based natural class: set a constraint, where a feature the class already constrains takes the new value in place, and clear constraints. The class must keep at least one constraint and a segment class is refused, and the response lists the environments, rules and insertions that use the class. Nothing touches the live project until Apply.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "Draft name.",
@@ -1567,7 +1567,7 @@
   },
   "compose-edit-phoneme-features": {
     "title": "Set a phoneme's features",
-    "description": "Stages feature values on an existing phoneme: set a value, where a feature the phoneme already has takes the new value in place and one it lacks gains it, and clear features. A phoneme with no feature structure gets one, and it refuses a value that does not belong to its feature, a feature both set and cleared, a clear of an absent feature and a change that alters nothing; only a person can Apply.",
+    "description": "Stages feature values on an existing phoneme: set a value, where a feature the phoneme already has takes the new value in place and one it lacks gains it, and clear features. A phoneme with no feature structure gets one, and it refuses a value that does not belong to its feature, a feature both set and cleared, a clear of an absent feature and a change that alters nothing; nothing touches the live project until Apply.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "Draft name.",
@@ -1915,7 +1915,7 @@
   },
   "compose-record-source-validated-decision": {
     "title": "Stage a sourced decision",
-    "description": "Stages, in a Draft, a decision a named program made from cited sources: an approval or disapproval of one existing analysis under a non-human agent, or the evidence for a wordform or analysis alone. It is never a person's decision and never sets spelling status, and only a person can Apply.",
+    "description": "Stages, in a Draft, a decision a named program made from cited sources: an approval or disapproval of one existing analysis under a non-human agent, or the evidence for a wordform or analysis alone. It is never a person's decision and never sets spelling status; nothing touches the live project until Apply.",
     "source": "Authored from the typed composer contract.",
     "fields": {
       "draft": "Draft name.",
@@ -1933,7 +1933,7 @@
   },
   "compose-relink-natural-class": {
     "title": "Relink natural-class users",
-    "description": "Moves explicitly named environments and rewrite-rule contexts to a replacement class created earlier in the Draft. Other users remain on the source class. Only a person can Apply.",
+    "description": "Moves explicitly named environments and rewrite-rule contexts to a replacement class created earlier in the Draft. Other users remain on the source class. Nothing touches the live project until Apply.",
     "source": "Hand-written from command behavior.",
     "goals": [
       "Replace a class with a corrected one everywhere it is used",
@@ -1982,7 +1982,7 @@
   },
   "compose-remove-feature-value": {
     "title": "Remove a feature value",
-    "description": "Stages the removal of one feature's specification from a stem's MsFeatures, an inflectional affix's InflFeats, or a derivational affix's FromMsFeatures or ToMsFeatures, so the stem stops carrying the feature or the affix stops requiring or giving it. The feature structure stays, and it refuses a feature the structure does not specify. Only a person can Apply.",
+    "description": "Stages the removal of one feature's specification from a stem's MsFeatures, an inflectional affix's InflFeats, or a derivational affix's FromMsFeatures or ToMsFeatures, so the stem stops carrying the feature or the affix stops requiring or giving it. The feature structure stays, and it refuses a feature the structure does not specify. Nothing touches the live project until Apply.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "Draft name.",
@@ -2086,7 +2086,7 @@
   },
   "compose-rewrite-environments": {
     "title": "Rewrite environments",
-    "description": "Stages one write per environment that still holds phoneme codes of one writing system, rewriting each literal to the phoneme's code in the default vernacular writing system and keeping [Class], # and _. A faster path over the string a person would retype in FieldWorks; refuses, naming the environment and substring, anything it cannot segment. Only a person can Apply.",
+    "description": "Stages one write per environment that still holds phoneme codes of one writing system, rewriting each literal to the phoneme's code in the default vernacular writing system and keeping [Class], # and _. A faster path over the string a person would retype in FieldWorks; refuses, naming the environment and substring, anything it cannot segment. Nothing touches the live project until Apply.",
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
       "draft": "Draft name.",
@@ -2130,7 +2130,7 @@
   },
   "compose-set-active-parser": {
     "title": "Set the active parser",
-    "description": "Stages one explicit change to which parser engine FieldWorks runs for the project, XAmple or HC (HermitCrab). It changes FieldWorks's own parsing; Motif's Trials parse with PanGloss's HermitCrab engine whichever is set. Only a person can Apply.",
+    "description": "Stages one explicit change to which parser engine FieldWorks runs for the project, XAmple or HC (HermitCrab). It changes FieldWorks's own parsing; Motif's Trials parse with PanGloss's HermitCrab engine whichever is set. Nothing touches the live project until Apply.",
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
       "draft": "Draft name.",
@@ -2150,7 +2150,7 @@
   },
   "compose-set-affix-max-apps": {
     "title": "Set an affix's repeat count",
-    "description": "Stages one explicit change to how many times one affix may apply to a word, for an affix the language stacks (a verb extension said twice, a repeated converb suffix). The parser applies each affix once unless the project says otherwise; the expected value guards against stale evidence, and only a person can Apply.",
+    "description": "Stages one explicit change to how many times one affix may apply to a word, for an affix the language stacks (a verb extension said twice, a repeated converb suffix). The parser applies each affix once unless the project says otherwise; the expected value guards against stale evidence; nothing touches the live project until Apply.",
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
       "draft": "Draft name.",
@@ -2171,7 +2171,7 @@
   },
   "compose-set-character-class": {
     "title": "Set a character's class",
-    "description": "Stages one change that makes named characters of a project writing system part of a word or punctuation, such as making the curly quotes punctuation so they stop being part of a word. The Trial re-reads the Texts with the changed writing system; only a person can Apply.",
+    "description": "Stages one change that makes named characters of a project writing system part of a word or punctuation, such as making the curly quotes punctuation so they stop being part of a word. The Trial re-reads the Texts with the changed writing system; nothing touches the live project until Apply.",
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
       "draft": "Draft name.",
@@ -2192,7 +2192,7 @@
   },
   "compose-set-default-vernacular": {
     "title": "Set the default writing system",
-    "description": "Stages one change that moves a current vernacular writing system to the front of the list so the parser and phoneme inventory read it. Only a person can Apply.",
+    "description": "Stages one change that moves a current vernacular writing system to the front of the list so the parser and phoneme inventory read it. Nothing touches the live project until Apply.",
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
       "draft": "Draft name.",
@@ -2210,7 +2210,7 @@
   },
   "compose-set-entry-attribution": {
     "title": "Tag entries with their source",
-    "description": "Stages, for many lexical entries at once, the Attribution tag <source>@<revision> <licence> in each entry's Bibliography, written after any Bibliography text already there. An entry that already carries the tag stages nothing, so the command is safe to run again. Give one intent with many entries, or --entries-file and --tag; only a person can Apply.",
+    "description": "Stages, for many lexical entries at once, the Attribution tag <source>@<revision> <licence> in each entry's Bibliography, written after any Bibliography text already there. An entry that already carries the tag stages nothing, so the command is safe to run again. Give one intent with many entries, or --entries-file and --tag; nothing touches the live project until Apply.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "Draft name.",
@@ -2251,7 +2251,7 @@
   },
   "compose-set-no-default-compounding": {
     "title": "Set default compounding",
-    "description": "Stages one explicit change to the parser's built-in default compounding in a Draft. A project with no compound rules of its own still has the parser join any two stems unless default compounding is turned off; the expected value guards against stale evidence, and only a person can Apply.",
+    "description": "Stages one explicit change to the parser's built-in default compounding in a Draft. A project with no compound rules of its own still has the parser join any two stems unless default compounding is turned off; the expected value guards against stale evidence; nothing touches the live project until Apply.",
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
       "draft": "Draft name.",
@@ -2270,7 +2270,7 @@
   },
   "compose-set-not-on-clitics": {
     "title": "Set rules on clitics",
-    "description": "Stages one explicit change to whether the parser's phonological rules also run on a word with its clitic attached. By default the rules run on the word before a clitic attaches; the expected value guards against stale evidence, and only a person can Apply.",
+    "description": "Stages one explicit change to whether the parser's phonological rules also run on a word with its clitic attached. By default the rules run on the word before a clitic attaches; the expected value guards against stale evidence; nothing touches the live project until Apply.",
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
       "draft": "Draft name.",
@@ -2326,7 +2326,7 @@
   },
   "compose-set-project-attribution": {
     "title": "State the project's source",
-    "description": "Stages one notice in the project's Description saying which source, revision and licence imported data came from, after any Description text already there. A project that already states the notice stages nothing. Only a person can Apply.",
+    "description": "Stages one notice in the project's Description saying which source, revision and licence imported data came from, after any Description text already there. A project that already states the notice stages nothing. Nothing touches the live project until Apply.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "Draft name.",
@@ -2513,7 +2513,7 @@
   },
   "compose-transduce-forms": {
     "title": "Fill forms by converting",
-    "description": "Stages one write per lexeme form, allomorph, phoneme code and wordform that has a form in one writing system and none in another, converted with an ICU transliterator such as Tamil-Latin or with custom ICU rules, as FieldWorks' Bulk Edit, Transduce does. The target must already be a vernacular writing system; only a person can Apply.",
+    "description": "Stages one write per lexeme form, allomorph, phoneme code and wordform that has a form in one writing system and none in another, converted with an ICU transliterator such as Tamil-Latin or with custom ICU rules, as FieldWorks' Bulk Edit, Transduce does. The target must already be a vernacular writing system; nothing touches the live project until Apply.",
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
       "draft": "Draft name.",
@@ -2727,7 +2727,7 @@
   },
   "guide pattern approve": {
     "title": "Approve an ambiguity pattern",
-    "description": "Stages a mark in an ambiguity pattern's block that records who approved it and when, which moves it to the person tier. Only a person approves: the command is not an agent tool, and an agent that runs it with --autonomous is refused. A pattern counts once applied whoever stated it, so approval never changes what it excuses; it shows as approved in query guide.",
+    "description": "Stages a mark in an ambiguity pattern's block that records who approved it and when, which moves it to the person tier. Only a person approves: the command is not an agent tool, and an agent that runs it with --autonomous is refused (compose.approve-person-only). A pattern counts once applied whoever stated it, so approval never changes what it excuses; it shows as approved in query guide.",
     "source": "Hand-written from the owner rulings on #1466 and #1457.",
     "fields": {
       "pattern": "The canonical id of the pattern item, from query guide with the patterns preset.",
@@ -2860,7 +2860,7 @@
   },
   "import": {
     "title": "Import an edited record",
-    "description": "Plans an edited record file against the saved project and lowers it to operations; without --draft it is a dry run that writes nothing, and with --draft <name> it stages the operations in a new Draft. It never applies, because only a person can Apply. A stale or missing base refuses the whole file, and changes with no operation are listed with their codes.",
+    "description": "Plans an edited record file against the saved project and lowers it to operations; without --draft it is a dry run that writes nothing, and with --draft <name> it stages the operations in a new Draft. It never applies; nothing touches the project until Apply. A stale or missing base refuses the whole file, and changes with no operation are listed with their codes.",
     "source": "Authored from the R1d record-import plan and the typed command contract.",
     "guides": [
       "workflow"
@@ -2869,7 +2869,7 @@
   },
   "import lexicon-document": {
     "title": "Import a lexicon document",
-    "description": "Reads a PanGloss lexicon document (schemaVersion 2) of added stems and stages one new entry per stem in a new Draft; without a draft name it is a dry run that writes nothing. Stems the project already has are counted and skipped, and a stem whose class cannot be mapped is listed with its reason, never dropped. It never applies; only a person can Apply.",
+    "description": "Reads a PanGloss lexicon document (schemaVersion 2) of added stems and stages one new entry per stem in a new Draft; without a draft name it is a dry run that writes nothing. Stems the project already has are counted and skipped, and a stem whose class cannot be mapped is listed with its reason, never dropped. It never applies; nothing touches the project until Apply.",
     "source": "Authored from the PanGloss lexicon document format and the typed command contract."
   },
   "jobs assessments": {
@@ -2909,7 +2909,7 @@
   },
   "label": {
     "title": "Label a Draft",
-    "description": "Sets or replaces the short label that identifies a Draft in lists and review. The label does not change its operations, and only a person can Apply the Proposal.",
+    "description": "Sets or replaces the short label that identifies a Draft in lists and review. The label does not change its operations; nothing touches the live project until Apply.",
     "source": "Hand-written from command behavior."
   },
   "lexicon-import": {
@@ -2944,7 +2944,7 @@
   },
   "new": {
     "title": "Start a Proposal",
-    "description": "Starts a named Draft holding one related set of semantic changes. Set a short label and a Rationale before Finalize, then measure and revise the Draft. Only a person can Apply.",
+    "description": "Starts a named Draft holding one related set of semantic changes. Set a short label and a Rationale before Finalize, then measure and revise the Draft. Nothing touches the live project until Apply.",
     "source": "Authored from ADR 0009 and the typed command contract.",
     "guides": [
       "workflow"
@@ -2958,7 +2958,7 @@
   },
   "order-allomorphs": {
     "title": "Order alternate forms",
-    "description": "Changes the order of existing alternate forms within one entry after checking their current order. The lexeme form cannot be moved, and Motif stages the moves in a Draft for human review. Only a person can Apply.",
+    "description": "Changes the order of existing alternate forms within one entry after checking their current order. The lexeme form cannot be moved, and Motif stages the moves in a Draft for human review. Nothing touches the live project until Apply.",
     "source": "Hand-written from command behavior.",
     "goals": [
       "Put the most specific alternate form first",
@@ -3011,7 +3011,7 @@
   },
   "parsimony dispose": {
     "title": "Stage a finding ruling",
-    "description": "Stages a keep, fix, ask, or defer decision from one finding in a stored Parsimony Report. It derives the exact subject and evidence from that finding and appends the existing Notebook operations to a Draft Proposal. Only a person can Apply.",
+    "description": "Stages a keep, fix, ask, or defer decision from one finding in a stored Parsimony Report. It derives the exact subject and evidence from that finding and appends the existing Notebook operations to a Draft Proposal. Nothing touches the live project until Apply.",
     "source": "Hand-written from command behavior."
   },
   "parsimony expectations": {
@@ -3051,7 +3051,7 @@
   },
   "parsimony revise": {
     "title": "Revise a ruling",
-    "description": "Stages a revision to a saved Parsimony ruling using its exact current Notebook heads and digests. The revision keeps the same finding subject and evidence, and only a person can Apply it.",
+    "description": "Stages a revision to a saved Parsimony ruling using its exact current Notebook heads and digests. The revision keeps the same finding subject and evidence; nothing touches the live project until Apply.",
     "source": "Hand-written from command behavior."
   },
   "parsimony status": {
@@ -3197,7 +3197,7 @@
   },
   "remove-operations": {
     "title": "Remove Draft operations",
-    "description": "Removes explicit operations from a Draft while respecting declared dependencies. Revise and measure the content again before Finalize. Only a person can Apply.",
+    "description": "Removes explicit operations from a Draft while respecting declared dependencies. Revise and measure the content again before Finalize. Nothing touches the live project until Apply.",
     "source": "Authored from ADR 0009 and the typed command contract."
   },
   "remove-pending-change": {
@@ -3241,7 +3241,7 @@
   },
   "retire-allomorph": {
     "title": "Retire or merge forms",
-    "description": "Stages one connected Proposal to retire ordinary prefix or suffix alternates after their references move, or a duplicate stem alternate that nothing refers to; the sound-rule form also stages its natural class and rule. Dry Run shows bundle Morph and copied Form text changes, other references, and deletion together. Missing destinations are refused with counts for distinct unresolved Approved analyses, ad hoc rules, and other references; only a person can Apply.",
+    "description": "Stages one connected Proposal to retire ordinary prefix or suffix alternates after their references move, or a duplicate stem alternate that nothing refers to; the sound-rule form also stages its natural class and rule. Dry Run shows bundle Morph and copied Form text changes, other references, and deletion together. Missing destinations are refused with counts for distinct unresolved Approved analyses, ad hoc rules, and other references; nothing touches the live project until Apply.",
     "source": "Hand-written from the allomorph retirement and sound-rule replacement contracts.",
     "fields": {
       "draft": "Draft name.",
@@ -3268,7 +3268,7 @@
   },
   "retire-redundant-zero-affix": {
     "title": "Retire an unused zero affix",
-    "description": "Stages deletion of one whole, unreferenced zero-affix entry when its only loaded realization is a recognized null marker, it adds no feature or class, every assigned slot is optional, and no assigned slot occurs in a template. Optional slot links are removed first and the slots remain; meaningful, referenced, or parser-distinguishing zeros are refused. Only a person can Apply.",
+    "description": "Stages deletion of one whole, unreferenced zero-affix entry when its only loaded realization is a recognized null marker, it adds no feature or class, every assigned slot is optional, and no assigned slot occurs in a template. Optional slot links are removed first and the slots remain; meaningful, referenced, or parser-distinguishing zeros are refused. Nothing touches the live project until Apply.",
     "source": "Hand-written from the zero-affix retirement contract and command behavior.",
     "fields": {
       "draft": "Draft name.",

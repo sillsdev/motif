@@ -1,6 +1,6 @@
 # Compose steps in a Draft
 
-Stages one or more composing steps in a Draft in one call, through the same checks as each composing command alone, and can first remove earlier operations from it. If any step is refused, or a removal is, nothing is added or removed. Only a person can Apply.
+Stages one or more composing steps in a Draft in one call, through the same checks as each composing command alone, and can first remove earlier operations from it. If any step is refused, or a removal is, nothing is added or removed. Nothing touches the live project until Apply.
 
 Composing operations does not set the Draft's review text. Before Finalize, add both a short label with `motif label` and a Rationale with [`proposal rationale`](cmd:proposal%20rationale).
 

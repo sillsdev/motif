@@ -9,4 +9,4 @@ Use the sense's canonical identity, not its entry's identity. Each alternative c
 
 Give `"text":""` to clear an alternative. Other writing systems stay as they are. Text is preserved, including whitespace; Motif sets no word-count limit. Gloss is the short translation equivalent, while Definition holds the full meaning; use [Edit Gloss](cmd:compose-edit-gloss) to revise the short equivalent separately.
 
-Dry Run and Trial the Draft, then Finalize for review. Staging changes no saved FieldWorks data. Only a person can Apply.
+Dry Run and Trial the Draft, then Finalize for review. Staging changes no saved FieldWorks data. Nothing touches the live project until Apply.

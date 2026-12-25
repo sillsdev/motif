@@ -1,6 +1,6 @@
 {
   "name": "motif_revise_parsimony_disposition",
-  "description": "Revise a ruling. Stages a revision to a saved Parsimony ruling using its exact current Notebook heads and digests. The revision keeps the same finding subject and evidence, and only a person can Apply it.\nCommand: parsimony revise. Agent class: Draft.\nDraftName: The mutable Draft receiving the semantic intent.\nIntentJson: The closed semantic intent consumed by the typed composer.",
+  "description": "Revise a ruling. Stages a revision to a saved Parsimony ruling using its exact current Notebook heads and digests. The revision keeps the same finding subject and evidence; nothing touches the live project until Apply.\nCommand: parsimony revise. Agent class: Draft.\nDraftName: The mutable Draft receiving the semantic intent.\nIntentJson: The closed semantic intent consumed by the typed composer.",
   "inputSchema": {
     "type": "object",
     "properties": {

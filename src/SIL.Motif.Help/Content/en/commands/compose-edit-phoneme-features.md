@@ -1,6 +1,6 @@
 # Set a phoneme's features
 
-Stages feature values on one phoneme that exists. Use the closed input `{ "target": "<phoneme ID>", "set": [ { "feature": "<ID>", "value": "<ID>" } ], "clear": [ "<feature ID>" ] }` with at least one of `set` and `clear`. A feature the phoneme already has takes the new value in place, a feature it lacks gains a specification, and a phoneme with no feature structure gets one. A value that does not belong to its feature, a feature named in both lists, a `clear` of a feature the phoneme does not have, and a change that alters nothing are refused. Only a person can Apply.
+Stages feature values on one phoneme that exists. Use the closed input `{ "target": "<phoneme ID>", "set": [ { "feature": "<ID>", "value": "<ID>" } ], "clear": [ "<feature ID>" ] }` with at least one of `set` and `clear`. A feature the phoneme already has takes the new value in place, a feature it lacks gains a specification, and a phoneme with no feature structure gets one. A value that does not belong to its feature, a feature named in both lists, a `clear` of a feature the phoneme does not have, and a change that alters nothing are refused. Nothing touches the live project until Apply.
 
 ```sh
 motif compose-edit-phoneme-features --project language.fwdata --draft features \

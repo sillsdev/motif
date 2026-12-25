@@ -1,6 +1,6 @@
 # Delete a prohibition
 
-`compose-delete-adhoc-prohibition` stages deletion of one flat allomorph or morpheme ad hoc prohibition. MCP offers `motif_delete_adhoc_prohibition`; only a person can Apply.
+`compose-delete-adhoc-prohibition` stages deletion of one flat allomorph or morpheme ad hoc prohibition. MCP offers `motif_delete_adhoc_prohibition`; nothing touches the live project until Apply.
 
 Supply `target`, the prohibition's id, and nothing else. Find it with `motif query objects --where "class is adhoc_prohibition"`, which shows each prohibition's `adjacency`, `disabled`, `member-count`, `member-ids` and `member-labels`. Motif reads the prohibition's current state while staging and records it, so Apply refuses as stale if the prohibition changed after staging. Two changes to the same prohibition in one Draft each guard against its original state, so stage them as one edit.
 

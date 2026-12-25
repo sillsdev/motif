@@ -1,6 +1,6 @@
 {
   "name": "motif_add_lexeme_form",
-  "description": "Author a lexeme form. Research first: motif_guide topic conditioned-allomorphs; check best practice. Use only if an entry needs its main form written; otherwise add a form with compose-author-alternate-form. Keep one entry per morpheme, and leave a regular sound change to a phonological rule (guide conditioned-allomorphs). Stages a lexeme form with explicitly authored spelling, writing system and morph type in a Draft. Dry Run and Trial the Draft before Finalize; only a person can Apply.\nCommand: compose-author-lexeme-form. Agent class: Draft.\nDraftName: The name of the Draft being authored.\nIntentJson: The closed semantic intent JSON accepted by this composer.",
+  "description": "Author a lexeme form. Research first: motif_guide topic conditioned-allomorphs; check best practice. Use only if an entry needs its main form written; otherwise add a form with compose-author-alternate-form. Keep one entry per morpheme, and leave a regular sound change to a phonological rule (guide conditioned-allomorphs). Stages a lexeme form with explicitly authored spelling, writing system and morph type in a Draft. Dry Run and Trial the Draft before Finalize; nothing touches the live project until Apply.\nCommand: compose-author-lexeme-form. Agent class: Draft.\nDraftName: The name of the Draft being authored.\nIntentJson: The closed semantic intent JSON accepted by this composer.",
   "inputSchema": {
     "type": "object",
     "properties": {

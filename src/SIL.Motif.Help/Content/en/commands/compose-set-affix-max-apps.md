@@ -11,6 +11,6 @@ Only that affix's count changes. Every other parser setting in the project is ke
 
 The count is stored in the project's parser settings as `HC/AffixRules/AffixRule[@guid][@maxApps]`. PanGloss reads it. FieldWorks's own parser does not read it yet, so FLEx parses the affix once until FieldWorks does.
 
-The command stages one write in the Draft. It does not change the FieldWorks project. Finish the Draft, inspect its Dry Run, and compare bounded before and after Trials with the same words, repeated forms included. Review the after Report; only a person can Apply a Proposal.
+The command stages one write in the Draft. It does not change the FieldWorks project. Finish the Draft, inspect its Dry Run, and compare bounded before and after Trials with the same words, repeated forms included. Review the after Report; nothing touches the live project until Apply.
 
 Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to record the source on the operation this command produces.

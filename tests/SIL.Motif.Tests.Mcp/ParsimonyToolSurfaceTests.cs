@@ -108,7 +108,7 @@ public sealed class ParsimonyToolSurfaceTests
             var tool = Assert.Single(tools, candidate => candidate.Name == name);
             Assert.Equal(AgentClass.Draft, tool.Tool.Class);
             Assert.False(tool.Describe().Annotations!.ReadOnlyHint);
-            Assert.Contains("person", tool.Description, StringComparison.Ordinal);
+            Assert.Matches(@"\bAppl(y|ies)\b", tool.Description);
         }
 
         Assert.DoesNotContain(tools, tool => tool.Name.Contains("apply", StringComparison.Ordinal));
@@ -123,7 +123,7 @@ public sealed class ParsimonyToolSurfaceTests
 
         Assert.Equal(AgentClass.Draft, edit.Tool.Class);
         Assert.False(edit.Describe().Annotations!.ReadOnlyHint);
-        Assert.Contains("person", edit.Description, StringComparison.Ordinal);
+        Assert.Contains("Nothing touches the live project until Apply", edit.Description, StringComparison.Ordinal);
         Assert.Contains("expected_disabled", edit.Tool.ArgumentNames);
         Assert.Contains("disabled", edit.Tool.ArgumentNames);
         Assert.DoesNotContain(tools, tool => tool.Name.Contains("apply", StringComparison.Ordinal));
@@ -156,7 +156,7 @@ public sealed class ParsimonyToolSurfaceTests
             var tool = Assert.Single(tools, candidate => candidate.Name == name);
             Assert.Equal(AgentClass.Draft, tool.Tool.Class);
             Assert.False(tool.Describe().Annotations!.ReadOnlyHint);
-            Assert.Contains("person", tool.Description, StringComparison.Ordinal);
+            Assert.Matches(@"\bAppl(y|ies)\b", tool.Description);
             Assert.Equal(arguments.Append("project").Append("guide"), tool.Tool.ArgumentNames);
         }
 

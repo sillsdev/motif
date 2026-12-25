@@ -11,4 +11,4 @@ motif compose-delete-inflection-class --project language.fwdata --draft cleanup 
 
 In FieldWorks: Grammar, Category Browser, select the class under Inflection Classes, Delete. Use `compose-edit-affix-inflection-classes` and `compose-edit-stem-inflection-class` to take the class off its users first.
 
-Use this editor through the CLI. Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to cite the operation. Only a person can Apply the Proposal.
+Use this editor through the CLI. Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to cite the operation. Nothing touches the live project until Apply.

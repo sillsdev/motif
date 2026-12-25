@@ -1,6 +1,6 @@
 {
   "name": "motif_relink_natural_class",
-  "description": "Relink natural-class users. Research first: motif_guide topic nasal-assimilation or conditioned-allomorphs; check best practice. Use only if some users of a class should move to a replacement class; otherwise change the class itself with compose-edit-natural-class (guide nasal-assimilation). Moves explicitly named environments and rewrite-rule contexts to a replacement class created earlier in the Draft. Other users remain on the source class. Only a person can Apply.\nCommand: compose-relink-natural-class. Agent class: Draft.\nDraftName: The name of the Draft being authored.\nIntentJson: The closed semantic intent JSON accepted by this composer.",
+  "description": "Relink natural-class users. Research first: motif_guide topic nasal-assimilation or conditioned-allomorphs; check best practice. Use only if some users of a class should move to a replacement class; otherwise change the class itself with compose-edit-natural-class (guide nasal-assimilation). Moves explicitly named environments and rewrite-rule contexts to a replacement class created earlier in the Draft. Other users remain on the source class. Nothing touches the live project until Apply.\nCommand: compose-relink-natural-class. Agent class: Draft.\nDraftName: The name of the Draft being authored.\nIntentJson: The closed semantic intent JSON accepted by this composer.",
   "inputSchema": {
     "type": "object",
     "properties": {

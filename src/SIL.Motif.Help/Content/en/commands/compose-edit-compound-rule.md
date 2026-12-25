@@ -15,7 +15,7 @@ To let the rule's non-head carry affixes (a noun-noun compound whose second memb
 
 FieldWorks compound rules can accept any two stems, so a rule that builds non-words can be switched off here. Turning it off removes every word it builds, real compounds included, so test known compounds before and after.
 
-The command stages one write in the Draft. It does not change the FieldWorks project. Finish the Draft, inspect its Dry Run, and compare bounded before and after Trials with the same words. Review the after Report; only a person can Apply a Proposal.
+The command stages one write in the Draft. It does not change the FieldWorks project. Finish the Draft, inspect its Dry Run, and compare bounded before and after Trials with the same words. Review the after Report; nothing touches the live project until Apply.
 
 Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to record the source on every operation this command produces.
 

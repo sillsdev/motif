@@ -1,6 +1,6 @@
 # Author a phonological feature
 
-Stages a closed phonological feature and its values in the project's phonological feature system, such as `place` with `labial`, `coronal` and `velar`. Phonemes then carry the values (see [Set a phoneme's features](cmd:compose-edit-phoneme-features)) and a natural class can be defined by them ([Author a natural class](cmd:compose-author-natural-class), [Edit a natural class's features](cmd:compose-edit-natural-class-features)). Only a person can Apply.
+Stages a closed phonological feature and its values in the project's phonological feature system, such as `place` with `labial`, `coronal` and `velar`. Phonemes then carry the values (see [Set a phoneme's features](cmd:compose-edit-phoneme-features)) and a natural class can be defined by them ([Author a natural class](cmd:compose-author-natural-class), [Edit a natural class's features](cmd:compose-edit-natural-class-features)). Nothing touches the live project until Apply.
 
 ```sh
 motif compose-author-phonological-feature --project language.fwdata --draft features \

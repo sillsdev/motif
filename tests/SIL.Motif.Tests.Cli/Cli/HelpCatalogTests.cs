@@ -704,6 +704,59 @@ public sealed class HelpCatalogTests
     }
 
     [Fact]
+    public void OnlyAPersonClaimsMatchExplicitPersonOnlyCommandsOrRefusals()
+    {
+        var catalog = HelpCatalog.Load(System.Globalization.CultureInfo.GetCultureInfo("en"));
+        var onlyAPerson = new Regex(@"only a person", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var onlyAPersonCanApply = new Regex(@"only a person can apply", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        // Non-HumanOnly commands that restrict part or all of the action to a person.
+        var documentedRestrictions = new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            ["compose-edit-analysis-decision"] =
+            [
+                RefusalCodes.ComposeApprovePersonOnly,
+                RefusalCodes.ComposeSpellingPersonOnly,
+                RefusalCodes.AnalysisDecisionPromotePersonOnly,
+            ],
+            ["guide pattern retire"] = [RefusalCodes.GuidePatternApprovedPersonOnly],
+            ["remove-pending-change"] = [RefusalCodes.AgentHumanOnly],
+            ["config show"] = [],
+            ["proposal comment edit"] = [],
+            ["proposal comment delete"] = [],
+        };
+
+        foreach (var entry in catalog.Entries.Where(entry => entry.Kind == HelpEntryKind.Command))
+        {
+            var text = (entry.Description ?? "") + "\n" + (entry.HelpPage ?? "");
+            Assert.False(onlyAPersonCanApply.IsMatch(text),
+                $"'{entry.Code}' still claims 'only a person can Apply'; an agent may Apply through the normal gate.");
+
+            if (!onlyAPerson.IsMatch(text)) continue;
+
+            var descriptor = CommandCatalog.Find(entry.Code);
+            if (descriptor?.Agent == AgentClass.HumanOnly) continue;
+
+            Assert.True(documentedRestrictions.TryGetValue(entry.Code, out var codes),
+                $"'{entry.Code}' mentions 'only a person' without being AgentClass.HumanOnly or in documentedRestrictions.");
+            foreach (var code in codes)
+            {
+                Assert.True(RefusalCatalog.Specs.ContainsKey(code), $"Unknown refusal code '{code}' for '{entry.Code}'.");
+                Assert.Contains(code, text, StringComparison.Ordinal);
+            }
+        }
+
+        foreach (var applyCode in new[] { "apply --proposal", "apply --all-pending" })
+        {
+            var apply = Assert.IsType<HelpEntry>(catalog.Find(HelpEntryKind.Command, applyCode));
+            Assert.Contains(RefusalCodes.ApplyPersonApprovalsNeedPerson, apply.Description, StringComparison.Ordinal);
+            Assert.Contains("Trial", apply.Description, StringComparison.Ordinal);
+            Assert.Contains("declared expectations", apply.Description, StringComparison.Ordinal);
+            Assert.Contains("Grammar Guide section", apply.Description, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public void EveryIndexedGuideTitleHeadsItsPage()
     {
         var guides = HelpCatalog.Load(System.Globalization.CultureInfo.GetCultureInfo("en")).Entries

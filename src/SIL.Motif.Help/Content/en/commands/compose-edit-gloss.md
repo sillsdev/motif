@@ -9,4 +9,4 @@ Each alternative checks the current plain text against `expectedText` in that wr
 
 A gloss is usually a few words for interlinear text. Put the full meaning in [Definition](cmd:compose-edit-definition). Motif allows the text FieldWorks accepts and imposes no word-count limit. The advanced `add-set-gloss` command stages an unguarded semantic operation; this composer checks the authored expectation first.
 
-Dry Run and Trial the Draft, then Finalize for review. Staging changes no saved FieldWorks data. Only a person can Apply.
+Dry Run and Trial the Draft, then Finalize for review. Staging changes no saved FieldWorks data. Nothing touches the live project until Apply.

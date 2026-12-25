@@ -13,4 +13,4 @@ The Dry Run also carries a warning for the stem: the category before and after, 
 
 Run many at once with `compose-batch`, so a whole clean-up becomes one Proposal. Each operation carries a rationale; the Draft still needs its own Rationale (`proposal rationale`) before Finalize.
 
-Use this editor through the CLI; it is not exposed as an MCP tool. Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to cite every operation this command produces. Review the Dry Run effects and run a Trial on affected words before Finalize; only a person can Apply the Proposal.
+Use this editor through the CLI; it is not exposed as an MCP tool. Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to cite every operation this command produces. Review the Dry Run effects and run a Trial on affected words before Finalize; nothing touches the live project until Apply.

@@ -19,4 +19,4 @@ The command refuses, and changes nothing, when:
 
 A meaning that needs its own grammatical analysis is `compose-add-morphosyntax-analysis` with `gloss`. A meaning that is a separate word is `compose-author-lexical-entry`. To move an existing sense to another analysis of the entry, use `compose-set-sense-msa`.
 
-Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to cite every operation this command produces. Review the Dry Run effects before Finalize; only a person can Apply the Proposal.
+Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to cite every operation this command produces. Review the Dry Run effects before Finalize; nothing touches the live project until Apply.

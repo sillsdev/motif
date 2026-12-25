@@ -1,6 +1,6 @@
 {
   "name": "motif_set_gloss",
-  "description": "Set a sense gloss. Stages the explicitly authored gloss of one sense in one writing system in a Draft. Dry Run and Trial the Draft before Finalize; only a person can Apply.\nCommand: add-set-gloss. Agent class: Draft.\nDraftName: The name of the Draft being authored.\nTarget: The exact canonical identity of the existing object.\nWs: The project writing system tag for this value.\nText: The authored Unicode text.\nDependsOn: Explicit operation dependencies; array position implies no dependency.",
+  "description": "Set a sense gloss. Stages the explicitly authored gloss of one sense in one writing system in a Draft. Dry Run and Trial the Draft before Finalize; nothing touches the live project until Apply.\nCommand: add-set-gloss. Agent class: Draft.\nDraftName: The name of the Draft being authored.\nTarget: The exact canonical identity of the existing object.\nWs: The project writing system tag for this value.\nText: The authored Unicode text.\nDependsOn: Explicit operation dependencies; array position implies no dependency.",
   "inputSchema": {
     "type": "object",
     "properties": {
