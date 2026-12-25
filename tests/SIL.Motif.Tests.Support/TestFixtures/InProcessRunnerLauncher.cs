@@ -13,8 +13,10 @@ namespace SIL.Motif.Tests.TestFixtures;
 /// <summary>
 /// Drains one project's queue inside the test process, through the handlers the runner process builds
 /// (<see cref="ProjectJobHandlers"/>): Dry Runs, Baseline refreshes, and Trials with
-/// <see cref="JobRunnerLaunchOptions.ParserPath"/>. It never records a Baseline of its own; a Dry Run
-/// queued before one exists parks, exactly as it does in the runner.
+/// <see cref="JobRunnerLaunchOptions.ParserPath"/>. By default it never records a Baseline of its own; a Dry Run
+/// queued before one exists parks, as it does between runner sweeps. Pass <c>reconcileParkedJobs: true</c> to
+/// run <see cref="WorkerRuntime.ReconcileParkedJobs(string, JobRepository, BaselineRepository, DateTimeOffset, Func{IReadOnlyList{Contract.Jobs.JobRecord}}?)"/>
+/// between drain passes so parked Dry Runs and Trials trigger automatic Baseline refresh as the daemon does.
 /// </summary>
 /// <remarks>
 /// <see cref="Start"/> returns at once and drains in the background, as starting a runner process does, so
@@ -29,12 +31,14 @@ public sealed class InProcessRunnerLauncher : IJobRunnerLauncher, IAsyncDisposab
     private readonly SemaphoreSlim _oneDrainAtATime = new(1, 1);
     private readonly List<Task> _drains = [];
     private readonly object _drainsLock = new();
+    private readonly bool _reconcileParkedJobs;
 
-    public InProcessRunnerLauncher(JobRunnerLaunchOptions options)
+    public InProcessRunnerLauncher(JobRunnerLaunchOptions options, bool reconcileParkedJobs = false)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.Root);
         Options = options;
+        _reconcileParkedJobs = reconcileParkedJobs;
     }
 
     public JobRunnerLaunchOptions Options { get; }
@@ -91,7 +95,19 @@ public sealed class InProcessRunnerLauncher : IJobRunnerLauncher, IAsyncDisposab
             using var invoker = new PanGlossInvoker(Options.ParserPath);
             var loop = ProjectJobHandlers.CreateLoop(database, baselines, workspaceKey, project, runner, invoker,
                 "in-process-runner", lanes);
-            await loop.RunUntilIdleAsync(stopping).ConfigureAwait(false);
+            if (!_reconcileParkedJobs)
+            {
+                await loop.RunUntilIdleAsync(stopping).ConfigureAwait(false);
+                return;
+            }
+            var jobs = new JobRepository(database);
+            const int maxReconcilePasses = 16;
+            for (var pass = 0; pass < maxReconcilePasses && !stopping.IsCancellationRequested; pass++)
+            {
+                WorkerRuntime.ReconcileParkedJobs(workspaceKey, jobs, baselines, DateTimeOffset.UtcNow);
+                if (loop.PeekHead() is null) break;
+                await loop.RunUntilIdleAsync(stopping).ConfigureAwait(false);
+            }
         }
         finally
         {

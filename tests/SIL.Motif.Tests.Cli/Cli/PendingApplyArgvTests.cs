@@ -221,7 +221,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         var root = Path.Combine(Path.GetDirectoryName(path)!, "recapture-worker");
         var parser = FakeParser.Copy(root);
         FakeParser.WriteGrammarDigest(parser, new string('b', 64));
-        var runner = IsolatedRunner.Process(root, parser);
+        await using var runner = NewInProcessRunner(root, parser);
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
         var added = PendingChanges.Put(new PutPendingChangeRequest(path, "1.0",
             PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Revision,
@@ -235,11 +235,11 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
             CanonicalId.FromGuid(senseId).Value, "en", "a later gloss"), TestActors.Person).Succeeded);
         var laterId = later.Value!.ProposalId;
 
-        // Runner-backed verbs go through the real daemon because ReconcileParkedJobs owns Baseline recapture.
+        // Drained in process so parked Dry Runs and Trials trigger Baseline recapture without starting a daemon.
         async Task<(int ExitCode, string Output, string Error)> Cli(params string[] arguments)
         {
             var start = CliProcess.Start(runner.Options, arguments);
-            return await CliProcess.RunAsync(start);
+            return await CliInProcess.RunDrainingAsync(start);
         }
         Task<(int ExitCode, string Output, string Error)> ReadCli(params string[] arguments) =>
             CliInProcess.RunAsync(CliProcess.CreateStartInfo(runner.Options.Root, runner.Options.ParserPath, false, arguments));

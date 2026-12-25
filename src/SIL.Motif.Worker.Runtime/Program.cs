@@ -1123,27 +1123,32 @@ internal static class WorkerRuntime
     /// `AProjectHostWaitLeftByAStoppedRunnerIsQueuedAgain`.
     /// </remarks>
     internal static void ReconcileParkedJobs(Projects.ProjectRuntime runtime, DateTimeOffset now,
-        Func<Projects.ProjectRuntime, IReadOnlyList<JobRecord>>? listActive = null)
+        Func<Projects.ProjectRuntime, IReadOnlyList<JobRecord>>? listActive = null) =>
+        ReconcileParkedJobs(runtime.WorkspaceKey, runtime.Jobs, runtime.Baselines, now,
+            listActive is null ? null : () => listActive(runtime));
+
+    internal static void ReconcileParkedJobs(string workspaceKey, JobRepository jobs, BaselineRepository baselines,
+        DateTimeOffset now, Func<IReadOnlyList<JobRecord>>? listActive = null)
     {
         var nowStamp = JobTimestamp.FormatUtc(now);
         // A row still held by a live claim is in flight, here or in another runner of this project; leave it be.
-        var active = (listActive?.Invoke(runtime) ?? runtime.Jobs.ListActive(runtime.WorkspaceKey))
+        var active = (listActive?.Invoke() ?? jobs.ListActive(workspaceKey))
             .Where(job => !job.IsHeldAt(nowStamp)).ToList();
         foreach (var job in active.Where(job => job.Status == JobStatus.WaitingForProjectHost))
-            runtime.Jobs.Transition(job.JobId, JobStatus.Queued, job.Version);
+            jobs.Transition(job.JobId, JobStatus.Queued, job.Version);
         var parked = active
             .Where(job => job.Status == JobStatus.WaitingForBaseline && job.Kind is DryRunKind or TrialKind)
             .ToArray();
         if (parked.Length == 0) return;
 
-        if (runtime.Baselines.GetCurrentPublished(runtime.WorkspaceKey) is not null)
+        if (baselines.GetCurrentPublished(workspaceKey) is not null)
         {
             foreach (var job in parked)
-                runtime.Jobs.Transition(job.JobId, JobStatus.Queued, job.Version);
+                jobs.Transition(job.JobId, JobStatus.Queued, job.Version);
             return;
         }
 
-        var refreshes = runtime.Jobs.ListByProjectAndKind(runtime.WorkspaceKey, BaselineRefreshKind);
+        var refreshes = jobs.ListByProjectAndKind(workspaceKey, BaselineRefreshKind);
         if (refreshes.Any(job => !JobStateMachine.IsTerminal(job.Status)))
             return;
 
@@ -1153,7 +1158,7 @@ internal static class WorkerRuntime
                 string.CompareOrdinal(left.CreatedUtc, right.CreatedUtc) >= 0 ? left : right);
         if (latest is null || latest.Status == JobStatus.Completed)
         {
-            EnqueueBaselineRefresh(runtime, now);
+            EnqueueBaselineRefresh(workspaceKey, jobs, now);
             return;
         }
 
@@ -1162,7 +1167,7 @@ internal static class WorkerRuntime
         {
             try
             {
-                runtime.Jobs.RetryInfrastructure(latest.JobId, latest.Version, now);
+                jobs.RetryInfrastructure(latest.JobId, latest.Version, now);
                 return;
             }
             catch (InvalidOperationException)
@@ -1177,7 +1182,7 @@ internal static class WorkerRuntime
             detail = "The Baseline this job needs could not be produced after repeated attempts: " + reason
         });
         foreach (var job in parked)
-            runtime.Jobs.Transition(job.JobId, JobStatus.Failed, job.Version, JobFailureCategory.Infrastructure,
+            jobs.Transition(job.JobId, JobStatus.Failed, job.Version, JobFailureCategory.Infrastructure,
                 detail);
     }
 
@@ -1206,7 +1211,7 @@ internal static class WorkerRuntime
         return resultJson;
     }
 
-    private static void EnqueueBaselineRefresh(Projects.ProjectRuntime runtime, DateTimeOffset now) =>
-        runtime.Jobs.Create(CanonicalId.Mint("job/").Value, runtime.WorkspaceKey, BaselineRefreshKind, "{}",
+    private static void EnqueueBaselineRefresh(string workspaceKey, JobRepository jobs, DateTimeOffset now) =>
+        jobs.Create(CanonicalId.Mint("job/").Value, workspaceKey, BaselineRefreshKind, "{}",
             JobTimestamp.FormatUtc(now));
 }
