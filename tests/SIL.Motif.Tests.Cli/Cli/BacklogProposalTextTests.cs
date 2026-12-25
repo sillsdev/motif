@@ -60,6 +60,36 @@ public sealed class BacklogProposalTextTests
         Assert.DoesNotContain("Not tried yet", text, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void RenderListShowsTotalsGroupsLabelsAndActiveBlockers()
+    {
+        var item = new BacklogItemView(
+            "BI-2", "Fix suffix", null, null, null, [], null, null, [], [], false, null, 1,
+            ["layer:rules", "area:verb"], "open", null, null, true, null, null, null, null, null,
+            [
+                new BacklogLinkItem("blocked-by", "BI-1", false, null, false, null),
+                new BacklogLinkItem("blocked-by", "BI-9", false, null, true, null),
+            ],
+            [], null, "person", null, "2026-12-24T10:00:00Z", "person", "2026-12-24T10:00:00Z");
+        var response = new BacklogListResponse([item], 5, "cursor-1")
+        {
+            OpenTotal = 4,
+            BlockedTotal = 2,
+            GroupBy = "layer:",
+            Groups = [new BacklogGroupCount("layer:rules", 2, 2, 1, 0), new BacklogGroupCount("none", 3, 2, 1, 1)],
+        };
+
+        var text = BacklogRenderer.RenderList(response);
+
+        Assert.Contains("Backlog items 1 of 5 (4 open, 2 blocked):", text, StringComparison.Ordinal);
+        Assert.Contains("Groups (layer:):", text, StringComparison.Ordinal);
+        Assert.Contains("layer:rules  2 (2 open, 1 blocked)", text, StringComparison.Ordinal);
+        Assert.Contains("(layer:rules, area:verb)", text, StringComparison.Ordinal);
+        Assert.Contains("blocked by BI-1", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("BI-9", text, StringComparison.Ordinal);
+        Assert.Contains("More: --cursor cursor-1", text, StringComparison.Ordinal);
+    }
+
     private static string Render(BacklogProposalItem proposal) => BacklogRenderer.RenderItem(new BacklogItemResponse(
         new BacklogItemView("BI-1", "Gloss", null, null, null, [], null, null, [], [], false, null, 1, [],
             "closed", null, "done", false, null, null, null, null, null, [], [], null, "", null, "", "", "") { Proposals = [proposal] }));

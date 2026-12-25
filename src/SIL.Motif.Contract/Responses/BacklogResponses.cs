@@ -102,11 +102,38 @@ public sealed record BacklogItemView(
 /// <param name="Note">What changed, in a sentence, or null.</param>
 public sealed record BacklogItemResponse(BacklogItemView Item, string? Note = null);
 
+/// <summary>Counts of matching Backlog items in one group.</summary>
+/// <param name="Group">The matching label, <c>multiple</c> when an item carries more than one matching label, or <c>none</c> when it carries none.</param>
+/// <param name="Total">How many matching items are in this group.</param>
+/// <param name="Open">How many of them are open.</param>
+/// <param name="Blocked">How many open items in this group are blocked.</param>
+/// <param name="Closed">How many of them are closed.</param>
+public sealed record BacklogGroupCount(string Group, int Total, int Open, int Blocked, int Closed);
+
 /// <summary>A page of Backlog items.</summary>
 /// <param name="Items">The items on this page, in id order.</param>
 /// <param name="Total">How many items match.</param>
 /// <param name="NextCursor">The cursor of the next page, or null.</param>
-public sealed record BacklogListResponse(IReadOnlyList<BacklogItemView> Items, int Total, string? NextCursor);
+public sealed record BacklogListResponse(IReadOnlyList<BacklogItemView> Items, int Total, string? NextCursor)
+{
+    /// <summary>How many matching items are open across all pages.</summary>
+    public int OpenTotal { get; init; }
+
+    /// <summary>How many matching open items are blocked across all pages.</summary>
+    public int BlockedTotal { get; init; }
+
+    /// <summary>The label prefix requested with <c>--group-by</c>, or null.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? GroupBy { get; init; }
+
+    /// <summary>Counts per group in order when <c>--group-by</c> was requested, including <c>multiple</c> and <c>none</c>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<BacklogGroupCount>? Groups { get; init; }
+
+    /// <summary>How many groups were omitted so the response stays within the read budget.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int GroupsOmitted { get; init; }
+}
 
 /// <summary>A defined label.</summary>
 /// <param name="Name">The label.</param>

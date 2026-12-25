@@ -645,4 +645,74 @@ public sealed class BacklogCommandsTests : IDisposable
         Assert.Equal(["BI-3"], BacklogCommands.List(new ListBacklogRequest(project, V, Cursor: page.NextCursor, Limit: 2)).Value!.Items.Select(i => i.Id));
         Assert.Equal("paging.invalid", Code(BacklogCommands.List(new ListBacklogRequest(project, V, Cursor: "junk"))));
     }
+
+    [Fact]
+    public void ListGroupsByLabelPrefixInOrderWithMultipleNoneAndOpenBlockedTotals()
+    {
+        var project = NewProject();
+        foreach (var label in new[] { "layer:phonology", "layer:lexicon", "layer:rules", "layer:fiddly", "layer:other", "area:noun" })
+            Assert.True(BacklogCommands.DefineLabel(new DefineBacklogLabelRequest(project, V, label, label)).Succeeded);
+        Add(project, "phon open", labels: ["layer:phonology"]);
+        Add(project, "phon blocked", labels: ["layer:phonology"], blockedBy: ["BI-1"]);
+        var closedLex = Add(project, "lex done", labels: ["layer:lexicon"]);
+        Assert.True(BacklogCommands.Close(new CloseBacklogItemRequest(project, V, closedLex.Id, Done: true), TestActors.Person).Succeeded);
+        Add(project, "other layer", labels: ["layer:other"]);
+        Add(project, "two layers", labels: ["layer:rules", "layer:fiddly"]);
+        Add(project, "no layer", labels: ["area:noun"]);
+
+        var response = BacklogCommands.List(new ListBacklogRequest(project, V, Limit: 2, GroupBy: "layer:")).Value!;
+
+        Assert.Equal(6, response.Total);
+        Assert.Equal(5, response.OpenTotal);
+        Assert.Equal(1, response.BlockedTotal);
+        Assert.Equal("layer:", response.GroupBy);
+        Assert.Equal(
+            [
+                new BacklogGroupCount("layer:phonology", 2, 2, 1, 0),
+                new BacklogGroupCount("layer:lexicon", 1, 0, 0, 1),
+                new BacklogGroupCount("layer:rules", 0, 0, 0, 0),
+                new BacklogGroupCount("layer:fiddly", 0, 0, 0, 0),
+                new BacklogGroupCount("layer:other", 1, 1, 0, 0),
+                new BacklogGroupCount("multiple", 1, 1, 0, 0),
+                new BacklogGroupCount("none", 1, 1, 0, 0),
+            ],
+            response.Groups);
+    }
+
+    [Fact]
+    public void ListRejectsBlankGroupByPrefix()
+    {
+        var project = NewProject();
+        Assert.False(BacklogCommands.List(new ListBacklogRequest(project, V, GroupBy: "   ")).Succeeded);
+    }
+
+    [Fact]
+    public void ListEmitsZeroOpenAndBlockedTotalsInJsonAndFoldsMixedCaseLayersAndBoundsGroups()
+    {
+        var project = NewProject();
+        Assert.True(BacklogCommands.DefineLabel(new DefineBacklogLabelRequest(project, V, "Layer:phonology", "Mixed case")).Succeeded);
+        var item = Add(project, "closed phon", labels: ["Layer:phonology"]);
+        Assert.True(BacklogCommands.Close(new CloseBacklogItemRequest(project, V, item.Id, Done: true), TestActors.Person).Succeeded);
+
+        var closed = BacklogCommands.List(new ListBacklogRequest(project, V, Closed: true, GroupBy: "layer:")).Value!;
+        var json = System.Text.Json.JsonSerializer.Serialize(closed, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        using var document = System.Text.Json.JsonDocument.Parse(json);
+        Assert.Equal(0, document.RootElement.GetProperty("openTotal").GetInt32());
+        Assert.Equal(0, document.RootElement.GetProperty("blockedTotal").GetInt32());
+        Assert.Equal(1, closed.Groups!.Count(group => string.Equals(group.Group, "layer:phonology", StringComparison.OrdinalIgnoreCase)));
+        Assert.Equal(1, closed.Groups!.Single(group => group.Group == "layer:phonology").Closed);
+
+        var manyProject = NewProject("many-groups");
+        for (var i = 0; i < 120; i++)
+        {
+            var label = $"area:group-{i:D3}-with-a-descriptive-suffix";
+            Assert.True(BacklogCommands.DefineLabel(new DefineBacklogLabelRequest(manyProject, V, label, label)).Succeeded);
+            Add(manyProject, $"item-{i:D3}", labels: [label]);
+        }
+
+        var bounded = BacklogCommands.List(new ListBacklogRequest(manyProject, V, Limit: 1, GroupBy: "area:")).Value!;
+        Assert.True(SIL.Motif.Contract.Query.Subjects.ReadBudget.EmittedBytes(bounded) <= SIL.Motif.Contract.Query.Subjects.ReadBudget.Bytes);
+        Assert.True(bounded.GroupsOmitted > 0);
+        Assert.True(bounded.Groups!.Count + bounded.GroupsOmitted == 122);
+    }
 }

@@ -50,13 +50,30 @@ internal static class BacklogRenderer
 
     public static string RenderList(BacklogListResponse response)
     {
-        if (response.Items.Count == 0) return $"No Backlog items.{Environment.NewLine}";
+        if (response.Items.Count == 0 && response.Groups is null) return $"No Backlog items.{Environment.NewLine}";
         var text = new StringBuilder();
-        text.AppendLine($"Backlog items {response.Items.Count} of {response.Total}:");
+        var summary = response.Total > 0 ? $" ({response.OpenTotal} open, {response.BlockedTotal} blocked)" : "";
+        text.AppendLine($"Backlog items {response.Items.Count} of {response.Total}{summary}:");
+        if (response.Groups is { Count: > 0 } groups || response.GroupsOmitted > 0)
+        {
+            text.AppendLine($"Groups ({response.GroupBy}):");
+            foreach (var group in response.Groups ?? [])
+            {
+                var detail = group.Total == 0 ? "" : $" ({group.Open} open{(group.Blocked > 0 ? $", {group.Blocked} blocked" : "")})";
+                text.AppendLine($"  {group.Group}  {group.Total}{detail}");
+            }
+            if (response.GroupsOmitted > 0)
+                text.AppendLine($"  ... and {response.GroupsOmitted} more group(s) omitted to fit read budget");
+        }
         foreach (var item in response.Items)
         {
+            var labels = item.Labels.Count > 0 ? $"  ({string.Join(", ", item.Labels)})" : "";
+            var blockers = item.Blocked
+                ? item.Links.Where(link => link.Kind == "blocked-by" && !link.Cleared).Select(link => link.Ref).ToArray()
+                : [];
+            var blockedBy = blockers.Length > 0 ? $"  blocked by {string.Join(", ", blockers)}" : "";
             text.AppendLine($"  {item.Id}  {StateWord(item)}{(item.Blocked ? ", blocked" : "")}  {item.Title}" +
-                (item.Rollup is { } rollup ? $"  [{rollup.Text}]" : ""));
+                (item.Rollup is { } rollup ? $"  [{rollup.Text}]" : "") + labels + blockedBy);
             foreach (var proposal in item.Proposals ?? []) AppendProposal(text, "    ", proposal);
         }
         if (response.NextCursor is not null) text.AppendLine($"More: --cursor {response.NextCursor}");
