@@ -35,7 +35,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void AnEarlierMeasurementOfMoreWordsAddsNoUnmeasuredWords()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        var fixture = sharedAcceptance.Restore();
         var parserSha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("fake-pangloss"u8));
         string[] trialWords = ["a", "b", "c"];
         string[] widerWords = ["a", "b", "c", "x", "y"];

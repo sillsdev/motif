@@ -19,6 +19,7 @@ using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Jobs;
@@ -35,10 +36,151 @@ public sealed partial class TrialReadingDeltaTests(
     : IClassFixture<PristineProjectFixture>, IClassFixture<TrialReadingDeltaTests.SharedAcceptanceFixture>
 {
     private readonly IDisposable? _parser = FakeParser.WhenNonePinned();
+    public sealed record RestoredProject(string Root, string Project);
+
     public sealed class SharedAcceptanceFixture : IDisposable
     {
-        public ReviewAcceptanceFixture Inner { get; } = new();
-        public void Dispose() => Inner.Dispose();
+        private readonly string _snapshotRoot = MachineScope.UniqueScratch("motif-delta-snapshots-");
+        private readonly string _acceptanceSnapshotDir;
+        private readonly string _sqliteWorkDir;
+        private readonly string _sqliteSnapshotDir;
+        private ReviewAcceptanceFixture? _inner;
+        private string? _sqliteProject;
+
+        public SharedAcceptanceFixture()
+        {
+            _acceptanceSnapshotDir = Path.Combine(_snapshotRoot, "acceptance-snapshot");
+            _sqliteWorkDir = Path.Combine(_snapshotRoot, "sqlite-work");
+            _sqliteSnapshotDir = Path.Combine(_snapshotRoot, "sqlite-snapshot");
+        }
+
+        public ReviewAcceptanceFixture Inner => Restore();
+
+        internal ReviewAcceptanceFixture Restore()
+        {
+            if (_inner is null)
+            {
+                var created = new ReviewAcceptanceFixture();
+                try
+                {
+                    SnapshotDirectoryAtomic(created.Root, created.Project, _acceptanceSnapshotDir);
+                    _inner = created;
+                }
+                catch
+                {
+                    TryDeleteDirectory(_acceptanceSnapshotDir);
+                    created.Dispose();
+                    throw;
+                }
+            }
+            else
+            {
+                _ = RestoreDirectory(_acceptanceSnapshotDir, _inner.Root);
+            }
+            return _inner;
+        }
+
+        internal RestoredProject RestoreSqlite()
+        {
+            if (_sqliteProject is null)
+            {
+                TryDeleteDirectory(_sqliteWorkDir);
+                Directory.CreateDirectory(_sqliteWorkDir);
+                var project = Path.Combine(_sqliteWorkDir, "project.fwdata");
+                try
+                {
+                    File.WriteAllText(project, string.Empty);
+                    var initialized = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText,
+                        (_, _) => CommandOutcome<string>.Success(""));
+                    Assert.True(initialized.Succeeded, initialized.Refusal?.Message);
+                    SnapshotDirectoryAtomic(_sqliteWorkDir, project, _sqliteSnapshotDir);
+                    _sqliteProject = project;
+                }
+                catch
+                {
+                    TryDeleteDirectory(_sqliteWorkDir);
+                    TryDeleteDirectory(_sqliteSnapshotDir);
+                    throw;
+                }
+            }
+            else
+            {
+                _ = RestoreDirectory(_sqliteSnapshotDir, _sqliteWorkDir);
+            }
+            return new RestoredProject(_sqliteWorkDir, _sqliteProject);
+        }
+
+        private static string StorePathFor(string fwDataPath)
+        {
+            var full = Path.GetFullPath(fwDataPath);
+            var project = new SIL.Motif.Contract.Projects.ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string fwDataPath, string targetDir)
+        {
+            var storePath = StorePathFor(fwDataPath);
+            StoreFiles.Quiesce(storePath);
+            if (File.Exists(storePath))
+                SIL.Motif.Host.Store.MotifDatabase.CheckpointHeldExclusively(storePath);
+            var stagingDir = targetDir + ".staging";
+            TryDeleteDirectory(stagingDir);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                TryDeleteDirectory(targetDir);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static string RestoreDirectory(string snapshotDir, string workDir)
+        {
+            var fwDataRel = Path.GetRelativePath(snapshotDir,
+                Directory.GetFiles(snapshotDir, "*.fwdata", SearchOption.AllDirectories).Single());
+            var workFwDataPath = Path.Combine(workDir, fwDataRel);
+            var workStorePath = StorePathFor(workFwDataPath);
+            StoreFiles.Quiesce(workStorePath);
+            if (Directory.Exists(workDir))
+            {
+                SIL.Motif.Host.Store.StoreFiles.DeleteOrphanSidecars(workStorePath);
+                Directory.Delete(workDir, recursive: true);
+            }
+            CopyDirectory(snapshotDir, workDir);
+            SIL.Motif.Host.Store.StoreFiles.DeleteOrphanSidecars(workStorePath);
+            return workFwDataPath;
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+            }
+        }
+
+        private static void TryDeleteDirectory(string path)
+        {
+            if (Directory.Exists(path))
+                Directory.Delete(path, recursive: true);
+        }
+
+        public void Dispose()
+        {
+            _inner?.Dispose();
+            try { TryDeleteDirectory(_snapshotRoot); }
+            catch { /* best effort cleanup of test scratch */ }
+        }
     }
     private static string Id(int value) => CanonicalId.FromGuid(new Guid(value, 0, 0, [1, 2, 3, 4, 5, 6, 7, 8])).Value;
 
@@ -65,7 +207,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void LostGainedChangedAndDoubledAreClassifiedFromTheRetainedEvidence()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = Publish(fixture.Project, Form("lost", [1], []), Form("gained", [], [2]), Form("changed", [3], [4]),
             Form("doubled", [5], [5, 6]), Form("partial", [7, 7], [7]), Form("same", [8], [8]));
 
@@ -89,7 +231,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void AFormWhoseSenseBecameAmbiguousIsOneSenseChangeInNeitherRetiredNorAdded()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var become = new ProposalCompareExports.FormSpec("become", [], []) { BeforeSignatures = [Sig(1)], AfterSignatures = [AmbiguousSig(1)] };
         var proposal = Publish(fixture.Project, become, Form("other", [3], [4]));
 
@@ -115,7 +257,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void ThirteenSenseChangesPassTheGateWithNoManifestAndAMorphChangeOnTheSameWordStillNeedsOne()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var forms = Enumerable.Range(1, 13).Select(number => new ProposalCompareExports.FormSpec("w" + number, [], [])
             { BeforeSignatures = [Sig(number)], AfterSignatures = [AmbiguousSig(number)] }).ToArray();
         var proposal = Publish(fixture.Project, forms);
@@ -151,7 +293,7 @@ public sealed partial class TrialReadingDeltaTests(
     [InlineData("control", false)]
     public void ALostSenseOnAGoldOrControlWordStaysRetiredPlusAddedAndFailsTheGate(string role, bool narrowing)
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         DeclareGate(fixture.Project, ("set", role, ["word"]));
         var before = narrowing ? CandidatesSig(1, 900001, 900002) : SenseSig(1, 900001);
         var after = SenseSig(1, narrowing ? 900002 : 900003);
@@ -168,7 +310,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void ASenseThatBecomesOneOfSeveralCandidatesIsPairedAndKeptSenseGoldStaysGreen()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         DeclareGate(fixture.Project, ("set", "regression", ["word"]));
         var proposal = Publish(fixture.Project, new ProposalCompareExports.FormSpec("word", [], [])
             { BeforeSignatures = [SenseSig(1, 900001)], AfterSignatures = [CandidatesSig(1, 900001, 900002)] });
@@ -182,7 +324,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void AMorphChangeOnAWordIsStillRetiredPlusAdded()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = Publish(fixture.Project, Form("morph", [1], [2]));
 
         var delta = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal)).Value!;
@@ -199,7 +341,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void SeveralReadingsOfOneSenseFreeIdentityPairOneToOneAndTheRestStayUnpaired()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var form = new ProposalCompareExports.FormSpec("many", [], [])
         {
             BeforeSignatures = [SenseSig(1, 900001), SenseSig(1, 900002), SenseSig(1, 900003)],
@@ -219,7 +361,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void ReadingsThatDifferBeyondSenseAreNotPaired()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = Publish(fixture.Project, new ProposalCompareExports.FormSpec("apart", [], [])
             { BeforeSignatures = [Sig(1)], AfterSignatures = [AmbiguousSig(2)] });
 
@@ -232,7 +374,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void ManifestsMatchTheLaneFormatAndEnumerateTheWholeDelta()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = Publish(fixture.Project, Form("lost", [1], []), Form("changed", [3], [4]), Form("partial", [7, 7], [7]));
         var directory = Path.Combine(fixture.Root, "manifests");
 
@@ -258,7 +400,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void EveryManifestRowCarriesItsMechanismAndTheSummaryCountsEachClass()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         ReadingSignature Msa(int msa) => new([new ReadingMorpheme(Id(1), Id(900001), [], ReadingSenseStatus.Resolved, Id(msa), Id(201), null, true, null, [])]);
         ProposalCompareExports.FormSpec Swap(string form, ReadingSignature before, ReadingSignature after) =>
             new(form, [], []) { BeforeSignatures = [before], AfterSignatures = [after] };
@@ -287,7 +429,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void AReadingWithoutACompleteIdentityRefusesManifestsAndIsCounted()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var partial = new ProposalCompareExports.FormSpec("odd", [], []) { BeforeSignatures = [ProposalCompareExports.Signature(5)], AfterSignatures = [] };
         var proposal = Publish(fixture.Project, partial, Form("lost", [1], []));
         var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal);
@@ -301,13 +443,13 @@ public sealed partial class TrialReadingDeltaTests(
 
     private static string[] Rows(string directory, string file) => File.ReadAllLines(Path.Combine(directory, file));
 
-    private static string ProposalWithAllClasses(SqliteProjectFixture fixture) => Publish(fixture.Project,
+    private static string ProposalWithAllClasses(RestoredProject fixture) => Publish(fixture.Project,
         Form("lost", [1], []), Form("changed", [3], [4]), Form("doubled", [5], [5, 6]), Form("same", [8], [8]));
 
     [Fact]
     public void ManifestsWrittenFromATrialHoldThatTrialGreen()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = ProposalWithAllClasses(fixture);
         var directory = Path.Combine(fixture.Root, "manifests");
         var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal);
@@ -328,7 +470,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void ADifferentManifestNamesTheUnexpectedAndMissingReadingsPerWord()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = ProposalWithAllClasses(fixture);
         var directory = Path.Combine(fixture.Root, "manifests");
         var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal);
@@ -354,7 +496,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void ADoubledCapFailsEvenWhenTheAdditionIsDeclaredAndAFractionCapUsesTheParsedBeforeWords()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = ProposalWithAllClasses(fixture);
         var directory = Path.Combine(fixture.Root, "manifests");
         var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal);
@@ -379,7 +521,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void TheDoubledFractionCountsOnlyDoubledWordsTheTrialDidNotDeclare()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = ProposalWithAllClasses(fixture);
         var directory = Path.Combine(fixture.Root, "manifests");
         var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal);
@@ -400,7 +542,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void CapsAloneNeedNoManifestAndAMismatchStillReportsTheCap()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: ProposalWithAllClasses(fixture));
 
         var capOnly = TrialReadingDelta.Check(request, new TrialExpectations(MaxDoubled: 5), TestActors.Person).Value!.Expectations!;
@@ -433,7 +575,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void ManifestWordsTheTrialDidNotMeasureMakeTheStateUnmeasuredAndAreNamedBySide()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: Publish(fixture.Project, Form("same", [8], [8])));
 
         var retired = TrialReadingDelta.Check(request, new TrialExpectations([ReadingManifestFormat.Row("elsewhere", Sig(1), 1)], []), TestActors.Person).Value!.Expectations!;
@@ -453,7 +595,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void BadManifestInputIsRefused()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: Publish(fixture.Project, Form("same", [8], [8])));
         var row = ReadingManifestFormat.Row("same", Sig(1), 1);
         foreach (var bad in new[] { new TrialExpectations(["not json"]), new TrialExpectations([row, row]),
@@ -479,7 +621,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void ATrialThatMeasuredEveryDeclaredGateWordStaysGreenAndReportsItsWordList()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         DeclareGate(fixture.Project, ("gold", "regression", ["same", "kept"]), ("controls", "reference", ["kept"]));
         var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: Publish(fixture.Project, Form("same", [8], [8]), Form("kept", [9], [9])));
 
@@ -495,7 +637,7 @@ public sealed partial class TrialReadingDeltaTests(
     [InlineData("reference")]
     public void EachDeclaredGateSetTheTrialDidNotFullyMeasureAloneMakesTheStateUnmeasuredAndNamesItsWords(string role)
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var other = role == "regression" ? "reference" : "regression";
         DeclareGate(fixture.Project, ("covered", other, ["same"]), ("short", role, ["same", "never-measured", "also-missing"]));
         var proposal = Publish(fixture.Project, Form("same", [8], [8]));
@@ -518,7 +660,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void ANegativeGateSetIsHeldToTheSameCoverage()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         DeclareGate(fixture.Project, ("neg", "negative", ["same", "lost-negative"]));
         var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: Publish(fixture.Project, Form("same", [8], [8])));
 
@@ -535,7 +677,7 @@ public sealed partial class TrialReadingDeltaTests(
     [InlineData(true, true, "regression", "unmeasured")]
     public void ADeclaredWordTheInventoryRejectedIsJudgedAsTheReportJudgesIt(bool before, bool after, string role, string state)
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         DeclareGate(fixture.Project, ("set", role, ["turned"]), ("gold", "regression", ["same"]));
         var turned = new ProposalCompareExports.FormSpec("turned", [], []) { BeforeRejected = before, AfterRejected = after };
         var proposal = Publish(fixture.Project, Form("same", [8], [8]), turned);
@@ -548,7 +690,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void ANegativeWordWithoutAnAssertionRejectedBeforeAndParsedAfterFailsTheGate()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         DeclareGate(fixture.Project, ("set", "negative", ["turned"]), ("gold", "regression", ["same"]));
         var turned = Form("turned", [], [8]) with { BeforeRejected = true };
         var proposal = Publish(fixture.Project, Form("same", [8], [8]), turned);
@@ -564,7 +706,7 @@ public sealed partial class TrialReadingDeltaTests(
     [InlineData(false)]
     public void ANeverFormAlreadyParsedInAnotherSpellingIsNotNewlyParsing(bool writtenBefore)
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         DeclareGate(fixture.Project, ("set", "negative", ["Turned"]), ("gold", "regression", ["same"]));
         int[] had = [8], none = [];
         var proposal = Publish(fixture.Project, Form("same", [8], [8]),
@@ -593,7 +735,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void ATrialOfAnOlderProposalRevisionNeverReadsGreen()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = Publish(fixture.Project, Form("same", [8], [8]));
         Assert.Equal(ReadingExpectationStates.Green, Held(fixture.Project, proposal).State);
 
@@ -609,7 +751,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void ATrialOnAnOlderBaselineOrWithNoCurrentBaselineNeverReadsGreen()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = Publish(fixture.Project, Form("same", [8], [8]));
 
         Change(fixture.Project, (database, located) => ProposalCompareExports.RecordCurrentBaseline(database, located, 'b'));
@@ -628,7 +770,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void ATrialThatMeasuredNoFormReadsUnmeasuredNotGreen()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = Publish(fixture.Project);
 
         var gate = Held(fixture.Project, proposal);
@@ -640,7 +782,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void RequestsThatNameNoTrialOrAnUnknownClassAreRefused()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         Assert.Equal(RefusalCodes.TrialCheckInvalid, TrialReadingDelta.Read(new(fixture.Project)).Refusal?.Code);
         Assert.Equal(RefusalCodes.TrialCheckInvalid,
             TrialReadingDelta.Read(new(fixture.Project, JobId: "job/x", Classes: ["nope"])).Refusal?.Code);
@@ -668,7 +810,7 @@ public sealed partial class TrialReadingDeltaTests(
     private static string Salted(int number, int salt) =>
         CanonicalId.FromGuid(Guid.Parse($"{number:x8}-{salt:x4}-0000-0102-030405060708")).Value;
 
-    private static string ManifestsOfOneRun(string root, string name, int salt, bool aliasCreated = true)
+    private string ManifestsOfOneRun(string root, string name, int salt, bool aliasCreated = true)
     {
         string G(int number) => number >= 500 ? Salted(number, salt) : Salted(number, 0);
         ReadingMorpheme Morph(int entry, int sense, int msa, int allomorph, int[]? candidates = null,
@@ -695,7 +837,7 @@ public sealed partial class TrialReadingDeltaTests(
         {
             operationId = CanonicalId.Mint("operation/").Value, kind = item.Item1, entityId = G(item.Item2), after = new { },
         }).ToArray();
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = "";
         var published = ProjectStoreCommand.Run<string>(fixture.Project, MotifProductVersion.CurrentText, (database, located) =>
         {
@@ -747,7 +889,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void ManifestsAreByteForByteWhatTheLaneGateWritesWhenTheProposalCreatesIds()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var r1 = new ReadingSignature([Morph(1, 21, 2, 3,
             features: [Feature(ReadingFeatureRole.Inflection, [31], [32, 33])])]);
         var r2 = new ReadingSignature([Morph(11, 0, 12, 13, inflection: 41, derivation: (51, 52), candidates: [22, 23],
@@ -820,7 +962,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void ACreatedSenseIsTheSameCreatedLabelInSenseChangesAndInAddedRows()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = ProposalCreatingASense(fixture.Project);
         var directory = Path.Combine(fixture.Root, "manifests");
 
@@ -841,7 +983,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void TheManifestsWrittenFromACreatedSenseDeltaReadGreenOnARerun()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = ProposalCreatingASense(fixture.Project);
         var directory = Path.Combine(fixture.Root, "manifests");
         Assert.True(TrialReadingDelta.ReadAndWrite(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), directory).Succeeded);
@@ -857,7 +999,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void WithoutAliasCreatedTheSenseChangesKeepTheRealIds()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = ProposalCreatingASense(fixture.Project);
 
         var raw = TrialReadingDelta.ReadAndWrite(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal,
@@ -884,7 +1026,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void AGreenTrialWritesAReceiptThatApplyHonoursUntilTheRevisionOrBaselineMoves()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         DeclareGate(fixture.Project, ("gold", "regression", ["same"]));
         var proposal = ProposalWithAllClasses(fixture);
         var directory = Path.Combine(fixture.Root, "manifests");
@@ -906,7 +1048,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void TheReceiptHoldsTheAffectedAndCanaryRecordsTheTrialFroze()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         DeclareGate(fixture.Project, ("gold", "regression", ["same"]));
         var proposal = "";
         Change(fixture.Project, (database, located) =>
@@ -944,7 +1086,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void AReceiptIsRefusedAfterTheProposalChangesOrTheFileIsEditedOrAnotherBuildIssuedIt()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         DeclareGate(fixture.Project, ("gold", "regression", ["same"]));
         var proposal = ProposalWithAllClasses(fixture);
         var directory = Path.Combine(fixture.Root, "manifests");
@@ -977,7 +1119,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void ATrialThatIsNotGreenWritesNoReceiptAndRemovesAnEarlierOne()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = ProposalWithAllClasses(fixture);
         var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal);
         var path = Path.Combine(fixture.Root, "receipt.json");
@@ -995,7 +1137,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void ApplyStopsOnAReceiptThatIsMissingBeforeItReadsAnythingElse()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = ProposalWithAllClasses(fixture);
 
         var applied = ProposalCommands.ApplyWithinLease(new ApplyRequest(fixture.Project, MotifProductVersion.CurrentText, proposal, TestActors.Person,
@@ -1025,7 +1167,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void GroupByEntryCountsRetiredAddedWordsTokensAndSamplesPerEntryMostFrequentFirst()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         // Entry 1 loses on a and b and gains on c; entry 2 changes on d; entry 3 is unchanged.
         var proposal = Publish(fixture.Project, Form("a", [1], []), Form("b", [1], []), Form("c", [], [1]),
             Form("d", [2], [3]), Form("same", [9], [9]));
@@ -1090,7 +1232,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void FormClassGroupsSumToTheRowTotalForOneClassAffixesAndCountATwoClassWordInBoth()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var (one, two) = (Id(50), Id(51));
         var causes = new FakeCauses([], [], [], true, new() { [Id(211)] = [one], [Id(212)] = [two], [Id(213)] = [one, two] });
 
@@ -1123,7 +1265,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void AStemOnlyReadingHasNoFormClassAndAnAffixOfADerivationalMsaIsSkipped()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var causes = new FakeCauses([], [], new() { [Id(111)] = [(ReadingDeltaGroupings.Derivational, "d")] }, true,
             new() { [Id(211)] = [Id(50)] });
         const string job = "job/00000000-0000-0000-0000-0000000000f3";
@@ -1143,7 +1285,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void GroupByEntryCountsSenseChangesApartFromRetiredAndAdded()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = Publish(fixture.Project, new ProposalCompareExports.FormSpec("sense", [], [])
             { BeforeSignatures = [SenseSig(1, 900001)], AfterSignatures = [CandidatesSig(1, 900001, 900002)] });
 
@@ -1158,7 +1300,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void GroupByEntryKeepsAtMostFiveSampleWordsAndTiesBreakByKey()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var words = "abcdefg".Select(letter => Form(letter.ToString(), [1], [])).Concat([Form("z", [2], [])]).ToArray();
         var proposal = Publish(fixture.Project, words);
 
@@ -1172,7 +1314,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void GroupByEntryHonoursClassesAndPaging()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = Publish(fixture.Project, Form("lost", [1], []), Form("gained", [], [2]), Form("changed", [3], [4]));
         var causes = Causes(new() { ["lost"] = 3, ["gained"] = 2, ["changed"] = 1 });
 
@@ -1189,7 +1331,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void GroupBySlotUsesAffixMorphemesSlotsAndNoneForSlotlessAffixes()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         static ProposalCompareExports.FormSpec Affixed(string form, int[] before, int[] after) =>
             new(form, [], []) { BeforeSignatures = [.. before.Select(item => Sig(item, stem: false))], AfterSignatures = [.. after.Select(item => Sig(item, stem: false))] };
         var proposal = Publish(fixture.Project, Affixed("a", [1], []), Affixed("b", [2], []), Affixed("c", [], [3]), Form("stem", [4], []),
@@ -1216,7 +1358,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void GroupByEntryCountsAWordOnceWhenItsSpellingsDifferOnlyInCase()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = Publish(fixture.Project, Form("Walk", [1], []), Form("walk", [1], []));
         var causes = Causes(new() { ["walk"] = 6 });
 
@@ -1230,7 +1372,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void GroupByRuleIsRefusedBecauseAReadingNamesNoRule()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = Publish(fixture.Project, Form("a", [1], []));
 
         var result = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal, GroupBy: "rule"));
@@ -1242,7 +1384,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void GroupByAnythingElseIsAnInvalidRequest()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = Publish(fixture.Project, Form("a", [1], []));
 
         var result = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal, GroupBy: "word"));
@@ -1253,7 +1395,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void GroupBySlotIsRefusedWhenTheBaselineProjectCannotBeRead()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = Publish(fixture.Project, Form("a", [1], []));
 
         var result = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal, GroupBy: "slot"),
@@ -1265,7 +1407,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void GroupByEntryFromTheRealBaselineWorksWithoutNamesWhenTheBaselineHasNoProject()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = Publish(fixture.Project, Form("a", [1], []));
 
         var result = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal, GroupBy: "entry"));
@@ -1279,7 +1421,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void ScreenedTrialSkipsUnaffectedWordsWithoutUnmeasuredOrFormUnfinished()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        var fixture = sharedAcceptance.Restore();
         var parserSha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("fake-pangloss"u8));
         var baseline = new BaselineToken("project", "sha256:" + new string('a', 64), "v1", "2026-01-01T00:00:00Z",
             "sha256:" + new string('a', 64));
@@ -1374,7 +1516,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void InterruptedScreenedTrialStillReportsUnfinishedRequiredWords()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        var fixture = sharedAcceptance.Restore();
         var parserSha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("fake-pangloss"u8));
         var allWords = new[] { "affected", "gate", "unscreened" };
         var invocation = new BatchInvocationEvidence("inv/b", null, "sha256:src", parserSha,
@@ -1455,7 +1597,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void UnscreenedNarrowTrialStillIncludesDroppedBaselineWordsFromRestrictToSelection()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        var fixture = sharedAcceptance.Restore();
         var parserSha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("fake-pangloss"u8));
         var allWords = Enumerable.Range(0, 60).Select(i => $"w{i:D3}").ToArray();
         var narrowWords = allWords.Take(5).ToArray();
@@ -1530,7 +1672,7 @@ public sealed partial class TrialReadingDeltaTests(
     [InlineData(false)]
     public void ScreenedTrialDetectsMissingLowercaseExpansionOfUnchangedScreenedWord(bool evictDetail)
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        var fixture = sharedAcceptance.Restore();
         var parserSha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("fake-pangloss"u8));
         var allWords = new[] { "Affected", "affected", "Changed", "Unscreened", "gate" };
         var screenedWords = evictDetail ? new[] { "Affected", "gate" } : new[] { "Affected", "Changed", "gate" };
@@ -1626,7 +1768,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void CollidingNfcAndNfdFormsWithOneUnfinishedVariantDoNotEmitFormUnfinishedWhenMeasured()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        var fixture = sharedAcceptance.Restore();
         var parserSha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("fake-pangloss"u8));
         var nfc = "\u0B95\u0BCA".Normalize(System.Text.NormalizationForm.FormC);
         var nfd = "\u0B95\u0BCA".Normalize(System.Text.NormalizationForm.FormD);
@@ -1713,7 +1855,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void PureInventoryRejectedSkippedWordsAreMeasuredWithoutFormUnfinished()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        var fixture = sharedAcceptance.Restore();
         var parserSha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("fake-pangloss"u8));
         var invocation = new BatchInvocationEvidence("inv/b", null, "sha256:src", parserSha,
             null, "sha256:w", null, "sha256:t", null, "sha256:e", 500, 5000, 1);
@@ -1792,7 +1934,7 @@ public sealed partial class TrialReadingDeltaTests(
     [InlineData(false, true)]
     public void ScreenedTrialWithLowercaseFormDoesNotBackExpandToOutOfScopeUppercaseOrigin(bool evictDetail, bool changedLower)
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        var fixture = sharedAcceptance.Restore();
         var parserSha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("fake-pangloss"u8));
         var allWords = new[] { "SME", "sme", "SME-", "sme-", "Unscreened", "gate" };
         var screenedWords = new[] { "sme", "sme-", "gate" };
@@ -1892,7 +2034,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void ScreenedTrialWithUppercaseOriginInScopeStillExpandsBeforeLowercaseFallback()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        var fixture = sharedAcceptance.Restore();
         var parserSha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("fake-pangloss"u8));
         var allWords = new[] { "SME", "sme", "SME-", "sme-", "Unscreened", "gate" };
         var screenedWords = new[] { "SME", "SME-", "gate" };
@@ -1984,7 +2126,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void UnscreenedDeltaTrialReportsUnchangedIncompleteLowercaseExpansionWithoutDetailRow()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        var fixture = sharedAcceptance.Restore();
         var parserSha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("fake-pangloss"u8));
         var allWords = new[] { "SME", "sme", "Changed", "gate" };
         var invocation = new BatchInvocationEvidence("inv/b", null, "sha256:src", parserSha,

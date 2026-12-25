@@ -28,8 +28,225 @@ namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Grammar Guide authoring by Markdown: staged in a Draft, previewed with as-of, then applied.</summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
-public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
+public sealed class GdrEditCommandsTests(
+    PristineProjectFixture pristine,
+    GdrEditCommandsTests.SharedGdrFixture shared)
+    : IClassFixture<GdrEditCommandsTests.SharedGdrFixture>
 {
+    public sealed class SharedGdrFixture : IDisposable
+    {
+        private readonly string _root = MachineScope.UniqueScratch("motif-gdr-edit-shared-");
+        private readonly Dictionary<string, (string WorkDir, string SnapshotDir, string FwDataPath)> _templates = new(StringComparer.Ordinal);
+        private (string WorkDir, string SnapshotDir, string FwDataPath, string Wordform)? _wordform;
+        private (string WorkDir, string SnapshotDir, string FwDataPath, string Allomorph, string Draft)? _allomorph;
+
+        internal string RestorePlain(PristineProjectFixture pristine) =>
+            RestoreTemplate("plain", pristine, alsoSeed: null);
+
+        internal string RestoreHeadings(PristineProjectFixture pristine) =>
+            RestoreTemplate("headings", pristine, HeadingStyles);
+
+        internal string RestoreStoredBlock(PristineProjectFixture pristine) =>
+            RestoreTemplate("stored-block", pristine, cache => { HeadingStyles(cache); SeedStoredBlock(cache); });
+
+        internal (string ProjectPath, string Wordform) RestoreWordformChange(PristineProjectFixture pristine)
+        {
+            if (_wordform is null)
+            {
+                var workDir = Path.Combine(_root, "wordform-work");
+                var snapshotDir = Path.Combine(_root, "wordform-snapshot");
+                try
+                {
+                    var wordform = Guid.Empty;
+                    var path = BuildProjectInWorkDir(pristine, workDir, cache =>
+                    {
+                        HeadingStyles(cache);
+                        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                            wordform = cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create(
+                                TsStringUtils.MakeString("proposal-word", cache.DefaultVernWs)).Guid);
+                        SeededGdrs.SeedLinkedRecord(cache, "GDR-W", wordform);
+                    });
+                    var initial = PendingChanges.Load(new PendingChangesRequest(path, MotifProductVersion.CurrentText));
+                    var wordformId = CanonicalId.FromGuid(wordform).Value;
+                    var staged = PendingChanges.Put(new PutPendingChangeRequest(path, MotifProductVersion.CurrentText, initial.Value!.Revision,
+                        new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling", wordformId, "proposal-word")), TestActors.Person);
+                    Assert.True(staged.Succeeded, staged.Refusal?.Message);
+                    SnapshotDirectoryAtomic(workDir, path, snapshotDir);
+                    _wordform = (workDir, snapshotDir, path, wordformId);
+                }
+                catch
+                {
+                    TryDeleteDirectory(workDir);
+                    TryDeleteDirectory(snapshotDir);
+                    throw;
+                }
+            }
+            var entry = _wordform.Value;
+            return (RestoreDirectory(entry.SnapshotDir, entry.WorkDir), entry.Wordform);
+        }
+
+        internal (string ProjectPath, string Allomorph, string Draft) RestoreAllomorphChange(PristineProjectFixture pristine)
+        {
+            if (_allomorph is null)
+            {
+                var workDir = Path.Combine(_root, "allomorph-work");
+                var snapshotDir = Path.Combine(_root, "allomorph-snapshot");
+                try
+                {
+                    Guid entryId = Guid.Empty, form = Guid.Empty;
+                    var ws = "";
+                    var path = BuildProjectInWorkDir(pristine, workDir, cache =>
+                    {
+                        HeadingStyles(cache);
+                        var seed = EmptySenseSeed.Add(cache, "pata");
+                        entryId = seed.EntryId;
+                        ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
+                        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                        {
+                            var created = cache.ServiceLocator.GetInstance<IMoStemAllomorphFactory>().Create();
+                            cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(entryId).AlternateFormsOS.Add(created);
+                            created.Form.set_String(cache.DefaultVernWs, "pata");
+                            form = created.Guid;
+                        });
+                        SeededGdrs.SeedLinkedRecord(cache, "GDR-E", entryId);
+                    });
+                    const string draft = "allomorph-draft";
+                    Assert.True(ProposalCommands.New(new(path, MotifProductVersion.CurrentText, draft, "Edit an allomorph"), TestActors.Person).Succeeded);
+                    var composed = ProposalCommands.ComposeIntent(new(path, MotifProductVersion.CurrentText, draft, "compose-edit-allomorph-form",
+                        System.Text.Json.JsonSerializer.Serialize(new
+                        {
+                            entry = CanonicalId.FromGuid(entryId).Value,
+                            target = CanonicalId.FromGuid(form).Value,
+                            writingSystem = ws,
+                            expectedForm = "pata",
+                            newForm = "pātaʔ",
+                        })), TestActors.Person);
+                    Assert.True(composed.Succeeded, composed.Refusal?.Message);
+                    SnapshotDirectoryAtomic(workDir, path, snapshotDir);
+                    _allomorph = (workDir, snapshotDir, path, CanonicalId.FromGuid(form).Value, draft);
+                }
+                catch
+                {
+                    TryDeleteDirectory(workDir);
+                    TryDeleteDirectory(snapshotDir);
+                    throw;
+                }
+            }
+            var entry = _allomorph.Value;
+            return (RestoreDirectory(entry.SnapshotDir, entry.WorkDir), entry.Allomorph, entry.Draft);
+        }
+
+        private string RestoreTemplate(string name, PristineProjectFixture pristine, Action<LcmCache>? alsoSeed)
+        {
+            if (!_templates.TryGetValue(name, out var template))
+            {
+                var workDir = Path.Combine(_root, name + "-work");
+                var snapshotDir = Path.Combine(_root, name + "-snapshot");
+                try
+                {
+                    var path = BuildProjectInWorkDir(pristine, workDir, alsoSeed);
+                    SnapshotDirectoryAtomic(workDir, path, snapshotDir);
+                    template = (workDir, snapshotDir, path);
+                    _templates[name] = template;
+                }
+                catch
+                {
+                    TryDeleteDirectory(workDir);
+                    TryDeleteDirectory(snapshotDir);
+                    throw;
+                }
+            }
+            return RestoreDirectory(template.SnapshotDir, template.WorkDir);
+        }
+
+        private static string BuildProjectInWorkDir(PristineProjectFixture pristine, string workDir, Action<LcmCache>? alsoSeed)
+        {
+            TryDeleteDirectory(workDir);
+            string copiedPath;
+            using (var cache = pristine.NewScratch())
+            {
+                SeededGdrs.Seed(cache);
+                alsoSeed?.Invoke(cache);
+                copiedPath = cache.ProjectId.Path;
+                new FwDataProjectLoader().SavePrivate(cache);
+            }
+            var copiedDir = Path.GetDirectoryName(copiedPath)!;
+            CopyDirectory(copiedDir, workDir);
+            var path = Path.Combine(workDir, Path.GetFileName(copiedPath));
+            Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
+            return path;
+        }
+
+        private static string StorePathFor(string fwDataPath)
+        {
+            var full = Path.GetFullPath(fwDataPath);
+            var project = new SIL.Motif.Contract.Projects.ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string fwDataPath, string targetDir)
+        {
+            var storePath = StorePathFor(fwDataPath);
+            StoreFiles.Quiesce(storePath);
+            if (File.Exists(storePath))
+                MotifDatabase.CheckpointHeldExclusively(storePath);
+            var stagingDir = targetDir + ".staging";
+            TryDeleteDirectory(stagingDir);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                TryDeleteDirectory(targetDir);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static string RestoreDirectory(string snapshotDir, string workDir)
+        {
+            var fwDataName = Path.GetFileName(Directory.GetFiles(snapshotDir, "*.fwdata").Single());
+            var workFwDataPath = Path.Combine(workDir, fwDataName);
+            var workStorePath = StorePathFor(workFwDataPath);
+            StoreFiles.Quiesce(workStorePath);
+            if (Directory.Exists(workDir))
+            {
+                StoreFiles.DeleteOrphanSidecars(workStorePath);
+                Directory.Delete(workDir, recursive: true);
+            }
+            CopyDirectory(snapshotDir, workDir);
+            StoreFiles.DeleteOrphanSidecars(workStorePath);
+            return workFwDataPath;
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+            }
+        }
+
+        private static void TryDeleteDirectory(string path)
+        {
+            if (Directory.Exists(path))
+                Directory.Delete(path, recursive: true);
+        }
+
+        public void Dispose()
+        {
+            try { TryDeleteDirectory(_root); }
+            catch { /* best effort cleanup of test scratch */ }
+        }
+    }
     private const string Decision = "- chosen or other, I am choosing chosen, because it fits the evidence.";
 
     [Fact]
@@ -325,7 +542,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
     [Fact]
     public void AStoredQueryBlockSurvivesANeighbouringEditAndADecisionUnchanged()
     {
-        var path = ProjectWithGdrs(cache => { HeadingStyles(cache); SeedStoredBlock(cache); });
+        var path = shared.RestoreStoredBlock(pristine);
         var texts = (GdrShowResponse shown) => shown.Discussion.Select(paragraph => string.Concat(paragraph.Runs.Select(run => run.Text))).ToArray();
         Assert.Equal(StoredBlock, texts(Show(path, "GDR-2")));
         var body = new GdrMarkdownView(Show(path, "GDR-2"), "p").Fields.Single(field => field.Name == "discussion").Body;
@@ -353,7 +570,7 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
     [Fact]
     public void AStoredBlockIsShownAsARealFenceAndShowEditShowIsLossless()
     {
-        var path = ProjectWithGdrs(cache => { HeadingStyles(cache); SeedStoredBlock(cache); });
+        var path = shared.RestoreStoredBlock(pristine);
         var markdown = Markdown(path, "GDR-2");
 
         Assert.Contains("\n```motif-query\nid: forms\ntitle: Forms\nrun: motif query forms\n```\n", markdown, StringComparison.Ordinal);
@@ -945,19 +1162,8 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
     // GDR-W links the wordform the Proposal changes; GDR-2 links nothing.
     private string ProjectWithAWordformChange()
     {
-        var wordform = Guid.Empty;
-        var path = ProjectWithGdrs(cache =>
-        {
-            HeadingStyles(cache);
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-                wordform = cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create(TsStringUtils.MakeString("proposal-word", cache.DefaultVernWs)).Guid);
-            SeededGdrs.SeedLinkedRecord(cache, "GDR-W", wordform);
-        });
-        var initial = PendingChanges.Load(new PendingChangesRequest(path, MotifProductVersion.CurrentText));
-        var staged = PendingChanges.Put(new PutPendingChangeRequest(path, MotifProductVersion.CurrentText, initial.Value!.Revision,
-            new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling", CanonicalId.FromGuid(wordform).Value, "proposal-word")), TestActors.Person);
-        Assert.True(staged.Succeeded, staged.Refusal?.Message);
-        _wordform = CanonicalId.FromGuid(wordform).Value;
+        var (path, wordform) = shared.RestoreWordformChange(pristine);
+        _wordform = wordform;
         return path;
     }
 
@@ -1021,30 +1227,8 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
     // GDR-E links the entry that owns the allomorph the Draft edits.
     private string ProjectWithAnAllomorphChange(out string allomorph, out string draft)
     {
-        Guid entry = Guid.Empty, form = Guid.Empty;
-        var ws = "";
-        var path = ProjectWithGdrs(cache =>
-        {
-            HeadingStyles(cache);
-            var seed = EmptySenseSeed.Add(cache, "pata");
-            entry = seed.EntryId;
-            ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-            {
-                var created = cache.ServiceLocator.GetInstance<IMoStemAllomorphFactory>().Create();
-                cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(entry).AlternateFormsOS.Add(created);
-                created.Form.set_String(cache.DefaultVernWs, "pata");
-                form = created.Guid;
-            });
-            SeededGdrs.SeedLinkedRecord(cache, "GDR-E", entry);
-        });
-        draft = "allomorph-draft";
-        Assert.True(ProposalCommands.New(new(path, MotifProductVersion.CurrentText, draft, "Edit an allomorph"), TestActors.Person).Succeeded);
-        var composed = ProposalCommands.ComposeIntent(new(path, MotifProductVersion.CurrentText, draft, "compose-edit-allomorph-form",
-            System.Text.Json.JsonSerializer.Serialize(new { entry = CanonicalId.FromGuid(entry).Value, target = CanonicalId.FromGuid(form).Value,
-                writingSystem = ws, expectedForm = "pata", newForm = "pātaʔ" })), TestActors.Person);
-        Assert.True(composed.Succeeded, composed.Refusal?.Message);
-        allomorph = CanonicalId.FromGuid(form).Value;
+        string path;
+        (path, allomorph, draft) = shared.RestoreAllomorphChange(pristine);
         return path;
     }
 
@@ -1153,11 +1337,16 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
 
     private string ProjectWithGdrs(Action<LcmCache>? alsoSeed = null)
     {
-        using var cache = pristine.NewScratch();
-        SeededGdrs.Seed(cache);
-        alsoSeed?.Invoke(cache);
-        var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().SavePrivate(cache);
+        if (alsoSeed is null) return shared.RestorePlain(pristine);
+        if (alsoSeed == HeadingStyles) return shared.RestoreHeadings(pristine);
+        string path;
+        using (var cache = pristine.NewScratch())
+        {
+            SeededGdrs.Seed(cache);
+            alsoSeed(cache);
+            path = cache.ProjectId.Path;
+            new FwDataProjectLoader().SavePrivate(cache);
+        }
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
         return path;
     }

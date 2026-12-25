@@ -14,7 +14,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void WhenTheBaselinesPatternsCannotBeReadEveryDoubleStaysFlaggedAndTheReportSaysSo()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = Publish(fixture.Project, Form("doubled", [5], [5, 6]));
         // The Baseline's copy exists but is not a project LCM can open.
         var scratch = Directory.CreateTempSubdirectory("motif-pattern-").FullName;
@@ -44,7 +44,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void ABaselineRecordWhoseCopyIsGoneReportsThePatternsUnavailableAndKeepsEveryDoubleFlagged()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = Publish(fixture.Project, Form("doubled", [5], [5, 6]));
         var scratch = Directory.CreateTempSubdirectory("motif-pattern-").FullName;
         var gone = Path.Combine(scratch, "gone.fwdata");
@@ -85,7 +85,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void AReadWithNoDoubledWordNeverOpensTheBaselineForPatterns()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = Publish(fixture.Project, Form("same", [8], [8]), Form("lost", [1], []));
 
         var delta = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal)).Value!;
@@ -97,7 +97,7 @@ public sealed partial class TrialReadingDeltaTests
     public void AProposalThatChangesAfterItsTrialCannotExcuseItsOwnDoublesBecauseTheTrialIsNoLongerCurrent()
     {
         // Staging a pattern is a new Proposal revision, and the Trial of the earlier one never reads green.
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = Publish(fixture.Project, Form("doubled", [5], [5, 6]));
         Change(fixture.Project, (database, _) => ProposalCompareExports.SaveProposal(database, proposal,
             ProposalCompareExports.OtherProposalJson(proposal)));
@@ -112,7 +112,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void ATrialMeasuredOnAnOlderBaselineCannotBeExcusedByTheCurrentBaselinesPatterns()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = Publish(fixture.Project, Form("doubled", [5], [5, 6]));
         Change(fixture.Project, (database, located) => ProposalCompareExports.RecordCurrentBaseline(database, located, 'b'));
 
