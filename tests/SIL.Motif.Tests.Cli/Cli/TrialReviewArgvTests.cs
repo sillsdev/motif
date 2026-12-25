@@ -108,7 +108,7 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
             {
                 var seed = SeedTrialInto(RestoreEmptyStore(), _ => ([], []), []);
                 var (database, report) = PublishSavedTrial(seed).GetAwaiter().GetResult();
-                database.Dispose();
+                using (database) { }
                 SnapshotDirectoryAtomic(_sharedWorkDir, seed.Project, _emptyPublishedSnapshotDir);
                 _emptyPublished = (seed.Proposal, seed.Job, report);
             }
@@ -125,7 +125,7 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
                     [new TrialReviewObservation("case-alpha", "alpha", "analysed", Analysed("alpha"))]),
                     ["alpha"], recordBuild: true);
                 var (database, _) = PublishSavedTrial(seed).GetAwaiter().GetResult();
-                database.Dispose();
+                using (database) { }
                 SnapshotDirectoryAtomic(_sharedWorkDir, seed.Project, _rejectedAlphaPublishedSnapshotDir);
                 _rejectedAlphaPublished = (seed.Proposal, seed.Job);
             }
@@ -306,7 +306,8 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
             catch
             {
                 if (Directory.Exists(stagingDir))
-                    try { Directory.Delete(stagingDir, recursive: true); } catch (IOException) { }
+                    try { Directory.Delete(stagingDir, recursive: true); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                 throw;
             }
         }
@@ -330,7 +331,8 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
             catch
             {
                 if (Directory.Exists(workDir))
-                    try { Directory.Delete(workDir, recursive: true); } catch (IOException) { }
+                    try { Directory.Delete(workDir, recursive: true); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                 throw;
             }
         }
@@ -353,12 +355,21 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
             }
         }
 
+        private static void QuiesceAndDeleteDirectory(string directory)
+        {
+            if (!Directory.Exists(directory)) return;
+            foreach (var store in Directory.GetFiles(directory, "*.motif.db", SearchOption.AllDirectories))
+                StoreFiles.Quiesce(store);
+            try { Directory.Delete(directory, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
         public void Dispose()
         {
-            try { Directory.Delete(Seed.Root, recursive: true); } catch (IOException) { }
-            try { Directory.Delete(Witness450.Root, recursive: true); } catch (IOException) { }
-            try { Directory.Delete(Loss5.Root, recursive: true); } catch (IOException) { }
-            try { Directory.Delete(_root, recursive: true); } catch (IOException) { }
+            QuiesceAndDeleteDirectory(Seed.Root);
+            QuiesceAndDeleteDirectory(Witness450.Root);
+            QuiesceAndDeleteDirectory(Loss5.Root);
+            QuiesceAndDeleteDirectory(_root);
         }
     }
 

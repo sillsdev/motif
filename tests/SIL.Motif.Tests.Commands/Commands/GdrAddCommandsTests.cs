@@ -221,7 +221,8 @@ public sealed class GdrAddCommandsTests(
             catch
             {
                 if (Directory.Exists(workDir))
-                    try { Directory.Delete(workDir, recursive: true); } catch (IOException) { }
+                    try { Directory.Delete(workDir, recursive: true); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                 throw;
             }
         }
@@ -253,7 +254,8 @@ public sealed class GdrAddCommandsTests(
             catch
             {
                 if (Directory.Exists(stagingDir))
-                    try { Directory.Delete(stagingDir, recursive: true); } catch (IOException) { }
+                    try { Directory.Delete(stagingDir, recursive: true); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                 throw;
             }
         }
@@ -281,8 +283,11 @@ public sealed class GdrAddCommandsTests(
 
         public void Dispose()
         {
+            if (!Directory.Exists(_root)) return;
+            foreach (var store in Directory.GetFiles(_root, "*.motif.db", SearchOption.AllDirectories))
+                StoreFiles.Quiesce(store);
             try { Directory.Delete(_root, recursive: true); }
-            catch { /* best effort: a locked native handle should not fail the run */ }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
     private const string TamilTitle = "வினைச்சொல் இணைப்பு";
