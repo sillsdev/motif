@@ -346,10 +346,14 @@ public static partial class BacklogCommands
         if (outcome is not null && !Outcomes.Contains(outcome)) return Invalid<BacklogListResponse>("The outcome is done, answered or dropped.");
         var stage = request.Stage?.Trim().ToLowerInvariant();
         if (stage is not null && stage != "draft" && stage != Proposed) return Invalid<BacklogListResponse>("The stage is draft or proposed.");
+        var groupBy = request.GroupBy?.Trim();
+        if (request.GroupBy is not null && string.IsNullOrEmpty(groupBy)) return Invalid<BacklogListResponse>("Give a label prefix for --group-by, such as layer:.");
         if (!ResultPaging.TryOffset(request.Cursor, out var offset) || (request.Limit is { } asked && !ResultPaging.IsValid(offset, asked)))
             return Refused<BacklogListResponse>(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument,
                 "The cursor must be the nextCursor a previous page returned and the limit from 1 to 200.");
-        return ProjectStoreCommand.ReadExisting(request.FwDataPath, CommandOutcome<BacklogListResponse>.Success(new([], 0, null)), (database, project) =>
+        return ProjectStoreCommand.ReadExisting(request.FwDataPath,
+            CommandOutcome<BacklogListResponse>.Success(new([], 0, null) { GroupBy = groupBy, Groups = groupBy is null ? null : GroupItems([], groupBy) }),
+            (database, project) =>
         {
             var repository = new BacklogRepository(database);
             var world = World.Read(repository);
@@ -361,9 +365,8 @@ public static partial class BacklogCommands
             }
             var blockedBy = request.BlockedBy is { } b && ItemPattern.IsMatch(b) ? b.ToUpperInvariant() : request.BlockedBy?.Trim();
             var during = request.FoundDuring is { } d && ItemPattern.IsMatch(d) ? d.ToUpperInvariant() : request.FoundDuring?.Trim();
-            var matches = world.Items.Where(item =>
+            var matches = world.Items.Select(world.View).Where(view =>
             {
-                var view = world.View(item);
                 if (request.Open && view.Status != "open") return false;
                 if (request.Closed && view.Status != "closed") return false;
                 if (outcome is not null && view.Outcome != outcome) return false;
@@ -380,14 +383,94 @@ public static partial class BacklogCommands
                         string.Equals(link.Ref, during, StringComparison.OrdinalIgnoreCase))) return false;
                 return true;
             }).ToList();
-            var window = WithProposals(database, project, [.. matches.Skip(offset).Take(request.Limit ?? ResultPaging.MaxLimit).Select(world.View)]);
+            var openTotal = matches.Count(view => view.Status == "open");
+            var blockedTotal = matches.Count(view => view.Status == "open" && view.Blocked);
+            var groups = groupBy is null ? null : GroupItems(matches, groupBy);
+            var window = WithProposals(database, project, [.. matches.Skip(offset).Take(request.Limit ?? ResultPaging.MaxLimit)]);
             BacklogListResponse Cut(int rows)
             {
                 var page = window.Take(rows).ToList();
-                return new BacklogListResponse(page, matches.Count, ResultPaging.NextCursor(offset, page.Count, matches.Count));
+                return new BacklogListResponse(page, matches.Count, ResultPaging.NextCursor(offset, page.Count, matches.Count))
+                {
+                    OpenTotal = openTotal,
+                    BlockedTotal = blockedTotal,
+                    GroupBy = groupBy,
+                    Groups = groups,
+                };
             }
-            return CommandOutcome<BacklogListResponse>.Success(request.Limit is { } limit ? Cut(limit) : ReadBudget.Fit(ResultPaging.MaxLimit, Cut));
+            // Page items first; trim groups only if even one page (or an explicit limit) exceeds the read budget.
+            var result = request.Limit is { } limit ? Cut(limit) : ReadBudget.Fit(ResultPaging.MaxLimit, Cut);
+            return CommandOutcome<BacklogListResponse>.Success(groups is null ? result : FitGroups(result));
         });
+    }
+
+    private static BacklogListResponse FitGroups(BacklogListResponse response)
+    {
+        if (response.Groups is not { Count: > 0 } all || ReadBudget.EmittedBytes(response) <= ReadBudget.Bytes) return response;
+        var kept = all.Count;
+        while (kept > 0)
+        {
+            kept--;
+            var candidate = response with { Groups = all.Take(kept).ToArray(), GroupsOmitted = all.Count - kept };
+            if (ReadBudget.EmittedBytes(candidate) <= ReadBudget.Bytes) return candidate;
+        }
+        return response with { Groups = [], GroupsOmitted = all.Count };
+    }
+
+    private static readonly string[] LayerOrder = ["layer:phonology", "layer:lexicon", "layer:rules", "layer:fiddly"];
+
+    private static IReadOnlyList<BacklogGroupCount> GroupItems(IReadOnlyList<BacklogItemView> items, string prefix)
+    {
+        var isLayer = string.Equals(prefix, "layer:", StringComparison.OrdinalIgnoreCase);
+        var buckets = new Dictionary<string, (int Total, int Open, int Blocked, int Closed)>(
+            isLayer ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        void Add(string key, BacklogItemView item)
+        {
+            var current = buckets.GetValueOrDefault(key);
+            var open = item.Status == "open";
+            buckets[key] = (current.Total + 1, current.Open + (open ? 1 : 0),
+                current.Blocked + (open && item.Blocked ? 1 : 0), current.Closed + (open ? 0 : 1));
+        }
+        if (isLayer)
+            foreach (var layer in LayerOrder)
+                buckets.TryAdd(layer, default);
+        foreach (var item in items)
+        {
+            var matching = item.Labels
+                .Where(label => label.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                .Distinct(isLayer ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+                .ToArray();
+            var key = matching.Length switch
+            {
+                0 => "none",
+                1 => isLayer && LayerOrder.FirstOrDefault(l => string.Equals(l, matching[0], StringComparison.OrdinalIgnoreCase)) is { } canonical
+                    ? canonical : matching[0],
+                _ => "multiple",
+            };
+            Add(key, item);
+        }
+        var ordered = new List<BacklogGroupCount>();
+        if (isLayer)
+        {
+            foreach (var layer in LayerOrder)
+            {
+                var (t, o, b, c) = buckets.GetValueOrDefault(layer);
+                ordered.Add(new BacklogGroupCount(layer, t, o, b, c));
+            }
+        }
+        foreach (var key in buckets.Keys
+            .Where(k => k is not ("multiple" or "none") && (!isLayer || !LayerOrder.Contains(k, StringComparer.OrdinalIgnoreCase)))
+            .Order(StringComparer.Ordinal))
+        {
+            var (t, o, b, c) = buckets[key];
+            ordered.Add(new BacklogGroupCount(key, t, o, b, c));
+        }
+        foreach (var special in new[] { "multiple", "none" })
+        {
+            var (t, o, b, c) = buckets.GetValueOrDefault(special);
+            ordered.Add(new BacklogGroupCount(special, t, o, b, c));
+        }
+        return ordered;
     }
 
     /// <summary>The defined labels with their item counts.</summary>

@@ -2861,11 +2861,12 @@ try
                         if (!PagingFlags.TryLimit(flags, 0, out var backlogLimitNumber)) return PagingUsage(PagingFlags.LimitMessage);
                         backlogLimit = backlogLimitNumber;
                     }
+                    if (flags.GetValueOrDefault("group-by") == "true") return Usage("--group-by takes a label prefix, such as layer:. " + UsageLineFor(backlogName), asJson);
                     result = RenderCommand(BacklogCommands.List(new ListBacklogRequest(backlogProject, CliProductVersion(), Switch("open"),
                         Switch("closed"), flags.GetValueOrDefault("outcome"), Switch("question"), flags.GetValueOrDefault("needs-decision"),
                         flags.GetValueOrDefault("stage"), flags.GetValueOrDefault("label"), flags.GetValueOrDefault("parent"), Switch("blocked"),
                         flags.GetValueOrDefault("blocked-by"), flags.GetValueOrDefault("found-during"), flags.GetValueOrDefault("cursor"),
-                        backlogLimit)));
+                        backlogLimit, flags.GetValueOrDefault("group-by"))));
                     break;
                 case "backlog show":
                     if (positionals.Count != 2) return Usage(UsageLineFor(backlogName), asJson);

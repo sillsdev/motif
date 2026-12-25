@@ -58,6 +58,10 @@ public static class MorphTypeEditSafety
     private const string CircumfixMessage =
         "A circumfix is two parts in one entry, so a single form cannot be edited into or out of a circumfix; author both parts with compose-author-circumfix.";
 
+    /// <summary>Whether <paramref name="type"/> belongs to the stem family, false for affix types, or null when unrecognized.</summary>
+    public static bool? IsStemType(IMoMorphType type) =>
+        Family(type) is { } family ? family == MoFormConcreteClass.StemAllomorph : null;
+
     private static bool IsCircumfix(IMoMorphType type) => type.Guid == MoMorphTypeTags.kguidMorphCircumfix;
 
     private static MoFormConcreteClass? Family(IMoMorphType type)

@@ -159,6 +159,11 @@ public static class GdrSyncChecker
         return IsCovered(item, linked);
     }
 
+    /// <summary>Whether a finding code is advisory-only and does not mark the Guide out of sync.</summary>
+    public static bool IsAdvisoryOnly(string code) =>
+        code is GdrSyncCodes.FrameMissing or GdrSyncCodes.FrameSlotConflict
+            or GdrSyncCodes.SoundRuleNoSource or GdrSyncCodes.SoundsPartNotFirst;
+
     /// <summary>Checks the records of <paramref name="cache"/>.</summary>
     public static GdrCheckResponse Check(LcmCache cache, IGdrExampleEvidence evidence, IReadOnlyList<GdrLedgerLink> ledger)
     {
@@ -273,10 +278,64 @@ public static class GdrSyncChecker
                 $"The list is still named '{GdrReader.OldListName}'. Motif reads it, but rename it to '{GdrReader.ListName}' in FieldWorks (Lists > rename).",
                 null, null, null, 0, []));
 
+        AddSoundRuleSourceAdvice(findings, cache, records);
+        AddSoundsPartOrderAdvice(findings, cache);
+
         var counts = new GdrSyncCounts(records.Count, sections.Count(section => section.Title.Length > 0), linkCount,
             distinct.Length, checkedWords.Count, assessments);
-        return new GdrCheckResponse(true, findings.Count == 0, coverage, findings, counts);
+        return new GdrCheckResponse(true, findings.All(finding => IsAdvisoryOnly(finding.Code)), coverage, findings, counts);
     }
+
+    private const string OurOwnAnalysisMarker = "our own analysis";
+
+    private static void AddSoundRuleSourceAdvice(List<GdrSyncFinding> findings, LcmCache cache, IReadOnlyList<GdrStructure> records)
+    {
+        var phonRules = cache.LangProject.PhonologicalDataOA?.PhonRulesOS?
+            .ToDictionary(rule => rule.Guid, rule => Name(cache, rule.Name, "unnamed rule"));
+        if (phonRules is null || phonRules.Count == 0 || records.Count == 0) return;
+
+        var cited = GdrSourceReader.Citations(cache).Select(item => item.Section).ToHashSet();
+        foreach (var record in records)
+        {
+            var linkedRules = new List<string>();
+            var seen = new HashSet<Guid>();
+            var saysOwnAnalysis = false;
+            foreach (var paragraph in record.Paragraphs)
+            {
+                var text = paragraph.Contents.Text ?? "";
+                if (!saysOwnAnalysis && text.Contains(OurOwnAnalysisMarker, StringComparison.OrdinalIgnoreCase))
+                    saysOwnAnalysis = true;
+                for (var run = 0; run < paragraph.Contents.RunCount; run++)
+                {
+                    var data = paragraph.Contents.get_Properties(run).GetStrPropValue((int)FwTextPropType.ktptObjData);
+                    if (string.IsNullOrEmpty(data) || DefaultObjectMapper.Instance.Describe(data) is not { Guid: { } guid } link ||
+                        link.Kind == MarkdownObjectKind.Picture || !phonRules.TryGetValue(guid, out var ruleName) || !seen.Add(guid))
+                        continue;
+                    linkedRules.Add(ruleName);
+                }
+            }
+            if (linkedRules.Count == 0 || cited.Contains(record.Guid) || saysOwnAnalysis) continue;
+            var shown = linkedRules.Take(SubjectCap).ToArray();
+            var names = string.Join(", ", shown) + (linkedRules.Count > SubjectCap ? ", ..." : "");
+            findings.Add(new GdrSyncFinding(GdrSyncCodes.SoundRuleNoSource,
+                $"{record.Label}: {linkedRules.Count} phonological rule(s) ({names}) have no typed source and do not say \"{OurOwnAnalysisMarker}\". " +
+                $"Link a source with 'guide source link', or write \"{OurOwnAnalysisMarker}\" with the reason.",
+                record.Label, null, null, linkedRules.Count, shown));
+        }
+    }
+
+    private static void AddSoundsPartOrderAdvice(List<GdrSyncFinding> findings, LcmCache cache)
+    {
+        if (GdrReader.FirstPartTitle(cache) is not { Length: > 0 } firstPart || IsSoundsPart(firstPart)) return;
+        findings.Add(new GdrSyncFinding(GdrSyncCodes.SoundsPartNotFirst,
+            $"The first Guide part is '{firstPart}', not the sounds part ('Sounds and spelling'). Move Sounds and spelling first.",
+            null, firstPart, null, 1, [firstPart]));
+    }
+
+    private static bool IsSoundsPart(string title) =>
+        title.Contains("sound", StringComparison.OrdinalIgnoreCase) ||
+        title.Contains("orthograph", StringComparison.OrdinalIgnoreCase) ||
+        title.Contains("phonolog", StringComparison.OrdinalIgnoreCase);
 
     // Interlinear blocks (ADR 0005): morphemes the lexicon lacks, and lines that do not pair up.
     private static void AddInterlinear(List<GdrSyncFinding> findings, List<Section> sections, LcmCache cache)

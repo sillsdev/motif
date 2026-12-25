@@ -10,15 +10,29 @@ evidence, decisions and uncertainty alongside the change. Consult [black-guidanc
 **Outline (required).** File each decision under the object it changes, never under a hypothesis ID. Parts
 (`#`), in order:
 
-1. Orthography and segments, with the required section **Spelling variants and non-standard forms** (below)
-2. Phonological rules
-3. Word classes and inflection classes
-4. Templates and slots
-5. Derivation and extensions
-6. Clitics
-7. Irregular forms (stem names, exception features, variants)
-8. Ad hoc rules
-9. Records (measurement policy, sources, process)
+1. **Sounds and spelling** (always first). Under it:
+   - letters and sounds;
+   - natural classes;
+   - sound rules, in the order they apply;
+   - the required section **Spelling variants and non-standard forms** (below).
+2. Word classes and inflection classes
+3. Templates and slots
+4. Derivation and extensions
+5. Clitics
+6. Irregular forms (stem names, exception features, variants)
+7. Ad hoc rules
+8. Records (measurement policy, sources, process)
+
+Put the `Frame`, any overview, and policy sections after **Sounds and spelling** (policy and process notes go under
+Records).
+
+**Each sound rule must state:**
+
+- what it does in plain words;
+- one or two examples;
+- its **source with a page**, linked through `guide source link` (only cite a page you have opened yourself), or the
+  words **"our own analysis"** with the reason;
+- how many real word pairs showed it, with the date and build.
 
 **Spelling variants and non-standard forms (required, `##` under part 1).** Every Guide has it, even when it is empty
 (say so). It records the calls a lane makes about attested words; FieldWorks holds the data and the section only

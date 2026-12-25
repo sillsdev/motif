@@ -13,7 +13,7 @@ backlog label define: motif backlog label define <label> --description <text> --
 backlog label list: motif backlog label list --project <fwdata> [--json]
 backlog label remove: motif backlog label remove <BI-n> <label>[,<label>...] --project <fwdata> [--json]
 backlog link: motif backlog link <BI-n> --project <fwdata> (--blocked-by <BI-n|ref> | --found-during <BI-n|proposal|ref> | --follow-up-of <BI-n> | --resolved-by <proposal> | --guide <section-id> | --needs-decision <role> --ask <question>) [--json]
-backlog list: motif backlog list --project <fwdata> [--open | --closed] [--outcome done|answered|dropped] [--question] [--needs-decision [<role>]] [--stage draft|proposed] [--label <l>] [--parent <BI-n>] [--blocked] [--blocked-by <BI-n|ref>] [--found-during <BI-n|proposal>] [--cursor <c>] [--limit <n>] [--json]
+backlog list: motif backlog list --project <fwdata> [--open | --closed] [--outcome done|answered|dropped] [--question] [--needs-decision [<role>]] [--stage draft|proposed] [--label <l>] [--group-by <prefix>] [--parent <BI-n>] [--blocked] [--blocked-by <BI-n|ref>] [--found-during <BI-n|proposal>] [--cursor <c>] [--limit <n>] [--json]
 backlog show: motif backlog show <BI-n> --project <fwdata> [--json]
 backlog unlink: motif backlog unlink <BI-n> --project <fwdata> (--blocked-by <ref> | --found-during <ref> | --follow-up-of <BI-n> | --resolved-by <proposal> | --guide <section-id> | --needs-decision [<role>] [--answer <text>]) [--json]
 baseline capture: motif baseline capture --project <fwdata> [--no-background] [--json]

@@ -170,9 +170,21 @@ public static class BlackRecords
     /// <summary>A phonological environment's raw <c>StringRepresentation</c> text, or null when unknown.</summary>
     public delegate string? EnvironmentTextLookup(string id);
 
+    /// <summary>Whether an id is a stem form or stem-family morph type: true, false, or null when unknown.</summary>
+    public delegate bool? StemLookup(string id);
+
     /// <summary>Whether the draft has an operation whose class depends on the list it belongs to.</summary>
     public static bool NeedsListOwnership(DraftDocument draft) =>
         draft.Operations.Any(operation => operation.Kind.StartsWith("lists/", StringComparison.Ordinal));
+
+    /// <summary>Whether the draft edits or creates a <c>moForm</c>, which may be a stem form or an affix form.</summary>
+    public static bool NeedsStemLookup(DraftDocument draft) =>
+        draft.Operations.Any(operation =>
+            operation.Kind.StartsWith("grammar/moForm/", StringComparison.Ordinal) ||
+            IsCreateFormKind(operation.Kind));
+
+    private static bool IsCreateFormKind(string kind) =>
+        kind is "lexical/lexEntry/createLexemeForm" or "lexical/lexEntry/createAlternateForms";
 
     /// <summary>Whether the draft adds a phonological environment reference that cleanup must match against a removal.</summary>
     public static bool NeedsEnvironmentLookup(DraftDocument draft) =>
@@ -206,9 +218,12 @@ public static class BlackRecords
 
     private static string Class(string kind) => kind.Split('/') is { Length: > 1 } parts ? parts[1] : "";
 
+    private static string CanonicalKey(string id) =>
+        CanonicalId.TryParse(id, out var canonical) ? canonical.ToGuid().ToString("D") : id;
+
     // Ids this draft creates: under a new entry, in a grammar list, and in any other list.
     private static (HashSet<string> NewStem, HashSet<string> InGrammarList, HashSet<string> InOtherList) Scopes(
-        DraftDocument draft, GrammarListLookup? lists)
+        DraftDocument draft, GrammarListLookup? lists, StemLookup? morphTypes)
     {
         var newStem = new HashSet<string>(StringComparer.Ordinal);
         var inGrammarList = new HashSet<string>(StringComparer.Ordinal);
@@ -221,7 +236,19 @@ public static class BlackRecords
             {
                 if (operation.EntityId is not { } created) continue;
                 var target = operation.Target ?? "";
-                if ((operation.Kind == CreateEntryKind || newStem.Contains(target)) && newStem.Add(created)) grew = true;
+                var createdKey = CanonicalKey(created);
+                var targetKey = CanonicalKey(target);
+                if (IsCreateFormKind(operation.Kind))
+                {
+                    // Only a Draft-created form with a known stem morph type joins newStem.
+                    if (MorphTypeId(operation) is { } morphTypeId && IsStem(morphTypeId, morphTypes) is true &&
+                        newStem.Add(createdKey))
+                        grew = true;
+                }
+                else if ((operation.Kind == CreateEntryKind || newStem.Contains(targetKey)) && newStem.Add(createdKey))
+                {
+                    grew = true;
+                }
                 if ((IsGrammarList(target, lists) == true || inGrammarList.Contains(target)) && inGrammarList.Add(created)) grew = true;
                 if ((IsGrammarList(target, lists) == false || inOtherList.Contains(target)) && inOtherList.Add(created)) grew = true;
             }
@@ -231,21 +258,47 @@ public static class BlackRecords
 
     private static bool? IsGrammarList(string id, GrammarListLookup? lists) => lists?.Invoke(id);
 
+    private static bool? IsStem(string id, StemLookup? stems) => stems?.Invoke(id);
+
+    /// <summary>Reads the morph-type id of a <c>moForm</c> morph-type edit or form-create operation.</summary>
+    public static string? MorphTypeId(DraftOperation operation)
+    {
+        var key = operation.Kind switch
+        {
+            "grammar/moForm/editMorphType" or "lexical/lexEntry/createLexemeForm" or "lexical/lexEntry/createAlternateForms" => "morphType",
+            "grammar/moForm/setMorphType" => "ref",
+            _ => null,
+        };
+        return key is not null && operation.After.TryGetValue(key, out var value) &&
+            value.ValueKind == System.Text.Json.JsonValueKind.String
+            ? value.GetString()
+            : null;
+    }
+
     // Whether the operation edits a grammar object, given what this draft creates.
     private static bool EditsGrammarHere(DraftOperation operation, HashSet<string> newStem, HashSet<string> inGrammarList,
-        HashSet<string> inOtherList, GrammarListLookup? lists)
+        HashSet<string> inOtherList, GrammarListLookup? lists, StemLookup? stems, StemLookup? morphTypes)
     {
         var kind = operation.Kind;
         var target = operation.Target ?? "";
+        var targetKey = CanonicalKey(target);
         var group = kind.Split('/')[0];
         if (group == "lists")
         {
             if (inGrammarList.Contains(target) || (operation.EntityId is { } own && inGrammarList.Contains(own))) return true;
             return !inOtherList.Contains(target) && IsGrammarList(target, lists) is not false;
         }
+        if (group == "grammar" && Class(kind) == "moForm")
+        {
+            // Refuse affix or unknown morph types on editMorphType/setMorphType even on newly created forms.
+            if (kind is "grammar/moForm/editMorphType" or "grammar/moForm/setMorphType" &&
+                (MorphTypeId(operation) is not { } morphTypeId || IsStem(morphTypeId, morphTypes) is not true))
+                return true;
+            return !newStem.Contains(targetKey) && IsStem(target, stems) is not true;
+        }
         if (group == "grammar" && StemSideClasses.Contains(Class(kind)))
-            return Class(kind) == "moStemMsa" && StemMechanismVerbs.Contains(Verb(kind)) && !newStem.Contains(target);
-        if (group == "grammar" && FeatureValueClasses.Contains(Class(kind))) return !newStem.Contains(target);
+            return Class(kind) == "moStemMsa" && StemMechanismVerbs.Contains(Verb(kind)) && !newStem.Contains(targetKey);
+        if (group == "grammar" && FeatureValueClasses.Contains(Class(kind))) return !newStem.Contains(targetKey);
         return EditsGrammar(kind);
     }
 
@@ -254,12 +307,12 @@ public static class BlackRecords
     /// A bug-fix may edit or delete what exists but not create a grammar object.
     /// </summary>
     public static Violation? FirstViolation(BlackRecordView record, DraftDocument draft, GrammarListLookup? lists = null,
-        EnvironmentTextLookup? environments = null)
+        EnvironmentTextLookup? environments = null, StemLookup? stems = null, StemLookup? morphTypes = null)
     {
         ArgumentNullException.ThrowIfNull(record);
         ArgumentNullException.ThrowIfNull(draft);
         if (record.Kind != NotApplicable) return null;
-        var (newStem, inGrammarList, inOtherList) = Scopes(draft, lists);
+        var (newStem, inGrammarList, inOtherList) = Scopes(draft, lists, morphTypes);
         foreach (var operation in draft.Operations)
         {
             var group = operation.Kind.Split('/')[0];
@@ -275,7 +328,7 @@ public static class BlackRecords
                     !IsIdenticalEnvironmentRepoint(operation, draft, environments))
                     return Of(operation, "a cleanup may only remove or merge");
             }
-            else if (EditsGrammarHere(operation, newStem, inGrammarList, inOtherList, lists))
+            else if (EditsGrammarHere(operation, newStem, inGrammarList, inOtherList, lists, stems, morphTypes))
                 return Of(operation, $"a {record.Category} Proposal may not add or edit a rule, template, slot, allomorph or alternate, " +
                     "prohibition, inflection class, stem name or exception feature, or change an existing stem's inflection class, " +
                     "features, exception features or slots");
@@ -328,7 +381,7 @@ public static class BlackRecords
         var kind = operation.Kind;
         if (!Verb(kind).StartsWith("create", StringComparison.Ordinal)) return false;
         if (kind.StartsWith("lists/", StringComparison.Ordinal))
-            return EditsGrammarHere(operation, [], inGrammarList, inOtherList, lists);
+            return EditsGrammarHere(operation, [], inGrammarList, inOtherList, lists, null, null);
         return EditsGrammar(kind) && !FeatureValueClasses.Contains(Class(kind));
     }
 

@@ -46,6 +46,12 @@ public static class GdrReader
             entry.Record.DiscussionOA?.ParagraphsOS.OfType<IStTxtPara>().ToArray() ?? []);
     }).ToArray();
 
+    /// <summary>The title of the first top-level Guide part, or null when the Guide has no parts.</summary>
+    internal static string? FirstPartTitle(LcmCache cache) =>
+        Records(cache).FirstOrDefault(entry => entry.Parent is null) is { Record: { } first }
+            ? Real(cache, first.Name)
+            : null;
+
     /// <summary>
     /// The text paragraphs of the Frame, the top-level Guide part titled <see cref="GdrTemplate.FramePartTitle"/>, and of the sections
     /// under it; null when the Guide has no Frame.

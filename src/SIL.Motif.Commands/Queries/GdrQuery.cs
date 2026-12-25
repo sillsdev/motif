@@ -311,7 +311,7 @@ public static class GdrQuery
         (IReadOnlyList<GdrClaimRun> Runs, IReadOnlyList<GdrSyncFinding> Findings)? claims = claimSources is null ? null : GuideClaimCheck.Check(claimSources, request.ProjectPath, request.RunBlocks,
             TimeSpan.FromSeconds(Math.Max(1, request.BlockTimeoutSeconds)), actor, parserPath, request.Approved, request.BuildIndex, projectApproved, atGrammar);
         var findings = response.Findings.Concat(blocks.Findings).Concat(advice).Concat(claims?.Findings ?? (IReadOnlyList<GdrSyncFinding>)[]).ToArray();
-        var whole = response with { Findings = findings, InSync = findings.All(finding => finding.Code is GdrSyncCodes.FrameMissing or GdrSyncCodes.FrameSlotConflict), QueryBlocks = blocks.Runs, Claims = claims?.Runs, At = atLabel };
+        var whole = response with { Findings = findings, InSync = findings.All(finding => GdrSyncChecker.IsAdvisoryOnly(finding.Code)), QueryBlocks = blocks.Runs, Claims = claims?.Runs, At = atLabel };
         if (claims is null) return CommandOutcome<GdrCheckResponse>.Success(whole);
         var blockTimeout = TimeSpan.FromSeconds(Math.Max(1, request.BlockTimeoutSeconds));
         whole = whole with

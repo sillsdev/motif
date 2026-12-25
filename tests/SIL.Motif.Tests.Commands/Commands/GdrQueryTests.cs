@@ -162,7 +162,7 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine, GdrQueryTests
         Assert.NotNull(value.Baseline);
         Assert.Equal(4, value.Counts.Records);
         Assert.NotNull(value.Timing);
-        Assert.Equal([GdrSyncCodes.FrameMissing], value.Findings.Select(finding => finding.Code));
+        Assert.Equal([GdrSyncCodes.SoundsPartNotFirst, GdrSyncCodes.FrameMissing], value.Findings.Select(finding => finding.Code));
         Assert.True(value.InSync);
     }
 

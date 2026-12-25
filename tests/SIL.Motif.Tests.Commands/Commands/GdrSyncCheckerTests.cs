@@ -430,4 +430,72 @@ public sealed class GdrSyncCheckerTests(PristineProjectFixture pristine)
         Assert.Equal(0, result.Counts.Examples);
         Assert.True(result.InSync);
     }
+
+    [Fact]
+    public void SoundRuleSectionWithoutTypedSourceOrOwnAnalysisWarnsAdvisoriesOnly()
+    {
+        using var cache = pristine.NewScratch();
+        var (rule, entry, _) = SeedGrammar(cache);
+        AddRecord(cache, "GDR-1", "Sounds and spelling", Heading("Analysis"),
+            [Cite("Nasal assimilation", rule.Guid), Cite("mang-", entry.Guid)]);
+
+        var result = GdrSyncChecker.Check(cache, new Rows(), NoLedger);
+
+        Assert.True(result.InSync);
+        var finding = Assert.Single(result.Findings, item => item.Code == GdrSyncCodes.SoundRuleNoSource);
+        Assert.Equal("GDR-1", finding.Gdr);
+        Assert.Equal(1, finding.Count);
+        Assert.Equal(["Nasal assimilation"], finding.Subjects);
+        Assert.DoesNotContain(result.Findings, item => item.Code == GdrSyncCodes.SoundsPartNotFirst);
+    }
+
+    [Fact]
+    public void SoundRuleSectionSayingOurOwnAnalysisOrCitingATypedSourceHasNoSourceWarning()
+    {
+        using var cache = pristine.NewScratch();
+        var (rule, entry, _) = SeedGrammar(cache);
+        AddRecord(cache, "GDR-1", "Sounds and spelling", Heading("Analysis"),
+            [Cite("Nasal assimilation", rule.Guid), Cite("mang-", entry.Guid)],
+            [Prose("Source: our own analysis, checked against corpus pairs.")]);
+
+        var ownAnalysis = GdrSyncChecker.Check(cache, new Rows(), NoLedger);
+        Assert.DoesNotContain(ownAnalysis.Findings, item => item.Code == GdrSyncCodes.SoundRuleNoSource);
+
+        using var sourcedCache = pristine.NewScratch();
+        var (rule2, entry2, _) = SeedGrammar(sourcedCache);
+        Guid sourceGuid = default;
+        NonUndoableUnitOfWorkHelper.Do(sourcedCache.ActionHandlerAccessor, () =>
+        {
+            var services = sourcedCache.ServiceLocator;
+            var sources = services.GetInstance<ICmPossibilityListFactory>()
+                .CreateUnowned(SIL.Motif.Contract.Gdr.GuideSourceBlock.ListName, sourcedCache.DefaultAnalWs);
+            var kind = services.GetInstance<ICmPossibilityFactory>().Create();
+            sources.PossibilitiesOS.Add(kind);
+            kind.Name.set_String(sourcedCache.DefaultAnalWs, "Published grammar");
+            var source = services.GetInstance<ICmPossibilityFactory>().Create();
+            kind.SubPossibilitiesOS.Add(source);
+            source.Name.set_String(sourcedCache.DefaultAnalWs, "Reference grammar");
+            sourceGuid = source.Guid;
+        });
+        AddRecord(sourcedCache, "GDR-1", "Sounds and spelling", Heading("Analysis"),
+            [Cite("Nasal assimilation", rule2.Guid), Cite("mang-", entry2.Guid)],
+            [Cite("Reference grammar", sourceGuid)]);
+
+        var cited = GdrSyncChecker.Check(sourcedCache, new Rows(), NoLedger);
+        Assert.DoesNotContain(cited.Findings, item => item.Code == GdrSyncCodes.SoundRuleNoSource);
+    }
+
+    [Fact]
+    public void GuideWhoseFirstPartIsNotSoundsWarnsAdvisoriesOnly()
+    {
+        using var cache = pristine.NewScratch();
+        AddRecord(cache, "GDR-1", "Frame", Heading("Notes"), [Prose("intro")]);
+
+        var result = GdrSyncChecker.Check(cache, new Rows(), NoLedger);
+
+        Assert.True(result.InSync);
+        var finding = Assert.Single(result.Findings, item => item.Code == GdrSyncCodes.SoundsPartNotFirst);
+        Assert.Equal("Frame", finding.Section);
+        Assert.Equal(["Frame"], finding.Subjects);
+    }
 }

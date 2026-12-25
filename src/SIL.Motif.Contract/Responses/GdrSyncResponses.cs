@@ -72,6 +72,12 @@ public static class GdrSyncCodes
     /// <summary>Two affix templates order the same two slots differently, so no Frame can match both. It is advisory: it is reported but does not make the check out of sync.</summary>
     public const string FrameSlotConflict = "guide.frame-slot-conflict";
 
+    /// <summary>A section links one or more phonological rules without citing a typed source or stating "our own analysis". Advisory: it does not make the check out of sync.</summary>
+    public const string SoundRuleNoSource = "guide.sound-rule-no-source";
+
+    /// <summary>The first top-level Guide part is not the sounds part. Advisory: it does not make the check out of sync.</summary>
+    public const string SoundsPartNotFirst = "guide.sounds-part-not-first";
+
     /// <summary>A <c>motif-query</c> or <c>motif-show</c> block is malformed (a bad line, key, id or value).</summary>
     public const string QueryBlockInvalid = "guide.query-block-invalid";
 
@@ -302,7 +308,7 @@ public sealed record GdrWordingScan(int Scanned, int HitCount, IReadOnlyList<Gdr
 
 /// <summary>The sync check of the Grammar Guide against the grammar in the current Baseline.</summary>
 /// <param name="HasBaseline">Whether the project has a Baseline to check.</param>
-/// <param name="InSync">True when there is no finding other than <see cref="GdrSyncCodes.FrameMissing"/> and <see cref="GdrSyncCodes.FrameSlotConflict"/>; the Finalize warning and the loop's completion test read this.</param>
+/// <param name="InSync">True when there is no finding other than the advisory-only findings (<see cref="GdrSyncCodes.FrameMissing"/>, <see cref="GdrSyncCodes.FrameSlotConflict"/>, <see cref="GdrSyncCodes.SoundRuleNoSource"/> and <see cref="GdrSyncCodes.SoundsPartNotFirst"/>); the Finalize warning and the loop's completion test read this.</param>
 /// <param name="Coverage">Each kind that needs a section, with the counts.</param>
 /// <param name="Findings">The warnings.</param>
 /// <param name="Counts">What was read.</param>
