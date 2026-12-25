@@ -469,6 +469,8 @@ public static class TrialReadingDelta
         if (formsSet.Count == 0) yield break;
         var ws = wsKey.Length == 0 ? null : wsKey;
         var hasExactDispatch = targets.PartitionsWithDispatch.Contains(wsKey);
+        var wsMeasuredApproved = new HashSet<string>(wordComparer);
+        var wsMissingApproved = new HashSet<string>(StringComparer.Ordinal);
 
         var sorted = new (string Normalized, string Raw)[formsSet.Count];
         var fill = 0;
@@ -613,7 +615,7 @@ public static class TrialReadingDelta
                                     ? aOrigCk
                                     : "case:" + wsKey + ":" + form;
                         chunkOutput.Add(new ReadingDeltaForm(normalized, caseKey, counted, counted, [], [], EmptyClasses, []));
-                        if (approvedWords.Contains(normalized)) measuredApprovedFolded.Add(normalized);
+                        if (approvedWords.Contains(normalized)) wsMeasuredApproved.Add(normalized);
                     }
                     if (!anyMeasured)
                     {
@@ -623,7 +625,7 @@ public static class TrialReadingDelta
                             if (anyUnfinished) unfinishedForms.Add(normalized);
                             if (anyIdentityUnavailable) identityUnavailableForms.Add(normalized);
                         }
-                        if (anyMissing) missingApproved.Add(normalized);
+                        if (anyMissing) wsMissingApproved.Add(normalized);
                     }
                 }
 
@@ -696,7 +698,7 @@ public static class TrialReadingDelta
                             (bWord!.LowercaseOf is { } bOrig && targets.NegativeByWsWord.Contains((ws, bOrig))) ||
                             (aWord!.LowercaseOf is { } aOrig2 && targets.NegativeByWsWord.Contains((ws, aOrig2)));
                         chunkInputs.Add(new ReadingDeltaInput(normalized, caseKey, isNegative, oldReadings, currentReadings));
-                        if (approvedWords.Contains(normalized)) measuredApprovedFolded.Add(normalized);
+                        if (approvedWords.Contains(normalized)) wsMeasuredApproved.Add(normalized);
                     }
                     if (!anyMeasured)
                     {
@@ -706,7 +708,7 @@ public static class TrialReadingDelta
                             if (anyUnfinished) unfinishedForms.Add(normalized);
                             if (anyIdentityUnavailable) identityUnavailableForms.Add(normalized);
                         }
-                        if (anyMissing) missingApproved.Add(normalized);
+                        if (anyMissing) wsMissingApproved.Add(normalized);
                     }
                 }
 
@@ -732,6 +734,10 @@ public static class TrialReadingDelta
 
             cursor = chunkEnd;
         }
+
+        // Per-WS coverage matching Measure: a case variant measured here covers this WS.
+        missingApproved.UnionWith(wsMissingApproved.Where(word => !wsMeasuredApproved.Contains(word)));
+        measuredApprovedFolded.UnionWith(wsMeasuredApproved);
     }
 
     private static IEnumerable<ReadingDeltaForm> MergeSortedForms(IReadOnlyList<IEnumerable<ReadingDeltaForm>> streams)

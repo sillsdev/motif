@@ -86,6 +86,7 @@ internal sealed class HashingWriteStream(Stream inner) : Stream
 internal sealed class ReadingManifestSetStream : IDisposable
 {
     private const int BufferBytes = 1 << 16;
+    private const int MaxMergeFanIn = 64;
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
     private static readonly string[] Names =
     [
@@ -107,6 +108,7 @@ internal sealed class ReadingManifestSetStream : IDisposable
     private readonly HashSet<string> _seenSenseWords = new(StringComparer.Ordinal);
     private readonly List<string> _remappedBuffer = [];
     private readonly List<string> _remappedSpillPaths = [];
+    private int _nextSpillId;
 
     private HashingWriteStream? _retiredHash;
     private StreamWriter? _retiredWriter;
@@ -158,7 +160,7 @@ internal sealed class ReadingManifestSetStream : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         var manifestWord = _keepCase ? form.Word : ManifestWriter.ManifestWord(form.Word);
 
-        if (!form.Classes.Contains(ReadingDeltaClasses.Rejected) && (_keepCase || _seenManifestWords.Add(manifestWord)))
+        if (!form.Classes.Contains(ReadingDeltaClasses.Rejected) && _seenManifestWords.Add(manifestWord))
         {
             WriteSide(_retiredWriter!, manifestWord, form.Retired, form.Added, isRetired: true, form.EntryMerges, ref _retiredRows, ref _retiredReadings);
             WriteSide(_addedWriter!, manifestWord, form.Added, form.Retired, isRetired: false, form.EntryMerges, ref _addedRows, ref _addedReadings);
@@ -285,10 +287,18 @@ internal sealed class ReadingManifestSetStream : IDisposable
         }
     }
 
+    private string NextSpillPath()
+    {
+        var path = Path.Combine(_directory, _runPrefix + _nextSpillId++ + ".jsonl");
+        _remappedSpillPaths.Add(path);
+        return path;
+    }
+
     private void SpillRemappedRun()
     {
         _remappedBuffer.Sort(StringComparer.Ordinal);
-        var path = Path.Combine(_directory, _runPrefix + _remappedSpillPaths.Count + ".jsonl");
+        // Register before opening so Dispose cleans up even if creating or writing the spill fails mid-way.
+        var path = NextSpillPath();
         using (var writer = new StreamWriter(new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, BufferBytes), Utf8NoBom, BufferBytes))
         {
             foreach (var row in _remappedBuffer)
@@ -297,18 +307,33 @@ internal sealed class ReadingManifestSetStream : IDisposable
                 writer.Write('\n');
             }
         }
-        _remappedSpillPaths.Add(path);
         _remappedBuffer.Clear();
     }
 
     private string WriteSortedRemapped()
     {
+        if (_remappedSpillPaths.Count > 0 && _remappedBuffer.Count > 0)
+            SpillRemappedRun();
+
+        while (_remappedSpillPaths.Count > MaxMergeFanIn)
+        {
+            var batch = _remappedSpillPaths.GetRange(0, MaxMergeFanIn);
+            var mergedPath = NextSpillPath();
+            using (var mergedWriter = new StreamWriter(new FileStream(mergedPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, BufferBytes), Utf8NoBom, BufferBytes))
+                MergeRunFiles(batch, mergedWriter);
+            foreach (var path in batch)
+            {
+                TryDelete(path);
+                _remappedSpillPaths.Remove(path);
+            }
+        }
+
         var (hash, writer) = OpenWriter(StagedPath(Names[2]));
         try
         {
-            _remappedBuffer.Sort(StringComparer.Ordinal);
             if (_remappedSpillPaths.Count == 0)
             {
+                _remappedBuffer.Sort(StringComparer.Ordinal);
                 foreach (var row in _remappedBuffer)
                 {
                     writer.Write(row);
@@ -318,51 +343,39 @@ internal sealed class ReadingManifestSetStream : IDisposable
             }
             else
             {
-                var readers = new List<StreamReader>(_remappedSpillPaths.Count);
-                try
-                {
-                    var queue = new PriorityQueue<(string Line, int Source), string>(StringComparer.Ordinal);
-                    for (var i = 0; i < _remappedSpillPaths.Count; i++)
-                    {
-                        var reader = new StreamReader(new FileStream(_remappedSpillPaths[i], FileMode.Open, FileAccess.Read, FileShare.Read, BufferBytes), Utf8NoBom, detectEncodingFromByteOrderMarks: false, BufferBytes);
-                        readers.Add(reader);
-                        if (reader.ReadLine() is { } line) queue.Enqueue((line, i), line);
-                    }
-                    var memIndex = 0;
-                    if (memIndex < _remappedBuffer.Count)
-                    {
-                        var line = _remappedBuffer[memIndex++];
-                        queue.Enqueue((line, -1), line);
-                    }
-                    while (queue.TryDequeue(out var item, out _))
-                    {
-                        writer.Write(item.Line);
-                        writer.Write('\n');
-                        if (item.Source < 0)
-                        {
-                            if (memIndex < _remappedBuffer.Count)
-                            {
-                                var next = _remappedBuffer[memIndex++];
-                                queue.Enqueue((next, -1), next);
-                            }
-                        }
-                        else if (readers[item.Source].ReadLine() is { } next)
-                        {
-                            queue.Enqueue((next, item.Source), next);
-                        }
-                    }
-                    _remappedBuffer.Clear();
-                }
-                finally
-                {
-                    foreach (var reader in readers) reader.Dispose();
-                }
+                MergeRunFiles(_remappedSpillPaths, writer);
             }
             return CloseAndDigest(ref writer, ref hash)!;
         }
         finally
         {
             CloseQuietly(ref writer, ref hash);
+        }
+    }
+
+    private static void MergeRunFiles(IReadOnlyList<string> inputs, StreamWriter output)
+    {
+        var readers = new List<StreamReader>(inputs.Count);
+        try
+        {
+            var queue = new PriorityQueue<(string Line, int Source), string>(inputs.Count, StringComparer.Ordinal);
+            for (var i = 0; i < inputs.Count; i++)
+            {
+                var reader = new StreamReader(new FileStream(inputs[i], FileMode.Open, FileAccess.Read, FileShare.Read, BufferBytes), Utf8NoBom, detectEncodingFromByteOrderMarks: false, BufferBytes);
+                readers.Add(reader);
+                if (reader.ReadLine() is { } line) queue.Enqueue((line, i), line);
+            }
+            while (queue.TryDequeue(out var item, out _))
+            {
+                output.Write(item.Line);
+                output.Write('\n');
+                if (readers[item.Source].ReadLine() is { } next)
+                    queue.Enqueue((next, item.Source), next);
+            }
+        }
+        finally
+        {
+            foreach (var reader in readers) reader.Dispose();
         }
     }
 
@@ -405,7 +418,7 @@ internal sealed class ReadingManifestSetStream : IDisposable
     private static void TryDelete(string path)
     {
         try { if (File.Exists(path)) File.Delete(path); }
-        catch (IOException) { }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
     }
 
     private string StagedPath(string name) => Path.Combine(_directory, _prefix + name);

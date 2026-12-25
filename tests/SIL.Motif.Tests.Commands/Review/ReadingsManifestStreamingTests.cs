@@ -154,9 +154,12 @@ public sealed class ReadingsManifestStreamingTests(ITestOutputHelper output)
         forms = [];
 
         using var outDir = new TempDirectory();
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
+        if (rawCount is not null)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+        }
 
         var gen2Before = GC.CollectionCount(2);
         var allocatedBefore = GC.GetTotalAllocatedBytes(true);
@@ -230,7 +233,7 @@ public sealed class ReadingsManifestStreamingTests(ITestOutputHelper output)
             // Case collision: both changed.
             new("Beta", [], [], WritingSystemId: "ws1") { BeforeSignatures = [MultiMorphSig(502, 10, 20)], AfterSignatures = [MultiMorphSig(502, 10, 21)] },
             new("beta", [], [], WritingSystemId: "ws1") { BeforeSignatures = [MultiMorphSig(503, 10, 20)], AfterSignatures = [] },
-            // NFD/NFC duplicate raw spellings: NFC sorts before NFD in ordinal order.
+            // NFD ("cafe\u0301") sorts before NFC ("caf\u00e9") in ordinal order ('e' < '\u00e9').
             new(nfc, [], [], WritingSystemId: "ws1") { BeforeSignatures = [MultiMorphSig(504, 10, 20)], AfterSignatures = [MultiMorphSig(504, 10, 21)] },
             new(nfd, [], [], WritingSystemId: "ws1") { BeforeSignatures = [MultiMorphSig(505, 10, 20)], AfterSignatures = [] },
             // Multi-WS shared spelling: changed in ws2, unchanged in ws1.
@@ -247,6 +250,27 @@ public sealed class ReadingsManifestStreamingTests(ITestOutputHelper output)
             // Gained word.
             new("gain", [], [], WritingSystemId: "ws1") { BeforeSignatures = [], AfterSignatures = [MultiMorphSig(510, 10, 20)] },
         };
+
+        // Add enough words to cross the 512-word streaming chunk boundary with both changed and unchanged spellings.
+        forms =
+        [
+            .. forms,
+            .. Enumerable.Range(0, 620).Select(i =>
+            {
+                var w = $"pad{i:D4}";
+                return i % 5 == 0
+                    ? new ProposalCompareExports.FormSpec(w, [], [], WritingSystemId: "ws1")
+                    {
+                        BeforeSignatures = [MultiMorphSig(1500 + i, 10, 20)],
+                        AfterSignatures = [MultiMorphSig(1500 + i, 10, 21)],
+                    }
+                    : new ProposalCompareExports.FormSpec(w, [], [], WritingSystemId: "ws1")
+                    {
+                        BeforeSignatures = [MultiMorphSig(1500 + i, 10, 20)],
+                        AfterSignatures = [MultiMorphSig(1500 + i, 10, 20)],
+                    };
+            }),
+        ];
 
         var mergeRecord = JsonSerializer.SerializeToElement(new
         {
@@ -320,11 +344,13 @@ public sealed class ReadingsManifestStreamingTests(ITestOutputHelper output)
         using var dirSpilled = new TempDirectory();
         using var dirMemory = new TempDirectory();
         const string jobId = "job/00000000-0000-0000-0000-000000002343";
-        var forms = Enumerable.Range(0, 15).Select(i =>
+        // 140 unsorted rows at sortLimit=2 creates 70 spill runs, exercising multi-pass bounded fan-in (> 64).
+        const int rowCount = 140;
+        var forms = Enumerable.Range(0, rowCount).Select(i =>
         {
-            var word = $"m{(i * 7) % 15:D2}";
+            var word = $"m{(i * 37) % rowCount:D3}";
             var oldSig = MultiMorphSig(600 + i, 10, 20);
-            var newSig = MultiMorphSig(700 + i, 10, 21);
+            var newSig = MultiMorphSig(900 + i, 10, 21);
             return new ReadingDeltaForm(word, "case:" + word, 1, 1, [], [], new HashSet<string>(StringComparer.Ordinal), [])
             {
                 EntryMergedPairs = [(oldSig, newSig, i + 1)],
@@ -333,7 +359,7 @@ public sealed class ReadingsManifestStreamingTests(ITestOutputHelper output)
         }).ToArray();
 
         ReadingManifestSet spilled;
-        using (var stream = new ReadingManifestSetStream(dirSpilled.Path, jobId, aliases: null, keepCase: false, remappedSortLimit: 3))
+        using (var stream = new ReadingManifestSetStream(dirSpilled.Path, jobId, aliases: null, keepCase: false, remappedSortLimit: 2))
         {
             foreach (var form in forms.OrderBy(item => item.Word, StringComparer.Ordinal))
                 stream.Add(form);
@@ -349,6 +375,114 @@ public sealed class ReadingsManifestStreamingTests(ITestOutputHelper output)
         Assert.Equal(memory.Remapped.Readings, spilled.Remapped.Readings);
         Assert.Equal(memory.Remapped.Digest, spilled.Remapped.Digest);
         Assert.DoesNotContain(Directory.GetFileSystemEntries(dirSpilled.Path), p => Path.GetFileName(p).StartsWith(".", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void SameWritingSystemApprovedCaseVariantCoversUndispatchedSpelling()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        File.WriteAllText(Path.ChangeExtension(fixture.Project, ".motif.toml"),
+            "[gate]\nword-sets = [\"gold\"]\n[[review-word-set]]\nid = \"gold\"\nname = \"Gold\"\nrole = \"regression\"\nmanifest = \"gold.jsonl\"\n");
+        File.WriteAllLines(Path.Combine(Path.GetDirectoryName(fixture.Project)!, "gold.jsonl"),
+            [
+                "{\"schema\":\"motif.review-word-set\",\"schemaVersion\":1}",
+                "{\"caseId\":\"case-alpha\",\"word\":\"alpha\",\"writingSystemId\":\"ws1\",\"source\":{\"citation\":\"Gold list\"},\"expectationRefs\":[]}",
+            ]);
+
+        const string sameWsJob = "job/00000000-0000-0000-0000-000000002344";
+        const string crossWsJob = "job/00000000-0000-0000-0000-000000002345";
+        var published = ProjectStoreCommand.Run<string>(fixture.Project, MotifProductVersion.CurrentText, (database, located) =>
+        {
+            ProposalCompareExports.AddTrial(database, located,
+                [
+                    new("Alpha", [], [], WritingSystemId: "ws1") { BeforeSignatures = [MultiMorphSig(801, 10, 20)], AfterSignatures = [MultiMorphSig(801, 10, 20)] },
+                    new("alpha", [], [], WritingSystemId: "ws1", Dispatched: false),
+                ], jobId: sameWsJob);
+            ProposalCompareExports.AddTrial(database, located,
+                [
+                    new("Alpha", [], [], WritingSystemId: "ws1") { BeforeSignatures = [MultiMorphSig(802, 10, 20)], AfterSignatures = [MultiMorphSig(802, 10, 20)] },
+                    new("alpha", [], [], WritingSystemId: "ws2", Dispatched: false),
+                ], jobId: crossWsJob);
+            ProposalCompareExports.RecordCurrentBaseline(database, located);
+            return CommandOutcome<string>.Success("");
+        });
+        Assert.True(published.Succeeded, published.Refusal?.Message);
+
+        // Same-WS case variant covers the undispatched spelling under keepCase=false, matching Measure.
+        using var sameDir = new TempDirectory();
+        var sameStreamed = SubjectQueryCommand.Run(
+            new SubjectQueryRequest(fixture.Project, "readings", "trial:" + sameWsJob,
+                Out: sameDir.Path, Format: "manifests", Force: true, In: "trial:" + sameWsJob, Vs: "baseline"),
+            TestActors.Person);
+        var sameMeasure = TrialReadingDelta.ReadMeasured(fixture.Project, sameWsJob,
+            new ManifestOptions(AliasCreated: true, KeepCase: false), false, true, patterns: false,
+            measure => CommandOutcome<JsonObject>.Success(new JsonObject { ["unmeasured"] = measure.Measured.Unmeasured.Count }));
+        Assert.True(sameMeasure.Succeeded, sameMeasure.Refusal?.Message);
+        Assert.Equal(0, sameMeasure.Value!["unmeasured"]!.GetValue<int>());
+        Assert.True(sameStreamed.Succeeded, sameStreamed.Refusal?.Message);
+        Assert.Equal(0, sameStreamed.Value!["counts"]!["unmeasured"]!.GetValue<long>());
+
+        // Cross-WS undispatched approved spelling must stay unmeasured, matching Measure.
+        using var crossDir = new TempDirectory();
+        var crossStreamed = SubjectQueryCommand.Run(
+            new SubjectQueryRequest(fixture.Project, "readings", "trial:" + crossWsJob,
+                Out: crossDir.Path, Format: "manifests", Force: true, In: "trial:" + crossWsJob, Vs: "baseline"),
+            TestActors.Person);
+        var crossMeasure = TrialReadingDelta.ReadMeasured(fixture.Project, crossWsJob,
+            new ManifestOptions(AliasCreated: true, KeepCase: false), false, true, patterns: false,
+            measure => CommandOutcome<JsonObject>.Success(new JsonObject { ["unmeasured"] = measure.Measured.Unmeasured.Count }));
+        Assert.True(crossMeasure.Succeeded, crossMeasure.Refusal?.Message);
+        Assert.Equal(1, crossMeasure.Value!["unmeasured"]!.GetValue<int>());
+        Assert.False(crossStreamed.Succeeded);
+        Assert.Equal(RefusalCodes.TrialCheckIncomplete, crossStreamed.Refusal!.Code);
+        Assert.Empty(Directory.GetFileSystemEntries(crossDir.Path));
+    }
+
+    [Fact]
+    public void EmptyDeltaAndUnmeasuredRefusalLeaveCleanOutputDirectory()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        const string emptyJob = "job/00000000-0000-0000-0000-000000002346";
+        const string incompleteJob = "job/00000000-0000-0000-0000-000000002347";
+        var published = ProjectStoreCommand.Run<string>(fixture.Project, MotifProductVersion.CurrentText, (database, located) =>
+        {
+            ProposalCompareExports.AddTrial(database, located, [], jobId: emptyJob);
+            ProposalCompareExports.AddTrial(database, located,
+                [new("unfinished", [], [], WritingSystemId: "ws1", Complete: false) { BeforeSignatures = [MultiMorphSig(803, 10, 20)], AfterSignatures = [] }],
+                jobId: incompleteJob);
+            ProposalCompareExports.RecordCurrentBaseline(database, located);
+            return CommandOutcome<string>.Success("");
+        });
+        Assert.True(published.Succeeded, published.Refusal?.Message);
+
+        using var emptyDir = new TempDirectory();
+        var emptyOutcome = SubjectQueryCommand.Run(
+            new SubjectQueryRequest(fixture.Project, "readings", "trial:" + emptyJob,
+                Out: emptyDir.Path, Format: "manifests", Force: true, In: "trial:" + emptyJob, Vs: "baseline"),
+            TestActors.Person);
+        Assert.True(emptyOutcome.Succeeded, emptyOutcome.Refusal?.Message);
+        Assert.Equal(0, emptyOutcome.Value!["counts"]!["measured"]!.GetValue<long>());
+        Assert.Equal(0, emptyOutcome.Value["manifests"]![0]!["rows"]!.GetValue<long>());
+        Assert.Equal(0, emptyOutcome.Value["manifests"]![1]!["rows"]!.GetValue<long>());
+        Assert.Equal(0, emptyOutcome.Value["remapped"]!["rows"]!.GetValue<long>());
+        Assert.Equal(0, emptyOutcome.Value["senseChanges"]!["rows"]!.GetValue<long>());
+        Assert.True(File.Exists(Path.Combine(emptyDir.Path, ReadingManifestFormat.RetiredFile)));
+        Assert.True(File.Exists(Path.Combine(emptyDir.Path, ReadingManifestFormat.AddedFile)));
+        Assert.True(File.Exists(Path.Combine(emptyDir.Path, ReadingManifestFormat.RemappedFile)));
+        Assert.False(File.Exists(Path.Combine(emptyDir.Path, ReadingManifestFormat.SenseChangesFile)));
+        Assert.DoesNotContain(Directory.GetFileSystemEntries(emptyDir.Path), p => Path.GetFileName(p).StartsWith(".", StringComparison.Ordinal));
+
+        using var refusedDir = new TempDirectory();
+        var sentinel = Path.Combine(refusedDir.Path, ReadingManifestFormat.RetiredFile);
+        File.WriteAllText(sentinel, "keep-me\n");
+        var refusedOutcome = SubjectQueryCommand.Run(
+            new SubjectQueryRequest(fixture.Project, "readings", "trial:" + incompleteJob,
+                Out: refusedDir.Path, Format: "manifests", Force: true, In: "trial:" + incompleteJob, Vs: "baseline"),
+            TestActors.Person);
+        Assert.False(refusedOutcome.Succeeded);
+        Assert.Equal(RefusalCodes.TrialCheckIncomplete, refusedOutcome.Refusal!.Code);
+        Assert.Equal("keep-me\n", File.ReadAllText(sentinel));
+        Assert.DoesNotContain(Directory.GetFileSystemEntries(refusedDir.Path), p => Path.GetFileName(p).StartsWith(".", StringComparison.Ordinal));
     }
 
     private sealed class TempDirectory : IDisposable
