@@ -28,22 +28,27 @@ namespace SIL.Motif.Tests.Commands;
 /// <c>project copy</c> makes a scratch copy that reads at once, has its own store, and runs beside its source.
 /// </summary>
 [Collection(LcmCacheParallelCollections.Group0)]
-public sealed class ProjectCopyCommandTests : IDisposable
+public sealed class ProjectCopyCommandTests : IClassFixture<ProjectCopyCommandTests.SharedProjectCopyTemplates>, IDisposable
 {
     private readonly string _root = MachineScope.UniqueScratch("motif-project-copy-");
     private readonly string _managedRoot;
-    private readonly string _source;
     private readonly PristineProjectFixture _pristine;
+    private readonly SharedProjectCopyTemplates _shared;
+    private string? _sourcePath;
+    private int _nextProjectIndex;
 
-    public ProjectCopyCommandTests(PristineProjectFixture pristine)
+    public ProjectCopyCommandTests(PristineProjectFixture pristine, SharedProjectCopyTemplates shared)
     {
         _pristine = pristine;
+        _shared = shared;
         _managedRoot = Path.Combine(_root, "managed");
         Directory.CreateDirectory(_managedRoot);
-        using var cache = pristine.NewScratch();
-        new FwDataProjectLoader().SavePrivate(cache);
-        _source = cache.ProjectId.Path;
     }
+
+    private string Source => _sourcePath ??=
+        _shared.CopyPristineProject(_pristine, Path.Combine(_root, "source"));
+
+    private string NextProjectDir() => Path.Combine(_root, "p" + _nextProjectIndex++);
 
     private string Destination => Path.Combine(_root, "scratch", "copy", "copy.fwdata");
 
@@ -53,45 +58,329 @@ public sealed class ProjectCopyCommandTests : IDisposable
     private static string StoreOf(string fwData) => Path.ChangeExtension(fwData, ".motif.db");
 
     // A store with a Baseline, a Proposal bound to a Dry Run, and one job in each state a copy must treat.
-    private string SourceWithStore()
+    private string SourceWithStore() => _shared.RestoreSourceWithStore(_pristine);
+
+    public sealed class SharedProjectCopyTemplates : IDisposable
     {
-        var project = ProjectWithWordList("words.tsv", writeFile: true);
-        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project, NoBackground: true), _managedRoot);
-        Assert.True(captured.Succeeded, captured.Refusal?.Message);
-        var key = ProjectWorkspaceKey.Compute(new ProjectLocator(project, Path.GetFileNameWithoutExtension(project)));
-        // Rows that name shared folders. Their parents are not seeded, so the references are left unchecked.
-        var sql = "PRAGMA foreign_keys = OFF;" +
-            "INSERT INTO RetainedInvocations (InvocationId, ProjectKey, BaselineToken, BaselineRootDirectory, BaselineFwDataPath, " +
-            "BaselineSourceLastWriteUtc, BaselinePublishedUtc, SavedUtc, SelectionDescriptorJson, SelectionDescriptorSha256, " +
-            $"ExpectedKindsJson, Assessor, ScopeJson, ScopeDigest, ArtifactInvocationId) VALUES ('ri', '{key}', 't', 'r', 'f', " +
-            "'2026', '2026', '2026', '{}', 'd', '[]', 'a', '{}', 'd', 'i');" +
-            "INSERT INTO RetainedInvocationMembers (InvocationId, Kind, AssessmentId) VALUES ('ri', 'k', 'as');" +
-            "INSERT INTO ParsimonyBundles (BundleId, BaselineTokenJson, ProjectKey, BaselineDigest, MaterialKey, EvidenceDirectory, " +
-            "GrammarFactsPath, EvidencePath, BaselineRootDirectory, InputKind, ModelFingerprint, GrammarFactsSchemaVersion, " +
-            $"GrammarFactsSha256, EvidenceSchemaVersion, EvidenceSha256, CreatedUtc) VALUES ('b', '{{}}', '{key}', 'd', 'm', 'e', " +
-            "'g', 'p', 'r', 'baseline', 'f', 1, 's', 1, 's', '2026');" +
-            $"INSERT INTO CurrentParsimonyBundles (ProjectKey, InputKind, BundleId) VALUES ('{key}', 'baseline', 'b');" +
-            "INSERT INTO ParsimonyBundleReferences VALUES ('b', 'k', 'r', '2026');" +
-            "INSERT INTO ParsimonyReaderLeases VALUES ('l', 'b', 'o', '2026', '2026', '2026');" +
-            "INSERT INTO ParsimonyBuildClaims (BundleId, ProjectKey, JobId, ClaimToken, BaselineRootDirectory, WorkingDirectory, " +
-            $"CreatedUtc) VALUES ('c', '{key}', 'j', 't', 'r', 'w', '2026');" +
-            "INSERT INTO Proposals (ProposalId, Status, AnchorJson) VALUES ('p1', 'proposed', '{}');" +
-            "INSERT INTO ProposalComments (ProposalId, PersonName, Text, CreatedUtc) VALUES ('p1', 'A', 'kept', '2026-01-01T00:00:00Z');";
-        foreach (var (id, status, failure) in new[]
+        private readonly string _root = MachineScope.UniqueScratch("motif-project-copy-shared-");
+        private readonly Dictionary<string, string> _wordListTemplates = new(StringComparer.Ordinal);
+        private string? _pristineTemplateDir;
+        private string? _storeWorkDir;
+        private string? _storeSnapshotDir;
+        private string? _storeProjectPath;
+        private string? _capturedWorkDir;
+        private string? _capturedSnapshotDir;
+        private string? _capturedSourcePath;
+        private string? _capturedManagedRoot;
+
+        internal string CopyPristineProject(PristineProjectFixture pristine, string targetDir)
         {
-            ("queued", "queued", "none"), ("running", "running", "none"), ("waiting", "waiting-for-baseline", "none"),
-            ("host", "waiting-for-project-host", "none"), ("stopped", "interrupted", "infrastructure"), ("done", "completed", "none"),
-        })
-            sql += "INSERT INTO Jobs (JobId, ProjectKey, Kind, Status, LineageId, CreatedUtc, UpdatedUtc, FailureCategory) " +
-                $"VALUES ('{id}', '{key}', 'trial', '{status}', '{id}', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '{failure}');" +
-                $"INSERT INTO JobPayloads (JobId, InputJson) VALUES ('{id}', '{{}}');";
-        // A stored terminal Job always records when it was archived.
-        sql += "UPDATE Jobs SET ArchivedUtc = UpdatedUtc WHERE Status IN ('completed', 'interrupted');";
-        sql += "INSERT INTO Jobs (JobId, ProjectKey, Kind, Status, LineageId, CreatedUtc, UpdatedUtc) " +
-            $"VALUES ('dry', '{key}', 'dry-run', 'completed', 'dry', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');" +
-            "UPDATE Jobs SET ArchivedUtc = UpdatedUtc WHERE JobId = 'dry';";
-        Execute(StoreOf(project), sql);
-        return project;
+            var template = EnsurePristineTemplate(pristine);
+            return CopyProjectDir(template, targetDir);
+        }
+
+        internal string CopyWordListProject(
+            PristineProjectFixture pristine, string sourcePath, bool writeFile, string targetDir)
+        {
+            var template = EnsureWordListTemplate(pristine, sourcePath);
+            var path = CopyProjectDir(template, targetDir);
+            var corpora = Path.Combine(targetDir, "corpora");
+            Directory.CreateDirectory(corpora);
+            if (writeFile) File.WriteAllText(Path.Combine(corpora, "words.tsv"), Listed("aa", "bb"));
+            return path;
+        }
+
+        internal string RestoreSourceWithStore(PristineProjectFixture pristine)
+        {
+            EnsureSourceWithStoreSnapshot(pristine);
+            RestoreDirectory(_storeSnapshotDir!, _storeWorkDir!);
+            return _storeProjectPath!;
+        }
+
+        internal (string SourcePath, string ManagedRoot) RestoreCapturedSource(PristineProjectFixture pristine)
+        {
+            EnsureCapturedSourceSnapshot(pristine);
+            RestoreDirectory(_capturedSnapshotDir!, _capturedWorkDir!);
+            return (_capturedSourcePath!, _capturedManagedRoot!);
+        }
+
+        internal void TryQuiesceWorkDirs()
+        {
+            if (_storeWorkDir is not null) TryQuiesceAllDatabases(_storeWorkDir);
+            if (_capturedWorkDir is not null) TryQuiesceAllDatabases(_capturedWorkDir);
+        }
+
+        private string EnsurePristineTemplate(PristineProjectFixture pristine)
+        {
+            if (_pristineTemplateDir is not null) return _pristineTemplateDir;
+            var templateDir = Path.Combine(_root, "pristine-template");
+            var staging = templateDir + ".staging";
+            if (Directory.Exists(staging))
+            {
+                TryQuiesceAllDatabases(staging);
+                Directory.Delete(staging, recursive: true);
+            }
+            try
+            {
+                string sourceDir;
+                using (var cache = pristine.NewScratch())
+                {
+                    new FwDataProjectLoader().SavePrivate(cache);
+                    sourceDir = Path.GetDirectoryName(cache.ProjectId.Path)!;
+                }
+                CopyDirectory(sourceDir, staging);
+                if (Directory.Exists(templateDir)) Directory.Delete(templateDir, recursive: true);
+                Directory.Move(staging, templateDir);
+                _pristineTemplateDir = templateDir;
+                return templateDir;
+            }
+            catch
+            {
+                TryDeleteDirectory(staging);
+                throw;
+            }
+        }
+
+        private string EnsureWordListTemplate(PristineProjectFixture pristine, string sourcePath)
+        {
+            if (_wordListTemplates.TryGetValue(sourcePath, out var existing)) return existing;
+            var templateDir = Path.Combine(_root, "wl-template-" + _wordListTemplates.Count);
+            var staging = templateDir + ".staging";
+            if (Directory.Exists(staging))
+            {
+                TryQuiesceAllDatabases(staging);
+                Directory.Delete(staging, recursive: true);
+            }
+            try
+            {
+                string sourceDir;
+                using (var cache = pristine.NewScratch())
+                {
+                    SeededSourceList.AddList(cache,
+                        new SeededSourceList.Item("W1", "W1", "", "word-list", null, null, sourcePath));
+                    new FwDataProjectLoader().SavePrivate(cache);
+                    sourceDir = Path.GetDirectoryName(cache.ProjectId.Path)!;
+                }
+                CopyDirectory(sourceDir, staging);
+                if (Directory.Exists(templateDir)) Directory.Delete(templateDir, recursive: true);
+                Directory.Move(staging, templateDir);
+                _wordListTemplates[sourcePath] = templateDir;
+                return templateDir;
+            }
+            catch
+            {
+                TryDeleteDirectory(staging);
+                throw;
+            }
+        }
+
+        private void EnsureSourceWithStoreSnapshot(PristineProjectFixture pristine)
+        {
+            if (_storeSnapshotDir is not null) return;
+            var workDir = Path.Combine(_root, "store-work");
+            var snapshotDir = Path.Combine(_root, "store-snapshot");
+            try
+            {
+                if (Directory.Exists(workDir)) Directory.Delete(workDir, recursive: true);
+                var projectDir = Path.Combine(workDir, "project");
+                var managedRoot = Path.Combine(workDir, "managed");
+                Directory.CreateDirectory(managedRoot);
+                var project = CopyWordListProject(pristine, "words.tsv", writeFile: true, projectDir);
+                var captured = BaselineCaptureCommand.Capture(
+                    new BaselineCaptureRequest(project, NoBackground: true), managedRoot);
+                Assert.True(captured.Succeeded, captured.Refusal?.Message);
+                SeedStoreRows(project);
+                SnapshotDirectoryAtomic(workDir, snapshotDir);
+                _storeWorkDir = workDir;
+                _storeSnapshotDir = snapshotDir;
+                _storeProjectPath = project;
+            }
+            catch
+            {
+                TryDeleteDirectory(snapshotDir);
+                TryQuiesceAllDatabases(workDir);
+                TryDeleteDirectory(workDir);
+                throw;
+            }
+        }
+
+        private void EnsureCapturedSourceSnapshot(PristineProjectFixture pristine)
+        {
+            if (_capturedSnapshotDir is not null) return;
+            var workDir = Path.Combine(_root, "captured-work");
+            var snapshotDir = Path.Combine(_root, "captured-snapshot");
+            try
+            {
+                if (Directory.Exists(workDir)) Directory.Delete(workDir, recursive: true);
+                var projectDir = Path.Combine(workDir, "project");
+                var managedRoot = Path.Combine(workDir, "managed");
+                Directory.CreateDirectory(managedRoot);
+                var source = CopyPristineProject(pristine, projectDir);
+                Assert.True(BaselineCaptureCommand.Capture(
+                    new BaselineCaptureRequest(source), managedRoot).Succeeded);
+                SnapshotDirectoryAtomic(workDir, snapshotDir);
+                _capturedWorkDir = workDir;
+                _capturedSnapshotDir = snapshotDir;
+                _capturedSourcePath = source;
+                _capturedManagedRoot = managedRoot;
+            }
+            catch
+            {
+                TryDeleteDirectory(snapshotDir);
+                TryQuiesceAllDatabases(workDir);
+                TryDeleteDirectory(workDir);
+                throw;
+            }
+        }
+
+        private static string CopyProjectDir(string templateDir, string targetDir)
+        {
+            CopyDirectory(templateDir, targetDir);
+            return Directory.EnumerateFiles(targetDir, "*.fwdata").Single();
+        }
+
+        private static void SeedStoreRows(string project)
+        {
+            var key = ProjectWorkspaceKey.Compute(
+                new ProjectLocator(project, Path.GetFileNameWithoutExtension(project)));
+            // Rows that name shared folders. Their parents are not seeded, so references stay unchecked.
+            var sql = "PRAGMA foreign_keys = OFF;" +
+                "INSERT INTO RetainedInvocations (InvocationId, ProjectKey, BaselineToken, " +
+                "BaselineRootDirectory, BaselineFwDataPath, BaselineSourceLastWriteUtc, " +
+                "BaselinePublishedUtc, SavedUtc, SelectionDescriptorJson, SelectionDescriptorSha256, " +
+                "ExpectedKindsJson, Assessor, ScopeJson, ScopeDigest, ArtifactInvocationId) VALUES " +
+                $"('ri', '{key}', 't', 'r', 'f', '2026', '2026', '2026', '{{}}', 'd', '[]', 'a', " +
+                "'{}', 'd', 'i');" +
+                "INSERT INTO RetainedInvocationMembers (InvocationId, Kind, AssessmentId) VALUES " +
+                "('ri', 'k', 'as');" +
+                "INSERT INTO ParsimonyBundles (BundleId, BaselineTokenJson, ProjectKey, BaselineDigest, " +
+                "MaterialKey, EvidenceDirectory, GrammarFactsPath, EvidencePath, BaselineRootDirectory, " +
+                "InputKind, ModelFingerprint, GrammarFactsSchemaVersion, GrammarFactsSha256, " +
+                $"EvidenceSchemaVersion, EvidenceSha256, CreatedUtc) VALUES ('b', '{{}}', '{key}', " +
+                "'d', 'm', 'e', 'g', 'p', 'r', 'baseline', 'f', 1, 's', 1, 's', '2026');" +
+                "INSERT INTO CurrentParsimonyBundles (ProjectKey, InputKind, BundleId) VALUES " +
+                $"('{key}', 'baseline', 'b');" +
+                "INSERT INTO ParsimonyBundleReferences VALUES ('b', 'k', 'r', '2026');" +
+                "INSERT INTO ParsimonyReaderLeases VALUES ('l', 'b', 'o', '2026', '2026', '2026');" +
+                "INSERT INTO ParsimonyBuildClaims (BundleId, ProjectKey, JobId, ClaimToken, " +
+                $"BaselineRootDirectory, WorkingDirectory, CreatedUtc) VALUES ('c', '{key}', 'j', 't', " +
+                "'r', 'w', '2026');" +
+                "INSERT INTO Proposals (ProposalId, Status, AnchorJson) VALUES ('p1', 'proposed', '{}');" +
+                "INSERT INTO ProposalComments (ProposalId, PersonName, Text, CreatedUtc) VALUES " +
+                "('p1', 'A', 'kept', '2026-01-01T00:00:00Z');";
+            foreach (var (id, status, failure) in new[]
+            {
+                ("queued", "queued", "none"), ("running", "running", "none"),
+                ("waiting", "waiting-for-baseline", "none"),
+                ("host", "waiting-for-project-host", "none"),
+                ("stopped", "interrupted", "infrastructure"), ("done", "completed", "none"),
+            })
+                sql += "INSERT INTO Jobs (JobId, ProjectKey, Kind, Status, LineageId, CreatedUtc, " +
+                    $"UpdatedUtc, FailureCategory) VALUES ('{id}', '{key}', 'trial', '{status}', " +
+                    $"'{id}', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '{failure}');" +
+                    $"INSERT INTO JobPayloads (JobId, InputJson) VALUES ('{id}', '{{}}');";
+            // A stored terminal Job always records when it was archived.
+            sql += "UPDATE Jobs SET ArchivedUtc = UpdatedUtc WHERE Status IN ('completed', 'interrupted');";
+            sql += "INSERT INTO Jobs (JobId, ProjectKey, Kind, Status, LineageId, CreatedUtc, " +
+                $"UpdatedUtc) VALUES ('dry', '{key}', 'dry-run', 'completed', 'dry', " +
+                "'2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');" +
+                "UPDATE Jobs SET ArchivedUtc = UpdatedUtc WHERE JobId = 'dry';";
+            Execute(StoreOf(project), sql);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string snapshotDir)
+        {
+            QuiesceAllDatabases(sourceDir, checkpoint: true);
+            var staging = snapshotDir + ".staging";
+            if (Directory.Exists(staging))
+            {
+                TryQuiesceAllDatabases(staging);
+                Directory.Delete(staging, recursive: true);
+            }
+            try
+            {
+                CopyDirectory(sourceDir, staging);
+                if (Directory.Exists(snapshotDir)) Directory.Delete(snapshotDir, recursive: true);
+                Directory.Move(staging, snapshotDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(staging);
+                throw;
+            }
+        }
+
+        private static void RestoreDirectory(string snapshotDir, string targetDir)
+        {
+            var expectedDbPaths = EnumerateDatabaseFiles(snapshotDir)
+                .Select(file => Path.Combine(targetDir, Path.GetRelativePath(snapshotDir, file)))
+                .ToArray();
+            if (Directory.Exists(targetDir))
+            {
+                TryQuiesceAllDatabases(targetDir);
+                Directory.Delete(targetDir, recursive: true);
+            }
+            foreach (var dbPath in expectedDbPaths)
+            {
+                try { StoreFiles.DeleteOrphanSidecars(dbPath); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            CopyDirectory(snapshotDir, targetDir);
+        }
+
+        private static void CopyDirectory(string sourceDir, string destinationDir)
+        {
+            Directory.CreateDirectory(destinationDir);
+            foreach (var dir in Directory.EnumerateDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destinationDir, Path.GetRelativePath(sourceDir, dir)));
+            foreach (var file in Directory.EnumerateFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                var target = Path.Combine(destinationDir, Path.GetRelativePath(sourceDir, file));
+                File.Copy(file, target, overwrite: true);
+            }
+        }
+
+        internal static void QuiesceAllDatabases(string dir, bool checkpoint)
+        {
+            foreach (var dbPath in EnumerateDatabaseFiles(dir))
+            {
+                StoreFiles.Quiesce(dbPath);
+                if (checkpoint && dbPath.EndsWith(".motif.db", StringComparison.OrdinalIgnoreCase))
+                    MotifDatabase.CheckpointHeldExclusively(dbPath);
+            }
+        }
+
+        internal static void TryQuiesceAllDatabases(string dir)
+        {
+            if (!Directory.Exists(dir)) return;
+            try { QuiesceAllDatabases(dir, checkpoint: false); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        private static IEnumerable<string> EnumerateDatabaseFiles(string dir)
+        {
+            if (!Directory.Exists(dir)) return [];
+            return Directory.EnumerateFiles(dir, "*.motif.db", SearchOption.AllDirectories)
+                .Concat(Directory.EnumerateFiles(dir, "motif.db", SearchOption.AllDirectories))
+                .Distinct(StringComparer.OrdinalIgnoreCase);
+        }
+
+        private static void TryDeleteDirectory(string dir)
+        {
+            if (!Directory.Exists(dir)) return;
+            try { Directory.Delete(dir, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            TryQuiesceWorkDirs();
+            TryDeleteDirectory(_root);
+        }
     }
 
     private static void Execute(string store, string sql)
@@ -287,7 +576,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
     [Fact]
     public void ASourceWithNoStoreRefusesACopyWithItsStore()
     {
-        var copied = CopyWithStore(_source);
+        var copied = CopyWithStore(Source);
 
         Assert.Equal(RefusalCodes.StoreBackupNoStore, copied.Refusal?.Code);
         Assert.False(Directory.Exists(DestinationFolder));
@@ -344,7 +633,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
     [Fact]
     public void ACopyHasItsFilesItsOwnStoreAndABaselineAtOnce()
     {
-        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), TestActors.Person, _managedRoot);
+        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(Source, Destination), TestActors.Person, _managedRoot);
 
         Assert.True(copied.Succeeded, copied.Refusal?.Message);
         Assert.Equal(Path.GetFullPath(Destination), copied.Value!.FwDataPath);
@@ -360,7 +649,9 @@ public sealed class ProjectCopyCommandTests : IDisposable
     private static string Listed(params string[] forms) => "form\tcount\n" + string.Concat(forms.Select((form, at) => form + "\t" + (at + 1) + "\n"));
 
     private string ProjectWithWordList(string sourcePath, bool writeFile) =>
-        ProjectWith(writeFile, new SeededSourceList.Item("W1", "W1", "", "word-list", null, null, sourcePath));
+        sourcePath is "words.tsv" or "missing.tsv"
+            ? _shared.CopyWordListProject(_pristine, sourcePath, writeFile, NextProjectDir())
+            : ProjectWith(writeFile, new SeededSourceList.Item("W1", "W1", "", "word-list", null, null, sourcePath));
 
     private string ProjectWith(bool writeFile, params SeededSourceList.Item[] items)
     {
@@ -455,9 +746,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
 
     private string ProjectWithDeclaredSet(bool writeManifest, string manifest = "SharedSettings/gold.jsonl")
     {
-        using var cache = _pristine.NewScratch();
-        new FwDataProjectLoader().SavePrivate(cache);
-        var path = cache.ProjectId.Path;
+        var path = _shared.CopyPristineProject(_pristine, NextProjectDir());
         File.WriteAllText(Path.ChangeExtension(path, ".motif.toml"),
             "[gate]\nword-sets = [\"gold\"]\n[[review-word-set]]\nid = \"gold\"\nname = \"Gold\"\nrole = \"regression\"\nmanifest = \"" + manifest + "\"\n");
         if (!writeManifest) return path;
@@ -612,7 +901,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
     [Fact]
     public void TheCopyOpensAndTakesAnEditWithNoExtraSteps()
     {
-        Assert.True(ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), TestActors.Person, _managedRoot).Succeeded);
+        Assert.True(ProjectCopyCommand.Copy(new ProjectCopyRequest(Source, Destination), TestActors.Person, _managedRoot).Succeeded);
 
         var draft = ProposalCommands.New(new(Destination, "1.0", "on-the-copy", null), TestActors.Person);
 
@@ -622,17 +911,17 @@ public sealed class ProjectCopyCommandTests : IDisposable
     [Fact]
     public async Task TheSourceAndItsCopyAreDifferentProjectsThatRunJobsAtTheSameTime()
     {
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_source), _managedRoot).Succeeded);
-        Assert.True(ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), TestActors.Person, _managedRoot).Succeeded);
+        var (source, managedRoot) = _shared.RestoreCapturedSource(_pristine);
+        Assert.True(ProjectCopyCommand.Copy(new ProjectCopyRequest(source, Destination), TestActors.Person, managedRoot).Succeeded);
 
-        var onSource = Task.Run(() => ProposalCommands.New(new(_source, "1.0", "source-draft", null), TestActors.Person));
+        var onSource = Task.Run(() => ProposalCommands.New(new(source, "1.0", "source-draft", null), TestActors.Person));
         var onCopy = Task.Run(() => ProposalCommands.New(new(Destination, "1.0", "copy-draft", null), TestActors.Person));
         var (sourceResult, copyResult) = (await onSource, await onCopy);
 
         Assert.True(sourceResult.Succeeded, sourceResult.Refusal?.Message);
         Assert.True(copyResult.Succeeded, copyResult.Refusal?.Message);
-        Assert.Equal(Path.GetFullPath(_source), Scalar(ProjectDatabaseCatalog.DatabasePathFor(
-            new(Path.GetFullPath(_source), Path.GetFileNameWithoutExtension(_source))), "SELECT FullFwDataPath FROM MotifMetadata;"));
+        Assert.Equal(Path.GetFullPath(source), Scalar(ProjectDatabaseCatalog.DatabasePathFor(
+            new(Path.GetFullPath(source), Path.GetFileNameWithoutExtension(source))), "SELECT FullFwDataPath FROM MotifMetadata;"));
         Assert.Equal(1L, Scalar(Path.Combine(Path.GetDirectoryName(Destination)!, "copy.motif.db"), "SELECT COUNT(*) FROM Proposals;"));
     }
 
@@ -642,7 +931,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(Destination)!);
         File.WriteAllText(Destination, "mine");
 
-        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), TestActors.Person, _managedRoot);
+        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(Source, Destination), TestActors.Person, _managedRoot);
 
         Assert.False(refused.Succeeded);
         Assert.Equal(RefusalCodes.ProjectCopyDestinationExists, refused.Refusal!.Code);
@@ -656,7 +945,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
         var outside = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "motif-copy-" + Guid.NewGuid().ToString("N"));
         try
         {
-        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Path.Combine(outside, "stolen.fwdata")), TestActors.Mcp, _managedRoot);
+        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(Source, Path.Combine(outside, "stolen.fwdata")), TestActors.Mcp, _managedRoot);
 
             Assert.Equal(RefusalCodes.ReadOutOutsideAllowedRoots, refused.Refusal!.Code);
             Assert.False(Directory.Exists(outside));
@@ -667,9 +956,9 @@ public sealed class ProjectCopyCommandTests : IDisposable
     [Fact]
     public void ADestinationInTheSourcesOwnFolderIsRefused()
     {
-        var beside = Path.Combine(Path.GetDirectoryName(_source)!, "beside.fwdata");
+        var beside = Path.Combine(Path.GetDirectoryName(Source)!, "beside.fwdata");
 
-        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, beside), TestActors.Person, _managedRoot);
+        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(Source, beside), TestActors.Person, _managedRoot);
 
         Assert.Equal(RefusalCodes.ProjectCopySameProject, refused.Refusal!.Code);
         Assert.False(File.Exists(beside));
@@ -680,11 +969,11 @@ public sealed class ProjectCopyCommandTests : IDisposable
     [InlineData("linux", false)]
     public void ADestinationInTheSourcesFolderSpelledInAnotherCaseIsTheSameProjectOnlyWhereCaseIsIgnored(string platform, bool refused)
     {
-        var folder = Path.GetDirectoryName(_source)!;
+        var folder = Path.GetDirectoryName(Source)!;
         var other = Path.Combine(Path.GetDirectoryName(folder)!, Path.GetFileName(folder).ToUpperInvariant());
         using var _ = SIL.Motif.Host.Platform.HostPaths.Pretend(System.Runtime.InteropServices.OSPlatform.Create(platform.ToUpperInvariant()));
 
-        var outcome = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Path.Combine(other, "beside.fwdata")), TestActors.Person, _managedRoot);
+        var outcome = ProjectCopyCommand.Copy(new ProjectCopyRequest(Source, Path.Combine(other, "beside.fwdata")), TestActors.Person, _managedRoot);
 
         Assert.Equal(refused, outcome.Refusal?.Code == RefusalCodes.ProjectCopySameProject);
     }
@@ -692,9 +981,9 @@ public sealed class ProjectCopyCommandTests : IDisposable
     [Fact]
     public void ASourceWithNoWritingSystemStoreIsRefusedAndTheCopyLeavesNothing()
     {
-        Directory.Delete(Path.Combine(Path.GetDirectoryName(_source)!, "WritingSystemStore"), recursive: true);
+        Directory.Delete(Path.Combine(Path.GetDirectoryName(Source)!, "WritingSystemStore"), recursive: true);
 
-        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), TestActors.Person, _managedRoot);
+        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(Source, Destination), TestActors.Person, _managedRoot);
 
         Assert.Equal(RefusalCodes.ProjectWritingSystemMissing, refused.Refusal!.Code);
         Assert.False(File.Exists(Destination));
@@ -703,17 +992,17 @@ public sealed class ProjectCopyCommandTests : IDisposable
     [Fact]
     public void TheCopyHasItsOwnTagAndKeyAndTheSourceStoreIsNotTouched()
     {
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_source), _managedRoot).Succeeded);
-        var sourceStore = ProjectDatabaseCatalog.DatabasePathFor(Locator(_source));
+        var (source, managedRoot) = _shared.RestoreCapturedSource(_pristine);
+        var sourceStore = ProjectDatabaseCatalog.DatabasePathFor(Locator(source));
         var before = File.ReadAllBytes(sourceStore);
 
-        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), TestActors.Person, _managedRoot);
+        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(source, Destination), TestActors.Person, managedRoot);
 
         Assert.True(copied.Succeeded, copied.Refusal?.Message);
         Assert.Equal(before, File.ReadAllBytes(sourceStore));
         var copyStore = Path.Combine(Path.GetDirectoryName(Destination)!, "copy.motif.db");
-        var sourceTag = KnownProjectRecorder.ReadTag(_managedRoot, Locator(_source));
-        var copyTag = KnownProjectRecorder.ReadTag(_managedRoot, Locator(Destination));
+        var sourceTag = KnownProjectRecorder.ReadTag(managedRoot, Locator(source));
+        var copyTag = KnownProjectRecorder.ReadTag(managedRoot, Locator(Destination));
         Assert.NotNull(sourceTag);
         Assert.NotNull(copyTag);
         Assert.NotEqual(sourceTag, copyTag);
@@ -724,30 +1013,30 @@ public sealed class ProjectCopyCommandTests : IDisposable
     [Fact]
     public void ATagTheSourceHoldsAndAFolderNameAnotherHoldsGiveTheCopyANumberedTag()
     {
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_source), _managedRoot).Succeeded);
-        var sourceTag = KnownProjectRecorder.ReadTag(_managedRoot, Locator(_source));
+        var (source, managedRoot) = _shared.RestoreCapturedSource(_pristine);
+        var sourceTag = KnownProjectRecorder.ReadTag(managedRoot, Locator(source));
         var other = Path.Combine(_root, "other.fwdata");
         File.WriteAllText(other, "held");
-        Assert.NotNull(KnownProjectRecorder.SetTag(_managedRoot, Locator(other), "taken"));
+        Assert.NotNull(KnownProjectRecorder.SetTag(managedRoot, Locator(other), "taken"));
         var destination = Path.Combine(_root, "scratch", "taken", "copy.fwdata");
 
-        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, destination), TestActors.Person, _managedRoot);
+        var copied = ProjectCopyCommand.Copy(new ProjectCopyRequest(source, destination), TestActors.Person, managedRoot);
 
         Assert.True(copied.Succeeded, copied.Refusal?.Message);
         Assert.Equal(sourceTag + "-2", copied.Value!.Tag);
-        Assert.Equal(copied.Value.Tag, KnownProjectRecorder.ReadTag(_managedRoot, Locator(destination)));
-        Assert.Equal(sourceTag, KnownProjectRecorder.ReadTag(_managedRoot, Locator(_source)));
+        Assert.Equal(copied.Value.Tag, KnownProjectRecorder.ReadTag(managedRoot, Locator(destination)));
+        Assert.Equal(sourceTag, KnownProjectRecorder.ReadTag(managedRoot, Locator(source)));
     }
 
     [Fact]
     public void ASecondCopyOfTheSameSourceGetsTheNextFreeTag()
     {
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_source), _managedRoot).Succeeded);
-        var sourceTag = KnownProjectRecorder.ReadTag(_managedRoot, Locator(_source));
+        var (source, managedRoot) = _shared.RestoreCapturedSource(_pristine);
+        var sourceTag = KnownProjectRecorder.ReadTag(managedRoot, Locator(source));
         var first = Path.Combine(_root, "scratch", sourceTag!, "a.fwdata");
 
-        var one = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, first), TestActors.Person, _managedRoot);
-        var two = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Path.Combine(_root, "scratch", "two", "b.fwdata")), TestActors.Person, _managedRoot);
+        var one = ProjectCopyCommand.Copy(new ProjectCopyRequest(source, first), TestActors.Person, managedRoot);
+        var two = ProjectCopyCommand.Copy(new ProjectCopyRequest(source, Path.Combine(_root, "scratch", "two", "b.fwdata")), TestActors.Person, managedRoot);
 
         Assert.True(one.Succeeded, one.Refusal?.Message);
         Assert.True(two.Succeeded, two.Refusal?.Message);
@@ -759,7 +1048,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
     {
         File.WriteAllText(Path.Combine(_managedRoot, "motif.db"), "not a database");
 
-        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), TestActors.Person, _managedRoot);
+        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(Source, Destination), TestActors.Person, _managedRoot);
 
         Assert.Equal(RefusalCodes.ProjectCopyNotRegistered, refused.Refusal!.Code);
         AssertNothingLeft();
@@ -843,7 +1132,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
         var stray = Path.Combine(DestinationFolder, "copy.motif.db-wal");
         File.WriteAllText(stray, "mine");
 
-        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), TestActors.Person, _managedRoot);
+        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(Source, Destination), TestActors.Person, _managedRoot);
 
         Assert.Equal(RefusalCodes.ProjectCopyDestinationExists, refused.Refusal!.Code);
         Assert.Equal("mine", File.ReadAllText(stray));
@@ -852,27 +1141,27 @@ public sealed class ProjectCopyCommandTests : IDisposable
     [Fact]
     public async Task TwoCopiesOfTheSameSourceAtOnceBothSucceedWithDifferentTags()
     {
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_source), _managedRoot).Succeeded);
+        var (source, managedRoot) = _shared.RestoreCapturedSource(_pristine);
         var one = Path.Combine(_root, "scratch", "same", "one.fwdata");
         var two = Path.Combine(_root, "scratch", "same2", "two.fwdata");
 
         var results = await Task.WhenAll(
-            Task.Run(() => ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, one), TestActors.Person, _managedRoot)),
-            Task.Run(() => ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, two), TestActors.Person, _managedRoot)));
+            Task.Run(() => ProjectCopyCommand.Copy(new ProjectCopyRequest(source, one), TestActors.Person, managedRoot)),
+            Task.Run(() => ProjectCopyCommand.Copy(new ProjectCopyRequest(source, two), TestActors.Person, managedRoot)));
 
         Assert.All(results, result => Assert.True(result.Succeeded, result.Refusal?.Message));
         Assert.NotEqual(results[0].Value!.Tag, results[1].Value!.Tag);
-        Assert.Equal(results[0].Value!.Tag, KnownProjectRecorder.ReadTag(_managedRoot, Locator(one)));
-        Assert.Equal(results[1].Value!.Tag, KnownProjectRecorder.ReadTag(_managedRoot, Locator(two)));
+        Assert.Equal(results[0].Value!.Tag, KnownProjectRecorder.ReadTag(managedRoot, Locator(one)));
+        Assert.Equal(results[1].Value!.Tag, KnownProjectRecorder.ReadTag(managedRoot, Locator(two)));
     }
 
     [Fact]
     public void ACopyAnOlderBuildLeftUnregisteredIsNamedAndCanBeKeptWithProjectTagSet()
     {
         Directory.CreateDirectory(DestinationFolder);
-        File.Copy(_source, Destination);
+        File.Copy(Source, Destination);
 
-        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), TestActors.Person, _managedRoot);
+        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(Source, Destination), TestActors.Person, _managedRoot);
 
         Assert.Equal(RefusalCodes.ProjectCopyDestinationExists, refused.Refusal!.Code);
         Assert.Contains("unregistered", refused.Refusal.Message, StringComparison.Ordinal);
@@ -881,17 +1170,17 @@ public sealed class ProjectCopyCommandTests : IDisposable
         Assert.DoesNotContain("<tag>", refused.Refusal.Message, StringComparison.Ordinal);
         var kept = ProjectTagCommands.Set(new SetProjectTagRequest(Destination, "kept"), _managedRoot);
         Assert.True(kept.Succeeded, kept.Refusal?.Message);
-        var again = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), TestActors.Person, _managedRoot);
+        var again = ProjectCopyCommand.Copy(new ProjectCopyRequest(Source, Destination), TestActors.Person, _managedRoot);
         Assert.DoesNotContain("unregistered", again.Refusal!.Message, StringComparison.Ordinal);
     }
 
     [Fact]
     public void ATornSourceIsRefusedAndTheCopyLeavesNothing()
     {
-        var bytes = File.ReadAllBytes(_source);
-        File.WriteAllBytes(_source, bytes[..(bytes.Length / 2)]);
+        var bytes = File.ReadAllBytes(Source);
+        File.WriteAllBytes(Source, bytes[..(bytes.Length / 2)]);
 
-        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), TestActors.Person, _managedRoot);
+        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(Source, Destination), TestActors.Person, _managedRoot);
 
         Assert.Equal("baseline.source-incomplete", refused.Refusal!.Code);
         Assert.Empty(Entries(Path.GetDirectoryName(Destination)!));
@@ -901,16 +1190,16 @@ public sealed class ProjectCopyCommandTests : IDisposable
     [Fact]
     public void AFailedCaptureRemovesWhatTheCopyCreatedSoItCanBeRunAgain()
     {
-        var good = File.ReadAllBytes(_source);
-        File.WriteAllText(_source, "<?xml version=\"1.0\"?><" + "language" + "project></" + "language" + "project>");
+        var good = File.ReadAllBytes(Source);
+        File.WriteAllText(Source, "<?xml version=\"1.0\"?><" + "language" + "project></" + "language" + "project>");
 
-        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), TestActors.Person, _managedRoot);
+        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(Source, Destination), TestActors.Person, _managedRoot);
 
         Assert.False(refused.Succeeded);
         Assert.Equal(RefusalCodes.ProjectCopyNotRegistered, refused.Refusal!.Code);
         Assert.Empty(Entries(Path.GetDirectoryName(Destination)!));
-        File.WriteAllBytes(_source, good);
-        Assert.True(ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), TestActors.Person, _managedRoot).Succeeded);
+        File.WriteAllBytes(Source, good);
+        Assert.True(ProjectCopyCommand.Copy(new ProjectCopyRequest(Source, Destination), TestActors.Person, _managedRoot).Succeeded);
     }
 
     [Theory]
@@ -927,7 +1216,7 @@ public sealed class ProjectCopyCommandTests : IDisposable
         }
         else File.WriteAllText(Path.Combine(folder, inTheWay), "mine");
 
-        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(_source, Destination), TestActors.Person, _managedRoot);
+        var refused = ProjectCopyCommand.Copy(new ProjectCopyRequest(Source, Destination), TestActors.Person, _managedRoot);
 
         Assert.Equal(RefusalCodes.ProjectCopyDestinationExists, refused.Refusal!.Code);
         Assert.False(File.Exists(Destination));
@@ -951,6 +1240,10 @@ public sealed class ProjectCopyCommandTests : IDisposable
 
     public void Dispose()
     {
-        try { Directory.Delete(_root, recursive: true); } catch (IOException) { }
+        SharedProjectCopyTemplates.TryQuiesceAllDatabases(_root);
+        _shared.TryQuiesceWorkDirs();
+        try { Directory.Delete(_root, recursive: true); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 }
