@@ -4,6 +4,7 @@ using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 using static SIL.Motif.Tests.Commands.OlderStoreFixture;
 
@@ -499,6 +500,89 @@ public sealed class ProjectStoreUpgradeTests : IDisposable
 
         Assert.Equal([2L, 2L], counts);
         Assert.False(File.Exists(Store + ".rebuilding"));
+    }
+
+    [Fact]
+    public async Task TwoSeparateProcessesOpeningAtOnceUpgradeOnceAndBothSeeTheCarriedRows()
+    {
+        Create(Store, Project);
+        StoreFiles.Quiesce(Store);
+        var helper = BuildOutput.TestHelper;
+        Assert.True(File.Exists(helper), "The test helper was not built beside the tests: " + helper);
+        var readyFiles = Enumerable.Range(0, 2).Select(index => Path.Combine(_root, $"ready-{index}")).ToArray();
+        var resultFiles = Enumerable.Range(0, 2).Select(index => Path.Combine(_root, $"result-{index}")).ToArray();
+        var goFile = Path.Combine(_root, "go");
+        var children = Enumerable.Range(0, 2).Select(index =>
+        {
+            var start = new System.Diagnostics.ProcessStartInfo(helper)
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            start.ArgumentList.Add("open-store");
+            start.ArgumentList.Add(Store);
+            start.ArgumentList.Add(Project.FullFwDataPath);
+            start.ArgumentList.Add(Project.FieldWorksProjectIdentity);
+            start.ArgumentList.Add(readyFiles[index]);
+            start.ArgumentList.Add(goFile);
+            start.ArgumentList.Add(resultFiles[index]);
+            return TestChildren.Start(start);
+        }).ToList();
+        try
+        {
+            await Wait.ForAsync(
+                () => readyFiles.All(File.Exists) || children.Any(child => child.HasExited),
+                Wait.Scaled(TimeSpan.FromMinutes(2)));
+            if (children.Any(child => child.HasExited) || !readyFiles.All(File.Exists))
+            {
+                var details = new List<string>();
+                for (var index = 0; index < children.Count; index++)
+                {
+                    var child = children[index];
+                    if (child.HasExited)
+                        details.Add($"child {index} exited early with code {child.ExitCode}: {await child.Error}");
+                    else
+                        details.Add($"child {index} ready={File.Exists(readyFiles[index])}");
+                }
+                Assert.Fail("Both store opener processes did not reach the barrier. " + string.Join("; ", details));
+            }
+
+            File.WriteAllText(goFile, string.Empty);
+
+            var results = new List<(long Count, long Schema, int Upgraded)>();
+            for (var index = 0; index < children.Count; index++)
+            {
+                var child = children[index];
+                await Wait.Bound(child.Exited, $"store opener process {index} to exit", TimeSpan.FromMinutes(2));
+                var output = File.Exists(resultFiles[index]) ? File.ReadAllText(resultFiles[index]).Trim() : string.Empty;
+                var error = await child.Error;
+                Assert.True(child.ExitCode == 0, $"child {index} exited with {child.ExitCode}. result='{output}' stderr='{error}'");
+                var parts = output.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                Assert.True(parts.Length == 3, $"child {index} wrote unexpected result '{output}' (stderr: '{error}')");
+                results.Add((long.Parse(parts[0]), long.Parse(parts[1]), int.Parse(parts[2])));
+            }
+
+            Assert.All(results, result =>
+            {
+                Assert.Equal(2L, result.Count);
+                Assert.Equal(MotifSchema.CurrentSchema, result.Schema);
+            });
+            Assert.Equal(1, results.Sum(result => result.Upgraded));
+            Assert.Single(CopyFolders());
+            Assert.False(File.Exists(Store + ".rebuilding"));
+            using var db = Open(Store);
+            Assert.Equal(2L, Scalar(db, "SELECT COUNT(*) FROM Proposals;"));
+            Assert.Equal(1L, Scalar(db, "SELECT COUNT(*) FROM Receipts;"));
+            using var check = db.CreateCommand();
+            check.CommandText = "PRAGMA integrity_check;";
+            Assert.Equal("ok", (string?)check.ExecuteScalar());
+        }
+        finally
+        {
+            foreach (var child in children) child.Dispose();
+        }
     }
 
     private static string Copies(string store) => Path.Combine(Path.GetDirectoryName(store)!, "project.motif-backups");
