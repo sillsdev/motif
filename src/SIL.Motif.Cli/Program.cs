@@ -1276,21 +1276,17 @@ try
             break;
 
         case "remove-pending-change":
-            var removeIdsGiven = flags.TryGetValue("change-ids", out var removePendingIdsText);
-            var removeOneGiven = flags.TryGetValue("change-id", out var removePendingId);
-            var removeAllGiven = flags.ContainsKey("all-agent-staged");
-            var removePendingIds = removeIdsGiven
-                ? removePendingIdsText!.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            var removePendingParsed = CliOptionParser.Parse(SyntaxFor("remove-pending-change"), rest);
+            var removePendingIds = removePendingParsed.GetValue("change-ids") is { } removePendingIdsText
+                ? removePendingIdsText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 : null;
-            if (!flags.TryGetValue("project", out var removePendingProject) ||
-                !flags.TryGetValue("expected-revision", out var removePendingRevision) ||
-                (removeIdsGiven ? 1 : 0) + (removeOneGiven ? 1 : 0) + (removeAllGiven ? 1 : 0) != 1 ||
-                removePendingIds is { Length: 0 })
+            if (!removePendingParsed.Ok || removePendingIds is { Length: 0 })
                 return Usage("Usage: motif remove-pending-change --project <fwdata> " +
                     "--expected-revision <revision> (--change-id <id> | --change-ids <id,id,...> | --all-agent-staged) [--json]", asJson);
             result = RenderProposal(PendingChanges.Remove(new RemovePendingChangeRequest(
-                removePendingProject, CliProductVersion(), removePendingRevision, removeOneGiven ? removePendingId : null,
-                ChangeIds: removePendingIds, AllAgentStaged: removeAllGiven), actor));
+                removePendingParsed.GetValue("project")!, CliProductVersion(),
+                removePendingParsed.GetValue("expected-revision")!, removePendingParsed.GetValue("change-id"),
+                ChangeIds: removePendingIds, AllAgentStaged: removePendingParsed.GetFlag("all-agent-staged")), actor));
             break;
 
         case "find-composer":
@@ -2143,28 +2139,29 @@ try
         }
 
         case "proposal":
-            if (positionals.Count == 1 && positionals[0] == "review" &&
-                flags.TryGetValue("project", out var proposalReviewProject))
+            if (positionals.Count == 1 && positionals[0] == "review")
             {
+                var reviewParsed = CliOptionParser.Parse(SyntaxFor("proposal review"), rest, commandWordCount: 1);
+                if (!reviewParsed.Ok)
+                    return Usage(UsageLineFor("proposal review"), asJson);
                 result = RenderCommand(ProposalReview.Read(new ProposalReviewRequest(
-                    proposalReviewProject, flags.GetValueOrDefault("proposal")), actor));
+                    reviewParsed.GetValue("project")!, reviewParsed.GetValue("proposal")), actor));
                 break;
             }
-            if (positionals.Count == 1 && positionals[0] == "review")
-                return Usage(UsageLineFor("proposal review"), asJson);
             if (positionals.Count >= 1 && positionals[0] == "comment")
             {
-                var commentUsage = positionals.Count >= 2 && positionals[1] is "add" or "edit" or "delete"
-                    ? UsageLineFor("proposal comment " + positionals[1])
+                var commentSub = positionals.Count >= 2 ? positionals[1] : "";
+                var commentUsage = commentSub is "add" or "edit" or "delete"
+                    ? UsageLineFor("proposal comment " + commentSub)
                     : "proposal comment (add | edit | delete) <proposalId> ... --project <fwdata>";
-                if (positionals.Count < 3 || positionals[1] is not ("add" or "edit" or "delete") ||
-                    !flags.TryGetValue("project", out var commentProject))
+                if (commentSub is not ("add" or "edit" or "delete"))
                     return Usage(commentUsage, asJson);
-                var wantsText = positionals[1] != "delete";
-                var textSources = new[] { "text", "file" }.Count(flags.ContainsKey);
-                if (wantsText ? textSources != 1 : textSources != 0) return Usage(commentUsage, asJson);
-                string commentBody = "";
-                if (flags.TryGetValue("file", out var commentFile))
+                var commentParsed = CliOptionParser.Parse(SyntaxFor("proposal comment " + commentSub), rest, commandWordCount: 2);
+                if (!commentParsed.Ok)
+                    return Usage(commentUsage, asJson);
+                var commentProject = commentParsed.GetValue("project")!;
+                var commentBody = commentParsed.GetValue("text") ?? "";
+                if (commentParsed.GetValue("file") is { } commentFile)
                 {
                     if (GuardInputRead(commentFile, commentProject, "file") is { } commentRefused)
                     {
@@ -2175,36 +2172,33 @@ try
                         return Usage("The file '" + commentFile + "' does not exist. " + commentUsage, asJson);
                     commentBody = File.ReadAllText(commentFile);
                 }
-                else if (flags.TryGetValue("text", out var commentText)) commentBody = commentText;
-                if (positionals[1] == "add")
+                if (commentSub == "add")
                 {
-                    if (positionals.Count != 3) return Usage(commentUsage, asJson);
                     result = RenderCommand(ProposalComments.Add(new AddCommentRequest(commentProject, CliProductVersion(),
-                        positionals[2], commentBody, flags.GetValueOrDefault("person") ?? Environment.UserName,
-                        flags.GetValueOrDefault("author"))));
+                        commentParsed.Positionals[0], commentBody, commentParsed.GetValue("person") ?? Environment.UserName,
+                        commentParsed.GetValue("author"))));
                     break;
                 }
-                if (positionals.Count != 4 || !long.TryParse(positionals[3], out var commentId))
+                if (!long.TryParse(commentParsed.Positionals[1], out var commentId))
                     return Usage(commentUsage, asJson);
-                result = RenderCommand(positionals[1] == "edit"
+                result = RenderCommand(commentSub == "edit"
                     ? ProposalComments.Edit(new EditCommentRequest(
-                        commentProject, CliProductVersion(), positionals[2], commentId, commentBody))
+                        commentProject, CliProductVersion(), commentParsed.Positionals[0], commentId, commentBody))
                     : ProposalComments.Delete(new DeleteCommentRequest(
-                        commentProject, CliProductVersion(), positionals[2], commentId)));
+                        commentProject, CliProductVersion(), commentParsed.Positionals[0], commentId)));
                 break;
             }
-            if (positionals.Count >= 2 && positionals[0] == "picture")
+            if (positionals.Count >= 2 && positionals[0] == "picture" && positionals[1] is "add" or "remove")
             {
-                var pictureUsage = positionals[1] is "add" or "remove" or "show"
-                    ? UsageLineFor("proposal picture " + positionals[1])
-                    : "proposal picture (add | remove | show) <proposalId> ... --project <fwdata>";
-                if (positionals.Count < 3 || positionals[1] is not ("add" or "remove" or "show") ||
-                    !flags.TryGetValue("project", out var pictureProject))
+                var pictureSub = positionals[1];
+                var pictureUsage = UsageLineFor("proposal picture " + pictureSub);
+                var pictureParsed = CliOptionParser.Parse(SyntaxFor("proposal picture " + pictureSub), rest, commandWordCount: 2);
+                if (!pictureParsed.Ok)
                     return Usage(pictureUsage, asJson);
-                if (positionals[1] == "add")
+                var pictureProject = pictureParsed.GetValue("project")!;
+                if (pictureSub == "add")
                 {
-                    if (positionals.Count != 3 || !flags.TryGetValue("file", out var pictureFile))
-                        return Usage(pictureUsage, asJson);
+                    var pictureFile = pictureParsed.GetValue("file")!;
                     if (GuardInputRead(pictureFile, pictureProject, "file") is { } pictureRefused)
                     {
                         result = RenderCommand(CommandOutcome<object>.Refused(pictureRefused));
@@ -2213,7 +2207,7 @@ try
                     if (!File.Exists(pictureFile))
                         return Usage("The file '" + pictureFile + "' does not exist. " + pictureUsage, asJson);
                     long? pictureComment = null;
-                    if (flags.TryGetValue("comment", out var pictureCommentText))
+                    if (pictureParsed.GetValue("comment") is { } pictureCommentText)
                     {
                         if (!long.TryParse(pictureCommentText, out var parsedComment)) return Usage(pictureUsage, asJson);
                         pictureComment = parsedComment;
@@ -2222,18 +2216,23 @@ try
                         return Usage("This file is " + new FileInfo(pictureFile).Length + " bytes; Motif reads picture files up to " +
                             PictureScaler.MaxSourceBytes + " bytes. Reduce it and try again. " + pictureUsage, asJson);
                     result = RenderCommand(ProposalPictures.Add(new AddPictureRequest(pictureProject, CliProductVersion(),
-                        positionals[2], File.ReadAllBytes(pictureFile), pictureComment,
-                        flags.GetValueOrDefault("caption"))));
+                        pictureParsed.Positionals[0], File.ReadAllBytes(pictureFile), pictureComment,
+                        pictureParsed.GetValue("caption"))));
                     break;
                 }
-                if (positionals[1] == "remove")
-                {
-                    if (positionals.Count != 4 || !long.TryParse(positionals[3], out var removePictureId))
-                        return Usage(pictureUsage, asJson);
-                    result = RenderCommand(ProposalPictures.Remove(new RemovePictureRequest(
-                        pictureProject, CliProductVersion(), positionals[2], removePictureId)));
-                    break;
-                }
+                if (!long.TryParse(pictureParsed.Positionals[1], out var removePictureId))
+                    return Usage(pictureUsage, asJson);
+                result = RenderCommand(ProposalPictures.Remove(new RemovePictureRequest(
+                    pictureProject, CliProductVersion(), pictureParsed.Positionals[0], removePictureId)));
+                break;
+            }
+            if (positionals.Count >= 2 && positionals[0] == "picture")
+            {
+                var pictureUsage = positionals[1] == "show"
+                    ? UsageLineFor("proposal picture show")
+                    : "proposal picture (add | remove | show) <proposalId> ... --project <fwdata>";
+                if (positionals.Count < 3 || positionals[1] != "show" || !flags.TryGetValue("project", out var pictureProject))
+                    return Usage(pictureUsage, asJson);
                 long? showPictureId = null;
                 if (positionals.Count == 4)
                 {
@@ -2263,22 +2262,30 @@ try
                     : shown);
                 break;
             }
-            if (positionals.Count >= 1 && positionals[0] is ("label" or "link" or "unlink" or "black"))
+            if (positionals.Count >= 1 && positionals[0] == "label")
             {
-                var metaName = positionals[0] == "label" ? "proposal label " + (positionals.Count > 1 ? positionals[1] : "") : "proposal " + positionals[0];
-                var metaUsage = positionals[0] == "label" && positionals.Count > 1 && positionals[1] is not ("add" or "remove")
-                    ? "proposal label (add | remove) <proposalId|draftName> <label>[,<label>...] --project <fwdata>" : UsageLineFor(metaName);
+                var labelSub = positionals.Count > 1 ? positionals[1] : "";
+                var metaUsage = labelSub is "add" or "remove"
+                    ? UsageLineFor("proposal label " + labelSub)
+                    : "proposal label (add | remove) <proposalId|draftName> <label>[,<label>...] --project <fwdata>";
+                if (labelSub is not ("add" or "remove")) return Usage(metaUsage, asJson);
+                var labelMetaParsed = CliOptionParser.Parse(SyntaxFor("proposal label " + labelSub), rest, commandWordCount: 2);
+                if (!labelMetaParsed.Ok) return Usage(metaUsage, asJson);
+                var metaLabels = labelMetaParsed.Positionals[1].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                result = RenderCommand(labelSub == "add"
+                    ? BacklogCommands.AddProposalLabels(new AddProposalLabelRequest(
+                        labelMetaParsed.GetValue("project")!, CliProductVersion(), labelMetaParsed.Positionals[0], metaLabels), actor)
+                    : BacklogCommands.RemoveProposalLabels(new RemoveProposalLabelRequest(
+                        labelMetaParsed.GetValue("project")!, CliProductVersion(), labelMetaParsed.Positionals[0], metaLabels), actor));
+                break;
+            }
+            if (positionals.Count >= 1 && positionals[0] is ("link" or "unlink" or "black"))
+            {
+                var metaName = "proposal " + positionals[0];
+                var metaUsage = UsageLineFor(metaName);
                 if (!flags.TryGetValue("project", out var metaProject)) return Usage(metaUsage, asJson);
                 switch (metaName)
                 {
-                    case "proposal label add":
-                    case "proposal label remove":
-                        if (positionals.Count != 4) return Usage(metaUsage, asJson);
-                        var metaLabels = positionals[3].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                        result = RenderCommand(metaName.EndsWith("add", StringComparison.Ordinal)
-                            ? BacklogCommands.AddProposalLabels(new AddProposalLabelRequest(metaProject, CliProductVersion(), positionals[2], metaLabels), actor)
-                            : BacklogCommands.RemoveProposalLabels(new RemoveProposalLabelRequest(metaProject, CliProductVersion(), positionals[2], metaLabels), actor));
-                        break;
                     case "proposal link":
                         if (positionals.Count != 2) return Usage(metaUsage, asJson);
                         result = RenderCommand(BacklogCommands.LinkProposal(new LinkProposalRequest(metaProject, CliProductVersion(), positionals[1],
@@ -2310,10 +2317,11 @@ try
             if (positionals.Count == 2 && positionals[0] == "rationale")
             {
                 var textUsage = UsageLineFor("proposal rationale");
-                if (!flags.TryGetValue("project", out var textProject)) return Usage(textUsage, asJson);
-                if (new[] { "text", "file" }.Count(flags.ContainsKey) != 1) return Usage(textUsage, asJson);
-                string textBody;
-                if (flags.TryGetValue("file", out var textFile))
+                var textParsed = CliOptionParser.Parse(SyntaxFor("proposal rationale"), rest, commandWordCount: 1);
+                if (!textParsed.Ok) return Usage(textUsage, asJson);
+                var textProject = textParsed.GetValue("project")!;
+                var textBody = textParsed.GetValue("text") ?? "";
+                if (textParsed.GetValue("file") is { } textFile)
                 {
                     if (GuardInputRead(textFile, textProject, "file") is { } textRefused)
                     {
@@ -2324,29 +2332,28 @@ try
                         return Usage("The file '" + textFile + "' does not exist. " + textUsage, asJson);
                     textBody = File.ReadAllText(textFile);
                 }
-                else textBody = flags.GetValueOrDefault("text") ?? "";
-                var rationaleAuthor = flags.GetValueOrDefault("author");
-                if (rationaleAuthor is null && flags.ContainsKey("person"))
+                var rationaleAuthor = textParsed.GetValue("author");
+                if (rationaleAuthor is null && textParsed.HasOption("person"))
                     return Usage("--person names who is speaking for the --author; give --author as well. " + textUsage,
                         asJson);
                 result = RenderCommand(ProposalTexts.SetRationale(new SetRationaleRequest(
-                    textProject, CliProductVersion(), positionals[1], textBody, rationaleAuthor,
-                    rationaleAuthor is null ? null : flags.GetValueOrDefault("person") ?? Environment.UserName)));
+                    textProject, CliProductVersion(), textParsed.Positionals[0], textBody, rationaleAuthor,
+                    rationaleAuthor is null ? null : textParsed.GetValue("person") ?? Environment.UserName)));
                 break;
             }
             if (positionals.Count == 1 && positionals[0] == "looked-at")
             {
-                if (!flags.TryGetValue("project", out var markProject) ||
-                    !flags.TryGetValue("proposal", out var markProposal) ||
-                    !flags.TryGetValue("entry", out var markEntry))
+                var markParsed = CliOptionParser.Parse(SyntaxFor("proposal looked-at"), rest, commandWordCount: 1);
+                if (!markParsed.Ok)
                     return Usage(UsageLineFor("proposal looked-at"), asJson);
-                var rationaleEntry = markEntry == "proposal.rationale";
-                if (!rationaleEntry && (!flags.ContainsKey("content-digest") || !flags.ContainsKey("evidence-digest")))
+                var markEntry = markParsed.GetValue("entry")!;
+                if (markEntry != "proposal.rationale" &&
+                    (!markParsed.HasOption("content-digest") || !markParsed.HasOption("evidence-digest")))
                     return Usage(UsageLineFor("proposal looked-at"), asJson);
-                var markContent = flags.GetValueOrDefault("content-digest") ?? "";
-                var markEvidence = flags.GetValueOrDefault("evidence-digest") ?? "";
-                result = RenderCommand(ReviewMarks.Set(new ReviewMarkRequest(markProject, markProposal, markEntry,
-                    markContent, markEvidence, !flags.ContainsKey("clear"))));
+                result = RenderCommand(ReviewMarks.Set(new ReviewMarkRequest(
+                    markParsed.GetValue("project")!, markParsed.GetValue("proposal")!, markEntry,
+                    markParsed.GetValue("content-digest") ?? "", markParsed.GetValue("evidence-digest") ?? "",
+                    !markParsed.GetFlag("clear"))));
                 break;
             }
             if (positionals.Count != 2 || positionals[0] != "trial" || !flags.TryGetValue("project", out var trialReadProject))
@@ -2412,112 +2419,84 @@ try
             if (positionals.Count > 0 && positionals[0] == "source")
             {
                 var gdrSourceCommand = positionals.Count > 1 ? positionals[1] : "";
+                if (gdrSourceCommand is not ("add" or "link" or "list"))
+                    return Usage("Usage: motif guide source (add | link | list) ... --project <fwdata>", asJson);
                 var gdrSourceName = "guide source " + gdrSourceCommand;
-                var gdrSourceFlags = gdrSourceCommand switch
-                {
-                    "add" => new[] { "project", "json", "autonomous", "kind", "title", "citation", "url", "repo", "revision", "author", "edition", "license", "draft" },
-                    "link" => new[] { "project", "json", "autonomous", "at", "draft" },
-                    "list" => new[] { "project", "json", "autonomous", "kind", "section", "source", "limit", "cursor" },
-                    _ => Array.Empty<string>(),
-                };
-                var gdrSourceValued = gdrSourceFlags.Where(flag => flag is not ("project" or "json" or "autonomous")).ToArray();
-                if (gdrSourceFlags.Length == 0 || !flags.TryGetValue("project", out var gdrSourceProject) ||
-                    flags.Keys.Any(flag => !gdrSourceFlags.Contains(flag)) || gdrSourceValued.Any(name => flags.GetValueOrDefault(name) == "true"))
-                    return Usage(gdrSourceFlags.Length == 0
-                        ? "Usage: motif guide source (add | link | list) ... --project <fwdata>" : UsageLineFor(gdrSourceName), asJson);
-                var gdrSourceArguments = positionals.Skip(2).ToArray();
+                var gdrSourceParsed = CliOptionParser.Parse(SyntaxFor(gdrSourceName), rest, commandWordCount: 2);
+                if (!gdrSourceParsed.Ok)
+                    return Usage(UsageLineFor(gdrSourceName), asJson);
+                var gdrSourceProject = gdrSourceParsed.GetValue("project")!;
                 switch (gdrSourceCommand)
                 {
                     case "add":
-                        if (gdrSourceArguments.Length != 0 || !flags.TryGetValue("kind", out var gdrSourceKind) || !flags.TryGetValue("title", out var gdrSourceTitle))
-                            return Usage(UsageLineFor(gdrSourceName), asJson);
-                        result = RenderCommand(GuideSourceCommands.Add(new GuideSourceAddRequest(gdrSourceProject, gdrSourceKind, gdrSourceTitle,
-                            flags.GetValueOrDefault("citation"), flags.GetValueOrDefault("url"), flags.GetValueOrDefault("repo"),
-                            flags.GetValueOrDefault("revision"), flags.GetValueOrDefault("author"), flags.GetValueOrDefault("edition"),
-                            flags.GetValueOrDefault("license"), flags.GetValueOrDefault("draft")), actor));
+                        result = RenderCommand(GuideSourceCommands.Add(new GuideSourceAddRequest(
+                            gdrSourceProject, gdrSourceParsed.GetValue("kind")!, gdrSourceParsed.GetValue("title")!,
+                            gdrSourceParsed.GetValue("citation"), gdrSourceParsed.GetValue("url"),
+                            gdrSourceParsed.GetValue("repo"), gdrSourceParsed.GetValue("revision"),
+                            gdrSourceParsed.GetValue("author"), gdrSourceParsed.GetValue("edition"),
+                            gdrSourceParsed.GetValue("license"), gdrSourceParsed.GetValue("draft")), actor));
                         break;
                     case "link":
-                        if (gdrSourceArguments.Length != 2) return Usage(UsageLineFor(gdrSourceName), asJson);
-                        result = RenderCommand(GuideSourceCommands.Link(new GuideSourceLinkRequest(gdrSourceProject, gdrSourceArguments[0], gdrSourceArguments[1],
-                            flags.GetValueOrDefault("at"), flags.GetValueOrDefault("draft")), actor));
+                        result = RenderCommand(GuideSourceCommands.Link(new GuideSourceLinkRequest(
+                            gdrSourceProject, gdrSourceParsed.Positionals[0], gdrSourceParsed.Positionals[1],
+                            gdrSourceParsed.GetValue("at"), gdrSourceParsed.GetValue("draft")), actor));
                         break;
                     default:
-                        if (gdrSourceArguments.Length != 0) return Usage(UsageLineFor(gdrSourceName), asJson);
-                        if (!PagingFlags.TryLimit(flags, GuideSourceCommands.DefaultLimit, out var gdrSourceLimit)) return PagingUsage(PagingFlags.LimitMessage);
-                        string? gdrSourceCursor = null;
-                        if (flags.TryGetValue("cursor", out var gdrSourceCursorText))
-                        {
-                            if (!ResultPaging.TryOffset(gdrSourceCursorText, out _)) return PagingUsage(PagingFlags.CursorMessage);
-                            gdrSourceCursor = gdrSourceCursorText;
-                        }
-                        result = RenderCommand(GuideSourceCommands.List(new GuideSourceListRequest(gdrSourceProject, flags.GetValueOrDefault("kind"),
-                            flags.GetValueOrDefault("section"), flags.GetValueOrDefault("source"),
-                            flags.ContainsKey("limit") ? gdrSourceLimit : null, gdrSourceCursor)));
+                        if (!PagingFlags.TryLimit(gdrSourceParsed.GetValue("limit"), GuideSourceCommands.DefaultLimit, out var gdrSourceLimit))
+                            return PagingUsage(PagingFlags.LimitMessage);
+                        var gdrSourceCursor = gdrSourceParsed.GetValue("cursor");
+                        if (gdrSourceCursor is not null && !ResultPaging.TryOffset(gdrSourceCursor, out _))
+                            return PagingUsage(PagingFlags.CursorMessage);
+                        result = RenderCommand(GuideSourceCommands.List(new GuideSourceListRequest(
+                            gdrSourceProject, gdrSourceParsed.GetValue("kind"), gdrSourceParsed.GetValue("section"),
+                            gdrSourceParsed.GetValue("source"), gdrSourceParsed.HasOption("limit") ? gdrSourceLimit : null,
+                            gdrSourceCursor)));
                         break;
                 }
                 break;
             }
             if (positionals is ["reaffirm"])
             {
-                var reaffirmFlags = new[] { "project", "json", "autonomous", "reason", "section", "draft" };
-                if (!flags.TryGetValue("project", out var reaffirmProject) || flags.Keys.Any(flag => !reaffirmFlags.Contains(flag)) ||
-                    new[] { "section", "draft" }.Any(name => flags.GetValueOrDefault(name) == "true"))
+                var reaffirmParsed = CliOptionParser.Parse(SyntaxFor("guide reaffirm"), rest, commandWordCount: 1, enforceRequired: false);
+                if (!reaffirmParsed.Ok || !reaffirmParsed.HasOption("project"))
                     return Usage(UsageLineFor("guide reaffirm"), asJson);
-                var reaffirmReason = flags.GetValueOrDefault("reason");
-                result = RenderCommand(GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(reaffirmProject, reaffirmReason == "true" ? "" : reaffirmReason ?? "",
-                    flags.GetValueOrDefault("section"), flags.GetValueOrDefault("draft")), actor));
+                result = RenderCommand(GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(
+                    reaffirmParsed.GetValue("project")!, reaffirmParsed.GetValue("reason") ?? "",
+                    reaffirmParsed.GetValue("section"), reaffirmParsed.GetValue("draft")), actor));
                 break;
             }
             if (positionals.Count > 0 && positionals[0] == "pattern")
             {
                 var gdrPatternCommand = positionals.Count > 1 ? positionals[1] : "";
+                if (gdrPatternCommand is not ("add" or "retire" or "approve"))
+                    return Usage("Usage: motif guide pattern (add | retire | approve) ... --project <fwdata>", asJson);
                 var gdrPatternName = "guide pattern " + gdrPatternCommand;
-                var gdrPatternFlags = gdrPatternCommand switch
+                var gdrPatternParsed = CliOptionParser.Parse(SyntaxFor(gdrPatternName), rest, commandWordCount: 2);
+                if (!gdrPatternParsed.Ok)
+                    return Usage(UsageLineFor(gdrPatternName), asJson);
+                var gdrPatternProject = gdrPatternParsed.GetValue("project")!;
+                var gdrPatternDraft = gdrPatternParsed.GetValue("draft");
+                result = gdrPatternCommand switch
                 {
-                    "add" => new[] { "project", "json", "autonomous", "pos", "infl-class", "slot", "draft" },
-                    "retire" or "approve" => new[] { "project", "json", "autonomous", "draft" },
-                    _ => Array.Empty<string>(),
+                    "add" => RenderCommand(GuidePatternCommands.Add(new GuidePatternAddRequest(
+                        gdrPatternProject, gdrPatternParsed.Positionals[0],
+                        gdrPatternParsed.Positionals.Skip(1).ToArray(), gdrPatternParsed.GetValue("pos"),
+                        gdrPatternParsed.GetValue("infl-class"), gdrPatternParsed.GetValue("slot"), gdrPatternDraft), actor)),
+                    "approve" => RenderCommand(GuidePatternCommands.Approve(new GuidePatternApproveRequest(
+                        gdrPatternProject, gdrPatternParsed.Positionals[0], gdrPatternDraft), actor)),
+                    _ => RenderCommand(GuidePatternCommands.Retire(new GuidePatternRetireRequest(
+                        gdrPatternProject, gdrPatternParsed.Positionals[0], gdrPatternDraft), actor)),
                 };
-                var gdrPatternValued = gdrPatternFlags.Where(flag => flag is not ("project" or "json" or "autonomous")).ToArray();
-                if (gdrPatternFlags.Length == 0 || !flags.TryGetValue("project", out var gdrPatternProject) ||
-                    flags.Keys.Any(flag => !gdrPatternFlags.Contains(flag)) || gdrPatternValued.Any(name => flags.GetValueOrDefault(name) == "true"))
-                    return Usage(gdrPatternFlags.Length == 0
-                        ? "Usage: motif guide pattern (add | retire | approve) ... --project <fwdata>" : UsageLineFor(gdrPatternName), asJson);
-                var gdrPatternArguments = positionals.Skip(2).ToArray();
-                if (gdrPatternCommand == "add")
-                {
-                    if (gdrPatternArguments.Length < 3) return Usage(UsageLineFor(gdrPatternName), asJson);
-                    result = RenderCommand(GuidePatternCommands.Add(new GuidePatternAddRequest(gdrPatternProject, gdrPatternArguments[0],
-                        gdrPatternArguments.Skip(1).ToArray(), flags.GetValueOrDefault("pos"), flags.GetValueOrDefault("infl-class"),
-                        flags.GetValueOrDefault("slot"), flags.GetValueOrDefault("draft")), actor));
-                }
-                else if (gdrPatternCommand == "approve")
-                {
-                    if (gdrPatternArguments.Length != 1) return Usage(UsageLineFor(gdrPatternName), asJson);
-                    result = RenderCommand(GuidePatternCommands.Approve(new GuidePatternApproveRequest(gdrPatternProject, gdrPatternArguments[0],
-                        flags.GetValueOrDefault("draft")), actor));
-                }
-                else
-                {
-                    if (gdrPatternArguments.Length != 1) return Usage(UsageLineFor(gdrPatternName), asJson);
-                    result = RenderCommand(GuidePatternCommands.Retire(new GuidePatternRetireRequest(gdrPatternProject, gdrPatternArguments[0],
-                        flags.GetValueOrDefault("draft")), actor));
-                }
                 break;
             }
-            if (flags.TryGetValue("project", out var gdrAddProject) && positionals is ["add"])
+            if (positionals is ["add"])
             {
-                bool GdrAddMissingValue(string name)
-                {
-                    var at = Array.IndexOf(args, "--" + name);
-                    return at >= 0 && (at + 1 >= args.Length || args[at + 1].StartsWith("--", StringComparison.Ordinal));
-                }
-                if (!flags.TryGetValue("title", out var gdrAddTitle) || GdrAddMissingValue("title") ||
-                    flags.Keys.Any(key => key is not ("project" or "title" or "parent" or "after" or "from-file" or "ws" or "draft" or "json" or "autonomous")) ||
-                    new[] { "parent", "after", "from-file", "ws", "draft" }.Any(name => flags.ContainsKey(name) && GdrAddMissingValue(name)))
+                var gdrAddParsed = CliOptionParser.Parse(SyntaxFor("guide add"), rest, commandWordCount: 1);
+                if (!gdrAddParsed.Ok)
                     return Usage(UsageLineFor("guide add"), asJson);
+                var gdrAddProject = gdrAddParsed.GetValue("project")!;
                 string? gdrAddBody = null;
-                if (flags.TryGetValue("from-file", out var gdrAddFile))
+                if (gdrAddParsed.GetValue("from-file") is { } gdrAddFile)
                 {
                     if (GuardInputRead(gdrAddFile, gdrAddProject, "from-file", allowStdin: true) is { } gdrAddRefused)
                     {
@@ -2535,32 +2514,51 @@ try
                         return Usage($"The --from-file '{gdrAddFile}' cannot be read: {exception.Message}", asJson);
                     }
                 }
-                result = RenderCommand(GdrAddCommands.Add(new GdrAddRequest(gdrAddProject, gdrAddTitle, flags.GetValueOrDefault("parent"),
-                    flags.GetValueOrDefault("after"), gdrAddBody, flags.GetValueOrDefault("ws"), flags.GetValueOrDefault("draft")), actor));
+                result = RenderCommand(GdrAddCommands.Add(new GdrAddRequest(
+                    gdrAddProject, gdrAddParsed.GetValue("title")!, gdrAddParsed.GetValue("parent"),
+                    gdrAddParsed.GetValue("after"), gdrAddBody, gdrAddParsed.GetValue("ws"),
+                    gdrAddParsed.GetValue("draft")), actor));
                 break;
             }
-            if (flags.TryGetValue("project", out var gdrMoveProject) && positionals is ["move", var gdrMoveId])
+            if (positionals is ["move", _])
             {
-                bool GdrMoveMissingValue(string name)
-                {
-                    var at = Array.IndexOf(args, "--" + name);
-                    return at >= 0 && (at + 1 >= args.Length || args[at + 1].StartsWith("--", StringComparison.Ordinal));
-                }
-                if (flags.Keys.Any(key => key is not ("project" or "parent" or "after" or "before" or "draft" or "json" or "autonomous")) ||
-                    new[] { "parent", "after", "before", "draft" }.Any(name => flags.ContainsKey(name) && GdrMoveMissingValue(name)))
+                var gdrMoveParsed = CliOptionParser.Parse(SyntaxFor("guide move"), rest, commandWordCount: 1, enforceGroups: false);
+                if (!gdrMoveParsed.Ok)
                     return Usage(UsageLineFor("guide move"), asJson);
-                result = RenderCommand(GdrMoveCommands.Move(new GdrMoveRequest(gdrMoveProject, gdrMoveId, flags.GetValueOrDefault("parent"),
-                    flags.GetValueOrDefault("after"), flags.GetValueOrDefault("before"), flags.GetValueOrDefault("draft")), actor));
+                result = RenderCommand(GdrMoveCommands.Move(new GdrMoveRequest(
+                    gdrMoveParsed.GetValue("project")!, gdrMoveParsed.Positionals[0],
+                    gdrMoveParsed.GetValue("parent"), gdrMoveParsed.GetValue("after"),
+                    gdrMoveParsed.GetValue("before"), gdrMoveParsed.GetValue("draft")), actor));
                 break;
             }
-            if (flags.TryGetValue("project", out var gdrRefreshProject) && positionals is ["refresh-tables"] or ["refresh-tables", _])
+            if (positionals is ["refresh-tables"] or ["refresh-tables", _])
             {
-                if (flags.Keys.Any(key => key is not ("project" or "draft" or "query" or "json" or "autonomous")) ||
-                    flags.GetValueOrDefault("draft") == "true" || flags.GetValueOrDefault("query") == "true")
+                var gdrRefreshParsed = CliOptionParser.Parse(SyntaxFor("guide refresh-tables"), rest, commandWordCount: 1);
+                if (!gdrRefreshParsed.Ok)
                     return Usage(UsageLineFor("guide refresh-tables"), asJson);
-                result = RenderCommand(GdrTableCommands.Refresh(new GdrRefreshTablesRequest(gdrRefreshProject,
-                    positionals.Count == 2 ? positionals[1] : null, flags.GetValueOrDefault("draft"), flags.GetValueOrDefault("query")),
+                result = RenderCommand(GdrTableCommands.Refresh(new GdrRefreshTablesRequest(
+                    gdrRefreshParsed.GetValue("project")!, gdrRefreshParsed.Positionals.FirstOrDefault(),
+                    gdrRefreshParsed.GetValue("draft"), gdrRefreshParsed.GetValue("query")),
                     actor, JobRunnerLaunchOptions.ResolveParserPath()));
+                break;
+            }
+            if (positionals is ["list"])
+            {
+                var gdrListParsed = CliOptionParser.Parse(SyntaxFor("guide list"), rest, commandWordCount: 1, enforceGroups: false);
+                if (!gdrListParsed.Ok)
+                    return Usage(UsageLineFor("guide list"), asJson);
+                int? gdrListLimit = null;
+                if (gdrListParsed.HasOption("limit"))
+                {
+                    if (!PagingFlags.TryLimit(gdrListParsed.GetValue("limit"), 0, out var gdrListLimitNumber))
+                        return PagingUsage(PagingFlags.LimitMessage);
+                    gdrListLimit = gdrListLimitNumber;
+                }
+                var gdrListNextFlags = flags.Where(flag => flag.Key is not ("out" or "force")).ToDictionary(flag => flag.Key, flag => flag.Value);
+                result = RenderCommand(GdrQuery.List(new GdrListRequest(
+                    gdrListParsed.GetValue("project")!, null, gdrListLimit, gdrListParsed.GetValue("cursor"),
+                    gdrListParsed.GetValue("out"), gdrListParsed.GetFlag("force"),
+                    next => PagingFlags.NextCommand("guide list", [], gdrListNextFlags, next, gdrListLimit)), actor));
                 break;
             }
             if (flags.TryGetValue("project", out var gdrBatchProject) && positionals is ["decide"] && flags.ContainsKey("from"))
@@ -2596,7 +2594,34 @@ try
                     : RenderCommand(CommandOutcome<GdrDecideBatchResponse>.Refused(gdrRows.Refusal!));
                 break;
             }
-            if (flags.TryGetValue("project", out var gdrEditProject) && positionals is ["edit" or "decide", var gdrEditId])
+            if (positionals is ["edit", _])
+            {
+                var gdrEditParsed = CliOptionParser.Parse(SyntaxFor("guide edit"), rest, commandWordCount: 1);
+                if (!gdrEditParsed.Ok)
+                    return Usage(UsageLineFor("guide edit"), asJson);
+                var gdrEditProject = gdrEditParsed.GetValue("project")!;
+                var gdrFile = gdrEditParsed.GetValue("from-file")!;
+                if (GuardInputRead(gdrFile, gdrEditProject, "from-file", allowStdin: true) is { } gdrFileRefused)
+                {
+                    result = RenderCommand(CommandOutcome<object>.Refused(gdrFileRefused));
+                    break;
+                }
+                string gdrMarkdown;
+                try
+                {
+                    gdrMarkdown = gdrFile == "-"
+                        ? InvocationInput.ReadAllStdin()
+                        : File.ReadAllText(gdrFile);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    return Usage($"The --from-file '{gdrFile}' cannot be read: {exception.Message}", asJson);
+                }
+                result = RenderCommand(GdrEditCommands.Edit(new GdrEditRequest(
+                    gdrEditProject, gdrEditParsed.Positionals[0], gdrMarkdown, gdrEditParsed.GetValue("draft")), actor));
+                break;
+            }
+            if (flags.TryGetValue("project", out var gdrEditProject2) && positionals is ["decide", var gdrEditId])
             {
                 var gdrDraft = flags.GetValueOrDefault("draft");
                 // A value flag left without its value parses as "true"; refuse that instead of recording it as text.
@@ -2604,31 +2629,6 @@ try
                 {
                     var at = Array.IndexOf(args, "--" + name);
                     return at >= 0 && (at + 1 >= args.Length || args[at + 1].StartsWith("--", StringComparison.Ordinal));
-                }
-                if (positionals[0] == "edit")
-                {
-                    if (!flags.TryGetValue("from-file", out var gdrFile) || GdrFlagMissingValue("from-file") ||
-                        flags.Keys.Any(key => key is not ("project" or "from-file" or "draft" or "json" or "autonomous")) ||
-                        gdrDraft == "true")
-                        return Usage(UsageLineFor("guide edit"), asJson);
-                    if (GuardInputRead(gdrFile, gdrEditProject, "from-file", allowStdin: true) is { } gdrFileRefused)
-                    {
-                        result = RenderCommand(CommandOutcome<object>.Refused(gdrFileRefused));
-                        break;
-                    }
-                    string gdrMarkdown;
-                    try
-                    {
-                        gdrMarkdown = gdrFile == "-"
-                            ? InvocationInput.ReadAllStdin()
-                            : File.ReadAllText(gdrFile);
-                    }
-                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-                    {
-                        return Usage($"The --from-file '{gdrFile}' cannot be read: {exception.Message}", asJson);
-                    }
-                    result = RenderCommand(GdrEditCommands.Edit(new GdrEditRequest(gdrEditProject, gdrEditId, gdrMarkdown, gdrDraft), actor));
-                    break;
                 }
                 if (!flags.TryGetValue("choosing", out var gdrChoosing) || !flags.TryGetValue("over", out var gdrOver) ||
                     !flags.TryGetValue("because", out var gdrBecause) ||
@@ -2640,11 +2640,11 @@ try
                 // A check is the batch path's dry run over one row, so it reads the text exactly as staging would.
                 if (flags.ContainsKey("dry-run"))
                 {
-                    result = RenderCommand(GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(gdrEditProject,
+                    result = RenderCommand(GdrEditCommands.DecideBatch(new GdrDecideBatchRequest(gdrEditProject2,
                         [new GdrDecisionRow(1, gdrEditId, gdrChoosing, gdrOver, gdrBecause)], gdrDraft, DryRun: true), actor));
                     break;
                 }
-                result = RenderCommand(GdrEditCommands.Decide(new GdrDecideRequest(gdrEditProject, gdrEditId, gdrChoosing, gdrOver, gdrBecause, gdrDraft), actor));
+                result = RenderCommand(GdrEditCommands.Decide(new GdrDecideRequest(gdrEditProject2, gdrEditId, gdrChoosing, gdrOver, gdrBecause, gdrDraft), actor));
                 break;
             }
             if (!flags.TryGetValue("project", out var gdrProject) || positionals.Count is < 1 or > 2 ||

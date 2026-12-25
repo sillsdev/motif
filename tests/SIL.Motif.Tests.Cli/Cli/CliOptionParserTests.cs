@@ -493,4 +493,61 @@ public sealed class CliOptionParserTests : IDisposable
         Assert.Equal(1, CliInProcess.Run(_root, null, true, "workset", "build").ExitCode);
         Assert.Equal(1, CliInProcess.Run(_root, null, true, "source", "passage", "--project", "p.fwdata", "--source", "s", "--ref", "1", "--all").ExitCode);
     }
+
+    [Fact]
+    public void Slice5CommandsDeclareTypedSyntaxAndParseCleanly()
+    {
+        string[] migrated =
+        [
+            "remove-pending-change",
+            "proposal review", "proposal rationale",
+            "proposal comment add", "proposal comment edit", "proposal comment delete",
+            "proposal picture add", "proposal picture remove",
+            "proposal looked-at", "proposal label add", "proposal label remove",
+            "guide list", "guide edit", "guide add", "guide move", "guide refresh-tables",
+            "guide source add", "guide source link", "guide source list",
+            "guide pattern add", "guide pattern retire", "guide pattern approve", "guide reaffirm",
+        ];
+        foreach (var name in migrated)
+        {
+            var descriptor = CommandCatalog.Find(name);
+            Assert.NotNull(descriptor?.Cli?.Syntax);
+            Assert.Equal(descriptor!.Cli!.UsageLines[0], descriptor.Cli.Syntax!.RenderUsage());
+        }
+
+        // Required/variadic positionals and stdin dash value handling.
+        var patternAdd = CommandCatalog.Find("guide pattern add")!.Cli!.Syntax!;
+        Assert.False(CliOptionParser.Parse(patternAdd, ["pattern", "add", "--project", "p.fwdata", "GDR-1", "a"], commandWordCount: 2).Ok);
+        var patternOk = CliOptionParser.Parse(patternAdd, ["pattern", "add", "--project", "p.fwdata", "GDR-1", "a", "b", "c"], commandWordCount: 2);
+        Assert.True(patternOk.Ok, patternOk.Error);
+        Assert.Equal(["GDR-1", "a", "b", "c"], patternOk.Positionals);
+        Assert.True(CliOptionParser.Parse(CommandCatalog.Find("guide refresh-tables")!.Cli!.Syntax!,
+            ["refresh-tables", "--project", "p.fwdata"], commandWordCount: 1).Ok);
+        Assert.True(CliOptionParser.Parse(CommandCatalog.Find("guide edit")!.Cli!.Syntax!,
+            ["edit", "GDR-1", "--project", "p.fwdata", "--from-file", "-"], commandWordCount: 1).Ok);
+        Assert.True(CliOptionParser.Parse(CommandCatalog.Find("guide add")!.Cli!.Syntax!,
+            ["add", "--project", "p.fwdata", "--title", "T", "--from-file", "-"], commandWordCount: 1).Ok);
+
+        // Domain-refusal preservation via enforceRequired/enforceGroups: false.
+        Assert.True(CliOptionParser.Parse(CommandCatalog.Find("guide reaffirm")!.Cli!.Syntax!,
+            ["reaffirm", "--project", "p.fwdata"], commandWordCount: 1, enforceRequired: false).Ok);
+        Assert.True(CliOptionParser.Parse(CommandCatalog.Find("guide move")!.Cli!.Syntax!,
+            ["move", "GDR-1", "--project", "p.fwdata", "--after", "GDR-2", "--before", "GDR-3"], commandWordCount: 1, enforceGroups: false).Ok);
+
+        // Group checks: allOrNone and OneOf.
+        var lookedAt = CommandCatalog.Find("proposal looked-at")!.Cli!.Syntax!;
+        Assert.False(CliOptionParser.Parse(lookedAt,
+            ["looked-at", "--project", "p.fwdata", "--proposal", "p1", "--entry", "e", "--content-digest", "abc"], commandWordCount: 1).Ok);
+        var rationale = CommandCatalog.Find("proposal rationale")!.Cli!.Syntax!;
+        Assert.False(CliOptionParser.Parse(rationale,
+            ["rationale", "p1", "--project", "p.fwdata", "--text", "hi", "--file", "a.md"], commandWordCount: 1).Ok);
+        var removePending = CommandCatalog.Find("remove-pending-change")!.Cli!.Syntax!;
+        Assert.False(CliOptionParser.Parse(removePending,
+            ["--project", "p.fwdata", "--expected-revision", "r1"]).Ok);
+        Assert.False(CliOptionParser.Parse(removePending,
+            ["--project", "p.fwdata", "--expected-revision", "r1", "--change-id", "c1", "--all-agent-staged"]).Ok);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "remove-pending-change").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "proposal", "review").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "guide", "source", "list").ExitCode);
+    }
 }
