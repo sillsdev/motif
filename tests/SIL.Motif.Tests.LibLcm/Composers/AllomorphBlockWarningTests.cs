@@ -19,43 +19,154 @@ namespace SIL.Motif.Tests.Composers;
 /// wherever an earlier one's environment holds, so the Dry Run warns, naming the entry, both forms and the context.
 /// </summary>
 [Collection(LcmCacheParallelCollections.Group2)]
-public sealed class AllomorphBlockWarningTests : IDisposable
+public sealed class AllomorphBlockWarningTests : IClassFixture<AllomorphBlockWarningTests.SharedAllomorphBlockCache>
 {
     private readonly LcmCache _cache;
     private readonly ILexEntry _entry;
     private readonly ILexEntry _affix;
 
-    public AllomorphBlockWarningTests(PristineProjectFixture pristine)
+    /// <summary>One initialized project cache with the stem, phonemes and prefix seeded once and reset per test.</summary>
+    public sealed class SharedAllomorphBlockCache : IDisposable
     {
-        _cache = pristine.NewScratch();
-        _entry = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId);
-        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor,
-            () => _entry.LexemeFormOA!.Form.set_String(_cache.DefaultVernWs, "wapo"));
-        foreach (var phoneme in new[] { "w", "p", "o", "m", "n", "u" }) AddPhoneme(phoneme);
-        var (affix, _, _) = AffixTestSupport.AddInflectionalPrefix(_cache, "a", CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId));
-        _affix = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(affix.ToGuid());
+        private const string InitialEntryForm = "wapo";
+        private readonly LcmCache _cache;
+        private readonly ILexEntry _entry;
+        private readonly ILexEntry _affix;
+        private readonly HashSet<Guid> _initialEnvironments;
+        private readonly HashSet<Guid> _initialEntryAlts;
+        private readonly HashSet<Guid> _initialAffixAlts;
+        private readonly HashSet<Guid> _initialInflClasses;
+        private readonly HashSet<Guid> _initialEntries;
+        private readonly HashSet<Guid> _initialPartsOfSpeech;
+        private readonly HashSet<Guid> _initialResources;
+
+        public SharedAllomorphBlockCache(PristineProjectFixture pristine)
+        {
+            _cache = pristine.NewScratch();
+            try
+            {
+                _entry = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId);
+                NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+                {
+                    _entry.LexemeFormOA!.Form.set_String(_cache.DefaultVernWs, InitialEntryForm);
+                    var set = _cache.LangProject.PhonologicalDataOA.PhonemeSetsOS.FirstOrDefault();
+                    if (set is null)
+                    {
+                        set = _cache.ServiceLocator.GetInstance<IPhPhonemeSetFactory>().Create();
+                        _cache.LangProject.PhonologicalDataOA.PhonemeSetsOS.Add(set);
+                    }
+                    foreach (var representation in new[] { "w", "p", "o", "m", "n", "u" })
+                    {
+                        var phone = _cache.ServiceLocator.GetInstance<IPhPhonemeFactory>().Create();
+                        set.PhonemesOC.Add(phone);
+                        phone.CodesOS.Clear();
+                        var code = _cache.ServiceLocator.GetInstance<IPhCodeFactory>().Create();
+                        phone.CodesOS.Add(code);
+                        code.Representation.set_String(_cache.DefaultVernWs, representation);
+                    }
+                });
+                var (affix, _, _) = AffixTestSupport.AddInflectionalPrefix(_cache, "a", CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId));
+                _affix = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(affix.ToGuid());
+
+                var allPos = AllPartsOfSpeech(_cache).ToArray();
+                _initialEnvironments = _cache.LangProject.PhonologicalDataOA.EnvironmentsOS
+                    .Select(item => item.Guid).ToHashSet();
+                _initialEntryAlts = _entry.AlternateFormsOS.Select(item => item.Guid).ToHashSet();
+                _initialAffixAlts = _affix.AlternateFormsOS.Select(item => item.Guid).ToHashSet();
+                _initialInflClasses = allPos.SelectMany(pos => pos.InflectionClassesOC)
+                    .Select(item => item.Guid).ToHashSet();
+                _initialEntries = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances()
+                    .Select(item => item.Guid).ToHashSet();
+                _initialPartsOfSpeech = allPos.Select(item => item.Guid).ToHashSet();
+                _initialResources = _cache.LangProject.LexDbOA.ResourcesOC
+                    .Select(item => item.Guid).ToHashSet();
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        internal (LcmCache Cache, ILexEntry Entry, ILexEntry Affix) AcquireClean()
+        {
+            Reset();
+            return (_cache, _entry, _affix);
+        }
+
+        private static IEnumerable<IPartOfSpeech> AllPartsOfSpeech(LcmCache cache)
+        {
+            static IEnumerable<IPartOfSpeech> Walk(IEnumerable<ICmPossibility> items)
+            {
+                foreach (var pos in items.OfType<IPartOfSpeech>())
+                {
+                    yield return pos;
+                    foreach (var child in Walk(pos.SubPossibilitiesOS))
+                        yield return child;
+                }
+            }
+            return Walk(cache.LangProject.PartsOfSpeechOA.PossibilitiesOS);
+        }
+
+        private void Reset()
+        {
+            var entryAlts = _entry.AlternateFormsOS.Where(item => !_initialEntryAlts.Contains(item.Guid)).ToArray();
+            var affixAlts = _affix.AlternateFormsOS.Where(item => !_initialAffixAlts.Contains(item.Guid)).ToArray();
+            var environments = _cache.LangProject.PhonologicalDataOA.EnvironmentsOS
+                .Where(item => !_initialEnvironments.Contains(item.Guid)).ToArray();
+            var allPos = AllPartsOfSpeech(_cache).ToArray();
+            var inflClasses = allPos.SelectMany(pos => pos.InflectionClassesOC)
+                .Where(item => !_initialInflClasses.Contains(item.Guid)).ToArray();
+            var entries = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances()
+                .Where(item => !_initialEntries.Contains(item.Guid)).ToArray();
+            var partsOfSpeech = allPos.Where(item => !_initialPartsOfSpeech.Contains(item.Guid)).ToArray();
+            var resources = _cache.LangProject.LexDbOA.ResourcesOC
+                .Where(item => !_initialResources.Contains(item.Guid)).ToArray();
+            var resetEntryForm = _entry.LexemeFormOA!.Form.get_String(_cache.DefaultVernWs).Text != InitialEntryForm;
+            var entryLexeme = _entry.LexemeFormOA as IMoStemAllomorph;
+            var clearEntryEnv = entryLexeme is { PhoneEnvRC.Count: > 0 };
+            var affixLexeme = _affix.LexemeFormOA as IMoAffixAllomorph;
+            var clearAffixEnv = affixLexeme is { PhoneEnvRC.Count: > 0 };
+            var clearAffixClasses = affixLexeme is { InflectionClassesRC.Count: > 0 };
+
+            if (entryAlts.Length == 0 && affixAlts.Length == 0 && environments.Length == 0 &&
+                inflClasses.Length == 0 && entries.Length == 0 && partsOfSpeech.Length == 0 &&
+                resources.Length == 0 && !resetEntryForm && !clearEntryEnv &&
+                !clearAffixEnv && !clearAffixClasses)
+                return;
+
+            NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+            {
+                if (clearEntryEnv) entryLexeme!.PhoneEnvRC.Clear();
+                if (clearAffixEnv) affixLexeme!.PhoneEnvRC.Clear();
+                if (clearAffixClasses) affixLexeme!.InflectionClassesRC.Clear();
+                if (resetEntryForm) _entry.LexemeFormOA!.Form.set_String(_cache.DefaultVernWs, InitialEntryForm);
+                foreach (var item in entryAlts)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in affixAlts)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in entries)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in environments)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in inflClasses)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in partsOfSpeech)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in resources)
+                    if (item.IsValidObject) item.Delete();
+            });
+        }
+
+        public void Dispose()
+        {
+            if (!_cache.IsDisposed) _cache.Dispose();
+        }
     }
 
-    private void AddPhoneme(string representation) =>
-        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
-        {
-            var set = _cache.LangProject.PhonologicalDataOA.PhonemeSetsOS.FirstOrDefault();
-            if (set is null)
-            {
-                set = _cache.ServiceLocator.GetInstance<IPhPhonemeSetFactory>().Create();
-                _cache.LangProject.PhonologicalDataOA.PhonemeSetsOS.Add(set);
-            }
-            var phone = _cache.ServiceLocator.GetInstance<IPhPhonemeFactory>().Create();
-            set.PhonemesOC.Add(phone);
-            phone.CodesOS.Clear();
-            var code = _cache.ServiceLocator.GetInstance<IPhCodeFactory>().Create();
-            phone.CodesOS.Add(code);
-            code.Representation.set_String(_cache.DefaultVernWs, representation);
-        });
-
-    public void Dispose()
+    public AllomorphBlockWarningTests(SharedAllomorphBlockCache shared)
     {
-        if (!_cache.IsDisposed) _cache.Dispose();
+        (_cache, _entry, _affix) = shared.AcquireClean();
     }
 
     private IMoStemAllomorph AddAlternate(string text)
@@ -277,11 +388,6 @@ public sealed class AllomorphBlockWarningTests : IDisposable
             foreach (var letter in second.Take(second.Length - 1)) later.PhoneEnvRC.Add(environments[letter]);
         });
         var warnings = AffixWarnings(later, environments[second[^1]]);
-        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
-        {
-            if (!later.PhoneEnvRC.Contains(environments[second[^1]])) later.PhoneEnvRC.Add(environments[second[^1]]);
-        });
-        new FwDataProjectLoader().SavePrivate(_cache);
         var root = MachineScope.Scratch("motif-allomorph-order", Guid.NewGuid().ToString("N"));
         try
         {
