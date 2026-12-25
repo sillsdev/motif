@@ -8,6 +8,8 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Parsing;
+using SIL.Motif.Host;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Runner.DryRun;
 using SIL.Motif.Tests.TestFixtures;
@@ -18,16 +20,196 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 [Collection(LcmCacheParallelCollections.Group2)]
-public sealed class ComposeBatchTests(PristineProjectFixture pristine)
+public sealed class ComposeBatchTests(
+    PristineProjectFixture pristine,
+    ComposeBatchTests.SharedComposeBatchFixture shared)
+    : IClassFixture<ComposeBatchTests.SharedComposeBatchFixture>
 {
     private const string Version = "0.1.0";
+    private const string BaseDraft = "base";
+
+    public sealed class SharedComposeBatchFixture : IDisposable
+    {
+        private readonly string _root = MachineScope.UniqueScratch("motif-compose-batch-shared-");
+        private readonly string _workDir;
+        private readonly string _pristineSnapshotDir;
+        private readonly string _startedSnapshotDir;
+        private string? _fwDataName;
+        private string? _basePhonemeId;
+        private bool _pristineReady;
+        private bool _startedReady;
+
+        public SharedComposeBatchFixture()
+        {
+            Directory.CreateDirectory(_root);
+            _workDir = Path.Combine(_root, "work");
+            _pristineSnapshotDir = Path.Combine(_root, "pristine-snapshot");
+            _startedSnapshotDir = Path.Combine(_root, "started-snapshot");
+        }
+
+        internal string RestorePristine(PristineProjectFixture pristine)
+        {
+            EnsurePristineSnapshot(pristine);
+            return RestoreDirectory(_pristineSnapshotDir, _workDir, _fwDataName!);
+        }
+
+        internal (string Path, string Phoneme) RestoreStarted(PristineProjectFixture pristine)
+        {
+            EnsurePristineSnapshot(pristine);
+            if (!_startedReady)
+            {
+                try
+                {
+                    var workPath = RestoreDirectory(_pristineSnapshotDir, _workDir, _fwDataName!);
+                    _basePhonemeId = StartDraft(workPath, BaseDraft);
+                    SnapshotDirectoryAtomic(_workDir, _startedSnapshotDir);
+                    _startedReady = true;
+                }
+                catch
+                {
+                    QuiesceAndTryDelete(_workDir);
+                    TryDeleteDirectory(_startedSnapshotDir);
+                    throw;
+                }
+            }
+            var path = RestoreDirectory(_startedSnapshotDir, _workDir, _fwDataName!);
+            return (path, _basePhonemeId!);
+        }
+
+        private void EnsurePristineSnapshot(PristineProjectFixture pristine)
+        {
+            if (_pristineReady) return;
+            var copiedFwData = pristine.CopyProjectFile();
+            _fwDataName = Path.GetFileName(copiedFwData);
+            SnapshotDirectoryAtomic(Path.GetDirectoryName(copiedFwData)!, _pristineSnapshotDir);
+            _pristineReady = true;
+        }
+
+        private static string StorePathFor(string fwDataPath)
+        {
+            var full = Path.GetFullPath(fwDataPath);
+            var project = new SIL.Motif.Contract.Projects.ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string targetDir)
+        {
+            QuiesceAllDatabases(sourceDir);
+            foreach (var storePath in EnumerateDatabases(sourceDir, includePlainMotifDb: false))
+                MotifDatabase.CheckpointHeldExclusively(storePath);
+            var stagingDir = targetDir + ".staging";
+            QuiesceAndDelete(stagingDir);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                QuiesceAndDelete(targetDir);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static string RestoreDirectory(string snapshotDir, string workDir, string fwDataName)
+        {
+            var workFwDataPath = Path.Combine(workDir, fwDataName);
+            var dbPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { StorePathFor(workFwDataPath) };
+            if (Directory.Exists(workDir))
+            {
+                foreach (var db in EnumerateDatabases(workDir, includePlainMotifDb: true))
+                    dbPaths.Add(db);
+                QuiesceAllDatabases(workDir);
+                Directory.Delete(workDir, recursive: true);
+            }
+            foreach (var db in dbPaths)
+                TryDeleteOrphanSidecars(db);
+            CopyDirectory(snapshotDir, workDir);
+            return workFwDataPath;
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+            }
+        }
+
+        private static IEnumerable<string> EnumerateDatabases(string directory, bool includePlainMotifDb)
+        {
+            if (!Directory.Exists(directory)) yield break;
+            foreach (var db in Directory.EnumerateFiles(directory, "*.motif.db", SearchOption.AllDirectories))
+                yield return db;
+            if (!includePlainMotifDb) yield break;
+            foreach (var db in Directory.EnumerateFiles(directory, "motif.db", SearchOption.AllDirectories))
+                yield return db;
+        }
+
+        private static void QuiesceAllDatabases(string directory)
+        {
+            try
+            {
+                foreach (var fwData in Directory.EnumerateFiles(directory, "*.fwdata", SearchOption.AllDirectories))
+                    TryQuiesce(StorePathFor(fwData));
+                foreach (var db in EnumerateDatabases(directory, includePlainMotifDb: true))
+                    TryQuiesce(db);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void TryQuiesce(string storePath)
+        {
+            try { StoreFiles.Quiesce(storePath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void TryDeleteOrphanSidecars(string storePath)
+        {
+            try { StoreFiles.DeleteOrphanSidecars(storePath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void QuiesceAndDelete(string directory)
+        {
+            if (!Directory.Exists(directory)) return;
+            QuiesceAllDatabases(directory);
+            Directory.Delete(directory, recursive: true);
+        }
+
+        private static void QuiesceAndTryDelete(string directory)
+        {
+            if (!Directory.Exists(directory)) return;
+            QuiesceAllDatabases(directory);
+            TryDeleteDirectory(directory);
+        }
+
+        private static void TryDeleteDirectory(string directory)
+        {
+            try { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            QuiesceAndTryDelete(_workDir);
+            TryDeleteDirectory(_pristineSnapshotDir);
+            TryDeleteDirectory(_startedSnapshotDir);
+            TryDeleteDirectory(_root);
+        }
+    }
 
     [Fact]
     public void ABatchLeavesTheDraftExactlyAsOneCallPerIntentWould()
     {
-        using var cache = pristine.NewScratch();
-        var path = cache.ProjectId.Path;
-        cache.Dispose();
+        var path = shared.RestorePristine(pristine);
         var sequentialPhoneme = StartDraft(path, "one-at-a-time");
         var batchPhoneme = StartDraft(path, "batched");
 
@@ -51,13 +233,10 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
     [Fact]
     public void ALaterIntentSeesAnEarlierOneAndAFailureAddsNothing()
     {
-        using var cache = pristine.NewScratch();
-        var path = cache.ProjectId.Path;
-        cache.Dispose();
-        var phoneme = StartDraft(path, "all-or-nothing");
-        var before = ReadDraft(path, "all-or-nothing");
+        var (path, phoneme) = shared.RestoreStarted(pristine);
+        var before = ReadDraft(path, BaseDraft);
 
-        var refused = ProposalCommands.ComposeBatch(new(path, Version, "all-or-nothing", BatchJson(
+        var refused = ProposalCommands.ComposeBatch(new(path, Version, BaseDraft, BatchJson(
         [
             ("compose-author-natural-class", new { name = "vowels", abbreviation = "V", members = new[] { phoneme } }),
             ("compose-author-natural-class", new { name = "again", abbreviation = "V", members = new[] { phoneme } }),
@@ -67,7 +246,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         Assert.Equal("draft.invalid", refused.Refusal!.Code);
         Assert.Contains("Intent 1 (compose-author-natural-class)", refused.Refusal.Message);
         Assert.Contains("already exists", refused.Refusal.Message);
-        var after = ReadDraft(path, "all-or-nothing");
+        var after = ReadDraft(path, BaseDraft);
         Assert.Equal(before.Operations.Select(operation => operation.OperationId),
             after.Operations.Select(operation => operation.OperationId));
         Assert.Equal(before.ComposerProvenance.Count, after.ComposerProvenance.Count);
@@ -76,13 +255,10 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
     [Fact]
     public void ARefusedSingleEntryBatchNamesItsIndexAndVerb()
     {
-        using var cache = pristine.NewScratch();
-        var path = cache.ProjectId.Path;
-        cache.Dispose();
-        StartDraft(path, "one-refused");
-        var before = ReadDraft(path, "one-refused");
+        var (path, _) = shared.RestoreStarted(pristine);
+        var before = ReadDraft(path, BaseDraft);
 
-        var refused = ProposalCommands.ComposeBatch(new(path, Version, "one-refused", BatchJson(
+        var refused = ProposalCommands.ComposeBatch(new(path, Version, BaseDraft, BatchJson(
             [("compose-author-phoneme", new { name = "again", representations = new[] { "a" } })])), TestActors.Person);
 
         Assert.Equal("draft.invalid", refused.Refusal?.Code);
@@ -90,24 +266,21 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         Assert.Equal("0", refused.Refusal.Facts["intentIndex"]);
         Assert.Equal("compose-author-phoneme", refused.Refusal.Facts["verb"]);
         Assert.Equal(before.Operations.Select(operation => operation.OperationId),
-            ReadDraft(path, "one-refused").Operations.Select(operation => operation.OperationId));
+            ReadDraft(path, BaseDraft).Operations.Select(operation => operation.OperationId));
     }
 
     [Fact]
     public void ManyIntentsUnderOneOwnerChainTheirOrderInsteadOfDependingOnEveryEarlierOne()
     {
-        using var cache = pristine.NewScratch();
-        var path = cache.ProjectId.Path;
-        cache.Dispose();
-        StartDraft(path, "chained");
+        var (path, _) = shared.RestoreStarted(pristine);
         var intents = Enumerable.Range(0, 25).Select(index => ("compose-author-phoneme",
             (object)new { name = $"p{index}", representations = new[] { $"x{index}" } })).ToArray();
 
-        var batch = ProposalCommands.ComposeBatch(new(path, Version, "chained", BatchJson(intents)), TestActors.Person);
+        var batch = ProposalCommands.ComposeBatch(new(path, Version, BaseDraft, BatchJson(intents)), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         Assert.All(batch.Value!.Intents, AssertCreatedObjectsMatch);
-        var operations = ReadDraft(path, "chained").Operations;
+        var operations = ReadDraft(path, BaseDraft).Operations;
         var byId = operations.ToDictionary(operation => operation.OperationId);
         var creates = operations.Where(operation => operation.Kind.EndsWith("/createPhonemes", StringComparison.Ordinal))
             .ToArray();
@@ -130,18 +303,15 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
     [Fact]
     public void ChainedDependenciesKeepCreatorsAndTheFullRemovalClosureAfterReorderedDryRun()
     {
-        using var cache = pristine.NewScratch();
-        var path = cache.ProjectId.Path;
-        cache.Dispose();
-        var firstPhoneme = StartDraft(path, "closure");
+        var (path, firstPhoneme) = shared.RestoreStarted(pristine);
         var intents = Enumerable.Range(0, 8).Select(index => ("compose-author-phoneme",
             (object)new { name = $"p{index}", representations = new[] { $"x{index}" } })).ToArray();
-        var batch = ProposalCommands.ComposeBatch(new(path, Version, "closure", BatchJson(intents)), TestActors.Person);
+        var batch = ProposalCommands.ComposeBatch(new(path, Version, BaseDraft, BatchJson(intents)), TestActors.Person);
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
-        var independent = ProposalCommands.ComposeAuthorNaturalClass(new(path, Version, "closure",
+        var independent = ProposalCommands.ComposeAuthorNaturalClass(new(path, Version, BaseDraft,
             JsonSerializer.Serialize(new { name = "first", abbreviation = "F", members = new[] { firstPhoneme } })), TestActors.Person);
         Assert.True(independent.Succeeded, independent.Refusal?.Message);
-        var before = ReadDraft(path, "closure");
+        var before = ReadDraft(path, BaseDraft);
         var creators = before.Operations.Where(operation => operation.EntityId is not null)
             .ToDictionary(operation => operation.EntityId!, operation => operation.OperationId);
         foreach (var operation in before.Operations.Where(operation =>
@@ -153,17 +323,17 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
             operation.Kind.EndsWith("/createPhonemes", StringComparison.Ordinal)).OperationId;
         var expectedRemoved = batch.Value.Intents.Skip(3).SelectMany(intent => intent.Operations)
             .Select(operation => operation.OperationId).ToHashSet(StringComparer.Ordinal);
-        var refused = ProposalCommands.RemoveOperations(new(path, Version, "closure", [pivot], Force: false));
+        var refused = ProposalCommands.RemoveOperations(new(path, Version, BaseDraft, [pivot], Force: false));
         Assert.Equal("operation.invalid-dependency", refused.Refusal?.Code);
         Assert.Contains(batch.Value.Intents[^1].Operations[0].OperationId, refused.Refusal!.Message);
         Assert.Equal(before.Operations.Select(operation => operation.OperationId),
-            ReadDraft(path, "closure").Operations.Select(operation => operation.OperationId));
+            ReadDraft(path, BaseDraft).Operations.Select(operation => operation.OperationId));
 
-        var removed = ProposalCommands.RemoveOperations(new(path, Version, "closure", [pivot], Force: true));
+        var removed = ProposalCommands.RemoveOperations(new(path, Version, BaseDraft, [pivot], Force: true));
         Assert.True(removed.Succeeded, removed.Refusal?.Message);
         Assert.Equal(expectedRemoved.Order(StringComparer.Ordinal), removed.Value!.RemovedOperationIds
             .Concat(removed.Value.ForcedDependents.Select(operation => operation.OperationId)).Order(StringComparer.Ordinal));
-        var after = ReadDraft(path, "closure");
+        var after = ReadDraft(path, BaseDraft);
         Assert.Equal(before.Operations.Where(operation => !expectedRemoved.Contains(operation.OperationId))
             .Select(operation => operation.OperationId), after.Operations.Select(operation => operation.OperationId));
         Assert.All(independent.Value!.Operations, operation =>
@@ -195,9 +365,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
     [InlineData("""{"intents":[],"intents":[{"verb":"compose-author-phoneme","intent":{"name":"a","representations":["a"]}}]}""", "one property, 'intents'")]
     public void ABatchFileIsClosed(string json, string expected)
     {
-        using var cache = pristine.NewScratch();
-        var path = cache.ProjectId.Path;
-        cache.Dispose();
+        var path = shared.RestorePristine(pristine);
         Assert.True(ProposalCommands.New(new(path, Version, "closed", "Closed batch shape"), TestActors.Person).Succeeded);
 
         var refused = ProposalCommands.ComposeBatch(new(path, Version, "closed", json), TestActors.Person);
@@ -211,9 +379,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
     [Fact]
     public void ABatchIntentCarriesItsSiblingCitationToEveryLoweredOperation()
     {
-        using var cache = pristine.NewScratch();
-        var path = cache.ProjectId.Path;
-        cache.Dispose();
+        var path = shared.RestorePristine(pristine);
         var seed = pristine.Seed;
         var intent = new
         {
@@ -256,26 +422,20 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
     [InlineData("""{"intents":[{"verb":"compose-author-phoneme","intent":{},"citation":{"source":"Grammar"},"citation":{"source":"Other"}}]}""", "repeats a property")]
     public void ABatchRejectsMalformedCitationShapes(string json, string expected)
     {
-        using var cache = pristine.NewScratch();
-        var path = cache.ProjectId.Path;
-        cache.Dispose();
-        StartDraft(path, "bad-citation");
-        var before = ReadDraft(path, "bad-citation").Operations.Count;
+        var (path, _) = shared.RestoreStarted(pristine);
+        var before = ReadDraft(path, BaseDraft).Operations.Count;
 
-        var refused = ProposalCommands.ComposeBatch(new(path, Version, "bad-citation", json), TestActors.Person);
+        var refused = ProposalCommands.ComposeBatch(new(path, Version, BaseDraft, json), TestActors.Person);
 
         Assert.False(refused.Succeeded);
         Assert.Contains(expected, refused.Refusal!.Message);
-        Assert.Equal(before, ReadDraft(path, "bad-citation").Operations.Count);
+        Assert.Equal(before, ReadDraft(path, BaseDraft).Operations.Count);
     }
 
     [Fact]
     public void ABatchAcceptsA300CharacterLocatorAndRefusesA301CharacterOneNamingTheIntentAndTheLength()
     {
-        using var cache = pristine.NewScratch();
-        var path = cache.ProjectId.Path;
-        cache.Dispose();
-        StartDraft(path, "locator-limit");
+        var (path, _) = shared.RestoreStarted(pristine);
         string Batch(int length) => System.Text.Json.JsonSerializer.Serialize(new
         {
             intents = new object[]
@@ -289,7 +449,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
             },
         });
 
-        var refused = ProposalCommands.ComposeBatch(new(path, Version, "locator-limit", Batch(301)), TestActors.Person);
+        var refused = ProposalCommands.ComposeBatch(new(path, Version, BaseDraft, Batch(301)), TestActors.Person);
 
         Assert.False(refused.Succeeded);
         Assert.Contains("Intent 1 (compose-author-phoneme)", refused.Refusal!.Message);
@@ -303,11 +463,8 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
     [Fact]
     public void NamedCreatedValuesBindPhonemesAndRulesInOneDraft()
     {
-        using var cache = pristine.NewScratch();
-        var path = cache.ProjectId.Path;
-        cache.Dispose();
-        StartDraft(path, "named-values");
-        var result = ProposalCommands.ComposeBatch(new(path, Version, "named-values", """
+        var (path, _) = shared.RestoreStarted(pristine);
+        var result = ProposalCommands.ComposeBatch(new(path, Version, BaseDraft, """
             {"intents":[
               {"verb":"compose-author-phonological-feature","as":"identity","intent":
                 {"name":"identity","values":[{"name":"letter"},{"name":"slash"},{"name":"accent"}]}},
@@ -326,7 +483,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
             ]}
             """), TestActors.Person);
         Assert.True(result.Succeeded, result.Refusal?.Message);
-        var draft = ReadDraft(path, "named-values");
+        var draft = ReadDraft(path, BaseDraft);
         var proposal = ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(draft));
         ProposalOperationSlotValidator.Validate(proposal);
         using var scratch = DryRunScratch.Adopt(new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(path),
@@ -354,12 +511,9 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
     [InlineData("lookup:phonological-feature-value:identity|missing", "matches nothing")]
     public void AnUnresolvedFeatureValueRefusesTheWholeBatch(string reference, string reason)
     {
-        using var cache = pristine.NewScratch();
-        var path = cache.ProjectId.Path;
-        cache.Dispose();
-        StartDraft(path, "bad-value");
-        var before = ReadDraft(path, "bad-value").Operations.Count;
-        var result = ProposalCommands.ComposeBatch(new(path, Version, "bad-value", $$$"""
+        var (path, _) = shared.RestoreStarted(pristine);
+        var before = ReadDraft(path, BaseDraft).Operations.Count;
+        var result = ProposalCommands.ComposeBatch(new(path, Version, BaseDraft, $$$"""
             {"intents":[
               {"verb":"compose-author-phonological-feature","as":"identity","intent":
                 {"name":"identity","values":[{"name":"one"},{"name":"two"}]}},
@@ -369,7 +523,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
             """), TestActors.Person);
         Assert.False(result.Succeeded);
         Assert.Contains(reason, result.Refusal!.Message);
-        Assert.Equal(before, ReadDraft(path, "bad-value").Operations.Count);
+        Assert.Equal(before, ReadDraft(path, BaseDraft).Operations.Count);
     }
 
     private const string LabelledPhoneme =
@@ -382,18 +536,15 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
     [Fact]
     public void ALaterIntentNamesWhatAnEarlierOneCreatedByItsLabel()
     {
-        using var cache = pristine.NewScratch();
-        var path = cache.ProjectId.Path;
-        cache.Dispose();
-        StartDraft(path, "labelled");
+        var (path, _) = shared.RestoreStarted(pristine);
 
-        var batch = ProposalCommands.ComposeBatch(new(path, Version, "labelled", (
+        var batch = ProposalCommands.ComposeBatch(new(path, Version, BaseDraft, (
             "{'intents': [" + LabelledPhoneme + "," + Members("@ph", "back") + "," + Members("@ph:phonemes", "back2") + "]}")
             .Replace('\'', '"')), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         var phoneme = batch.Value!.Intents[0].CreatedObjects.Single(created => created.Kind.EndsWith("/createPhonemes")).Id;
-        var draft = ReadDraft(path, "labelled");
+        var draft = ReadDraft(path, BaseDraft);
         Assert.Equal(2, draft.Operations.Count(operation => operation.Kind.EndsWith("/createNaturalClasses")));
         var provenance = JsonSerializer.Serialize(ReplayProvenance.Without(draft.ComposerProvenance));
         Assert.DoesNotContain("@ph", provenance);
@@ -406,11 +557,8 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
     [InlineData("duplicate", "Intent 1", "already declared")]
     public void ALabelThatCannotBeResolvedIsRefusedByNameAndNothingIsAdded(string case_, string intent, string reason)
     {
-        using var cache = pristine.NewScratch();
-        var path = cache.ProjectId.Path;
-        cache.Dispose();
-        StartDraft(path, "unresolved");
-        var before = ReadDraft(path, "unresolved").Operations.Count;
+        var (path, _) = shared.RestoreStarted(pristine);
+        var before = ReadDraft(path, BaseDraft).Operations.Count;
         var entries = case_ switch
         {
             "later" => Members("@ph") + "," + LabelledPhoneme,
@@ -418,30 +566,27 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
             _ => LabelledPhoneme + "," + Members("@ph:" + case_),
         };
 
-        var refused = ProposalCommands.ComposeBatch(new(path, Version, "unresolved",
+        var refused = ProposalCommands.ComposeBatch(new(path, Version, BaseDraft,
             ("{'intents': [" + entries + "]}").Replace('\'', '"')), TestActors.Person);
 
         Assert.Equal("draft.invalid", refused.Refusal?.Code);
         Assert.Contains(intent, refused.Refusal!.Message);
         Assert.Contains(reason, refused.Refusal.Message);
-        Assert.Equal(before, ReadDraft(path, "unresolved").Operations.Count);
+        Assert.Equal(before, ReadDraft(path, BaseDraft).Operations.Count);
     }
 
     [Fact]
     public void LiteralRepresentationsAndNamesDoNotBecomeReferences()
     {
-        using var cache = pristine.NewScratch();
-        var path = cache.ProjectId.Path;
-        cache.Dispose();
-        StartDraft(path, "literal-references");
-        var result = ProposalCommands.ComposeBatch(new(path, Version, "literal-references", """
+        var (path, _) = shared.RestoreStarted(pristine);
+        var result = ProposalCommands.ComposeBatch(new(path, Version, BaseDraft, """
             {"intents":[
               {"verb":"compose-author-phoneme","as":"ph","intent":{"name":"o","representations":["o"]}},
               {"verb":"compose-author-phoneme","intent":{"name":"@ph","representations":["@ph","lookup:phoneme:a"]}}
             ]}
             """), TestActors.Person);
         Assert.True(result.Succeeded, result.Refusal?.Message);
-        var recorded = ReadDraft(path, "literal-references").ComposerProvenance.Last().GetProperty("input");
+        var recorded = ReadDraft(path, BaseDraft).ComposerProvenance.Last().GetProperty("input");
         Assert.Equal("@ph", recorded.GetProperty("name").GetString());
         Assert.Equal(new[] { "@ph", "lookup:phoneme:a" },
             recorded.GetProperty("representations").EnumerateArray().Select(item => item.GetString()));
@@ -450,12 +595,9 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
     [Fact]
     public void ATextThatNamesNoDeclaredLabelIsLeftAsAuthored()
     {
-        using var cache = pristine.NewScratch();
-        var path = cache.ProjectId.Path;
-        cache.Dispose();
-        StartDraft(path, "literal");
+        var (path, _) = shared.RestoreStarted(pristine);
 
-        var batch = ProposalCommands.ComposeBatch(new(path, Version, "literal", BatchJson(
+        var batch = ProposalCommands.ComposeBatch(new(path, Version, BaseDraft, BatchJson(
             [("compose-author-phoneme", new { name = "@home", representations = new[] { "o" } })])), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
@@ -464,18 +606,15 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
     [Fact]
     public void PlainTextEqualToADeclaredLabelIsNeverReplacedButTheAtFormIs()
     {
-        using var cache = pristine.NewScratch();
-        var path = cache.ProjectId.Path;
-        cache.Dispose();
-        StartDraft(path, "plain");
+        var (path, _) = shared.RestoreStarted(pristine);
 
-        var batch = ProposalCommands.ComposeBatch(new(path, Version, "plain", (
+        var batch = ProposalCommands.ComposeBatch(new(path, Version, BaseDraft, (
             "{'intents': [" + LabelledPhoneme + "," +
             "{'verb': 'compose-author-phoneme', 'intent': {'name': 'ph', 'representations': ['p']}}," +
             Members("@ph", "ph") + "]}").Replace('\'', '"')), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
-        var provenance = JsonSerializer.Serialize(ReplayProvenance.Without(ReadDraft(path, "plain").ComposerProvenance));
+        var provenance = JsonSerializer.Serialize(ReplayProvenance.Without(ReadDraft(path, BaseDraft).ComposerProvenance));
         JsonAssert.HasMember(provenance, "name", "ph");
         Assert.DoesNotContain("@ph", provenance);
     }
@@ -506,13 +645,10 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
     [Fact]
     public void AnAliasOverTheLimitIsRefusedBeforeAnyIntentRuns()
     {
-        using var cache = pristine.NewScratch();
-        var path = cache.ProjectId.Path;
-        cache.Dispose();
-        var phoneme = StartDraft(path, "alias");
-        var before = ReadDraft(path, "alias").Operations.Count;
+        var (path, phoneme) = shared.RestoreStarted(pristine);
+        var before = ReadDraft(path, BaseDraft).Operations.Count;
 
-        var refused = ProposalCommands.ComposeBatch(new(path, Version, "alias", Raw(
+        var refused = ProposalCommands.ComposeBatch(new(path, Version, BaseDraft, Raw(
             "{\"verb\": \"compose-author-phoneme\", \"intent\": {\"name\": \"o\", \"representations\": [\"o\"]}}",
             "{\"verb\": \"compose-author-phoneme\"," + LongAlias + ", \"intent\": {\"name\": \"u\", \"representations\": [\"u\"]}}")), TestActors.Person);
 
@@ -521,20 +657,17 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         Assert.Contains("'as'", refused.Refusal.Message);
         Assert.Contains("21", refused.Refusal.Message);
         Assert.Equal("as", refused.Refusal.Facts["field"]);
-        Assert.Equal(before, ReadDraft(path, "alias").Operations.Count);
+        Assert.Equal(before, ReadDraft(path, BaseDraft).Operations.Count);
         _ = phoneme;
     }
 
     [Fact]
     public void AMissingRulePlacementIsRefusedAtItsIndexBeforeAnyIntentRuns()
     {
-        using var cache = pristine.NewScratch();
-        var path = cache.ProjectId.Path;
-        cache.Dispose();
-        var phoneme = StartDraft(path, "placement");
-        var before = ReadDraft(path, "placement").Operations.Count;
+        var (path, phoneme) = shared.RestoreStarted(pristine);
+        var before = ReadDraft(path, BaseDraft).Operations.Count;
 
-        var refused = ProposalCommands.ComposeBatch(new(path, Version, "placement", Raw(
+        var refused = ProposalCommands.ComposeBatch(new(path, Version, BaseDraft, Raw(
             RuleEntry(phoneme, "first"), RuleEntry(phoneme, "second"))), TestActors.Person);
 
         Assert.Equal("draft.invalid", refused.Refusal?.Code);
@@ -542,37 +675,31 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         Assert.Contains("requires declared placement", refused.Refusal.Message);
         Assert.Equal("placement", refused.Refusal.Facts["field"]);
         Assert.Equal("1", refused.Refusal.Facts["intentIndex"]);
-        Assert.Equal(before, ReadDraft(path, "placement").Operations.Count);
+        Assert.Equal(before, ReadDraft(path, BaseDraft).Operations.Count);
     }
 
     [Fact]
     public void ARulePlacedAfterALabelAnEarlierIntentInTheBatchCreatesPassesPreflightAndApplies()
     {
-        using var cache = pristine.NewScratch();
-        var path = cache.ProjectId.Path;
-        cache.Dispose();
-        var phoneme = StartDraft(path, "anchored");
-        var before = ReadDraft(path, "anchored").Operations.Count;
+        var (path, phoneme) = shared.RestoreStarted(pristine);
+        var before = ReadDraft(path, BaseDraft).Operations.Count;
 
-        var batch = ProposalCommands.ComposeBatch(new(path, Version, "anchored", Raw(
+        var batch = ProposalCommands.ComposeBatch(new(path, Version, BaseDraft, Raw(
             RuleEntry(phoneme, "first", "\"as\": \"firstrule\""),
             RuleEntry(phoneme, "second", null, "{\"after\": \"@firstrule\"}"))), TestActors.Person);
 
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
-        Assert.True(ReadDraft(path, "anchored").Operations.Count > before);
-        Assert.Equal(ReadDraft(path, "anchored").Operations.Count, batch.Value!.OperationCount);
+        Assert.True(ReadDraft(path, BaseDraft).Operations.Count > before);
+        Assert.Equal(ReadDraft(path, BaseDraft).Operations.Count, batch.Value!.OperationCount);
     }
 
     [Fact]
     public void ABatchReportsEveryStaticProblemAtOnce()
     {
-        using var cache = pristine.NewScratch();
-        var path = cache.ProjectId.Path;
-        cache.Dispose();
-        var phoneme = StartDraft(path, "everything");
-        var before = ReadDraft(path, "everything").Operations.Count;
+        var (path, phoneme) = shared.RestoreStarted(pristine);
+        var before = ReadDraft(path, BaseDraft).Operations.Count;
 
-        var refused = ProposalCommands.ComposeBatch(new(path, Version, "everything", Raw(
+        var refused = ProposalCommands.ComposeBatch(new(path, Version, BaseDraft, Raw(
             "{\"verb\": \"compose-author-phoneme\"," + LongAlias + ", \"intent\": {\"name\": \"u\", \"representations\": [\"u\"]}}",
             RuleEntry(phoneme, "first"),
             RuleEntry(phoneme, "second"),
@@ -592,7 +719,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         Assert.Equal("4", refused.Refusal.Facts["itemCount"]);
         Assert.Equal("4", refused.Refusal.Facts["problemCount"]);
         Assert.Equal("0,2,3,4", refused.Refusal.Facts["problemIntents"]);
-        Assert.Equal(before, ReadDraft(path, "everything").Operations.Count);
+        Assert.Equal(before, ReadDraft(path, BaseDraft).Operations.Count);
     }
 
     private static string FiveWithTwoBad(string phoneme) => BatchJson(
@@ -607,13 +734,10 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
     [Fact]
     public void TwoBadItemsOutOfFiveAreBothListedAndNothingIsStaged()
     {
-        using var cache = pristine.NewScratch();
-        var path = cache.ProjectId.Path;
-        cache.Dispose();
-        var phoneme = StartDraft(path, "two-bad");
-        var before = ReadDraft(path, "two-bad").Operations.Count;
+        var (path, phoneme) = shared.RestoreStarted(pristine);
+        var before = ReadDraft(path, BaseDraft).Operations.Count;
 
-        var refused = ProposalCommands.ComposeBatch(new(path, Version, "two-bad", FiveWithTwoBad(phoneme)), TestActors.Person);
+        var refused = ProposalCommands.ComposeBatch(new(path, Version, BaseDraft, FiveWithTwoBad(phoneme)), TestActors.Person);
 
         Assert.False(refused.Succeeded);
         Assert.Equal("draft.invalid", refused.Refusal!.Code);
@@ -631,25 +755,22 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         Assert.False(items[0].TryGetProperty("afterFailedItem", out _));
         Assert.True(items[1].GetProperty("afterFailedItem").GetBoolean());
         Assert.Equal("2", refused.Refusal.Facts["itemCount"]);
-        Assert.Equal(before, ReadDraft(path, "two-bad").Operations.Count);
+        Assert.Equal(before, ReadDraft(path, BaseDraft).Operations.Count);
     }
 
     [Fact]
     public void ValidateComposesEveryItemAndStagesNothing()
     {
-        using var cache = pristine.NewScratch();
-        var path = cache.ProjectId.Path;
-        cache.Dispose();
-        var phoneme = StartDraft(path, "validate");
-        var before = ReadDraft(path, "validate").Operations.Count;
+        var (path, phoneme) = shared.RestoreStarted(pristine);
+        var before = ReadDraft(path, BaseDraft).Operations.Count;
 
-        var bad = ProposalCommands.ComposeBatch(new(path, Version, "validate", FiveWithTwoBad(phoneme), null, true), TestActors.Person);
+        var bad = ProposalCommands.ComposeBatch(new(path, Version, BaseDraft, FiveWithTwoBad(phoneme), null, true), TestActors.Person);
         Assert.False(bad.Succeeded);
         Assert.Equal([1, 3], JsonDocument.Parse(bad.Refusal!.Facts["items"]).RootElement.EnumerateArray()
             .Select(item => item.GetProperty("index").GetInt32()));
         Assert.Contains("validate only", bad.Refusal.Message);
 
-        var good = ProposalCommands.ComposeBatch(new(path, Version, "validate", BatchJson(
+        var good = ProposalCommands.ComposeBatch(new(path, Version, BaseDraft, BatchJson(
         [
             ("compose-author-natural-class", new { name = "vowels", abbreviation = "V", members = new[] { phoneme } }),
             ("compose-author-natural-class", new { name = "front", abbreviation = "F", members = new[] { phoneme } }),
@@ -657,9 +778,9 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         Assert.True(good.Succeeded, good.Refusal?.Message);
         Assert.True(good.Value!.Validated);
         Assert.Equal(2, good.Value.Intents.Count);
-        Assert.Equal(before, ReadDraft(path, "validate").Operations.Count);
+        Assert.Equal(before, ReadDraft(path, BaseDraft).Operations.Count);
 
-        var real = ProposalCommands.ComposeBatch(new(path, Version, "validate", BatchJson(
+        var real = ProposalCommands.ComposeBatch(new(path, Version, BaseDraft, BatchJson(
         [
             ("compose-author-natural-class", new { name = "vowels", abbreviation = "V", members = new[] { phoneme } }),
         ])), TestActors.Person);
@@ -670,13 +791,10 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
     [Fact]
     public void TheItemsListIsCappedAtOneThousandAndCountsTheRest()
     {
-        using var cache = pristine.NewScratch();
-        var path = cache.ProjectId.Path;
-        cache.Dispose();
-        StartDraft(path, "capped");
+        var (path, _) = shared.RestoreStarted(pristine);
         var entry = "{\"verb\": \"not-a-verb\", \"intent\": {}}";
 
-        var refused = ProposalCommands.ComposeBatch(new(path, Version, "capped", Raw(Enumerable.Repeat(entry, 1002).ToArray())), TestActors.Person);
+        var refused = ProposalCommands.ComposeBatch(new(path, Version, BaseDraft, Raw(Enumerable.Repeat(entry, 1002).ToArray())), TestActors.Person);
 
         Assert.False(refused.Succeeded);
         var items = JsonDocument.Parse(refused.Refusal!.Facts["items"]).RootElement;
@@ -691,10 +809,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
     [Fact]
     public void TheItemsListIsCappedOnTheComposerPathToo()
     {
-        using var cache = pristine.NewScratch();
-        var path = cache.ProjectId.Path;
-        cache.Dispose();
-        var phoneme = StartDraft(path, "capped-composer");
+        var (path, phoneme) = shared.RestoreStarted(pristine);
         var intents = new List<(string Verb, object Intent)>
         {
             ("compose-author-natural-class", new { name = "vowels", abbreviation = "V", members = new[] { phoneme } }),
@@ -702,7 +817,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         for (var index = 0; index < 1002; index++)
             intents.Add(("compose-author-natural-class", new { name = "again", abbreviation = "V", members = new[] { phoneme } }));
 
-        var refused = ProposalCommands.ComposeBatch(new(path, Version, "capped-composer", BatchJson([.. intents])), TestActors.Person);
+        var refused = ProposalCommands.ComposeBatch(new(path, Version, BaseDraft, BatchJson([.. intents])), TestActors.Person);
 
         Assert.False(refused.Succeeded);
         Assert.Equal(1000, JsonDocument.Parse(refused.Refusal!.Facts["items"]).RootElement.GetArrayLength());
@@ -714,11 +829,8 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
     [Fact]
     public void ARefusedItemBesideAnEditOfADraftCreatedClassLeavesTheEditAndLaterItemsUnaffected()
     {
-        using var cache = pristine.NewScratch();
-        var path = cache.ProjectId.Path;
-        cache.Dispose();
-        StartDraft(path, "rollback");
-        var created = ProposalCommands.ComposeBatch(new(path, Version, "rollback", Raw(
+        var (path, _) = shared.RestoreStarted(pristine);
+        var created = ProposalCommands.ComposeBatch(new(path, Version, BaseDraft, Raw(
             "{\"verb\": \"compose-author-phoneme\", \"as\": \"pa\", \"intent\": {\"name\": \"qa\", \"representations\": [\"qa\"]}}",
             "{\"verb\": \"compose-author-phoneme\", \"as\": \"pb\", \"intent\": {\"name\": \"qb\", \"representations\": [\"qb\"]}}",
             "{\"verb\": \"compose-author-natural-class\", \"as\": \"nc\", \"intent\": {\"name\": \"qs\", \"abbreviation\": \"QS\", \"members\": [\"@pa\", \"@pb\"]}}")), TestActors.Person);
@@ -726,9 +838,9 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         var classId = created.Value!.Intents[2].CreatedObjects.First(item => item.Kind.Contains("NaturalClass", StringComparison.OrdinalIgnoreCase)).Id;
         var aId = created.Value.Intents[0].CreatedObjects.First().Id;
         var bId = created.Value.Intents[1].CreatedObjects.First().Id;
-        var before = ReadDraft(path, "rollback").Operations.Count;
+        var before = ReadDraft(path, BaseDraft).Operations.Count;
 
-        var batch = ProposalCommands.ComposeBatch(new(path, Version, "rollback", Raw(
+        var batch = ProposalCommands.ComposeBatch(new(path, Version, BaseDraft, Raw(
             "{\"verb\": \"compose-edit-natural-class\", \"intent\": {\"target\": \"" + classId + "\", \"expectedMembers\": [\"" + aId + "\", \"" + bId + "\"], \"members\": [\"" + aId + "\"]}}",
             "{\"verb\": \"compose-author-natural-class\", \"intent\": {\"name\": \"dup\", \"abbreviation\": \"QS\", \"members\": [\"" + aId + "\"]}}",
             "{\"verb\": \"compose-author-natural-class\", \"intent\": {\"name\": \"fine\", \"abbreviation\": \"FN\", \"members\": [\"" + aId + "\"]}}")), TestActors.Person);
@@ -736,8 +848,8 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
         Assert.False(batch.Succeeded);
         Assert.Equal([1], JsonDocument.Parse(batch.Refusal!.Facts["items"]).RootElement.EnumerateArray()
             .Select(item => item.GetProperty("index").GetInt32()));
-        Assert.Equal(before, ReadDraft(path, "rollback").Operations.Count);
-        var validated = ProposalCommands.ComposeBatch(new(path, Version, "rollback", Raw(
+        Assert.Equal(before, ReadDraft(path, BaseDraft).Operations.Count);
+        var validated = ProposalCommands.ComposeBatch(new(path, Version, BaseDraft, Raw(
             "{\"verb\": \"compose-edit-natural-class\", \"intent\": {\"target\": \"" + classId + "\", \"expectedMembers\": [\"" + aId + "\", \"" + bId + "\"], \"members\": [\"" + aId + "\"]}}",
             "{\"verb\": \"compose-author-natural-class\", \"intent\": {\"name\": \"fine\", \"abbreviation\": \"FN\", \"members\": [\"" + aId + "\"]}}"), null, true), TestActors.Person);
         Assert.True(validated.Succeeded, validated.Refusal?.Message);
@@ -746,9 +858,7 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
     [Fact]
     public void AFailedBatchLeavesNoEmptyDraftBehindAndTheNextNewDraftSucceeds()
     {
-        using var cache = pristine.NewScratch();
-        var path = cache.ProjectId.Path;
-        cache.Dispose();
+        var path = shared.RestorePristine(pristine);
         Assert.True(ProposalCommands.New(new(path, Version, "gone", "Failed batch"), TestActors.Person).Succeeded);
 
         var refused = ProposalCommands.ComposeBatch(new(path, Version, "gone", Raw(
@@ -763,25 +873,20 @@ public sealed class ComposeBatchTests(PristineProjectFixture pristine)
     [Fact]
     public void AFailedBatchKeepsADraftThatAlreadyHoldsWork()
     {
-        using var cache = pristine.NewScratch();
-        var path = cache.ProjectId.Path;
-        cache.Dispose();
-        StartDraft(path, "keeps");
+        var (path, _) = shared.RestoreStarted(pristine);
 
-        var refused = ProposalCommands.ComposeBatch(new(path, Version, "keeps", Raw(
+        var refused = ProposalCommands.ComposeBatch(new(path, Version, BaseDraft, Raw(
             "{\"verb\": \"compose-author-phoneme\"," + LongAlias + ", \"intent\": {\"name\": \"u\", \"representations\": [\"u\"]}}")), TestActors.Person);
 
         Assert.False(refused.Succeeded);
         Assert.DoesNotContain("discarded", refused.Refusal!.Message);
-        Assert.NotEmpty(ReadDraft(path, "keeps").Operations);
+        Assert.NotEmpty(ReadDraft(path, BaseDraft).Operations);
     }
 
     [Fact]
     public void AnEmptyDraftNameIsRefusedAsNotFound()
     {
-        using var cache = pristine.NewScratch();
-        var path = cache.ProjectId.Path;
-        cache.Dispose();
+        var path = shared.RestorePristine(pristine);
 
         var refused = ProposalCommands.ComposeBatch(new(path, Version, "", Raw(
             "{\"verb\": \"compose-author-phoneme\", \"intent\": {\"name\": \"u\", \"representations\": [\"u\"]}}")), TestActors.Person);
