@@ -94,6 +94,9 @@ internal sealed class TrialWitnessReader
     private readonly string? _reportDigest;
     private readonly string _evidenceDigest;
 
+    private readonly IReadOnlyDictionary<(string? WritingSystem, string Original), List<string>> _beforeLowercase;
+    private readonly IReadOnlyDictionary<(string? WritingSystem, string Original), List<string>> _afterLowercase;
+
     private TrialWitnessReader(
         ITrialEvidenceReader evidence,
         ReviewInputArtifact artifact,
@@ -101,7 +104,9 @@ internal sealed class TrialWitnessReader
         string jobId,
         string reportId,
         string? reportDigest,
-        string evidenceDigest)
+        string evidenceDigest,
+        IReadOnlyDictionary<(string? WritingSystem, string Original), List<string>> beforeLowercase,
+        IReadOnlyDictionary<(string? WritingSystem, string Original), List<string>> afterLowercase)
     {
         _evidence = evidence;
         _artifact = artifact;
@@ -110,6 +115,8 @@ internal sealed class TrialWitnessReader
         _reportId = reportId;
         _reportDigest = reportDigest;
         _evidenceDigest = evidenceDigest;
+        _beforeLowercase = beforeLowercase;
+        _afterLowercase = afterLowercase;
     }
 
     internal static TrialWitnessReader Open(
@@ -124,6 +131,12 @@ internal sealed class TrialWitnessReader
             throw new InvalidDataException("Trial input cases count does not match report provenance.");
 
         evidence.VerifyChainsAvailable(provenance.BeforeAssessmentIds.Concat(provenance.AfterAssessmentIds));
+        // Read sidecar-backed dispatch/partial maps eagerly so unreadable evidence fails in Open/TryOpen, not mid-page.
+        _ = evidence.PartitionsWithBeforeDispatch;
+        _ = evidence.BeforeDispatched;
+        _ = evidence.BeforePartial;
+        var beforeLowercase = evidence.ReadBeforeLowercase();
+        var afterLowercase = evidence.ReadAfterLowercase();
         var stampSource = string.Join("\0",
             reportId,
             reportDigest ?? "",
@@ -132,7 +145,8 @@ internal sealed class TrialWitnessReader
             string.Join(",", provenance.AfterAssessmentIds));
         var evidenceDigest = "sha256:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(stampSource)));
 
-        return new TrialWitnessReader(evidence, artifact, provenance, jobId, reportId, reportDigest, evidenceDigest);
+        return new TrialWitnessReader(evidence, artifact, provenance, jobId, reportId, reportDigest, evidenceDigest,
+            beforeLowercase, afterLowercase);
     }
 
     internal static TrialWitnessReader? TryOpen(MotifDatabase database, string jobId, string reportId, string? reportDigest)
@@ -160,9 +174,9 @@ internal sealed class TrialWitnessReader
             if (!neededByWs.TryGetValue(wsKey, out var set)) neededByWs[wsKey] = set = new(StringComparer.Ordinal);
             set.Add(item.Word);
             if (_artifact.BeforeExpansionForms?.TryGetValue(item.CaseKey, out var planned) == true) set.Add(planned);
-            if (_evidence.BeforeLowercase.TryGetValue((item.WritingSystemId, item.Word), out var bList))
+            if (_beforeLowercase.TryGetValue((item.WritingSystemId, item.Word), out var bList))
                 foreach (var form in bList) set.Add(form);
-            if (_evidence.AfterLowercase.TryGetValue((item.WritingSystemId, item.Word), out var aList))
+            if (_afterLowercase.TryGetValue((item.WritingSystemId, item.Word), out var aList))
                 foreach (var form in aList) set.Add(form);
         }
 
@@ -208,13 +222,13 @@ internal sealed class TrialWitnessReader
         var planned = _artifact.BeforeExpansionForms?.GetValueOrDefault(item.CaseKey);
         var matchingBefore = planned is not null && WasBeforeDispatched(item.WritingSystemId, planned, beforeWords)
             ? [planned] : Array.Empty<string>();
-        IEnumerable<string> observedBefore = _evidence.BeforeLowercase.TryGetValue((item.WritingSystemId, item.Word), out var bList)
+        IEnumerable<string> observedBefore = _beforeLowercase.TryGetValue((item.WritingSystemId, item.Word), out var bList)
             ? bList.Where(form => WasBeforeDispatched(item.WritingSystemId, form, beforeWords))
             : [];
         IEnumerable<string> partialBefore = _evidence.BeforePartial.TryGetValue(item.CaseKey, out var pObs) && pObs.ExpandedForms is { Count: > 0 }
             ? pObs.ExpandedForms.Select(e => e.Word).Where(form => WasBeforeDispatched(item.WritingSystemId, form, beforeWords))
             : [];
-        IEnumerable<string> observedAfter = _evidence.AfterLowercase.TryGetValue((item.WritingSystemId, item.Word), out var aList)
+        IEnumerable<string> observedAfter = _afterLowercase.TryGetValue((item.WritingSystemId, item.Word), out var aList)
             ? aList
             : [];
         return new[] { item.Word }

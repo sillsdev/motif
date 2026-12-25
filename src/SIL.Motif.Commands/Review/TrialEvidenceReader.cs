@@ -22,8 +22,8 @@ internal interface ITrialEvidenceReader
     IReadOnlySet<string> PartitionsWithBeforeDispatch { get; }
     IReadOnlySet<(string? WritingSystem, string Form)> BeforeDispatched { get; }
     IReadOnlyDictionary<string, TrialReviewObservation> BeforePartial { get; }
-    IReadOnlyDictionary<(string? WritingSystem, string Original), List<string>> BeforeLowercase { get; }
-    IReadOnlyDictionary<(string? WritingSystem, string Original), List<string>> AfterLowercase { get; }
+    IReadOnlyDictionary<(string? WritingSystem, string Original), List<string>> ReadBeforeLowercase();
+    IReadOnlyDictionary<(string? WritingSystem, string Original), List<string>> ReadAfterLowercase();
     bool HoldsSparseDetail { get; }
     bool SupportsRawRows { get; }
     void VerifyChainsAvailable(IEnumerable<string> assessmentIds);
@@ -47,8 +47,7 @@ internal sealed class StoreTrialEvidenceReader : ITrialEvidenceReader
     private readonly string? _beforePartialDigest;
     private (HashSet<string> Partitions, HashSet<(string? WritingSystem, string Form)> Dispatched)? _beforeDispatches;
     private Dictionary<string, TrialReviewObservation>? _beforePartial;
-    private Dictionary<(string? WritingSystem, string Original), List<string>>? _beforeLowercase;
-    private Dictionary<(string? WritingSystem, string Original), List<string>>? _afterLowercase;
+    private bool? _holdsSparseDetail;
 
     internal StoreTrialEvidenceReader(
         MotifDatabase database,
@@ -86,21 +85,22 @@ internal sealed class StoreTrialEvidenceReader : ITrialEvidenceReader
         (_beforeDispatches ??= TrialReviewEvidence.ReadBeforeDispatches(_database, _beforeDispatchRefs)).Dispatched;
     public IReadOnlyDictionary<string, TrialReviewObservation> BeforePartial =>
         _beforePartial ??= TrialReviewEvidence.ReadBeforePartialMap(_database, _beforePartialDigest);
-    public IReadOnlyDictionary<(string? WritingSystem, string Original), List<string>> BeforeLowercase =>
-        _beforeLowercase ??= _assessments.ReadLowercaseMappingsByPartition(BeforePartitions);
-    public IReadOnlyDictionary<(string? WritingSystem, string Original), List<string>> AfterLowercase =>
-        _afterLowercase ??= _assessments.ReadLowercaseMappingsByPartition(AfterPartitions);
+    public IReadOnlyDictionary<(string? WritingSystem, string Original), List<string>> ReadBeforeLowercase() =>
+        _assessments.ReadLowercaseMappingsByPartition(BeforePartitions);
+    public IReadOnlyDictionary<(string? WritingSystem, string Original), List<string>> ReadAfterLowercase() =>
+        _assessments.ReadLowercaseMappingsByPartition(AfterPartitions);
 
     public bool HoldsSparseDetail
     {
         get
         {
-            if (_reportId is null) return false;
+            if (_holdsSparseDetail is { } cached) return cached;
+            if (_reportId is null) return (_holdsSparseDetail = false).Value;
             using var connection = _database.OpenConnection();
             using var command = connection.CreateCommand();
             command.CommandText = "SELECT 1 FROM ReviewReports WHERE ReportId=$id AND DetailAvailable=1 AND IsDeltaIndexed=1;";
             command.Parameters.AddWithValue("$id", _reportId);
-            return command.ExecuteScalar() is not null;
+            return (_holdsSparseDetail = command.ExecuteScalar() is not null).Value;
         }
     }
 
@@ -170,8 +170,8 @@ internal sealed class InMemoryTrialEvidenceReader : ITrialEvidenceReader
     public IReadOnlySet<string> PartitionsWithBeforeDispatch => _partitionsWithBeforeDispatch;
     public IReadOnlySet<(string? WritingSystem, string Form)> BeforeDispatched => _beforeDispatched;
     public IReadOnlyDictionary<string, TrialReviewObservation> BeforePartial => _beforePartial;
-    public IReadOnlyDictionary<(string? WritingSystem, string Original), List<string>> BeforeLowercase => _beforeLowercase;
-    public IReadOnlyDictionary<(string? WritingSystem, string Original), List<string>> AfterLowercase => _afterLowercase;
+    public IReadOnlyDictionary<(string? WritingSystem, string Original), List<string>> ReadBeforeLowercase() => _beforeLowercase;
+    public IReadOnlyDictionary<(string? WritingSystem, string Original), List<string>> ReadAfterLowercase() => _afterLowercase;
     public bool HoldsSparseDetail { get; init; }
     public bool SupportsRawRows { get; init; } = true;
     public int RawRowLoadCount { get; private set; }
@@ -237,7 +237,17 @@ internal sealed class InMemoryTrialEvidenceReader : ITrialEvidenceReader
     public ReviewInputArtifact? ReadInputArtifact(ReviewInputReference reference) => _artifacts.GetValueOrDefault(reference.Sha256);
     public AssessmentRepository.OwnDeltaWords ReadOwnDeltaWords(string assessmentId) =>
         _ownDeltas.TryGetValue(assessmentId, out var delta) ? delta : new(null, [], []);
-    public IReadOnlyList<string> ReadOwnIncompleteWords(string assessmentId) => _ownIncomplete.GetValueOrDefault(assessmentId) ?? [];
+    public IReadOnlyList<string> ReadOwnIncompleteWords(string assessmentId)
+    {
+        var result = new HashSet<string>(StringComparer.Ordinal);
+        if (_ownIncomplete.TryGetValue(assessmentId, out var explicitWords))
+            result.UnionWith(explicitWords);
+        if (_assessments.TryGetValue(assessmentId, out var entry))
+            foreach (var word in ReadOwnDeltaWords(assessmentId).ChangedWords)
+                if (entry.Words.TryGetValue(word, out var row) && row.IsIncomplete)
+                    result.Add(word);
+        return [.. result];
+    }
 
     public bool LoadRawRows(TrialEvidenceSide side, Func<string?, IReadOnlySet<string>?> formsForWs,
         Dictionary<(string? WritingSystemId, string Word), WordLayers.RawRow> target, bool ignoreMissing = false)

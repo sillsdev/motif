@@ -179,7 +179,7 @@ public static class TrialReportRowsExport
                             {
                                 TrialWitnessPage? page;
                                 try { page = witnessReader.ReadPage(start, 200); }
-                                catch (Exception exception) when (exception is InvalidDataException or JsonException or
+                                catch (Exception exception) when (exception is IOException or InvalidDataException or JsonException or
                                     AssessmentExpiredException or KeyNotFoundException)
                                 {
                                     page = null;

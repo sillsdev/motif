@@ -1,12 +1,14 @@
 using System.Text.Json;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Review;
+using SIL.Motif.Contract;
 using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.HandAnalysis;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Parsing;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host;
@@ -256,5 +258,63 @@ public sealed class TrialEvidenceReaderTests
             return CommandOutcome<string>.Success("");
         });
         Assert.True(check.Succeeded, check.Refusal?.Message);
+    }
+
+    [Fact]
+    public void MissingReviewBeforeSidecar_ReportsWitnessListIncompleteNotOutUnwritable()
+    {
+        using var fixture = new SqliteProjectFixture();
+        var s1 = Sig(1);
+        var forms = new[]
+        {
+            new ProposalCompareExports.FormSpec("kept", [], [], "ws")
+                { Rows = (Word("kept", "analysed", [AnalysisOf(s1)]), Word("kept", "analysed", [AnalysisOf(s1)])) },
+        };
+        string proposalId = "";
+        string jobId = "";
+        var setup = ProjectStoreCommand.Run<string>(fixture.Project, MotifProductVersion.CurrentText, (database, located) =>
+        {
+            proposalId = ProposalCompareExports.AddTrial(database, located, forms);
+            var job = Trials.JobsFor(database, located, CanonicalId.Parse(proposalId)).Single();
+            jobId = job.JobId;
+            var updated = JsonSerializer.Serialize(TrialJobInput.Parse(job.InputJson) with { ReviewBeforePartial = new string('b', 64) }, MotifJson.CreateOptions());
+            using var connection = database.OpenConnection();
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText = "UPDATE JobPayloads SET InputJson = $json WHERE JobId = $id;";
+            cmd.Parameters.AddWithValue("$json", updated);
+            cmd.Parameters.AddWithValue("$id", jobId);
+            cmd.ExecuteNonQuery();
+            return CommandOutcome<string>.Success("");
+        });
+        Assert.True(setup.Succeeded, setup.Refusal?.Message);
+
+        var outPath = Path.Combine(Path.GetDirectoryName(fixture.Project)!, "rows.jsonl");
+        var outcome = TrialReportRowsExport.Write(fixture.Project,
+            new ReviewReadRequest("project", proposalId, jobId, null),
+            outPath, new TrialRowsSelection(Report: false, Rows: true), TestActors.Person);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(RefusalCodes.TrialWitnessListIncomplete, outcome.Refusal!.Code);
+        Assert.False(File.Exists(outPath));
+    }
+
+    [Fact]
+    public void InMemoryReader_ReadOwnIncompleteWordsIncludesFlaggedWords()
+    {
+        var reader = new InMemoryTrialEvidenceReader()
+            .AddPartition(TrialEvidenceSide.After, "ws", "a1", [
+                Word("flagged", "analysed", [AnalysisOf(Sig(1))]) with { IsIncomplete = true },
+                Word("complete", "analysed", [AnalysisOf(Sig(1))]),
+            ], incomplete: ["listed"]);
+
+        Assert.Equal(["flagged", "listed"], reader.ReadOwnIncompleteWords("a1").Order(StringComparer.Ordinal));
+
+        var scoped = new InMemoryTrialEvidenceReader()
+            .AddPartition(TrialEvidenceSide.After, "ws", "a2", [
+                Word("flagged", "analysed", [AnalysisOf(Sig(1))]) with { IsIncomplete = true },
+                Word("other", "analysed", [AnalysisOf(Sig(1))]) with { IsIncomplete = true },
+            ], ownDelta: new AssessmentRepository.OwnDeltaWords("base", ["other"], []));
+
+        Assert.Equal(["other"], scoped.ReadOwnIncompleteWords("a2"));
     }
 }

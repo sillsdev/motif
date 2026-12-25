@@ -837,8 +837,8 @@ public static class TrialReadingDelta
         }
 
         // Only expand after-side lowercase pairs up front; ReadLowercaseMappingsByPartition keeps only in-scope pairs.
-        var beforeLowercase = evidence.BeforeLowercase;
-        var afterLowercase = evidence.AfterLowercase;
+        var beforeLowercase = evidence.ReadBeforeLowercase();
+        var afterLowercase = evidence.ReadAfterLowercase();
         foreach (var ((ws, orig), lowers) in afterLowercase)
         {
             AddTarget(ws, orig);
