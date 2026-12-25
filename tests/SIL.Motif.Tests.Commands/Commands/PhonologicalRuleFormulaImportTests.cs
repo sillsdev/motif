@@ -1,11 +1,17 @@
+using Microsoft.Data.Sqlite;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands.Records;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker.Store;
 using SIL.TextEditing.Markdown.Records;
 using SIL.TextEditing.Project;
 using Xunit;
@@ -14,17 +20,283 @@ namespace SIL.Motif.Tests.Commands;
 
 /// <summary>A regular rule's structural description, change and contexts import as rule-formula text, position by position, keeping the objects whose kind is unchanged.</summary>
 [Collection(LcmCacheParallelCollections.Group3)]
-public sealed class PhonologicalRuleFormulaImportTests(PristineProjectFixture pristine)
+public sealed class PhonologicalRuleFormulaImportTests(
+    PristineProjectFixture pristine,
+    PhonologicalRuleFormulaImportTests.SharedPhonologicalRuleFixture fixture)
+    : IClassFixture<PhonologicalRuleFormulaImportTests.SharedPhonologicalRuleFixture>
 {
-    private string Start(out Guid ruleId, out Guid swapId)
+    public sealed class SharedPhonologicalRuleFixture : IDisposable
     {
-        using var cache = pristine.NewScratch();
-        PhonologicalRuleRecordImportTests.Build(cache);
-        new FwDataProjectLoader().Save(cache);
-        ruleId = cache.LangProject.PhonologicalDataOA.PhonRulesOS.OfType<IPhRegularRule>().Single().Guid;
-        swapId = cache.LangProject.PhonologicalDataOA.PhonRulesOS.OfType<IPhMetathesisRule>().Single().Guid;
-        return cache.ProjectId.Path;
+        private readonly TestTempDirectory _snapshotRoot = TestTempDirectory.Create("motif-ph-rule-formula-");
+        private readonly string _workDir;
+        private readonly string _baseDir;
+        private readonly string _rightSeq3Dir;
+        private string? _projectPath;
+        private Guid _ruleId;
+        private Guid _swapId;
+        private bool _baseBuilt;
+        private bool _rightSeq3Built;
+
+        public SharedPhonologicalRuleFixture()
+        {
+            try
+            {
+                _workDir = _snapshotRoot.Combine("work");
+                _baseDir = _snapshotRoot.Combine("base");
+                _rightSeq3Dir = _snapshotRoot.Combine("right-seq-3");
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        internal string RestoreBase(PristineProjectFixture pristine, out Guid ruleId, out Guid swapId)
+        {
+            EnsureBaseBuilt(pristine);
+            RestoreDirectory(_baseDir, _workDir);
+            ruleId = _ruleId;
+            swapId = _swapId;
+            return _projectPath!;
+        }
+
+        internal string RestoreRightSeq3(PristineProjectFixture pristine, out Guid ruleId)
+        {
+            EnsureRightSeq3Built(pristine);
+            RestoreDirectory(_rightSeq3Dir, _workDir);
+            ruleId = _ruleId;
+            return _projectPath!;
+        }
+
+        private void EnsureBaseBuilt(PristineProjectFixture pristine)
+        {
+            if (_baseBuilt) return;
+            try
+            {
+                var copied = pristine.CopyProjectFile();
+                var sourceDir = Path.GetDirectoryName(copied)!;
+                var fwDataName = Path.GetFileName(copied);
+                var projectDir = Path.Combine(_workDir, Path.GetFileName(sourceDir));
+                ResetWorkDir(_workDir);
+                CopyDirectory(sourceDir, projectDir);
+                var path = Path.Combine(projectDir, fwDataName);
+                Guid ruleId;
+                Guid swapId;
+                using (var cache = new FwDataProjectLoader().LoadPrivateCache(path))
+                {
+                    PhonologicalRuleRecordImportTests.Build(cache);
+                    new FwDataProjectLoader().SavePrivate(cache);
+                    ruleId = cache.LangProject.PhonologicalDataOA.PhonRulesOS.OfType<IPhRegularRule>().Single().Guid;
+                    swapId = cache.LangProject.PhonologicalDataOA.PhonRulesOS.OfType<IPhMetathesisRule>().Single().Guid;
+                }
+                SnapshotDirectoryAtomic(_workDir, _baseDir);
+                _projectPath = path;
+                _ruleId = ruleId;
+                _swapId = swapId;
+                _baseBuilt = true;
+            }
+            catch
+            {
+                QuiesceAllDatabases(_workDir);
+                TryDeleteDirectory(_workDir);
+                TryDeleteDirectory(_baseDir);
+                _projectPath = null;
+                _ruleId = Guid.Empty;
+                _swapId = Guid.Empty;
+                _baseBuilt = false;
+                throw;
+            }
+        }
+
+        private void EnsureRightSeq3Built(PristineProjectFixture pristine)
+        {
+            if (_rightSeq3Built) return;
+            EnsureBaseBuilt(pristine);
+            try
+            {
+                RestoreDirectory(_baseDir, _workDir);
+                var path = _projectPath!;
+                using (var cache = new FwDataProjectLoader().LoadPrivateCache(path))
+                {
+                    ApplyFormulaEdit(cache, _ruleId, document => Rhs(document).Set("right-context", new RecordScalar("[V] a i")));
+                    new FwDataProjectLoader().SavePrivate(cache);
+                }
+                SnapshotDirectoryAtomic(_workDir, _rightSeq3Dir);
+                _rightSeq3Built = true;
+            }
+            catch
+            {
+                QuiesceAllDatabases(_workDir);
+                TryDeleteDirectory(_workDir);
+                TryDeleteDirectory(_rightSeq3Dir);
+                _rightSeq3Built = false;
+                throw;
+            }
+        }
+
+        private static string StorePathFor(string fwDataPath)
+        {
+            var full = Path.GetFullPath(fwDataPath);
+            var project = new ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string targetDir)
+        {
+            QuiesceAndCheckpoint(sourceDir);
+            var stagingDir = targetDir + ".staging";
+            if (Directory.Exists(stagingDir))
+                Directory.Delete(stagingDir, recursive: true);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                if (Directory.Exists(targetDir))
+                    Directory.Delete(targetDir, recursive: true);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static void RestoreDirectory(string snapshotDir, string workDir)
+        {
+            var stores = CollectStorePaths(snapshotDir, workDir);
+            QuiesceAllDatabases(workDir, stores);
+            if (Directory.Exists(workDir))
+                Directory.Delete(workDir, recursive: true);
+            foreach (var store in stores)
+                StoreFiles.DeleteOrphanSidecars(store);
+            CopyDirectory(snapshotDir, workDir);
+        }
+
+        private static void ResetWorkDir(string workDir)
+        {
+            var stores = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            QuiesceAllDatabases(workDir, stores);
+            if (Directory.Exists(workDir))
+                Directory.Delete(workDir, recursive: true);
+            foreach (var store in stores)
+                StoreFiles.DeleteOrphanSidecars(store);
+        }
+
+        private static HashSet<string> CollectStorePaths(string snapshotDir, string workDir)
+        {
+            var stores = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var pattern in new[] { "*.fwdata", "*.motif.db", "motif.db" })
+            {
+                foreach (var file in Directory.GetFiles(snapshotDir, pattern, SearchOption.AllDirectories))
+                {
+                    var projected = Path.Combine(workDir, Path.GetRelativePath(snapshotDir, file));
+                    stores.Add(pattern == "*.fwdata" ? StorePathFor(projected) : projected);
+                }
+            }
+            return stores;
+        }
+
+        private static void QuiesceAndCheckpoint(string root)
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+            {
+                foreach (var databasePath in Directory.EnumerateFiles(root, pattern, SearchOption.AllDirectories))
+                {
+                    StoreFiles.Quiesce(databasePath);
+                    if (!File.Exists(databasePath)) continue;
+                    if (databasePath.EndsWith(".motif.db", StringComparison.OrdinalIgnoreCase))
+                    {
+                        MotifDatabase.CheckpointHeldExclusively(databasePath);
+                        StoreFiles.Quiesce(databasePath);
+                    }
+                    else
+                    {
+                        CheckpointMachineDatabase(databasePath);
+                    }
+                }
+            }
+        }
+
+        private static void CheckpointMachineDatabase(string databasePath)
+        {
+            using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+                   {
+                       DataSource = databasePath,
+                       Mode = SqliteOpenMode.ReadWrite,
+                       Pooling = false,
+                       DefaultTimeout = 30,
+                   }.ToString()))
+            {
+                connection.Open();
+                using var command = connection.CreateCommand();
+                command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                using var reader = command.ExecuteReader();
+                // Columns: busy, log frames, checkpointed frames; the last two are -1 outside WAL mode.
+                if (!reader.Read() || reader.GetInt64(0) != 0 || reader.GetInt64(1) > 0)
+                    throw new IOException($"SQLite checkpoint remained busy for {databasePath}.");
+            }
+            StoreFiles.Quiesce(databasePath);
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (IsSkippedCopyFile(file)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+                File.SetLastWriteTimeUtc(destination, File.GetLastWriteTimeUtc(file));
+            }
+        }
+
+        private static bool IsSkippedCopyFile(string file) =>
+            file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-wal", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-shm", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-journal", StringComparison.OrdinalIgnoreCase);
+
+        private static void QuiesceAllDatabases(string root, HashSet<string>? collected = null)
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+            {
+                string[] paths;
+                try { paths = Directory.GetFiles(root, pattern, SearchOption.AllDirectories); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+                foreach (var databasePath in paths)
+                {
+                    collected?.Add(databasePath);
+                    try { StoreFiles.Quiesce(databasePath); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                }
+            }
+        }
+
+        private static void TryDeleteDirectory(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            QuiesceAllDatabases(_snapshotRoot.FullName);
+            _snapshotRoot.Dispose();
+        }
     }
+
+    private string Start(out Guid ruleId, out Guid swapId) =>
+        fixture.RestoreBase(pristine, out ruleId, out swapId);
 
     private static RecordObject Rhs(RecordDocument document) => PhonologicalRuleRecordImportTests.Rhs(document);
 
@@ -36,18 +308,35 @@ public sealed class PhonologicalRuleFormulaImportTests(PristineProjectFixture pr
         return RuleNotation.Render(field == RuleField.StrucDesc ? rule : rule.RightHandSidesOS.Single(), field, cache);
     }
 
-    private static void ImportRight(string path, string draft, Guid ruleId, string? text) =>
-        PhonologicalRuleRecordImportTests.Import(path, draft, ruleId, document =>
+    private static void ApplyFormulaEdit(LcmCache cache, Guid ruleId, Action<RecordDocument> edit)
+    {
+        var lowering = PhonologicalRuleRecordImportTests.Lower(cache, ruleId, edit);
+        Assert.Empty(lowering.Refusals);
+        if (lowering.Operations.Count == 0) return;
+        var proposal = new Proposal(
+            new Dictionary<string, string> { ["grammar"] = "1.0", ["lexical"] = "1.0", ["text"] = "1.0" },
+            CanonicalId.Mint(), null, lowering.Operations);
+        ProposalOperationSlotValidator.Validate(proposal);
+        var ordered = OperationExecutionOrder.Sort(lowering.Operations);
+        OperationRegistryBootstrap.Initialize();
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            foreach (var operation in ordered)
+                OperationHandlerRegistry.Resolve(operation.Kind, "formula-import-test")
+                    .ApplyAndCaptureEffect(cache, operation, []);
+        });
+        RuleContextSemanticValidator.ValidateProposal(cache, lowering.Operations);
+    }
+
+    private static void ApplyRight(LcmCache cache, Guid ruleId, string? text) =>
+        ApplyFormulaEdit(cache, ruleId, document =>
         {
             if (text is null) Rhs(document)["right-context"] = null;
             else Rhs(document).Set("right-context", new RecordScalar(text));
         });
 
-    private static void AssertNothingLeftToChange(string path, Guid ruleId)
-    {
-        using var cache = new FwDataProjectLoader().LoadCache(path);
+    private static void AssertNothingLeftToChange(LcmCache cache, Guid ruleId) =>
         Assert.Empty(PhonologicalRuleRecordImportTests.PlanEdit(cache, ruleId, _ => { }, out _).ChangeSet.Changes);
-    }
 
     [Fact]
     public void AFeatureEditKeepsTheObjectAndAnAppendKeepsTheEarlierOnes()
@@ -69,126 +358,97 @@ public sealed class PhonologicalRuleFormulaImportTests(PristineProjectFixture pr
         Assert.Equal(2, rule.StrucDescOS.Count);
         Assert.Equal(first, rule.StrucDescOS[0].Guid);
         Assert.Equal("t k", Text(held, ruleId, RuleField.StrucDesc));
-        AssertNothingLeftToChange(path, ruleId);
+        AssertNothingLeftToChange(held, ruleId);
     }
 
     [Fact]
     public void AKindChangeAtOnePositionRecreatesOnlyThatContext()
     {
         var path = Start(out var ruleId, out _);
-        PhonologicalRuleRecordImportTests.Import(path, "two", ruleId, document => document.Data.Set("struc-desc", new RecordScalar("p t")));
-        Guid first, second;
-        using (var cache = new FwDataProjectLoader().LoadCache(path))
-        {
-            var rule = (IPhRegularRule)cache.ServiceLocator.GetObject(ruleId);
-            (first, second) = (rule.StrucDescOS[0].Guid, rule.StrucDescOS[1].Guid);
-            Assert.Equal(new[] { "grammar/phSegmentRule/createStrucDesc", "grammar/phSegmentRule/deleteContexts", "grammar/phSimpleContextNC/setFeatureStructure" },
-                Kinds(PhonologicalRuleRecordImportTests.Lower(cache, ruleId, document => document.Data.Set("struc-desc", new RecordScalar("[C] t")))).Order(StringComparer.Ordinal));
-        }
-        PhonologicalRuleRecordImportTests.Import(path, "kind", ruleId, document => document.Data.Set("struc-desc", new RecordScalar("[C] t")));
-        using var held = new FwDataProjectLoader().LoadCache(path);
-        var after = ((IPhRegularRule)held.ServiceLocator.GetObject(ruleId)).StrucDescOS;
+        using var cache = new FwDataProjectLoader().LoadCache(path);
+        ApplyFormulaEdit(cache, ruleId, document => document.Data.Set("struc-desc", new RecordScalar("p t")));
+        var rule = (IPhRegularRule)cache.ServiceLocator.GetObject(ruleId);
+        var (first, second) = (rule.StrucDescOS[0].Guid, rule.StrucDescOS[1].Guid);
+        Assert.Equal(new[] { "grammar/phSegmentRule/createStrucDesc", "grammar/phSegmentRule/deleteContexts", "grammar/phSimpleContextNC/setFeatureStructure" },
+            Kinds(PhonologicalRuleRecordImportTests.Lower(cache, ruleId, document => document.Data.Set("struc-desc", new RecordScalar("[C] t")))).Order(StringComparer.Ordinal));
+        ApplyFormulaEdit(cache, ruleId, document => document.Data.Set("struc-desc", new RecordScalar("[C] t")));
+        var after = ((IPhRegularRule)cache.ServiceLocator.GetObject(ruleId)).StrucDescOS;
         Assert.IsAssignableFrom<IPhSimpleContextNC>(after[0]);
         Assert.NotEqual(first, after[0].Guid);
         Assert.Equal(second, after[1].Guid);
-        Assert.Null(held.ServiceLocator.ObjectRepository.TryGetObject(first, out _) ? "alive" : null);
-        AssertNothingLeftToChange(path, ruleId);
+        Assert.Null(cache.ServiceLocator.ObjectRepository.TryGetObject(first, out _) ? "alive" : null);
+        AssertNothingLeftToChange(cache, ruleId);
     }
 
     [Fact]
     public void ABracketWithNewFeaturesIsAFreshClassAndNoClassIsEverDeleted()
     {
         var path = Start(out var ruleId, out _);
-        int classes;
-        Guid change;
-        using (var cache = new FwDataProjectLoader().LoadCache(path))
-        {
-            classes = cache.LangProject.PhonologicalDataOA.NaturalClassesOS.Count;
-            change = ((IPhRegularRule)cache.ServiceLocator.GetObject(ruleId)).RightHandSidesOS.Single().StrucChangeOS.Single().Guid;
-        }
-        PhonologicalRuleRecordImportTests.Import(path, "plus", ruleId, document => Rhs(document).Set("struc-change", new RecordScalar("[voi:+]")));
-        PhonologicalRuleRecordImportTests.Import(path, "minus", ruleId, document => Rhs(document).Set("struc-change", new RecordScalar("[voi:-]")));
-        using (var cache = new FwDataProjectLoader().LoadCache(path))
-        {
-            var data = cache.LangProject.PhonologicalDataOA;
-            Assert.Equal(classes + 2, data.NaturalClassesOS.Count);
-            Assert.Equal("[voi:-]", Text(cache, ruleId, RuleField.StrucChange));
-            var kept = ((IPhRegularRule)cache.ServiceLocator.GetObject(ruleId)).RightHandSidesOS.Single().StrucChangeOS.Single();
-            Assert.IsAssignableFrom<IPhSimpleContextNC>(kept);
-            Assert.NotEqual(change, kept.Guid);
-            var fresh = data.NaturalClassesOS.OfType<IPhNCFeatures>().Where(item => item.Name.get_String(cache.DefaultAnalWs).Text?.StartsWith("Created automatically for rule \"Voicing\"") == true).ToList();
-            Assert.Equal(2, fresh.Count);
-        }
-        using var again = new FwDataProjectLoader().LoadCache(path);
-        var lowering = PhonologicalRuleRecordImportTests.Lower(again, ruleId, document => Rhs(document).Set("struc-change", new RecordScalar("[voi:+]")));
+        using var cache = new FwDataProjectLoader().LoadCache(path);
+        var classes = cache.LangProject.PhonologicalDataOA.NaturalClassesOS.Count;
+        var change = ((IPhRegularRule)cache.ServiceLocator.GetObject(ruleId)).RightHandSidesOS.Single().StrucChangeOS.Single().Guid;
+        ApplyFormulaEdit(cache, ruleId, document => Rhs(document).Set("struc-change", new RecordScalar("[voi:+]")));
+        ApplyFormulaEdit(cache, ruleId, document => Rhs(document).Set("struc-change", new RecordScalar("[voi:-]")));
+        var data = cache.LangProject.PhonologicalDataOA;
+        Assert.Equal(classes + 2, data.NaturalClassesOS.Count);
+        Assert.Equal("[voi:-]", Text(cache, ruleId, RuleField.StrucChange));
+        var kept = ((IPhRegularRule)cache.ServiceLocator.GetObject(ruleId)).RightHandSidesOS.Single().StrucChangeOS.Single();
+        Assert.IsAssignableFrom<IPhSimpleContextNC>(kept);
+        Assert.NotEqual(change, kept.Guid);
+        var fresh = data.NaturalClassesOS.OfType<IPhNCFeatures>().Where(item => item.Name.get_String(cache.DefaultAnalWs).Text?.StartsWith("Created automatically for rule \"Voicing\"") == true).ToList();
+        Assert.Equal(2, fresh.Count);
+        var lowering = PhonologicalRuleRecordImportTests.Lower(cache, ruleId, document => Rhs(document).Set("struc-change", new RecordScalar("[voi:+]")));
         Assert.Empty(lowering.Refusals);
         Assert.DoesNotContain(Kinds(lowering), kind => kind.Contains("delete", StringComparison.OrdinalIgnoreCase) && kind.Contains("NaturalClass", StringComparison.OrdinalIgnoreCase));
         Assert.Equal(new[] { "grammar/phSimpleContextNC/setFeatureStructure" }, Kinds(lowering).Where(kind => kind.StartsWith("grammar/phSimpleContext")).ToArray());
-        AssertNothingLeftToChange(path, ruleId);
+        AssertNothingLeftToChange(cache, ruleId);
     }
 
     [Fact]
     public void SequenceAndRepeatEditsKeepWhatTheirKindsKeepAndLeaveNoOrphanedContext()
     {
         var path = Start(out var ruleId, out _);
-        ImportRight(path, "sequence", ruleId, "[V] a");
-        Guid sequence, member0, member1;
-        using (var cache = new FwDataProjectLoader().LoadCache(path))
-        {
-            var held = ((IPhSequenceContext)((IPhRegularRule)cache.ServiceLocator.GetObject(ruleId)).RightHandSidesOS.Single().RightContextOA!);
-            (sequence, member0, member1) = (held.Guid, held.MembersRS[0].Guid, held.MembersRS[1].Guid);
-            Assert.Equal("[V] a", Text(cache, ruleId, RuleField.RightContext));
-            Assert.Equal(2, cache.LangProject.PhonologicalDataOA.ContextsOS.Count);
-            Assert.Equal(new[] { "grammar/phSimpleContextSeg/setFeatureStructure" },
-                Kinds(PhonologicalRuleRecordImportTests.Lower(cache, ruleId, document => Rhs(document).Set("right-context", new RecordScalar("[V] i")))));
-        }
-        ImportRight(path, "in-place", ruleId, "[V] i");
-        ImportRight(path, "append", ruleId, "[V] i u");
-        ImportRight(path, "repeat", ruleId, "[C]{1,3} i u");
-        Guid iteration;
-        using (var cache = new FwDataProjectLoader().LoadCache(path))
-        {
-            var held = (IPhSequenceContext)((IPhRegularRule)cache.ServiceLocator.GetObject(ruleId)).RightHandSidesOS.Single().RightContextOA!;
-            Assert.Equal(sequence, held.Guid);
-            Assert.Equal(3, held.MembersRS.Count);
-            var repeated = Assert.IsAssignableFrom<IPhIterationContext>(held.MembersRS[0]);
-            iteration = repeated.Guid;
-            Assert.NotEqual(member0, iteration);
-            Assert.Equal(member1, held.MembersRS[1].Guid);
-            Assert.Equal("[C]{1,3} i u", Text(cache, ruleId, RuleField.RightContext));
-            Assert.Equal(new[] { "grammar/phIterationContext/setBounds" },
-                Kinds(PhonologicalRuleRecordImportTests.Lower(cache, ruleId, document => Rhs(document).Set("right-context", new RecordScalar("[C]{2,3} i u")))));
-        }
-        ImportRight(path, "bounds", ruleId, "[C]{2,3} i u");
-        using (var cache = new FwDataProjectLoader().LoadCache(path))
-        {
-            var held = (IPhSequenceContext)((IPhRegularRule)cache.ServiceLocator.GetObject(ruleId)).RightHandSidesOS.Single().RightContextOA!;
-            Assert.Equal(iteration, held.MembersRS[0].Guid);
-            Assert.Equal(2, ((IPhIterationContext)held.MembersRS[0]).Minimum);
-        }
-        ImportRight(path, "drop", ruleId, "[C]{2,3} i");
-        ImportRight(path, "bare", ruleId, "i");
-        using (var cache = new FwDataProjectLoader().LoadCache(path))
-        {
-            var held = ((IPhRegularRule)cache.ServiceLocator.GetObject(ruleId)).RightHandSidesOS.Single().RightContextOA!;
-            Assert.IsAssignableFrom<IPhSimpleContextSeg>(held);
-            Assert.NotEqual(sequence, held.Guid);
-            Assert.Empty(cache.LangProject.PhonologicalDataOA.ContextsOS);
-        }
-        ImportRight(path, "optional", ruleId, "(i)");
-        using (var cache = new FwDataProjectLoader().LoadCache(path))
-        {
-            var held = Assert.IsAssignableFrom<IPhIterationContext>(((IPhRegularRule)cache.ServiceLocator.GetObject(ruleId)).RightHandSidesOS.Single().RightContextOA);
-            Assert.Equal((0, 1), (held.Minimum, held.Maximum));
-            Assert.Single(cache.LangProject.PhonologicalDataOA.ContextsOS);
-            Assert.Equal("(i)", Text(cache, ruleId, RuleField.RightContext));
-        }
-        AssertNothingLeftToChange(path, ruleId);
-        ImportRight(path, "clear", ruleId, null);
-        using var cleared = new FwDataProjectLoader().LoadCache(path);
-        Assert.Null(((IPhRegularRule)cleared.ServiceLocator.GetObject(ruleId)).RightHandSidesOS.Single().RightContextOA);
-        Assert.Empty(cleared.LangProject.PhonologicalDataOA.ContextsOS);
-        Assert.Equal(string.Empty, Text(cleared, ruleId, RuleField.RightContext));
+        using var cache = new FwDataProjectLoader().LoadCache(path);
+        ApplyRight(cache, ruleId, "[V] a");
+        var held = (IPhSequenceContext)((IPhRegularRule)cache.ServiceLocator.GetObject(ruleId)).RightHandSidesOS.Single().RightContextOA!;
+        var (sequence, member0, member1) = (held.Guid, held.MembersRS[0].Guid, held.MembersRS[1].Guid);
+        Assert.Equal("[V] a", Text(cache, ruleId, RuleField.RightContext));
+        Assert.Equal(2, cache.LangProject.PhonologicalDataOA.ContextsOS.Count);
+        Assert.Equal(new[] { "grammar/phSimpleContextSeg/setFeatureStructure" },
+            Kinds(PhonologicalRuleRecordImportTests.Lower(cache, ruleId, document => Rhs(document).Set("right-context", new RecordScalar("[V] i")))));
+        ApplyRight(cache, ruleId, "[V] i");
+        ApplyRight(cache, ruleId, "[V] i u");
+        ApplyRight(cache, ruleId, "[C]{1,3} i u");
+        held = (IPhSequenceContext)((IPhRegularRule)cache.ServiceLocator.GetObject(ruleId)).RightHandSidesOS.Single().RightContextOA!;
+        Assert.Equal(sequence, held.Guid);
+        Assert.Equal(3, held.MembersRS.Count);
+        var repeated = Assert.IsAssignableFrom<IPhIterationContext>(held.MembersRS[0]);
+        var iteration = repeated.Guid;
+        Assert.NotEqual(member0, iteration);
+        Assert.Equal(member1, held.MembersRS[1].Guid);
+        Assert.Equal("[C]{1,3} i u", Text(cache, ruleId, RuleField.RightContext));
+        Assert.Equal(new[] { "grammar/phIterationContext/setBounds" },
+            Kinds(PhonologicalRuleRecordImportTests.Lower(cache, ruleId, document => Rhs(document).Set("right-context", new RecordScalar("[C]{2,3} i u")))));
+        ApplyRight(cache, ruleId, "[C]{2,3} i u");
+        held = (IPhSequenceContext)((IPhRegularRule)cache.ServiceLocator.GetObject(ruleId)).RightHandSidesOS.Single().RightContextOA!;
+        Assert.Equal(iteration, held.MembersRS[0].Guid);
+        Assert.Equal(2, ((IPhIterationContext)held.MembersRS[0]).Minimum);
+        ApplyRight(cache, ruleId, "[C]{2,3} i");
+        ApplyRight(cache, ruleId, "i");
+        var bare = ((IPhRegularRule)cache.ServiceLocator.GetObject(ruleId)).RightHandSidesOS.Single().RightContextOA!;
+        Assert.IsAssignableFrom<IPhSimpleContextSeg>(bare);
+        Assert.NotEqual(sequence, bare.Guid);
+        Assert.Empty(cache.LangProject.PhonologicalDataOA.ContextsOS);
+        ApplyRight(cache, ruleId, "(i)");
+        var optional = Assert.IsAssignableFrom<IPhIterationContext>(((IPhRegularRule)cache.ServiceLocator.GetObject(ruleId)).RightHandSidesOS.Single().RightContextOA);
+        Assert.Equal((0, 1), (optional.Minimum, optional.Maximum));
+        Assert.Single(cache.LangProject.PhonologicalDataOA.ContextsOS);
+        Assert.Equal("(i)", Text(cache, ruleId, RuleField.RightContext));
+        AssertNothingLeftToChange(cache, ruleId);
+        ApplyRight(cache, ruleId, null);
+        Assert.Null(((IPhRegularRule)cache.ServiceLocator.GetObject(ruleId)).RightHandSidesOS.Single().RightContextOA);
+        Assert.Empty(cache.LangProject.PhonologicalDataOA.ContextsOS);
+        Assert.Equal(string.Empty, Text(cache, ruleId, RuleField.RightContext));
     }
 
     [Fact]
@@ -244,15 +504,10 @@ public sealed class PhonologicalRuleFormulaImportTests(PristineProjectFixture pr
     public void ANamedContextIsKeptThroughAnEditOfItsKindAndRefusedWhenTheEditWouldDeleteIt()
     {
         var path = Start(out var ruleId, out _);
-        using (var cacheLease = ProjectApplyLease.TryAcquire(path)!)
-        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(path, cacheLease))
-        {
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-                ((IPhRegularRule)cache.ServiceLocator.GetObject(ruleId)).RightHandSidesOS.Single().LeftContextOA!.Name
-                    .set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("near", cache.DefaultAnalWs)));
-            new FwDataProjectLoader().Save(cache);
-        }
         using var held = new FwDataProjectLoader().LoadCache(path);
+        NonUndoableUnitOfWorkHelper.Do(held.ActionHandlerAccessor, () =>
+            ((IPhRegularRule)held.ServiceLocator.GetObject(ruleId)).RightHandSidesOS.Single().LeftContextOA!.Name
+                .set_String(held.DefaultAnalWs, TsStringUtils.MakeString("near", held.DefaultAnalWs)));
         var shape = PhonologicalRuleRecordImportTests.Lower(held, ruleId, document => Rhs(document).Set("left-context", new RecordScalar("a i")));
         Assert.Empty(shape.Operations);
         Assert.Equal(RefusalCodes.RuleNotationContextHasData, shape.Refusals.Single().Code);
@@ -267,19 +522,14 @@ public sealed class PhonologicalRuleFormulaImportTests(PristineProjectFixture pr
     public void AContextAnotherObjectReferencesIsNotChanged()
     {
         var path = Start(out var ruleId, out _);
-        using (var cacheLease = ProjectApplyLease.TryAcquire(path)!)
-        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(path, cacheLease))
-        {
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-            {
-                var data = cache.LangProject.PhonologicalDataOA;
-                var other = cache.ServiceLocator.GetInstance<IPhSequenceContextFactory>().Create();
-                data.ContextsOS.Add(other);
-                other.MembersRS.Add(((IPhRegularRule)cache.ServiceLocator.GetObject(ruleId)).RightHandSidesOS.Single().LeftContextOA!);
-            });
-            new FwDataProjectLoader().Save(cache);
-        }
         using var held = new FwDataProjectLoader().LoadCache(path);
+        NonUndoableUnitOfWorkHelper.Do(held.ActionHandlerAccessor, () =>
+        {
+            var data = held.LangProject.PhonologicalDataOA;
+            var other = held.ServiceLocator.GetInstance<IPhSequenceContextFactory>().Create();
+            data.ContextsOS.Add(other);
+            other.MembersRS.Add(((IPhRegularRule)held.ServiceLocator.GetObject(ruleId)).RightHandSidesOS.Single().LeftContextOA!);
+        });
         var lowering = PhonologicalRuleRecordImportTests.Lower(held, ruleId, document => Rhs(document).Set("left-context", new RecordScalar("[C]")));
         Assert.Empty(lowering.Operations);
         Assert.Equal(RefusalCodes.RuleNotationSharedClass, lowering.Refusals.Single().Code);
@@ -287,19 +537,6 @@ public sealed class PhonologicalRuleFormulaImportTests(PristineProjectFixture pr
 
     private static IPhSequenceContext RightSequence(LcmCache cache, Guid ruleId) =>
         (IPhSequenceContext)((IPhRegularRule)cache.ServiceLocator.GetObject(ruleId)).RightHandSidesOS.Single().RightContextOA!;
-
-    private string StartWithSequence(out Guid ruleId, out Guid member, Action<LcmCache, IPhPhonContext> alter)
-    {
-        var path = Start(out ruleId, out _);
-        ImportRight(path, "sequence", ruleId, "[V] a i");
-        using var cacheLease = ProjectApplyLease.TryAcquire(path)!;
-        using var cache = new FwDataProjectLoader().LoadCacheForWrite(path, cacheLease);
-        var last = RightSequence(cache, ruleId).MembersRS[2];
-        member = last.Guid;
-        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => alter(cache, last));
-        new FwDataProjectLoader().Save(cache);
-        return path;
-    }
 
     private static void AlsoUsedBy(LcmCache cache, IPhPhonContext member)
     {
@@ -318,8 +555,11 @@ public sealed class PhonologicalRuleFormulaImportTests(PristineProjectFixture pr
     [InlineData(false, "[V] a", RefusalCodes.RuleNotationContextHasData)]
     public void ASharedOrNamedPooledMemberIsSparedWhenAShapeChangeOrADroppedMemberWouldDeleteIt(bool shared, string edited, string code)
     {
-        var path = StartWithSequence(out var ruleId, out var member, shared ? AlsoUsedBy : Named);
+        var path = fixture.RestoreRightSeq3(pristine, out var ruleId);
         using var cache = new FwDataProjectLoader().LoadCache(path);
+        var last = RightSequence(cache, ruleId).MembersRS[2];
+        var member = last.Guid;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => (shared ? (Action<LcmCache, IPhPhonContext>)AlsoUsedBy : Named)(cache, last));
         var lowering = PhonologicalRuleRecordImportTests.Lower(cache, ruleId, document => Rhs(document).Set("right-context", new RecordScalar(edited)));
         Assert.Empty(lowering.Operations);
         Assert.Equal(code, lowering.Refusals.First().Code);
@@ -332,8 +572,8 @@ public sealed class PhonologicalRuleFormulaImportTests(PristineProjectFixture pr
     public void AMemberThatBecomesSharedAfterLoweringIsNotDeletedWhenTheOperationApplies()
     {
         var path = Start(out var ruleId, out _);
-        ImportRight(path, "sequence", ruleId, "[V] a");
         using var cache = new FwDataProjectLoader().LoadCache(path);
+        ApplyRight(cache, ruleId, "[V] a");
         var lowering = PhonologicalRuleRecordImportTests.Lower(cache, ruleId, document => Rhs(document).Set("right-context", new RecordScalar("a")));
         Assert.Empty(lowering.Refusals);
         var delete = lowering.Operations.Single(operation => operation.Kind == PhonologicalRuleDeleteOperationKinds.DeleteContexts);
@@ -351,17 +591,14 @@ public sealed class PhonologicalRuleFormulaImportTests(PristineProjectFixture pr
     public void ALeftContextAddedWhereThereWasNoneIsCreatedAsAFreshContext()
     {
         var path = Start(out var ruleId, out _);
-        PhonologicalRuleRecordImportTests.Import(path, "clear-left", ruleId, document => Rhs(document)["left-context"] = null);
-        using (var cache = new FwDataProjectLoader().LoadCache(path))
-        {
-            Assert.Null(((IPhRegularRule)cache.ServiceLocator.GetObject(ruleId)).RightHandSidesOS.Single().LeftContextOA);
-            var lowering = PhonologicalRuleRecordImportTests.Lower(cache, ruleId, document => Rhs(document).Set("left-context", new RecordScalar("[C] a")));
-            Assert.Empty(lowering.Refusals);
-            Assert.Contains("grammar/phSegRuleRHS/createLeftContext", Kinds(lowering));
-        }
-        PhonologicalRuleRecordImportTests.Import(path, "add-left", ruleId, document => Rhs(document).Set("left-context", new RecordScalar("[C] a")));
-        using var after = new FwDataProjectLoader().LoadCache(path);
-        Assert.Equal("[C] a", Text(after, ruleId, RuleField.LeftContext));
-        AssertNothingLeftToChange(path, ruleId);
+        using var cache = new FwDataProjectLoader().LoadCache(path);
+        ApplyFormulaEdit(cache, ruleId, document => Rhs(document)["left-context"] = null);
+        Assert.Null(((IPhRegularRule)cache.ServiceLocator.GetObject(ruleId)).RightHandSidesOS.Single().LeftContextOA);
+        var lowering = PhonologicalRuleRecordImportTests.Lower(cache, ruleId, document => Rhs(document).Set("left-context", new RecordScalar("[C] a")));
+        Assert.Empty(lowering.Refusals);
+        Assert.Contains("grammar/phSegRuleRHS/createLeftContext", Kinds(lowering));
+        ApplyFormulaEdit(cache, ruleId, document => Rhs(document).Set("left-context", new RecordScalar("[C] a")));
+        Assert.Equal("[C] a", Text(cache, ruleId, RuleField.LeftContext));
+        AssertNothingLeftToChange(cache, ruleId);
     }
 }
