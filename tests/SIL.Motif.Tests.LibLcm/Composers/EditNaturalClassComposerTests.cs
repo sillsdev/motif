@@ -14,12 +14,140 @@ using Xunit;
 namespace SIL.Motif.Tests.Composers;
 
 [Collection(LcmCacheParallelCollections.Group1)]
-public sealed class EditNaturalClassComposerTests(PristineProjectFixture pristine)
+public sealed class EditNaturalClassComposerTests(
+    PristineProjectFixture pristine,
+    EditNaturalClassComposerTests.SharedEditNaturalClassCache shared)
+    : IClassFixture<EditNaturalClassComposerTests.SharedEditNaturalClassCache>
 {
+    /// <summary>One initialized project cache with canonical boundary markers seeded once and reset per test.</summary>
+    public sealed class SharedEditNaturalClassCache : IDisposable
+    {
+        private readonly LcmCache _cache;
+        private readonly HashSet<Guid> _initialPhonemeSets;
+        private readonly HashSet<Guid> _initialPhonemes;
+        private readonly HashSet<Guid> _initialBoundaryMarkers;
+        private readonly HashSet<Guid> _initialNaturalClasses;
+        private readonly Dictionary<Guid, string> _initialNaturalClassNames;
+        private readonly HashSet<Guid> _initialEnvironments;
+        private readonly HashSet<Guid> _initialRules;
+        private readonly HashSet<Guid> _initialContexts;
+        private readonly HashSet<Guid> _initialPhFeatures;
+        private readonly HashSet<Guid> _initialResources;
+
+        public SharedEditNaturalClassCache(PristineProjectFixture pristine)
+        {
+            _cache = pristine.NewScratch();
+            try
+            {
+                // Seed canonical PhonemeSetsOS[0] boundary markers once so Reset() is order-independent.
+                SoundSystemComposerTests.ExecuteHandlers(_cache,
+                    AuthorPhonemeComposer.Build(_cache, new("seed", ["seed"])));
+                NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+                {
+                    foreach (var phoneme in _cache.LangProject.PhonologicalDataOA.PhonemeSetsOS[0].PhonemesOC.ToArray())
+                        phoneme.Delete();
+                });
+
+                var data = _cache.LangProject.PhonologicalDataOA;
+                _initialPhonemeSets = data.PhonemeSetsOS.Select(item => item.Guid).ToHashSet();
+                _initialPhonemes = data.PhonemeSetsOS.SelectMany(set => set.PhonemesOC)
+                    .Select(item => item.Guid).ToHashSet();
+                _initialBoundaryMarkers = data.PhonemeSetsOS.SelectMany(set => set.BoundaryMarkersOC)
+                    .Select(item => item.Guid).ToHashSet();
+                _initialNaturalClasses = data.NaturalClassesOS.Select(item => item.Guid).ToHashSet();
+                _initialNaturalClassNames = data.NaturalClassesOS
+                    .ToDictionary(item => item.Guid, item => item.Name.get_String(_cache.DefaultAnalWs).Text ?? string.Empty);
+                _initialEnvironments = data.EnvironmentsOS.Select(item => item.Guid).ToHashSet();
+                _initialRules = data.PhonRulesOS.Select(item => item.Guid).ToHashSet();
+                _initialContexts = data.ContextsOS.Select(item => item.Guid).ToHashSet();
+                _initialPhFeatures = _cache.LangProject.PhFeatureSystemOA.FeaturesOC
+                    .Select(item => item.Guid).ToHashSet();
+                _initialResources = _cache.LangProject.LexDbOA.ResourcesOC
+                    .Select(item => item.Guid).ToHashSet();
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        internal LcmCache AcquireClean()
+        {
+            Reset();
+            return _cache;
+        }
+
+        private void Reset()
+        {
+            var data = _cache.LangProject.PhonologicalDataOA;
+            var rules = data.PhonRulesOS.Where(item => !_initialRules.Contains(item.Guid)).ToArray();
+            var environments = data.EnvironmentsOS.Where(item => !_initialEnvironments.Contains(item.Guid)).ToArray();
+            var contexts = data.ContextsOS.Where(item => !_initialContexts.Contains(item.Guid)).ToArray();
+            var naturalClasses = data.NaturalClassesOS
+                .Where(item => !_initialNaturalClasses.Contains(item.Guid)).ToArray();
+            var phonemes = data.PhonemeSetsOS.SelectMany(set => set.PhonemesOC)
+                .Where(item => !_initialPhonemes.Contains(item.Guid)).ToArray();
+            var markers = data.PhonemeSetsOS
+                .SelectMany(set => set.BoundaryMarkersOC
+                    .Where(marker => _initialPhonemeSets.Contains(set.Guid)
+                        ? !_initialBoundaryMarkers.Contains(marker.Guid)
+                        : marker.Guid != LangProjectTags.kguidPhRuleWordBdry &&
+                          marker.Guid != LangProjectTags.kguidPhRuleMorphBdry))
+                .ToArray();
+            var phonemeSets = data.PhonemeSetsOS
+                .Where(item => !_initialPhonemeSets.Contains(item.Guid)).ToArray();
+            var phFeatures = _cache.LangProject.PhFeatureSystemOA.FeaturesOC
+                .Where(item => !_initialPhFeatures.Contains(item.Guid)).ToArray();
+            var resources = _cache.LangProject.LexDbOA.ResourcesOC
+                .Where(item => !_initialResources.Contains(item.Guid)).ToArray();
+            var renamedClasses = data.NaturalClassesOS
+                .Where(item => _initialNaturalClassNames.TryGetValue(item.Guid, out var name) &&
+                               (item.Name.get_String(_cache.DefaultAnalWs).Text ?? string.Empty) != name)
+                .ToArray();
+
+            if (rules.Length == 0 && environments.Length == 0 && contexts.Length == 0 &&
+                naturalClasses.Length == 0 && phonemes.Length == 0 && markers.Length == 0 &&
+                phonemeSets.Length == 0 && phFeatures.Length == 0 && resources.Length == 0 &&
+                renamedClasses.Length == 0)
+                return;
+
+            NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+            {
+                foreach (var item in rules)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in environments)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in contexts)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in naturalClasses)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in phonemes)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in markers)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in phonemeSets)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in phFeatures)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in resources)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in renamedClasses)
+                    if (item.IsValidObject)
+                        item.Name.set_String(_cache.DefaultAnalWs, _initialNaturalClassNames[item.Guid]);
+            });
+        }
+
+        public void Dispose()
+        {
+            if (!_cache.IsDisposed) _cache.Dispose();
+        }
+    }
+
     [Fact]
     public void ReferenceNamesUseCanonicalDecompositionAndOrdinalCaseWithoutGuessing()
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireClean();
         var authored = new List<OperationEnvelope>();
         var a = CreatePhoneme(cache, authored, "a");
         var naturalClass = CreateSegmentClass(cache, authored, "vówels", "V", [a]);
@@ -49,7 +177,7 @@ public sealed class EditNaturalClassComposerTests(PristineProjectFixture pristin
     [Fact]
     public void MissingReferenceBoundsFallbackButNotSuggestionsOrAmbiguousMatches()
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireClean();
         var authored = new List<OperationEnvelope>();
         var phoneme = CreatePhoneme(cache, authored, "a");
         var classes = Enumerable.Range(0, 13)
@@ -82,7 +210,7 @@ public sealed class EditNaturalClassComposerTests(PristineProjectFixture pristin
     [Fact]
     public void EditsOnlyTheRequestedSegmentIdentities()
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireClean();
         var authored = new List<OperationEnvelope>();
         var a = CreatePhoneme(cache, authored, "a");
         var b = CreatePhoneme(cache, authored, "b");
@@ -108,7 +236,7 @@ public sealed class EditNaturalClassComposerTests(PristineProjectFixture pristin
     [Fact]
     public void ComparesMembersByGuidWhateverPrefixSpellsThem()
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireClean();
         var authored = new List<OperationEnvelope>();
         var a = CreatePhoneme(cache, authored, "a");
         var b = CreatePhoneme(cache, authored, "b");
@@ -131,7 +259,7 @@ public sealed class EditNaturalClassComposerTests(PristineProjectFixture pristin
     [Fact]
     public void RequiresNonemptyDistinctExpectedAndRequestedMembersAndRejectsStaleState()
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireClean();
         var authored = new List<OperationEnvelope>();
         var a = CreatePhoneme(cache, authored, "a");
         var b = CreatePhoneme(cache, authored, "b");
@@ -153,7 +281,7 @@ public sealed class EditNaturalClassComposerTests(PristineProjectFixture pristin
     [Fact]
     public void RefusesForeignPhonemesAndInPlaceFeatureClassConversion()
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireClean();
         var authored = new List<OperationEnvelope>();
         var a = CreatePhoneme(cache, authored, "a");
         var segmentClass = CreateSegmentClass(cache, authored, "vowels", "V", [a]);
@@ -172,7 +300,7 @@ public sealed class EditNaturalClassComposerTests(PristineProjectFixture pristin
         var pair = AddFeature(cache);
         var featureClassOperations = AuthorNaturalClassComposer.Build(cache,
             new AuthorNaturalClassIntent("voiced", "VOI", Features: [pair]));
-        SoundSystemComposerTests.Execute(cache, featureClassOperations);
+        SoundSystemComposerTests.ExecuteHandlers(cache, featureClassOperations);
         var featureClass = featureClassOperations.Single(operation =>
             operation.Kind == PhPhonDataNaturalClassesOperationKinds.Create).EntityId!.Value;
 
@@ -185,14 +313,14 @@ public sealed class EditNaturalClassComposerTests(PristineProjectFixture pristin
     [Fact]
     public void ReportsEveryEnvironmentAndRuleThatUsesTheClass()
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireClean();
         var authored = new List<OperationEnvelope>();
         var a = CreatePhoneme(cache, authored, "a");
         var b = CreatePhoneme(cache, authored, "b");
         var naturalClass = CreateSegmentClass(cache, authored, "labials", "LAB", [a, b]);
-        var environment = SoundSystemComposerTests.Compose(cache, authored,
+        var environment = ComposeDirect(cache, authored,
             () => AuthorEnvironmentComposer.Build(cache, new("after labial", [new(NaturalClass: naturalClass)], [])));
-        SoundSystemComposerTests.Execute(cache, AuthorPhonologicalRuleComposer.Build(cache,
+        SoundSystemComposerTests.ExecuteHandlers(cache, AuthorPhonologicalRuleComposer.Build(cache,
             new AuthorPhonologicalRuleIntent("labial context", PhonologicalRuleDirection.Simultaneous,
                 [new(Phoneme: a)], [new(Phoneme: b)], [new(NaturalClass: naturalClass)],
                 [new(NaturalClass: naturalClass)])));
@@ -208,19 +336,20 @@ public sealed class EditNaturalClassComposerTests(PristineProjectFixture pristin
     [Fact]
     public void RelinksOnlyDeclaredUsersAndDependsOnReplacementCreation()
     {
+        // Use a fresh cache because this test saves and disposes it before dry-running on a copy.
         using var cache = pristine.NewScratch();
         var operations = new List<OperationEnvelope>();
         var a = CreatePhoneme(cache, operations, "a");
         var b = CreatePhoneme(cache, operations, "b");
         var source = CreateSegmentClass(cache, operations, "source", "SRC", [a, b]);
-        var selectedEnvironment = SoundSystemComposerTests.Compose(cache, operations,
+        var selectedEnvironment = ComposeDirect(cache, operations,
             () => AuthorEnvironmentComposer.Build(cache, new("selected user", [new(NaturalClass: source)], [])));
-        _ = SoundSystemComposerTests.Compose(cache, operations,
+        _ = ComposeDirect(cache, operations,
             () => AuthorEnvironmentComposer.Build(cache, new("retained user", [new(NaturalClass: source)], [])));
         var ruleOperations = AuthorPhonologicalRuleComposer.Build(cache,
             new AuthorPhonologicalRuleIntent("source context", PhonologicalRuleDirection.Simultaneous,
                 [new(Phoneme: a)], [new(Phoneme: b)], [new(NaturalClass: source)], [new(Phoneme: b)]));
-        SoundSystemComposerTests.Execute(cache, ruleOperations);
+        SoundSystemComposerTests.ExecuteHandlers(cache, ruleOperations);
         operations.AddRange(ruleOperations);
         var ruleContext = Assert.Single(ruleOperations, operation =>
             operation.Kind == PhSimpleContextNCFeatureStructureOperationKinds.SetFeatureStructure &&
@@ -291,7 +420,7 @@ public sealed class EditNaturalClassComposerTests(PristineProjectFixture pristin
     [Fact]
     public void AnUntouchedMemberWithoutACodeDoesNotBlockAnEditButIsWarnedAbout()
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireClean();
         var authored = new List<OperationEnvelope>();
         var a = CreatePhoneme(cache, authored, "a");
         var ny = CreatePhoneme(cache, authored, "ny");
@@ -314,7 +443,7 @@ public sealed class EditNaturalClassComposerTests(PristineProjectFixture pristin
     [Fact]
     public void AddingAPhonemeWithoutACodeIsRefusedNamingItAndTheFix()
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireClean();
         var authored = new List<OperationEnvelope>();
         var a = CreatePhoneme(cache, authored, "a");
         var ny = CreatePhoneme(cache, authored, "ny");
@@ -333,13 +462,24 @@ public sealed class EditNaturalClassComposerTests(PristineProjectFixture pristin
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             ((IPhPhoneme)cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(phoneme.ToGuid())).CodesOS.Clear());
 
+    private static CanonicalId ComposeDirect(LcmCache cache, List<OperationEnvelope> all,
+        Func<IReadOnlyList<OperationEnvelope>> build)
+    {
+        var operations = build();
+        SoundSystemComposerTests.ExecuteHandlers(cache, operations);
+        all.AddRange(operations);
+        var created = operations.First(o => o.EntityId is not null && o.Kind is not
+            (PhPhonDataPhonemeSetsOperationKinds.Create or PhPhonemeSetBoundaryMarkersOperationKinds.Create or PhTerminalUnitCodesOperationKinds.Create));
+        return created.EntityId!.Value;
+    }
+
     private static CanonicalId CreatePhoneme(LcmCache cache, List<OperationEnvelope> operations, string value) =>
-        SoundSystemComposerTests.Compose(cache, operations,
+        ComposeDirect(cache, operations,
             () => AuthorPhonemeComposer.Build(cache, new(value, [value])));
 
     private static CanonicalId CreateSegmentClass(LcmCache cache, List<OperationEnvelope> operations,
         string name, string abbreviation, IReadOnlyList<CanonicalId> members) =>
-        SoundSystemComposerTests.Compose(cache, operations,
+        ComposeDirect(cache, operations,
             () => AuthorNaturalClassComposer.Build(cache, new(name, abbreviation, members)));
 
     private static PhonologicalFeatureValue AddFeature(LcmCache cache)
