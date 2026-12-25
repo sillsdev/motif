@@ -818,9 +818,18 @@ public sealed class HelpCatalogTests
     {
         var catalog = HelpCatalog.Load(System.Globalization.CultureInfo.GetCultureInfo("en"));
 
+        Assert.False(catalog.TermsLoaded);
         Assert.False(catalog.RefusalWhyLoaded);
         Assert.False(catalog.SubjectsLoaded);
         Assert.NotNull(catalog.Find(HelpEntryKind.Command, "open"));
+        Assert.NotEmpty(catalog.Commands);
+        Assert.NotEmpty(catalog.Guides);
+        Assert.False(catalog.TermsLoaded);
+        Assert.False(catalog.RefusalWhyLoaded);
+        Assert.False(catalog.SubjectsLoaded);
+
+        Assert.NotNull(catalog.Find(HelpEntryKind.Term, "proposal"));
+        Assert.True(catalog.TermsLoaded);
         Assert.False(catalog.RefusalWhyLoaded);
         Assert.False(catalog.SubjectsLoaded);
 
@@ -830,6 +839,86 @@ public sealed class HelpCatalogTests
 
         Assert.NotEmpty(catalog.Subjects);
         Assert.True(catalog.SubjectsLoaded);
+    }
+
+    [Fact]
+    public void ComposerIndexMatchesComposerDefinitions()
+    {
+        var expected = ComposerCatalog.Descriptors.Select(descriptor => new ComposerMetadata(
+            descriptor.Verb, descriptor.Surface, descriptor.Agent, descriptor.AgentTool,
+            descriptor.CliRoute, descriptor.CliUsage)).ToArray();
+
+        Assert.Equal(expected, ComposerIndex.All);
+        Assert.Equal(expected.Length, ComposerIndex.ByVerb.Count);
+        foreach (var descriptor in ComposerCatalog.Descriptors)
+            Assert.Equal(descriptor.CliRoute, ComposerCatalog.CliRouteOf(descriptor.Verb));
+    }
+
+    [Fact]
+    public void ComposerDescriptorBuildsJsonSchemaLazily()
+    {
+        var definition = SIL.Motif.Commands.ComposerDefinitions.All.First();
+        var descriptor = new ComposerDescriptor(definition);
+
+        Assert.False(descriptor.SchemaCreated);
+        _ = descriptor.Verb;
+        _ = descriptor.FieldNames;
+        Assert.False(descriptor.SchemaCreated);
+
+        var schema = descriptor.Schema();
+        Assert.True(descriptor.SchemaCreated);
+        Assert.Equal("object", schema["type"]?.GetValue<string>());
+    }
+
+    [Fact]
+    public void OpenFastPathMatchesCatalogDescriptor()
+    {
+        var open = Assert.IsType<CommandDescriptor>(CommandCatalog.Find("open"));
+        Assert.Equal(CommandSurface.Released, open.Surface);
+        Assert.Equal(AgentClass.Draft, open.Agent);
+        Assert.Equal("path", open.Cli?.PositionalArgument);
+        Assert.Equal(["json"], CliFlagCheck.DeclaredFlags("open"));
+        Assert.Equal(1, CliPositionalArity.MaxFor("open"));
+    }
+
+    [Fact]
+    public void ProjectOpenCommandDoesNotCallProposalCommandsOrOperationBootstrap()
+    {
+        var method = typeof(SIL.Motif.Commands.ProjectOpenCommand).GetMethod(nameof(SIL.Motif.Commands.ProjectOpenCommand.Open))!;
+        var body = method.GetMethodBody()!;
+        Assert.NotNull(body);
+        var references = typeof(SIL.Motif.Commands.ProjectOpenCommand).Module.GetTypes()
+            .Where(t => t == typeof(SIL.Motif.Commands.ProjectOpenCommand))
+            .SelectMany(t => t.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly))
+            .SelectMany(m => m.GetMethodBody()?.GetILAsByteArray() is { } il ? ReadMemberTokens(m.Module, il) : [])
+            .ToArray();
+
+        Assert.DoesNotContain(references, name =>
+            name.Contains("ProposalCommands", StringComparison.Ordinal) ||
+            name.Contains("OperationRegistryBootstrap", StringComparison.Ordinal));
+    }
+
+    private static IEnumerable<string> ReadMemberTokens(System.Reflection.Module module, byte[] il)
+    {
+        for (var i = 0; i < il.Length; i++)
+        {
+            var op = il[i];
+            if (op is 0x28 or 0x6F or 0x73 or 0x7E or 0x7F or 0x80 && i + 4 < il.Length)
+            {
+                var token = BitConverter.ToInt32(il, i + 1);
+                string? name = null;
+                try
+                {
+                    if (module.ResolveMember(token) is { } member)
+                        name = (member.DeclaringType?.FullName ?? "") + "." + member.Name;
+                }
+                catch (Exception ex) when (ex is ArgumentException or BadImageFormatException or InvalidOperationException or NotSupportedException)
+                {
+                    // Ignore non-member tokens inside raw operand bytes.
+                }
+                if (name is not null) yield return name;
+            }
+        }
     }
 
     [Fact]

@@ -157,9 +157,10 @@ internal static class Field
 /// properties are allowed, which ids the intent links to, and what schema an AI tool advertises, so the three
 /// cannot drift apart. It says nothing about what the values mean; a parser still enforces that.
 /// </summary>
-internal sealed class IntentShape
+internal sealed partial class IntentShape
 {
-    private static readonly Regex CamelCase = new("^[a-z][a-zA-Z0-9]*$", RegexOptions.Compiled);
+    [GeneratedRegex("^[a-z][a-zA-Z0-9]*$")]
+    private static partial Regex CamelCase();
 
     private readonly Dictionary<string, IntentField> _byName;
     private readonly IReadOnlyList<(string Required, IReadOnlyList<string> Forbidden)> _oneOfBranches;
@@ -175,7 +176,7 @@ internal sealed class IntentShape
         _byName = new Dictionary<string, IntentField>(StringComparer.Ordinal);
         foreach (var field in fields)
         {
-            if (!CamelCase.IsMatch(field.Name))
+            if (!CamelCase().IsMatch(field.Name))
                 throw new ArgumentException($"Intent field '{field.Name}' must be camelCase.", nameof(fields));
             if (!_byName.TryAdd(field.Name, field))
                 throw new ArgumentException($"Intent field '{field.Name}' is declared twice.", nameof(fields));
