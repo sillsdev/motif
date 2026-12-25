@@ -27,8 +27,269 @@ namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Grammar Guide authoring of new sections: staged in a Draft, applied, and read back.</summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
-public sealed class GdrAddCommandsTests(PristineProjectFixture pristine)
+public sealed class GdrAddCommandsTests(
+    PristineProjectFixture pristine,
+    GdrAddCommandsTests.SharedGdrAddFixture shared)
+    : IClassFixture<GdrAddCommandsTests.SharedGdrAddFixture>
 {
+    public sealed class SharedGdrAddFixture : IDisposable
+    {
+        private readonly string _root = MachineScope.UniqueScratch("motif-gdr-add-shared-");
+        private readonly string _withoutListTemplateDir;
+        private readonly string _withoutListAWorkDir;
+        private readonly string _withoutListASnapshotDir;
+        private readonly string _withoutListBWorkDir;
+        private readonly string _withoutListBSnapshotDir;
+        private readonly string _withGdrsTemplateDir;
+        private readonly string _withGdrsWorkDir;
+        private readonly string _withGdrsSnapshotDir;
+        private readonly string _afterAddSnapshotDir;
+        private readonly string _afterDeleteSnapshotDir;
+        private readonly string _twoGuidesWorkDir;
+        private readonly string _twoGuidesSnapshotDir;
+
+        private bool _hasWithoutListTemplate;
+        private bool _hasWithoutListA;
+        private bool _hasWithoutListB;
+        private bool _hasWithGdrsTemplate;
+        private string? _vernacularTag;
+        private bool _hasWithGdrs;
+        private bool _hasAfterAdd;
+        private bool _hasAfterDelete;
+        private bool _hasTwoGuides;
+
+        public SharedGdrAddFixture()
+        {
+            Directory.CreateDirectory(_root);
+            _withoutListTemplateDir = Path.Combine(_root, "without-list-template");
+            _withoutListAWorkDir = Path.Combine(_root, "without-list-a-work");
+            _withoutListASnapshotDir = Path.Combine(_root, "without-list-a-snapshot");
+            _withoutListBWorkDir = Path.Combine(_root, "without-list-b-work");
+            _withoutListBSnapshotDir = Path.Combine(_root, "without-list-b-snapshot");
+            _withGdrsTemplateDir = Path.Combine(_root, "with-gdrs-template");
+            _withGdrsWorkDir = Path.Combine(_root, "with-gdrs-work");
+            _withGdrsSnapshotDir = Path.Combine(_root, "with-gdrs-snapshot");
+            _afterAddSnapshotDir = Path.Combine(_root, "with-gdrs-after-add-snapshot");
+            _afterDeleteSnapshotDir = Path.Combine(_root, "with-gdrs-after-delete-snapshot");
+            _twoGuidesWorkDir = Path.Combine(_root, "two-guides-work");
+            _twoGuidesSnapshotDir = Path.Combine(_root, "two-guides-snapshot");
+        }
+
+        internal string RestoreWithoutList(PristineProjectFixture pristine) =>
+            RestoreWithoutListAt(pristine, _withoutListAWorkDir, _withoutListASnapshotDir, ref _hasWithoutListA);
+
+        internal string RestoreWithoutListB(PristineProjectFixture pristine) =>
+            RestoreWithoutListAt(pristine, _withoutListBWorkDir, _withoutListBSnapshotDir, ref _hasWithoutListB);
+
+        internal string RestoreWithGdrs(PristineProjectFixture pristine, out string vernacularTag)
+        {
+            EnsureWithGdrsTemplate(pristine);
+            if (!_hasWithGdrs)
+            {
+                var path = SeedFromTemplate(_withGdrsTemplateDir, _withGdrsWorkDir);
+                Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
+                SnapshotDirectoryAtomic(_withGdrsWorkDir, path, _withGdrsSnapshotDir);
+                _hasWithGdrs = true;
+            }
+            vernacularTag = _vernacularTag!;
+            return RestoreDirectory(_withGdrsSnapshotDir, _withGdrsWorkDir);
+        }
+
+        internal string RestoreWithGdrsAfterAddApplied(PristineProjectFixture pristine)
+        {
+            if (!_hasAfterAdd)
+            {
+                var path = RestoreWithGdrs(pristine, out _);
+                var first = GdrAddCommands.Add(new GdrAddRequest(path, "added"), TestActors.Person);
+                Assert.True(first.Succeeded, first.Refusal?.Message);
+                Assert.Equal("GDR-3", first.Value!.Abbreviation);
+                Applied(path);
+                SnapshotDirectoryAtomic(_withGdrsWorkDir, path, _afterAddSnapshotDir);
+                _hasAfterAdd = true;
+            }
+            return RestoreDirectory(_afterAddSnapshotDir, _withGdrsWorkDir);
+        }
+
+        internal string RestoreWithGdrsAfterDelete(PristineProjectFixture pristine)
+        {
+            if (!_hasAfterDelete)
+            {
+                var path = RestoreWithGdrsAfterAddApplied(pristine);
+                DeleteGdr3(path, clearDescription: false);
+                Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
+                SnapshotDirectoryAtomic(_withGdrsWorkDir, path, _afterDeleteSnapshotDir);
+                _hasAfterDelete = true;
+            }
+            return RestoreDirectory(_afterDeleteSnapshotDir, _withGdrsWorkDir);
+        }
+
+        internal string RestoreWithTwoGuides(PristineProjectFixture pristine)
+        {
+            if (!_hasTwoGuides)
+            {
+                EnsureWithGdrsTemplate(pristine);
+                var path = SeedFromTemplate(_withGdrsTemplateDir, _twoGuidesWorkDir);
+                using (var cache = new FwDataProjectLoader().LoadPrivateCache(path))
+                {
+                    SeededGdrs.SeedSecondGuideWithRows(cache);
+                    new FwDataProjectLoader().SavePrivate(cache);
+                }
+                Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
+                SnapshotDirectoryAtomic(_twoGuidesWorkDir, path, _twoGuidesSnapshotDir);
+                _hasTwoGuides = true;
+            }
+            return RestoreDirectory(_twoGuidesSnapshotDir, _twoGuidesWorkDir);
+        }
+
+        internal string CopyWithGdrsSeeded(PristineProjectFixture pristine, Action<LcmCache> alsoSeed)
+        {
+            EnsureWithGdrsTemplate(pristine);
+            var workDir = Path.Combine(_root, "custom-" + Guid.NewGuid().ToString("N"));
+            var path = SeedFromTemplate(_withGdrsTemplateDir, workDir);
+            using (var cache = new FwDataProjectLoader().LoadPrivateCache(path))
+            {
+                alsoSeed(cache);
+                new FwDataProjectLoader().SavePrivate(cache);
+            }
+            Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
+            return path;
+        }
+
+        private string RestoreWithoutListAt(
+            PristineProjectFixture pristine, string workDir, string snapshotDir, ref bool built)
+        {
+            if (!built)
+            {
+                EnsureWithoutListTemplate(pristine);
+                var path = SeedFromTemplate(_withoutListTemplateDir, workDir);
+                Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
+                SnapshotDirectoryAtomic(workDir, path, snapshotDir);
+                built = true;
+            }
+            return RestoreDirectory(snapshotDir, workDir);
+        }
+
+        private void EnsureWithoutListTemplate(PristineProjectFixture pristine)
+        {
+            if (_hasWithoutListTemplate) return;
+            string sourceDir;
+            using (var cache = pristine.NewScratch())
+            {
+                HeadingStyles(cache);
+                sourceDir = Path.GetDirectoryName(cache.ProjectId.Path)!;
+                new FwDataProjectLoader().SavePrivate(cache);
+            }
+            SnapshotDirectoryAtomic(sourceDir, Path.Combine(sourceDir, FwDataName(sourceDir)), _withoutListTemplateDir);
+            _hasWithoutListTemplate = true;
+        }
+
+        private void EnsureWithGdrsTemplate(PristineProjectFixture pristine)
+        {
+            if (_hasWithGdrsTemplate) return;
+            string sourceDir;
+            string vernacular;
+            using (var cache = pristine.NewScratch())
+            {
+                HeadingStyles(cache);
+                SeededGdrs.Seed(cache);
+                vernacular = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
+                sourceDir = Path.GetDirectoryName(cache.ProjectId.Path)!;
+                new FwDataProjectLoader().SavePrivate(cache);
+            }
+            SnapshotDirectoryAtomic(sourceDir, Path.Combine(sourceDir, FwDataName(sourceDir)), _withGdrsTemplateDir);
+            _vernacularTag = vernacular;
+            _hasWithGdrsTemplate = true;
+        }
+
+        private static string SeedFromTemplate(string templateDir, string workDir)
+        {
+            var fwDataName = FwDataName(templateDir);
+            var workFwDataPath = Path.Combine(workDir, fwDataName);
+            var workStorePath = StorePathFor(workFwDataPath);
+            StoreFiles.Quiesce(workStorePath);
+            if (Directory.Exists(workDir))
+            {
+                StoreFiles.DeleteOrphanSidecars(workStorePath);
+                Directory.Delete(workDir, recursive: true);
+            }
+            try
+            {
+                CopyDirectory(templateDir, workDir);
+                StoreFiles.DeleteOrphanSidecars(workStorePath);
+                return workFwDataPath;
+            }
+            catch
+            {
+                if (Directory.Exists(workDir))
+                    try { Directory.Delete(workDir, recursive: true); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                throw;
+            }
+        }
+
+        private static string FwDataName(string directory) =>
+            Path.GetFileName(Directory.GetFiles(directory, "*.fwdata").Single());
+
+        private static string StorePathFor(string fwDataPath)
+        {
+            var full = Path.GetFullPath(fwDataPath);
+            var project = new SIL.Motif.Contract.Projects.ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string fwDataPath, string targetDir)
+        {
+            var storePath = StorePathFor(fwDataPath);
+            StoreFiles.Quiesce(storePath);
+            if (File.Exists(storePath))
+                MotifDatabase.CheckpointHeldExclusively(storePath);
+            var stagingDir = targetDir + ".staging";
+            if (Directory.Exists(stagingDir)) Directory.Delete(stagingDir, recursive: true);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                if (Directory.Exists(targetDir)) Directory.Delete(targetDir, recursive: true);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                if (Directory.Exists(stagingDir))
+                    try { Directory.Delete(stagingDir, recursive: true); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                throw;
+            }
+        }
+
+        private static string RestoreDirectory(string snapshotDir, string workDir) =>
+            SeedFromTemplate(snapshotDir, workDir);
+
+        private static void CopyDirectory(string sourceDir, string targetDir)
+        {
+            Directory.CreateDirectory(targetDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                var relative = Path.GetRelativePath(sourceDir, directory);
+                Directory.CreateDirectory(Path.Combine(targetDir, relative));
+            }
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                var relative = Path.GetRelativePath(sourceDir, file);
+                var destination = Path.Combine(targetDir, relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+            }
+        }
+
+        public void Dispose()
+        {
+            if (!Directory.Exists(_root)) return;
+            foreach (var store in Directory.GetFiles(_root, "*.motif.db", SearchOption.AllDirectories))
+                StoreFiles.Quiesce(store);
+            try { Directory.Delete(_root, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+    }
     private const string TamilTitle = "வினைச்சொல் இணைப்பு";
     private const string TamilBody = "### How it works\n\nவினைச்சொல் வேர் + விகுதி.\n\n### Examples\n\nநடந்தான்";
 
@@ -125,29 +386,35 @@ public sealed class GdrAddCommandsTests(PristineProjectFixture pristine)
         Assert.Equal(["GDR-3", "GDR-4"], [first.Value!.Abbreviation, second.Value!.Abbreviation]);
     }
 
+    private static void DeleteGdr3(string path, bool clearDescription)
+    {
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
+        var added = cache.ServiceLocator.GetInstance<ICmPossibilityRepository>().AllInstances()
+            .Single(item => item.Abbreviation.get_String(cache.DefaultAnalWs).Text == "GDR-3");
+        var list = cache.ServiceLocator.GetInstance<ICmPossibilityListRepository>().AllInstances()
+            .Single(item => item.Name.get_String(cache.DefaultAnalWs).Text == "Grammar Guide");
+        Assert.Contains("GDR-3", list.Description.get_String(cache.DefaultAnalWs).Text, StringComparison.Ordinal);
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            added.Delete();
+            if (clearDescription) list.Description.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("", cache.DefaultAnalWs));
+        });
+        new FwDataProjectLoader().SavePrivate(cache);
+    }
+
     private string AddDeleteThenAdd(Action<string> beforeSecondAdd, bool clearDescription)
     {
-        var path = ProjectWithGdrs();
-        var first = GdrAddCommands.Add(new GdrAddRequest(path, "added"), TestActors.Person);
-        Assert.True(first.Succeeded, first.Refusal?.Message);
-        Assert.Equal("GDR-3", first.Value!.Abbreviation);
-        Applied(path);
-
-        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
+        string path;
+        if (clearDescription)
         {
-            var added = cache.ServiceLocator.GetInstance<ICmPossibilityRepository>().AllInstances()
-                .Single(item => item.Abbreviation.get_String(cache.DefaultAnalWs).Text == "GDR-3");
-            var list = cache.ServiceLocator.GetInstance<ICmPossibilityListRepository>().AllInstances()
-                .Single(item => item.Name.get_String(cache.DefaultAnalWs).Text == "Grammar Guide");
-            Assert.Contains("GDR-3", list.Description.get_String(cache.DefaultAnalWs).Text, StringComparison.Ordinal);
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-            {
-                added.Delete();
-                if (clearDescription) list.Description.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("", cache.DefaultAnalWs));
-            });
-            new FwDataProjectLoader().SavePrivate(cache);
+            path = shared.RestoreWithGdrsAfterAddApplied(pristine);
+            DeleteGdr3(path, clearDescription: true);
+            Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
         }
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
+        else
+        {
+            path = shared.RestoreWithGdrsAfterDelete(pristine);
+        }
         Assert.DoesNotContain(GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records, record => record.Abbreviation == "GDR-3");
         beforeSecondAdd(path);
 
@@ -194,12 +461,7 @@ public sealed class GdrAddCommandsTests(PristineProjectFixture pristine)
     [Fact]
     public void AnUnknownWritingSystemIsRefusedAVernacularOneIsAcceptedAndAfterAtTheTopLevelReportsNoParent()
     {
-        string vernacular = "";
-        var path = ProjectWith(cache =>
-        {
-            SeededGdrs.Seed(cache);
-            vernacular = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
-        });
+        var path = shared.RestoreWithGdrs(pristine, out var vernacular);
         Assert.NotEmpty(vernacular);
         Assert.Equal(RefusalCodes.GdrTitleInvalid, GdrAddCommands.Add(new GdrAddRequest(path, "x", WritingSystem: "zz-unknown"), TestActors.Person).Refusal!.Code);
         var vern = GdrAddCommands.Add(new GdrAddRequest(path, "x", WritingSystem: vernacular), TestActors.Person);
@@ -232,7 +494,7 @@ public sealed class GdrAddCommandsTests(PristineProjectFixture pristine)
     [Fact]
     public void WithTwoGuideListsANewSectionGoesToTheEarliestAndTakesTheNextNumberAcrossBoth()
     {
-        var path = ProjectWithGdrs(SeededGdrs.SeedSecondGuideWithRows);
+        var path = shared.RestoreWithTwoGuides(pristine);
         var added = GdrAddCommands.Add(new GdrAddRequest(path, "new"), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         Assert.Equal("GDR-10", added.Value!.Abbreviation);
@@ -249,7 +511,7 @@ public sealed class GdrAddCommandsTests(PristineProjectFixture pristine)
     [Fact]
     public void AWriteByANumberTwoGuideListsBothHoldIsRefusedNamingBothSectionsAndAnIdStillWorks()
     {
-        var path = ProjectWithGdrs(SeededGdrs.SeedSecondGuideWithRows);
+        var path = shared.RestoreWithTwoGuides(pristine);
         var ids = GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records.Where(record => record.Abbreviation == "GDR-2").Select(record => record.Id).ToArray();
         Assert.Equal(2, ids.Length);
 
@@ -279,7 +541,7 @@ public sealed class GdrAddCommandsTests(PristineProjectFixture pristine)
     [Fact]
     public void TheSameSectionAddedInTwoFreshProjectsGetsDifferentGuids()
     {
-        var ids = new[] { ProjectWithoutList(), ProjectWithoutList() }
+        var ids = new[] { shared.RestoreWithoutList(pristine), shared.RestoreWithoutListB(pristine) }
             .Select(path => GdrAddCommands.Add(new GdrAddRequest(path, "Frame"), TestActors.Person).Value!.Id).ToArray();
 
         Assert.NotEqual(ids[0], ids[1]);
@@ -288,7 +550,7 @@ public sealed class GdrAddCommandsTests(PristineProjectFixture pristine)
     [Fact]
     public void TheGuideListOfTwoFreshProjectsGetsDifferentGuids()
     {
-        var lists = new[] { ProjectWithoutList(), ProjectWithoutList() }.Select(path =>
+        var lists = new[] { shared.RestoreWithoutList(pristine), shared.RestoreWithoutListB(pristine) }.Select(path =>
         {
             GdrAddCommands.Add(new GdrAddRequest(path, "Frame"), TestActors.Person);
             Applied(path);
@@ -325,24 +587,11 @@ public sealed class GdrAddCommandsTests(PristineProjectFixture pristine)
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
     }
 
-    private string ProjectWithoutList() => ProjectWith(null);
+    private string ProjectWithoutList() => shared.RestoreWithoutList(pristine);
 
-    private string ProjectWithGdrs(Action<LcmCache>? alsoSeed = null) => ProjectWith(cache =>
-    {
-        SeededGdrs.Seed(cache);
-        alsoSeed?.Invoke(cache);
-    });
+    private string ProjectWithGdrs() => shared.RestoreWithGdrs(pristine, out _);
 
-    private string ProjectWith(Action<LcmCache>? seed)
-    {
-        using var cache = pristine.NewScratch();
-        HeadingStyles(cache);
-        seed?.Invoke(cache);
-        var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().SavePrivate(cache);
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
-        return path;
-    }
+    private string ProjectWithGdrs(Action<LcmCache> alsoSeed) => shared.CopyWithGdrsSeeded(pristine, alsoSeed);
 
     private static void HeadingStyles(LcmCache cache) => NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
     {
