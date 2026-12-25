@@ -76,24 +76,25 @@ public sealed class SoundSystemComposerTests(
                 .Where(item => !_initialNaturalClasses.Contains(item.Guid)).ToArray();
             var environments = data.EnvironmentsOS
                 .Where(item => !_initialEnvironments.Contains(item.Guid)).ToArray();
-            var extraPhonemeSets = data.PhonemeSetsOS
-                .Where(item => !_initialPhonemeSets.Contains(item.Guid)).ToArray();
             var extraPhonemes = data.PhonemeSetsOS
-                .Where(set => _initialPhonemeSets.Contains(set.Guid))
                 .SelectMany(set => set.PhonemesOC)
                 .Where(item => !_initialPhonemes.Contains(item.Guid)).ToArray();
             var extraMarkers = data.PhonemeSetsOS
-                .Where(set => _initialPhonemeSets.Contains(set.Guid))
-                .SelectMany(set => set.BoundaryMarkersOC)
-                .Where(item => !_initialBoundaryMarkers.Contains(item.Guid)).ToArray();
+                .SelectMany(set => set.BoundaryMarkersOC
+                    .Where(marker => _initialPhonemeSets.Contains(set.Guid)
+                        ? !_initialBoundaryMarkers.Contains(marker.Guid)
+                        : marker.Guid != LangProjectTags.kguidPhRuleWordBdry &&
+                          marker.Guid != LangProjectTags.kguidPhRuleMorphBdry))
+                .ToArray();
             var extraFeatures = _cache.LangProject.PhFeatureSystemOA.FeaturesOC
                 .Where(item => !_initialFeatures.Contains(item.Guid)).ToArray();
 
             if (rules.Length == 0 && contexts.Length == 0 && naturalClasses.Length == 0 &&
-                environments.Length == 0 && extraPhonemeSets.Length == 0 && extraPhonemes.Length == 0 &&
+                environments.Length == 0 && extraPhonemes.Length == 0 &&
                 extraMarkers.Length == 0 && extraFeatures.Length == 0)
                 return;
 
+            // Keep any newly created phoneme set alive (with standard boundary markers) after clearing extras.
             NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
             {
                 foreach (var item in rules)
@@ -108,10 +109,6 @@ public sealed class SoundSystemComposerTests(
                     if (item.IsValidObject) item.Delete();
                 foreach (var item in extraMarkers)
                     if (item.IsValidObject) item.Delete();
-                // Keep any newly created phoneme set alive (with standard boundary markers) and clear its phonemes.
-                foreach (var set in extraPhonemeSets)
-                    foreach (var phoneme in set.PhonemesOC.ToArray())
-                        if (phoneme.IsValidObject) phoneme.Delete();
                 foreach (var item in extraFeatures)
                     if (item.IsValidObject) item.Delete();
             });
@@ -368,7 +365,7 @@ public sealed class SoundSystemComposerTests(
     public void FailedProposalRollsBackEveryCreatedObjectAndMembership()
     {
         using var live = pristine.NewScratch();
-        var authoring = shared.AcquireClean();
+        using var authoring = pristine.NewScratch();
         var operations = new List<OperationEnvelope>();
         var a = ComposeDirect(authoring, operations, () => AuthorPhonemeComposer.Build(authoring, new("a", ["a"])));
         var naturalClass = ComposeDirect(authoring, operations, () => AuthorNaturalClassComposer.Build(authoring, new("vowels", "V", [a])));
@@ -378,11 +375,16 @@ public sealed class SoundSystemComposerTests(
             target: CanonicalId.Mint(), after: JsonSerializer.SerializeToElement(new { ws = "missing", text = "x" }));
         operations.Add(failing);
         using var unit = new UndoableUnitOfWorkHelper(live.ActionHandlerAccessor, "atomic", "atomic");
+        var appliedCount = 0;
         Assert.ThrowsAny<Exception>(() =>
         {
             foreach (var operation in operations)
+            {
                 OperationHandlerRegistry.Resolve(operation.Kind, "rollback test").ApplyAndCaptureEffect(live, operation, []);
+                appliedCount++;
+            }
         });
+        Assert.Equal(operations.Count - 1, appliedCount);
         unit.Dispose();
         Assert.Empty(SoundSystemSnapshots.Compare(before, SoundSystemSnapshots.Read(live)));
     }
