@@ -273,11 +273,30 @@ public sealed class RecordChangeSetLowererTests
 
     private SIL.Motif.Model.DryRun.DryRun DryRunOf(Proposal proposal)
     {
-        _template.EnsureSaved();
         var fwDataPath = _cache.ProjectId.Path;
+        if (string.IsNullOrWhiteSpace(fwDataPath) || !File.Exists(fwDataPath))
+        {
+            throw new InvalidOperationException(
+                $"Cannot build a scratch from this cache: its ProjectId.Path is '{fwDataPath}', which is " +
+                "not a file on disk. Only file-backed projects can be copied (a kMemoryOnly cache has no " +
+                "path, and its writing systems are degraded anyway — ADR 0017).");
+        }
+        _template.EnsureSaved();
         var scratchRoot = MachineScope.Scratch("SIL.Motif.Tests.Scratch", Guid.NewGuid().ToString("N"));
+        LcmCache scratchCache;
+        try
+        {
+            scratchCache = new ScratchCacheFactory().CreateFromFileCopy(fwDataPath, scratchRoot);
+        }
+        catch
+        {
+            try { if (Directory.Exists(scratchRoot)) Directory.Delete(scratchRoot, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            throw;
+        }
         using var scratch = DryRunScratch.Adopt(
-            new ScratchCacheFactory().CreateFromFileCopy(fwDataPath, scratchRoot),
+            scratchCache,
             $"test file copy of {fwDataPath}",
             onDisposed: () =>
             {

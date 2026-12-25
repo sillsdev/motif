@@ -135,6 +135,7 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
         private static void SnapshotDirectoryAtomic(string sourceDir, string fwDataPath, string targetDir)
         {
             var storePath = StorePathFor(fwDataPath);
+            QuiesceDatabasesUnder(sourceDir);
             StoreFiles.Quiesce(storePath);
             if (File.Exists(storePath))
                 MotifDatabase.CheckpointHeldExclusively(storePath);
@@ -158,14 +159,12 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
             var fwDataName = Path.GetFileName(Directory.GetFiles(snapshotDir, "*.fwdata").Single());
             var workFwDataPath = Path.Combine(workDir, fwDataName);
             var workStorePath = StorePathFor(workFwDataPath);
+            QuiesceDatabasesUnder(workDir);
             TryQuiesceStore(workStorePath);
             if (Directory.Exists(workDir))
-            {
-                StoreFiles.DeleteOrphanSidecars(workStorePath);
                 Directory.Delete(workDir, recursive: true);
-            }
+            TryDeleteOrphanSidecars(workStorePath);
             CopyDirectory(snapshotDir, workDir);
-            StoreFiles.DeleteOrphanSidecars(workStorePath);
         }
 
         private static void CopyDirectory(string source, string destination)
@@ -202,13 +201,21 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
         catch (UnauthorizedAccessException) { }
     }
 
+    private static void TryDeleteOrphanSidecars(string storePath)
+    {
+        try { StoreFiles.DeleteOrphanSidecars(storePath); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
     private static void QuiesceDatabasesUnder(string root)
     {
         if (!Directory.Exists(root)) return;
         try
         {
-            foreach (var db in Directory.EnumerateFiles(root, "*.motif.db", SearchOption.AllDirectories))
-                TryQuiesceStore(db);
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+                foreach (var db in Directory.EnumerateFiles(root, pattern, SearchOption.AllDirectories))
+                    TryQuiesceStore(db);
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
