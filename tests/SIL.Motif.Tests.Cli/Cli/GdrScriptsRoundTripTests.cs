@@ -85,7 +85,7 @@ public sealed class GdrScriptsRoundTripPart2Tests(PristineProjectFixture pristin
 
         // FieldWorks stores text decomposed, so it comes back as the NFD of what was written.
         Same(C(markdown), await ShowAsync(path, "GDR-2"));
-        var held = FromLcm(path, "GDR-2");
+        var held = FromLcmWithDefaultVernacular(path, "GDR-2");
         Same(D(TamilTitle), held.Title);
         var runs = held.Paragraphs.SelectMany(p => p).ToArray();
         foreach (var conjunct in Conjuncts.Split(' '))
@@ -94,11 +94,7 @@ public sealed class GdrScriptsRoundTripPart2Tests(PristineProjectFixture pristin
         Assert.Contains("مرحبا بالعالم|ar", runs);
         Assert.Contains("كتاب|ar", runs);
         // The {.v} span is the project's default vernacular writing system, not the analysis language.
-        using (var cache = new FwDataProjectLoader().LoadPrivateCache(path))
-        {
-            var defaultVernacular = cache.ServiceLocator.WritingSystemManager.Get(cache.DefaultVernWs).Id;
-            Assert.Contains(D("வினைச்சொல்") + "|" + defaultVernacular, runs);
-        }
+        Assert.Contains(D("வினைச்சொல்") + "|" + held.DefaultVernacular, runs);
         Assert.DoesNotContain(runs, run => run.EndsWith("|en", StringComparison.Ordinal) && run.Contains('க'));
 
         var check = await CliInProcess.RunAsync(_root, null, true, "guide", "check", "--project", path, "--json", "--autonomous");

@@ -1,4 +1,5 @@
 using SIL.Motif.Host;
+using SIL.Motif.Host.Store;
 using System.Diagnostics;
 using System.Text;
 using SIL.LCModel;
@@ -130,6 +131,13 @@ public abstract class GdrScriptsRoundTripBase(PristineProjectFixture pristine) :
     /// <summary>What LibLCM holds: the title, and each paragraph's runs as text|tag.</summary>
     protected static (string Title, string[][] Paragraphs, string[] Styles) FromLcm(string path, string abbreviation)
     {
+        var (title, paragraphs, styles, _) = FromLcmWithDefaultVernacular(path, abbreviation);
+        return (title, paragraphs, styles);
+    }
+
+    protected static (string Title, string[][] Paragraphs, string[] Styles, string DefaultVernacular)
+        FromLcmWithDefaultVernacular(string path, string abbreviation)
+    {
         using var cache = new FwDataProjectLoader().LoadPrivateCache(path);
         var record = cache.ServiceLocator.GetInstance<ICmPossibilityRepository>().AllInstances()
             .Single(item => item.Abbreviation.AnalysisDefaultWritingSystem.Text == abbreviation);
@@ -145,7 +153,9 @@ public abstract class GdrScriptsRoundTripBase(PristineProjectFixture pristine) :
                 return run + "|" + wsm.Get(ws).Id;
             }).ToArray();
         }).ToArray();
-        return (title, paragraphs, record.DiscussionOA.ParagraphsOS.Cast<IStTxtPara>().Select(p => p.StyleName).ToArray());
+        var defaultVernacular = wsm.Get(cache.DefaultVernWs).Id;
+        return (title, paragraphs, record.DiscussionOA.ParagraphsOS.Cast<IStTxtPara>().Select(p => p.StyleName).ToArray(),
+            defaultVernacular);
     }
 
     protected string ProjectWithQueryBlock(string expect)
@@ -157,9 +167,14 @@ public abstract class GdrScriptsRoundTripBase(PristineProjectFixture pristine) :
             SeededGdrs.Seed(cache);
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
-                var record = SeededGdrs.Records(cache).PossibilitiesOS.Single(item => item.Abbreviation.get_String(cache.DefaultAnalWs).Text == "GDR-2");
+                var record = SeededGdrs.Records(cache).PossibilitiesOS
+                    .Single(item => item.Abbreviation.get_String(cache.DefaultAnalWs).Text == "GDR-2");
                 record.DiscussionOA = cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
-                foreach (var line in new[] { "```motif-query", "id: all", "title: All", "run: motif query forms", "expect: " + expect, "```" })
+                foreach (var line in new[]
+                         {
+                             "```motif-query", "id: all", "title: All", "run: motif query forms",
+                             "expect: " + expect, "```",
+                         })
                 {
                     var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
                     record.DiscussionOA.ParagraphsOS.Add(paragraph);
@@ -174,8 +189,36 @@ public abstract class GdrScriptsRoundTripBase(PristineProjectFixture pristine) :
         return path;
     }
 
+    protected static void QuiesceAllDatabases(string root, HashSet<string>? collected = null)
+    {
+        if (!Directory.Exists(root)) return;
+        foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+        {
+            string[] paths;
+            try { paths = Directory.GetFiles(root, pattern, SearchOption.AllDirectories); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+            foreach (var databasePath in paths)
+            {
+                collected?.Add(databasePath);
+                try { StoreFiles.Quiesce(databasePath); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+        }
+    }
+
+    protected static void TryDeleteDirectory(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path))
+                Directory.Delete(path, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
     public void Dispose()
     {
-        if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
+        QuiesceAllDatabases(_root);
+        TryDeleteDirectory(_root);
     }
 }
