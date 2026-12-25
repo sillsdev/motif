@@ -203,6 +203,26 @@
       ]
     },
     {
+      "measureId": "P-allo-same-shape-stem-name",
+      "recipeVersion": 1,
+      "title": "Same-shape stem-name forms",
+      "shortTitle": "same-shape stem-name alternates",
+      "updateIntents": [],
+      "sources": [
+        "Black, A Conceptual Introduction to Morphological Parsing for FieldWorks Language Explorer §3.7.1"
+      ]
+    },
+    {
+      "measureId": "P-allo-lexeme-equal-stem-name",
+      "recipeVersion": 1,
+      "title": "Lexeme-equal stem alternates",
+      "shortTitle": "lexeme-equal stem-named alternates",
+      "updateIntents": [],
+      "sources": [
+        "Black, A Conceptual Introduction to Morphological Parsing for FieldWorks Language Explorer §3.7.1"
+      ]
+    },
+    {
       "measureId": "P-feature-few-carriers",
       "recipeVersion": 1,
       "title": "Features with few carriers",

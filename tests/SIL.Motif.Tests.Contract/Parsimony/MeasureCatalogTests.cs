@@ -50,7 +50,8 @@ public sealed class MeasureCatalogTests
     {
         string[] grammar =
         [
-            "P-adhoc-duplicate", "P-allo-alternation-family", "P-allo-duplicate-form", "P-allo-repeated-form",
+            "P-adhoc-duplicate", "P-allo-alternation-family", "P-allo-duplicate-form",
+            "P-allo-lexeme-equal-stem-name", "P-allo-repeated-form", "P-allo-same-shape-stem-name",
             "P-entry-duplicate", "P-env-duplicate", "P-env-literal-host", "P-feature-few-carriers",
             "P-gloss-echoes-form", "P-lexeme-near-duplicate", "P-msa-no-category", "P-statement-unused",
             "P-tag-implied-by-context", "P-tag-polarity-majority", "P-variant-same-shape", "R-allo-unconditioned",

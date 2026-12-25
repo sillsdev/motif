@@ -203,9 +203,17 @@
     "title": "Repeated allomorph forms",
     "description": "This check finds non-abstract allomorphs of one entry with the same morph type, the same forms in every writing system, and the same environment list. Different environment lists are excluded from this finding."
   },
+  "parsimony/recipes/p-allo-lexeme-equal-stem-name": {
+    "title": "Lexeme-equal stem alternates",
+    "description": "This check finds a stem-named alternate (MoStemAllomorph) whose form equals the entry's untagged lexeme form across all vernacular writing systems, only when four safety guards all hold: (a) phone environments, abstractness, morph type, and inflection classes match the lexeme form; (b) the lexeme form carries no stem name; (c) no sibling stem-named alternate on the same entry has an overlapping MoStemName.Regions feature structure; and (d) the alternate has zero external referrers (no ad hoc prohibitions, statement references, WfiMorphBundle text analyses, or derivational affix fromstemname restrictions naming the alternate's stem name)."
+  },
   "parsimony/recipes/p-allo-repeated-form": {
     "title": "Subsumed allomorph forms",
     "description": "This check finds an entry whose allomorphs repeat the same morph type and forms with different environment lists, where one copy's conditions are already covered by another: one copy has no environment, one list is a subset of the other, or both list the same environments in another order. Copies with disjoint or partly overlapping lists are not reported, because different environments for one form are a legitimate disjunction. Copies with identical environment lists belong to the repeated-forms check, and allomorphs without forms are skipped."
+  },
+  "parsimony/recipes/p-allo-same-shape-stem-name": {
+    "title": "Same-shape stem-name forms",
+    "description": "This check finds a lexical entry carrying two or more stem alternates (MoStemAllomorph) with identical forms across vernacular writing systems, identical ordered phone environments, identical abstractness, identical morph type, and identical inflection classes, differing only in stem name. Per Black §3.7.1, a single MoStemName may hold multiple feature-structure regions (MoStemName.Regions), so per-cell alternates of identical shape can be consolidated onto one shared multi-region stem name."
   },
   "parsimony/recipes/p-entry-duplicate": {
     "title": "Duplicate or clone entries",

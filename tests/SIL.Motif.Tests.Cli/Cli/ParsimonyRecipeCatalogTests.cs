@@ -132,6 +132,8 @@ public sealed class ParsimonyRecipeCatalogTests
             ["B-affix-null-vs-optional"] = ["RetireRedundantZeroAffix"],
             ["P-allo-duplicate-form"] = ["RetireAllomorph"],
             ["P-allo-repeated-form"] = [],
+            ["P-allo-same-shape-stem-name"] = [],
+            ["P-allo-lexeme-equal-stem-name"] = [],
             ["P-feature-few-carriers"] = [],
             ["P-statement-unused"] = [],
             ["P-env-duplicate"] = [],

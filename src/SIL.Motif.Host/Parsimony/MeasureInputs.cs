@@ -10,7 +10,8 @@ namespace SIL.Motif.Host.Parsimony;
 /// <param name="BundleId">The bundle every evidence reference of the measure's findings names.</param>
 /// <param name="Digest">The report-level inputs folded into each finding's evidence digest.</param>
 /// <param name="Describe">Returns a readable name for a grammar object, or null when none is known.</param>
-internal sealed record MeasureContext(string BundleId, MeasureDigestContext Digest, Func<string, string?> Describe)
+internal sealed record MeasureContext(string BundleId, MeasureDigestContext Digest, Func<string, string?> Describe,
+    CancellationToken Cancellation = default)
 {
     /// <summary>A context whose names come from a fixed map, for deciding without a session.</summary>
     public static MeasureContext For(string bundleId, MeasureDigestContext digest,
@@ -20,6 +21,7 @@ internal sealed record MeasureContext(string BundleId, MeasureDigestContext Dige
     /// <summary>The same context whose every name lookup first stops when the token has, so a loop that names objects stops.</summary>
     public MeasureContext Cancelling(CancellationToken cancellation) => !cancellation.CanBeCanceled ? this : this with
     {
+        Cancellation = cancellation,
         Describe = guid =>
         {
             cancellation.ThrowIfCancellationRequested();

@@ -151,6 +151,14 @@ public enum ParsimonyGroupKind
     /// <summary>Lexical entries whose forms differ only in case, Unicode form or a project fold rule.</summary>
     [JsonStringEnumMemberName("near-duplicate-lexemes")]
     NearDuplicateLexemes,
+
+    /// <summary>Stem alternates on one entry that share shape and differ only in stem name.</summary>
+    [JsonStringEnumMemberName("stem-name-same-shape")]
+    StemNameSameShape,
+
+    /// <summary>A stem-named alternate equal in shape to its untagged lexeme form and safe to drop.</summary>
+    [JsonStringEnumMemberName("stem-name-lexeme-equal")]
+    StemNameLexemeEqual,
 }
 
 /// <summary>The completeness of recipe-level before and after verification.</summary>
