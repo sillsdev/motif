@@ -51,6 +51,7 @@ internal static class ComposerTools
         };
         if (shape["required"] is JsonArray required) intent["required"] = required.DeepClone();
         if (shape["allOf"] is JsonArray constraints) intent["allOf"] = constraints.DeepClone();
+        if (shape["oneOf"] is JsonArray oneOf) intent["oneOf"] = oneOf.DeepClone();
         return (composer.Verb, intent);
     }
 
@@ -121,7 +122,8 @@ internal static class ComposerTools
         {
             var described = schema!.DeepClone().AsObject();
             var key = prefix + (snake ? Schema.Camel(name) : name);
-            if (prefix.Length == 0 || entry.Fields is { } fields && fields.ContainsKey(key))
+            var omitDescription = prefix.Length == 0 && composer.UndescribedSchemaFields.Contains(key);
+            if (!omitDescription && (prefix.Length == 0 || entry.Fields is { } fields && fields.ContainsKey(key)))
             {
                 var text = FieldText(composer, entry, key);
                 if (snake && prefix.Length == 0)
@@ -131,11 +133,28 @@ internal static class ComposerTools
             }
             if (described["properties"] is JsonObject)
                 described["properties"] = Described(composer, described, prefix: key + ".");
-            else if (described["items"] is JsonObject items && items["properties"] is JsonObject)
+            else if (described["items"] is JsonObject items)
             {
                 var copy = items.DeepClone().AsObject();
-                copy["properties"] = Described(composer, copy, prefix: key + ".");
-                described["items"] = copy;
+                if (copy["properties"] is JsonObject)
+                {
+                    copy["properties"] = Described(composer, copy, prefix: key + ".");
+                    described["items"] = copy;
+                }
+                else if (copy["items"] is JsonObject inner && inner["properties"] is JsonObject)
+                {
+                    if (entry.Fields is { } innerFields && innerFields.ContainsKey(key + ".items"))
+                        copy["description"] = FieldText(composer, entry, key + ".items");
+                    var innerCopy = inner.DeepClone().AsObject();
+                    innerCopy["properties"] = Described(composer, innerCopy, prefix: key + ".");
+                    copy["items"] = innerCopy;
+                    described["items"] = copy;
+                }
+                else if (entry.Fields is { } itemFields && itemFields.ContainsKey(key + ".items"))
+                {
+                    copy["description"] = FieldText(composer, entry, key + ".items");
+                    described["items"] = copy;
+                }
             }
             properties[name] = described;
         }

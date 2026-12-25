@@ -26,6 +26,7 @@ public sealed class ComposerDescriptor
         CliUsage = exposure.CliUsage;
         ToolName = exposure.ToolName ?? ToolNameFor(Verb);
         FieldNames = shape.Fields.Select(field => field.Name).ToArray();
+        UndescribedSchemaFields = shape.UndescribedSchemaFields;
         _schema = shape.ToJsonSchema();
     }
 
@@ -64,6 +65,9 @@ public sealed class ComposerDescriptor
 
     /// <summary>The top-level intent property names, in declaration order.</summary>
     public IReadOnlyList<string> FieldNames { get; }
+
+    /// <summary>Top-level schema-visible field names whose advertised JSON Schema omits a description.</summary>
+    public IReadOnlySet<string> UndescribedSchemaFields { get; }
 
     /// <summary>Whether the composer is offered as an AI tool at all.</summary>
     public bool IsAgentTool => AgentTool && CommandSurfacePolicy.IsAgentEligible(Surface, Agent);

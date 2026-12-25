@@ -256,9 +256,19 @@ public sealed class HelpCatalogTests
             {
                 if (property["properties"] is System.Text.Json.Nodes.JsonObject)
                     paths.UnionWith(NestedSchemaPaths(property, path));
-                else if (property["items"] is System.Text.Json.Nodes.JsonObject items &&
-                         items["properties"] is System.Text.Json.Nodes.JsonObject)
-                    paths.UnionWith(NestedSchemaPaths(items, path));
+                else if (property["items"] is System.Text.Json.Nodes.JsonObject items)
+                {
+                    if (items["properties"] is System.Text.Json.Nodes.JsonObject)
+                        paths.UnionWith(NestedSchemaPaths(items, path));
+                    else if (items["items"] is System.Text.Json.Nodes.JsonObject inner &&
+                             inner["properties"] is System.Text.Json.Nodes.JsonObject)
+                    {
+                        paths.Add($"{path}.items");
+                        paths.UnionWith(NestedSchemaPaths(inner, path));
+                    }
+                    else if (items["type"]?.GetValue<string>() == "string")
+                        paths.Add($"{path}.items");
+                }
             }
         }
         return paths;

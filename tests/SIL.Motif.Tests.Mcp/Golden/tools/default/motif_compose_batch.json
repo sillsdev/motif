@@ -21,1312 +21,6 @@
                   "type": "string",
                   "description": "Composing verb for this intent.",
                   "enum": [
-                    "compose-author-phonological-rule"
-                  ]
-                },
-                "intent": {
-                  "type": "object",
-                  "description": "Structured intent for compose-author-phonological-rule.",
-                  "properties": {
-                    "name": {
-                      "type": "string",
-                      "description": "Rule name."
-                    },
-                    "direction": {
-                      "type": "string",
-                      "description": "Rule scan direction or application mode.",
-                      "enum": [
-                        "left-to-right",
-                        "right-to-left",
-                        "simultaneous"
-                      ]
-                    },
-                    "input": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "phoneme": {
-                            "type": "string",
-                            "description": "Phoneme id in the first phoneme set."
-                          },
-                          "naturalClass": {
-                            "type": "string",
-                            "description": "Natural class id owned by this project\u0027s phonological data."
-                          },
-                          "variables": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "variable": {
-                                  "type": "string",
-                                  "description": "Variable name; reads return the stored constraint identity."
-                                },
-                                "feature": {
-                                  "type": "string",
-                                  "description": "Closed phonological feature id."
-                                },
-                                "polarity": {
-                                  "type": "string",
-                                  "description": "Agreement (\u002B) or disagreement (-); defaults to \u002B.",
-                                  "enum": [
-                                    "\u002B",
-                                    "-"
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "variable",
-                                "feature"
-                              ],
-                              "additionalProperties": false
-                            },
-                            "description": "Alpha references; use one variable name for one feature throughout the rule."
-                          }
-                        },
-                        "additionalProperties": false
-                      },
-                      "description": "Up to eight ordered phoneme or natural-class items; empty means insertion or deletion.",
-                      "maxItems": 8
-                    },
-                    "output": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "phoneme": {
-                            "type": "string",
-                            "description": "Phoneme id in the first phoneme set."
-                          },
-                          "naturalClass": {
-                            "type": "string",
-                            "description": "Natural class id owned by this project\u0027s phonological data."
-                          },
-                          "variables": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "variable": {
-                                  "type": "string",
-                                  "description": "Variable name; reads return the stored constraint identity."
-                                },
-                                "feature": {
-                                  "type": "string",
-                                  "description": "Closed phonological feature id."
-                                },
-                                "polarity": {
-                                  "type": "string",
-                                  "description": "Agreement (\u002B) or disagreement (-); defaults to \u002B.",
-                                  "enum": [
-                                    "\u002B",
-                                    "-"
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "variable",
-                                "feature"
-                              ],
-                              "additionalProperties": false
-                            },
-                            "description": "Alpha references; use one variable name for one feature throughout the rule."
-                          },
-                          "change": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "feature": {
-                                  "type": "string",
-                                  "description": "Closed phonological feature id."
-                                },
-                                "value": {
-                                  "type": "string",
-                                  "description": "Value id belonging to that feature."
-                                }
-                              },
-                              "required": [
-                                "feature",
-                                "value"
-                              ],
-                              "additionalProperties": false
-                            },
-                            "description": "Feature values to set on the matched segment, preserving its other features; Output only."
-                          }
-                        },
-                        "additionalProperties": false
-                      },
-                      "description": "Up to eight ordered phoneme or natural-class items; empty means insertion or deletion.",
-                      "maxItems": 8
-                    },
-                    "rightHandSides": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "output": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "phoneme": {
-                                  "type": "string",
-                                  "description": "Phoneme id in the first phoneme set."
-                                },
-                                "naturalClass": {
-                                  "type": "string",
-                                  "description": "Natural class id owned by this project\u0027s phonological data."
-                                },
-                                "variables": {
-                                  "type": "array",
-                                  "items": {
-                                    "type": "object",
-                                    "properties": {
-                                      "variable": {
-                                        "type": "string",
-                                        "description": "Variable name; reads return the stored constraint identity."
-                                      },
-                                      "feature": {
-                                        "type": "string",
-                                        "description": "Closed phonological feature id."
-                                      },
-                                      "polarity": {
-                                        "type": "string",
-                                        "description": "Agreement (\u002B) or disagreement (-); defaults to \u002B.",
-                                        "enum": [
-                                          "\u002B",
-                                          "-"
-                                        ]
-                                      }
-                                    },
-                                    "required": [
-                                      "variable",
-                                      "feature"
-                                    ],
-                                    "additionalProperties": false
-                                  },
-                                  "description": "Alpha references; use one variable name for one feature throughout the rule."
-                                },
-                                "change": {
-                                  "type": "array",
-                                  "items": {
-                                    "type": "object",
-                                    "properties": {
-                                      "feature": {
-                                        "type": "string",
-                                        "description": "Closed phonological feature id."
-                                      },
-                                      "value": {
-                                        "type": "string",
-                                        "description": "Value id belonging to that feature."
-                                      }
-                                    },
-                                    "required": [
-                                      "feature",
-                                      "value"
-                                    ],
-                                    "additionalProperties": false
-                                  },
-                                  "description": "Feature values to set on the matched segment, preserving its other features; Output only."
-                                }
-                              },
-                              "additionalProperties": false
-                            },
-                            "description": "Up to eight ordered phoneme or natural-class items; empty means insertion or deletion.",
-                            "maxItems": 8
-                          },
-                          "left": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "phoneme": {
-                                  "type": "string",
-                                  "description": "Phoneme id in the first phoneme set."
-                                },
-                                "naturalClass": {
-                                  "type": "string",
-                                  "description": "Natural class id, exact name or abbreviation; names must resolve uniquely using NFD and ordinal case-insensitive equality, without trimming. The class must have a unique abbreviation."
-                                },
-                                "boundary": {
-                                  "type": "string",
-                                  "description": "Word edge or declared morpheme boundary.",
-                                  "enum": [
-                                    "word",
-                                    "morpheme"
-                                  ]
-                                },
-                                "boundaryMarker": {
-                                  "type": "string",
-                                  "description": "Stored boundary-marker id. Rule contexts preserve its literal identity, even when its code is #."
-                                },
-                                "variables": {
-                                  "type": "array",
-                                  "items": {
-                                    "type": "object",
-                                    "properties": {
-                                      "variable": {
-                                        "type": "string",
-                                        "description": "Variable name; reads return the stored constraint identity."
-                                      },
-                                      "feature": {
-                                        "type": "string",
-                                        "description": "Closed phonological feature id."
-                                      },
-                                      "polarity": {
-                                        "type": "string",
-                                        "description": "Agreement (\u002B) or disagreement (-); defaults to \u002B.",
-                                        "enum": [
-                                          "\u002B",
-                                          "-"
-                                        ]
-                                      }
-                                    },
-                                    "required": [
-                                      "variable",
-                                      "feature"
-                                    ],
-                                    "additionalProperties": false
-                                  },
-                                  "description": "Alpha references; use one variable name for one feature throughout the rule."
-                                },
-                                "optional": {
-                                  "type": "boolean",
-                                  "description": "A phoneme or natural class that may be absent (zero or one time). Use instead of minimum and maximum."
-                                },
-                                "minimum": {
-                                  "type": "integer",
-                                  "description": "Fewest repeats of a phoneme or natural class; with maximum.",
-                                  "minimum": 0,
-                                  "maximum": 100
-                                },
-                                "maximum": {
-                                  "type": "integer",
-                                  "description": "Most repeats of a phoneme or natural class, or -1 for no limit.",
-                                  "minimum": -1,
-                                  "maximum": 100
-                                }
-                              },
-                              "additionalProperties": false
-                            },
-                            "description": "Context items in linguistic order, from the outer left to outer right. Each names exactly one reference.",
-                            "maxItems": 8
-                          },
-                          "right": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "phoneme": {
-                                  "type": "string",
-                                  "description": "Phoneme id in the first phoneme set."
-                                },
-                                "naturalClass": {
-                                  "type": "string",
-                                  "description": "Natural class id, exact name or abbreviation; names must resolve uniquely using NFD and ordinal case-insensitive equality, without trimming. The class must have a unique abbreviation."
-                                },
-                                "boundary": {
-                                  "type": "string",
-                                  "description": "Word edge or declared morpheme boundary.",
-                                  "enum": [
-                                    "word",
-                                    "morpheme"
-                                  ]
-                                },
-                                "boundaryMarker": {
-                                  "type": "string",
-                                  "description": "Stored boundary-marker id. Rule contexts preserve its literal identity, even when its code is #."
-                                },
-                                "variables": {
-                                  "type": "array",
-                                  "items": {
-                                    "type": "object",
-                                    "properties": {
-                                      "variable": {
-                                        "type": "string",
-                                        "description": "Variable name; reads return the stored constraint identity."
-                                      },
-                                      "feature": {
-                                        "type": "string",
-                                        "description": "Closed phonological feature id."
-                                      },
-                                      "polarity": {
-                                        "type": "string",
-                                        "description": "Agreement (\u002B) or disagreement (-); defaults to \u002B.",
-                                        "enum": [
-                                          "\u002B",
-                                          "-"
-                                        ]
-                                      }
-                                    },
-                                    "required": [
-                                      "variable",
-                                      "feature"
-                                    ],
-                                    "additionalProperties": false
-                                  },
-                                  "description": "Alpha references; use one variable name for one feature throughout the rule."
-                                },
-                                "optional": {
-                                  "type": "boolean",
-                                  "description": "A phoneme or natural class that may be absent (zero or one time). Use instead of minimum and maximum."
-                                },
-                                "minimum": {
-                                  "type": "integer",
-                                  "description": "Fewest repeats of a phoneme or natural class; with maximum.",
-                                  "minimum": 0,
-                                  "maximum": 100
-                                },
-                                "maximum": {
-                                  "type": "integer",
-                                  "description": "Most repeats of a phoneme or natural class, or -1 for no limit.",
-                                  "minimum": -1,
-                                  "maximum": 100
-                                }
-                              },
-                              "additionalProperties": false
-                            },
-                            "description": "Context items in linguistic order, from the outer left to outer right. Each names exactly one reference.",
-                            "maxItems": 8
-                          },
-                          "requiredFeatures": {
-                            "type": "array",
-                            "items": {
-                              "type": "string",
-                              "description": "Feature id."
-                            },
-                            "description": "Exception feature or inflection class ids all required for this outcome."
-                          },
-                          "excludedFeatures": {
-                            "type": "array",
-                            "items": {
-                              "type": "string",
-                              "description": "Feature id."
-                            },
-                            "description": "Exception feature or inflection class ids none of which may occur for this outcome."
-                          },
-                          "inputCategories": {
-                            "type": "array",
-                            "items": {
-                              "type": "string",
-                              "description": "Category id."
-                            },
-                            "description": "Input category ids; an empty list admits every category."
-                          }
-                        },
-                        "required": [
-                          "output"
-                        ],
-                        "additionalProperties": false
-                      },
-                      "description": "One or more ordered outcomes, each with its own Output, contexts and applicability. Use instead of output/left/right.",
-                      "minItems": 1
-                    },
-                    "left": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "phoneme": {
-                            "type": "string",
-                            "description": "Phoneme id in the first phoneme set."
-                          },
-                          "naturalClass": {
-                            "type": "string",
-                            "description": "Natural class id, exact name or abbreviation; names must resolve uniquely using NFD and ordinal case-insensitive equality, without trimming. The class must have a unique abbreviation."
-                          },
-                          "boundary": {
-                            "type": "string",
-                            "description": "Word edge or declared morpheme boundary.",
-                            "enum": [
-                              "word",
-                              "morpheme"
-                            ]
-                          },
-                          "boundaryMarker": {
-                            "type": "string",
-                            "description": "Stored boundary-marker id. Rule contexts preserve its literal identity, even when its code is #."
-                          },
-                          "variables": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "variable": {
-                                  "type": "string",
-                                  "description": "Variable name; reads return the stored constraint identity."
-                                },
-                                "feature": {
-                                  "type": "string",
-                                  "description": "Closed phonological feature id."
-                                },
-                                "polarity": {
-                                  "type": "string",
-                                  "description": "Agreement (\u002B) or disagreement (-); defaults to \u002B.",
-                                  "enum": [
-                                    "\u002B",
-                                    "-"
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "variable",
-                                "feature"
-                              ],
-                              "additionalProperties": false
-                            },
-                            "description": "Alpha references; use one variable name for one feature throughout the rule."
-                          },
-                          "optional": {
-                            "type": "boolean",
-                            "description": "A phoneme or natural class that may be absent (zero or one time). Use instead of minimum and maximum."
-                          },
-                          "minimum": {
-                            "type": "integer",
-                            "description": "Fewest repeats of a phoneme or natural class; with maximum.",
-                            "minimum": 0,
-                            "maximum": 100
-                          },
-                          "maximum": {
-                            "type": "integer",
-                            "description": "Most repeats of a phoneme or natural class, or -1 for no limit.",
-                            "minimum": -1,
-                            "maximum": 100
-                          }
-                        },
-                        "additionalProperties": false
-                      },
-                      "description": "Context items in linguistic order, from the outer left to outer right. Each names exactly one reference.",
-                      "maxItems": 8
-                    },
-                    "right": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "phoneme": {
-                            "type": "string",
-                            "description": "Phoneme id in the first phoneme set."
-                          },
-                          "naturalClass": {
-                            "type": "string",
-                            "description": "Natural class id, exact name or abbreviation; names must resolve uniquely using NFD and ordinal case-insensitive equality, without trimming. The class must have a unique abbreviation."
-                          },
-                          "boundary": {
-                            "type": "string",
-                            "description": "Word edge or declared morpheme boundary.",
-                            "enum": [
-                              "word",
-                              "morpheme"
-                            ]
-                          },
-                          "boundaryMarker": {
-                            "type": "string",
-                            "description": "Stored boundary-marker id. Rule contexts preserve its literal identity, even when its code is #."
-                          },
-                          "variables": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "variable": {
-                                  "type": "string",
-                                  "description": "Variable name; reads return the stored constraint identity."
-                                },
-                                "feature": {
-                                  "type": "string",
-                                  "description": "Closed phonological feature id."
-                                },
-                                "polarity": {
-                                  "type": "string",
-                                  "description": "Agreement (\u002B) or disagreement (-); defaults to \u002B.",
-                                  "enum": [
-                                    "\u002B",
-                                    "-"
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "variable",
-                                "feature"
-                              ],
-                              "additionalProperties": false
-                            },
-                            "description": "Alpha references; use one variable name for one feature throughout the rule."
-                          },
-                          "optional": {
-                            "type": "boolean",
-                            "description": "A phoneme or natural class that may be absent (zero or one time). Use instead of minimum and maximum."
-                          },
-                          "minimum": {
-                            "type": "integer",
-                            "description": "Fewest repeats of a phoneme or natural class; with maximum.",
-                            "minimum": 0,
-                            "maximum": 100
-                          },
-                          "maximum": {
-                            "type": "integer",
-                            "description": "Most repeats of a phoneme or natural class, or -1 for no limit.",
-                            "minimum": -1,
-                            "maximum": 100
-                          }
-                        },
-                        "additionalProperties": false
-                      },
-                      "description": "Context items in linguistic order, from the outer left to outer right. Each names exactly one reference.",
-                      "maxItems": 8
-                    },
-                    "inputCategories": {
-                      "type": "array",
-                      "items": {
-                        "type": "string",
-                        "description": "Category id."
-                      },
-                      "description": "Single-outcome shorthand only: part-of-speech ids (with their subcategories) the rule applies to, Black 6.1.2.2.1; FieldWorks stores required categories only. Use inputCategories inside rightHandSides for several outcomes."
-                    },
-                    "placement": {
-                      "type": "object",
-                      "properties": {
-                        "after": {
-                          "type": "string",
-                          "description": "Adjacent existing rule before the insertion gap."
-                        },
-                        "before": {
-                          "type": "string",
-                          "description": "Adjacent existing rule after the insertion gap."
-                        }
-                      },
-                      "additionalProperties": false
-                    }
-                  },
-                  "additionalProperties": false,
-                  "required": [
-                    "name",
-                    "direction",
-                    "input"
-                  ],
-                  "oneOf": [
-                    {
-                      "required": [
-                        "output"
-                      ],
-                      "not": {
-                        "required": [
-                          "rightHandSides"
-                        ]
-                      }
-                    },
-                    {
-                      "required": [
-                        "rightHandSides"
-                      ],
-                      "not": {
-                        "anyOf": [
-                          {
-                            "required": [
-                              "output"
-                            ]
-                          },
-                          {
-                            "required": [
-                              "left"
-                            ]
-                          },
-                          {
-                            "required": [
-                              "right"
-                            ]
-                          },
-                          {
-                            "required": [
-                              "inputCategories"
-                            ]
-                          }
-                        ]
-                      }
-                    }
-                  ]
-                },
-                "citation": {
-                  "type": "object",
-                  "properties": {
-                    "source": {
-                      "type": "string",
-                      "description": "Where this change came from."
-                    },
-                    "locator": {
-                      "type": "string",
-                      "description": "Optional page, section or other source location."
-                    }
-                  },
-                  "required": [
-                    "source"
-                  ],
-                  "additionalProperties": false
-                },
-                "guides": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
-                },
-                "as": {
-                  "type": "string",
-                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
-                },
-                "forEach": {
-                  "type": "object",
-                  "properties": {
-                    "targets": {
-                      "type": "array",
-                      "items": {
-                        "type": "string",
-                        "description": "An id or a form."
-                      },
-                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
-                    }
-                  },
-                  "required": [
-                    "targets"
-                  ],
-                  "additionalProperties": false,
-                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
-                }
-              },
-              "required": [
-                "verb",
-                "intent"
-              ],
-              "additionalProperties": false
-            },
-            {
-              "type": "object",
-              "properties": {
-                "verb": {
-                  "type": "string",
-                  "description": "Composing verb for this intent.",
-                  "enum": [
-                    "compose-author-metathesis-rule"
-                  ]
-                },
-                "intent": {
-                  "type": "object",
-                  "description": "Structured intent for compose-author-metathesis-rule.",
-                  "properties": {
-                    "name": {
-                      "type": "string",
-                      "description": "Rule name."
-                    },
-                    "direction": {
-                      "type": "string",
-                      "description": "Rule scan direction or application mode.",
-                      "enum": [
-                        "left-to-right",
-                        "right-to-left",
-                        "simultaneous"
-                      ]
-                    },
-                    "left": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "phoneme": {
-                            "type": "string",
-                            "description": "Phoneme id in the first phoneme set."
-                          },
-                          "naturalClass": {
-                            "type": "string",
-                            "description": "Natural class id, exact name or abbreviation; names must resolve uniquely using NFD and ordinal case-insensitive equality, without trimming. The class must have a unique abbreviation."
-                          },
-                          "boundary": {
-                            "type": "string",
-                            "description": "Word edge or declared morpheme boundary.",
-                            "enum": [
-                              "word",
-                              "morpheme"
-                            ]
-                          },
-                          "boundaryMarker": {
-                            "type": "string",
-                            "description": "Stored boundary-marker id. Rule contexts preserve its literal identity, even when its code is #."
-                          }
-                        },
-                        "additionalProperties": false
-                      },
-                      "description": "Context items in linguistic order, from the outer left to outer right. Each names exactly one reference.",
-                      "maxItems": 8
-                    },
-                    "leftSwitch": {
-                      "type": "object",
-                      "properties": {
-                        "phoneme": {
-                          "type": "string",
-                          "description": "Phoneme id in the first phoneme set."
-                        },
-                        "naturalClass": {
-                          "type": "string",
-                          "description": "Natural class id owned by this project\u0027s phonological data."
-                        }
-                      },
-                      "additionalProperties": false,
-                      "description": "The phoneme or natural class that moves to the right switch position."
-                    },
-                    "middle": {
-                      "type": "object",
-                      "properties": {
-                        "phoneme": {
-                          "type": "string",
-                          "description": "Phoneme id in the first phoneme set."
-                        },
-                        "naturalClass": {
-                          "type": "string",
-                          "description": "Natural class id owned by this project\u0027s phonological data."
-                        }
-                      },
-                      "additionalProperties": false,
-                      "description": "The optional context between the switches, which stays in place."
-                    },
-                    "middleWith": {
-                      "type": "string",
-                      "description": "Whether the middle belongs to the left or right switch; defaults to left.",
-                      "enum": [
-                        "left",
-                        "right"
-                      ]
-                    },
-                    "rightSwitch": {
-                      "type": "object",
-                      "properties": {
-                        "phoneme": {
-                          "type": "string",
-                          "description": "Phoneme id in the first phoneme set."
-                        },
-                        "naturalClass": {
-                          "type": "string",
-                          "description": "Natural class id owned by this project\u0027s phonological data."
-                        }
-                      },
-                      "additionalProperties": false,
-                      "description": "The phoneme or natural class that moves to the left switch position."
-                    },
-                    "right": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "phoneme": {
-                            "type": "string",
-                            "description": "Phoneme id in the first phoneme set."
-                          },
-                          "naturalClass": {
-                            "type": "string",
-                            "description": "Natural class id, exact name or abbreviation; names must resolve uniquely using NFD and ordinal case-insensitive equality, without trimming. The class must have a unique abbreviation."
-                          },
-                          "boundary": {
-                            "type": "string",
-                            "description": "Word edge or declared morpheme boundary.",
-                            "enum": [
-                              "word",
-                              "morpheme"
-                            ]
-                          },
-                          "boundaryMarker": {
-                            "type": "string",
-                            "description": "Stored boundary-marker id. Rule contexts preserve its literal identity, even when its code is #."
-                          }
-                        },
-                        "additionalProperties": false
-                      },
-                      "description": "Context items in linguistic order, from the outer left to outer right. Each names exactly one reference.",
-                      "maxItems": 8
-                    },
-                    "placement": {
-                      "type": "object",
-                      "properties": {
-                        "after": {
-                          "type": "string",
-                          "description": "Adjacent existing rule before the insertion gap."
-                        },
-                        "before": {
-                          "type": "string",
-                          "description": "Adjacent existing rule after the insertion gap."
-                        }
-                      },
-                      "additionalProperties": false
-                    }
-                  },
-                  "additionalProperties": false,
-                  "required": [
-                    "name",
-                    "direction",
-                    "leftSwitch",
-                    "rightSwitch"
-                  ]
-                },
-                "citation": {
-                  "type": "object",
-                  "properties": {
-                    "source": {
-                      "type": "string",
-                      "description": "Where this change came from."
-                    },
-                    "locator": {
-                      "type": "string",
-                      "description": "Optional page, section or other source location."
-                    }
-                  },
-                  "required": [
-                    "source"
-                  ],
-                  "additionalProperties": false
-                },
-                "guides": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
-                },
-                "as": {
-                  "type": "string",
-                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
-                },
-                "forEach": {
-                  "type": "object",
-                  "properties": {
-                    "targets": {
-                      "type": "array",
-                      "items": {
-                        "type": "string",
-                        "description": "An id or a form."
-                      },
-                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
-                    }
-                  },
-                  "required": [
-                    "targets"
-                  ],
-                  "additionalProperties": false,
-                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
-                }
-              },
-              "required": [
-                "verb",
-                "intent"
-              ],
-              "additionalProperties": false
-            },
-            {
-              "type": "object",
-              "properties": {
-                "verb": {
-                  "type": "string",
-                  "description": "Composing verb for this intent.",
-                  "enum": [
-                    "compose-author-stem-name"
-                  ]
-                },
-                "intent": {
-                  "type": "object",
-                  "description": "Structured intent for compose-author-stem-name.",
-                  "properties": {
-                    "category": {
-                      "type": "string",
-                      "description": "Canonical id of the category owning this stem name."
-                    },
-                    "name": {
-                      "type": "string",
-                      "description": "Stem name label."
-                    },
-                    "ws": {
-                      "type": "string",
-                      "description": "Writing system tag for the name and abbreviation."
-                    },
-                    "abbreviation": {
-                      "type": "string",
-                      "description": "Optional short stem name label."
-                    },
-                    "regions": {
-                      "type": "array",
-                      "items": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "feature": {
-                              "type": "string",
-                              "description": "Closed feature id in the morphosyntactic system."
-                            },
-                            "value": {
-                              "type": "string",
-                              "description": "Value id belonging to that feature."
-                            }
-                          },
-                          "required": [
-                            "feature",
-                            "value"
-                          ],
-                          "additionalProperties": false
-                        },
-                        "description": "Nonempty choices; one value for each feature."
-                      },
-                      "description": "Nonempty feature regions permitting the named stem."
-                    }
-                  },
-                  "additionalProperties": false,
-                  "required": [
-                    "category",
-                    "name",
-                    "ws",
-                    "regions"
-                  ]
-                },
-                "citation": {
-                  "type": "object",
-                  "properties": {
-                    "source": {
-                      "type": "string",
-                      "description": "Where this change came from."
-                    },
-                    "locator": {
-                      "type": "string",
-                      "description": "Optional page, section or other source location."
-                    }
-                  },
-                  "required": [
-                    "source"
-                  ],
-                  "additionalProperties": false
-                },
-                "guides": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
-                },
-                "as": {
-                  "type": "string",
-                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
-                },
-                "forEach": {
-                  "type": "object",
-                  "properties": {
-                    "targets": {
-                      "type": "array",
-                      "items": {
-                        "type": "string",
-                        "description": "An id or a form."
-                      },
-                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
-                    }
-                  },
-                  "required": [
-                    "targets"
-                  ],
-                  "additionalProperties": false,
-                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
-                }
-              },
-              "required": [
-                "verb",
-                "intent"
-              ],
-              "additionalProperties": false
-            },
-            {
-              "type": "object",
-              "properties": {
-                "verb": {
-                  "type": "string",
-                  "description": "Composing verb for this intent.",
-                  "enum": [
-                    "compose-author-lexical-entry"
-                  ]
-                },
-                "intent": {
-                  "type": "object",
-                  "description": "Structured intent for compose-author-lexical-entry.",
-                  "properties": {
-                    "form": {
-                      "type": "string",
-                      "description": "The lexeme form, without affix hyphens."
-                    },
-                    "formWs": {
-                      "type": "string",
-                      "description": "Vernacular writing system tag of the form."
-                    },
-                    "morphType": {
-                      "type": "string",
-                      "description": "Canonical id of the morph type, such as stem, root, prefix or suffix."
-                    },
-                    "gloss": {
-                      "type": "string",
-                      "description": "The sense\u0027s gloss."
-                    },
-                    "analysisWs": {
-                      "type": "string",
-                      "description": "Analysis writing system tag of the gloss and definition."
-                    },
-                    "definition": {
-                      "type": "string",
-                      "description": "Optional definition of the sense."
-                    },
-                    "inflectionClasses": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      },
-                      "description": "Affix only: canonical ids of the inflection classes of the stems this form attaches to; omit for no restriction."
-                    },
-                    "environments": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      },
-                      "description": "Canonical ids of the phonological environments this form occurs in; omit for any."
-                    },
-                    "msa": {
-                      "type": "object",
-                      "properties": {
-                        "kind": {
-                          "type": "string",
-                          "description": "Grammatical info (MSA) kind; must match the morph type.",
-                          "enum": [
-                            "stem",
-                            "inflectional",
-                            "derivational",
-                            "unclassified"
-                          ]
-                        },
-                        "category": {
-                          "type": "string",
-                          "description": "Canonical id of the part of speech; for a derivational affix, the one it attaches to."
-                        },
-                        "toCategory": {
-                          "type": "string",
-                          "description": "Derivational only: canonical id of the part of speech it makes."
-                        },
-                        "slots": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          },
-                          "description": "Inflectional only: canonical ids of existing slots the affix fills."
-                        },
-                        "inflectionClass": {
-                          "type": "string",
-                          "description": "Stem only: canonical id of its inflection class, such as a noun class."
-                        },
-                        "exceptionFeatures": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          },
-                          "description": "Stem only: canonical ids of existing exception features the analysis carries."
-                        }
-                      },
-                      "required": [
-                        "kind",
-                        "category"
-                      ],
-                      "additionalProperties": false
-                    }
-                  },
-                  "additionalProperties": false,
-                  "required": [
-                    "form",
-                    "formWs",
-                    "morphType",
-                    "gloss",
-                    "analysisWs",
-                    "msa"
-                  ]
-                },
-                "citation": {
-                  "type": "object",
-                  "properties": {
-                    "source": {
-                      "type": "string",
-                      "description": "Where this change came from."
-                    },
-                    "locator": {
-                      "type": "string",
-                      "description": "Optional page, section or other source location."
-                    }
-                  },
-                  "required": [
-                    "source"
-                  ],
-                  "additionalProperties": false
-                },
-                "guides": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
-                },
-                "as": {
-                  "type": "string",
-                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
-                },
-                "forEach": {
-                  "type": "object",
-                  "properties": {
-                    "targets": {
-                      "type": "array",
-                      "items": {
-                        "type": "string",
-                        "description": "An id or a form."
-                      },
-                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
-                    }
-                  },
-                  "required": [
-                    "targets"
-                  ],
-                  "additionalProperties": false,
-                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
-                }
-              },
-              "required": [
-                "verb",
-                "intent"
-              ],
-              "additionalProperties": false
-            },
-            {
-              "type": "object",
-              "properties": {
-                "verb": {
-                  "type": "string",
-                  "description": "Composing verb for this intent.",
-                  "enum": [
-                    "compose-author-alternate-form"
-                  ]
-                },
-                "intent": {
-                  "type": "object",
-                  "description": "Structured intent for compose-author-alternate-form.",
-                  "properties": {
-                    "entry": {
-                      "type": "string",
-                      "description": "Canonical id of an existing entry, or one added earlier in this Draft."
-                    },
-                    "form": {
-                      "type": "string",
-                      "description": "The alternate form, without affix hyphens."
-                    },
-                    "formWs": {
-                      "type": "string",
-                      "description": "Vernacular writing system tag of the form."
-                    },
-                    "morphType": {
-                      "type": "string",
-                      "description": "Canonical id of the morph type; stem-like for a stem entry, affix-like for an affix entry."
-                    },
-                    "environments": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      },
-                      "description": "Canonical ids of the phonological environments this form occurs in; omit for any."
-                    },
-                    "inflectionClasses": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      },
-                      "description": "Affix entries only: canonical ids of the inflection classes of the stems this form attaches to; omit for no restriction."
-                    },
-                    "placement": {
-                      "type": "object",
-                      "properties": {
-                        "after": {
-                          "type": "string",
-                          "description": "Existing alternate form before the insertion gap."
-                        },
-                        "before": {
-                          "type": "string",
-                          "description": "Existing alternate form after the insertion gap."
-                        }
-                      },
-                      "additionalProperties": false
-                    }
-                  },
-                  "additionalProperties": false,
-                  "required": [
-                    "entry",
-                    "form",
-                    "formWs",
-                    "morphType"
-                  ]
-                },
-                "citation": {
-                  "type": "object",
-                  "properties": {
-                    "source": {
-                      "type": "string",
-                      "description": "Where this change came from."
-                    },
-                    "locator": {
-                      "type": "string",
-                      "description": "Optional page, section or other source location."
-                    }
-                  },
-                  "required": [
-                    "source"
-                  ],
-                  "additionalProperties": false
-                },
-                "guides": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
-                },
-                "as": {
-                  "type": "string",
-                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
-                },
-                "forEach": {
-                  "type": "object",
-                  "properties": {
-                    "targets": {
-                      "type": "array",
-                      "items": {
-                        "type": "string",
-                        "description": "An id or a form."
-                      },
-                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
-                    }
-                  },
-                  "required": [
-                    "targets"
-                  ],
-                  "additionalProperties": false,
-                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
-                }
-              },
-              "required": [
-                "verb",
-                "intent"
-              ],
-              "additionalProperties": false
-            },
-            {
-              "type": "object",
-              "properties": {
-                "verb": {
-                  "type": "string",
-                  "description": "Composing verb for this intent.",
-                  "enum": [
                     "compose-author-text"
                   ]
                 },
@@ -3458,6 +2152,1312 @@
                     "replacementCreationOperation",
                     "environments",
                     "ruleContexts"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-author-alternate-form"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-author-alternate-form.",
+                  "properties": {
+                    "entry": {
+                      "type": "string",
+                      "description": "Canonical id of an existing entry, or one added earlier in this Draft."
+                    },
+                    "form": {
+                      "type": "string",
+                      "description": "The alternate form, without affix hyphens."
+                    },
+                    "formWs": {
+                      "type": "string",
+                      "description": "Vernacular writing system tag of the form."
+                    },
+                    "morphType": {
+                      "type": "string",
+                      "description": "Canonical id of the morph type; stem-like for a stem entry, affix-like for an affix entry."
+                    },
+                    "environments": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Canonical ids of the phonological environments this form occurs in; omit for any."
+                    },
+                    "inflectionClasses": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Affix entries only: canonical ids of the inflection classes of the stems this form attaches to; omit for no restriction."
+                    },
+                    "placement": {
+                      "type": "object",
+                      "properties": {
+                        "after": {
+                          "type": "string",
+                          "description": "Existing alternate form before the insertion gap."
+                        },
+                        "before": {
+                          "type": "string",
+                          "description": "Existing alternate form after the insertion gap."
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "entry",
+                    "form",
+                    "formWs",
+                    "morphType"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-author-lexical-entry"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-author-lexical-entry.",
+                  "properties": {
+                    "form": {
+                      "type": "string",
+                      "description": "The lexeme form, without affix hyphens."
+                    },
+                    "formWs": {
+                      "type": "string",
+                      "description": "Vernacular writing system tag of the form."
+                    },
+                    "morphType": {
+                      "type": "string",
+                      "description": "Canonical id of the morph type, such as stem, root, prefix or suffix."
+                    },
+                    "gloss": {
+                      "type": "string",
+                      "description": "The sense\u0027s gloss."
+                    },
+                    "analysisWs": {
+                      "type": "string",
+                      "description": "Analysis writing system tag of the gloss and definition."
+                    },
+                    "definition": {
+                      "type": "string",
+                      "description": "Optional definition of the sense."
+                    },
+                    "inflectionClasses": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Affix only: canonical ids of the inflection classes of the stems this form attaches to; omit for no restriction."
+                    },
+                    "environments": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Canonical ids of the phonological environments this form occurs in; omit for any."
+                    },
+                    "msa": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "stem",
+                            "inflectional",
+                            "derivational",
+                            "unclassified"
+                          ],
+                          "description": "Grammatical info (MSA) kind; must match the morph type."
+                        },
+                        "category": {
+                          "type": "string",
+                          "description": "Canonical id of the part of speech; for a derivational affix, the one it attaches to."
+                        },
+                        "toCategory": {
+                          "type": "string",
+                          "description": "Derivational only: canonical id of the part of speech it makes."
+                        },
+                        "slots": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "Inflectional only: canonical ids of existing slots the affix fills."
+                        },
+                        "inflectionClass": {
+                          "type": "string",
+                          "description": "Stem only: canonical id of its inflection class, such as a noun class."
+                        },
+                        "exceptionFeatures": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "Stem only: canonical ids of existing exception features the analysis carries."
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "category"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "form",
+                    "formWs",
+                    "morphType",
+                    "gloss",
+                    "analysisWs",
+                    "msa"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-author-metathesis-rule"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-author-metathesis-rule.",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "Rule name."
+                    },
+                    "direction": {
+                      "type": "string",
+                      "enum": [
+                        "left-to-right",
+                        "right-to-left",
+                        "simultaneous"
+                      ],
+                      "description": "Rule scan direction or application mode."
+                    },
+                    "left": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "phoneme": {
+                            "type": "string",
+                            "description": "Phoneme id in the first phoneme set."
+                          },
+                          "naturalClass": {
+                            "type": "string",
+                            "description": "Natural class id, exact name or abbreviation; names must resolve uniquely using NFD and ordinal case-insensitive equality, without trimming. The class must have a unique abbreviation."
+                          },
+                          "boundary": {
+                            "type": "string",
+                            "enum": [
+                              "word",
+                              "morpheme"
+                            ],
+                            "description": "Word edge or declared morpheme boundary."
+                          },
+                          "boundaryMarker": {
+                            "type": "string",
+                            "description": "Stored boundary-marker id. Rule contexts preserve its literal identity, even when its code is #."
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "maxItems": 8,
+                      "description": "Context items in linguistic order, from the outer left to outer right. Each names exactly one reference."
+                    },
+                    "leftSwitch": {
+                      "type": "object",
+                      "properties": {
+                        "phoneme": {
+                          "type": "string",
+                          "description": "Phoneme id in the first phoneme set."
+                        },
+                        "naturalClass": {
+                          "type": "string",
+                          "description": "Natural class id owned by this project\u0027s phonological data."
+                        }
+                      },
+                      "additionalProperties": false,
+                      "description": "The phoneme or natural class that moves to the right switch position."
+                    },
+                    "middle": {
+                      "type": "object",
+                      "properties": {
+                        "phoneme": {
+                          "type": "string",
+                          "description": "Phoneme id in the first phoneme set."
+                        },
+                        "naturalClass": {
+                          "type": "string",
+                          "description": "Natural class id owned by this project\u0027s phonological data."
+                        }
+                      },
+                      "additionalProperties": false,
+                      "description": "The optional context between the switches, which stays in place."
+                    },
+                    "middleWith": {
+                      "type": "string",
+                      "enum": [
+                        "left",
+                        "right"
+                      ],
+                      "description": "Whether the middle belongs to the left or right switch; defaults to left."
+                    },
+                    "rightSwitch": {
+                      "type": "object",
+                      "properties": {
+                        "phoneme": {
+                          "type": "string",
+                          "description": "Phoneme id in the first phoneme set."
+                        },
+                        "naturalClass": {
+                          "type": "string",
+                          "description": "Natural class id owned by this project\u0027s phonological data."
+                        }
+                      },
+                      "additionalProperties": false,
+                      "description": "The phoneme or natural class that moves to the left switch position."
+                    },
+                    "right": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "phoneme": {
+                            "type": "string",
+                            "description": "Phoneme id in the first phoneme set."
+                          },
+                          "naturalClass": {
+                            "type": "string",
+                            "description": "Natural class id, exact name or abbreviation; names must resolve uniquely using NFD and ordinal case-insensitive equality, without trimming. The class must have a unique abbreviation."
+                          },
+                          "boundary": {
+                            "type": "string",
+                            "enum": [
+                              "word",
+                              "morpheme"
+                            ],
+                            "description": "Word edge or declared morpheme boundary."
+                          },
+                          "boundaryMarker": {
+                            "type": "string",
+                            "description": "Stored boundary-marker id. Rule contexts preserve its literal identity, even when its code is #."
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "maxItems": 8,
+                      "description": "Context items in linguistic order, from the outer left to outer right. Each names exactly one reference."
+                    },
+                    "placement": {
+                      "type": "object",
+                      "properties": {
+                        "after": {
+                          "type": "string",
+                          "description": "Adjacent existing rule before the insertion gap."
+                        },
+                        "before": {
+                          "type": "string",
+                          "description": "Adjacent existing rule after the insertion gap."
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "name",
+                    "direction",
+                    "leftSwitch",
+                    "rightSwitch"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-author-stem-name"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-author-stem-name.",
+                  "properties": {
+                    "category": {
+                      "type": "string",
+                      "description": "Canonical id of the category owning this stem name."
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "Stem name label."
+                    },
+                    "ws": {
+                      "type": "string",
+                      "description": "Writing system tag for the name and abbreviation."
+                    },
+                    "abbreviation": {
+                      "type": "string",
+                      "description": "Optional short stem name label."
+                    },
+                    "regions": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "feature": {
+                              "type": "string",
+                              "description": "Closed feature id in the morphosyntactic system."
+                            },
+                            "value": {
+                              "type": "string",
+                              "description": "Value id belonging to that feature."
+                            }
+                          },
+                          "required": [
+                            "feature",
+                            "value"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "description": "Nonempty choices; one value for each feature."
+                      },
+                      "description": "Nonempty feature regions permitting the named stem."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "category",
+                    "name",
+                    "ws",
+                    "regions"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-author-phonological-rule"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-author-phonological-rule.",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "Rule name."
+                    },
+                    "direction": {
+                      "type": "string",
+                      "enum": [
+                        "left-to-right",
+                        "right-to-left",
+                        "simultaneous"
+                      ],
+                      "description": "Rule scan direction or application mode."
+                    },
+                    "input": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "phoneme": {
+                            "type": "string",
+                            "description": "Phoneme id in the first phoneme set."
+                          },
+                          "naturalClass": {
+                            "type": "string",
+                            "description": "Natural class id owned by this project\u0027s phonological data."
+                          },
+                          "variables": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "variable": {
+                                  "type": "string",
+                                  "description": "Variable name; reads return the stored constraint identity."
+                                },
+                                "feature": {
+                                  "type": "string",
+                                  "description": "Closed phonological feature id."
+                                },
+                                "polarity": {
+                                  "type": "string",
+                                  "enum": [
+                                    "\u002B",
+                                    "-"
+                                  ],
+                                  "description": "Agreement (\u002B) or disagreement (-); defaults to \u002B."
+                                }
+                              },
+                              "required": [
+                                "variable",
+                                "feature"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "description": "Alpha references; use one variable name for one feature throughout the rule."
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "maxItems": 8,
+                      "description": "Up to eight ordered phoneme or natural-class items; empty means insertion or deletion."
+                    },
+                    "output": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "phoneme": {
+                            "type": "string",
+                            "description": "Phoneme id in the first phoneme set."
+                          },
+                          "naturalClass": {
+                            "type": "string",
+                            "description": "Natural class id owned by this project\u0027s phonological data."
+                          },
+                          "variables": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "variable": {
+                                  "type": "string",
+                                  "description": "Variable name; reads return the stored constraint identity."
+                                },
+                                "feature": {
+                                  "type": "string",
+                                  "description": "Closed phonological feature id."
+                                },
+                                "polarity": {
+                                  "type": "string",
+                                  "enum": [
+                                    "\u002B",
+                                    "-"
+                                  ],
+                                  "description": "Agreement (\u002B) or disagreement (-); defaults to \u002B."
+                                }
+                              },
+                              "required": [
+                                "variable",
+                                "feature"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "description": "Alpha references; use one variable name for one feature throughout the rule."
+                          },
+                          "change": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "feature": {
+                                  "type": "string",
+                                  "description": "Closed phonological feature id."
+                                },
+                                "value": {
+                                  "type": "string",
+                                  "description": "Value id belonging to that feature."
+                                }
+                              },
+                              "required": [
+                                "feature",
+                                "value"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "description": "Feature values to set on the matched segment, preserving its other features; Output only."
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "maxItems": 8,
+                      "description": "Up to eight ordered phoneme or natural-class items; empty means insertion or deletion."
+                    },
+                    "rightHandSides": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "output": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "phoneme": {
+                                  "type": "string",
+                                  "description": "Phoneme id in the first phoneme set."
+                                },
+                                "naturalClass": {
+                                  "type": "string",
+                                  "description": "Natural class id owned by this project\u0027s phonological data."
+                                },
+                                "variables": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "variable": {
+                                        "type": "string",
+                                        "description": "Variable name; reads return the stored constraint identity."
+                                      },
+                                      "feature": {
+                                        "type": "string",
+                                        "description": "Closed phonological feature id."
+                                      },
+                                      "polarity": {
+                                        "type": "string",
+                                        "enum": [
+                                          "\u002B",
+                                          "-"
+                                        ],
+                                        "description": "Agreement (\u002B) or disagreement (-); defaults to \u002B."
+                                      }
+                                    },
+                                    "required": [
+                                      "variable",
+                                      "feature"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "description": "Alpha references; use one variable name for one feature throughout the rule."
+                                },
+                                "change": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "feature": {
+                                        "type": "string",
+                                        "description": "Closed phonological feature id."
+                                      },
+                                      "value": {
+                                        "type": "string",
+                                        "description": "Value id belonging to that feature."
+                                      }
+                                    },
+                                    "required": [
+                                      "feature",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "description": "Feature values to set on the matched segment, preserving its other features; Output only."
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "maxItems": 8,
+                            "description": "Up to eight ordered phoneme or natural-class items; empty means insertion or deletion."
+                          },
+                          "left": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "phoneme": {
+                                  "type": "string",
+                                  "description": "Phoneme id in the first phoneme set."
+                                },
+                                "naturalClass": {
+                                  "type": "string",
+                                  "description": "Natural class id, exact name or abbreviation; names must resolve uniquely using NFD and ordinal case-insensitive equality, without trimming. The class must have a unique abbreviation."
+                                },
+                                "boundary": {
+                                  "type": "string",
+                                  "enum": [
+                                    "word",
+                                    "morpheme"
+                                  ],
+                                  "description": "Word edge or declared morpheme boundary."
+                                },
+                                "boundaryMarker": {
+                                  "type": "string",
+                                  "description": "Stored boundary-marker id. Rule contexts preserve its literal identity, even when its code is #."
+                                },
+                                "variables": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "variable": {
+                                        "type": "string",
+                                        "description": "Variable name; reads return the stored constraint identity."
+                                      },
+                                      "feature": {
+                                        "type": "string",
+                                        "description": "Closed phonological feature id."
+                                      },
+                                      "polarity": {
+                                        "type": "string",
+                                        "enum": [
+                                          "\u002B",
+                                          "-"
+                                        ],
+                                        "description": "Agreement (\u002B) or disagreement (-); defaults to \u002B."
+                                      }
+                                    },
+                                    "required": [
+                                      "variable",
+                                      "feature"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "description": "Alpha references; use one variable name for one feature throughout the rule."
+                                },
+                                "optional": {
+                                  "type": "boolean",
+                                  "description": "A phoneme or natural class that may be absent (zero or one time). Use instead of minimum and maximum."
+                                },
+                                "minimum": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 100,
+                                  "description": "Fewest repeats of a phoneme or natural class; with maximum."
+                                },
+                                "maximum": {
+                                  "type": "integer",
+                                  "minimum": -1,
+                                  "maximum": 100,
+                                  "description": "Most repeats of a phoneme or natural class, or -1 for no limit."
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "maxItems": 8,
+                            "description": "Context items in linguistic order, from the outer left to outer right. Each names exactly one reference."
+                          },
+                          "right": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "phoneme": {
+                                  "type": "string",
+                                  "description": "Phoneme id in the first phoneme set."
+                                },
+                                "naturalClass": {
+                                  "type": "string",
+                                  "description": "Natural class id, exact name or abbreviation; names must resolve uniquely using NFD and ordinal case-insensitive equality, without trimming. The class must have a unique abbreviation."
+                                },
+                                "boundary": {
+                                  "type": "string",
+                                  "enum": [
+                                    "word",
+                                    "morpheme"
+                                  ],
+                                  "description": "Word edge or declared morpheme boundary."
+                                },
+                                "boundaryMarker": {
+                                  "type": "string",
+                                  "description": "Stored boundary-marker id. Rule contexts preserve its literal identity, even when its code is #."
+                                },
+                                "variables": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "variable": {
+                                        "type": "string",
+                                        "description": "Variable name; reads return the stored constraint identity."
+                                      },
+                                      "feature": {
+                                        "type": "string",
+                                        "description": "Closed phonological feature id."
+                                      },
+                                      "polarity": {
+                                        "type": "string",
+                                        "enum": [
+                                          "\u002B",
+                                          "-"
+                                        ],
+                                        "description": "Agreement (\u002B) or disagreement (-); defaults to \u002B."
+                                      }
+                                    },
+                                    "required": [
+                                      "variable",
+                                      "feature"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "description": "Alpha references; use one variable name for one feature throughout the rule."
+                                },
+                                "optional": {
+                                  "type": "boolean",
+                                  "description": "A phoneme or natural class that may be absent (zero or one time). Use instead of minimum and maximum."
+                                },
+                                "minimum": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 100,
+                                  "description": "Fewest repeats of a phoneme or natural class; with maximum."
+                                },
+                                "maximum": {
+                                  "type": "integer",
+                                  "minimum": -1,
+                                  "maximum": 100,
+                                  "description": "Most repeats of a phoneme or natural class, or -1 for no limit."
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "maxItems": 8,
+                            "description": "Context items in linguistic order, from the outer left to outer right. Each names exactly one reference."
+                          },
+                          "requiredFeatures": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "description": "Feature id."
+                            },
+                            "description": "Exception feature or inflection class ids all required for this outcome."
+                          },
+                          "excludedFeatures": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "description": "Feature id."
+                            },
+                            "description": "Exception feature or inflection class ids none of which may occur for this outcome."
+                          },
+                          "inputCategories": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "description": "Category id."
+                            },
+                            "description": "Input category ids; an empty list admits every category."
+                          }
+                        },
+                        "required": [
+                          "output"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "minItems": 1,
+                      "description": "One or more ordered outcomes, each with its own Output, contexts and applicability. Use instead of output/left/right."
+                    },
+                    "left": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "phoneme": {
+                            "type": "string",
+                            "description": "Phoneme id in the first phoneme set."
+                          },
+                          "naturalClass": {
+                            "type": "string",
+                            "description": "Natural class id, exact name or abbreviation; names must resolve uniquely using NFD and ordinal case-insensitive equality, without trimming. The class must have a unique abbreviation."
+                          },
+                          "boundary": {
+                            "type": "string",
+                            "enum": [
+                              "word",
+                              "morpheme"
+                            ],
+                            "description": "Word edge or declared morpheme boundary."
+                          },
+                          "boundaryMarker": {
+                            "type": "string",
+                            "description": "Stored boundary-marker id. Rule contexts preserve its literal identity, even when its code is #."
+                          },
+                          "variables": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "variable": {
+                                  "type": "string",
+                                  "description": "Variable name; reads return the stored constraint identity."
+                                },
+                                "feature": {
+                                  "type": "string",
+                                  "description": "Closed phonological feature id."
+                                },
+                                "polarity": {
+                                  "type": "string",
+                                  "enum": [
+                                    "\u002B",
+                                    "-"
+                                  ],
+                                  "description": "Agreement (\u002B) or disagreement (-); defaults to \u002B."
+                                }
+                              },
+                              "required": [
+                                "variable",
+                                "feature"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "description": "Alpha references; use one variable name for one feature throughout the rule."
+                          },
+                          "optional": {
+                            "type": "boolean",
+                            "description": "A phoneme or natural class that may be absent (zero or one time). Use instead of minimum and maximum."
+                          },
+                          "minimum": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 100,
+                            "description": "Fewest repeats of a phoneme or natural class; with maximum."
+                          },
+                          "maximum": {
+                            "type": "integer",
+                            "minimum": -1,
+                            "maximum": 100,
+                            "description": "Most repeats of a phoneme or natural class, or -1 for no limit."
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "maxItems": 8,
+                      "description": "Context items in linguistic order, from the outer left to outer right. Each names exactly one reference."
+                    },
+                    "right": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "phoneme": {
+                            "type": "string",
+                            "description": "Phoneme id in the first phoneme set."
+                          },
+                          "naturalClass": {
+                            "type": "string",
+                            "description": "Natural class id, exact name or abbreviation; names must resolve uniquely using NFD and ordinal case-insensitive equality, without trimming. The class must have a unique abbreviation."
+                          },
+                          "boundary": {
+                            "type": "string",
+                            "enum": [
+                              "word",
+                              "morpheme"
+                            ],
+                            "description": "Word edge or declared morpheme boundary."
+                          },
+                          "boundaryMarker": {
+                            "type": "string",
+                            "description": "Stored boundary-marker id. Rule contexts preserve its literal identity, even when its code is #."
+                          },
+                          "variables": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "variable": {
+                                  "type": "string",
+                                  "description": "Variable name; reads return the stored constraint identity."
+                                },
+                                "feature": {
+                                  "type": "string",
+                                  "description": "Closed phonological feature id."
+                                },
+                                "polarity": {
+                                  "type": "string",
+                                  "enum": [
+                                    "\u002B",
+                                    "-"
+                                  ],
+                                  "description": "Agreement (\u002B) or disagreement (-); defaults to \u002B."
+                                }
+                              },
+                              "required": [
+                                "variable",
+                                "feature"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "description": "Alpha references; use one variable name for one feature throughout the rule."
+                          },
+                          "optional": {
+                            "type": "boolean",
+                            "description": "A phoneme or natural class that may be absent (zero or one time). Use instead of minimum and maximum."
+                          },
+                          "minimum": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 100,
+                            "description": "Fewest repeats of a phoneme or natural class; with maximum."
+                          },
+                          "maximum": {
+                            "type": "integer",
+                            "minimum": -1,
+                            "maximum": 100,
+                            "description": "Most repeats of a phoneme or natural class, or -1 for no limit."
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "maxItems": 8,
+                      "description": "Context items in linguistic order, from the outer left to outer right. Each names exactly one reference."
+                    },
+                    "inputCategories": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "Category id."
+                      },
+                      "description": "Single-outcome shorthand only: part-of-speech ids (with their subcategories) the rule applies to, Black 6.1.2.2.1; FieldWorks stores required categories only. Use inputCategories inside rightHandSides for several outcomes."
+                    },
+                    "placement": {
+                      "type": "object",
+                      "properties": {
+                        "after": {
+                          "type": "string",
+                          "description": "Adjacent existing rule before the insertion gap."
+                        },
+                        "before": {
+                          "type": "string",
+                          "description": "Adjacent existing rule after the insertion gap."
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "name",
+                    "direction",
+                    "input"
+                  ],
+                  "oneOf": [
+                    {
+                      "required": [
+                        "output"
+                      ],
+                      "not": {
+                        "required": [
+                          "rightHandSides"
+                        ]
+                      }
+                    },
+                    {
+                      "required": [
+                        "rightHandSides"
+                      ],
+                      "not": {
+                        "anyOf": [
+                          {
+                            "required": [
+                              "output"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "left"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "right"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "inputCategories"
+                            ]
+                          }
+                        ]
+                      }
+                    }
                   ]
                 },
                 "citation": {
