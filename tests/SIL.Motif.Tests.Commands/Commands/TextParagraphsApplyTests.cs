@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Core.Text;
@@ -31,9 +32,282 @@ namespace SIL.Motif.Tests.Commands;
 /// built at run time from <see cref="SeededGdrs"/> (ADR 0002), then read back through <c>guide show</c>.
 /// </summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
-public sealed class TextParagraphsApplyTests(PristineProjectFixture pristine)
+public sealed class TextParagraphsApplyTests(
+    PristineProjectFixture pristine,
+    TextParagraphsApplyTests.ProjectTemplate template)
+    : IClassFixture<TextParagraphsApplyTests.ProjectTemplate>
 {
     private const string Discussion = "CmPossibility.Discussion";
+
+    /// <summary>Shares immutable seeded Guide snapshots restored per test at stable working paths.</summary>
+    public sealed class ProjectTemplate : IDisposable
+    {
+        private readonly PristineProjectFixture _pristine;
+        private readonly string? _root;
+        private string? _baseWork;
+        private string? _baseSnapshot;
+        private string? _baseFwDataPath;
+        private string? _driftSnapshot;
+        private Dictionary<string, GdrShowResponse>? _baseShows;
+        private string? _baseGdr2Id;
+
+        public ProjectTemplate(PristineProjectFixture pristine)
+        {
+            try
+            {
+                _pristine = pristine;
+                _root = MachineScope.UniqueScratch("motif-text-paragraphs-template-");
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        internal string RestoreBase()
+        {
+            EnsureBase();
+            RestoreDirectory(_baseSnapshot!, _baseWork!);
+            return _baseFwDataPath!;
+        }
+
+        internal string RestoreDriftStaged()
+        {
+            EnsureBase();
+            if (_driftSnapshot is null)
+            {
+                _driftSnapshot = Path.Combine(_root!, "drift-snapshot");
+                try
+                {
+                    RestoreDirectory(_baseSnapshot!, _baseWork!);
+                    var record = _baseShows!["GDR-1"];
+                    var second = record.Discussion[1];
+                    Staged(_baseFwDataPath!, record.Record.Id, Edit([record.Discussion[0].Key, second.Key],
+                        [new TextParagraphChange(1, second.Key, "Normal",
+                            [new TextRun("changed", second.Runs[0].WritingSystem)])], [], second));
+                    SnapshotDirectoryAtomic(_baseWork!, _baseFwDataPath!, _driftSnapshot);
+                }
+                catch
+                {
+                    TryDeleteDirectory(_driftSnapshot);
+                    _driftSnapshot = null;
+                    throw;
+                }
+            }
+            else
+            {
+                RestoreDirectory(_driftSnapshot, _baseWork!);
+            }
+            return _baseFwDataPath!;
+        }
+
+        internal GdrShowResponse BaseShow(string id)
+        {
+            EnsureBase();
+            return _baseShows![id];
+        }
+
+        internal string BaseGdr2Id()
+        {
+            EnsureBase();
+            return _baseGdr2Id!;
+        }
+
+        private void EnsureBase()
+        {
+            if (_baseSnapshot is not null) return;
+            _baseWork = Path.Combine(_root!, "base-work");
+            _baseSnapshot = Path.Combine(_root!, "base-snapshot");
+            try
+            {
+                string sourceDir;
+                string fwDataName;
+                using (var cache = _pristine.NewScratch())
+                {
+                    SeededGdrs.Seed(cache);
+                    new FwDataProjectLoader().SavePrivate(cache);
+                    sourceDir = Path.GetDirectoryName(cache.ProjectId.Path)!;
+                    fwDataName = Path.GetFileName(cache.ProjectId.Path);
+                }
+                // Cache is disposed above so no .fwdata.lock is held while copying.
+                QuiesceDatabasesUnder(_baseWork);
+                if (Directory.Exists(_baseWork))
+                    Directory.Delete(_baseWork, recursive: true);
+                PristineProjectFixture.CopyFieldWorksProjectFiles(sourceDir, _baseWork);
+                _baseFwDataPath = Path.Combine(_baseWork, fwDataName);
+                Assert.True(BaselineCaptureCommand.Capture(
+                    new BaselineCaptureRequest(_baseFwDataPath), RootFor(_baseFwDataPath)).Succeeded);
+                _baseShows = new Dictionary<string, GdrShowResponse>(StringComparer.Ordinal)
+                {
+                    ["GDR-1"] = Show(_baseFwDataPath, "GDR-1"),
+                    ["GDR-1a"] = Show(_baseFwDataPath, "GDR-1a"),
+                    ["GDR-2"] = Show(_baseFwDataPath, "GDR-2"),
+                };
+                _baseGdr2Id = GdrQuery.ListWhole(new GdrListRequest(_baseFwDataPath)).Value!.Records
+                    .Single(record => record.Abbreviation == "GDR-2").Id;
+                SnapshotDirectoryAtomic(_baseWork, _baseFwDataPath, _baseSnapshot);
+            }
+            catch
+            {
+                TryDeleteDirectory(_baseWork);
+                TryDeleteDirectory(_baseSnapshot);
+                _baseWork = null;
+                _baseSnapshot = null;
+                _baseFwDataPath = null;
+                _baseShows = null;
+                _baseGdr2Id = null;
+                throw;
+            }
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string fwDataPath, string targetDir)
+        {
+            var storePath = SourceApprovalTestBase.StorePathFor(fwDataPath);
+            CheckpointDatabasesUnder(sourceDir, storePath);
+            var stagingDir = targetDir + ".staging";
+            QuiesceDatabasesUnder(stagingDir);
+            if (Directory.Exists(stagingDir))
+                Directory.Delete(stagingDir, recursive: true);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                QuiesceDatabasesUnder(targetDir);
+                if (Directory.Exists(targetDir))
+                    Directory.Delete(targetDir, recursive: true);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static void RestoreDirectory(string snapshotDir, string workDir)
+        {
+            var fwDataName = Path.GetFileName(Directory.GetFiles(snapshotDir, "*.fwdata").Single());
+            var workFwDataPath = Path.Combine(workDir, fwDataName);
+            var workStorePath = SourceApprovalTestBase.StorePathFor(workFwDataPath);
+            var workDatabases = CollectDatabasesUnder(workDir, workStorePath);
+            QuiesceDatabasesUnder(workDir);
+            TryQuiesceStore(workStorePath);
+            if (Directory.Exists(workDir))
+                Directory.Delete(workDir, recursive: true);
+            foreach (var db in workDatabases)
+                TryDeleteOrphanSidecars(db);
+            CopyDirectory(snapshotDir, workDir);
+        }
+
+        private static void CopyDirectory(string source, string destination)
+        {
+            Directory.CreateDirectory(destination);
+            foreach (var dir in Directory.GetDirectories(source, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destination, Path.GetRelativePath(source, dir)));
+            foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                var name = Path.GetFileName(file);
+                if (name.Equals("motif.db-wal", StringComparison.OrdinalIgnoreCase) ||
+                    name.Equals("motif.db-shm", StringComparison.OrdinalIgnoreCase)) continue;
+                var target = Path.Combine(destination, Path.GetRelativePath(source, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(file, target, overwrite: true);
+            }
+        }
+
+        private static HashSet<string> CollectDatabasesUnder(string root, string? extraStorePath = null)
+        {
+            var dbs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (extraStorePath is not null) dbs.Add(extraStorePath);
+            if (!Directory.Exists(root)) return dbs;
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+                foreach (var db in Directory.EnumerateFiles(root, pattern, SearchOption.AllDirectories))
+                    dbs.Add(db);
+            return dbs;
+        }
+
+        private static void CheckpointDatabasesUnder(string root, string? extraStorePath = null)
+        {
+            foreach (var db in CollectDatabasesUnder(root, extraStorePath))
+            {
+                if (!File.Exists(db)) continue;
+                if (Path.GetFileName(db).Equals("motif.db", StringComparison.OrdinalIgnoreCase))
+                {
+                    CheckpointMachineDatabase(db);
+                }
+                else
+                {
+                    StoreFiles.Quiesce(db);
+                    MotifDatabase.CheckpointHeldExclusively(db);
+                }
+            }
+        }
+
+        private static void CheckpointMachineDatabase(string dbPath)
+        {
+            StoreFiles.Quiesce(dbPath);
+            var cs = new SqliteConnectionStringBuilder
+            {
+                DataSource = dbPath,
+                Mode = SqliteOpenMode.ReadWrite,
+                Pooling = false,
+                DefaultTimeout = 30,
+            }.ToString();
+            using (var connection = new SqliteConnection(cs))
+            {
+                connection.Open();
+                using var command = connection.CreateCommand();
+                command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                using var reader = command.ExecuteReader();
+                // Columns: busy, log frames, checkpointed frames; the last two are -1 outside WAL mode.
+                if (reader.Read() && (reader.GetInt64(0) != 0 || reader.GetInt64(1) > 0))
+                    throw new IOException($"The machine store's write-ahead log could not be fully checkpointed: {dbPath}");
+            }
+            StoreFiles.Quiesce(dbPath);
+        }
+
+        private static void TryQuiesceStore(string storePath)
+        {
+            try { StoreFiles.Quiesce(storePath); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        private static void TryDeleteOrphanSidecars(string storePath)
+        {
+            try { StoreFiles.DeleteOrphanSidecars(storePath); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        private static void QuiesceDatabasesUnder(string root)
+        {
+            if (!Directory.Exists(root)) return;
+            try
+            {
+                foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+                    foreach (var db in Directory.EnumerateFiles(root, pattern, SearchOption.AllDirectories))
+                        TryQuiesceStore(db);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        private static void TryDeleteDirectory(string? path)
+        {
+            if (path is null) return;
+            QuiesceDatabasesUnder(path);
+            try { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            TryDeleteDirectory(_root);
+        }
+    }
 
     [Fact]
     public async Task AStagedGdrEditRefusesCoreWorkflowAndCliApply()
@@ -41,7 +315,7 @@ public sealed class TextParagraphsApplyTests(PristineProjectFixture pristine)
         var path = ProjectWithGdrs();
         var proposalId = ApplyReconciliationTests.CreateMeasuredProposal(path, "other-gdr-target",
             CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, SeededProject.FirstGloss + " GDR test");
-        var shown = Show(path, "GDR-1");
+        var shown = template.BaseShow("GDR-1");
         var runs = shown.Discussion[0].Runs.Select(Carried).ToArray();
         runs[0] = runs[0] with { Text = "edited" };
         StagedFirst(path, shown, runs);
@@ -63,7 +337,7 @@ public sealed class TextParagraphsApplyTests(PristineProjectFixture pristine)
     public void AnEditedParagraphKeepsItsStyledRunLinkAndObjectAndAnUntouchedOneIsAsItWas()
     {
         var path = ProjectWithGdrs();
-        var shown = Show(path, "GDR-1");
+        var shown = template.BaseShow("GDR-1");
         var (first, second) = (shown.Discussion[0], shown.Discussion[1]);
         var typed = first.Runs.Select(Carried).ToArray();
         typed[0] = typed[0] with { Text = "x more" };
@@ -87,7 +361,7 @@ public sealed class TextParagraphsApplyTests(PristineProjectFixture pristine)
     public void BoldItalicAndUnderlineWithNoTextChangeAreAppliedAndReadBack()
     {
         var path = ProjectWithGdrs();
-        var shown = Show(path, "GDR-1");
+        var shown = template.BaseShow("GDR-1");
         var first = shown.Discussion[0];
         var runs = first.Runs.Select(Carried).ToArray();
         runs[0] = runs[0] with
@@ -112,7 +386,7 @@ public sealed class TextParagraphsApplyTests(PristineProjectFixture pristine)
     public void ACharacterStyleIsAppliedAndAnotherRemovedAndBothReadBack()
     {
         var path = ProjectWithGdrs();
-        var shown = Show(path, "GDR-1");
+        var shown = template.BaseShow("GDR-1");
         var runs = shown.Discussion[0].Runs.Select(Carried).ToArray();
         runs[0] = runs[0] with { CharacterStyle = SeededGdrs.StrongStyle };
         runs[1] = runs[1] with { CharacterStyle = null };
@@ -130,7 +404,7 @@ public sealed class TextParagraphsApplyTests(PristineProjectFixture pristine)
     public void AParagraphStyleChangeIsAppliedAndReadsBack()
     {
         var path = ProjectWithGdrs();
-        var shown = Show(path, "GDR-1");
+        var shown = template.BaseShow("GDR-1");
         var first = shown.Discussion[0];
 
         Staged(path, shown.Record.Id, Edit([first.Key, shown.Discussion[1].Key],
@@ -148,7 +422,7 @@ public sealed class TextParagraphsApplyTests(PristineProjectFixture pristine)
     public void AWritingSystemChangeAndTypingOnInARightToLeftOneAreAppliedAndReadBack()
     {
         var path = ProjectWithGdrs();
-        var shown = Show(path, "GDR-1");
+        var shown = template.BaseShow("GDR-1");
         var runs = shown.Discussion[0].Runs.Select(Carried).ToList();
         runs[0] = runs[0] with { Ws = SeededProject.RightToLeftTag };
         runs.Add(new TextRun("ب", SeededProject.RightToLeftTag));
@@ -167,10 +441,10 @@ public sealed class TextParagraphsApplyTests(PristineProjectFixture pristine)
     public void ALinkToAnotherRecordIsAppliedAndReadsBackResolvedBesideTheExistingLinkAndObject()
     {
         var path = ProjectWithGdrs();
-        var shown = Show(path, "GDR-1");
-        var target = GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records.Single(record => record.Abbreviation == "GDR-2");
+        var shown = template.BaseShow("GDR-1");
+        var targetId = template.BaseGdr2Id();
         var runs = shown.Discussion[0].Runs.Select(Carried).ToList();
-        var linkData = GdrReader.LinkData(Path.GetFileNameWithoutExtension(path), target.Id);
+        var linkData = GdrReader.LinkData(Path.GetFileNameWithoutExtension(path), targetId);
         runs.Insert(1, new TextRun("GDR-2", shown.DefaultAnalysis, SeededGdrs.HyperlinkStyle, ObjData: linkData));
 
         StagedFirst(path, shown, runs);
@@ -190,7 +464,7 @@ public sealed class TextParagraphsApplyTests(PristineProjectFixture pristine)
     public void AFieldWorksFormattingChangeHoldsAFormattingOnlyEdit()
     {
         var path = ProjectWithGdrs();
-        var shown = Show(path, "GDR-1");
+        var shown = template.BaseShow("GDR-1");
         var runs = shown.Discussion[0].Runs.Select(Carried).ToArray();
         runs[0] = runs[0] with { CharacterStyle = SeededGdrs.StrongStyle };
         StagedFirst(path, shown, runs);
@@ -219,7 +493,7 @@ public sealed class TextParagraphsApplyTests(PristineProjectFixture pristine)
     public void AnEditedRightToLeftParagraphStaysRightToLeftAndItsTextIsWrittenDecomposed()
     {
         var path = ProjectWithGdrs();
-        var shown = Show(path, "GDR-1");
+        var shown = template.BaseShow("GDR-1");
         var second = shown.Discussion[1];
 
         Staged(path, shown.Record.Id, Edit([shown.Discussion[0].Key, second.Key],
@@ -236,7 +510,7 @@ public sealed class TextParagraphsApplyTests(PristineProjectFixture pristine)
     public void ANewParagraphGetsAKeyAndAJoinRemovesIt()
     {
         var path = ProjectWithGdrs();
-        var shown = Show(path, "GDR-1a");
+        var shown = template.BaseShow("GDR-1a");
         var only = Assert.Single(shown.Discussion);
         var ws = only.Runs[0].WritingSystem;
 
@@ -261,7 +535,7 @@ public sealed class TextParagraphsApplyTests(PristineProjectFixture pristine)
     public void AFieldWithNoTextYetGetsOne()
     {
         var path = ProjectWithGdrs();
-        var shown = Show(path, "GDR-2");
+        var shown = template.BaseShow("GDR-2");
         Assert.Empty(shown.Discussion);
 
         Staged(path, shown.Record.Id, Edit([null],
@@ -309,7 +583,7 @@ public sealed class TextParagraphsApplyTests(PristineProjectFixture pristine)
     public void AParagraphStyleTheProjectLacksIsRefusedAtStagingNamingTheStyle()
     {
         var path = ProjectWithGdrs();
-        var shown = Show(path, "GDR-2");
+        var shown = template.BaseShow("GDR-2");
 
         var refused = ProposalCommands.StageTextParagraphs(new StageTextParagraphsRequest(path, shown.Record.Id,
             Edit([null, null, null], TableRows(shown.DefaultAnalysis), [])), TestActors.Person);
@@ -325,7 +599,7 @@ public sealed class TextParagraphsApplyTests(PristineProjectFixture pristine)
     public void ACharacterStyleTheProjectLacksIsRefusedAtStaging()
     {
         var path = ProjectWithGdrs();
-        var shown = Show(path, "GDR-2");
+        var shown = template.BaseShow("GDR-2");
 
         var refused = ProposalCommands.StageTextParagraphs(new StageTextParagraphsRequest(path, shown.Record.Id,
             Edit([null], [new TextParagraphChange(0, null, "Normal", [new TextRun("x", shown.DefaultAnalysis, "No Such Style")])], [])), TestActors.Person);
@@ -345,7 +619,7 @@ public sealed class TextParagraphsApplyTests(PristineProjectFixture pristine)
     public void ALaterSessionReplacesTheFieldsEditAndAnEditBackToTheStartLeavesTheDraft()
     {
         var path = ProjectWithGdrs();
-        var shown = Show(path, "GDR-1a");
+        var shown = template.BaseShow("GDR-1a");
         var only = shown.Discussion[0];
 
         Staged(path, shown.Record.Id, Typed(only, "za"));
@@ -360,8 +634,8 @@ public sealed class TextParagraphsApplyTests(PristineProjectFixture pristine)
     public void AFieldWorksEditAfterStagingRefusesThatFieldAndKeepsEveryEditInTheDraftUntilItIsEditedAgain()
     {
         var path = ProjectWithGdrs();
-        var nested = Show(path, "GDR-1a");
-        var record = Show(path, "GDR-1");
+        var nested = template.BaseShow("GDR-1a");
+        var record = template.BaseShow("GDR-1");
         var second = record.Discussion[1];
         Staged(path, record.Record.Id, Edit([record.Discussion[0].Key, second.Key],
             [new TextParagraphChange(1, second.Key, "Normal", [new TextRun("changed", second.Runs[0].WritingSystem)])], [], second));
@@ -391,11 +665,7 @@ public sealed class TextParagraphsApplyTests(PristineProjectFixture pristine)
     [MemberData(nameof(FieldWorksChanges))]
     public void AFieldWorksChangeToTheFieldAfterStagingIsDrift(string change)
     {
-        var path = ProjectWithGdrs();
-        var record = Show(path, "GDR-1");
-        var second = record.Discussion[1];
-        Staged(path, record.Record.Id, Edit([record.Discussion[0].Key, second.Key],
-            [new TextParagraphChange(1, second.Key, "Normal", [new TextRun("changed", second.Runs[0].WritingSystem)])], [], second));
+        var path = template.RestoreDriftStaged();
         InFieldWorks(path, "GDR-1", (cache, text) =>
         {
             var paragraphs = text.ParagraphsOS.Cast<IStTxtPara>().ToArray();
@@ -443,8 +713,8 @@ public sealed class TextParagraphsApplyTests(PristineProjectFixture pristine)
     public void AKeyFromAnotherTextIsRefused()
     {
         var path = ProjectWithGdrs();
-        var record = Show(path, "GDR-1");
-        var foreign = Show(path, "GDR-1a").Discussion[0];
+        var record = template.BaseShow("GDR-1");
+        var foreign = template.BaseShow("GDR-1a").Discussion[0];
         Staged(path, record.Record.Id, Edit([record.Discussion[0].Key, record.Discussion[1].Key, foreign.Key],
             [new TextParagraphChange(2, foreign.Key, "Normal", [new TextRun("moved", foreign.Runs[0].WritingSystem)])], [], foreign));
 
@@ -459,7 +729,7 @@ public sealed class TextParagraphsApplyTests(PristineProjectFixture pristine)
     public void AnEmptyNewParagraphIsWrittenAndReadsBackInTheFieldsDefaultWritingSystem()
     {
         var path = ProjectWithGdrs();
-        var shown = Show(path, "GDR-1");
+        var shown = template.BaseShow("GDR-1");
 
         Staged(path, shown.Record.Id, Edit([shown.Discussion[0].Key, shown.Discussion[1].Key, null],
             [new TextParagraphChange(2, null, "Normal", [])], []));
@@ -475,7 +745,7 @@ public sealed class TextParagraphsApplyTests(PristineProjectFixture pristine)
     public void ADraftThatCannotBeReadIsRefusedNotTakenForOneWithoutAnEdit()
     {
         var path = ProjectWithGdrs();
-        var shown = Show(path, "GDR-1a");
+        var shown = template.BaseShow("GDR-1a");
         var only = shown.Discussion[0];
         Staged(path, shown.Record.Id, Edit([only.Key], [new TextParagraphChange(0, only.Key, "Normal", [new TextRun("w", only.Runs[0].WritingSystem)])], [], only));
         Assert.True(ProjectStoreCommand.Run(path, MotifProductVersion.CurrentText, (database, _) =>
@@ -495,7 +765,7 @@ public sealed class TextParagraphsApplyTests(PristineProjectFixture pristine)
     public void DiscardingTakesTheFieldsEditOutOfTheDraftEvenWhenItAddedAParagraph()
     {
         var path = ProjectWithGdrs();
-        var shown = Show(path, "GDR-1a");
+        var shown = template.BaseShow("GDR-1a");
         var only = shown.Discussion[0];
         var request = new TextParagraphsFieldRequest(path, shown.Record.Id, Discussion);
         Staged(path, shown.Record.Id, Edit([only.Key, null],
@@ -659,9 +929,11 @@ public sealed class TextParagraphsApplyTests(PristineProjectFixture pristine)
 
     private string ProjectWithGdrs(Action<LcmCache>? alsoSeed = null)
     {
+        if (alsoSeed is null)
+            return template.RestoreBase();
         using var cache = pristine.NewScratch();
         SeededGdrs.Seed(cache);
-        alsoSeed?.Invoke(cache);
+        alsoSeed(cache);
         var path = cache.ProjectId.Path;
         new FwDataProjectLoader().SavePrivate(cache);
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);

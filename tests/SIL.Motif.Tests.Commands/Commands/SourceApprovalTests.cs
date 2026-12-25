@@ -77,13 +77,14 @@ public sealed class SourceApprovalTests(PristineProjectFixture pristine, SourceA
         {
             Assert.Equal(2, Assert.Single(ScriptureSourceLookup.FindList(cache)!.PossibilitiesOS, item => ScriptureSourceLookup.IdOf(item) == "WEB")
                 .SubPossibilitiesOS.Count);
-            Assert.Equal(["WEB", "WEB2"], SourceList.Read(cache).Select(entry => entry.Id));
-            Assert.All(SourceList.Read(cache), entry => Assert.True(entry.IsValid, entry.Error));
+            var sources = SourceList.Read(cache);
+            Assert.Equal(["WEB", "WEB2"], sources.Select(entry => entry.Id));
+            Assert.All(sources, entry => Assert.True(entry.IsValid, entry.Error));
+            Assert.Equal(ApprovalState.Approved, Assert.Single(Approvals(cache, world.Folder), approval => approval.Anchor == "MAT 1:1#2").State);
         }
         var listed = SourceQuery.List(new SourceListRequest(world.Path, All: true));
         Assert.True(listed.Succeeded, listed.Refusal?.Message);
         Assert.Equal(["WEB", "WEB2"], listed.Value!.Sources.Select(source => source.Id));
-        Assert.Equal(ApprovalState.Approved, Assert.Single(Approvals(world), approval => approval.Anchor == "MAT 1:1#2").State);
     }
 
     [Fact]
@@ -208,8 +209,9 @@ public sealed class SourceApprovalTests(PristineProjectFixture pristine, SourceA
         // Each stored chapter is read a few times, not once per Occurrence it holds.
         Assert.Equal(2 * 3, written);
         Assert.InRange(parsed, 3, 4 * 3);
-        Assert.Equal(117, Approvals(world).Count(approval => approval.Analysis == world.LampA.ToGuid() && approval.State == ApprovalState.Approved));
-        Assert.Equal(3, Approvals(world).Count(approval => approval.Analysis == world.LampB.ToGuid() && approval.State == ApprovalState.Approved));
+        var approvals = Approvals(world);
+        Assert.Equal(117, approvals.Count(approval => approval.Analysis == world.LampA.ToGuid() && approval.State == ApprovalState.Approved));
+        Assert.Equal(3, approvals.Count(approval => approval.Analysis == world.LampB.ToGuid() && approval.State == ApprovalState.Approved));
     }
 
     [Fact]
@@ -223,8 +225,9 @@ public sealed class SourceApprovalTests(PristineProjectFixture pristine, SourceA
         Assert.Equal(["MAT 1:1#2"], staged.Conflicts);
         Assert.DoesNotContain(staged.Operations, operation => operation.Kind == "analysis/wfiAnalysis/addRefEvaluations");
         Applied(world.Path);
-        Assert.Equal(Opinions.disapproves, Opinion(world.Path, world.LampA));
-        Assert.Single(Approvals(world));
+        using var after = new FwDataProjectLoader().LoadCache(world.Path);
+        Assert.Equal(Opinions.disapproves, Opinion(after, world.LampA));
+        Assert.Single(Approvals(after, world.Folder));
     }
 
     [Fact]
