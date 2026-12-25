@@ -32,7 +32,7 @@ public sealed class StrayPositionalTests : IDisposable
     {
         // Prose naming the flag another one stands in for is not a second use of it.
         alternative = Regex.Replace(alternative.Split("   ")[0], @" in place of --\S+", string.Empty);
-        var tokens = Regex.Matches(alternative, @"'[^']*'|""[^""]*""|\S+").Select(match => match.Value).ToList();
+        var tokens = Regex.Matches(alternative, @"'[^']*'|""[^""]*""|<[^>]*>(?::<[^>]*>)?|\S+").Select(match => match.Value).ToList();
         var words = new List<string>();
         var depth = 0;
         var skipNext = false;
