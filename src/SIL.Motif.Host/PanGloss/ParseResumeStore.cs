@@ -17,6 +17,14 @@ internal sealed record KeptParse(string Word, string? StoppedBy, int ElapsedMs, 
 /// <summary>A validated kept word ready to merge into a resumed batch.</summary>
 internal sealed record ResumedParse(WordAnalysis Row, ParseWordEvidence Morphology, string AnalysisJson);
 
+/// <summary>Validated kept rows and the header metadata saved with them.</summary>
+internal sealed record LoadedResume(
+    IReadOnlyDictionary<string, ResumedParse> Rows,
+    string? ExecutableVersion = null,
+    string? ExecutablePath = null,
+    string? GrammarWarnings = null,
+    bool WarningsKnown = false);
+
 /// <summary>
 /// Keeps the words a stopped parse had finished, one file per grammar, parser and work limit, beside the project
 /// store. The files are not Assessments: no store row names them and no result is read from them directly.
@@ -33,7 +41,13 @@ internal static class ParseResumeStore
     internal const string Extension = ".jsonl.gz";
     private static readonly object[] PathLocks = Enumerable.Range(0, 64).Select(_ => new object()).ToArray();
 
-    private sealed record Header(string Kind, string Note, string Key);
+    private sealed record Header(string Kind, string Note, string Key)
+    {
+        public string? ExecutableVersion { get; init; }
+        public string? ExecutablePath { get; init; }
+        public string? GrammarWarnings { get; init; }
+        public bool WarningsKnown { get; init; }
+    }
 
     /// <summary>Names the inputs that can change an answer; time limits are left out.</summary>
     internal static string Key(string grammarSha256, string executableSha256, PanGlossRequest.Batch batch) =>
@@ -53,7 +67,8 @@ internal static class ParseResumeStore
     /// Best effort: a failure leaves the run's own outcome as it was.
     /// </summary>
     internal static void Keep(string folder, string key, string runDirectory, IReadOnlyList<string> words,
-        bool preferExisting = false)
+        bool preferExisting = false, string? executableVersion = null, string? executablePath = null,
+        string? grammarWarnings = null, bool warningsKnown = false)
     {
         string? temporary = null;
         var moved = false;
@@ -71,6 +86,12 @@ internal static class ParseResumeStore
                 var rows = ReadTsvRows(results);
                 if (rows.Count == 0) return;
 
+                var existingHeader = ReadHeader(folder, key);
+                var mergedVersion = executableVersion ?? existingHeader?.ExecutableVersion;
+                var mergedPath = executablePath ?? existingHeader?.ExecutablePath;
+                var mergedWarnings = MergeWarnings(existingHeader?.GrammarWarnings, grammarWarnings);
+                var mergedWarningsKnown = warningsKnown || existingHeader?.WarningsKnown == true;
+
                 var writtenWords = new HashSet<string>(StringComparer.Ordinal);
                 var wroteAnyNew = false;
                 FileStream? file = null;
@@ -86,7 +107,13 @@ internal static class ParseResumeStore
                     zip = new GZipStream(file, CompressionLevel.Fastest);
                     writer = new StreamWriter(zip, new UTF8Encoding(false));
                     writer.WriteLine(JsonSerializer.Serialize(new Header(Kind,
-                        "Words kept from a parse that stopped. This is not an Assessment.", key)));
+                        "Words kept from a parse that stopped. This is not an Assessment.", key)
+                    {
+                        ExecutableVersion = mergedVersion,
+                        ExecutablePath = mergedPath,
+                        GrammarWarnings = mergedWarnings,
+                        WarningsKnown = mergedWarningsKnown,
+                    }));
                 }
                 void CopyExisting()
                 {
@@ -98,6 +125,11 @@ internal static class ParseResumeStore
                         writer!.WriteLine(JsonSerializer.Serialize(existing));
                     }
                 }
+                var metadataImproved = existingHeader is not null && (
+                    (existingHeader.ExecutableVersion is null && mergedVersion is not null) ||
+                    (existingHeader.ExecutablePath is null && mergedPath is not null) ||
+                    (!existingHeader.WarningsKnown && mergedWarningsKnown) ||
+                    !string.Equals(existingHeader.GrammarWarnings, mergedWarnings, StringComparison.Ordinal));
                 try
                 {
                     if (preferExisting) CopyExisting();
@@ -125,8 +157,9 @@ internal static class ParseResumeStore
                         wroteAnyNew = true;
                     }
 
-                    if (!wroteAnyNew) return;
+                    if (!wroteAnyNew && !metadataImproved) return;
                     if (!preferExisting) CopyExisting();
+                    if (writer is null) return;
                 }
                 finally
                 {
@@ -165,14 +198,17 @@ internal static class ParseResumeStore
     internal static IReadOnlyList<KeptParse> Read(string folder, string key) => EnumerateKept(folder, key).ToArray();
 
     /// <summary>
-    /// Loads valid kept rows for <paramref name="words"/> under <paramref name="key"/>.
+    /// Loads valid kept rows and header metadata for <paramref name="words"/> under <paramref name="key"/>.
     /// Missing, expired, foreign, unreadable or damaged files and rows are skipped without throwing.
     /// </summary>
-    internal static IReadOnlyDictionary<string, ResumedParse> TryLoad(
+    internal static LoadedResume TryLoad(
         string folder, string key, IReadOnlyCollection<string> words)
     {
         var loaded = new Dictionary<string, ResumedParse>(StringComparer.Ordinal);
-        if (words.Count == 0 || string.IsNullOrEmpty(folder) || string.IsNullOrEmpty(key)) return loaded;
+        if (words.Count == 0 || string.IsNullOrEmpty(folder) || string.IsNullOrEmpty(key))
+            return new LoadedResume(loaded);
+        var header = ReadHeader(folder, key);
+        if (header is null) return new LoadedResume(loaded);
         var wanted = words as HashSet<string> ?? new HashSet<string>(words, StringComparer.Ordinal);
         var guidPool = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var kept in EnumerateKept(folder, key))
@@ -205,7 +241,119 @@ internal static class ParseResumeStore
             var row = new WordAnalysis(0, kept.Word, kept.ElapsedMs, outcome, signature) { Morphology = morph };
             loaded[kept.Word] = new ResumedParse(row, morph, raw);
         }
-        return loaded;
+        return new LoadedResume(loaded, header.ExecutableVersion, header.ExecutablePath,
+            header.GrammarWarnings, header.WarningsKnown);
+    }
+
+    /// <summary>
+    /// Removes <paramref name="consumedWords"/> from the kept file for <paramref name="key"/>. Deletes the file
+    /// (and removes <paramref name="folder"/> when empty) only when no unconsumed rows remain.
+    /// Best effort: I/O failures never mask a saved Assessment.
+    /// </summary>
+    internal static void RemoveConsumed(string folder, string key, IReadOnlyCollection<string> consumedWords)
+    {
+        if (consumedWords.Count == 0) return;
+        string? temporary = null;
+        var moved = false;
+        try
+        {
+            var path = PathFor(folder, key);
+            var gate = PathLocks[(StringComparer.Ordinal.GetHashCode(path) & int.MaxValue) % PathLocks.Length];
+            lock (gate)
+            {
+                if (!File.Exists(path)) return;
+                var consumed = consumedWords as HashSet<string> ?? new HashSet<string>(consumedWords, StringComparer.Ordinal);
+                var header = ReadHeader(folder, key);
+                var keptAny = false;
+                var removedAny = false;
+                FileStream? file = null;
+                GZipStream? zip = null;
+                StreamWriter? writer = null;
+                void EnsureWriter()
+                {
+                    if (writer is not null) return;
+                    temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                    file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write);
+                    zip = new GZipStream(file, CompressionLevel.Fastest);
+                    writer = new StreamWriter(zip, new UTF8Encoding(false));
+                    writer.WriteLine(JsonSerializer.Serialize(header ?? new Header(Kind,
+                        "Words kept from a parse that stopped. This is not an Assessment.", key)));
+                }
+                try
+                {
+                    foreach (var existing in EnumerateKept(folder, key))
+                    {
+                        if (consumed.Contains(existing.Word))
+                        {
+                            removedAny = true;
+                            continue;
+                        }
+                        EnsureWriter();
+                        writer!.WriteLine(JsonSerializer.Serialize(existing));
+                        keptAny = true;
+                    }
+                }
+                finally
+                {
+                    writer?.Dispose();
+                    zip?.Dispose();
+                    file?.Dispose();
+                }
+
+                if (!keptAny)
+                {
+                    if (File.Exists(path)) File.Delete(path);
+                    if (Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any())
+                        Directory.Delete(folder, recursive: false);
+                    return;
+                }
+                if (removedAny && temporary is not null)
+                {
+                    MoveWithRetry(temporary, path);
+                    moved = true;
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException
+            or InvalidDataException or ArgumentException or OutOfMemoryException) { }
+        finally
+        {
+            if (!moved && temporary is not null)
+                try { File.Delete(temporary); }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    internal static string? MergeWarnings(string? first, string? second)
+    {
+        var lines = BatchInvocationEvidence.SplitWarnings(first)
+            .Concat(BatchInvocationEvidence.SplitWarnings(second))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        return lines.Length == 0 ? null : string.Join('\n', lines);
+    }
+
+    private static Header? ReadHeader(string folder, string key)
+    {
+        try
+        {
+            var path = PathFor(folder, key);
+            if (!File.Exists(path)) return null;
+            if (DateTime.UtcNow - File.GetLastWriteTimeUtc(path) > MaxAge) return null;
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete);
+            using var zip = new GZipStream(stream, CompressionMode.Decompress);
+            using var reader = new StreamReader(zip, Encoding.UTF8);
+            var first = reader.ReadLine();
+            if (first is null) return null;
+            var header = JsonSerializer.Deserialize<Header>(first);
+            return header is not null && header.Kind == Kind && header.Key == key ? header : null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException
+            or InvalidDataException or ArgumentException or OutOfMemoryException)
+        {
+            return null;
+        }
     }
 
     /// <summary>
@@ -305,7 +453,7 @@ internal static class ParseResumeStore
             try
             {
                 if (DateTime.UtcNow - File.GetLastWriteTimeUtc(path) > MaxAge) yield break;
-                stream = File.OpenRead(path);
+                stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                 zip = new GZipStream(stream, CompressionMode.Decompress);
                 reader = new StreamReader(zip, Encoding.UTF8);
                 var first = reader.ReadLine();

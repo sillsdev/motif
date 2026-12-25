@@ -213,14 +213,14 @@ public sealed class ParseResumeStoreTests : IDisposable
         WriteValidRun([("done", "ok", 5, false, false, false), ("slow", "TIMEOUT", 700, false, true, false)]);
         ParseResumeStore.Keep(Folder, key, _root, ["done", "slow"]);
 
-        var loaded = ParseResumeStore.TryLoad(Folder, key, ["done", "slow", "missing"]);
+        var loaded = ParseResumeStore.TryLoad(Folder, key, ["done", "slow", "missing"]).Rows;
         Assert.Equal(["done", "slow"], loaded.Keys.Order());
         Assert.Equal(SIL.Motif.Host.Parser.WordOutcome.NoAnalysis, loaded["done"].Row.Outcome);
         Assert.Equal(5, loaded["done"].Row.ElapsedMs);
         Assert.Equal(SIL.Motif.Host.Parser.WordOutcome.TimedOut, loaded["slow"].Row.Outcome);
         Assert.Equal(700, loaded["slow"].Row.ElapsedMs);
 
-        Assert.Empty(ParseResumeStore.TryLoad(Folder, HexKey('3'), ["done", "slow"]));
+        Assert.Empty(ParseResumeStore.TryLoad(Folder, HexKey('3'), ["done", "slow"]).Rows);
     }
 
     [Fact]
@@ -230,11 +230,11 @@ public sealed class ParseResumeStoreTests : IDisposable
         WriteValidRun([("old", "ok", 5, false, false, false)]);
         ParseResumeStore.Keep(Folder, expiredKey, _root, ["old"]);
         File.SetLastWriteTimeUtc(ParseResumeStore.PathFor(Folder, expiredKey), DateTime.UtcNow.AddDays(-8));
-        Assert.Empty(ParseResumeStore.TryLoad(Folder, expiredKey, ["old"]));
+        Assert.Empty(ParseResumeStore.TryLoad(Folder, expiredKey, ["old"]).Rows);
 
         var corruptKey = HexKey('5');
         File.WriteAllBytes(ParseResumeStore.PathFor(Folder, corruptKey), [0xDE, 0xAD, 0xBE, 0xEF]);
-        Assert.Empty(ParseResumeStore.TryLoad(Folder, corruptKey, ["old"]));
+        Assert.Empty(ParseResumeStore.TryLoad(Folder, corruptKey, ["old"]).Rows);
 
         var mismatchedKey = HexKey('6');
         using (var file = File.Create(ParseResumeStore.PathFor(Folder, mismatchedKey)))
@@ -246,8 +246,47 @@ public sealed class ParseResumeStoreTests : IDisposable
             writer.WriteLine("{\"Word\":\"badelapsed\",\"StoppedBy\":null,\"ElapsedMs\":99,\"Analysis\":{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"index\":0,\"word\":\"badelapsed\",\"elapsedMs\":5,\"capped\":false,\"timedOut\":false,\"invalidShape\":false,\"analyses\":[],\"unavailable\":[]}}");
             writer.WriteLine("{\"Word\":\"good\",\"StoppedBy\":null,\"ElapsedMs\":5,\"Analysis\":{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"index\":0,\"word\":\"good\",\"elapsedMs\":5,\"capped\":false,\"timedOut\":false,\"invalidShape\":false,\"analyses\":[],\"unavailable\":[]}}");
         }
-        var loaded = ParseResumeStore.TryLoad(Folder, mismatchedKey, ["badstop", "badelapsed", "good"]);
+        var loaded = ParseResumeStore.TryLoad(Folder, mismatchedKey, ["badstop", "badelapsed", "good"]).Rows;
         Assert.Equal(["good"], loaded.Keys);
+    }
+
+    [Fact]
+    public void RemoveConsumedKeepsUnconsumedWordsAndDeletesFileWhenAllConsumed()
+    {
+        var key = HexKey('9');
+        WriteValidRun([("one", "ok", 1, false, false, false), ("two", "ok", 2, false, false, false), ("three", "ok", 3, false, false, false)]);
+        ParseResumeStore.Keep(Folder, key, _root, ["one", "two", "three"],
+            executableVersion: "1.2.3", executablePath: "parser", grammarWarnings: "warning: w1", warningsKnown: true);
+
+        ParseResumeStore.RemoveConsumed(Folder, key, ["one"]);
+        Assert.True(File.Exists(ParseResumeStore.PathFor(Folder, key)));
+        var remaining = ParseResumeStore.TryLoad(Folder, key, ["one", "two", "three"]);
+        Assert.Equal(["three", "two"], remaining.Rows.Keys.Order());
+        Assert.Equal("1.2.3", remaining.ExecutableVersion);
+        Assert.Equal("warning: w1", remaining.GrammarWarnings);
+        Assert.True(remaining.WarningsKnown);
+
+        ParseResumeStore.RemoveConsumed(Folder, key, ["two", "three"]);
+        Assert.False(File.Exists(ParseResumeStore.PathFor(Folder, key)));
+        Assert.False(Directory.Exists(Folder));
+    }
+
+    [Fact]
+    public void KeepPreservesAndMergesHeaderWarningsAndVersionMetadata()
+    {
+        var key = HexKey('0');
+        WriteValidRun([("one", "ok", 1, false, false, false)]);
+        ParseResumeStore.Keep(Folder, key, _root, ["one"],
+            executableVersion: "1.0.0", executablePath: "p1", grammarWarnings: "warning: a", warningsKnown: true);
+        WriteValidRun([("two", "ok", 2, false, false, false)]);
+        ParseResumeStore.Keep(Folder, key, _root, ["two"],
+            grammarWarnings: "warning: b", warningsKnown: false);
+
+        var loaded = ParseResumeStore.TryLoad(Folder, key, ["one", "two"]);
+        Assert.Equal("1.0.0", loaded.ExecutableVersion);
+        Assert.Equal("p1", loaded.ExecutablePath);
+        Assert.Equal("warning: a\nwarning: b", loaded.GrammarWarnings);
+        Assert.True(loaded.WarningsKnown);
     }
 
     [Fact]
