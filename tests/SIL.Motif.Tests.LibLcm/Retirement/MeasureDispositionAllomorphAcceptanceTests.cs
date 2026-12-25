@@ -10,16 +10,11 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests
     [ParsimonyFactsFact]
     public async Task AlternationFamilyKeptDispositionUsesTheActualMeasureFinding()
     {
-        string projectPath;
-        using (var cache = pristine.NewScratch())
-        {
-            _ = BuildOwnerFixture(cache, pristine.Seed);
-            projectPath = cache.ProjectId.Path;
-            new FwDataProjectLoader().SavePrivate(cache);
-        }
+        var (_, _, report) = await shared.EnsureOwnerReportedAsync(pristine);
 
-        await ParsimonyMeasureDispositionAcceptance.AssertKeepRouteAsync(projectPath,
-            Path.Combine(_root, "alternation-family-dispositions"), "P-allo-alternation-family",
-            "The listed alternants are lexical patterns; a shared sound rule is not confirmed.");
+        await ParsimonyMeasureDispositionAcceptance.AssertKeepRouteAsync(shared.OwnerProjectPath,
+            shared.OwnerWorkerRoot, "P-allo-alternation-family",
+            "The listed alternants are lexical patterns; a shared sound rule is not confirmed.",
+            precomputedBeforeReport: report, skipInitialize: true);
     }
 }

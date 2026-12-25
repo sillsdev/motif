@@ -39,44 +39,33 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests
     public async Task OwnerRuleReplacementIsAppliedThroughTheStoredPathAndReadsBackFromTheSavedProject()
     {
         Directory.CreateDirectory(_root);
-        var projectPath = pristine.CopyProjectFile();
-        var workerRoot = Path.Combine(_root, "apply-worker");
+        var (fixtureIds, sourceBaseline, sourceReport) = await shared.EnsureOwnerReportedAsync(pristine);
+        var projectPath = shared.OwnerProjectPath;
+        var workerRoot = shared.OwnerWorkerRoot;
         var parserPath = PanGlossExecutable.TryLocate();
         Assert.False(string.IsNullOrWhiteSpace(parserPath));
         var words = new[] { "ata", "ira", "ri" };
         ReplaceListedAllomorphsWithRuleIntent retirement;
         OwnerFixture fixture;
         Guid[] retiredIds;
-        using (var cache = new FwDataProjectLoader().LoadScratchCopy(projectPath))
+        using (var cache = new FwDataProjectLoader().LoadPrivateCache(projectPath))
         {
-            fixture = BuildOwnerFixture(cache, pristine.Seed);
-            AddNotebookRecordType(cache);
+            fixture = ResolveOwnerFixture(cache, fixtureIds);
             retirement = ComposeIntent(cache, fixture,
             [
                 Retirement(cache, fixture.FirstSuffix, fixture.FirstAlternate),
                 Retirement(cache, fixture.SecondSuffix, fixture.SecondAlternate),
             ]);
             retiredIds = [fixture.FirstAlternate.Guid, fixture.SecondAlternate.Guid];
-            new FwDataProjectLoader().SavePrivate(cache);
         }
         var beforeDirectory = Path.Combine(_root, "apply-before-project");
         CopyDirectory(Path.GetDirectoryName(projectPath)!, beforeDirectory);
         var beforeProject = Path.Combine(beforeDirectory, Path.GetFileName(projectPath));
 
-        var baseline = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), workerRoot);
-        Assert.True(baseline.Succeeded, baseline.Refusal?.Message);
         var productVersion = MotifProductVersion.CurrentText;
         await using var runner = new InProcessRunnerLauncher(new JobRunnerLaunchOptions(workerRoot, parserPath));
 
-        var reportJob = ParsimonyCommands.Enqueue(new EnqueueParsimonyReportRequest(projectPath,
-            productVersion, "P-allo-alternation-family", ParsimonyEvidenceScopeKind.ProjectApproved));
-        Assert.True(reportJob.Succeeded, reportJob.Refusal?.Message);
-        runner.Start(projectPath);
-        await Wait.Bound(runner.WhenIdleAsync(), "the in-process runner to go idle", TimeSpan.FromMinutes(5));
-        var sourceReport = ParsimonyCommands.Wait(new WaitForParsimonyReportRequest(projectPath,
-            productVersion, reportJob.Value!.JobId, TimeSpan.FromMinutes(1)));
-        Assert.True(sourceReport.Succeeded, sourceReport.Refusal?.Message);
-        var boundFinding = Assert.Single(sourceReport.Value!.Findings, finding =>
+        var boundFinding = Assert.Single(sourceReport.Findings, finding =>
             finding.MeasureId == "P-allo-alternation-family" &&
             finding.AttachesTo.GroupKind == ParsimonyGroupKind.AlternationFamily);
 
@@ -87,7 +76,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests
             new ListNotebookRecordTypesRequest(projectPath, productVersion)).Value!.RecordTypes,
             item => item.Name == "Motif human judgment");
         var binding = ParsimonyCommands.RecordDisposition(new RecordParsimonyDispositionFromFindingRequest(
-            projectPath, productVersion, sourceReport.Value.ReportId, boundFinding.FindingId,
+            projectPath, productVersion, sourceReport.ReportId, boundFinding.FindingId,
             "fix", recordType.Id, draftName, "Stage the rule that replaces this alternation."), TestActors.Person);
         Assert.True(binding.Succeeded, binding.Refusal?.Message);
         var composition = ProposalCommands.ComposeIntent(new ComposeIntentRequest(
@@ -155,7 +144,6 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests
         using (var source = new ScratchCacheFactory().CreateFromFileCopy(beforeProject, Path.Combine(_root, "apply-source")))
         {
             ws = source.WritingSystemFactory.GetStrFromWs(source.DefaultVernWs);
-            var sourceBaseline = Token(source);
             var frozen = FrozenExpectationCapture.Capture(source, sourceBaseline,
                 [fixture.TargetWord.Guid, fixture.UnchangedWord.Guid],
                 new HashSet<string>(StringComparer.Ordinal)
@@ -229,13 +217,12 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests
             StringComparison.OrdinalIgnoreCase));
 
         // Fresh parses of the frozen words, compared with the pre-Apply parses.
-        using var invoker = new PanGlossInvoker(PanGlossExecutable.TryLocate());
+        var invoker = shared.GetInvoker();
         using var afterCache = new ScratchCacheFactory().CreateFromFileCopy(projectPath, Path.Combine(_root, "apply-after"));
-        var beforeRun = await AssessAsync(beforeProject, invoker, words, Path.Combine(_root, "apply-assess-before"),
-            translated.Original.Baseline);
+        var beforeRun = await shared.EnsureOwnerBeforeAsync(pristine);
         var afterRun = await AssessAsync(afterCache.ProjectId.Path, invoker, words,
             Path.Combine(_root, "apply-assess-after"), translated.Original.Baseline);
-        var verification = RecipeVerification.Compare(translated, beforeRun.Run, afterRun.Run);
+        var verification = RecipeVerification.Compare(translated, beforeRun, afterRun.Run);
         Assert.Equal(RecipeVerificationStatus.Pass, verification.Status);
         Assert.Equal(3, verification.PreservedApprovedReadings);
         Assert.Equal(0, verification.LostApprovedReadings);
@@ -261,8 +248,10 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests
     public void StemScopeIsRefusedBeforeAnyOperationIsComposed()
     {
         Directory.CreateDirectory(_root);
-        using var cache = pristine.NewScratch();
-        var fixture = BuildOwnerFixture(cache, pristine.Seed);
+        var (fixtureIds, projectPath) = shared.CopyOwnerTemplate(pristine,
+            Path.Combine(_root, "stem-scope-project"));
+        using var cache = new FwDataProjectLoader().LoadPrivateCache(projectPath);
+        var fixture = ResolveOwnerFixture(cache, fixtureIds);
         var intent = ComposeIntent(cache, fixture, [Retirement(cache, fixture.FirstSuffix, fixture.FirstAlternate)]);
         Assert.True(AllomorphRetirementCapabilities.CanApplyFor(AllomorphRetirementScope.Affix));
         Assert.False(AllomorphRetirementCapabilities.CanApplyFor(AllomorphRetirementScope.Stem));
