@@ -18,10 +18,14 @@ namespace SIL.Motif.Commands;
 /// <param name="CliRoute">
 /// The CLI command that stages this composer when it has no typed CLI verb of its own, so there is one CLI route; null when the verb is the CLI command.
 /// </param>
+/// <param name="CliUsage">
+/// Optional CLI usage line overriding the shared <c>--intent '&lt;closed intent JSON&gt;'</c> synopsis; null uses the shared line.
+/// </param>
 internal sealed record ComposerExposure(
     CommandSurface Surface,
     AgentClass Agent = AgentClass.Draft,
     string? ToolName = null,
     bool AgentTool = true,
     bool HandWrittenTool = false,
-    string? CliRoute = null);
+    string? CliRoute = null,
+    string? CliUsage = null);

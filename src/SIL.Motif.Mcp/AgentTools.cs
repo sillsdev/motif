@@ -34,13 +34,8 @@ internal static class AgentTools
     private static readonly (string, JsonObject, bool)[] NoArguments = [];
     private static readonly string[] BatchComposerVerbs =
     [
-        "compose-author-lexeme-form",
-        "compose-author-feature-structure",
-        "compose-relink-natural-class",
-        "compose-author-environment",
         "compose-author-phonological-rule",
         "compose-author-metathesis-rule",
-        "compose-author-inflection-feature",
         "compose-author-stem-name",
         "compose-author-lexical-entry",
         "compose-author-alternate-form",
@@ -263,7 +258,8 @@ internal static class AgentTools
         GuideShowOrList(),
 
         new("motif_add_lexeme_form",
-            string.Empty,
+            ComposerTools.Describe("compose-author-lexeme-form") +
+            "\nDraftName: The name of the Draft being authored.\nIntentJson: The closed semantic intent JSON accepted by this composer.",
             AgentClass.Draft,
             Schema.Object([("draft", Schema.String("The draft name from motif_start_proposal."), true),
                 ("entry", Schema.String("Id of the existing entry."), true),
@@ -282,10 +278,11 @@ internal static class AgentTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorLexemeForm(
                 new ComposeAuthorLexemeFormRequest(c.ProjectPath, c.ProductVersion, a.Required("draft"),
                     LexemeFormIntent(a)), c.Actor),
-                r => $"Draft now has {r.OperationCount} changes. Check them with motif_dry_run before Finalize."))) { Requests = [typeof(ComposeAuthorLexemeFormRequest)] },
+                r => $"Draft now has {r.OperationCount} changes. Check them with motif_dry_run before Finalize."))) { ComposerVerb = "compose-author-lexeme-form" },
 
         new("motif_add_feature_structure",
-            string.Empty,
+            ComposerTools.Describe("compose-author-feature-structure") +
+            "\nDraftName: The name of the Draft being authored.\nIntentJson: Closed {msa, side?} input naming the exact canonical MSA identity; side (from or to) is required for a derivational affix and refused otherwise. Its MsFeatures, InflFeats, FromMsFeatures or ToMsFeatures owning slot must be unoccupied; a present structure is refused even with no selections. Inflectional affix features are word requirements. Use the returned structure identity for selections.",
             AgentClass.Draft,
             Schema.Object([("draft", Schema.String("The draft name from motif_start_proposal."), true),
                 ("msa", Schema.String("Id of a stem, inflectional affix or derivational affix MSA with no existing feature structure in the slot."), true),
@@ -298,7 +295,7 @@ internal static class AgentTools
                 ProposalCommands.ComposeAuthorFeatureStructure(new ComposeAuthorFeatureStructureRequest(
                     c.ProjectPath, c.ProductVersion, a.Required("draft"),
                     FeatureStructureIntent(a)), c.Actor),
-                r => $"Draft now has {r.OperationCount} changes. Read motif_guide(topic=feature-conditioned-slots) before adding any feature values."))) { Requests = [typeof(ComposeAuthorFeatureStructureRequest)] },
+                r => $"Draft now has {r.OperationCount} changes. Read motif_guide(topic=feature-conditioned-slots) before adding any feature values."))) { ComposerVerb = "compose-author-feature-structure" },
 
         new("motif_add_phoneme",
             ComposerTools.Describe("compose-author-phoneme") +
@@ -351,7 +348,8 @@ internal static class AgentTools
                 r => $"Draft now has {r.OperationCount} member changes. Review RelatedObjects before Finalize; nothing touches the live project until Apply."))) { ComposerVerb = "compose-edit-natural-class" },
 
         new("motif_relink_natural_class",
-            string.Empty,
+            ComposerTools.Describe("compose-relink-natural-class") +
+            "\nDraftName: The name of the Draft being authored.\nIntentJson: The closed semantic intent JSON accepted by this composer.",
             AgentClass.Draft,
             Schema.Object(
                 ("draft", Schema.String("Draft name from motif_start_proposal."), true),
@@ -370,10 +368,11 @@ internal static class AgentTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeRelinkNaturalClass(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"),
                 a.IntentJson("source", "replacement", "replacementCreationOperation", "environments", "ruleContexts")), c.Actor),
-                r => $"Draft now has {r.OperationCount} relinks. Review RelatedObjects against the declared scope; nothing touches the live project until Apply."))) { Requests = [typeof(ComposeRelinkNaturalClassRequest)] },
+                r => $"Draft now has {r.OperationCount} relinks. Review RelatedObjects against the declared scope; nothing touches the live project until Apply."))) { ComposerVerb = "compose-relink-natural-class" },
 
         new("motif_add_environment",
-            string.Empty,
+            ComposerTools.Describe("compose-author-environment") +
+            "\nDraftName: The name of the Draft being authored.\nIntentJson: The closed semantic intent JSON accepted by this composer.",
             AgentClass.Draft,
             Schema.Object(("draft", Schema.String("Draft name."), true),
                 ("name", Schema.String("Environment name."), true), ("left", NaturalClassContexts(), true), ("right", NaturalClassContexts(), true)),
@@ -383,7 +382,7 @@ internal static class AgentTools
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorEnvironment(
                 new(c.ProjectPath, c.ProductVersion, a.Required("draft"), a.IntentJson("name", "left", "right")), c.Actor),
-                r => "Run motif_dry_run and motif_trial on positive and negative words, revise, then Finalize."))) { Requests = [typeof(ComposeAuthorEnvironmentRequest)] },
+                r => "Run motif_dry_run and motif_trial on positive and negative words, revise, then Finalize."))) { ComposerVerb = "compose-author-environment" },
 
         new("motif_add_phonological_rule",
             string.Empty,
@@ -433,7 +432,8 @@ internal static class AgentTools
                 r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; nothing touches the live project until Apply."))) { ComposerVerb = "compose-author-affix-slot" },
 
         new("motif_add_inflection_feature",
-            string.Empty,
+            ComposerTools.Describe("compose-author-inflection-feature") +
+            "\nDraftName: The Draft to append the authored operations to.\nIntentJson: The closed inflection feature input, resolved against the prepared Draft.",
             AgentClass.Draft,
             Schema.Object(
                 ("draft", Schema.String("The Draft name from motif_start_proposal."), true),
@@ -447,7 +447,7 @@ internal static class AgentTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorInflectionFeature(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"), a.IntentJson("name", "ws", "abbreviation", "values")), c.Actor),
                 r => "Use the feature and value createdObjects[].id values in later composer calls; Dry Run and Trial before Finalize.")))
-            { Requests = [typeof(ComposeAuthorInflectionFeatureRequest)] },
+            { ComposerVerb = "compose-author-inflection-feature" },
 
         new("motif_add_inflection_class",
             ComposerTools.Describe("compose-author-inflection-class") +
