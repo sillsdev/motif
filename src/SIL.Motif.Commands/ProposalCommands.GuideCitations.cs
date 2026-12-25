@@ -1,5 +1,6 @@
 using SIL.LCModel;
 using SIL.Motif.Commands.Answers;
+using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
@@ -18,17 +19,11 @@ namespace SIL.Motif.Commands;
 
 public static partial class ProposalCommands
 {
-    // The verbs besides the typed composers that stage a grammar change and so take --guide.
-    private static readonly string[] GuideCitingVerbs =
-        ["compose", "compose-batch", "add-set-gloss", "add-delete-lexeme-form", "promote-gloss", "import", "forms transduce"];
-
     // Not grammar, so never cited: compose-author-text writes corpus text.
-    internal static readonly string[] GuideExemptComposers = ["compose-author-text"];
+    internal static IReadOnlyList<string> GuideExemptComposers => ComposerCatalog.GuideExemptComposers;
 
     /// <summary>Whether the command named <paramref name="name"/> stages a grammar change that can cite Guide sections.</summary>
-    public static bool CitesGuideSections(string name) =>
-        !GuideExemptComposers.Contains(name, StringComparer.Ordinal) &&
-        (DraftComposers.ContainsKey(name) || GuideCitingVerbs.Contains(name, StringComparer.Ordinal));
+    public static bool CitesGuideSections(string name) => ComposerCatalog.CitesGuideSections(name);
 
     /// <summary>
     /// What an intent cites: the sections it names, else the call's default. A person's change needs none; an agent's must

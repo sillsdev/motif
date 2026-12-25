@@ -428,7 +428,7 @@ public static class HelpCommand
     private static IReadOnlyList<string> CatalogUsageLines(string commandName)
     {
         // A composer staged by another CLI command shows that command's usage: there is one CLI route.
-        if (SIL.Motif.Commands.ProposalCommands.ComposerDescriptors.SingleOrDefault(composer => composer.Verb == commandName)?.CliRoute is { } route)
+        if (ComposerCatalog.Descriptors.SingleOrDefault(composer => composer.Verb == commandName)?.CliRoute is { } route)
             return UsageLines(route);
         // A second form is catalogued as "<verb> --<flag>"; its usage line shows on the verb's page too.
         var exact = CommandCatalog.CliCommands.Where(command => command.Name == commandName

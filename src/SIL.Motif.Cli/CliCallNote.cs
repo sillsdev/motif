@@ -2,7 +2,6 @@ using System.Diagnostics;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
-using SIL.Motif.Worker;
 using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Cli;
@@ -45,7 +44,7 @@ internal sealed class CliCallNote
     {
         var calls = CallLog.FromEnvironment(setting => environment.GetValueOrDefault(setting.Name),
             environment.TryGetValue(MotifSettings.WorkerRoot, out var root) && !string.IsNullOrWhiteSpace(root)
-                ? root : RunnerOptions.DefaultRoot, CallLog.ParentSession);
+                ? root : MotifDataPaths.DefaultWorkerRoot, CallLog.ParentSession);
         if (!calls.Enabled) return invoke();
         var note = new CliCallNote();
         Active.Value = note;

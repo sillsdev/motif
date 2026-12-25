@@ -46,7 +46,7 @@ public static class CommandCatalog
     private static readonly string[] NoUsage = Array.Empty<string>();
 
     public static IReadOnlyList<CommandDescriptor> All { get; } = AddCitationOptions(
-        HandWritten().Concat(ProposalCommands.ComposerDescriptors.Select(composer =>
+        HandWritten().Concat(ComposerCatalog.Descriptors.Select(composer =>
             new CommandDescriptor(composer.Verb, typeof(ComposeIntentRequest), typeof(ComposedOperationsResponse),
                 composer.Surface, composer.Agent)
             {
@@ -82,7 +82,7 @@ public static class CommandCatalog
                                cli.Verb.StartsWith("retire-", StringComparison.Ordinal) ||
                                cli.Verb is "add-set-gloss" or "add-delete-lexeme-form" or "promote-gloss" or
                                    "order-allomorphs";
-        var guideSuffix = ProposalCommands.CitesGuideSections(cli.Verb) &&
+        var guideSuffix = ComposerCatalog.CitesGuideSections(cli.Verb) &&
                           !cli.UsageLines.Any(line => line.Contains("--guide", StringComparison.Ordinal))
             ? " [--guide <section-id>[,<section-id>...]]" : "";
         var citeSuffix = supportsCitation && !cli.UsageLines.Any(line => line.Contains("--cite-source", StringComparison.Ordinal))

@@ -1,5 +1,9 @@
+using System.Globalization;
+using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Jobs;
+using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Store;
 
 switch (args)
 {
@@ -22,6 +26,41 @@ switch (args)
         for (var index = 0; index < count; index++)
             PanGlossInvocationStore.Append(new PanGlossInvocation(0, $"{prefix}-{index}", "screen", ["pangloss"], "/w", [], "1.0",
                 "2026-12-10T00:00:00.0000000Z", 0.1, 0, "completed", null, null, null));
+        return 0;
+    }
+
+    // open-store <store> <fwdata> <project> <ready> <go> <result> [<timeout-s>]: races on an older store
+    case ["open-store", var storePath, var fwdataPath, var projectName, var readyFile, var goFile, var resultFile, .. var rest]
+        when rest.Length <= 1:
+    {
+        var timeoutSeconds = rest is [var secondsText] && int.TryParse(secondsText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+            ? parsed : 120;
+        var project = new ProjectLocator(fwdataPath, projectName);
+        var expectedSchema = MotifSchema.CurrentSchema;
+        using var notices = StoreUpgradeNotices.Begin();
+        // Warm SQLite before signalling ready so both processes enter OpenOwned together.
+        using (var probe = new SqliteConnection("Data Source=:memory:"))
+            probe.Open();
+        File.WriteAllText(readyFile, string.Empty);
+        var deadline = DateTime.UtcNow.AddSeconds(timeoutSeconds);
+        while (!File.Exists(goFile))
+        {
+            if (DateTime.UtcNow >= deadline)
+            {
+                File.WriteAllText(resultFile, "timeout waiting for go file: " + goFile);
+                return 4;
+            }
+            Thread.Sleep(5);
+        }
+        using var database = MotifDatabase.OpenOwned(storePath, project, expectedSchema, new Version(1, 0));
+        using var db = database.OpenConnection();
+        using var countCommand = db.CreateCommand();
+        countCommand.CommandText = "SELECT COUNT(*) FROM Proposals;";
+        var count = Convert.ToInt64(countCommand.ExecuteScalar(), CultureInfo.InvariantCulture);
+        using var versionCommand = db.CreateCommand();
+        versionCommand.CommandText = "PRAGMA user_version;";
+        var version = Convert.ToInt64(versionCommand.ExecuteScalar(), CultureInfo.InvariantCulture);
+        File.WriteAllText(resultFile, $"{count} {version} {notices.Notices.Count}");
         return 0;
     }
 
