@@ -624,4 +624,119 @@ public sealed class CliOptionParserTests : IDisposable
         Assert.Equal(1, CliInProcess.Run(_root, null, true, "selection", "show").ExitCode);
         Assert.Equal(1, CliInProcess.Run(_root, null, true, "backlog", "label", "list").ExitCode);
     }
+
+    [Fact]
+    public void Slice7CommandsDeclareTypedSyntaxAndPreserveBehavior()
+    {
+        string[] all =
+        [
+            "remove-analysis", "apply --all-pending", "apply --proposal",
+            "add-set-gloss", "add-delete-lexeme-form", "compose-batch", "compose", "promote-gloss",
+            "report", "report --list-kinds",
+            "parsimony revise", "parsimony retract", "parsimony negative confirm", "parsimony negative retract",
+            "selection set-parsimony", "word read-state",
+            "dry-run", "dry-run --wait", "trial", "trial --wait",
+            "proposals", "proposal picture show", "proposal link", "proposal unlink", "proposal black",
+            "hypothesis test", "hypothesis link",
+            "backlog close", "backlog link", "backlog unlink",
+        ];
+        string[] exactRendered =
+        [
+            "apply --all-pending", "apply --proposal",
+            "parsimony revise", "parsimony retract", "parsimony negative confirm", "parsimony negative retract",
+            "dry-run", "dry-run --wait", "trial", "trial --wait",
+        ];
+        foreach (var name in all)
+            Assert.NotNull(CommandCatalog.Find(name)?.Cli?.Syntax);
+        foreach (var name in exactRendered)
+        {
+            var cli = CommandCatalog.Find(name)!.Cli!;
+            Assert.Equal(cli.UsageLines[0], cli.Syntax!.RenderUsage());
+        }
+
+        // AddCitationOptions mirrors --guide and --cite-source/--cite-locator into typed syntax.
+        foreach (var name in new[] { "add-set-gloss", "add-delete-lexeme-form", "compose-batch", "compose", "promote-gloss" })
+            Assert.Contains("guide", CommandCatalog.Find(name)!.Cli!.Syntax!.FlagNames);
+        foreach (var name in new[] { "add-set-gloss", "add-delete-lexeme-form", "promote-gloss" })
+        {
+            var flags = CommandCatalog.Find(name)!.Cli!.Syntax!.FlagNames.ToArray();
+            Assert.Contains("cite-source", flags);
+            Assert.Contains("cite-locator", flags);
+        }
+
+        // Repeatable --tried on proposal black and optional-value --needs-decision on unlink.
+        var blackParsed = CliOptionParser.Parse(CommandCatalog.Find("proposal black")!.Cli!.Syntax!,
+            ["black", "P1", "--project", "p.fwdata", "--rung", "2", "--section", "S", "--tried", "1:a", "--tried", "2:b"],
+            commandWordCount: 1, enforceGroups: false);
+        Assert.True(blackParsed.Ok, blackParsed.Error);
+        Assert.Equal(["1:a", "2:b"], blackParsed.GetValues("tried"));
+
+        var unlinkParsed = CliOptionParser.Parse(CommandCatalog.Find("backlog unlink")!.Cli!.Syntax!,
+            ["unlink", "BI-1", "--project", "p.fwdata", "--needs-decision"], commandWordCount: 1, enforceGroups: false);
+        Assert.True(unlinkParsed.Ok, unlinkParsed.Error);
+        Assert.Equal("true", unlinkParsed.GetValue("needs-decision"));
+
+        // Explicit booleans on backlog close (--done / --cascade), report (--force), and apply --proposal (--force).
+        var applyForceFalse = CliOptionParser.Parse(CommandCatalog.Find("apply --proposal")!.Cli!.Syntax!,
+            ["--proposal", "p", "--project", "p.fwdata", "--force", "false"], enforceGroups: false);
+        Assert.True(applyForceFalse.Ok, applyForceFalse.Error);
+        Assert.False(applyForceFalse.GetFlag("force"));
+        var closeParsed = CliOptionParser.Parse(CommandCatalog.Find("backlog close")!.Cli!.Syntax!,
+            ["close", "BI-1", "--project", "p.fwdata", "--done", "false", "--cascade", "false"],
+            commandWordCount: 1, enforceGroups: false);
+        Assert.True(closeParsed.Ok, closeParsed.Error);
+        Assert.False(closeParsed.GetFlag("done"));
+        Assert.False(closeParsed.GetFlag("cascade"));
+
+        var reportParsed = CliOptionParser.Parse(CommandCatalog.Find("report")!.Cli!.Syntax!,
+            ["--project", "p.fwdata", "--assessment", "a", "--kind", "k", "--word", "cafe\u0301", "--out", "o.txt", "--force", "false"],
+            enforceGroups: false);
+        Assert.True(reportParsed.Ok, reportParsed.Error);
+        Assert.False(reportParsed.GetFlag("force"));
+        Assert.Equal("cafe\u0301", reportParsed.GetValue("word"));
+        var composedWord = CliOptionParser.Parse(CommandCatalog.Find("remove-analysis")!.Cli!.Syntax!,
+            ["--project", "p.fwdata", "--expected-revision", "r", "--analysis-id", "a", "--change-id", "c", "--wordform-id", "w", "--word", "caf\u00e9"],
+            enforceGroups: false);
+        Assert.Equal("cafe\u0301", composedWord.GetValue("word"));
+
+        // Preserved end-to-end refusal and usage messages.
+        var noTrialAndForce = CliInProcess.Run(_root, null, true,
+            "apply", "--proposal", "p", "--project", "p.fwdata", "--no-trial", "--force", "--json");
+        Assert.NotEqual(0, noTrialAndForce.ExitCode);
+        Assert.Contains("--no-trial applies the bound Dry Run with Readiness checked", noTrialAndForce.Error, StringComparison.Ordinal);
+
+        var receiptOnAll = CliInProcess.Run(_root, null, true,
+            "apply", "--all-pending", "--project", "p.fwdata", "--receipt", "r.json", "--message", "m", "--json");
+        Assert.NotEqual(0, receiptOnAll.ExitCode);
+        using var receiptJson = System.Text.Json.JsonDocument.Parse(receiptOnAll.Error);
+        Assert.Contains("applies to 'apply --proposal' only.", receiptJson.RootElement.GetProperty("message").GetString(), StringComparison.Ordinal);
+
+        var dryRunNoBg = CliInProcess.Run(_root, null, true,
+            "dry-run", "p", "--project", "p.fwdata", "--no-background", "--json");
+        Assert.NotEqual(0, dryRunNoBg.ExitCode);
+        Assert.Contains("--no-background needs --wait", dryRunNoBg.Error, StringComparison.Ordinal);
+
+        var trialExpectNoWait = CliInProcess.Run(_root, null, true,
+            "trial", "p", "--project", "p.fwdata", "--expect-loss", "loss.txt", "--json");
+        Assert.NotEqual(0, trialExpectNoWait.ExitCode);
+        Assert.Contains("--expect-loss needs --wait", trialExpectNoWait.Error, StringComparison.Ordinal);
+
+        var badRung = CliInProcess.Run(_root, null, true,
+            "proposal", "black", "P1", "--project", "p.fwdata", "--rung", "abc", "--json");
+        Assert.NotEqual(0, badRung.ExitCode);
+        Assert.Contains("The rung is a number from 1 to 6.", badRung.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TryGetValueReturnsNullWhenOptionIsAbsentAndProposalsLeavesStatusUnset()
+    {
+        var parsed = CliOptionParser.Parse(CommandCatalog.Find("proposals")!.Cli!.Syntax!,
+            ["--project", "p.fwdata"], enforceGroups: false);
+        Assert.True(parsed.Ok, parsed.Error);
+        Assert.False(parsed.TryGetValue("status", out var status));
+        Assert.Null(status);
+
+        var run = CliInProcess.Run(_root, null, true, "proposals", "--project", "p.fwdata", "--json");
+        Assert.DoesNotContain("proposal.unknown-status", run.Error, StringComparison.Ordinal);
+    }
 }
