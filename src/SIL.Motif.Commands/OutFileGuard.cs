@@ -297,7 +297,7 @@ public static class OutFileGuard
             catch (IOException) { }
             if (target is null) { current = next; continue; }
             if (++hops > 40) return Path.Combine(PathRoot(next, Path.DirectorySeparatorChar), "unresolved-link-chain");
-            var resolved = MachineScope.FullPath(Path.IsPathRooted(target) ? target : Path.Combine(current, target));
+            var resolved = MachineScope.FullPath(ResolveSymlinkTarget(current, target, Path.DirectorySeparatorChar));
             var (targetRoot, targetSegments) = SplitRooted(resolved, Path.DirectorySeparatorChar);
             current = targetRoot;
             for (var i = targetSegments.Length - 1; i >= 0; i--) pending.Push(targetSegments[i]);
@@ -305,36 +305,76 @@ public static class OutFileGuard
         return current;
     }
 
+    /// <summary>
+    /// Resolves <paramref name="target"/> relative to the symlink's parent folder <paramref name="current"/>. On Windows,
+    /// a root-relative target (<c>\dir\file</c>) resolves against <paramref name="current"/>'s own volume or share root
+    /// rather than the process working directory's drive.
+    /// </summary>
+    internal static string ResolveSymlinkTarget(string current, string target, char separator)
+    {
+        if (separator == '\\')
+        {
+            var normTarget = target.Replace('/', '\\');
+            if (normTarget.StartsWith('\\') && !normTarget.StartsWith(@"\\", StringComparison.Ordinal))
+            {
+                var root = PathRoot(current, '\\');
+                return root + normTarget.TrimStart('\\');
+            }
+            if (PathRoot(normTarget, '\\').Length > 0) return normTarget;
+            return current.TrimEnd('\\') + "\\" + normTarget;
+        }
+        return target.StartsWith('/') ? target : Path.Combine(current, target);
+    }
+
     /// <summary>Splits a full path into its platform root and the directory/file segments after that root.</summary>
     internal static (string Root, string[] Segments) SplitRooted(string full, char separator)
     {
-        var root = PathRoot(full, separator);
-        var rest = full[root.Length..];
-        if (separator == '\\') rest = rest.Replace('/', '\\');
+        var normalized = separator == '\\' ? full.Replace('/', '\\') : full;
+        var (root, consumed) = ParseRoot(normalized, separator);
+        var rest = consumed >= normalized.Length ? "" : normalized[consumed..];
         return (root, rest.Split(separator, StringSplitOptions.RemoveEmptyEntries));
     }
 
     /// <summary>The root prefix of <paramref name="full"/> for the given separator: <c>/</c> on Unix; drive, UNC, or extended-length prefix on Windows.</summary>
-    internal static string PathRoot(string full, char separator)
+    internal static string PathRoot(string full, char separator) =>
+        ParseRoot(separator == '\\' ? full.Replace('/', '\\') : full, separator).Root;
+
+    private static (string Root, int Consumed) ParseRoot(string normalized, char separator)
     {
-        if (separator == '/') return full.StartsWith('/') ? "/" : "";
-        var normalized = full.Replace('/', '\\');
+        if (separator == '/') return normalized.StartsWith('/') ? ("/", 1) : ("", 0);
         if (normalized.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
-        {
-            var parts = normalized[8..].Split('\\', StringSplitOptions.RemoveEmptyEntries);
-            return parts.Length >= 2 ? $@"\\?\UNC\{parts[0]}\{parts[1]}\" : @"\\?\UNC\";
-        }
+            return ParseUncRoot(normalized, 8, @"\\?\UNC\");
         if (normalized.StartsWith(@"\\?\", StringComparison.Ordinal) && normalized.Length >= 6 &&
             char.IsAsciiLetter(normalized[4]) && normalized[5] == ':')
-            return normalized.Length >= 7 && normalized[6] == '\\' ? normalized[..7] : normalized[..6];
-        if (normalized.StartsWith(@"\\", StringComparison.Ordinal))
         {
-            var parts = normalized[2..].Split('\\', StringSplitOptions.RemoveEmptyEntries);
-            return parts.Length >= 2 ? $@"\\{parts[0]}\{parts[1]}\" : @"\\";
+            var consumed = normalized.Length >= 7 && normalized[6] == '\\' ? 7 : 6;
+            return (normalized[..consumed], consumed);
         }
+        if (normalized.StartsWith(@"\\", StringComparison.Ordinal))
+            return ParseUncRoot(normalized, 2, @"\\");
         if (normalized.Length >= 2 && char.IsAsciiLetter(normalized[0]) && normalized[1] == ':')
-            return normalized.Length >= 3 && normalized[2] == '\\' ? normalized[..3] : normalized[..2];
-        return normalized.StartsWith('\\') ? @"\" : "";
+        {
+            var consumed = normalized.Length >= 3 && normalized[2] == '\\' ? 3 : 2;
+            return (normalized[..consumed], consumed);
+        }
+        return normalized.StartsWith('\\') ? (@"\", 1) : ("", 0);
+    }
+
+    private static (string Root, int Consumed) ParseUncRoot(string normalized, int start, string prefix)
+    {
+        var index = start;
+        while (index < normalized.Length && normalized[index] == '\\') index++;
+        var serverStart = index;
+        while (index < normalized.Length && normalized[index] != '\\') index++;
+        var server = normalized[serverStart..index];
+        if (server.Length == 0) return (prefix, Math.Min(normalized.Length, start));
+        while (index < normalized.Length && normalized[index] == '\\') index++;
+        var shareStart = index;
+        while (index < normalized.Length && normalized[index] != '\\') index++;
+        var share = normalized[shareStart..index];
+        if (share.Length == 0) return (prefix, Math.Min(normalized.Length, start));
+        while (index < normalized.Length && normalized[index] == '\\') index++;
+        return ($@"{prefix}{server}\{share}\", index);
     }
 
     private static Refusal Invalid(string message) => new(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument, message);

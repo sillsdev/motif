@@ -216,8 +216,8 @@ var actor = commandPolicy.AutonomousEnabled
     ? SIL.Motif.Contract.Requests.Actor.Agent(cliIdentity)
     : SIL.Motif.Contract.Requests.Actor.Person(cliIdentity);
 
-Refusal? GuardInputRead(string? path, string? project, string argument) =>
-    path is null or "-" or "true" ? null : ReadFileGuard.Check(path, project, actor, argument: argument);
+Refusal? GuardInputRead(string? path, string? project, string argument, bool allowStdin = false) =>
+    path is null || (allowStdin && path == "-") ? null : ReadFileGuard.Check(path, project, actor, argument: argument);
 
 if (args.Length > 0 && args[0] == "help")
     return HelpCommand.Run(args[1..], commandPolicy, output, error);
@@ -2050,6 +2050,11 @@ try
                 {
                     if (positionals.Count != 3 || !flags.TryGetValue("file", out var pictureFile))
                         return Usage(pictureUsage, asJson);
+                    if (GuardInputRead(pictureFile, pictureProject, "file") is { } pictureRefused)
+                    {
+                        result = RenderCommand(CommandOutcome<object>.Refused(pictureRefused));
+                        break;
+                    }
                     if (!File.Exists(pictureFile))
                         return Usage("The file '" + pictureFile + "' does not exist. " + pictureUsage, asJson);
                     long? pictureComment = null;
@@ -2057,11 +2062,6 @@ try
                     {
                         if (!long.TryParse(pictureCommentText, out var parsedComment)) return Usage(pictureUsage, asJson);
                         pictureComment = parsedComment;
-                    }
-                    if (GuardInputRead(pictureFile, pictureProject, "file") is { } pictureRefused)
-                    {
-                        result = RenderCommand(CommandOutcome<object>.Refused(pictureRefused));
-                        break;
                     }
                     if (new FileInfo(pictureFile).Length > PictureScaler.MaxSourceBytes)
                         return Usage("This file is " + new FileInfo(pictureFile).Length + " bytes; Motif reads picture files up to " +
@@ -2360,7 +2360,7 @@ try
                 string? gdrAddBody = null;
                 if (flags.TryGetValue("from-file", out var gdrAddFile))
                 {
-                    if (GuardInputRead(gdrAddFile, gdrAddProject, "from-file") is { } gdrAddRefused)
+                    if (GuardInputRead(gdrAddFile, gdrAddProject, "from-file", allowStdin: true) is { } gdrAddRefused)
                     {
                         result = RenderCommand(CommandOutcome<object>.Refused(gdrAddRefused));
                         break;
@@ -2414,7 +2414,7 @@ try
                     flags.GetValueOrDefault("dry-run", "true") != "true" ||
                     flags.TryGetValue("draft", out var gdrBatchDraft) && (gdrBatchDraft == "true" || draftAt + 1 >= args.Length || args[draftAt + 1].StartsWith("--", StringComparison.Ordinal)))
                     return Usage(string.Join(" OR ", CommandCatalog.Find("guide decide")!.Cli!.UsageLines), asJson);
-                if (GuardInputRead(gdrBatchFrom, gdrBatchProject, "from") is { } gdrBatchRefused)
+                if (GuardInputRead(gdrBatchFrom, gdrBatchProject, "from", allowStdin: true) is { } gdrBatchRefused)
                 {
                     result = RenderCommand(CommandOutcome<object>.Refused(gdrBatchRefused));
                     break;
@@ -2452,7 +2452,7 @@ try
                         flags.Keys.Any(key => key is not ("project" or "from-file" or "draft" or "json" or "autonomous")) ||
                         gdrDraft == "true")
                         return Usage(UsageLineFor("guide edit"), asJson);
-                    if (GuardInputRead(gdrFile, gdrEditProject, "from-file") is { } gdrFileRefused)
+                    if (GuardInputRead(gdrFile, gdrEditProject, "from-file", allowStdin: true) is { } gdrFileRefused)
                     {
                         result = RenderCommand(CommandOutcome<object>.Refused(gdrFileRefused));
                         break;
@@ -2664,7 +2664,7 @@ try
             {
                 if (positionals.Count != 0 || flags.Keys.Any(key => key is not ("project" or "query-json" or "json" or "cursor" or "out" or "force")))
                     return Usage(queryUsage, asJson);
-                if (GuardInputRead(queryJsonSource, queryProject, "query-json") is { } queryJsonRefused)
+                if (GuardInputRead(queryJsonSource, queryProject, "query-json", allowStdin: true) is { } queryJsonRefused)
                 {
                     result = RenderCommand(CommandOutcome<object>.Refused(queryJsonRefused));
                     break;

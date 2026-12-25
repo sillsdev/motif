@@ -134,5 +134,28 @@ public sealed class ReadOutConfinementCliTests : IDisposable
         Assert.NotEqual(0, refusedBatch.ExitCode);
         Assert.Contains("read.input-outside-allowed-roots", refusedBatch.Output + refusedBatch.Error, StringComparison.Ordinal);
         Assert.DoesNotContain("SECRET_CLI_CANARY", refusedBatch.Output + refusedBatch.Error, StringComparison.Ordinal);
+
+        var missingOutside = Path.Combine(_outside, "does-not-exist.png");
+        var refusedPicture = Run("proposal", "picture", "add", "p1", "--project", "absent.fwdata", "--file", missingOutside, "--autonomous");
+        Assert.NotEqual(0, refusedPicture.ExitCode);
+        Assert.Contains("read.input-outside-allowed-roots", refusedPicture.Output + refusedPicture.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain(_outside, refusedPicture.Output + refusedPicture.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("does not exist", refusedPicture.Output + refusedPicture.Error, StringComparison.Ordinal);
+
+        var dashLink = Path.Combine(_root, "-");
+        if (TryCreateFileSymlink(dashLink, secret))
+        {
+            var refusedDash = Run("compose-batch", "--draft", "d1", "--project", "absent.fwdata", "--intents", dashLink, "--autonomous");
+            Assert.NotEqual(0, refusedDash.ExitCode);
+            Assert.Contains("read.input-outside-allowed-roots", refusedDash.Output + refusedDash.Error, StringComparison.Ordinal);
+            Assert.DoesNotContain("SECRET_CLI_CANARY", refusedDash.Output + refusedDash.Error, StringComparison.Ordinal);
+        }
+    }
+
+    private static bool TryCreateFileSymlink(string link, string target)
+    {
+        try { File.CreateSymbolicLink(link, target); return true; }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+        { return false; }
     }
 }
