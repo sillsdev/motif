@@ -8,23 +8,185 @@ using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Runner.AppliedLog;
 using SIL.Motif.Runner.Apply;
 using SIL.Motif.Runner.Composers;
+using SIL.Motif.Runner.DryRun;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Runner.Snapshotting;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
+using DryRunModel = SIL.Motif.Model.DryRun.DryRun;
 
 namespace SIL.Motif.Tests.Composers;
 
 [Collection(LcmCacheParallelCollections.Group1)]
-public sealed class AuthorTextFieldWorksTests(PristineProjectFixture pristine)
+public sealed class AuthorTextFieldWorksTests(
+    PristineProjectFixture pristine,
+    AuthorTextFieldWorksTests.SharedAuthorTextCache shared)
+    : IClassFixture<AuthorTextFieldWorksTests.SharedAuthorTextCache>
 {
+    /// <summary>Shares initialized project caches reset between tests, keyed by writing system.</summary>
+    public sealed class SharedAuthorTextCache : IDisposable
+    {
+        private sealed class CacheSlot(LcmCache cache) : IDisposable
+        {
+            private readonly HashSet<Guid> _initialTexts = cache.ServiceLocator
+                .GetInstance<ITextRepository>().AllInstances().Select(item => item.Guid).ToHashSet();
+            private readonly HashSet<Guid> _initialWordforms = cache.ServiceLocator
+                .GetInstance<IWfiWordformRepository>().AllInstances().Select(item => item.Guid).ToHashSet();
+            private readonly HashSet<Guid> _initialPunctuation = cache.ServiceLocator
+                .GetInstance<IPunctuationFormRepository>().AllInstances().Select(item => item.Guid).ToHashSet();
+            private readonly HashSet<Guid> _initialResources = cache.LangProject.LexDbOA.ResourcesOC
+                .Select(item => item.Guid).ToHashSet();
+
+            public LcmCache AcquireClean()
+            {
+                Reset();
+                return cache;
+            }
+
+            private void Reset()
+            {
+                var texts = cache.ServiceLocator.GetInstance<ITextRepository>().AllInstances()
+                    .Where(item => !_initialTexts.Contains(item.Guid)).ToArray();
+                var wordforms = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances()
+                    .Where(item => !_initialWordforms.Contains(item.Guid)).ToArray();
+                var punctuation = cache.ServiceLocator.GetInstance<IPunctuationFormRepository>().AllInstances()
+                    .Where(item => !_initialPunctuation.Contains(item.Guid)).ToArray();
+                var resources = cache.LangProject.LexDbOA.ResourcesOC
+                    .Where(item => !_initialResources.Contains(item.Guid)).ToArray();
+
+                if (texts.Length == 0 && wordforms.Length == 0 &&
+                    punctuation.Length == 0 && resources.Length == 0)
+                    return;
+
+                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                {
+                    foreach (var item in texts)
+                        if (item.IsValidObject) item.Delete();
+                    foreach (var item in wordforms)
+                        if (item.IsValidObject) item.Delete();
+                    foreach (var item in punctuation)
+                        if (item.IsValidObject) item.Delete();
+                    foreach (var item in resources)
+                        if (item.IsValidObject) item.Delete();
+                });
+            }
+
+            public void Dispose()
+            {
+                if (!cache.IsDisposed) cache.Dispose();
+            }
+        }
+
+        private CacheSlot? _defaultSlot;
+        private readonly Dictionary<string, CacheSlot> _wsSlots = new(StringComparer.Ordinal);
+
+        internal LcmCache AcquireDefault(PristineProjectFixture pristine)
+        {
+            _defaultSlot ??= CreateSlot(pristine);
+            return _defaultSlot.AcquireClean();
+        }
+
+        internal LcmCache AcquireForWritingSystem(PristineProjectFixture pristine, string ws)
+        {
+            if (!_wsSlots.TryGetValue(ws, out var slot))
+            {
+                var cache = pristine.NewScratch();
+                try
+                {
+                    cache.ServiceLocator.WritingSystemManager.GetOrSet(ws, out var writingSystem);
+                    if (!cache.ServiceLocator.WritingSystems.VernacularWritingSystems
+                        .Any(system => system.Id == ws))
+                        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                            cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Add(writingSystem));
+                    cache.ServiceLocator.WritingSystemManager.Save();
+                    new FwDataProjectLoader().SavePrivate(cache);
+                    slot = new CacheSlot(cache);
+                    _wsSlots[ws] = slot;
+                }
+                catch
+                {
+                    if (!cache.IsDisposed) cache.Dispose();
+                    throw;
+                }
+            }
+            return slot.AcquireClean();
+        }
+
+        private static CacheSlot CreateSlot(PristineProjectFixture pristine)
+        {
+            var cache = pristine.NewScratch();
+            try
+            {
+                return new CacheSlot(cache);
+            }
+            catch
+            {
+                if (!cache.IsDisposed) cache.Dispose();
+                throw;
+            }
+        }
+
+        public void Dispose()
+        {
+            foreach (var slot in _wsSlots.Values)
+                slot.Dispose();
+            _wsSlots.Clear();
+            _defaultSlot?.Dispose();
+            _defaultSlot = null;
+        }
+    }
+
+    // Dry-run on a file copy without repeating TrialCandidateParity's extra apply cache for every variant.
+    private static DryRunModel DryRunOf(LcmCache projectCache, Proposal proposal)
+    {
+        var fwDataPath = projectCache.ProjectId.Path;
+        var loader = new FwDataProjectLoader();
+        if (FwDataProjectLoader.IsOpenedForWrite(projectCache)) loader.Save(projectCache);
+        else loader.SavePrivate(projectCache);
+
+        var scratchRoot = MachineScope.Scratch("SIL.Motif.Tests.Scratch", Guid.NewGuid().ToString("N"));
+        LcmCache scratchCache;
+        try
+        {
+            scratchCache = new ScratchCacheFactory().CreateFromFileCopy(fwDataPath, scratchRoot);
+        }
+        catch
+        {
+            TryDeleteDirectory(scratchRoot);
+            throw;
+        }
+
+        using var scratch = DryRunScratch.Adopt(
+            scratchCache,
+            $"test file copy of {fwDataPath}",
+            onDisposed: () => TryDeleteDirectory(scratchRoot));
+
+        var appliedProposalIds = ProjectAppliedLog.ReadAll(projectCache)
+            .Select(entry => entry.ProposalId)
+            .ToArray();
+        var plan = PrerequisiteExecutionPlan.Create(proposal, Array.Empty<Proposal>(), appliedProposalIds);
+        return ProposalDryRunner.Run(scratch, plan, baselineParse: null);
+    }
+
+    private static void TryDeleteDirectory(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path))
+                Directory.Delete(path, recursive: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+    }
+
     [Fact]
     public void LaterExactCaseRefreshesEarlierBindingsAndSurvivesReopen()
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireDefault(pristine);
         var ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
         var baselines = new[] { "kay", "Kay", "a Kay" };
         var operations = AuthorTextDraftBuilder.Build(cache, Parse(new { title = "T", ws,
@@ -54,20 +216,20 @@ public sealed class AuthorTextFieldWorksTests(PristineProjectFixture pristine)
     [Fact]
     public void ExactCaseAddedAfterCompositionStillRefusesDrift()
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireDefault(pristine);
         var ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
         var operations = AuthorTextDraftBuilder.Build(cache, Parse(new { title = "T", ws,
             paragraphs = new[] { "kay", "Kay" }.Select(text => new { segments = new[] { new { text } } }).ToArray() }));
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create(TsStringUtils.MakeString("Kay", cache.DefaultVernWs)));
-        var failure = Assert.Throws<InvalidOperationException>(() => ScratchDryRun.Of(cache, Proposal(operations)));
+        var failure = Assert.Throws<InvalidOperationException>(() => DryRunOf(cache, Proposal(operations)));
         Assert.Contains("word bindings changed", failure.Message);
     }
 
     [Fact]
     public void LateCaseVariantRefreshesA398ParagraphText()
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireDefault(pristine);
         var ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
         var baselines = Enumerable.Repeat("filler.", 398).ToArray();
         baselines[23] = "kay";
@@ -76,7 +238,7 @@ public sealed class AuthorTextFieldWorksTests(PristineProjectFixture pristine)
         var operations = AuthorTextDraftBuilder.Build(cache, Parse(new { title = "T", ws,
             paragraphs = baselines.Select(text => new { segments = new[] { new { text } } }).ToArray() }));
         var proposal = Proposal(operations);
-        var dryRun = ScratchDryRun.Of(cache, proposal);
+        var dryRun = DryRunOf(cache, proposal);
         ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var text = cache.ServiceLocator.GetInstance<ITextRepository>().GetObject(operations.Last().EntityId!.Value.ToGuid());
         var paragraphs = text.ContentsOA.ParagraphsOS.Cast<IStTxtPara>().ToArray();
@@ -95,13 +257,13 @@ public sealed class AuthorTextFieldWorksTests(PristineProjectFixture pristine)
     [InlineData("kay|Kay|Kay|a Kay")]
     public void CaseInventoryAndOrderControlsComposeAndDryRun(string input)
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireDefault(pristine);
         var ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
         var baselines = input.Split('|');
         var operations = AuthorTextDraftBuilder.Build(cache, Parse(new { title = "T", ws,
             paragraphs = baselines.Select(text => new { segments = new[] { new { text } } }).ToArray() }));
         var proposal = Proposal(operations);
-        var dryRun = ScratchDryRun.Of(cache, proposal);
+        var dryRun = DryRunOf(cache, proposal);
         ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var text = cache.ServiceLocator.GetInstance<ITextRepository>().GetObject(operations.Last().EntityId!.Value.ToGuid());
         Assert.Equal(baselines, text.ContentsOA.ParagraphsOS.Cast<IStTxtPara>().Select(p => p.Contents.Text));
@@ -123,13 +285,7 @@ public sealed class AuthorTextFieldWorksTests(PristineProjectFixture pristine)
     [InlineData("ceb", "\"Kay.")]
     public void LaterSentencePreservesSegmentsAndAnnotations(string ws, string initial)
     {
-        using var cache = pristine.NewScratch();
-        cache.ServiceLocator.WritingSystemManager.GetOrSet(ws, out var writingSystem);
-        if (!cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Any(system => system.Id == ws))
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-                cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Add(writingSystem));
-        cache.ServiceLocator.WritingSystemManager.Save();
-        new FwDataProjectLoader().SavePrivate(cache);
+        var cache = shared.AcquireForWritingSystem(pristine, ws);
         var operations = AuthorTextDraftBuilder.Build(cache, Parse(new { title = "T", ws,
             paragraphs = new object[] {
                 new { segments = new[] { new { text = "kay" } } },
@@ -137,7 +293,7 @@ public sealed class AuthorTextFieldWorksTests(PristineProjectFixture pristine)
                 new { segments = new[] { new { text = "a?", freeTranslation = "first", notes = new[] { "note" } },
                     new { text = "Kay.", freeTranslation = "second", notes = Array.Empty<string>() } } } } }));
         var proposal = Proposal(operations);
-        var dryRun = ScratchDryRun.Of(cache, proposal);
+        var dryRun = DryRunOf(cache, proposal);
         ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var text = cache.ServiceLocator.GetInstance<ITextRepository>().GetObject(operations.Last().EntityId!.Value.ToGuid());
         var paragraphs = text.ContentsOA.ParagraphsOS.Cast<IStTxtPara>().ToArray();
@@ -157,7 +313,7 @@ public sealed class AuthorTextFieldWorksTests(PristineProjectFixture pristine)
     [InlineData("alpha, beta", "alpha, beta.")]
     public void ExistingPhraseWordformsFollowParagraphParserAndSurviveReopen(string phrase, string baseline)
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireDefault(pristine);
         phrase = phrase.Normalize(NormalizationForm.FormD);
         baseline = baseline.Normalize(NormalizationForm.FormD);
         IWfiWordform existing = null!;
@@ -171,7 +327,7 @@ public sealed class AuthorTextFieldWorksTests(PristineProjectFixture pristine)
         Assert.Single(cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances());
         Assert.Empty(cache.ServiceLocator.GetInstance<ITextRepository>().AllInstances());
         var proposal = Proposal(operations);
-        var dryRun = ScratchDryRun.Of(cache, proposal);
+        var dryRun = DryRunOf(cache, proposal);
         ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var textId = operations.Last().EntityId!.Value.ToGuid();
         var loader = new FwDataProjectLoader();
@@ -187,14 +343,14 @@ public sealed class AuthorTextFieldWorksTests(PristineProjectFixture pristine)
     [Fact]
     public void PhraseAddedAfterCompositionIsNotSilentlyBoundToOtherWordforms()
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireDefault(pristine);
         var operations = AuthorTextDraftBuilder.Build(cache, Parse(new { title = "T",
             ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs),
             paragraphs = new[] { new { segments = new[] { new { text = "alpha beta." } } } } }));
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
                 .Create(TsStringUtils.MakeString("alpha beta", cache.DefaultVernWs)));
-        var failure = Assert.Throws<InvalidOperationException>(() => ScratchDryRun.Of(cache, Proposal(operations)));
+        var failure = Assert.Throws<InvalidOperationException>(() => DryRunOf(cache, Proposal(operations)));
         Assert.Contains("FieldWorks", failure.Message);
         Assert.Empty(cache.ServiceLocator.GetInstance<ITextRepository>().AllInstances());
     }
@@ -202,7 +358,7 @@ public sealed class AuthorTextFieldWorksTests(PristineProjectFixture pristine)
     [Fact]
     public void ChangedPhraseBindingWithTheSameWordCountIsRejected()
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireDefault(pristine);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
                 .Create(TsStringUtils.MakeString("beta gamma", cache.DefaultVernWs)));
@@ -212,7 +368,7 @@ public sealed class AuthorTextFieldWorksTests(PristineProjectFixture pristine)
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
                 .Create(TsStringUtils.MakeString("alpha beta", cache.DefaultVernWs)));
-        var failure = Assert.Throws<InvalidOperationException>(() => ScratchDryRun.Of(cache, Proposal(operations)));
+        var failure = Assert.Throws<InvalidOperationException>(() => DryRunOf(cache, Proposal(operations)));
         Assert.Contains("word bindings changed", failure.Message);
         Assert.Empty(cache.ServiceLocator.GetInstance<ITextRepository>().AllInstances());
     }
@@ -247,7 +403,7 @@ public sealed class AuthorTextFieldWorksTests(PristineProjectFixture pristine)
         Assert.Equal(wordformsBefore, cache.ServiceLocator.GetInstance<IWfiWordformRepository>().Count);
         Assert.Empty(cache.ServiceLocator.GetInstance<ITextRepository>().AllInstances());
         var proposal = Proposal(operations);
-        var dryRun = ScratchDryRun.Of(cache, proposal);
+        var dryRun = DryRunOf(cache, proposal);
         var receipt = ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var authored = cache.ServiceLocator.GetInstance<ITextRepository>().GetObject(operations.Last().EntityId!.Value.ToGuid());
         var para = Assert.Single(authored.ContentsOA.ParagraphsOS.OfType<IStTxtPara>());
@@ -278,7 +434,7 @@ public sealed class AuthorTextFieldWorksTests(PristineProjectFixture pristine)
     [Fact]
     public void TranslationsNotesPunctuationAndIdentitiesSurviveSaveAndReopen()
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireDefault(pristine);
         var ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
         var analysis = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
         var operations = AuthorTextDraftBuilder.Build(cache, Parse(new
@@ -315,12 +471,12 @@ public sealed class AuthorTextFieldWorksTests(PristineProjectFixture pristine)
     [Fact]
     public void MultilineAnnotationsCannotMasqueradeAsAdjacentDigestFields()
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireDefault(pristine);
         var ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
         var operations = AuthorTextDraftBuilder.Build(cache, Parse(new { title = "T", ws,
             paragraphs = new[] { new { segments = new[] { new { text = "one.", freeTranslation = "a", literalTranslation = "b" } } } } }));
         var proposal = Proposal(operations);
-        var dryRun = ScratchDryRun.Of(cache, proposal);
+        var dryRun = DryRunOf(cache, proposal);
         ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var text = cache.ServiceLocator.GetInstance<ITextRepository>().GetObject(operations.Last().EntityId!.Value.ToGuid());
         var segment = Assert.Single(((IStTxtPara)text.ContentsOA.ParagraphsOS[0]).SegmentsOS);
@@ -342,13 +498,13 @@ public sealed class AuthorTextFieldWorksTests(PristineProjectFixture pristine)
     [Fact]
     public void PunctuationOnlyTextHasPunctuationAnalysesAndNoWordformCreates()
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireDefault(pristine);
         var operations = AuthorTextDraftBuilder.Build(cache, Parse(new { title = "T",
             ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs),
             paragraphs = new[] { new { segments = new[] { new[] { "?" } } } } }));
         Assert.Single(operations);
         var proposal = Proposal(operations);
-        var dryRun = ScratchDryRun.Of(cache, proposal);
+        var dryRun = DryRunOf(cache, proposal);
         ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         var text = cache.ServiceLocator.GetInstance<ITextRepository>().GetObject(operations.Last().EntityId!.Value.ToGuid());
         Assert.IsAssignableFrom<IPunctuationForm>(Assert.Single(Assert.Single(((IStTxtPara)text.ContentsOA.ParagraphsOS[0]).SegmentsOS).AnalysesRS));
@@ -360,7 +516,7 @@ public sealed class AuthorTextFieldWorksTests(PristineProjectFixture pristine)
     [InlineData("one")]
     public void AnnotationsCannotSilentlyMoveAcrossFieldWorksSegmentBoundaries(string annotated)
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireDefault(pristine);
         var intent = Parse(new { title = "T", ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs),
             paragraphs = new[] { new { segments = new object[] { new { text = annotated, freeTranslation = "translation" }, new { text = "two" } } } } });
         Assert.Contains("exactly one FieldWorks segment", Assert.Throws<InvalidOperationException>(() =>
@@ -370,7 +526,7 @@ public sealed class AuthorTextFieldWorksTests(PristineProjectFixture pristine)
     [Fact]
     public void AnnotationsRefuseAVernacularWritingSystemInTheAnalysisSlot()
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireDefault(pristine);
         var vern = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
         var intent = Parse(new { title = "T", ws = vern, analysisWs = vern,
             paragraphs = new[] { new { segments = new[] { new { text = "one.", notes = new[] { "note" } } } } } });

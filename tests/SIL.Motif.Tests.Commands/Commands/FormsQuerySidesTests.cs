@@ -7,6 +7,7 @@ using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Query.Readings;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Jobs;
@@ -19,8 +20,137 @@ namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Pins <c>query forms --at</c> and <c>--vs</c> over every state kind, each read through the same resolver and parse index corpus forms uses.</summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
-public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDisposable
+public sealed class FormsQuerySidesTests(
+    PristineProjectFixture pristine,
+    FormsQuerySidesTests.SharedFormsQueryFixture shared)
+    : IClassFixture<FormsQuerySidesTests.SharedFormsQueryFixture>, IDisposable
 {
+    /// <summary>Shares prebuilt baseline and baha-stem project snapshots plus the default parse cache.</summary>
+    public sealed class SharedFormsQueryFixture : IDisposable
+    {
+        private readonly string _root = MachineScope.UniqueScratch("motif-forms-query-sides-");
+        private readonly string _baselineDir;
+        private readonly string _bahaDir;
+        private string? _fwDataName;
+        private bool _built;
+
+        public SharedFormsQueryFixture()
+        {
+            _baselineDir = Path.Combine(_root, "baseline-template");
+            _bahaDir = Path.Combine(_root, "baha-template");
+            DefaultParseCache = Path.Combine(_root, "default-parse-cache");
+        }
+
+        internal string DefaultParseCache { get; }
+
+        internal string BaselineFwDataName => _fwDataName
+            ?? throw new InvalidOperationException("Baseline snapshot has not been built.");
+
+        internal void EnsureBuilt(PristineProjectFixture pristine)
+        {
+            if (_built) return;
+            var buildDir = Path.Combine(_root, "baha-build");
+            try
+            {
+                var source = GroupCorpusFixture.Create(pristine);
+                var fwDataName = Path.GetFileName(source);
+                SnapshotDirectoryAtomic(Path.GetDirectoryName(source)!, _baselineDir);
+
+                if (Directory.Exists(buildDir))
+                    Directory.Delete(buildDir, recursive: true);
+                CopyDirectory(_baselineDir, buildDir);
+                GroupCorpusFixture.AddBahaStem(Path.Combine(buildDir, fwDataName));
+                SnapshotDirectoryAtomic(buildDir, _bahaDir);
+                Directory.Delete(buildDir, recursive: true);
+
+                _fwDataName = fwDataName;
+                _built = true;
+            }
+            catch
+            {
+                TryDeleteDirectory(buildDir);
+                TryDeleteDirectory(_bahaDir);
+                TryDeleteDirectory(_baselineDir);
+                _fwDataName = null;
+                _built = false;
+                throw;
+            }
+        }
+
+        internal void CopyBaselineTo(PristineProjectFixture pristine, string destDir)
+        {
+            EnsureBuilt(pristine);
+            CopyDirectory(_baselineDir, destDir);
+        }
+
+        internal void CopyBahaTo(PristineProjectFixture pristine, string destDir)
+        {
+            EnsureBuilt(pristine);
+            CopyDirectory(_bahaDir, destDir);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string targetDir)
+        {
+            QuiesceAllDatabases(sourceDir);
+            var stagingDir = targetDir + ".staging";
+            if (Directory.Exists(stagingDir))
+                Directory.Delete(stagingDir, recursive: true);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                if (Directory.Exists(targetDir))
+                    Directory.Delete(targetDir, recursive: true);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        internal static void CopyDirectory(string from, string to)
+        {
+            Directory.CreateDirectory(to);
+            foreach (var directory in Directory.EnumerateDirectories(from, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(to, Path.GetRelativePath(from, directory)));
+            foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                var destination = Path.Combine(to, Path.GetRelativePath(from, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+            }
+        }
+
+        internal static void QuiesceAllDatabases(string root)
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+                foreach (var databasePath in Directory.EnumerateFiles(root, pattern, SearchOption.AllDirectories))
+                {
+                    try { StoreFiles.Quiesce(databasePath); }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+                }
+        }
+
+        internal static void TryDeleteDirectory(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            QuiesceAllDatabases(_root);
+            TryDeleteDirectory(_root);
+        }
+    }
+
     private readonly string _root = MachineScope.Scratch("SIL.Motif.FormsQuerySidesTests", Guid.NewGuid().ToString("N"));
 
     private static QueryRecord Forms(string? asOf, string? sides = null, string? sort = null, params QueryCondition[] where) =>
@@ -28,8 +158,12 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
 
     private FormsQueryResponse Run(TrialsTests.ProjectFixture fixture, QueryRecord query, IRealizesIndexBuilder? builder = null)
     {
+        // Only the default NewParse shares a cache; capped/timedOut instances share the same Identity.
+        var cacheRoot = builder is null
+            ? shared.DefaultParseCache
+            : Path.Combine(_root, "parse-cache-" + Guid.NewGuid().ToString("N"));
         var outcome = FormsQueryCommand.RunBuilt(new FormsQueryRequest(fixture.Project.FullFwDataPath, "test", query), TestActors.Person, null, null,
-            builder ?? new NewParse(), Path.Combine(_root, "parse-cache-" + Guid.NewGuid().ToString("N")));
+            builder ?? new NewParse(), cacheRoot);
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         return outcome.Value!;
     }
@@ -56,13 +190,14 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
         private static string Flag(string[]? words, string word) => words?.Contains(word) == true ? "true" : "false";
     }
 
-    private void InstallBaseline(TrialsTests.ProjectFixture fixture)
+    private void InstallBaseline(TrialsTests.ProjectFixture fixture, bool withBaha = false)
     {
         var record = new BaselineRepository(fixture.Database).GetCurrent(ProjectWorkspaceKey.Compute(fixture.Project))!;
-        var source = GroupCorpusFixture.Create(pristine);
-        Directory.CreateDirectory(Path.GetDirectoryName(record.FwDataPath)!);
-        CopyDirectory(Path.GetDirectoryName(source)!, Path.GetDirectoryName(record.FwDataPath)!);
-        var copied = Path.Combine(Path.GetDirectoryName(record.FwDataPath)!, Path.GetFileName(source));
+        var targetDir = Path.GetDirectoryName(record.FwDataPath)!;
+        Directory.CreateDirectory(targetDir);
+        if (withBaha) shared.CopyBahaTo(pristine, targetDir);
+        else shared.CopyBaselineTo(pristine, targetDir);
+        var copied = Path.Combine(targetDir, shared.BaselineFwDataName);
         if (copied != record.FwDataPath) File.Move(copied, record.FwDataPath, true);
     }
 
@@ -72,8 +207,10 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
         fixture.CreateJob(proposalJson, "2026-09-24T11:00:00Z", jobId, ["trial-root"]);
         scratch = TrialScratchPath.ForJob(jobId);
         var baseline = new BaselineRepository(fixture.Database).GetCurrent(ProjectWorkspaceKey.Compute(fixture.Project))!;
-        CopyDirectory(Path.GetDirectoryName(baseline.FwDataPath)!, scratch);
-        GroupCorpusFixture.AddBahaStem(Path.Combine(scratch, Path.GetFileName(baseline.FwDataPath)));
+        shared.CopyBahaTo(pristine, scratch);
+        var copied = Path.Combine(scratch, shared.BaselineFwDataName);
+        var target = Path.Combine(scratch, Path.GetFileName(baseline.FwDataPath));
+        if (copied != target) File.Move(copied, target, true);
         return jobId;
     }
 
@@ -308,9 +445,10 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
     {
         var baseline = new BaselineRepository(fixture.Database).GetCurrent(ProjectWorkspaceKey.Compute(fixture.Project))!;
         var folder = Path.Combine(_root, "other-" + Guid.NewGuid().ToString("N"));
-        CopyDirectory(Path.GetDirectoryName(baseline.FwDataPath)!, folder);
+        shared.CopyBahaTo(pristine, folder);
+        var copied = Path.Combine(folder, shared.BaselineFwDataName);
         var file = Path.Combine(folder, Path.GetFileName(baseline.FwDataPath));
-        GroupCorpusFixture.AddBahaStem(file);
+        if (copied != file) File.Move(copied, file, true);
         return file;
     }
 
@@ -407,9 +545,8 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
     public void AVariantOfTwoEntriesGivesTwoRowsWithDistinctIds()
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
-        InstallBaseline(fixture);
+        InstallBaseline(fixture, withBaha: true);
         var baseline = new BaselineRepository(fixture.Database).GetCurrent(ProjectWorkspaceKey.Compute(fixture.Project))!;
-        GroupCorpusFixture.AddBahaStem(baseline.FwDataPath);
         GroupCorpusFixture.AddTwoComponentVariant(baseline.FwDataPath);
         var result = Run(fixture, Forms(QuerySideNames.Baseline, null, null, new QueryCondition("form", "in", "kaonvar")));
         var rows = result.Sides!.Rows;
@@ -505,17 +642,9 @@ public sealed class FormsQuerySidesTests(PristineProjectFixture pristine) : IDis
         else lines.Add(path + " " + element.ValueKind);
     }
 
-    private static void CopyDirectory(string from, string to)
-    {
-        Directory.CreateDirectory(to);
-        foreach (var directory in Directory.EnumerateDirectories(from, "*", SearchOption.AllDirectories))
-            Directory.CreateDirectory(Path.Combine(to, Path.GetRelativePath(from, directory)));
-        foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
-            File.Copy(file, Path.Combine(to, Path.GetRelativePath(from, file)), true);
-    }
-
     public void Dispose()
     {
-        if (Directory.Exists(_root)) Directory.Delete(_root, true);
+        SharedFormsQueryFixture.QuiesceAllDatabases(_root);
+        SharedFormsQueryFixture.TryDeleteDirectory(_root);
     }
 }
