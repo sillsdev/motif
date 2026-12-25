@@ -900,8 +900,6 @@ try
                         composeProject, CliProductVersion(), composeDraftName, composeIntent), actor)));
             break;
 
-        case "compose-author-phoneme":
-        case "compose-author-natural-class":
         case "compose-author-environment":
         case "compose-author-phonological-rule":
         case "compose-author-metathesis-rule":
@@ -909,7 +907,6 @@ try
         case "compose-author-stem-name":
         case "compose-author-lexical-entry":
         case "compose-author-alternate-form":
-        case "compose-edit-natural-class":
         case "compose-relink-natural-class":
             if (!flags.TryGetValue("draft", out var soundDraft) ||
                 !flags.TryGetValue("project", out var soundProject) ||
@@ -917,8 +914,6 @@ try
                 return Usage("Usage: motif " + verb + " --draft <name> --project <fwdata> --intent '<closed intent JSON>'", asJson);
             var soundOutcome = ComposeWithCitation(soundProject, soundDraft, soundIntent, () => verb switch
             {
-                "compose-author-phoneme" => ProposalCommands.ComposeAuthorPhoneme(new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
-                "compose-author-natural-class" => ProposalCommands.ComposeAuthorNaturalClass(new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
                 "compose-author-phonological-rule" => ProposalCommands.ComposeAuthorPhonologicalRule(
                     new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
                 "compose-author-metathesis-rule" => ProposalCommands.ComposeAuthorMetathesisRule(
@@ -930,8 +925,6 @@ try
                 "compose-author-lexical-entry" => ProposalCommands.ComposeAuthorLexicalEntry(
                     new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
                 "compose-author-alternate-form" => ProposalCommands.ComposeAuthorAlternateForm(
-                    new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
-                "compose-edit-natural-class" => ProposalCommands.ComposeEditNaturalClass(
                     new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
                 "compose-relink-natural-class" => ProposalCommands.ComposeRelinkNaturalClass(
                     new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
@@ -996,40 +989,6 @@ try
                     composeFsProject, CliProductVersion(), composeFsDraftName, composeFsIntent), actor)));
             break;
 
-        case "compose-edit-affix-slot":
-            if (!flags.TryGetValue("draft", out var affixSlotDraft) ||
-                !flags.TryGetValue("project", out var affixSlotProject) ||
-                !flags.TryGetValue("intent", out var affixSlotIntent))
-                return Usage("Usage: motif compose-edit-affix-slot --draft <name> --project <fwdata> " +
-                    "--intent '<closed intent JSON>'", asJson);
-            result = RenderProposal(ComposeWithCitation(affixSlotProject, affixSlotDraft, affixSlotIntent,
-                () => ProposalCommands.ComposeEditAffixSlot(new ComposeEditAffixSlotRequest(
-                    affixSlotProject, CliProductVersion(), affixSlotDraft, affixSlotIntent), actor)));
-            break;
-
-        case "compose-edit-affix-template":
-            if (!flags.TryGetValue("draft", out var affixTemplateDraft) ||
-                !flags.TryGetValue("project", out var affixTemplateProject) ||
-                !flags.TryGetValue("intent", out var affixTemplateIntent))
-                return Usage("Usage: motif compose-edit-affix-template --draft <name> --project <fwdata> " +
-                    "--intent '<closed intent JSON>'", asJson);
-            result = RenderProposal(ComposeWithCitation(affixTemplateProject, affixTemplateDraft, affixTemplateIntent,
-                () => ProposalCommands.ComposeEditAffixTemplate(new ComposeEditAffixTemplateRequest(
-                    affixTemplateProject, CliProductVersion(), affixTemplateDraft, affixTemplateIntent), actor)));
-            break;
-
-        case "compose-edit-allomorph-condition":
-            if (!flags.TryGetValue("draft", out var allomorphConditionDraft) ||
-                !flags.TryGetValue("project", out var allomorphConditionProject) ||
-                !flags.TryGetValue("intent", out var allomorphConditionIntent))
-                return Usage("Usage: motif compose-edit-allomorph-condition --draft <name> --project <fwdata> " +
-                    "--intent '<closed intent JSON>'", asJson);
-            result = RenderProposal(ComposeWithCitation(allomorphConditionProject, allomorphConditionDraft,
-                allomorphConditionIntent, () => ProposalCommands.ComposeEditAllomorphCondition(
-                    new ComposeEditAllomorphConditionRequest(allomorphConditionProject, CliProductVersion(),
-                        allomorphConditionDraft, allomorphConditionIntent), actor)));
-            break;
-
         case "compose-author-text":
             if (!flags.TryGetValue("draft", out var authorTextDraft) ||
                 !flags.TryGetValue("project", out var authorTextProject) ||
@@ -1060,18 +1019,6 @@ try
             result = RenderProposal(ComposeWithCitation(decisionProject, decisionDraft, decisionIntent,
                 () => ProposalCommands.ComposeEditAnalysisDecision(new ComposeEditAnalysisDecisionRequest(
                     decisionProject, CliProductVersion(), decisionDraft, decisionIntent, commandPolicy.AutonomousEnabled, decisionTsv), actor)));
-            break;
-
-        case "order-allomorphs":
-            if (!flags.TryGetValue("draft", out var orderAllomorphsDraft) ||
-                !flags.TryGetValue("project", out var orderAllomorphsProject) ||
-                !flags.TryGetValue("intent", out var orderAllomorphsIntent))
-                return Usage("Usage: motif order-allomorphs --draft <name> --project <fwdata> " +
-                    "--intent '<closed intent JSON>'", asJson);
-            result = RenderProposal(ComposeWithCitation(orderAllomorphsProject, orderAllomorphsDraft,
-                orderAllomorphsIntent, () => ProposalCommands.ComposeOrderAllomorphs(
-                    new ComposeOrderAllomorphsRequest(orderAllomorphsProject, CliProductVersion(),
-                        orderAllomorphsDraft, orderAllomorphsIntent), actor)));
             break;
 
         case "promote-gloss":

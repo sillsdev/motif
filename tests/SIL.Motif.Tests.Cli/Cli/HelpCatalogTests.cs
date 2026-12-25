@@ -235,9 +235,33 @@ public sealed class HelpCatalogTests
             var entry = Assert.IsType<HelpEntry>(catalog.Find(HelpEntryKind.Command, composer.Verb));
             var described = Assert.IsAssignableFrom<IReadOnlyDictionary<string, string>>(entry.Fields);
             var expected = composer.FieldNames.Append("draft").Order(StringComparer.Ordinal);
-            Assert.Equal(expected, described.Keys.Order(StringComparer.Ordinal));
+            var topLevel = described.Keys.Where(key => !key.Contains('.', StringComparison.Ordinal)).Order(StringComparer.Ordinal);
+            Assert.Equal(expected, topLevel);
+            var nested = NestedSchemaPaths(composer.Schema());
+            foreach (var key in described.Keys.Where(key => key.Contains('.', StringComparison.Ordinal)))
+                Assert.True(nested.Contains(key), $"'{composer.Verb}' has orphaned Help field '{key}'.");
             Assert.All(described, pair => Assert.False(string.IsNullOrWhiteSpace(pair.Value), pair.Key));
         }
+    }
+
+    private static HashSet<string> NestedSchemaPaths(System.Text.Json.Nodes.JsonObject schema, string prefix = "")
+    {
+        var paths = new HashSet<string>(StringComparer.Ordinal);
+        if (schema["properties"] is not System.Text.Json.Nodes.JsonObject properties) return paths;
+        foreach (var (name, node) in properties)
+        {
+            var path = prefix.Length == 0 ? name : $"{prefix}.{name}";
+            if (prefix.Length > 0) paths.Add(path);
+            if (node is System.Text.Json.Nodes.JsonObject property)
+            {
+                if (property["properties"] is System.Text.Json.Nodes.JsonObject)
+                    paths.UnionWith(NestedSchemaPaths(property, path));
+                else if (property["items"] is System.Text.Json.Nodes.JsonObject items &&
+                         items["properties"] is System.Text.Json.Nodes.JsonObject)
+                    paths.UnionWith(NestedSchemaPaths(items, path));
+            }
+        }
+        return paths;
     }
 
     [Fact]

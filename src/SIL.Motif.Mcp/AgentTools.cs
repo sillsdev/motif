@@ -36,9 +36,6 @@ internal static class AgentTools
     [
         "compose-author-lexeme-form",
         "compose-author-feature-structure",
-        "compose-author-phoneme",
-        "compose-author-natural-class",
-        "compose-edit-natural-class",
         "compose-relink-natural-class",
         "compose-author-environment",
         "compose-author-phonological-rule",
@@ -47,10 +44,6 @@ internal static class AgentTools
         "compose-author-stem-name",
         "compose-author-lexical-entry",
         "compose-author-alternate-form",
-        "compose-edit-affix-slot",
-        "compose-edit-affix-template",
-        "compose-edit-allomorph-condition",
-        "order-allomorphs",
         "compose-author-text",
         "compose-edit-analysis-decision",
     ];
@@ -308,7 +301,8 @@ internal static class AgentTools
                 r => $"Draft now has {r.OperationCount} changes. Read motif_guide(topic=feature-conditioned-slots) before adding any feature values."))) { Requests = [typeof(ComposeAuthorFeatureStructureRequest)] },
 
         new("motif_add_phoneme",
-            string.Empty,
+            ComposerTools.Describe("compose-author-phoneme") +
+            "\nDraftName: The name of the Draft being authored.\nIntentJson: The closed semantic intent JSON accepted by this composer.",
             AgentClass.Draft,
             Schema.Object(("draft", Schema.String("Draft name."), true),
                 ("name", Schema.String("Phoneme name."), true),
@@ -320,10 +314,11 @@ internal static class AgentTools
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorPhoneme(
                 new(c.ProjectPath, c.ProductVersion, a.Required("draft"), a.IntentJson("name", "representations", "features")), c.Actor),
-                r => "Use a createdObjects[].id from this response in motif_add_natural_class or motif_add_environment."))) { Requests = [typeof(ComposeAuthorPhonemeRequest)] },
+                r => "Use a createdObjects[].id from this response in motif_add_natural_class or motif_add_environment."))) { ComposerVerb = "compose-author-phoneme" },
 
         new("motif_add_natural_class",
-            string.Empty,
+            ComposerTools.Describe("compose-author-natural-class") +
+            "\nDraftName: The name of the Draft being authored.\nIntentJson: The closed semantic intent JSON accepted by this composer.",
             AgentClass.Draft,
             Schema.Object(("draft", Schema.String("Draft name."), true),
                 ("name", Schema.String("Natural class name."), true), ("abbreviation", Schema.String("Unique environment abbreviation, such as V."), true),
@@ -334,10 +329,11 @@ internal static class AgentTools
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorNaturalClass(
                 new(c.ProjectPath, c.ProductVersion, a.Required("draft"), a.IntentJson("name", "abbreviation", "members", "features")), c.Actor),
-                r => "Use a createdObjects[].id from this response in motif_add_environment."))) { Requests = [typeof(ComposeAuthorNaturalClassRequest)] },
+                r => "Use a createdObjects[].id from this response in motif_add_environment."))) { ComposerVerb = "compose-author-natural-class" },
 
         new("motif_edit_natural_class",
-            string.Empty,
+            ComposerTools.Describe("compose-edit-natural-class") +
+            "\nDraftName: The name of the Draft being authored.\nIntentJson: The closed semantic intent JSON accepted by this composer.",
             AgentClass.Draft,
             Schema.Object(
                 ("draft", Schema.String("Draft name from motif_start_proposal."), true),
@@ -352,7 +348,7 @@ internal static class AgentTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeEditNaturalClass(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"),
                 a.IntentJson("target", "expectedMembers", "members")), c.Actor),
-                r => $"Draft now has {r.OperationCount} member changes. Review RelatedObjects before Finalize; nothing touches the live project until Apply."))) { Requests = [typeof(ComposeEditNaturalClassRequest)] },
+                r => $"Draft now has {r.OperationCount} member changes. Review RelatedObjects before Finalize; nothing touches the live project until Apply."))) { ComposerVerb = "compose-edit-natural-class" },
 
         new("motif_relink_natural_class",
             string.Empty,
@@ -648,7 +644,8 @@ internal static class AgentTools
                 r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; nothing touches the live project until Apply."))) { ComposerVerb = "compose-edit-adhoc-prohibition" },
 
         new("motif_edit_affix_slot",
-            string.Empty,
+            ComposerTools.Describe("compose-edit-affix-slot") +
+            "\nDraftName: The name of the Draft being authored.\nIntentJson: The closed semantic intent JSON accepted by this composer.",
             AgentClass.Draft,
             Schema.Object(
                 ("draft", Schema.String("The draft name from motif_start_proposal."), true),
@@ -664,9 +661,10 @@ internal static class AgentTools
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeEditAffixSlot(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"), EditAffixSlotIntent(a)), c.Actor),
-                r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; nothing touches the live project until Apply."))) { Requests = [typeof(ComposeEditAffixSlotRequest)] },
+                r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; nothing touches the live project until Apply."))) { ComposerVerb = "compose-edit-affix-slot" },
         new("motif_edit_affix_template",
-            string.Empty,
+            ComposerTools.Describe("compose-edit-affix-template") +
+            "\nDraftName: The name of the Draft being authored.\nIntentJson: The closed semantic intent JSON accepted by this composer.",
             AgentClass.Draft,
             Schema.Object(
                 ("draft", Schema.String("The draft name from motif_start_proposal."), true),
@@ -681,7 +679,7 @@ internal static class AgentTools
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeEditAffixTemplate(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"), EditAffixTemplateIntent(a)), c.Actor),
-                r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; nothing touches the live project until Apply."))) { Requests = [typeof(ComposeEditAffixTemplateRequest)] },
+                r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; nothing touches the live project until Apply."))) { ComposerVerb = "compose-edit-affix-template" },
         new("motif_edit_inflectional_affix",
             ComposerTools.Describe("compose-edit-inflectional-affix") +
             "\nDraftName: The name of the Draft being authored.\nIntentJson: The closed semantic intent JSON accepted by this composer.",
@@ -699,7 +697,8 @@ internal static class AgentTools
                 c.ProjectPath, c.ProductVersion, a.Required("draft"), EditInflectionalAffixIntent(a)), c.Actor),
                 r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; nothing touches the live project until Apply."))) { ComposerVerb = "compose-edit-inflectional-affix" },
         new("motif_edit_allomorph_condition",
-            string.Empty,
+            ComposerTools.Describe("compose-edit-allomorph-condition") +
+            "\nDraftName: The name of the Draft being authored.\nIntentJson: The closed semantic intent JSON accepted by this composer.",
             AgentClass.Draft,
             Schema.Object(
                 ("draft", Schema.String("The draft name from motif_start_proposal."), true),
@@ -714,9 +713,10 @@ internal static class AgentTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeEditAllomorphCondition(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"),
                 a.IntentJson("target", "field", "expectedEnvironments", "environments")), c.Actor),
-                r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; nothing touches the live project until Apply."))) { Requests = [typeof(ComposeEditAllomorphConditionRequest)] },
+                r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; nothing touches the live project until Apply."))) { ComposerVerb = "compose-edit-allomorph-condition" },
         new("motif_order_allomorphs",
-            string.Empty,
+            ComposerTools.Describe("order-allomorphs") +
+            "\nDraftName: The name of the Draft being authored.\nIntentJson: The closed semantic intent JSON accepted by this composer.",
             AgentClass.Draft,
             Schema.Object(
                 ("draft", Schema.String("The draft name from motif_start_proposal."), true),
@@ -730,7 +730,7 @@ internal static class AgentTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeOrderAllomorphs(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"),
                 a.IntentJson("target", "expectedAlternates", "alternates")), c.Actor),
-                r => $"Draft now has {r.OperationCount} moves. Run motif_dry_run and motif_trial, revise, then Finalize; nothing touches the live project until Apply."))) { Requests = [typeof(ComposeOrderAllomorphsRequest)] },
+                r => $"Draft now has {r.OperationCount} moves. Run motif_dry_run and motif_trial, revise, then Finalize; nothing touches the live project until Apply."))) { ComposerVerb = "order-allomorphs" },
         new("motif_add_text",
             string.Empty,
             AgentClass.Draft,

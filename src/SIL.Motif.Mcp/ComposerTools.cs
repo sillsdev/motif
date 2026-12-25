@@ -112,7 +112,7 @@ internal static class ComposerTools
         return result;
     }
 
-    private static JsonObject Described(ComposerDescriptor composer, JsonObject shape, bool snake = false)
+    private static JsonObject Described(ComposerDescriptor composer, JsonObject shape, bool snake = false, string prefix = "")
     {
         var entry = Help.Find(HelpEntryKind.Command, composer.Verb)
             ?? throw new InvalidOperationException($"Composer '{composer.Verb}' needs shared Help text.");
@@ -120,11 +120,23 @@ internal static class ComposerTools
         foreach (var (name, schema) in shape["properties"]!.AsObject())
         {
             var described = schema!.DeepClone().AsObject();
-            var text = FieldText(composer, entry, snake ? Schema.Camel(name) : name);
-            if (snake)
-                foreach (var field in composer.FieldNames.Where(field => Schema.Snake(field) != field))
-                    text = System.Text.RegularExpressions.Regex.Replace(text, $@"\b{field}\b", Schema.Snake(field));
-            described["description"] = text;
+            var key = prefix + (snake ? Schema.Camel(name) : name);
+            if (prefix.Length == 0 || entry.Fields is { } fields && fields.ContainsKey(key))
+            {
+                var text = FieldText(composer, entry, key);
+                if (snake && prefix.Length == 0)
+                    foreach (var field in composer.FieldNames.Where(field => Schema.Snake(field) != field))
+                        text = System.Text.RegularExpressions.Regex.Replace(text, $@"\b{field}\b", Schema.Snake(field));
+                described["description"] = text;
+            }
+            if (described["properties"] is JsonObject)
+                described["properties"] = Described(composer, described, prefix: key + ".");
+            else if (described["items"] is JsonObject items && items["properties"] is JsonObject)
+            {
+                var copy = items.DeepClone().AsObject();
+                copy["properties"] = Described(composer, copy, prefix: key + ".");
+                described["items"] = copy;
+            }
             properties[name] = described;
         }
         return properties;

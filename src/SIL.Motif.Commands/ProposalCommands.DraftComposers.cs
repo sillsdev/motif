@@ -64,22 +64,6 @@ public static partial class ProposalCommands
             AuthorLexemeFormComposer.Build(cache, AuthorLexemeFormIntentParser.Parse(input))),
         new("compose-author-feature-structure", "AuthorFeatureStructure", ["inflection-features"], (cache, input, _) =>
             AuthorFeatureStructureComposer.Build(cache, AuthorFeatureStructureIntentParser.Parse(input))),
-        new("compose-author-phoneme", "AuthorPhoneme", ["sound-inventory"], (cache, input, _) =>
-            AuthorPhonemeComposer.Build(cache, AuthorPhonemeIntentParser.Parse(input))),
-        new("compose-author-natural-class", "AuthorNaturalClass", ["natural-classes"], (cache, input, _) =>
-            AuthorNaturalClassComposer.Build(cache, AuthorNaturalClassIntentParser.Parse(input))),
-        new("compose-edit-natural-class", "EditNaturalClass", ["natural-classes"], (cache, input, _) =>
-                EditNaturalClassComposer.Build(cache, EditNaturalClassIntentParser.Parse(input)),
-            ReplacePrevious: (input, operation) => ReplacesTarget(input, operation,
-                PhNCSegmentsSegmentsOperationKinds.AddRefSegments, PhNCSegmentsSegmentsOperationKinds.RemoveRefSegments),
-            RelatedObjects: (cache, input) =>
-            {
-                var intent = EditNaturalClassIntentParser.Parse(input);
-                return EditNaturalClassComposer.ReadAffectedUsers(cache, intent.Target)
-                    .Concat(EditNaturalClassComposer.ReadCodelessMemberWarnings(cache, intent)).ToArray();
-            },
-            BuildReplacing: (cache, input, _) =>
-                EditNaturalClassComposer.Build(cache, EditNaturalClassIntentParser.Parse(input), checkExpected: false)),
         new("compose-relink-natural-class", "RelinkNaturalClass", ["natural-classes", "phonological-rules"], (cache, input, _) =>
                 RelinkNaturalClassComposer.Build(cache, RelinkNaturalClassIntentParser.Parse(input)),
             ValidateAppend: (staged, input, operations) => RelinkNaturalClassComposer.RequireEarlierCreation(
@@ -107,44 +91,6 @@ public static partial class ProposalCommands
             AuthorStemNameComposer.Build(cache, AuthorStemNameIntentParser.Parse(input))),
         new("compose-author-alternate-form", "AuthorAlternateForm", ["stem-alternation", "conditioned-allomorphy", "lexical-entries-and-glosses"], (cache, input, _) =>
             AuthorAlternateFormComposer.Build(cache, AuthorAlternateFormIntentParser.Parse(input))),
-        new("compose-edit-affix-slot", "EditAffixSlot", ["affix-slots-and-templates"], (cache, input, _) =>
-                EditAffixSlotComposer.Build(cache, EditAffixSlotIntentParser.Parse(input)),
-            ReplacePrevious: (input, operation) => ReplacesTarget(input, operation,
-                MoInflAffixSlotOptionalOperationKinds.SetOptional, MoInflAffixSlotOptionalOperationKinds.ClearOptional,
-                MoInflAffixSlotNameOperationKinds.SetName, MoInflAffixSlotNameOperationKinds.ClearName),
-            RelatedObjects: (cache, input) => EditAffixSlotComposer.ReadAffectedUsers(cache,
-                EditAffixSlotIntentParser.Parse(input)),
-            BuildReplacing: (cache, input, _) =>
-                EditAffixSlotComposer.Build(cache, EditAffixSlotIntentParser.Parse(input), checkExpected: false)),
-        new("compose-edit-affix-template", "EditAffixTemplate", ["affix-slots-and-templates"], (cache, input, _) =>
-                EditAffixTemplateComposer.Build(cache, EditAffixTemplateIntentParser.Parse(input)),
-            ReplacePrevious: (input, operation) => ReplacesTarget(input, operation,
-                MoInflAffixTemplatePrefixSlotsOperationKinds.AddRefPrefixSlots,
-                MoInflAffixTemplatePrefixSlotsOperationKinds.RemoveRefPrefixSlots,
-                MoInflAffixTemplatePrefixSlotsOperationKinds.MovePrefixSlots,
-                MoInflAffixTemplateSuffixSlotsOperationKinds.AddRefSuffixSlots,
-                MoInflAffixTemplateSuffixSlotsOperationKinds.RemoveRefSuffixSlots,
-                MoInflAffixTemplateSuffixSlotsOperationKinds.MoveSuffixSlots),
-            BuildReplacing: (cache, input, _) =>
-                EditAffixTemplateComposer.Build(cache, EditAffixTemplateIntentParser.Parse(input), checkExpected: false)),
-        new("compose-edit-allomorph-condition", "EditAllomorphCondition", ["conditioned-allomorphy"], (cache, input, _) =>
-                EditAllomorphConditionComposer.Build(cache, EditAllomorphConditionIntentParser.Parse(input)),
-            ReplacePrevious: (input, operation) => ReplacesTarget(input, operation,
-                MoStemAllomorphPhoneEnvOperationKinds.AddRefPhoneEnv,
-                MoStemAllomorphPhoneEnvOperationKinds.RemoveRefPhoneEnv,
-                MoAffixAllomorphPhoneEnvOperationKinds.AddRefPhoneEnv,
-                MoAffixAllomorphPhoneEnvOperationKinds.RemoveRefPhoneEnv,
-                MoAffixAllomorphPositionOperationKinds.AddRefPosition,
-                MoAffixAllomorphPositionOperationKinds.RemoveRefPosition,
-                MoAffixAllomorphPositionOperationKinds.MovePosition),
-            BuildReplacing: (cache, input, _) =>
-                EditAllomorphConditionComposer.Build(cache, EditAllomorphConditionIntentParser.Parse(input), checkExpected: false)),
-        new("order-allomorphs", "OrderAllomorphs", ["conditioned-allomorphy"], (cache, input, _) =>
-                OrderAllomorphsComposer.Build(cache, OrderAllomorphsIntentParser.Parse(input)),
-            ReplacePrevious: (input, operation) => ReplacesTarget(input, operation,
-                LexEntryAlternateFormsOperationKinds.MoveAlternateForms),
-            BuildReplacing: (cache, input, _) =>
-                OrderAllomorphsComposer.Build(cache, OrderAllomorphsIntentParser.Parse(input), checkExpected: false)),
         new("compose-author-text", "AuthorText", ["texts-and-analyses"], (cache, input, _) =>
             AuthorTextDraftBuilder.Build(cache, AuthorTextIntentParser.Parse(input)),
             RelatedObjects: (cache, input) => AuthorTextExisting.Check(cache, AuthorTextIntentParser.Parse(input)) is { } held ? [held] : []),

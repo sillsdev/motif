@@ -22,9 +22,6 @@ public static class ComposerCatalog
     [
         "compose-author-lexeme-form",
         "compose-author-feature-structure",
-        "compose-author-phoneme",
-        "compose-author-natural-class",
-        "compose-edit-natural-class",
         "compose-relink-natural-class",
         "compose-author-environment",
         "compose-author-phonological-rule",
@@ -33,10 +30,6 @@ public static class ComposerCatalog
         "compose-author-inflection-feature",
         "compose-author-stem-name",
         "compose-author-alternate-form",
-        "compose-edit-affix-slot",
-        "compose-edit-affix-template",
-        "compose-edit-allomorph-condition",
-        "order-allomorphs",
         "compose-author-text",
         "compose-edit-analysis-decision",
     ];
