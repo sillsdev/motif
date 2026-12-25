@@ -89,7 +89,7 @@ public sealed class EvidenceQueryBaselineTests
         private static CapturedProject BuildInWorkDir(PristineProjectFixture pristine, string workDir,
             bool analysedWordOutsideText, bool includeOtherOpinions, string? secondaryForm, string? sharingWord)
         {
-            QuiesceAndTryDelete(workDir);
+            QuiesceAndDelete(workDir);
             string copiedPath;
             Guid textId;
             ParseWordEvidence morphology;
@@ -163,11 +163,11 @@ public sealed class EvidenceQueryBaselineTests
             foreach (var storePath in EnumerateDatabases(sourceDir, includePlainMotifDb: false))
                 MotifDatabase.CheckpointHeldExclusively(storePath);
             var stagingDir = targetDir + ".staging";
-            QuiesceAndTryDelete(stagingDir);
+            QuiesceAndDelete(stagingDir);
             try
             {
                 CopyDirectory(sourceDir, stagingDir);
-                QuiesceAndTryDelete(targetDir);
+                QuiesceAndDelete(targetDir);
                 Directory.Move(stagingDir, targetDir);
             }
             catch
@@ -223,6 +223,20 @@ public sealed class EvidenceQueryBaselineTests
         {
             try { StoreFiles.DeleteOrphanSidecars(storePath); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void QuiesceAndDelete(string directory)
+        {
+            if (!Directory.Exists(directory)) return;
+            var dbPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var fwData in Directory.EnumerateFiles(directory, "*.fwdata", SearchOption.AllDirectories))
+                dbPaths.Add(StorePathFor(fwData));
+            foreach (var db in EnumerateDatabases(directory, includePlainMotifDb: true))
+                dbPaths.Add(db);
+            QuiesceAllDatabases(directory);
+            Directory.Delete(directory, recursive: true);
+            foreach (var db in dbPaths)
+                TryDeleteOrphanSidecars(db);
         }
 
         private static void QuiesceAndTryDelete(string directory)

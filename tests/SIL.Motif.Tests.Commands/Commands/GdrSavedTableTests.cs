@@ -99,7 +99,7 @@ public sealed class GdrSavedTableTests(
             var buildDir = Path.Combine(_root, withStyles ? "gdrs-styles-build" : "gdrs-build");
             try
             {
-                QuiesceAndTryDelete(buildDir);
+                QuiesceAndDelete(buildDir);
                 string copiedPath;
                 using (var cache = pristine.NewScratch())
                 {
@@ -128,7 +128,7 @@ public sealed class GdrSavedTableTests(
         private static string BuildProjectInWorkDir(PristineProjectFixture pristine, string workDir,
             bool withStyles, Action<LcmCache> alsoSeed)
         {
-            QuiesceAndTryDelete(workDir);
+            QuiesceAndDelete(workDir);
             string copiedPath;
             using (var cache = pristine.NewScratch())
             {
@@ -157,11 +157,11 @@ public sealed class GdrSavedTableTests(
             foreach (var storePath in EnumerateDatabases(sourceDir, includePlainMotifDb: false))
                 MotifDatabase.CheckpointHeldExclusively(storePath);
             var stagingDir = targetDir + ".staging";
-            QuiesceAndTryDelete(stagingDir);
+            QuiesceAndDelete(stagingDir);
             try
             {
                 CopyDirectory(sourceDir, stagingDir);
-                QuiesceAndTryDelete(targetDir);
+                QuiesceAndDelete(targetDir);
                 Directory.Move(stagingDir, targetDir);
             }
             catch
@@ -234,6 +234,20 @@ public sealed class GdrSavedTableTests(
         {
             try { StoreFiles.DeleteOrphanSidecars(storePath); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void QuiesceAndDelete(string directory)
+        {
+            if (!Directory.Exists(directory)) return;
+            var dbPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var fwData in Directory.EnumerateFiles(directory, "*.fwdata", SearchOption.AllDirectories))
+                dbPaths.Add(StorePathFor(fwData));
+            foreach (var db in EnumerateDatabases(directory, includePlainMotifDb: true))
+                dbPaths.Add(db);
+            QuiesceAllDatabases(directory);
+            Directory.Delete(directory, recursive: true);
+            foreach (var db in dbPaths)
+                TryDeleteOrphanSidecars(db);
         }
 
         private static void QuiesceAndTryDelete(string directory)
@@ -444,8 +458,10 @@ public sealed class GdrSavedTableTests(
             {
                 try
                 {
-                    // Return Ready after cancellation so a late result still exercises the discard guard.
-                    token.WaitHandle.WaitOne(TimeSpan.FromSeconds(20));
+                    // Wait via Register (not WaitHandle) and return Ready so the discard guard still runs.
+                    using var released = new ManualResetEventSlim();
+                    using (token.Register(static state => ((ManualResetEventSlim)state!).Set(), released))
+                        Wait.Bound(released, "the query timeout to cancel", TimeSpan.FromSeconds(5));
                     return new GuideEvidenceResult(GuideEvidenceStatus.Ready, table, "x", null, null, 1, new Dictionary<string, double>());
                 }
                 finally
