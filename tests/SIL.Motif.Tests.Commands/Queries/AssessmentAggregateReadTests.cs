@@ -98,7 +98,7 @@ public sealed class AssessmentAggregateReadTests : IDisposable
         delta1[1] = delta1[1] with { ElapsedMs = 200, ParserWork = null };
         Record("delta-1", "2026-01-03T00:00:00Z", delta1, baseId: "base");
         Assert.Equal("base", _repository.GetHeader("delta-1")!.BaseAssessmentId);
-        Assert.True(_repository.Get("delta-1").Words!.Any(w => w.TimeNotKept));
+        Assert.Contains(_repository.Get("delta-1").Words!, w => w.TimeNotKept);
         AssertEstimateParity(25, expectZeroDeserialized: true);
 
         // Second delta in chain with an untimed word yields null mean (RunElapsedMs is null).
@@ -118,7 +118,7 @@ public sealed class AssessmentAggregateReadTests : IDisposable
         fullOverride.Add(Word("extra", 90, null));
         Record("delta-all-changed", "2026-01-05T00:00:00Z", fullOverride, baseId: "base");
         Assert.Equal("base", _repository.GetHeader("delta-all-changed")!.BaseAssessmentId);
-        Assert.False(_repository.Get("delta-all-changed").Words!.Any(w => w.TimeNotKept));
+        Assert.DoesNotContain(_repository.Get("delta-all-changed").Words!, w => w.TimeNotKept);
         var overrideEstimate = AssertEstimateParity(25, expectZeroDeserialized: true);
         Assert.Equal("baseline parse time", overrideEstimate["basis"]!.GetValue<string>());
     }
