@@ -29,7 +29,8 @@ using Xunit.Abstractions;
 
 namespace SIL.Motif.Tests.Commands;
 
-public sealed partial class ProposalDifferenceCommandsTests : IDisposable
+public sealed partial class ProposalDifferenceCommandsTests
+    : IClassFixture<ProposalDifferenceCommandsTests.SharedProposalDifferenceFixture>, IDisposable
 {
     private const string FormA = "11111111-1111-1111-1111-111111111111";
     private const string FormB = "22222222-2222-2222-2222-222222222222";
@@ -38,18 +39,20 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
     private readonly string _root = MachineScope.Scratch("SIL.Motif.ProposalDifferenceTests",
         Guid.NewGuid().ToString("N"));
 
+    private readonly SharedProposalDifferenceFixture _shared;
     private readonly ITestOutputHelper _output;
 
-    public ProposalDifferenceCommandsTests(ITestOutputHelper output)
+    public ProposalDifferenceCommandsTests(ITestOutputHelper output, SharedProposalDifferenceFixture shared)
     {
         _output = output;
+        _shared = shared;
         Directory.CreateDirectory(_root);
     }
 
     [Fact]
     public void ImprovedApprovedWordAndNewlyAcceptedMisspellingAreFiledSeparately()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
 
         var produced = ProposalDifferenceCommands.Produce(fixture.ProduceRequest());
 
@@ -73,7 +76,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
     [Fact]
     public void EachWritingSystemIsComparedWithItsOwnBeforeRun()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         fixture.AddSecondWritingSystemThatLosesMutu();
 
         var produced = ProposalDifferenceCommands.Produce(fixture.ProduceRequest());
@@ -86,7 +89,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
     [Fact]
     public void ShowFiltersToCouldBeBadWordsAndPagesTheMatches()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var produced = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!;
 
         var bad = ProposalDifferenceCommands.Show(new ProposalDifferenceShowRequest(fixture.ProjectPath,
@@ -107,7 +110,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
     [Fact]
     public void ABadBucketCodeAndAMissingTrialAreRefusedWithNamedCodes()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
 
         var bucket = ProposalDifferenceCommands.Show(new ProposalDifferenceShowRequest(fixture.ProjectPath,
             ProposalId: fixture.ProposalId, Bucket: "delta.nonsense"));
@@ -124,7 +127,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
     [Fact]
     public void ARecordedBaselineAfterTheTrialRefusesBecauseTheDecisionsMayDiffer()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         fixture.RecordBaseline("sha256:" + new string('9', 64), "2026-09-24T12:00:00Z", semantic: '7');
 
         var outcome = ProposalDifferenceCommands.Produce(fixture.ProduceRequest());
@@ -135,7 +138,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
     [Fact]
     public void AWordOnlyMeasuredAfterTheProposalIsKeptWithNotMeasuredBefore()
     {
-        using var fixture = new Fixture(_root, beforeOmitsSita: true);
+        using var fixture = new Fixture(_shared, beforeOmitsSita: true);
 
         var produced = ProposalDifferenceCommands.Produce(fixture.ProduceRequest());
 
@@ -147,7 +150,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
     [Fact]
     public void AFormSharedByTwoWordformsIsCountedAsUnboundAndNeverGuessed()
     {
-        using var fixture = new Fixture(_root, ambiguousMutu: true);
+        using var fixture = new Fixture(_shared, ambiguousMutu: true);
 
         var produced = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!;
 
@@ -159,7 +162,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
     [Fact]
     public void PagingPastTheEndReturnsNoWordsAndNoNextCursor()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var id = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary.DifferenceId;
 
         var page = ProposalDifferenceCommands.Show(new ProposalDifferenceShowRequest(fixture.ProjectPath,
@@ -173,7 +176,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
     [Fact]
     public void MalformedShowRequestsAndUnknownTextsAreRefusedWithNamedCodes()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
 
         Assert.Equal("paging.invalid", ProposalDifferenceCommands.Show(new ProposalDifferenceShowRequest(
             fixture.ProjectPath, ProposalId: fixture.ProposalId, Limit: 0)).Refusal!.Code);
@@ -188,7 +191,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
     [Fact]
     public void ASavedWordWhoseBytesChangedLeavesTheSummaryReadableAndSaysTheWordsCannotBeRead()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var produced = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
         fixture.Sql("UPDATE ProposalDifferenceCases SET FactsJson = REPLACE(FactsJson, 'complete', 'incomplete') WHERE Word = 'sita';");
 
@@ -207,7 +210,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
     [Fact]
     public void ProducingAgainReplacesADifferenceWhoseWordRowIsDamaged()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var first = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
         fixture.Sql("UPDATE ProposalDifferenceCases SET FactsJson = REPLACE(FactsJson, 'complete', 'incomplete') WHERE Word = 'mutu';");
 
@@ -224,7 +227,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
     [Fact]
     public void AFailedPublishLeavesNoRowsBehind()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var summary = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary with
         { DifferenceId = "difference/rollback" };
         var facts = HumanAgreementDifferenceClassifier.Compare(null, null,
@@ -241,7 +244,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
     [Fact]
     public void DeletingAProposalRemovesItsDifferencesAndEveryChildRow()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var other = CanonicalId.Mint("proposal/");
         var proposals = new ProposalRepository(fixture.Database);
         proposals.SaveRevision(new ProposalRevisionRecord(other, "sha256:" + new string('4', 64), "{}", "proposed", null, null, null), SIL.Motif.Tests.TestFixtures.TestActors.Person.Identity);
@@ -267,7 +270,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
     [Fact]
     public void TwoDifferentParsesOfOneFormCannotBeRecordedInOneAssessment()
     {
-        var refusal = Assert.Throws<ArgumentException>(() => new Fixture(_root, duplicateBefore: true));
+        var refusal = Assert.Throws<ArgumentException>(() => new Fixture(_shared, duplicateBefore: true));
 
         Assert.Contains("lists each word once: 'sita'", refusal.Message, StringComparison.Ordinal);
     }
@@ -287,7 +290,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
     [Fact]
     public void ACandidateAnalysisInTheCaptureIsReadAsAnUnknownReadingAndNotRefused()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
 
         var sita = Assert.Single(ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Words,
             word => word.Word == "sita");
@@ -299,7 +302,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
     [Fact]
     public void ATrialWithNoRecordedBaselineAssessmentSaysSoAndNamesTheRemedy()
     {
-        using var fixture = new Fixture(_root, noBaselineIds: true);
+        using var fixture = new Fixture(_shared, noBaselineIds: true);
 
         var refusal = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Refusal!;
 
@@ -311,7 +314,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
     [Fact]
     public void ABaselineAssessmentBySomeOtherAssessorSaysNoCoverageAssessmentMatches()
     {
-        using var fixture = new Fixture(_root, beforeAssessor: "someone-else");
+        using var fixture = new Fixture(_shared, beforeAssessor: "someone-else");
 
         var refusal = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Refusal!;
 
@@ -323,7 +326,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
     [Fact]
     public void ABaselineAssessmentOnAnotherBaselineTokenSaysTheBaselineChanged()
     {
-        using var fixture = new Fixture(_root, beforeTokenSeed: 'b');
+        using var fixture = new Fixture(_shared, beforeTokenSeed: 'b');
 
         var refusal = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Refusal!;
 
@@ -335,8 +338,8 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
     [Fact]
     public void ABoundBeforeProducesTheSameDifferenceAsFreshEvidence()
     {
-        using var fresh = new Fixture(_root);
-        using var reused = new Fixture(_root, beforeTokenSeed: 'b');
+        using var fresh = new Fixture(_shared);
+        using var reused = new Fixture(_shared, beforeTokenSeed: 'b');
         new BeforeAssessmentBindingRepository(reused.Database).Bind("before", reused.Token.SemanticIdentity);
 
         var expected = ProposalDifferenceCommands.Produce(fresh.ProduceRequest());
@@ -352,7 +355,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
     [Fact]
     public void ABaselineAssessmentWithNoWordResultsSaysThereIsNothingToCompare()
     {
-        using var fixture = new Fixture(_root, beforeNoWords: true);
+        using var fixture = new Fixture(_shared, beforeNoWords: true);
 
         var refusal = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Refusal!;
 
@@ -363,7 +366,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
     [Fact]
     public void ACliStyleTrialRecordsItsBaselineAssessmentsSoTheDifferenceCanBeProduced()
     {
-        using var fixture = new Fixture(_root, noBaselineIds: true);
+        using var fixture = new Fixture(_shared, noBaselineIds: true);
         IReadOnlyList<string>? assessed = null;
 
         var queued = TrialBaselines.EnqueueWithBaseline(
@@ -392,7 +395,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
     [Fact]
     public void ATrialWhoseBaselineCannotBeAssessedStillQueuesAndReportsWhy()
     {
-        using var fixture = new Fixture(_root, noBaselineIds: true);
+        using var fixture = new Fixture(_shared, noBaselineIds: true);
         string? reported = null;
 
         var queued = TrialBaselines.EnqueueWithBaseline(
@@ -409,7 +412,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
     [Fact]
     public void ATrialQueuedThroughTheWorkflowHasABeforeSideAndProducesADifference()
     {
-        using var fixture = new Fixture(_root, noBaselineIds: true);
+        using var fixture = new Fixture(_shared, noBaselineIds: true);
 
         var queued = TrialWorkflow.Enqueue(
             new SIL.Motif.Commands.Requests.EnqueueTrialRequest(fixture.ProjectPath, "1.0", fixture.ProposalId),
@@ -428,7 +431,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
     [Fact]
     public void BestEffortQueuesWithAWarningAndRequiredRefusesWhenTheBaselineCannotBeAssessed()
     {
-        using var fixture = new Fixture(_root, noBaselineIds: true);
+        using var fixture = new Fixture(_shared, noBaselineIds: true);
         var request = new SIL.Motif.Commands.Requests.EnqueueTrialRequest(fixture.ProjectPath, "1.0", fixture.ProposalId,
             Words: ["sita"]);
         Func<IReadOnlyList<string>, CommandOutcome<AssessCommandResponse>> broken =
@@ -451,7 +454,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
     [InlineData(BaselineMode.Required)]
     public void ACancelledBaselineMeasurementReturnsTheCancellationAndQueuesNothing(BaselineMode mode)
     {
-        using var fixture = new Fixture(_root, noBaselineIds: true);
+        using var fixture = new Fixture(_shared, noBaselineIds: true);
         var request = new SIL.Motif.Commands.Requests.EnqueueTrialRequest(fixture.ProjectPath, "1.0", fixture.ProposalId,
             Words: ["sita"]);
         Func<IReadOnlyList<string>, CommandOutcome<AssessCommandResponse>> cancelled = _ =>
@@ -473,7 +476,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
     [InlineData(BaselineMode.Required)]
     public void AStoppedBeforeAssessmentRecordsAStoppedTrial(BaselineMode mode)
     {
-        using var fixture = new Fixture(_root, noBaselineIds: true);
+        using var fixture = new Fixture(_shared, noBaselineIds: true);
         var request = new SIL.Motif.Commands.Requests.EnqueueTrialRequest(fixture.ProjectPath, "1.0", fixture.ProposalId,
             Words: ["sita"]);
         Func<IReadOnlyList<string>, CommandOutcome<AssessCommandResponse>> stopped = _ =>
@@ -491,7 +494,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
     [Fact]
     public void RequiredQueuesWithTheBaselineWhenItIsAssessed()
     {
-        using var fixture = new Fixture(_root, noBaselineIds: true);
+        using var fixture = new Fixture(_shared, noBaselineIds: true);
 
         var queued = TrialWorkflow.Enqueue(
             new SIL.Motif.Commands.Requests.EnqueueTrialRequest(fixture.ProjectPath, "1.0", fixture.ProposalId),
@@ -507,7 +510,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
     [Fact]
     public void ARefusedBaselineAssessmentRefusesRequiredAndWarnsBestEffort()
     {
-        using var fixture = new Fixture(_root, noBaselineIds: true);
+        using var fixture = new Fixture(_shared, noBaselineIds: true);
         var request = new SIL.Motif.Commands.Requests.EnqueueTrialRequest(fixture.ProjectPath, "1.0", fixture.ProposalId,
             Words: ["sita"]);
         Func<IReadOnlyList<string>, CommandOutcome<AssessCommandResponse>> refused = _ =>
@@ -525,7 +528,7 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
     [Fact]
     public void AnEnqueueRefusalIsNotRelabelledAsAMissingBaseline()
     {
-        using var fixture = new Fixture(_root, noBaselineIds: true);
+        using var fixture = new Fixture(_shared, noBaselineIds: true);
 
         var queued = TrialWorkflow.Enqueue(
             new SIL.Motif.Commands.Requests.EnqueueTrialRequest(fixture.ProjectPath, "1.0", fixture.ProposalId,
@@ -538,12 +541,166 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
 
     public void Dispose()
     {
+        SharedProposalDifferenceFixture.QuiesceStoresUnder(_root);
         try { Directory.Delete(_root, recursive: true); }
-        catch (IOException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    public sealed class SharedProposalDifferenceFixture : IDisposable
+    {
+        private readonly string _root = MachineScope.UniqueScratch("motif-proposal-difference-shared-");
+        private readonly string _slot0Dir;
+        private readonly string _blankSnapshotDir;
+        private readonly Dictionary<string, CachedSnapshot> _snapshots = new(StringComparer.Ordinal);
+        private bool _hasBlankSnapshot;
+        private bool _slot0InUse;
+
+        internal string InvocationsDir { get; }
+
+        internal sealed record CachedSnapshot(
+            string SnapshotDir, Guid TextId, string ProposalId, string TrialInput, string TrialDigest);
+
+        public SharedProposalDifferenceFixture()
+        {
+            Directory.CreateDirectory(_root);
+            _slot0Dir = Path.Combine(_root, "slot-0");
+            _blankSnapshotDir = Path.Combine(_root, "snap-blank");
+            InvocationsDir = Path.Combine(_root, "pangloss-invocations");
+            Directory.CreateDirectory(InvocationsDir);
+        }
+
+        internal bool TryAcquireSlot0(out string slotDir)
+        {
+            if (_slot0InUse)
+            {
+                slotDir = "";
+                return false;
+            }
+            _slot0InUse = true;
+            slotDir = _slot0Dir;
+            return true;
+        }
+
+        internal void ReleaseSlot0() => _slot0InUse = false;
+
+        internal string UniqueFallbackDir() => Path.Combine(_root, "extra-" + Guid.NewGuid().ToString("N"));
+
+        internal bool TryGetSnapshot(string key, out CachedSnapshot snapshot) =>
+            _snapshots.TryGetValue(key, out snapshot!);
+
+        internal void SaveSnapshot(string key, string dbPath, Guid textId, string proposalId,
+            string trialInput, string trialDigest)
+        {
+            var snapshotDir = Path.Combine(_root, "snap-" + key);
+            SnapshotDirectoryAtomic(_slot0Dir, dbPath, snapshotDir);
+            _snapshots[key] = new CachedSnapshot(snapshotDir, textId, proposalId, trialInput, trialDigest);
+        }
+
+        internal void EnsureBlankSnapshot(ProjectLocator project)
+        {
+            if (_hasBlankSnapshot) return;
+            ClearDirectory(_slot0Dir);
+            Directory.CreateDirectory(_slot0Dir);
+            File.WriteAllText(project.FullFwDataPath, "synthetic project marker");
+            var dbPath = Path.Combine(_slot0Dir, "project.motif.db");
+            using (var db = MotifDatabase.OpenOwned(dbPath, project, MotifSchema.CurrentSchema, new Version(1, 0))) { }
+            SnapshotDirectoryAtomic(_slot0Dir, dbPath, _blankSnapshotDir);
+            _hasBlankSnapshot = true;
+        }
+
+        internal void RestoreBlankToSlot0() => RestoreDirectory(_blankSnapshotDir, _slot0Dir);
+
+        internal void RestoreSnapshotToSlot0(string snapshotDir) => RestoreDirectory(snapshotDir, _slot0Dir);
+
+        private static void RestoreDirectory(string snapshotDir, string workDir)
+        {
+            SourceValidatedDecisions.ForgetKept();
+            ClearDirectory(workDir);
+            CopyDirectory(snapshotDir, workDir);
+        }
+
+        private static void ClearDirectory(string directory)
+        {
+            if (!Directory.Exists(directory)) return;
+            var dbPath = Path.Combine(directory, "project.motif.db");
+            QuiesceStoresUnder(directory);
+            Directory.Delete(directory, recursive: true);
+            StoreFiles.DeleteOrphanSidecars(dbPath);
+        }
+
+        internal static void SnapshotDirectoryAtomic(string sourceDir, string dbPath, string targetDir)
+        {
+            StoreFiles.Quiesce(dbPath);
+            if (File.Exists(dbPath))
+                MotifDatabase.CheckpointHeldExclusively(dbPath);
+            var stagingDir = targetDir + ".staging";
+            if (Directory.Exists(stagingDir))
+            {
+                QuiesceStoresUnder(stagingDir);
+                Directory.Delete(stagingDir, recursive: true);
+            }
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                if (Directory.Exists(targetDir))
+                {
+                    QuiesceStoresUnder(targetDir);
+                    Directory.Delete(targetDir, recursive: true);
+                }
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                if (Directory.Exists(stagingDir))
+                    try { Directory.Delete(stagingDir, recursive: true); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                throw;
+            }
+        }
+
+        internal static void CopyDirectory(string sourceDir, string targetDir)
+        {
+            Directory.CreateDirectory(targetDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                var relative = Path.GetRelativePath(sourceDir, directory);
+                Directory.CreateDirectory(Path.Combine(targetDir, relative));
+            }
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                var relative = Path.GetRelativePath(sourceDir, file);
+                var destination = Path.Combine(targetDir, relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+            }
+        }
+
+        internal static void QuiesceStoresUnder(string directory)
+        {
+            if (!Directory.Exists(directory)) return;
+            foreach (var store in Directory.GetFiles(directory, "*.motif.db", SearchOption.AllDirectories))
+            {
+                try { StoreFiles.Quiesce(store); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+        }
+
+        public void Dispose()
+        {
+            SourceValidatedDecisions.ForgetKept();
+            QuiesceStoresUnder(_root);
+            if (!Directory.Exists(_root)) return;
+            try { Directory.Delete(_root, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
     }
 
     private sealed partial class Fixture : IDisposable
     {
+        private readonly SharedProposalDifferenceFixture _shared;
+        private readonly bool _ownsSlot0;
+        private readonly IDisposable _invocationsScope;
         private readonly string _dir;
         private readonly string _tokenJson;
         private readonly bool _beforeOmitsSita;
@@ -568,14 +725,15 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
         private string _trialInput = "";
         private string _trialDigest = "";
 
-        public Fixture(string testRoot, bool beforeOmitsSita = false, bool ambiguousMutu = false, bool duplicateBefore = false,
-            string[]? jobBaselineIds = null, bool noBaselineIds = false, string beforeAssessor = "pangloss",
-            char beforeTokenSeed = 'a', bool beforeNoWords = false, int extraWords = 0, bool cappedAfterMutu = false,
-            string? beforeParserSha = null, string? afterParserSha = null, string[]? outsideText = null,
-            bool humanApprovesSita = true, bool humanMarksMutuIncorrect = true, string sitaTrial = "sita",
-            string sitaText = "sita", bool variedExtraWords = false, Func<int, int>? placesOfExtraWord = null,
-            bool limitedExtraWords = false)
+        public Fixture(SharedProposalDifferenceFixture shared, bool beforeOmitsSita = false, bool ambiguousMutu = false,
+            bool duplicateBefore = false, string[]? jobBaselineIds = null, bool noBaselineIds = false,
+            string beforeAssessor = "pangloss", char beforeTokenSeed = 'a', bool beforeNoWords = false,
+            int extraWords = 0, bool cappedAfterMutu = false, string? beforeParserSha = null,
+            string? afterParserSha = null, string[]? outsideText = null, bool humanApprovesSita = true,
+            bool humanMarksMutuIncorrect = true, string sitaTrial = "sita", string sitaText = "sita",
+            bool variedExtraWords = false, Func<int, int>? placesOfExtraWord = null, bool limitedExtraWords = false)
         {
+            _shared = shared;
             _variedExtraWords = variedExtraWords;
             _limitedExtraWords = limitedExtraWords;
             _placesOfExtraWord = placesOfExtraWord ?? (_ => 1);
@@ -595,25 +753,114 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
             _duplicateBefore = duplicateBefore;
             _beforeOmitsSita = beforeOmitsSita;
             _ambiguousMutu = ambiguousMutu;
-            _dir = System.IO.Path.Combine(testRoot, Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(_dir);
+
+            // PanGlossInvocationStore.Remove waits 5s on DirectoryNotFoundException if its folder is missing.
+            _invocationsScope = PanGlossInvocationStore.RelocateForTest(shared.InvocationsDir);
+            _ownsSlot0 = shared.TryAcquireSlot0(out var slotDir);
+            _dir = _ownsSlot0 ? slotDir : shared.UniqueFallbackDir();
             ProjectPath = System.IO.Path.Combine(_dir, "project.fwdata");
-            File.WriteAllText(ProjectPath, "synthetic project marker");
             Project = new ProjectLocator(ProjectPath, "project");
-            Database = MotifDatabase.OpenOwned(System.IO.Path.Combine(_dir, "project.motif.db"), Project,
-                MotifSchema.CurrentSchema, new Version(1, 0));
             Token = new BaselineToken("project-id", "sha256:" + new string('1', 64), "projection-v1",
                 "2026-09-24T10:00:00Z", "sha256:" + new string('a', 64));
             _tokenJson = JsonSerializer.Serialize(Token, MotifJson.CreateOptions());
-            RecordBaseline(Token.BundleDigest, Token.CapturedUtc);
-            Seed();
+            var dbPath = System.IO.Path.Combine(_dir, "project.motif.db");
+            try
+            {
+                var cacheKey = _ownsSlot0
+                    ? CacheKeyFor(beforeOmitsSita, ambiguousMutu, duplicateBefore, jobBaselineIds, noBaselineIds,
+                        beforeAssessor, beforeTokenSeed, beforeNoWords, extraWords, cappedAfterMutu, beforeParserSha,
+                        afterParserSha, outsideText, humanApprovesSita, humanMarksMutuIncorrect, sitaTrial, sitaText,
+                        variedExtraWords, placesOfExtraWord, limitedExtraWords)
+                    : null;
+
+                if (cacheKey is not null && shared.TryGetSnapshot(cacheKey, out var cached))
+                {
+                    TextId = cached.TextId;
+                    ProposalId = cached.ProposalId;
+                    _trialInput = cached.TrialInput;
+                    _trialDigest = cached.TrialDigest;
+                    shared.RestoreSnapshotToSlot0(cached.SnapshotDir);
+                    Database = MotifDatabase.OpenOwned(dbPath, Project, MotifSchema.CurrentSchema, new Version(1, 0));
+                    return;
+                }
+
+                TextId = Guid.NewGuid();
+                if (_ownsSlot0)
+                {
+                    shared.EnsureBlankSnapshot(Project);
+                    shared.RestoreBlankToSlot0();
+                }
+                else
+                {
+                    Directory.CreateDirectory(_dir);
+                    File.WriteAllText(ProjectPath, "synthetic project marker");
+                }
+                Database = MotifDatabase.OpenOwned(dbPath, Project, MotifSchema.CurrentSchema, new Version(1, 0));
+                RecordBaseline(Token.BundleDigest, Token.CapturedUtc);
+                Seed();
+
+                if (cacheKey is not null)
+                {
+                    Database.Dispose();
+                    shared.SaveSnapshot(cacheKey, dbPath, TextId, ProposalId, _trialInput, _trialDigest);
+                    shared.RestoreSnapshotToSlot0(Path.Combine(Path.GetDirectoryName(_dir)!, "snap-" + cacheKey));
+                    Database = MotifDatabase.OpenOwned(dbPath, Project, MotifSchema.CurrentSchema, new Version(1, 0));
+                }
+            }
+            catch
+            {
+                Database?.Dispose();
+                if (_ownsSlot0) SourceValidatedDecisions.ForgetKept();
+                SharedProposalDifferenceFixture.QuiesceStoresUnder(_dir);
+                _invocationsScope.Dispose();
+                if (_ownsSlot0) shared.ReleaseSlot0();
+                throw;
+            }
+        }
+
+        private static string? CacheKeyFor(
+            bool beforeOmitsSita, bool ambiguousMutu, bool duplicateBefore,
+            string[]? jobBaselineIds, bool noBaselineIds, string beforeAssessor,
+            char beforeTokenSeed, bool beforeNoWords, int extraWords, bool cappedAfterMutu,
+            string? beforeParserSha, string? afterParserSha, string[]? outsideText,
+            bool humanApprovesSita, bool humanMarksMutuIncorrect, string sitaTrial,
+            string sitaText, bool variedExtraWords, Func<int, int>? placesOfExtraWord,
+            bool limitedExtraWords)
+        {
+            if (beforeOmitsSita || ambiguousMutu || duplicateBefore || jobBaselineIds is not null ||
+                beforeAssessor != "pangloss" || beforeNoWords || outsideText is { Length: > 0 } ||
+                !humanMarksMutuIncorrect || sitaTrial != "sita" || sitaText != "sita" ||
+                placesOfExtraWord is not null || limitedExtraWords)
+                return null;
+            if (!noBaselineIds && beforeTokenSeed == 'a' && extraWords == 0 && !cappedAfterMutu &&
+                beforeParserSha is null && afterParserSha is null && humanApprovesSita && !variedExtraWords)
+                return "default";
+            if (noBaselineIds && beforeTokenSeed == 'a' && extraWords == 0 && !cappedAfterMutu &&
+                beforeParserSha is null && afterParserSha is null && humanApprovesSita && !variedExtraWords)
+                return "no-baseline-ids";
+            if (!noBaselineIds && beforeTokenSeed == 'a' && extraWords == 0 && !cappedAfterMutu &&
+                beforeParserSha is null && afterParserSha is null && !humanApprovesSita && !variedExtraWords)
+                return "human-not-approved";
+            if (!noBaselineIds && beforeTokenSeed == 'a' && extraWords == 0 && cappedAfterMutu &&
+                beforeParserSha is null && afterParserSha is null && humanApprovesSita && !variedExtraWords)
+                return "capped-after-mutu";
+            if (!noBaselineIds && beforeTokenSeed == 'a' && extraWords == BudgetWords && !cappedAfterMutu &&
+                beforeParserSha is null && afterParserSha is null && humanApprovesSita && variedExtraWords)
+                return "budget-varied";
+            if (!noBaselineIds && beforeTokenSeed == 'a' && extraWords == 0 && !cappedAfterMutu &&
+                beforeParserSha == ParserOne && afterParserSha == ParserOne && humanApprovesSita && !variedExtraWords)
+                return "both-parser-one";
+            if (!noBaselineIds && beforeTokenSeed == 'b' && extraWords == 0 && !cappedAfterMutu &&
+                beforeParserSha is null && afterParserSha is null && humanApprovesSita && !variedExtraWords)
+                return "before-token-b";
+            return null;
         }
 
         public string ProjectPath { get; }
         public ProjectLocator Project { get; }
         public MotifDatabase Database { get; }
         public BaselineToken Token { get; }
-        public Guid TextId { get; } = Guid.NewGuid();
+        public Guid TextId { get; }
         public string ProposalId { get; private set; } = "";
 
         public ProposalDifferenceProduceRequest ProduceRequest() =>
@@ -915,6 +1162,13 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
             return Convert.ToInt32(command.ExecuteScalar());
         }
 
-        public void Dispose() => Database.Dispose();
+        public void Dispose()
+        {
+            Database.Dispose();
+            if (_ownsSlot0) SourceValidatedDecisions.ForgetKept();
+            SharedProposalDifferenceFixture.QuiesceStoresUnder(_dir);
+            _invocationsScope.Dispose();
+            if (_ownsSlot0) _shared.ReleaseSlot0();
+        }
     }
 }

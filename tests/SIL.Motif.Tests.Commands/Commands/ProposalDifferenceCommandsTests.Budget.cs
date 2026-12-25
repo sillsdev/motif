@@ -18,7 +18,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void ProduceWithNoLimitFitsTheBudgetAndPagesToEveryListedWordOnce()
     {
-        using var fixture = new Fixture(_root, extraWords: BudgetWords, variedExtraWords: true);
+        using var fixture = new Fixture(_shared, extraWords: BudgetWords, variedExtraWords: true);
         ProposalDifferenceCommands.Produce(fixture.ProduceRequest());
         var everyWord = ProposalDifferenceCommands.Show(new ProposalDifferenceShowRequest(fixture.ProjectPath,
             ProposalId: fixture.ProposalId, Limit: 200)).Value!.Words.Select(word => word.Word).Order(StringComparer.Ordinal).ToArray();
@@ -48,7 +48,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void TheCliJsonPagesToEveryWordWithinTheBudget()
     {
-        using var fixture = new Fixture(_root, extraWords: BudgetWords, variedExtraWords: true);
+        using var fixture = new Fixture(_shared, extraWords: BudgetWords, variedExtraWords: true);
         ProposalDifferenceCommands.Produce(fixture.ProduceRequest());
         var everyWord = ProposalDifferenceCommands.Show(new ProposalDifferenceShowRequest(fixture.ProjectPath,
             ProposalId: fixture.ProposalId, Limit: 200)).Value!.Words.Select(word => word.Word).Order(StringComparer.Ordinal).ToArray();
@@ -77,7 +77,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void AskingForOneWordReturnsItsFactsAndNoSummary()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
 
         var page = ProposalDifferenceCommands.ProduceRead(fixture.ProduceRequest() with { Word = "sita" },
             ProposalDifferenceReferences.Human);
@@ -93,7 +93,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void ALimitGivenIsExact()
     {
-        using var fixture = new Fixture(_root, extraWords: BudgetWords, variedExtraWords: true);
+        using var fixture = new Fixture(_shared, extraWords: BudgetWords, variedExtraWords: true);
 
         var page = ProposalDifferenceCommands.ProduceRead(fixture.ProduceRequest() with { Limit = 7 },
             ProposalDifferenceReferences.Human);
@@ -105,7 +105,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void ACursorFromAnotherDifferenceIsRefusedNotReadAsAnOffset()
     {
-        using var fixture = new Fixture(_root, extraWords: BudgetWords, variedExtraWords: true);
+        using var fixture = new Fixture(_shared, extraWords: BudgetWords, variedExtraWords: true);
         var first = ProposalDifferenceCommands.ProduceRead(fixture.ProduceRequest() with { Limit = 7 }, ProposalDifferenceReferences.Human);
         Assert.True(first.Succeeded, first.Refusal?.Message);
 
@@ -128,7 +128,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void AWordTheDifferenceDoesNotHoldIsRefusedWithAWayOn()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
 
         var outcome = ProposalDifferenceCommands.ProduceRead(fixture.ProduceRequest() with { Word = "nosuchword" },
             ProposalDifferenceReferences.Human);
@@ -142,7 +142,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void OneWordWithHugeFactsAndEvidenceStillFitsTheBudgetAndCountsWhatItLeftOut()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         ProposalDifferenceCommands.Produce(fixture.ProduceRequest());
         var read = ProposalDifferenceCommands.Show(new ProposalDifferenceShowRequest(fixture.ProjectPath,
             ProposalId: fixture.ProposalId, Word: "sita")).Value!;
@@ -171,7 +171,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void ARowWithManyEvidenceItemsNamesThreeAndCountsTheRestWhileThePageFits()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         ProposalDifferenceCommands.Produce(fixture.ProduceRequest());
         var read = ProposalDifferenceCommands.Show(new ProposalDifferenceShowRequest(fixture.ProjectPath,
             ProposalId: fixture.ProposalId, Limit: 200)).Value!;
@@ -193,7 +193,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void SavedListsEverySavedDifferenceAPageAtATimeAndTheSummaryPointsAtIt()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         ProposalDifferenceCommands.Produce(fixture.ProduceRequest());
         var read = ProposalDifferenceCommands.Show(new ProposalDifferenceShowRequest(fixture.ProjectPath, ProposalId: fixture.ProposalId)).Value!;
         var many = Enumerable.Range(0, 12).Select(n => new ProposalDifferenceSaved("d" + n, "t" + n, "Text " + n, "human", "2026-01-01", true)).ToArray();
@@ -215,7 +215,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void TheCliRefusesAnAbsentWordAndAStaleCursorWithTheirCodes()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         ProposalDifferenceCommands.Produce(fixture.ProduceRequest());
         string[] baseArguments = ["difference", "produce", "--project", fixture.ProjectPath, "--proposal", fixture.ProposalId,
             "--text", fixture.TextId.ToString("D"), "--json"];

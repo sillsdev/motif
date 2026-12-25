@@ -29,7 +29,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     public void ADifferenceReadAgainstSourceValidatedDecisionsCountsOnlyWhatAnAgentStaged()
     {
         LoadAgentEvaluationKind();
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var human = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
         var none = ProduceSourceValidated(fixture.ProduceRequest());
 
@@ -52,7 +52,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     public void UnappliedOrCandidateEvidenceCannotConfirmExpectation()
     {
         LoadAgentEvaluationKind();
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         fixture.StageComparedProposalAgentApproval(SitaAnalysis);
         Assert.Empty(SourceValidatedDecisions.Read(fixture.Database).ReviewDecisions);
 
@@ -70,7 +70,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     public void ASourceValidatedDifferenceSaysSoInItsSummaryNotesAndEachWordsEvidence()
     {
         LoadAgentEvaluationKind();
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         fixture.StageAppliedAgentApproval(SitaAnalysis);
 
         var difference = ProduceSourceValidated(fixture.ProduceRequest()).Value!;
@@ -94,7 +94,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     public void ProducingAgainWithTheSameStagedDecisionsReturnsTheSavedDifferenceAndNewStagingReadsAgain()
     {
         LoadAgentEvaluationKind();
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         fixture.StageAppliedAgentApproval(SitaAnalysis);
         var first = ProduceSourceValidated(fixture.ProduceRequest()).Value!.Summary;
 
@@ -112,7 +112,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     public void AnAgentEvaluationWithoutDecisionEvidenceIsNotSourceValidated()
     {
         LoadAgentEvaluationKind();
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         fixture.StageAppliedAgentApproval(SitaAnalysis, includeEvidence: false);
 
         var difference = ProduceSourceValidated(fixture.ProduceRequest());
@@ -124,8 +124,8 @@ public sealed partial class ProposalDifferenceCommandsTests
     public void OpposingAgentEvaluationsDoNotDependOnOperationOrder()
     {
         LoadAgentEvaluationKind();
-        using var forward = new Fixture(_root);
-        using var reverse = new Fixture(_root);
+        using var forward = new Fixture(_shared);
+        using var reverse = new Fixture(_shared);
         forward.StageOpposingAgentEvaluations(SitaAnalysis, reverse: false);
         reverse.StageOpposingAgentEvaluations(SitaAnalysis, reverse: true);
 
@@ -147,7 +147,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     public void ATypoRecordMakesTheWordformIncorrectForTheSourceValidatedReadingAndNeverForTheHumanOne()
     {
         LoadAgentEvaluationKind();
-        using var fixture = new Fixture(_root, humanMarksMutuIncorrect: false);
+        using var fixture = new Fixture(_shared, humanMarksMutuIncorrect: false);
         var humanBefore = Assert.Single(ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Words,
             word => word.Word == "mutu");
         var before = Assert.Single(ProduceSourceValidated(fixture.ProduceRequest()).Value!.Words,
@@ -169,7 +169,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     public void AWordformRecordShowsItsTierOnTheWordItBelongsToAndOnNoOther()
     {
         LoadAgentEvaluationKind();
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         fixture.StageAppliedEvidenceOnly(MutuWordform);
         fixture.StageAppliedAgentApproval(SitaAnalysis);
 
@@ -193,7 +193,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     public void ARestagedDecisionByTheSameAgentReplacesItsEarlierEvidenceOnTheWord()
     {
         LoadAgentEvaluationKind();
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var agent = CanonicalId.Mint("agent/").Value;
         fixture.StageAppliedAgentApprovalBy(SitaAnalysis, agent);
         fixture.StageAppliedAgentApprovalBy(SitaAnalysis, agent);
@@ -211,7 +211,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     public void AnAgentApprovalIsSeenBySourceValidatedAndNotByTheHumanReadingWhenNoPersonApproved()
     {
         LoadAgentEvaluationKind();
-        using var fixture = new Fixture(_root, humanApprovesSita: false);
+        using var fixture = new Fixture(_shared, humanApprovesSita: false);
         fixture.StageAppliedAgentApproval(SitaAnalysis);
 
         var human = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!;
@@ -229,7 +229,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     public void OnlyAppliedProposalsCountAndTheComparedProposalsOwnStagedDecisionsNeverDo()
     {
         LoadAgentEvaluationKind();
-        using var fixture = new Fixture(_root, humanApprovesSita: false);
+        using var fixture = new Fixture(_shared, humanApprovesSita: false);
         fixture.StageProposal("proposed", Fixture.AgentApproval(SitaAnalysis));
         fixture.StageProposal("finalized", Fixture.AgentApproval(SitaAnalysis));
         fixture.StageProposal("rejected", Fixture.AgentApproval(SitaAnalysis));
@@ -250,7 +250,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     public void AnUnreadableAppliedRevisionIsNamedAndDoesNotStopProduceOrShow()
     {
         LoadAgentEvaluationKind();
-        using var fixture = new Fixture(_root, humanApprovesSita: false);
+        using var fixture = new Fixture(_shared, humanApprovesSita: false);
         fixture.StageAppliedAgentApproval(SitaAnalysis);
         var broken = fixture.StageUnreadableApplied("Broken stager");
 
@@ -275,7 +275,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     public void ARevisionThatBecomesReadableIsReadAgainAndTheDifferenceIsMadeAgain()
     {
         LoadAgentEvaluationKind();
-        using var fixture = new Fixture(_root, humanApprovesSita: false);
+        using var fixture = new Fixture(_shared, humanApprovesSita: false);
         fixture.StageAppliedAgentApproval(SitaAnalysis);
         var broken = fixture.StageUnreadableApplied("Broken stager", Fixture.UndecidedRecord(MutuWordform));
         var first = ProduceSourceValidated(fixture.ProduceRequest()).Value!;
@@ -295,7 +295,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     public void TheStagedDecisionsAreReadOnceUntilAnAppliedRevisionChanges()
     {
         LoadAgentEvaluationKind();
-        using var fixture = new Fixture(_root, humanApprovesSita: false);
+        using var fixture = new Fixture(_shared, humanApprovesSita: false);
         fixture.StageAppliedAgentApproval(SitaAnalysis);
 
         var first = SourceValidatedDecisions.Read(fixture.Database);
@@ -312,7 +312,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     public void ASourceValidatedDifferenceReadAfterItsProposalIsDecidedKeepsItsReferenceAndNotes()
     {
         LoadAgentEvaluationKind();
-        using var fixture = new Fixture(_root, humanApprovesSita: false);
+        using var fixture = new Fixture(_shared, humanApprovesSita: false);
         fixture.StageAppliedAgentApproval(SitaAnalysis);
         var produced = ProduceSourceValidated(fixture.ProduceRequest()).Value!;
         Assert.NotEmpty(produced.Words);
@@ -333,7 +333,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void ABothOrUnknownReferenceIsRefusedWithAnExplanation()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
 
         foreach (var reference in new[] { "both", "gold", "" })
         {
@@ -346,7 +346,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void ASummarySavedBeforeTheReferenceExistedReadsBackAsHuman()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var summary = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
         var options = MotifJson.CreateOptions();
         var node = System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(summary, options))!.AsObject();
@@ -366,7 +366,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     private void AssertSourceValidatedSummaryStaysSmall(int extraWords)
     {
         LoadAgentEvaluationKind();
-        using var fixture = new Fixture(_root, extraWords: extraWords);
+        using var fixture = new Fixture(_shared, extraWords: extraWords);
         fixture.StageAppliedAgentApproval(SitaAnalysis);
 
         var summary = ProduceSourceValidated(fixture.ProduceRequest()).Value!.Summary;
@@ -381,7 +381,7 @@ public sealed partial class ProposalDifferenceCommandsTests
         var report = Environment.GetEnvironmentVariable("MOTIF_MEASURE_DIFFERENCE_READ");
         if (string.IsNullOrEmpty(report)) return;
         LoadAgentEvaluationKind();
-        using var fixture = new Fixture(_root, extraWords: 100_000, humanApprovesSita: false);
+        using var fixture = new Fixture(_shared, extraWords: 100_000, humanApprovesSita: false);
         for (var proposal = 0; proposal < 300; proposal++)
             fixture.StageProposal("applied", string.Join(",", Enumerable.Range(0, 50).Select(_ =>
                 Fixture.AgentApproval(proposal % 7 == 0 ? SitaAnalysis : Guid.NewGuid()))));

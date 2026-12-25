@@ -13,7 +13,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void AskingForOneWordReturnsItsPlacesInTextOrderAPageAtATime()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var id = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary.DifferenceId;
 
         var first = ProposalDifferenceCommands.Show(new ProposalDifferenceShowRequest(fixture.ProjectPath,
@@ -36,7 +36,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void NoWordMeansNoPlacesAndAnUnknownWordHasNone()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var id = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary.DifferenceId;
 
         var all = ProposalDifferenceCommands.Show(new ProposalDifferenceShowRequest(fixture.ProjectPath, DifferenceId: id)).Value!;
@@ -52,7 +52,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void ADecidedProposalKeepsTheSummaryAndReturnsNoPlaces()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var summary = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
         new ProposalRepository(fixture.Database).SetStatus(CanonicalId.Parse(fixture.ProposalId), "rejected", null);
 
@@ -68,7 +68,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void ThePlaceOffsetAndLimitAreCheckedLikeTheWordPage()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         ProposalDifferenceCommands.Produce(fixture.ProduceRequest());
 
         foreach (var request in new[]
@@ -83,7 +83,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void TheLimitationFilterKeepsWordsWhoseEitherSideWasHeldBackAndCountsMatchTheSummary()
     {
-        using var fixture = new Fixture(_root, cappedAfterMutu: true);
+        using var fixture = new Fixture(_shared, cappedAfterMutu: true);
         var summary = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
 
         var capped = ProposalDifferenceCommands.Show(new ProposalDifferenceShowRequest(fixture.ProjectPath,
@@ -101,7 +101,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void ALimitationFilterCombinesWithTheOtherFilters()
     {
-        using var fixture = new Fixture(_root, cappedAfterMutu: true);
+        using var fixture = new Fixture(_shared, cappedAfterMutu: true);
         ProposalDifferenceCommands.Produce(fixture.ProduceRequest());
 
         var both = ProposalDifferenceCommands.Show(new ProposalDifferenceShowRequest(fixture.ProjectPath,
@@ -113,7 +113,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void AnUnknownLimitationCodeIsRefusedWithANamedCode()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
 
         var refusal = ProposalDifferenceCommands.Show(new ProposalDifferenceShowRequest(fixture.ProjectPath,
             ProposalId: fixture.ProposalId, Limitation: "nonsense")).Refusal!;
@@ -127,7 +127,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [InlineData("   ")]
     public void AnEmptyWordIsRefusedInsteadOfBeingTreatedAsNoWord(string word)
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
 
         var refusal = ProposalDifferenceCommands.Show(new ProposalDifferenceShowRequest(fixture.ProjectPath,
             ProposalId: fixture.ProposalId, Word: word)).Refusal!;
@@ -139,7 +139,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void ACodeQuotedInOtherTextDoesNotMakeAWordMatchTheLimitationFilter()
     {
-        using var fixture = new Fixture(_root, cappedAfterMutu: true);
+        using var fixture = new Fixture(_shared, cappedAfterMutu: true);
         var summary = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
         var real = ProposalDifferenceCommands.Show(new ProposalDifferenceShowRequest(fixture.ProjectPath,
             DifferenceId: summary.DifferenceId, Limitation: "capped")).Value!;
@@ -167,7 +167,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void ThePublishedFactsAreTheSameBytesAFreshSerializerWouldWrite()
     {
-        using var fixture = new Fixture(_root, cappedAfterMutu: true);
+        using var fixture = new Fixture(_shared, cappedAfterMutu: true);
         var summary = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
         var words = ProposalDifferenceCommands.Show(new ProposalDifferenceShowRequest(fixture.ProjectPath,
             DifferenceId: summary.DifferenceId, Limit: 200)).Value!.Words;

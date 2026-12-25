@@ -22,7 +22,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [InlineData("applied")]
     public void DecidingTheProposalDropsWordDetailAndKeepsTheSummaryIdentical(string status)
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var produced = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
 
         new ProposalRepository(fixture.Database).SetStatus(CanonicalId.Parse(fixture.ProposalId), status, null);
@@ -41,7 +41,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void DeferringDropsWordDetailAndDecidingFromDeferredLeavesOnlyTheSummary()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var produced = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
         var proposals = new ProposalRepository(fixture.Database);
         var id = CanonicalId.Parse(fixture.ProposalId);
@@ -58,7 +58,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void DeferringTheProposalKeepsTheSummaryIdenticalAndMarksItAsHavingNoWords()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var produced = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
 
         new ProposalRepository(fixture.Database).SetStatus(CanonicalId.Parse(fixture.ProposalId), "deferred", null);
@@ -75,7 +75,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void ADeferredProposalMakesTheDifferenceAgainAndGetsItsWordsBack()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var first = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
         new ProposalRepository(fixture.Database).SetStatus(CanonicalId.Parse(fixture.ProposalId), "deferred", null);
 
@@ -91,7 +91,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void RemakingInTheDeferredStateKeepsItsWordsUntilTheProposalNextChangesStatus()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         ProposalDifferenceCommands.Produce(fixture.ProduceRequest());
         var proposals = new ProposalRepository(fixture.Database);
         var id = CanonicalId.Parse(fixture.ProposalId);
@@ -107,7 +107,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void AFilteredReadAfterTheDropSucceedsWithNoWords()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         ProposalDifferenceCommands.Produce(fixture.ProduceRequest());
         new ProposalRepository(fixture.Database).SetStatus(CanonicalId.Parse(fixture.ProposalId), "withdrawn", null);
 
@@ -121,7 +121,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void ProducingAgainForTheSameTrialTextBaselineAndPolicyReturnsTheExistingDifference()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var first = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!;
 
         var second = ProposalDifferenceCommands.Produce(fixture.ProduceRequest());
@@ -137,7 +137,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void AnotherTrialOfTheSameProposalReplacesTheOldDifferenceForTheText()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var first = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
         var secondJob = fixture.AddTrial("trial-2");
 
@@ -152,7 +152,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void ADecidedProposalWithNoSavedDifferenceSaysSoWithoutSuggestingAnotherComparison()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var undecided = ProposalDifferenceCommands.Show(fixture.ShowRequest());
         new ProposalRepository(fixture.Database).SetStatus(CanonicalId.Parse(fixture.ProposalId), "rejected", null);
 
@@ -169,7 +169,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void PublishingAfterTheProposalIsDecidedStoresNothingAndKeepsTheSavedSummary()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var first = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
         var repository = new ProposalDifferenceRepository(fixture.Database);
         var built = new NewProposalDifference(first with { DifferenceId = "built-before-the-decision" }, []);
@@ -185,7 +185,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void ADecidedProposalReturnsItsSavedSummaryAndRefusesToCompareAnythingNew()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var first = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
         new ProposalRepository(fixture.Database).SetStatus(CanonicalId.Parse(fixture.ProposalId), "rejected", null);
 
@@ -203,7 +203,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void ADecidedProposalWithNoSavedDifferenceRefusesToProduceOne()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         new ProposalRepository(fixture.Database).SetStatus(CanonicalId.Parse(fixture.ProposalId), "withdrawn", null);
 
         var produced = ProposalDifferenceCommands.Produce(fixture.ProduceRequest());
@@ -215,7 +215,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void AReopenedProposalCanBeComparedAgainAndKeepsWordDetailAgain()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var first = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
         var proposals = new ProposalRepository(fixture.Database);
         var id = CanonicalId.Parse(fixture.ProposalId);
@@ -234,7 +234,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void DroppingTheDetailOfAThousandsOfWordsTextLeavesOnlyTheSmallSummary()
     {
-        using var fixture = new Fixture(_root, extraWords: 3000);
+        using var fixture = new Fixture(_shared, extraWords: 3000);
         var produced = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
         Assert.Equal(produced.ListedWordCount, fixture.Count("ProposalDifferenceCases", produced.DifferenceId));
         Assert.InRange(produced.ListedWordCount, 1, produced.Words - 1);
@@ -250,7 +250,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [InlineData("withdrawn")]
     public void AClosedProposalWithARealDifferenceDeletesCleanlyAndKeepsAStandaloneBeforeSide(string status)
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var produced = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
         new ProposalRepository(fixture.Database).SetStatus(CanonicalId.Parse(fixture.ProposalId), status, null);
 
@@ -267,7 +267,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void ArchivingAProposalWhoseDifferenceStillHoldsWordDetailRemovesItWithoutAForeignKeyError()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var produced = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
         fixture.Sql("UPDATE Proposals SET Status = 'rejected';");
         new JobRepository(fixture.Database).DeleteArchived(Assert.Single(fixture.TrialJobIds()));

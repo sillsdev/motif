@@ -24,7 +24,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void ARunCancelledBeforeItStartsSavesNothingAndSaysItWasCancelled()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         using var cancel = new CancellationTokenSource();
         cancel.Cancel();
 
@@ -40,7 +40,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void ARunCancelledWhileComparingSavesNothingAndAnUncancelledRunAfterItStillSaves()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         using var cancel = new CancellationTokenSource();
         var recorder = new Recorder(report =>
         {
@@ -62,7 +62,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void ARunReportsReadingTheTextThenWordsComparedOfTheTotal()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var recorder = new Recorder();
 
         var outcome = ProposalDifferenceCommands.Produce(fixture.ProduceRequest(), recorder, CancellationToken.None);
@@ -81,7 +81,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void APublishCancelledJustBeforeTheCommitRollsEverythingBackAndAnUncancelledOneStillSaves()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var produced = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!;
         var summary = produced.Summary with { DifferenceId = "difference/late-cancel" };
         var difference = new NewProposalDifference(summary, [.. produced.Words.Select((word, index) =>

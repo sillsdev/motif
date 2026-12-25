@@ -14,7 +14,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void TheSummaryCarriesEveryPinOfBothAssessmentsByValue()
     {
-        using var fixture = new Fixture(_root, beforeParserSha: ParserOne, afterParserSha: ParserOne);
+        using var fixture = new Fixture(_shared, beforeParserSha: ParserOne, afterParserSha: ParserOne);
 
         var summary = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
 
@@ -32,7 +32,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void ASummaryReadBackAfterBothAssessmentsAreGoneStillHoldsTheirPins()
     {
-        using var fixture = new Fixture(_root, beforeParserSha: ParserOne, afterParserSha: ParserOne);
+        using var fixture = new Fixture(_shared, beforeParserSha: ParserOne, afterParserSha: ParserOne);
         var produced = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
 
         fixture.Sql("PRAGMA foreign_keys = OFF; DELETE FROM Assessments;");
@@ -47,8 +47,8 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void ADifferingParserIsFlaggedInTheSummaryWithBothVersionsAndAMissingOneIsNot()
     {
-        using var differing = new Fixture(_root, beforeParserSha: ParserOne, afterParserSha: ParserTwo);
-        using var unrecorded = new Fixture(_root, beforeParserSha: ParserOne);
+        using var differing = new Fixture(_shared, beforeParserSha: ParserOne, afterParserSha: ParserTwo);
+        using var unrecorded = new Fixture(_shared, beforeParserSha: ParserOne);
 
         var flagged = ProposalDifferenceCommands.Produce(differing.ProduceRequest()).Value!.Summary;
         var quiet = ProposalDifferenceCommands.Produce(unrecorded.ProduceRequest()).Value!.Summary;
@@ -64,7 +64,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void WordsTheTrialMeasuredThatTheTextLacksAreCountedAndNotCompared()
     {
-        using var fixture = new Fixture(_root, outsideText: ["zzz", "yyy"]);
+        using var fixture = new Fixture(_shared, outsideText: ["zzz", "yyy"]);
 
         var produced = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!;
 
@@ -76,7 +76,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void LimitationCountsNameHowManyWordsASearchLimitTouched()
     {
-        using var fixture = new Fixture(_root, cappedAfterMutu: true);
+        using var fixture = new Fixture(_shared, cappedAfterMutu: true);
 
         var summary = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
 
@@ -87,7 +87,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void TheSavedSummaryOfAThousandsOfWordsTextStaysUnderEightKilobytes()
     {
-        using var fixture = new Fixture(_root, extraWords: 3000, cappedAfterMutu: true, outsideText: ["zzz"],
+        using var fixture = new Fixture(_shared, extraWords: 3000, cappedAfterMutu: true, outsideText: ["zzz"],
             beforeParserSha: ParserOne, afterParserSha: ParserTwo);
 
         var produced = ProposalDifferenceCommands.Produce(fixture.ProduceRequest());
@@ -101,7 +101,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void ProducingAgainForTheSameProposalAndTextLeavesOneDifference()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var first = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
         var second = new ProposalDifferenceRepository(fixture.Database);
 

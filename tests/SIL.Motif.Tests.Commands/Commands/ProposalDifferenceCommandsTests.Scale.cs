@@ -47,7 +47,7 @@ public sealed partial class ProposalDifferenceCommandsTests
             System.Globalization.CultureInfo.InvariantCulture);
         var mode = Environment.GetEnvironmentVariable("MOTIF_DIFFERENCE_SCALE_MODE") ?? "uniform";
         var zipf = mode is "zipf" or "wide";
-        using var fixture = new Fixture(_root, extraWords: words, variedExtraWords: mode != "uniform",
+        using var fixture = new Fixture(_shared, extraWords: words, variedExtraWords: mode != "uniform",
             limitedExtraWords: mode == "wide",
             placesOfExtraWord: zipf ? i => Math.Max(1, (int)(words * 0.1 / (i + 1))) : null);
         _output.WriteLine($"DIFFERENCE PRODUCE {mode} fixture of {words:N0} words ready");

@@ -17,7 +17,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     public void ADifferenceAgainstEachReferenceIsKeptForTheSameText()
     {
         LoadAgentEvaluationKind();
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         fixture.StageAppliedAgentApproval(SitaAnalysis);
         var human = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
 
@@ -33,7 +33,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     public void ProducingAgainstOneReferenceReplacesOnlyThatReferencesDifference()
     {
         LoadAgentEvaluationKind();
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var human = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
         var first = ProduceSourceValidated(fixture.ProduceRequest()).Value!.Summary;
         fixture.StageAppliedAgentApproval(SitaAnalysis);
@@ -50,7 +50,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     public void ShowReadsTheDifferenceOfTheReferenceAskedForAndListsEverySavedOneWithItsTextAndReference()
     {
         LoadAgentEvaluationKind();
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var human = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
         var sourceValidated = ProduceSourceValidated(fixture.ProduceRequest()).Value!.Summary;
 
@@ -76,7 +76,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void ShowRefusesATextOrReferenceTheProposalHasNoDifferenceFor()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         ProposalDifferenceCommands.Produce(fixture.ProduceRequest());
 
         var otherReference = ProposalDifferenceCommands.Show(fixture.ShowRequest() with
@@ -98,7 +98,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void ADifferenceForAnotherTextSitsBesideTheFirstAndReplacesNothing()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var first = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
         var otherText = Guid.NewGuid().ToString("D");
 
@@ -116,7 +116,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void ASiblingSummaryThatNoLongerMatchesItsDigestIsCountedAndTheShowStillSucceeds()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var first = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
         var repository = new ProposalDifferenceRepository(fixture.Database);
         foreach (var id in new[] { "difference/bad", "difference/broken" })
@@ -147,7 +147,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void ADamagedNewestDifferenceIsNamedAndTheNewestReadableOneShows()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var first = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
         var otherText = Guid.NewGuid().ToString("D");
         new ProposalDifferenceRepository(fixture.Database).Publish(new NewProposalDifference(first with
@@ -170,7 +170,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void ADamagedDifferenceStaysReadableByIdOnlyAsARefusalAndIsNamedWhenNoneCanBeRead()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var first = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
         fixture.Sql($"UPDATE ProposalDifferences SET SummaryJson = SummaryJson || ' ' WHERE DifferenceId = '{first.DifferenceId}';");
 
@@ -188,7 +188,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void ProducingAgainReplacesADamagedDifferenceForThatTextAndReference()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var first = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
         fixture.Sql($"UPDATE ProposalDifferences SET SummaryJson = SummaryJson || ' ' WHERE DifferenceId = '{first.DifferenceId}';");
 
@@ -204,7 +204,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void TheListOfSavedDifferencesIsBoundedAndCountsTheRest()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var first = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
         var repository = new ProposalDifferenceRepository(fixture.Database);
         for (var index = 0; index < ProposalDifferenceRepository.MostListed + 5; index++)
@@ -224,7 +224,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     public void TheWindowOverloadMakesAHumanDifferenceBesideASavedSourceValidatedOne()
     {
         LoadAgentEvaluationKind();
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         fixture.StageAppliedAgentApproval(SitaAnalysis);
         var saved = ProduceSourceValidated(fixture.ProduceRequest()).Value!.Summary;
 
@@ -239,7 +239,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void TheWindowOverloadAnswersFromASavedHumanDifferenceWhenNothingChanged()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var saved = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
 
         var again = ProduceAsTheWindowDoes(fixture.ProduceRequest());
@@ -251,7 +251,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void AnUnknownReferenceNameIsStillRefused()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
 
         var refused = ProposalDifferenceCommands.Produce(fixture.ProduceRequest(), "both");
 

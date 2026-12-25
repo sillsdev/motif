@@ -11,7 +11,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     {
         const string precomposed = "sit\u00E1";
         const string decomposed = "sita\u0301";
-        using var fixture = new Fixture(_root, sitaTrial: decomposed, sitaText: precomposed);
+        using var fixture = new Fixture(_shared, sitaTrial: decomposed, sitaText: precomposed);
 
         var made = ProposalDifferenceCommands.Produce(fixture.ProduceRequest());
 
