@@ -358,7 +358,7 @@ internal static class AgentTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeEditNaturalClass(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"),
                 a.IntentJson("target", "expectedMembers", "members")), c.Actor),
-                r => $"Draft now has {r.OperationCount} member changes. Review RelatedObjects before Finalize; only a person can Apply."))) { Requests = [typeof(ComposeEditNaturalClassRequest)] },
+                r => $"Draft now has {r.OperationCount} member changes. Review RelatedObjects before Finalize; nothing touches the live project until Apply."))) { Requests = [typeof(ComposeEditNaturalClassRequest)] },
 
         new("motif_relink_natural_class",
             string.Empty,
@@ -380,7 +380,7 @@ internal static class AgentTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeRelinkNaturalClass(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"),
                 a.IntentJson("source", "replacement", "replacementCreationOperation", "environments", "ruleContexts")), c.Actor),
-                r => $"Draft now has {r.OperationCount} relinks. Review RelatedObjects against the declared scope; only a person can Apply."))) { Requests = [typeof(ComposeRelinkNaturalClassRequest)] },
+                r => $"Draft now has {r.OperationCount} relinks. Review RelatedObjects against the declared scope; nothing touches the live project until Apply."))) { Requests = [typeof(ComposeRelinkNaturalClassRequest)] },
 
         new("motif_add_environment",
             string.Empty,
@@ -439,7 +439,7 @@ internal static class AgentTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorAffixSlot(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"),
                 a.IntentJson("category", "name", "ws", "optional", "assignments", "copyAssignmentsFrom")), c.Actor),
-                r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeAuthorAffixSlotRequest)] },
+                r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; nothing touches the live project until Apply."))) { Requests = [typeof(ComposeAuthorAffixSlotRequest)] },
 
         new("motif_add_inflection_feature",
             string.Empty,
@@ -522,7 +522,7 @@ internal static class AgentTools
                 c.ProjectPath, c.ProductVersion, a.Required("draft"),
                 a.IntentJson("form", "formWs", "morphType", "gloss", "analysisWs", "definition", "msa", "inflectionClasses",
                     "environments")), c.Actor),
-                r => $"Draft now has {r.OperationCount} changes. Dry Run, try the new word with motif_explain, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeAuthorLexicalEntryRequest)] },
+                r => $"Draft now has {r.OperationCount} changes. Dry Run, try the new word with motif_explain, then Finalize; nothing touches the live project until Apply."))) { Requests = [typeof(ComposeAuthorLexicalEntryRequest)] },
 
         new("motif_add_alternate_form",
             string.Empty,
@@ -545,7 +545,7 @@ internal static class AgentTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorAlternateForm(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"),
                 a.IntentJson("entry", "form", "formWs", "morphType", "environments", "inflectionClasses", "placement")), c.Actor),
-                r => $"Draft now has {r.OperationCount} changes. Dry Run, try the affected words with motif_explain, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeAuthorAlternateFormRequest)] },
+                r => $"Draft now has {r.OperationCount} changes. Dry Run, try the affected words with motif_explain, then Finalize; nothing touches the live project until Apply."))) { Requests = [typeof(ComposeAuthorAlternateFormRequest)] },
 
         new("motif_add_part_of_speech",
             string.Empty,
@@ -563,7 +563,7 @@ internal static class AgentTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorPartOfSpeech(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"),
                 a.IntentJson("name", "ws", "abbreviation", "parent")), c.Actor),
-                r => $"Draft now has {r.OperationCount} changes. Use a createdObjects[].id as the category of new entries, slots and affixes; Dry Run, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeAuthorPartOfSpeechRequest)] },
+                r => $"Draft now has {r.OperationCount} changes. Use a createdObjects[].id as the category of new entries, slots and affixes; Dry Run, then Finalize; nothing touches the live project until Apply."))) { Requests = [typeof(ComposeAuthorPartOfSpeechRequest)] },
 
         new("motif_add_affix_template",
             string.Empty,
@@ -582,7 +582,7 @@ internal static class AgentTools
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorAffixTemplate(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"), AuthorAffixTemplateIntent(a)), c.Actor),
-                r => $"Draft now has {r.OperationCount} operations. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeAuthorAffixTemplateRequest)] },
+                r => $"Draft now has {r.OperationCount} operations. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; nothing touches the live project until Apply."))) { Requests = [typeof(ComposeAuthorAffixTemplateRequest)] },
 
         new("motif_compose_batch",
             string.Empty,
@@ -646,7 +646,7 @@ internal static class AgentTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(
                 ProposalCommands.ComposeEditAdhocProhibition(new(c.ProjectPath, c.ProductVersion,
                     a.Required("draft"), EditAdhocProhibitionIntent(a)), c.Actor),
-                r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeEditAdhocProhibitionRequest)] },
+                r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; nothing touches the live project until Apply."))) { Requests = [typeof(ComposeEditAdhocProhibitionRequest)] },
 
         new("motif_edit_affix_slot",
             string.Empty,
@@ -665,7 +665,7 @@ internal static class AgentTools
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeEditAffixSlot(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"), EditAffixSlotIntent(a)), c.Actor),
-                r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeEditAffixSlotRequest)] },
+                r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; nothing touches the live project until Apply."))) { Requests = [typeof(ComposeEditAffixSlotRequest)] },
         new("motif_edit_affix_template",
             string.Empty,
             AgentClass.Draft,
@@ -682,7 +682,7 @@ internal static class AgentTools
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeEditAffixTemplate(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"), EditAffixTemplateIntent(a)), c.Actor),
-                r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeEditAffixTemplateRequest)] },
+                r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; nothing touches the live project until Apply."))) { Requests = [typeof(ComposeEditAffixTemplateRequest)] },
         new("motif_edit_inflectional_affix",
             string.Empty,
             AgentClass.Draft,
@@ -697,7 +697,7 @@ internal static class AgentTools
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeEditInflectionalAffix(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"), EditInflectionalAffixIntent(a)), c.Actor),
-                r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeEditInflectionalAffixRequest)] },
+                r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; nothing touches the live project until Apply."))) { Requests = [typeof(ComposeEditInflectionalAffixRequest)] },
         new("motif_edit_allomorph_condition",
             string.Empty,
             AgentClass.Draft,
@@ -714,7 +714,7 @@ internal static class AgentTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeEditAllomorphCondition(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"),
                 a.IntentJson("target", "field", "expectedEnvironments", "environments")), c.Actor),
-                r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeEditAllomorphConditionRequest)] },
+                r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; nothing touches the live project until Apply."))) { Requests = [typeof(ComposeEditAllomorphConditionRequest)] },
         new("motif_order_allomorphs",
             string.Empty,
             AgentClass.Draft,
@@ -730,7 +730,7 @@ internal static class AgentTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeOrderAllomorphs(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"),
                 a.IntentJson("target", "expectedAlternates", "alternates")), c.Actor),
-                r => $"Draft now has {r.OperationCount} moves. Run motif_dry_run and motif_trial, revise, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeOrderAllomorphsRequest)] },
+                r => $"Draft now has {r.OperationCount} moves. Run motif_dry_run and motif_trial, revise, then Finalize; nothing touches the live project until Apply."))) { Requests = [typeof(ComposeOrderAllomorphsRequest)] },
         new("motif_add_text",
             string.Empty,
             AgentClass.Draft,
@@ -748,7 +748,7 @@ internal static class AgentTools
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorText(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"), a.IntentJson("title", "ws", "analysisWs", "paragraphs")), c.Actor),
-                r => $"Draft now has {r.OperationCount} changes. Created ids are listed in createdObjects. Run motif_dry_run, revise, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeAuthorTextRequest)] },
+                r => $"Draft now has {r.OperationCount} changes. Created ids are listed in createdObjects. Run motif_dry_run, revise, then Finalize; nothing touches the live project until Apply."))) { Requests = [typeof(ComposeAuthorTextRequest)] },
         new("motif_decide_analysis",
             string.Empty,
             AgentClass.Draft,
@@ -777,7 +777,7 @@ internal static class AgentTools
                 c.ProjectPath, c.ProductVersion, a.Required("draft"),
                 a.IntentJson("decision", "wordform", "morphs", "intendedForm", "note", "change", "group", "rationale"),
                 Autonomous: true), c.Actor),
-                r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run, revise, then Finalize; only a person can Apply."))) { Requests = [typeof(ComposeEditAnalysisDecisionRequest)] },
+                r => $"Draft now has {r.OperationCount} changes. Run motif_dry_run, revise, then Finalize; nothing touches the live project until Apply."))) { Requests = [typeof(ComposeEditAnalysisDecisionRequest)] },
         new("motif_parsimony_record_types",
             string.Empty,
             AgentClass.Read,

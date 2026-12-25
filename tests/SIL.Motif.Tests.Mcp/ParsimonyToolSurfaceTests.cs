@@ -62,7 +62,7 @@ public sealed class ParsimonyToolSurfaceTests
         Assert.Equal(ExperimentalTools.Order(StringComparer.Ordinal),
             MotifMcpServer.Expose(profile).Select(tool => tool.Name).Order(StringComparer.Ordinal));
         Assert.Contains("experimental", profile.Description!, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("only a person can Apply", profile.Instructions!, StringComparison.Ordinal);
+        Assert.Contains("nothing touches the live project until Apply", profile.Instructions!, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -89,12 +89,13 @@ public sealed class ParsimonyToolSurfaceTests
     }
 
     [Fact]
-    public void ParsimonyDraftToolsStateThatOnlyAPersonCanApply()
+    public void ParsimonyDraftToolsStateThatChangesWaitUntilApply()
     {
         var tools = MotifMcpServer.Expose(ToolProfile.Load(ShippedProfile("parsimony-experimental")));
 
         var dispose = Assert.Single(tools, tool => tool.Name == "motif_dispose_parsimony_finding");
-        Assert.Contains("person", dispose.Description, StringComparison.Ordinal);
+        Assert.Contains("Apply", dispose.Description, StringComparison.Ordinal);
+        Assert.Contains("Draft", dispose.Description, StringComparison.Ordinal);
     }
 
     [Fact]
