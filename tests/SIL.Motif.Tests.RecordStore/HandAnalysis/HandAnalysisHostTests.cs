@@ -168,7 +168,7 @@ public sealed class HandAnalysisHostTests : IDisposable
         var liveField = typeof(HandAnalysisHost).GetField("live", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
         Assert.NotNull(liveField);
         var live = (System.Collections.ICollection)liveField.GetValue(host)!;
-        Assert.Equal(0, live.Count);
+        Assert.Empty(live);
     }
 
     [Fact]

@@ -124,8 +124,8 @@ public sealed class PanGlossScreenRowsTests
 
         Assert.Equal(words, rows.Count);
         Assert.All(rows, row => Assert.Equal("budget.query-answers", row.QueryReason));
-        Assert.Equal(1, rows.Select(row => row.QueryReason).Distinct(ReferenceEqualityComparer.Instance).Count());
-        Assert.Equal(1, rows.Select(row => row.Reason).Distinct(ReferenceEqualityComparer.Instance).Count());
+        Assert.Single(rows.Select(row => row.QueryReason).Distinct(ReferenceEqualityComparer.Instance));
+        Assert.Single(rows.Select(row => row.Reason).Distinct(ReferenceEqualityComparer.Instance));
         var retained = RetainedBytes(rows);
         // The old per-word query map held 2,000 strings a word, near 700 MB here.
         Assert.True(retained < 10_000_000, $"retained {retained:N0} bytes");
