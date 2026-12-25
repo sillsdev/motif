@@ -98,7 +98,7 @@ public sealed class ProjectStoreOperationFactsTests : IDisposable
     [Fact]
     public void AnnotatedIOExceptionKeepsOperationIoRefusalAndAddsItsDiagnostics()
     {
-        const int expectedHResult = unchecked((int)0x80070020);
+        const int expectedHResult = unchecked((int)0x80070017);
         var exception = new IOException("controlled publication failure", expectedHResult);
         exception.Data["baselinePublicationPhase"] = "archive-extraction";
         var projectPath = CreateProject("io");
@@ -113,9 +113,39 @@ public sealed class ProjectStoreOperationFactsTests : IDisposable
         Assert.Equal(exception.Message, refusal.Facts["exceptionDetail"]);
         Assert.Equal(projectPath, refusal.Facts["fwDataPath"]);
         Assert.Equal("archive-extraction", refusal.Facts["baselinePublicationPhase"]);
-        Assert.Equal("0x80070020", refusal.Facts["exceptionHResult"]);
+        Assert.Equal("0x80070017", refusal.Facts["exceptionHResult"]);
         Assert.Equal(typeof(IOException).FullName, refusal.Facts["exceptionType"]);
         Assert.Equal(5, refusal.Facts.Count);
+    }
+
+    [Fact]
+    public void SharingViolationIOExceptionIsBusyAndRetrySafe()
+    {
+        var projectPath = CreateProject("sharing");
+        foreach (var exception in new[]
+        {
+            new IOException($"file locked: {projectPath}", unchecked((int)0x80070020)),
+            new IOException($"The process cannot access the file '{Path.GetFileName(projectPath)}' because it is being used by another process."),
+        })
+        {
+            var outcome = ProjectStoreCommand.Run<string>(projectPath, "1.0", (_, _) => throw exception);
+
+            Assert.False(outcome.Succeeded);
+            var refusal = outcome.Refusal!;
+            Assert.Equal("project.operation-io", refusal.Code);
+            Assert.Equal(FailureReason.Busy, refusal.Reason);
+            Assert.True(FailureEnvelope.IsRetrySafe(refusal.Reason));
+            Assert.Contains(Path.GetFileName(projectPath), refusal.Message, StringComparison.Ordinal);
+            Assert.Equal(exception.Message, refusal.Facts["exceptionDetail"]);
+            Assert.Equal(projectPath, refusal.Facts["fwDataPath"]);
+        }
+
+        var nonProject = ProjectStoreCommand.Run<string>(projectPath, "1.0",
+            (_, _) => throw new IOException("words file held", unchecked((int)0x80070020)));
+        Assert.False(nonProject.Succeeded);
+        Assert.Equal("project.operation-io", nonProject.Refusal!.Code);
+        Assert.Equal(FailureReason.Refused, nonProject.Refusal.Reason);
+        Assert.False(FailureEnvelope.IsRetrySafe(nonProject.Refusal.Reason));
     }
 
     [Fact]
