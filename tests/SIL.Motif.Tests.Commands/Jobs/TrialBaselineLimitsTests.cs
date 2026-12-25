@@ -14,6 +14,7 @@ using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Timing;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Jobs;
+using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
 using Xunit;
 
@@ -24,35 +25,414 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
 {
     private const string ProductVersion = "1.0";
     private readonly WalkthroughTemplate _template;
-    private readonly string _projectRoot;
-    private readonly string _fwDataPath;
-    private readonly string _managedRoot;
     private readonly string _parser;
+    private string? _managedRoot;
+    private string? _fwDataPath;
 
-    public sealed class WalkthroughTemplate(PristineProjectFixture pristine) : IDisposable
+    public sealed class WalkthroughTemplate : IDisposable
     {
-        private readonly WalkthroughProject _project = new(pristine);
+        private static readonly string[] ParserSidecars =
+        [
+            "_fake-pangloss.json",
+            "_pangloss-invocations.log",
+            "_pangloss-serve-trace-requests.log",
+            "_pangloss-stored-analyses.log",
+            "_pangloss-argv.json",
+            "_pangloss-environment.json",
+        ];
+
+        private readonly WalkthroughProject _project;
+        private readonly string _root;
+        private readonly List<string> _workDirs = [];
+        private SettledSnapshot? _settled50M;
+        private RunSnapshot? _defaultRun;
+        private ProjectSnapshot? _saved5000;
+        private RunSnapshot? _saved5000DefaultRun;
+        private FrozenRunSnapshot? _saved5000ExplicitRun;
+
+        public WalkthroughTemplate(PristineProjectFixture pristine)
+        {
+            _project = new WalkthroughProject(pristine);
+            _root = MachineScope.UniqueScratch("motif-baseline-limits-shared-");
+            Directory.CreateDirectory(_root);
+            ParserPath = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "parser"));
+        }
+
+        internal sealed record ProjectSnapshot(string WorkDir, string SnapshotDir, string FwDataPath);
+
+        internal sealed record SettledSnapshot(
+            string WorkDir, string SnapshotDir, string FwDataPath, string? InvocationsLog,
+            AssessmentRecord Before, TrialJobInput Trial);
+
+        internal sealed record RunSnapshot(
+            string WorkDir, string SnapshotDir, string FwDataPath, string? InvocationsLog,
+            EnqueueTrialRequest Request, AssessmentRecord Before, TrialJobInput Trial);
+
+        internal sealed record FrozenRunSnapshot(
+            string WorkDir, string SnapshotDir, string FwDataPath, string? InvocationsLog,
+            EnqueueTrialRequest Request, string JobId, AssessmentRecord Before, TrialJobInput Trial);
+
         public string SourceDir => Path.GetDirectoryName(_project.FwDataPath)!;
         public string FwDataFileName => Path.GetFileName(_project.FwDataPath);
         public SeededProject Seed => _project.Seed;
-        public void Dispose() => _project.Dispose();
+        public string ParserPath { get; }
+
+        internal void ResetParser(string? invocationsLog = null)
+        {
+            var dir = Path.GetDirectoryName(ParserPath)!;
+            foreach (var name in ParserSidecars)
+            {
+                var path = Path.Combine(dir, name);
+                if (File.Exists(path)) File.Delete(path);
+            }
+            if (invocationsLog is not null)
+                File.WriteAllText(Path.Combine(dir, "_pangloss-invocations.log"), invocationsLog);
+        }
+
+        private string? ReadInvocationsLog()
+        {
+            var path = Path.Combine(Path.GetDirectoryName(ParserPath)!, "_pangloss-invocations.log");
+            return File.Exists(path) ? File.ReadAllText(path) : null;
+        }
+
+        internal (string ManagedRoot, string FwDataPath) PrepareFreshWork()
+        {
+            var workDir = TrackWorkDir(Path.Combine(_root, "fresh-work"));
+            QuiesceAndTryDeleteWorkDir(workDir);
+            var projectDir = Path.Combine(workDir, "project");
+            PristineProjectFixture.CopyFieldWorksProjectFiles(SourceDir, projectDir);
+            return (workDir, Path.Combine(projectDir, FwDataFileName));
+        }
+
+        internal SettledSnapshot RestoreSettled50M(Func<string, string, (AssessmentRecord Before, TrialJobInput Trial)> build)
+        {
+            if (_settled50M is null)
+            {
+                var workDir = TrackWorkDir(Path.Combine(_root, "settled-50m-work"));
+                var snapshotDir = Path.Combine(_root, "settled-50m-snapshot");
+                try
+                {
+                    ResetParser();
+                    var fwDataPath = InitWorkDir(workDir);
+                    var (before, trial) = build(workDir, fwDataPath);
+                    var log = ReadInvocationsLog();
+                    SnapshotDirectoryAtomic(workDir, fwDataPath, snapshotDir);
+                    _settled50M = new SettledSnapshot(workDir, snapshotDir, fwDataPath, log, before, trial);
+                }
+                catch
+                {
+                    QuiesceAndTryDeleteWorkDir(workDir);
+                    TryDeleteDirectory(snapshotDir);
+                    throw;
+                }
+            }
+            var entry = _settled50M;
+            RestoreDirectory(entry.SnapshotDir, entry.WorkDir, entry.FwDataPath);
+            ResetParser(entry.InvocationsLog);
+            return entry;
+        }
+
+        internal SettledSnapshot GetSettled50M(Func<string, string, (AssessmentRecord Before, TrialJobInput Trial)> build)
+        {
+            if (_settled50M is not null) return _settled50M;
+            return RestoreSettled50M(build);
+        }
+
+        internal RunSnapshot RestoreDefaultRun(Func<string, string, (EnqueueTrialRequest Request, AssessmentRecord Before, TrialJobInput Trial)> build)
+        {
+            if (_defaultRun is null)
+            {
+                var workDir = TrackWorkDir(Path.Combine(_root, "default-run-work"));
+                var snapshotDir = Path.Combine(_root, "default-run-snapshot");
+                try
+                {
+                    ResetParser();
+                    var fwDataPath = InitWorkDir(workDir);
+                    var (request, before, trial) = build(workDir, fwDataPath);
+                    var log = ReadInvocationsLog();
+                    SnapshotDirectoryAtomic(workDir, fwDataPath, snapshotDir);
+                    _defaultRun = new RunSnapshot(workDir, snapshotDir, fwDataPath, log, request, before, trial);
+                }
+                catch
+                {
+                    QuiesceAndTryDeleteWorkDir(workDir);
+                    TryDeleteDirectory(snapshotDir);
+                    throw;
+                }
+            }
+            var entry = _defaultRun;
+            RestoreDirectory(entry.SnapshotDir, entry.WorkDir, entry.FwDataPath);
+            ResetParser(entry.InvocationsLog);
+            return entry;
+        }
+
+        internal RunSnapshot GetDefaultRun(Func<string, string, (EnqueueTrialRequest Request, AssessmentRecord Before, TrialJobInput Trial)> build)
+        {
+            if (_defaultRun is not null) return _defaultRun;
+            return RestoreDefaultRun(build);
+        }
+
+        internal ProjectSnapshot RestoreSaved5000(Action<string> saveDefault)
+        {
+            if (_saved5000 is null)
+            {
+                var workDir = TrackWorkDir(Path.Combine(_root, "saved-5000-work"));
+                var snapshotDir = Path.Combine(_root, "saved-5000-snapshot");
+                try
+                {
+                    ResetParser();
+                    var fwDataPath = InitWorkDir(workDir);
+                    saveDefault(fwDataPath);
+                    SnapshotDirectoryAtomic(workDir, fwDataPath, snapshotDir);
+                    _saved5000 = new ProjectSnapshot(workDir, snapshotDir, fwDataPath);
+                }
+                catch
+                {
+                    QuiesceAndTryDeleteWorkDir(workDir);
+                    TryDeleteDirectory(snapshotDir);
+                    throw;
+                }
+            }
+            var entry = _saved5000;
+            RestoreDirectory(entry.SnapshotDir, entry.WorkDir, entry.FwDataPath);
+            ResetParser();
+            return entry;
+        }
+
+        internal RunSnapshot GetSaved5000DefaultRun(Func<string, string, (EnqueueTrialRequest Request, AssessmentRecord Before, TrialJobInput Trial)> build)
+        {
+            if (_saved5000DefaultRun is null)
+            {
+                var workDir = TrackWorkDir(Path.Combine(_root, "saved-5000-default-run-work"));
+                var snapshotDir = Path.Combine(_root, "saved-5000-default-run-snapshot");
+                try
+                {
+                    ResetParser();
+                    var fwDataPath = InitWorkDir(workDir);
+                    var (request, before, trial) = build(workDir, fwDataPath);
+                    var log = ReadInvocationsLog();
+                    SnapshotDirectoryAtomic(workDir, fwDataPath, snapshotDir);
+                    _saved5000DefaultRun = new RunSnapshot(workDir, snapshotDir, fwDataPath, log, request, before, trial);
+                }
+                catch
+                {
+                    QuiesceAndTryDeleteWorkDir(workDir);
+                    TryDeleteDirectory(snapshotDir);
+                    throw;
+                }
+            }
+            return _saved5000DefaultRun;
+        }
+
+        internal FrozenRunSnapshot RestoreSaved5000ExplicitRun(
+            Func<string, string, (EnqueueTrialRequest Request, string JobId, AssessmentRecord Before, TrialJobInput Trial)> build)
+        {
+            if (_saved5000ExplicitRun is null)
+            {
+                var workDir = TrackWorkDir(Path.Combine(_root, "saved-5000-explicit-run-work"));
+                var snapshotDir = Path.Combine(_root, "saved-5000-explicit-run-snapshot");
+                try
+                {
+                    ResetParser();
+                    var fwDataPath = InitWorkDir(workDir);
+                    var (request, jobId, before, trial) = build(workDir, fwDataPath);
+                    var log = ReadInvocationsLog();
+                    SnapshotDirectoryAtomic(workDir, fwDataPath, snapshotDir);
+                    _saved5000ExplicitRun = new FrozenRunSnapshot(workDir, snapshotDir, fwDataPath, log, request, jobId, before, trial);
+                }
+                catch
+                {
+                    QuiesceAndTryDeleteWorkDir(workDir);
+                    TryDeleteDirectory(snapshotDir);
+                    throw;
+                }
+            }
+            var entry = _saved5000ExplicitRun;
+            RestoreDirectory(entry.SnapshotDir, entry.WorkDir, entry.FwDataPath);
+            ResetParser(entry.InvocationsLog);
+            return entry;
+        }
+
+        internal FrozenRunSnapshot GetSaved5000ExplicitRun(
+            Func<string, string, (EnqueueTrialRequest Request, string JobId, AssessmentRecord Before, TrialJobInput Trial)> build)
+        {
+            if (_saved5000ExplicitRun is not null) return _saved5000ExplicitRun;
+            return RestoreSaved5000ExplicitRun(build);
+        }
+
+        private string TrackWorkDir(string workDir)
+        {
+            if (!_workDirs.Contains(workDir, StringComparer.OrdinalIgnoreCase))
+                _workDirs.Add(workDir);
+            return workDir;
+        }
+
+        private string InitWorkDir(string workDir)
+        {
+            QuiesceAndTryDeleteWorkDir(workDir);
+            var projectDir = Path.Combine(workDir, "project");
+            PristineProjectFixture.CopyFieldWorksProjectFiles(SourceDir, projectDir);
+            return Path.Combine(projectDir, FwDataFileName);
+        }
+
+        private static string StorePathFor(string fwDataPath)
+        {
+            var full = Path.GetFullPath(fwDataPath);
+            var project = new SIL.Motif.Contract.Projects.ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string fwDataPath, string targetDir)
+        {
+            var storePath = StorePathFor(fwDataPath);
+            StoreFiles.Quiesce(storePath);
+            if (File.Exists(storePath))
+                MotifDatabase.CheckpointHeldExclusively(storePath);
+            foreach (var db in Directory.EnumerateFiles(sourceDir, "*.motif.db", SearchOption.AllDirectories))
+            {
+                if (string.Equals(db, storePath, StringComparison.OrdinalIgnoreCase)) continue;
+                StoreFiles.Quiesce(db);
+                MotifDatabase.CheckpointHeldExclusively(db);
+            }
+            var stagingDir = targetDir + ".staging";
+            TryDeleteDirectory(stagingDir);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                TryDeleteDirectory(targetDir);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static void RestoreDirectory(string snapshotDir, string workDir, string workFwDataPath)
+        {
+            var workStorePath = StorePathFor(workFwDataPath);
+            TryQuiesce(workStorePath);
+            if (Directory.Exists(workDir))
+            {
+                QuiesceAllDatabases(workDir);
+                Directory.Delete(workDir, recursive: true);
+            }
+            TryDeleteOrphanSidecars(workStorePath);
+            CopyDirectory(snapshotDir, workDir);
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+            }
+        }
+
+        internal static void QuiesceAllDatabases(string directory)
+        {
+            try
+            {
+                foreach (var fwData in Directory.EnumerateFiles(directory, "*.fwdata", SearchOption.AllDirectories))
+                    TryQuiesce(StorePathFor(fwData));
+                foreach (var db in Directory.EnumerateFiles(directory, "*.motif.db", SearchOption.AllDirectories))
+                    TryQuiesce(db);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        internal static void TryQuiesce(string storePath)
+        {
+            try { StoreFiles.Quiesce(storePath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void TryDeleteOrphanSidecars(string storePath)
+        {
+            try { StoreFiles.DeleteOrphanSidecars(storePath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        internal static void QuiesceAndTryDeleteWorkDir(string workDir)
+        {
+            if (!Directory.Exists(workDir)) return;
+            QuiesceAllDatabases(workDir);
+            TryDeleteDirectory(workDir);
+        }
+
+        private static void TryDeleteDirectory(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            foreach (var workDir in _workDirs)
+                QuiesceAndTryDeleteWorkDir(workDir);
+            QuiesceAndTryDeleteWorkDir(_root);
+            _project.Dispose();
+        }
     }
 
     public TrialBaselineLimitsTests(WalkthroughTemplate template)
     {
         _template = template;
-        _managedRoot = MachineScope.UniqueScratch("motif-baseline-limits-");
-        _projectRoot = Path.Combine(_managedRoot, "project");
-        PristineProjectFixture.CopyFieldWorksProjectFiles(template.SourceDir, _projectRoot);
-        _fwDataPath = Path.Combine(_projectRoot, template.FwDataFileName);
-        _parser = FakeParser.CopyRecordingInvocations(Path.Combine(_managedRoot, "parser"));
+        _parser = template.ParserPath;
+        _template.ResetParser();
+    }
+
+    private string ManagedRoot
+    {
+        get
+        {
+            if (_managedRoot is null) EnsureFresh();
+            return _managedRoot!;
+        }
+    }
+
+    private string FwDataPath
+    {
+        get
+        {
+            if (_fwDataPath is null) EnsureFresh();
+            return _fwDataPath!;
+        }
+    }
+
+    private void EnsureFresh()
+    {
+        (_managedRoot, _fwDataPath) = _template.PrepareFreshWork();
+    }
+
+    private void UseWorkspace(string managedRoot, string fwDataPath)
+    {
+        _managedRoot = managedRoot;
+        _fwDataPath = fwDataPath;
     }
 
     public void Dispose()
     {
-        try { if (Directory.Exists(_managedRoot)) Directory.Delete(_managedRoot, recursive: true); }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
+        if (_managedRoot is not null && Directory.Exists(_managedRoot))
+            WalkthroughTemplate.QuiesceAllDatabases(_managedRoot);
+        if (_fwDataPath is not null)
+        {
+            var full = Path.GetFullPath(_fwDataPath);
+            var project = new SIL.Motif.Contract.Projects.ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+            WalkthroughTemplate.TryQuiesce(ProjectDatabaseCatalog.DatabasePathFor(project));
+        }
     }
 
     [Theory]
@@ -113,22 +493,21 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
     [Fact]
     public void AutomaticBaselineAndTrialUseTheSavedSelectionLimitsForNamedWords()
     {
-        SaveDefault(SelectionLimitPolicy.Explicit(new ParserWorkLimit(5000), 2500));
+        var entry = _template.GetSaved5000DefaultRun(BuildSaved5000DefaultRun);
 
-        var (before, trial) = RunPair(NewRequest());
-
-        AssertLimits(before, trial, new ParserWorkLimit(5000), 2500);
+        AssertLimits(entry.Before, entry.Trial, new ParserWorkLimit(5000), 2500);
     }
 
     [Fact]
     public void AssessingNamedWordsUsesTheSameSavedLimitsAsATrial()
     {
-        SaveDefault(SelectionLimitPolicy.Explicit(new ParserWorkLimit(5000), 2500));
-        var assess = TrialBaselines.Assess(_fwDataPath, [SeededProject.FirstForm],
-            _managedRoot, _parser, CancellationToken.None);
+        var saved = _template.RestoreSaved5000(SaveDefaultSelection5000);
+        UseWorkspace(saved.WorkDir, saved.FwDataPath);
+        var assess = TrialBaselines.Assess(FwDataPath, [SeededProject.FirstForm],
+            ManagedRoot, _parser, CancellationToken.None);
         Assert.True(assess.Succeeded, assess.Refusal?.Message);
-        var (_, trial) = RunPair(NewRequest());
-        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        var trial = _template.GetSaved5000DefaultRun(BuildSaved5000DefaultRun).Trial;
+        using var database = ProjectMotifDatabase.Open(saved.FwDataPath);
         var before = new AssessmentRepository(database).Get(assess.Value!.Measurements
             .First(item => item.Kind == "Coverage").AssessmentId);
         AssertLimits(before, trial, new ParserWorkLimit(5000), 2500);
@@ -137,19 +516,19 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
     [Fact]
     public void AutomaticBaselineAndTrialPreserveExplicitRequestLimitsOverTheSavedSelection()
     {
-        SaveDefault(SelectionLimitPolicy.Explicit(new ParserWorkLimit(5000), 2500));
         var supplied = new TrialLimits(TimeSpan.FromMilliseconds(700), new ParserWorkLimit(123));
 
-        var (before, trial) = RunPair(NewRequest() with { Limits = supplied });
+        var entry = _template.GetSaved5000ExplicitRun(BuildSaved5000ExplicitRun);
 
-        AssertLimits(before, trial, new ParserWorkLimit(123), 700);
-        Assert.Equal(supplied, trial.Limits);
+        AssertLimits(entry.Before, entry.Trial, new ParserWorkLimit(123), 700);
+        Assert.Equal(supplied, entry.Trial.Limits);
     }
 
     [Fact]
     public void AnExplicitFiniteCapWithoutATimeOverrideKeepsTheTrialTimeUnbounded()
     {
-        SaveDefault(SelectionLimitPolicy.Explicit(new ParserWorkLimit(5000), 2500));
+        var saved = _template.RestoreSaved5000(SaveDefaultSelection5000);
+        UseWorkspace(saved.WorkDir, saved.FwDataPath);
         var supplied = new TrialLimits(null, new ParserWorkLimit(123));
 
         var (before, trial) = RunPair(NewRequest() with { Limits = supplied });
@@ -160,7 +539,8 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
     [Fact]
     public void AnExplicitUnboundedRequestOverridesTheFiniteSavedSelectionForBothSearches()
     {
-        SaveDefault(SelectionLimitPolicy.Explicit(new ParserWorkLimit(5000), 2500));
+        var saved = _template.RestoreSaved5000(SaveDefaultSelection5000);
+        UseWorkspace(saved.WorkDir, saved.FwDataPath);
 
         var (before, trial) = RunPair(NewRequest() with { Limits = new TrialLimits(null, ParserWorkLimit.Unbounded) });
 
@@ -170,9 +550,9 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
     [Fact]
     public void NamedWordsWithoutASavedSelectionUseTheSameConfiguredLimitsOnBothSides()
     {
-        var (before, trial) = RunPair(NewRequest());
+        var entry = _template.GetDefaultRun(BuildDefaultRun);
 
-        AssertLimits(before, trial, ParserWorkLimit.Default, 80_000);
+        AssertLimits(entry.Before, entry.Trial, ParserWorkLimit.Default, 80_000);
     }
 
     [Theory]
@@ -181,7 +561,7 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
     public async Task ATrialWaitsPastThePatienceForARunningParseThenRefusesBusyNamingJobsList(BaselineMode mode)
     {
         var request = NewRequest();
-        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        using var database = ProjectMotifDatabase.Open(FwDataPath);
         using var held = ProjectParseLease.TryAcquire(database)!;
         using var _hook1 = Contention.OverrideBudget(Contention.Budgets.ProjectParseQueued(TimeSpan.FromMilliseconds(300)));
         var lines = new List<string>();
@@ -189,7 +569,7 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
         using var clock = new SteppedClock(DateTimeOffset.UtcNow);
         using var lane = new SteppedLane(clock);
         using var installed = TimingLanes.Use(lane);
-        var run = Task.Factory.StartNew(() => TrialWorkflow.Enqueue(request, _managedRoot, _parser, mode,
+        var run = Task.Factory.StartNew(() => TrialWorkflow.Enqueue(request, ManagedRoot, _parser, mode,
             CancellationToken.None, onProgress: line =>
             {
                 lock (lines) lines.Add(line);
@@ -217,7 +597,7 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
     public async Task ATrialWaitsForARunningParseThenQueuesAndReportsWaitedMs()
     {
         var request = NewRequest();
-        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        using var database = ProjectMotifDatabase.Open(FwDataPath);
         using var held = ProjectParseLease.TryAcquire(database)!;
         var lines = new List<string>();
         var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -225,7 +605,7 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
         using var lane = new SteppedLane(clock);
         using var installed = TimingLanes.Use(lane);
         // A dedicated thread, so a saturated thread pool cannot delay the Trial past the moment the hold is released.
-        var run = Task.Factory.StartNew(() => TrialWorkflow.Enqueue(request, _managedRoot, _parser, BaselineMode.Required,
+        var run = Task.Factory.StartNew(() => TrialWorkflow.Enqueue(request, ManagedRoot, _parser, BaselineMode.Required,
             CancellationToken.None, onProgress: line =>
             {
                 lock (lines) lines.Add(line);
@@ -260,12 +640,12 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
     public void ACancelledTrialStopsWaitingForTheParseAtOnceAndRefusesAsCancelled()
     {
         var request = NewRequest();
-        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        using var database = ProjectMotifDatabase.Open(FwDataPath);
         using var held = ProjectParseLease.TryAcquire(database)!;
         using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
         var clock = System.Diagnostics.Stopwatch.StartNew();
 
-        var result = TrialWorkflow.Enqueue(request, _managedRoot, _parser, BaselineMode.Required, cancel.Token);
+        var result = TrialWorkflow.Enqueue(request, ManagedRoot, _parser, BaselineMode.Required, cancel.Token);
 
         Assert.False(result.Succeeded);
         Assert.Equal(FailureReason.Cancelled, result.Refusal!.Reason);
@@ -279,11 +659,11 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
         var parsedWhenStarted = new List<bool>();
         var queuedWhenStarted = new List<bool>();
 
-        var queued = TrialWorkflow.Enqueue(request, _managedRoot, _parser, BaselineMode.BestEffort,
+        var queued = TrialWorkflow.Enqueue(request, ManagedRoot, _parser, BaselineMode.BestEffort,
             CancellationToken.None, onAdmitted: () =>
             {
                 parsedWhenStarted.Add(FakeParser.Invocations(_parser).Contains("batch"));
-                using var database = ProjectMotifDatabase.Open(_fwDataPath);
+                using var database = ProjectMotifDatabase.Open(FwDataPath);
                 queuedWhenStarted.Add(new JobRepository(database).ListActive().Count > 0);
             });
 
@@ -296,7 +676,7 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
     public void ARefusedTrialNeverStartsTheRunner()
     {
         var started = false;
-        var refused = TrialWorkflow.Enqueue(NewRequest("refused") with { ProposalId = "missing" }, _managedRoot, _parser,
+        var refused = TrialWorkflow.Enqueue(NewRequest("refused") with { ProposalId = "missing" }, ManagedRoot, _parser,
             BaselineMode.BestEffort, CancellationToken.None, onAdmitted: () => started = true);
 
         Assert.False(refused.Succeeded);
@@ -315,7 +695,7 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
         Assert.Equal(RefusalCodes.TrialBaselineUnavailable, refused.Refusal!.Code);
         Assert.Contains("database is locked", refused.Refusal.Message);
         Assert.Contains("rerun", refused.Refusal.Message, StringComparison.OrdinalIgnoreCase);
-        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        using var database = ProjectMotifDatabase.Open(FwDataPath);
         Assert.Empty(new JobRepository(database).ListActive());
     }
 
@@ -333,7 +713,7 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
         {
             var result = TrialWorkflow.Enqueue(WithReview(NewRequest("busy-then-free")), _ =>
             {
-                database ??= ProjectMotifDatabase.Open(_fwDataPath);
+                database ??= ProjectMotifDatabase.Open(FwDataPath);
                 if (++attempts == 1)
                 {
                     holder = database.OpenConnection();
@@ -372,14 +752,14 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
     {
         using var backoff = Contention.OverrideBackoff(Contention.Budgets.TrialBeforeAssessName,
             TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10));
-        var candidate = Path.Combine(_managedRoot, "retried-candidate");
+        var candidate = Path.Combine(ManagedRoot, "retried-candidate");
         Directory.CreateDirectory(candidate);
         File.WriteAllText(Path.Combine(candidate, "project.fwdata"), "fake grammar bytes");
-        var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_managedRoot, "retried-parser"));
+        var parser = _parser;
         using var invoker = new PanGlossInvoker(parser,
             new MachinePanGlossQueue(["Local\\MotifRetriedBefore-" + Guid.NewGuid().ToString("N")]));
         var assessor = new PanGlossAssessor(new AssessmentRunStore(
-                WorkspaceOwnership.Bootstrap(Path.Combine(_managedRoot, "retried-worker"))), invoker,
+                WorkspaceOwnership.Bootstrap(Path.Combine(ManagedRoot, "retried-worker"))), invoker,
             BatchInvocationEvidence.DigestFile,
             (_, _) => LowercasePass.For(new SIL.LCModel.Core.WritingSystems.CoreWritingSystemDefinition("ceb")));
         var attempts = 0;
@@ -509,9 +889,8 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
     [Fact]
     public void ATrialFreezesTheSecondPassLimitAndTheBeforeSideMeasuresACappedWordUnderIt()
     {
-        CapFirstFormUntil(50_000_000);
-
-        var (before, trial) = RunPair(NewRequest());
+        var entry = _template.GetSettled50M(BuildSettled50M);
+        var (before, trial) = (entry.Before, entry.Trial);
 
         Assert.NotNull(trial.Limits!.SecondPass);
         Assert.Equal(new ParserWorkLimit(200_000_000), trial.Limits.SecondPass.PerWordParserWorkLimit);
@@ -555,8 +934,10 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
     [Fact]
     public void ABeforeThatTheSecondPassSettledIsReusedByTheNextTrialWithoutParsing()
     {
+        var entry = _template.RestoreSettled50M(BuildSettled50M);
+        UseWorkspace(entry.WorkDir, entry.FwDataPath);
         CapFirstFormUntil(50_000_000);
-        var (settled, _) = RunPair(NewRequest());
+        var settled = entry.Before;
         var batches = BatchCount();
 
         var (again, _) = RunPair(NewRequest("again"));
@@ -568,17 +949,19 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
     [Fact]
     public void APlainAssessDoesNotReuseABeforeTheSecondPassSettled()
     {
+        var entry = _template.RestoreSettled50M(BuildSettled50M);
+        UseWorkspace(entry.WorkDir, entry.FwDataPath);
         CapFirstFormUntil(50_000_000);
-        var (settled, _) = RunPair(NewRequest());
+        var settled = entry.Before;
         Assert.False(Assert.Single(settled.Words!).IsIncomplete);
         var batches = BatchCount();
 
-        var assess = TrialBaselines.Assess(_fwDataPath, [SeededProject.FirstForm],
-            _managedRoot, _parser, CancellationToken.None);
+        var assess = TrialBaselines.Assess(FwDataPath, [SeededProject.FirstForm],
+            ManagedRoot, _parser, CancellationToken.None);
 
         Assert.True(assess.Succeeded, assess.Refusal?.Message);
         Assert.True(BatchCount() > batches);
-        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        using var database = ProjectMotifDatabase.Open(FwDataPath);
         var measured = new AssessmentRepository(database).Get(assess.Value!.Measurements
             .First(item => item.Kind == "Coverage").AssessmentId);
         Assert.NotEqual(settled.AssessmentId, measured.AssessmentId);
@@ -588,9 +971,11 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
     [Fact]
     public void ATrialWithADifferentSecondPassLimitDoesNotReuseTheEarlierBefore()
     {
+        var entry = _template.RestoreSettled50M(BuildSettled50M);
+        UseWorkspace(entry.WorkDir, entry.FwDataPath);
         CapFirstFormUntil(50_000_000);
-        var (settled, _) = RunPair(NewRequest());
-        File.WriteAllText(Path.ChangeExtension(_fwDataPath, ".motif.toml"), "[parser]\nsecond-pass-work-limit = 90000000\n");
+        var settled = entry.Before;
+        File.WriteAllText(Path.ChangeExtension(FwDataPath, ".motif.toml"), "[parser]\nsecond-pass-work-limit = 90000000\n");
         var batches = BatchCount();
 
         var (again, trial) = RunPair(NewRequest("different"));
@@ -603,7 +988,7 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
     [Fact]
     public void AFiniteSecondPassLimitKeepsATimeNetEvenWhenNoEstimateSizesOne()
     {
-        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        using var database = ProjectMotifDatabase.Open(FwDataPath);
 
         var limits = ParseRunLimits.SecondPass(ParseRunLimits.ReadRate(new AssessmentRepository(database)), new ParserWorkLimit(long.MaxValue), ParserWorkLimit.Default,
             TimeSpan.FromMinutes(2));
@@ -625,7 +1010,7 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
     [Fact]
     public void AnExplicitUnboundedSecondPassLimitHasNoTimeNet()
     {
-        File.WriteAllText(Path.ChangeExtension(_fwDataPath, ".motif.toml"), "[parser]\nsecond-pass-work-limit = unbounded\n");
+        File.WriteAllText(Path.ChangeExtension(FwDataPath, ".motif.toml"), "[parser]\nsecond-pass-work-limit = unbounded\n");
 
         var (_, trial) = RunPair(NewRequest());
 
@@ -636,7 +1021,7 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
     [Fact]
     public void ASecondPassWorkLimitInTheProjectFileIsFrozenIntoTheTrial()
     {
-        File.WriteAllText(Path.ChangeExtension(_fwDataPath, ".motif.toml"), "[parser]\nsecond-pass-work-limit = 90000000\n");
+        File.WriteAllText(Path.ChangeExtension(FwDataPath, ".motif.toml"), "[parser]\nsecond-pass-work-limit = 90000000\n");
 
         var (_, trial) = RunPair(NewRequest());
 
@@ -647,16 +1032,14 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
     [Fact]
     public void AReadOfTheProposalTakesTheLimitsTheTrialFroze()
     {
-        SaveDefault(SelectionLimitPolicy.Explicit(new ParserWorkLimit(5000), 2500));
-        var request = NewRequest();
-        var supplied = new TrialLimits(TimeSpan.FromMilliseconds(700), new ParserWorkLimit(123));
-        var queued = TrialWorkflow.Enqueue(request with { Limits = supplied }, _managedRoot, _parser, BaselineMode.Required, CancellationToken.None);
-        Assert.True(queued.Succeeded, queued.Refusal?.Message);
-        var jobId = queued.Value!.Job.JobId;
+        var entry = _template.RestoreSaved5000ExplicitRun(BuildSaved5000ExplicitRun);
+        UseWorkspace(entry.WorkDir, entry.FwDataPath);
+        var request = entry.Request;
+        var jobId = entry.JobId;
 
-        var atProposal = ParseReadLimits.For(_fwDataPath, request.ProposalId, _parser);
-        var atTrial = ParseReadLimits.For(_fwDataPath, "trial:" + jobId, _parser);
-        var current = ParseReadLimits.For(_fwDataPath, null, _parser);
+        var atProposal = ParseReadLimits.For(FwDataPath, request.ProposalId, _parser);
+        var atTrial = ParseReadLimits.For(FwDataPath, "trial:" + jobId, _parser);
+        var current = ParseReadLimits.For(FwDataPath, null, _parser);
 
         Assert.Equal(new ParserWorkLimit(123), atProposal.Work);
         Assert.Equal(700, atProposal.TimeoutMs);
@@ -669,10 +1052,12 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
     [Fact]
     public void AReadOfTheProposalFollowsTheTrialsTwoPassPolicyAndPrintsBothPasses()
     {
-        var request = NewRequest();
-        var (_, trial) = RunPair(request);
+        var entry = _template.RestoreDefaultRun(BuildDefaultRun);
+        UseWorkspace(entry.WorkDir, entry.FwDataPath);
+        var request = entry.Request;
+        var trial = entry.Trial;
 
-        var read = ParseReadLimits.For(_fwDataPath, request.ProposalId, _parser);
+        var read = ParseReadLimits.For(FwDataPath, request.ProposalId, _parser);
 
         Assert.Equal(trial.Limits!.PerWordParserWorkLimit, read.Work);
         Assert.NotNull(trial.Limits.SecondPass);
@@ -684,11 +1069,11 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
     [Fact]
     public void ACurrentLimitsReadAlsoHasASecondPassAndTheBaselineAndGrammarProgressReadsShareIt()
     {
-        var current = ParseReadLimits.For(_fwDataPath, null, _parser);
+        var current = ParseReadLimits.For(FwDataPath, null, _parser);
 
         Assert.Equal(current.Work.Work * 10, current.SecondPass!.Work.Work);
         // Progress reads the live grammar at null; a Baseline read gets the same limits, so one index serves both.
-        Assert.Equal(current, ParseReadLimits.For(_fwDataPath, "baseline", _parser));
+        Assert.Equal(current, ParseReadLimits.For(FwDataPath, "baseline", _parser));
     }
 
     [Fact]
@@ -696,7 +1081,7 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
     {
         var request = NewRequest("untried");
 
-        var read = ParseReadLimits.For(_fwDataPath, request.ProposalId, _parser);
+        var read = ParseReadLimits.For(FwDataPath, request.ProposalId, _parser);
 
         Assert.Contains("current", read.Source);
         Assert.DoesNotContain("frozen", read.Source);
@@ -706,44 +1091,87 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
     public void ATrialJobThatDoesNotExistIsRefusedWithACodeAndANextStepInsteadOfReadUnderOtherLimits()
     {
         var thrown = Assert.Throws<SIL.Motif.Contract.Query.QueryRefusalException>(() =>
-            ParseReadLimits.For(_fwDataPath, "trial:no-such-job", _parser));
+            ParseReadLimits.For(FwDataPath, "trial:no-such-job", _parser));
 
         Assert.Equal(RefusalCodes.QueryTrialNotFound, thrown.Refusal.Code);
         Assert.Contains("Next:", thrown.Refusal.Message);
         Assert.Equal("no-such-job", thrown.Refusal.Facts["job"]);
         Assert.Throws<SIL.Motif.Contract.Query.QueryRefusalException>(() =>
-            ParseReadLimits.For(Path.Combine(_managedRoot, "no-store.fwdata"), "trial:no-such-job", _parser));
+            ParseReadLimits.For(Path.Combine(ManagedRoot, "no-store.fwdata"), "trial:no-such-job", _parser));
     }
 
-    private void SaveDefault(SelectionParsingLimits limits)
+    private void SaveDefaultSelection5000(string fwDataPath) =>
+        SaveDefault(SelectionLimitPolicy.Explicit(new ParserWorkLimit(5000), 2500), fwDataPath);
+
+    private void SaveDefault(SelectionParsingLimits limits, string? fwDataPath = null)
     {
-        var saved = SelectionCommands.ReadDefault(new ReadDefaultSelectionRequest(_fwDataPath));
+        var target = fwDataPath ?? FwDataPath;
+        var saved = SelectionCommands.ReadDefault(new ReadDefaultSelectionRequest(target));
         Assert.True(saved.Succeeded, saved.Refusal?.Message);
         var result = SelectionCommands.SetDefault(new SetDefaultSelectionRequest(
-            _fwDataPath, "Default", [], [SeededProject.FirstForm], limits,
+            target, "Default", [], [SeededProject.FirstForm], limits,
             saved.Value!.Selection?.Revision));
         Assert.True(result.Succeeded, result.Refusal?.Message);
     }
 
-    private EnqueueTrialRequest NewRequest(string name = "limits")
+    private EnqueueTrialRequest NewRequest(string name = "limits", string? fwDataPath = null)
     {
-        var created = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, name, null), TestActors.Person);
+        var target = fwDataPath ?? FwDataPath;
+        var created = ProposalCommands.New(new NewDraftRequest(target, ProductVersion, name, null), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
-        var edited = ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, name,
+        var edited = ProposalCommands.AddSetGloss(new AddSetGlossRequest(target, ProductVersion, name,
             SIL.Motif.Contract.Ids.CanonicalId.FromGuid(_template.Seed.FirstSenseId).Value, "en", "changed gloss"), TestActors.Person);
         Assert.True(edited.Succeeded, edited.Refusal?.Message);
-        return new EnqueueTrialRequest(_fwDataPath, ProductVersion, created.Value!.ProposalId,
+        return new EnqueueTrialRequest(target, ProductVersion, created.Value!.ProposalId,
             Words: [SeededProject.FirstForm]);
+    }
+
+    private (AssessmentRecord Before, TrialJobInput Trial) BuildSettled50M(string managedRoot, string fwDataPath)
+    {
+        CapFirstFormUntil(50_000_000);
+        var (_, before, trial) = RunPairCore(NewRequest(fwDataPath: fwDataPath), managedRoot, fwDataPath);
+        return (before, trial);
+    }
+
+    private (EnqueueTrialRequest Request, AssessmentRecord Before, TrialJobInput Trial) BuildDefaultRun(string managedRoot, string fwDataPath)
+    {
+        var request = NewRequest(fwDataPath: fwDataPath);
+        var (_, before, trial) = RunPairCore(request, managedRoot, fwDataPath);
+        return (request, before, trial);
+    }
+
+    private (EnqueueTrialRequest Request, AssessmentRecord Before, TrialJobInput Trial) BuildSaved5000DefaultRun(string managedRoot, string fwDataPath)
+    {
+        SaveDefaultSelection5000(fwDataPath);
+        var request = NewRequest(fwDataPath: fwDataPath);
+        var (_, before, trial) = RunPairCore(request, managedRoot, fwDataPath);
+        return (request, before, trial);
+    }
+
+    private (EnqueueTrialRequest Request, string JobId, AssessmentRecord Before, TrialJobInput Trial) BuildSaved5000ExplicitRun(string managedRoot, string fwDataPath)
+    {
+        SaveDefaultSelection5000(fwDataPath);
+        var request = NewRequest(fwDataPath: fwDataPath);
+        var supplied = new TrialLimits(TimeSpan.FromMilliseconds(700), new ParserWorkLimit(123));
+        var (jobId, before, trial) = RunPairCore(request with { Limits = supplied }, managedRoot, fwDataPath);
+        return (request, jobId, before, trial);
     }
 
     private (AssessmentRecord Before, TrialJobInput Trial) RunPair(EnqueueTrialRequest request)
     {
-        var queued = TrialWorkflow.Enqueue(request, _managedRoot, _parser, BaselineMode.Required,
+        var (_, before, trial) = RunPairCore(request, ManagedRoot, FwDataPath);
+        return (before, trial);
+    }
+
+    private (string JobId, AssessmentRecord Before, TrialJobInput Trial) RunPairCore(
+        EnqueueTrialRequest request, string managedRoot, string fwDataPath)
+    {
+        var queued = TrialWorkflow.Enqueue(request, managedRoot, _parser, BaselineMode.Required,
             CancellationToken.None);
         Assert.True(queued.Succeeded, queued.Refusal?.Message);
         Assert.Null(queued.Value!.BaselineWarning);
         Assert.Contains("batch", FakeParser.Invocations(_parser));
-        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        using var database = ProjectMotifDatabase.Open(fwDataPath);
         var trial = TrialJobInput.Parse(new JobRepository(database).Get(queued.Value.Job.JobId)!.InputJson);
         Assert.NotNull(trial.BaselineAssessmentIds);
         var repository = new AssessmentRepository(database);
@@ -751,7 +1179,7 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
             assessment => assessment.Kind == "Coverage");
         Assert.Contains(SeededProject.FirstForm, before.Selection.Words);
         Assert.NotNull(before.Invocation);
-        return (before, trial);
+        return (queued.Value.Job.JobId, before, trial);
     }
 
     private static void AssertLimits(AssessmentRecord before, TrialJobInput trial, ParserWorkLimit cap, int? milliseconds)
