@@ -17,18 +17,54 @@ public static class WritingSystemDisplayReader
         "Normal", "Paragraph", "Dictionary-Headword", "Dictionary-Vernacular", "Dictionary-POS", "Title_Main",
     });
 
+    /// <summary>Returns the sorted names of styles that participate in a <c>BasedOnRA</c> cycle.</summary>
+    public static IReadOnlyList<string> FindCyclicStyleNames(LcmCache cache)
+    {
+        ArgumentNullException.ThrowIfNull(cache);
+        var byGuid = cache.LangProject.StylesOC.ToDictionary(style => style.Guid);
+        var complete = new HashSet<Guid>();
+        var cyclic = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var start in byGuid.Values)
+        {
+            if (complete.Contains(start.Guid)) continue;
+            var path = new List<IStStyle>();
+            var index = new Dictionary<Guid, int>();
+            for (var current = start; current is not null && byGuid.ContainsKey(current.Guid) && !complete.Contains(current.Guid);
+                 current = current.BasedOnRA)
+            {
+                if (index.TryGetValue(current.Guid, out var loopStart))
+                {
+                    for (var i = loopStart; i < path.Count; i++)
+                        if (!string.IsNullOrEmpty(path[i].Name)) cyclic.Add(path[i].Name);
+                    break;
+                }
+                index[current.Guid] = path.Count;
+                path.Add(current);
+            }
+            foreach (var visited in path) complete.Add(visited.Guid);
+        }
+        return [.. cyclic];
+    }
+
     public static IReadOnlyList<WritingSystemDisplay> Read(LcmCache cache)
     {
         ArgumentNullException.ThrowIfNull(cache);
-        var sheet = new LcmStyleSheet();
-        sheet.Init(cache, cache.LangProject.Hvo, LangProjectTags.kflidStyles);
         var styles = Styles.Concat(cache.LangProject.StylesOC.Select(style => style.Name))
             .Distinct(StringComparer.Ordinal).ToArray();
+        LcmStyleSheet? sheet = null;
+        if (FindCyclicStyleNames(cache).Count == 0)
+        {
+            sheet = new LcmStyleSheet();
+            sheet.Init(cache, cache.LangProject.Hvo, LangProjectTags.kflidStyles);
+        }
         var container = cache.ServiceLocator.WritingSystems;
         WritingSystemDisplay Describe(CoreWritingSystemDefinition ws, WritingSystemKind kind, int position)
         {
             (double Size, WritingSystemStyleFont Font, string Family, string Features) Settings(string name)
             {
+                if (sheet is null)
+                    return (10d, new WritingSystemStyleFont(ws.DefaultFontName, ws.DefaultFontFeatures),
+                        StyleServices.DefaultFont, "");
                 var style = sheet.Style(name);
                 var common = style?.DefaultCharacterStyleInfo;
                 var specific = style?.OverrideCharacterStyleInfo(ws.Handle);
