@@ -10,7 +10,9 @@ using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker.Store;
 using SIL.TextEditing.Markdown.Records;
 using SIL.TextEditing.Project;
 using Xunit;
@@ -19,50 +21,244 @@ namespace SIL.Motif.Tests.Commands;
 
 /// <summary>A folder of record files is planned, staged as one Proposal and read back, with each file's own row.</summary>
 [Collection(LcmCacheParallelCollections.Group2)]
-public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDisposable
+public sealed class RecordImportDirTests(
+    PristineProjectFixture pristine,
+    RecordImportDirTests.SharedRecordImportDirFixture shared)
+    : IClassFixture<RecordImportDirTests.SharedRecordImportDirFixture>, IDisposable
 {
     private const string Version = "0.1.0";
     private readonly string _root = MachineScope.UniqueScratch("motif-import-dir-");
     private string Folder => Path.Combine(_root, "records");
 
-    public void Dispose()
+    public sealed class SharedRecordImportDirFixture : IDisposable
     {
-        try { Directory.Delete(_root, recursive: true); }
-        catch (IOException) { }
+        private const int MaxSeedEntries = 6;
+        private readonly string _root = MachineScope.UniqueScratch("motif-import-dir-shared-");
+        private readonly string _workDir;
+        private readonly string _readOnlyDir;
+        private readonly string _snapshotDir;
+        private string? _fwDataName;
+        private Guid[]? _entries;
+        private LcmCache? _readOnlyCache;
+        private ProjectRecordSchemaResult? _schema;
+        private RecordReadOptions? _readOptions;
+        private Dictionary<Guid, string>? _templates;
+        private bool _ready;
+
+        public SharedRecordImportDirFixture()
+        {
+            Directory.CreateDirectory(_root);
+            _workDir = Path.Combine(_root, "work");
+            _readOnlyDir = Path.Combine(_root, "read-only");
+            _snapshotDir = Path.Combine(_root, "snapshot");
+        }
+
+        internal ProjectRecordSchemaResult Schema => _schema!;
+        internal RecordReadOptions ReadOptions => _readOptions!;
+        internal string TemplateText(Guid id) => _templates![id];
+
+        internal Seed RestoreSeed(PristineProjectFixture pristine, int entries)
+        {
+            if (!_ready)
+            {
+                try
+                {
+                    var created = BuildSeeded(pristine, MaxSeedEntries);
+                    _fwDataName = Path.GetFileName(created.Project);
+                    _entries = created.Entries;
+                    SnapshotDirectoryAtomic(Path.GetDirectoryName(created.Project)!, _snapshotDir);
+                    QuiesceAndDelete(_readOnlyDir);
+                    CopyDirectory(_snapshotDir, _readOnlyDir);
+                    // Keep a separate read-only cache alive because ReadOptions queries KnownTags.
+                    _readOnlyCache = new FwDataProjectLoader().LoadCache(Path.Combine(_readOnlyDir, _fwDataName));
+                    var (schema, exporter) = Tools(_readOnlyCache);
+                    _schema = schema;
+                    _readOptions = exporter.CreateReadOptions();
+                    _templates = _entries.ToDictionary(id => id, id => exporter.Export(id).Text!);
+                    _ready = true;
+                }
+                catch
+                {
+                    _readOnlyCache?.Dispose();
+                    _readOnlyCache = null;
+                    QuiesceAndTryDelete(_readOnlyDir);
+                    QuiesceAndTryDelete(_workDir);
+                    TryDeleteDirectory(_snapshotDir);
+                    throw;
+                }
+            }
+            var path = RestoreDirectory(_snapshotDir, _workDir, _fwDataName!);
+            return new(path, _entries!.Take(entries).ToArray());
+        }
+
+        private static Seed BuildSeeded(PristineProjectFixture pristine, int entries)
+        {
+            using var cache = pristine.NewScratch();
+            var ids = new List<Guid>();
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var services = cache.ServiceLocator;
+                var pos = services.GetInstance<IPartOfSpeechFactory>().Create();
+                cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(pos);
+                pos.Name.set_String(cache.DefaultAnalWs, "zznoun");
+                for (var index = 0; index < entries; index++)
+                {
+                    var entry = services.GetInstance<ILexEntryFactory>().Create();
+                    ids.Add(entry.Guid);
+                    var form = services.GetInstance<IMoStemAllomorphFactory>().Create();
+                    entry.LexemeFormOA = form;
+                    form.MorphTypeRA = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphStem);
+                    form.Form.set_String(cache.DefaultVernWs, "zzword" + index);
+                    var msa = services.GetInstance<IMoStemMsaFactory>().Create();
+                    entry.MorphoSyntaxAnalysesOC.Add(msa);
+                    msa.PartOfSpeechRA = pos;
+                    var sense = services.GetInstance<ILexSenseFactory>().Create();
+                    entry.SensesOS.Add(sense);
+                    sense.MorphoSyntaxAnalysisRA = msa;
+                    sense.Gloss.set_String(cache.DefaultAnalWs, "zzgloss" + index);
+                }
+            });
+            new FwDataProjectLoader().Save(cache);
+            return new(cache.ProjectId.Path, ids.ToArray());
+        }
+
+        private static string StorePathFor(string fwDataPath)
+        {
+            var full = Path.GetFullPath(fwDataPath);
+            var project = new SIL.Motif.Contract.Projects.ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string targetDir)
+        {
+            QuiesceAllDatabases(sourceDir);
+            foreach (var storePath in EnumerateDatabases(sourceDir, includePlainMotifDb: false))
+                MotifDatabase.CheckpointHeldExclusively(storePath);
+            var stagingDir = targetDir + ".staging";
+            QuiesceAndDelete(stagingDir);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                QuiesceAndDelete(targetDir);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static string RestoreDirectory(string snapshotDir, string workDir, string fwDataName)
+        {
+            var workFwDataPath = Path.Combine(workDir, fwDataName);
+            var dbPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { StorePathFor(workFwDataPath) };
+            if (Directory.Exists(workDir))
+            {
+                foreach (var db in EnumerateDatabases(workDir, includePlainMotifDb: true))
+                    dbPaths.Add(db);
+                QuiesceAllDatabases(workDir);
+                Directory.Delete(workDir, recursive: true);
+            }
+            foreach (var db in dbPaths)
+                TryDeleteOrphanSidecars(db);
+            CopyDirectory(snapshotDir, workDir);
+            return workFwDataPath;
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+            }
+        }
+
+        private static IEnumerable<string> EnumerateDatabases(string directory, bool includePlainMotifDb)
+        {
+            if (!Directory.Exists(directory)) yield break;
+            foreach (var db in Directory.EnumerateFiles(directory, "*.motif.db", SearchOption.AllDirectories))
+                yield return db;
+            if (!includePlainMotifDb) yield break;
+            foreach (var db in Directory.EnumerateFiles(directory, "motif.db", SearchOption.AllDirectories))
+                yield return db;
+        }
+
+        internal static void QuiesceAllDatabases(string directory)
+        {
+            try
+            {
+                foreach (var fwData in Directory.EnumerateFiles(directory, "*.fwdata", SearchOption.AllDirectories))
+                    TryQuiesce(StorePathFor(fwData));
+                foreach (var db in EnumerateDatabases(directory, includePlainMotifDb: true))
+                    TryQuiesce(db);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void TryQuiesce(string storePath)
+        {
+            try { StoreFiles.Quiesce(storePath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void TryDeleteOrphanSidecars(string storePath)
+        {
+            try { StoreFiles.DeleteOrphanSidecars(storePath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void QuiesceAndDelete(string directory)
+        {
+            if (!Directory.Exists(directory)) return;
+            QuiesceAllDatabases(directory);
+            Directory.Delete(directory, recursive: true);
+        }
+
+        private static void QuiesceAndTryDelete(string directory)
+        {
+            if (!Directory.Exists(directory)) return;
+            QuiesceAllDatabases(directory);
+            TryDeleteDirectory(directory);
+        }
+
+        private static void TryDeleteDirectory(string directory)
+        {
+            try { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            _readOnlyCache?.Dispose();
+            _readOnlyCache = null;
+            QuiesceAndTryDelete(_readOnlyDir);
+            QuiesceAndTryDelete(_workDir);
+            TryDeleteDirectory(_snapshotDir);
+            TryDeleteDirectory(_root);
+        }
     }
 
-    private sealed record Seed(string Project, Guid[] Entries);
+    public void Dispose()
+    {
+        if (!Directory.Exists(_root)) return;
+        SharedRecordImportDirFixture.QuiesceAllDatabases(_root);
+        try { Directory.Delete(_root, recursive: true); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    internal sealed record Seed(string Project, Guid[] Entries);
 
     private Seed Seeded(int entries)
     {
         Directory.CreateDirectory(Folder);
-        using var cache = pristine.NewScratch();
-        var ids = new List<Guid>();
-        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-        {
-            var services = cache.ServiceLocator;
-            var pos = services.GetInstance<IPartOfSpeechFactory>().Create();
-            cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(pos);
-            pos.Name.set_String(cache.DefaultAnalWs, "zznoun");
-            for (var index = 0; index < entries; index++)
-            {
-                var entry = services.GetInstance<ILexEntryFactory>().Create();
-                ids.Add(entry.Guid);
-                var form = services.GetInstance<IMoStemAllomorphFactory>().Create();
-                entry.LexemeFormOA = form;
-                form.MorphTypeRA = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphStem);
-                form.Form.set_String(cache.DefaultVernWs, "zzword" + index);
-                var msa = services.GetInstance<IMoStemMsaFactory>().Create();
-                entry.MorphoSyntaxAnalysesOC.Add(msa);
-                msa.PartOfSpeechRA = pos;
-                var sense = services.GetInstance<ILexSenseFactory>().Create();
-                entry.SensesOS.Add(sense);
-                sense.MorphoSyntaxAnalysisRA = msa;
-                sense.Gloss.set_String(cache.DefaultAnalWs, "zzgloss" + index);
-            }
-        });
-        new FwDataProjectLoader().Save(cache);
-        return new(cache.ProjectId.Path, ids.ToArray());
+        return shared.RestoreSeed(pristine, entries);
     }
 
     private static (ProjectRecordSchemaResult Schema, ProjectRecordExporter Exporter) Tools(LcmCache cache)
@@ -72,11 +268,13 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
     }
 
     /// <summary>An entry's export as a file, edited, or as a create when asNew.</summary>
-    private string WriteFile(Seed seed, Guid entry, string name, Action<RecordDocument>? edit = null, bool asNew = false)
+    private string WriteFile(Seed seed, Guid entry, string name, Action<RecordDocument>? edit = null, bool asNew = false) =>
+        WriteFromText(shared.TemplateText(entry), shared.Schema, shared.ReadOptions, name, edit, asNew);
+
+    private string WriteFromText(string exportedText, ProjectRecordSchemaResult schema, RecordReadOptions readOptions,
+        string name, Action<RecordDocument>? edit = null, bool asNew = false)
     {
-        using var cache = new FwDataProjectLoader().LoadCache(seed.Project);
-        var (schema, exporter) = Tools(cache);
-        var read = RecordFileReader.Read(exporter.Export(entry).Text!, schema.Schema, exporter.CreateReadOptions());
+        var read = RecordFileReader.Read(exportedText, schema.Schema, readOptions);
         Assert.False(read.HasErrors);
         var document = read.Document!;
         if (asNew)
@@ -401,21 +599,20 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
     private string WriteHalfRefused(Seed seed, string name)
     {
         var loader = new FwDataProjectLoader();
-        using (var cacheLease = ProjectApplyLease.TryAcquire(seed.Project)!)
-        using (var cache = loader.LoadCacheForWrite(seed.Project, cacheLease))
+        using var cacheLease = ProjectApplyLease.TryAcquire(seed.Project)!;
+        using var cache = loader.LoadCacheForWrite(seed.Project, cacheLease);
+        var target = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(seed.Entries[0]);
+        var msa = target.MorphoSyntaxAnalysesOC.First();
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
-            var target = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(seed.Entries[0]);
-            var msa = target.MorphoSyntaxAnalysesOC.First();
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-            {
-                var sense = cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
-                target.SensesOS.Add(sense);
-                sense.MorphoSyntaxAnalysisRA = msa;
-                sense.Gloss.set_String(cache.DefaultAnalWs, "zzsecond");
-            });
-            loader.Save(cache);
-        }
-        return WriteFile(seed, seed.Entries[0], name, document =>
+            var sense = cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+            target.SensesOS.Add(sense);
+            sense.MorphoSyntaxAnalysisRA = msa;
+            sense.Gloss.set_String(cache.DefaultAnalWs, "zzsecond");
+        });
+        loader.Save(cache);
+        var (schema, exporter) = Tools(cache);
+        return WriteFromText(exporter.Export(seed.Entries[0]).Text!, schema, exporter.CreateReadOptions(), name, document =>
         {
             Regloss(document);
             var senses = ((RecordList)document.Data["senses"]!).Items;
