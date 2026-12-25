@@ -31,36 +31,18 @@ jobs:
           commit=$(jq -r --arg rid "$ICU_RID" '.rids[$rid].source.commit' tools/icu-payload.json)
           printf 'commit=%s\n' "$commit" >> "$GITHUB_OUTPUT"
 
+      - name: Cache SIL ICU packages
+        if: runner.os == 'Linux'
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/sil-icu/linux-x64/debs
+          key: sil-icu-debs-linux-x64-${{ hashFiles('tools/icu-payload.json', 'tools/stage-sil-icu.sh') }}
+
       - name: Fetch SIL ICU runtime (Ubuntu)
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          payload=tools/icu-payload.json
-          root="$RUNNER_TEMP/sil-icu/linux-x64"
-          mkdir -p "$root/debs" "$root/extracted"
-          repository=$(jq -r '.rids["linux-x64"].sources[0].repository' "$payload")
-          while IFS=$'\t' read -r path checksum ships size; do
-            deb="$root/debs/$(basename "$path")"
-            curl --fail --location --retry 3 "$repository/$path" --output "$deb"
-            printf '%s  %s\n' "$checksum" "$deb" | sha256sum --check --status
-            if [[ -n "$size" && "$(stat -c '%s' "$deb")" != "$size" ]]; then
-              echo "Unexpected size for $deb" >&2
-              exit 1
-            fi
-            if [[ "$ships" == true ]]; then
-              dpkg-deb --extract "$deb" "$root/extracted"
-            fi
-          done < <(jq -r '.rids["linux-x64"].sources[] | [.path, .sha256, .ships, (.size // "")] | @tsv' "$payload")
-          sudo apt-get update
-          sudo apt-get install --yes patchelf
-          find "$root/extracted" \( -type f -o -type l \) -name 'libicu*.so*' -print0 |
-            while IFS= read -r -d '' library; do
-              cp --archive "$library" "$root/"
-            done
-          find "$root" -maxdepth 1 -type f -name 'libicu*.so.*' -print0 |
-            while IFS= read -r -d '' library; do
-              patchelf --set-rpath '$ORIGIN' "$library"
-            done
+          root=$(bash tools/stage-sil-icu.sh "$RUNNER_TEMP/sil-icu/linux-x64" | tail -1)
           printf 'MOTIF_SIL_ICU_STAGE=%s\n' "$root" >> "$GITHUB_ENV"
 
       - name: Cache SIL ICU source build (macOS)

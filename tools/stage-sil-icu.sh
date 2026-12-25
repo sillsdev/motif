@@ -20,7 +20,12 @@ PY
 repository=$(head -1 "$root/sources.tsv")
 while IFS=$'\t' read -r path checksum ships size; do
   deb="$root/debs/$(basename "$path")"
-  [ -f "$deb" ] || curl --fail --location --retry 3 --silent "$repository/$path" --output "$deb"
+  if [ ! -f "$deb" ]; then
+    rm -f "$deb.part"
+    curl --fail --location --retry 3 --connect-timeout 15 --speed-limit 10240 --speed-time 20 --silent \
+      "$repository/$path" --output "$deb.part"
+    mv "$deb.part" "$deb"
+  fi
   printf '%s  %s\n' "$checksum" "$deb" | sha256sum --check --status
   if [ -n "$size" ] && [ "$(stat -c '%s' "$deb")" != "$size" ]; then echo "Unexpected size for $deb" >&2; exit 1; fi
   if [ "$ships" = true ]; then dpkg-deb --extract "$deb" "$root/extracted"; fi
@@ -29,9 +34,16 @@ done < <(tail -n +2 "$root/sources.tsv")
 # patchelf sets each library's search path to its own folder; fetch the upstream static build if absent.
 patchelf=$(command -v patchelf || true)
 if [ -z "$patchelf" ]; then
-  url=$(curl -fsSL https://api.github.com/repos/NixOS/patchelf/releases/latest |
+  url=$(curl -fsSL --retry 3 --connect-timeout 15 --speed-limit 10240 --speed-time 20 \
+    https://api.github.com/repos/NixOS/patchelf/releases/latest |
     grep -o '"browser_download_url": *"[^"]*x86_64\.tar\.gz"' | grep -o 'https[^"]*')
-  mkdir -p "$root/patchelf" && curl -fsSL "$url" | tar xz -C "$root/patchelf"
+  mkdir -p "$root/patchelf"
+  tarball="$root/patchelf.tar.gz"
+  rm -f "$tarball.part" "$tarball"
+  curl -fsSL --retry 3 --connect-timeout 15 --speed-limit 10240 --speed-time 20 "$url" --output "$tarball.part"
+  mv "$tarball.part" "$tarball"
+  tar xz -f "$tarball" -C "$root/patchelf"
+  rm -f "$tarball"
   patchelf=$root/patchelf/bin/patchelf
 fi
 
