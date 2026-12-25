@@ -23,17 +23,194 @@ namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Moving a Guide section with its subtree under another parent, keeping its number and id.</summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
-public sealed class GdrMoveCommandsTests(PristineProjectFixture pristine)
+public sealed class GdrMoveCommandsTests(
+    PristineProjectFixture pristine,
+    GdrMoveCommandsTests.SharedGdrMoveFixture shared)
+    : IClassFixture<GdrMoveCommandsTests.SharedGdrMoveFixture>
 {
-    // Seed: GDR-1 { GDR-1a }, GDR-2, title-3; then GDR-3 "A" and GDR-4 "B" are added at the top and applied.
-    private string Project()
+    public sealed class SharedGdrMoveFixture : IDisposable
     {
-        var path = ProjectWith(cache => SeededGdrs.Seed(cache));
-        Assert.True(GdrAddCommands.Add(new GdrAddRequest(path, "A"), TestActors.Person).Succeeded);
-        Assert.True(GdrAddCommands.Add(new GdrAddRequest(path, "B"), TestActors.Person).Succeeded);
-        Applied(path);
-        return path;
+        private readonly string _root = MachineScope.UniqueScratch("motif-gdr-move-shared-");
+        private readonly string _projectWorkDir;
+        private readonly string _projectSnapshotDir;
+        private string? _fwDataName;
+        private bool _projectReady;
+
+        public SharedGdrMoveFixture()
+        {
+            Directory.CreateDirectory(_root);
+            _projectWorkDir = Path.Combine(_root, "project-work");
+            _projectSnapshotDir = Path.Combine(_root, "project-snapshot");
+        }
+
+        // Seed: GDR-1 { GDR-1a }, GDR-2, title-3; then GDR-3 "A" and GDR-4 "B" are added and applied.
+        internal string RestoreProject(PristineProjectFixture pristine)
+        {
+            if (!_projectReady)
+            {
+                try
+                {
+                    QuiesceAndDelete(_projectWorkDir);
+                    string copiedPath;
+                    using (var cache = pristine.NewScratch())
+                    {
+                        HeadingStyles(cache);
+                        SeededGdrs.Seed(cache);
+                        copiedPath = cache.ProjectId.Path;
+                        new FwDataProjectLoader().SavePrivate(cache);
+                    }
+                    _fwDataName = Path.GetFileName(copiedPath);
+                    CopyDirectory(Path.GetDirectoryName(copiedPath)!, _projectWorkDir);
+                    var path = Path.Combine(_projectWorkDir, _fwDataName);
+                    Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
+                    Assert.True(GdrAddCommands.Add(new GdrAddRequest(path, "A"), TestActors.Person).Succeeded);
+                    Assert.True(GdrAddCommands.Add(new GdrAddRequest(path, "B"), TestActors.Person).Succeeded);
+                    Applied(path);
+                    SnapshotDirectoryAtomic(_projectWorkDir, _projectSnapshotDir);
+                    _projectReady = true;
+                }
+                catch
+                {
+                    QuiesceAndTryDelete(_projectWorkDir);
+                    TryDeleteDirectory(_projectSnapshotDir);
+                    throw;
+                }
+            }
+            return RestoreDirectory(_projectSnapshotDir, _projectWorkDir, _fwDataName!);
+        }
+
+        private static string StorePathFor(string fwDataPath)
+        {
+            var full = Path.GetFullPath(fwDataPath);
+            var project = new SIL.Motif.Contract.Projects.ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string targetDir)
+        {
+            QuiesceAllDatabases(sourceDir);
+            foreach (var storePath in EnumerateDatabases(sourceDir, includePlainMotifDb: false))
+                MotifDatabase.CheckpointHeldExclusively(storePath);
+            var stagingDir = targetDir + ".staging";
+            QuiesceAndDelete(stagingDir);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                QuiesceAndDelete(targetDir);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static string RestoreDirectory(string snapshotDir, string workDir, string fwDataName)
+        {
+            var workFwDataPath = Path.Combine(workDir, fwDataName);
+            var dbPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { StorePathFor(workFwDataPath) };
+            if (Directory.Exists(workDir))
+            {
+                foreach (var db in EnumerateDatabases(workDir, includePlainMotifDb: true))
+                    dbPaths.Add(db);
+                QuiesceAllDatabases(workDir);
+                Directory.Delete(workDir, recursive: true);
+            }
+            foreach (var db in dbPaths)
+                TryDeleteOrphanSidecars(db);
+            CopyDirectory(snapshotDir, workDir);
+            return workFwDataPath;
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+            }
+        }
+
+        private static IEnumerable<string> EnumerateDatabases(string directory, bool includePlainMotifDb)
+        {
+            if (!Directory.Exists(directory)) yield break;
+            foreach (var db in Directory.EnumerateFiles(directory, "*.motif.db", SearchOption.AllDirectories))
+                yield return db;
+            if (!includePlainMotifDb) yield break;
+            foreach (var db in Directory.EnumerateFiles(directory, "motif.db", SearchOption.AllDirectories))
+                yield return db;
+        }
+
+        private static void QuiesceAllDatabases(string directory)
+        {
+            try
+            {
+                foreach (var fwData in Directory.EnumerateFiles(directory, "*.fwdata", SearchOption.AllDirectories))
+                    TryQuiesce(StorePathFor(fwData));
+                foreach (var db in EnumerateDatabases(directory, includePlainMotifDb: true))
+                    TryQuiesce(db);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void TryQuiesce(string storePath)
+        {
+            try { StoreFiles.Quiesce(storePath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void TryDeleteOrphanSidecars(string storePath)
+        {
+            try { StoreFiles.DeleteOrphanSidecars(storePath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void QuiesceAndDelete(string directory)
+        {
+            if (!Directory.Exists(directory)) return;
+            var dbPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var fwData in Directory.EnumerateFiles(directory, "*.fwdata", SearchOption.AllDirectories))
+                dbPaths.Add(StorePathFor(fwData));
+            foreach (var db in EnumerateDatabases(directory, includePlainMotifDb: true))
+                dbPaths.Add(db);
+            QuiesceAllDatabases(directory);
+            Directory.Delete(directory, recursive: true);
+            foreach (var db in dbPaths)
+                TryDeleteOrphanSidecars(db);
+        }
+
+        private static void QuiesceAndTryDelete(string directory)
+        {
+            if (!Directory.Exists(directory)) return;
+            QuiesceAllDatabases(directory);
+            TryDeleteDirectory(directory);
+        }
+
+        private static void TryDeleteDirectory(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            QuiesceAndTryDelete(_projectWorkDir);
+            QuiesceAndTryDelete(_root);
+        }
     }
+
+    private string Project() => shared.RestoreProject(pristine);
 
     private static string[] Titles(string path) => GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records.Select(record => record.Title).ToArray();
 
@@ -172,25 +349,6 @@ public sealed class GdrMoveCommandsTests(PristineProjectFixture pristine)
         Assert.True(applied.Succeeded, applied.Refusal?.Code + ": " + applied.Refusal?.Message);
         Assert.True(applied.Value!.Applied, applied.Value.Summary);
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
-    }
-
-    private string ProjectWithoutList() => ProjectWith(null);
-
-    private string ProjectWithGdrs(Action<LcmCache>? alsoSeed = null) => ProjectWith(cache =>
-    {
-        SeededGdrs.Seed(cache);
-        alsoSeed?.Invoke(cache);
-    });
-
-    private string ProjectWith(Action<LcmCache>? seed)
-    {
-        using var cache = pristine.NewScratch();
-        HeadingStyles(cache);
-        seed?.Invoke(cache);
-        var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().SavePrivate(cache);
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
-        return path;
     }
 
     private static void HeadingStyles(LcmCache cache) => NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
