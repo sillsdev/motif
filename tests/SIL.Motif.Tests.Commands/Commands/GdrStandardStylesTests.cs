@@ -12,6 +12,7 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Gdr;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
@@ -25,8 +26,254 @@ namespace SIL.Motif.Tests.Commands;
 /// standard styles it uses in the same Draft, instead of refusing with <c>text.style-unknown</c>.
 /// </summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
-public sealed class GdrStandardStylesTests(PristineProjectFixture pristine)
+public sealed class GdrStandardStylesTests(
+    PristineProjectFixture pristine,
+    GdrStandardStylesTests.SharedGdrStandardStylesFixture shared)
+    : IClassFixture<GdrStandardStylesTests.SharedGdrStandardStylesFixture>
 {
+    public sealed class SharedGdrStandardStylesFixture : IDisposable
+    {
+        private readonly string _root = MachineScope.UniqueScratch("motif-gdr-standard-styles-");
+        private readonly string _workDir;
+        private readonly string _noStylesSnapshotDir;
+        private readonly string _withStylesSnapshotDir;
+        private readonly string _clearedSnapshotDir;
+        private string? _fwDataName;
+        private bool _noStylesReady;
+        private bool _withStylesReady;
+        private bool _clearedReady;
+
+        public SharedGdrStandardStylesFixture()
+        {
+            _workDir = Path.Combine(_root, "work");
+            _noStylesSnapshotDir = Path.Combine(_root, "no-styles-snapshot");
+            _withStylesSnapshotDir = Path.Combine(_root, "with-styles-snapshot");
+            _clearedSnapshotDir = Path.Combine(_root, "cleared-snapshot");
+            Directory.CreateDirectory(_root);
+        }
+
+        internal string RestoreNoStyles(PristineProjectFixture pristine)
+        {
+            if (!_noStylesReady)
+            {
+                try
+                {
+                    var path = BuildProjectInWorkDir(pristine, _workDir, cache =>
+                        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => cache.LangProject.StylesOC.Clear()));
+                    _fwDataName ??= Path.GetFileName(path);
+                    SnapshotDirectoryAtomic(_workDir, _noStylesSnapshotDir);
+                    _noStylesReady = true;
+                }
+                catch
+                {
+                    QuiesceAndTryDelete(_workDir);
+                    TryDeleteDirectory(_noStylesSnapshotDir);
+                    throw;
+                }
+            }
+            return RestoreDirectory(_noStylesSnapshotDir, _workDir, _fwDataName!);
+        }
+
+        internal string RestoreWithStyles(PristineProjectFixture pristine)
+        {
+            if (!_withStylesReady)
+            {
+                try
+                {
+                    var path = BuildProjectInWorkDir(pristine, _workDir, cache =>
+                        SeedStyles(cache, ["Normal", "Heading 3", "Bulleted List"]));
+                    _fwDataName ??= Path.GetFileName(path);
+                    SnapshotDirectoryAtomic(_workDir, _withStylesSnapshotDir);
+                    _withStylesReady = true;
+                }
+                catch
+                {
+                    QuiesceAndTryDelete(_workDir);
+                    TryDeleteDirectory(_withStylesSnapshotDir);
+                    throw;
+                }
+            }
+            return RestoreDirectory(_withStylesSnapshotDir, _workDir, _fwDataName!);
+        }
+
+        internal string RestoreClearedAfterAdd(PristineProjectFixture pristine)
+        {
+            if (!_clearedReady)
+            {
+                try
+                {
+                    var path = RestoreWithStyles(pristine);
+                    Assert.True(GdrAddCommands.Add(new GdrAddRequest(path, "Verbs", WritingSystem: "en"), TestActors.Person).Succeeded);
+                    Applied(path);
+                    using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
+                    {
+                        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => cache.LangProject.StylesOC.Clear());
+                        new FwDataProjectLoader().SavePrivate(cache);
+                    }
+                    Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
+                    SnapshotDirectoryAtomic(_workDir, _clearedSnapshotDir);
+                    _clearedReady = true;
+                }
+                catch
+                {
+                    QuiesceAndTryDelete(_workDir);
+                    TryDeleteDirectory(_clearedSnapshotDir);
+                    throw;
+                }
+            }
+            return RestoreDirectory(_clearedSnapshotDir, _workDir, _fwDataName!);
+        }
+
+        private static string BuildProjectInWorkDir(PristineProjectFixture pristine, string workDir,
+            Action<LcmCache> seedStyles)
+        {
+            QuiesceAndDelete(workDir);
+            string sourceDir;
+            string fwDataName;
+            using (var cache = pristine.NewScratch())
+            {
+                seedStyles(cache);
+                new FwDataProjectLoader().SavePrivate(cache);
+                fwDataName = Path.GetFileName(cache.ProjectId.Path);
+                sourceDir = Path.GetDirectoryName(cache.ProjectId.Path)!;
+            }
+            // Copy only after disposing the cache so Windows does not hit a lock on .fwdata.
+            CopyDirectory(sourceDir, workDir);
+            var path = Path.Combine(workDir, fwDataName);
+            Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
+            return path;
+        }
+
+        private static string StorePathFor(string fwDataPath)
+        {
+            var full = Path.GetFullPath(fwDataPath);
+            var project = new SIL.Motif.Contract.Projects.ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string targetDir)
+        {
+            QuiesceAllDatabases(sourceDir);
+            foreach (var storePath in EnumerateDatabases(sourceDir, includePlainMotifDb: false))
+                MotifDatabase.CheckpointHeldExclusively(storePath);
+            var stagingDir = targetDir + ".staging";
+            QuiesceAndDelete(stagingDir);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                QuiesceAndDelete(targetDir);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static string RestoreDirectory(string snapshotDir, string workDir, string fwDataName)
+        {
+            var workFwDataPath = Path.Combine(workDir, fwDataName);
+            var dbPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { StorePathFor(workFwDataPath) };
+            if (Directory.Exists(workDir))
+            {
+                foreach (var db in EnumerateDatabases(workDir, includePlainMotifDb: true))
+                    dbPaths.Add(db);
+                QuiesceAllDatabases(workDir);
+                Directory.Delete(workDir, recursive: true);
+            }
+            foreach (var db in dbPaths)
+                TryDeleteOrphanSidecars(db);
+            CopyDirectory(snapshotDir, workDir);
+            return workFwDataPath;
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+            }
+        }
+
+        private static IEnumerable<string> EnumerateDatabases(string directory, bool includePlainMotifDb)
+        {
+            if (!Directory.Exists(directory)) yield break;
+            foreach (var db in Directory.EnumerateFiles(directory, "*.motif.db", SearchOption.AllDirectories))
+                yield return db;
+            if (!includePlainMotifDb) yield break;
+            foreach (var db in Directory.EnumerateFiles(directory, "motif.db", SearchOption.AllDirectories))
+                yield return db;
+        }
+
+        private static void QuiesceAllDatabases(string directory)
+        {
+            try
+            {
+                foreach (var fwData in Directory.EnumerateFiles(directory, "*.fwdata", SearchOption.AllDirectories))
+                    TryQuiesce(StorePathFor(fwData));
+                foreach (var db in EnumerateDatabases(directory, includePlainMotifDb: true))
+                    TryQuiesce(db);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void TryQuiesce(string storePath)
+        {
+            try { StoreFiles.Quiesce(storePath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void TryDeleteOrphanSidecars(string storePath)
+        {
+            try { StoreFiles.DeleteOrphanSidecars(storePath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void QuiesceAndDelete(string directory)
+        {
+            if (!Directory.Exists(directory)) return;
+            var dbPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var fwData in Directory.EnumerateFiles(directory, "*.fwdata", SearchOption.AllDirectories))
+                dbPaths.Add(StorePathFor(fwData));
+            foreach (var db in EnumerateDatabases(directory, includePlainMotifDb: true))
+                dbPaths.Add(db);
+            QuiesceAllDatabases(directory);
+            Directory.Delete(directory, recursive: true);
+            foreach (var db in dbPaths)
+                TryDeleteOrphanSidecars(db);
+        }
+
+        private static void QuiesceAndTryDelete(string directory)
+        {
+            if (!Directory.Exists(directory)) return;
+            QuiesceAllDatabases(directory);
+            TryDeleteDirectory(directory);
+        }
+
+        private static void TryDeleteDirectory(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            QuiesceAndTryDelete(_workDir);
+            QuiesceAndTryDelete(_root);
+        }
+    }
+
     private const string Body = "### How it works\n\nA paragraph.\n\n- one\n- two";
 
     [Fact]
@@ -63,8 +310,12 @@ public sealed class GdrStandardStylesTests(PristineProjectFixture pristine)
         }
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
 
-        Assert.Equal(["Bulleted List", "Heading 3", "Normal"], StyleNames(path).Order(StringComparer.Ordinal));
-        AssertFieldWorksDefaults(path);
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
+        {
+            Assert.Equal(["Bulleted List", "Heading 3", "Normal"],
+                cache.LangProject.StylesOC.Select(style => style.Name).Order(StringComparer.Ordinal));
+            AssertFieldWorksDefaults(cache);
+        }
         var shown = GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1")).Value!;
         Assert.Contains(shown.Discussion, paragraph => paragraph.Style == "Heading 3");
     }
@@ -111,15 +362,7 @@ public sealed class GdrStandardStylesTests(PristineProjectFixture pristine)
     [Fact]
     public void EditOnAProjectWithNoStylesStagesTheStylesAndAppliesThem()
     {
-        var path = Project(styles: true);
-        Assert.True(GdrAddCommands.Add(new GdrAddRequest(path, "Verbs", WritingSystem: "en"), TestActors.Person).Succeeded);
-        Applied(path);
-        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
-        {
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => cache.LangProject.StylesOC.Clear());
-            new FwDataProjectLoader().SavePrivate(cache);
-        }
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
+        var path = shared.RestoreClearedAfterAdd(pristine);
         Assert.Empty(StyleNames(path));
 
         var edited = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", Markdown: Body), TestActors.Person);
@@ -134,15 +377,7 @@ public sealed class GdrStandardStylesTests(PristineProjectFixture pristine)
     [Fact]
     public void EditWithAPipeTableOnAProjectWithNoTableStylesNamesTheTableStylesInStylesCreated()
     {
-        var path = Project(styles: true);
-        Assert.True(GdrAddCommands.Add(new GdrAddRequest(path, "Verbs", WritingSystem: "en"), TestActors.Person).Succeeded);
-        Applied(path);
-        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
-        {
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => cache.LangProject.StylesOC.Clear());
-            new FwDataProjectLoader().SavePrivate(cache);
-        }
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
+        var path = shared.RestoreClearedAfterAdd(pristine);
 
         var edited = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", Markdown: "### How it works\n\n| a | b |\n| --- | --- |\n| 1 | 2 |"), TestActors.Person);
 
@@ -164,9 +399,9 @@ public sealed class GdrStandardStylesTests(PristineProjectFixture pristine)
         Assert.True(added.Succeeded, added.Refusal?.Code + ": " + added.Refusal?.Message);
         Assert.Equal(["Normal", "Heading 3", "Code"], added.Value!.StylesCreated);
         Applied(path);
-        Assert.Contains("Code", StyleNames(path));
         using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
         {
+            Assert.Contains("Code", cache.LangProject.StylesOC.Select(style => style.Name));
             var code = cache.LangProject.StylesOC.Single(style => style.Name == "Code");
             Assert.Equal(StyleType.kstCharacter, code.Type);
             Assert.Equal(new Guid("b7556fbc-fcf1-433f-9480-83e98267cf58"), code.Guid);
@@ -182,19 +417,7 @@ public sealed class GdrStandardStylesTests(PristineProjectFixture pristine)
     [Fact]
     public void ACodeSpanOnAProjectThatHasTheCodeStyleStagesNoStyleOperation()
     {
-        var path = Project(styles: true);
-        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
-        {
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-            {
-                var style = cache.ServiceLocator.GetInstance<IStStyleFactory>().Create();
-                cache.LangProject.StylesOC.Add(style);
-                style.Name = "Code";
-                style.Type = StyleType.kstCharacter;
-            });
-            new FwDataProjectLoader().SavePrivate(cache);
-        }
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
+        var path = ProjectWithCodeStyle();
 
         var added = GdrAddCommands.Add(new GdrAddRequest(path, "Verbs", Markdown: "### How it works\n\nRun `motif`.", WritingSystem: "en"), TestActors.Person);
 
@@ -203,9 +426,8 @@ public sealed class GdrStandardStylesTests(PristineProjectFixture pristine)
     }
 
     // FlexStyles.xml: a heading is based on and followed by Normal; Normal and a list follow themselves.
-    private static void AssertFieldWorksDefaults(string path)
+    private static void AssertFieldWorksDefaults(LcmCache cache)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
         IStStyle Style(string name) => cache.LangProject.StylesOC.Single(style => style.Name == name);
         var normal = Style("Normal");
         var heading = Style("Heading 3");
@@ -290,24 +512,51 @@ public sealed class GdrStandardStylesTests(PristineProjectFixture pristine)
     // A generated project: no styles, or the three the body uses, or only those named in keep.
     private string Project(bool styles, string[]? keep = null)
     {
-        using var cache = pristine.NewScratch();
+        if (!styles) return shared.RestoreNoStyles(pristine);
+        if (keep is null) return shared.RestoreWithStyles(pristine);
+        string path;
+        using (var cache = pristine.NewScratch())
+        {
+            SeedStyles(cache, keep);
+            path = cache.ProjectId.Path;
+            new FwDataProjectLoader().SavePrivate(cache);
+        }
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
+        return path;
+    }
+
+    private string ProjectWithCodeStyle()
+    {
+        string path;
+        using (var cache = pristine.NewScratch())
+        {
+            SeedStyles(cache, ["Normal", "Heading 3", "Bulleted List"], includeCode: true);
+            path = cache.ProjectId.Path;
+            new FwDataProjectLoader().SavePrivate(cache);
+        }
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
+        return path;
+    }
+
+    private static void SeedStyles(LcmCache cache, string[] names, bool includeCode = false) =>
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
             cache.LangProject.StylesOC.Clear();
-            if (!styles) return;
-            foreach (var name in keep ?? ["Normal", "Heading 3", "Bulleted List"])
+            foreach (var name in names)
             {
                 var style = cache.ServiceLocator.GetInstance<IStStyleFactory>().Create();
                 cache.LangProject.StylesOC.Add(style);
                 style.Name = name;
                 style.Type = StyleType.kstParagraph;
             }
+            if (includeCode)
+            {
+                var code = cache.ServiceLocator.GetInstance<IStStyleFactory>().Create();
+                cache.LangProject.StylesOC.Add(code);
+                code.Name = "Code";
+                code.Type = StyleType.kstCharacter;
+            }
         });
-        var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().SavePrivate(cache);
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
-        return path;
-    }
 
     private static string RootFor(string projectPath)
     {

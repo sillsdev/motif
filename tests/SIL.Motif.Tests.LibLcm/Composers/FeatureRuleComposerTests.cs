@@ -11,12 +11,80 @@ using Xunit;
 namespace SIL.Motif.Tests.Composers;
 
 [Collection(LcmCacheParallelCollections.Group2)]
-public sealed class FeatureRuleComposerTests(FeaturedSegmentsFixture fixture) : IClassFixture<FeaturedSegmentsFixture>
+public sealed class FeatureRuleComposerTests(
+    FeaturedSegmentsFixture fixture,
+    FeatureRuleComposerTests.MutableWorkspace workspace)
+    : IClassFixture<FeaturedSegmentsFixture>, IClassFixture<FeatureRuleComposerTests.MutableWorkspace>
 {
+    public sealed class MutableWorkspace : IDisposable
+    {
+        private readonly string _root = SIL.Motif.Host.MachineScope.UniqueScratch("motif-feature-rule-ws-");
+        private FeaturedSegmentsFixture.Scratch? _scratch;
+        private HashSet<Guid> _baselineNaturalClasses = [];
+        private HashSet<Guid> _baselineFeatures = [];
+        private HashSet<Guid> _baselineResources = [];
+        private HashSet<Guid> _baselineBoundaryMarkers = [];
+
+        internal Lease Rent(FeaturedSegmentsFixture fixture)
+        {
+            if (_scratch is not { } scratch)
+            {
+                scratch = fixture.NewScratchIn(Path.Combine(_root, "work"));
+                var data = scratch.Cache.LangProject.PhonologicalDataOA;
+                _baselineNaturalClasses = data.NaturalClassesOS.Select(c => c.Guid).ToHashSet();
+                _baselineFeatures = scratch.Cache.LangProject.PhFeatureSystemOA.FeaturesOC.Select(f => f.Guid).ToHashSet();
+                _baselineResources = scratch.Cache.LangProject.LexDbOA.ResourcesOC.Select(r => r.Guid).ToHashSet();
+                _baselineBoundaryMarkers = data.PhonemeSetsOS.SelectMany(s => s.BoundaryMarkersOC).Select(b => b.Guid).ToHashSet();
+                _scratch = scratch;
+            }
+            return new Lease(this, scratch.Cache, scratch.Segments);
+        }
+
+        private void Reset()
+        {
+            if (_scratch is not { } scratch) return;
+            var cache = scratch.Cache;
+            SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var data = cache.LangProject.PhonologicalDataOA;
+                data.PhonRulesOS.Clear();
+                data.FeatConstraintsOS.Clear();
+                data.EnvironmentsOS.Clear();
+                Assert.Empty(data.ContextsOS);
+                foreach (var set in data.PhonemeSetsOS)
+                    foreach (var marker in set.BoundaryMarkersOC.Where(b => !_baselineBoundaryMarkers.Contains(b.Guid)).ToArray())
+                        set.BoundaryMarkersOC.Remove(marker);
+                foreach (var nc in data.NaturalClassesOS.Where(c => !_baselineNaturalClasses.Contains(c.Guid)).ToArray())
+                    data.NaturalClassesOS.Remove(nc);
+                foreach (var feature in cache.LangProject.PhFeatureSystemOA.FeaturesOC
+                    .Where(f => !_baselineFeatures.Contains(f.Guid)).ToArray())
+                    cache.LangProject.PhFeatureSystemOA.FeaturesOC.Remove(feature);
+                foreach (var resource in cache.LangProject.LexDbOA.ResourcesOC
+                    .Where(r => !_baselineResources.Contains(r.Guid)).ToArray())
+                    cache.LangProject.LexDbOA.ResourcesOC.Remove(resource);
+            });
+        }
+
+        internal readonly struct Lease(MutableWorkspace owner, LcmCache cache, FeaturedSegments segments) : IDisposable
+        {
+            internal LcmCache Cache => cache;
+            internal FeaturedSegments Segments => segments;
+            public void Dispose() => owner.Reset();
+        }
+
+        public void Dispose()
+        {
+            _scratch?.Dispose();
+            _scratch = null;
+            try { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* best effort */ }
+        }
+    }
+
     [Fact]
     public void FeatureChangeSetsOnlyTheNamedFeatureAndReadsBackAsAnEditableIntent()
     {
-        using var scratch = fixture.NewScratch();
+        using var scratch = workspace.Rent(fixture);
         var (cache, f) = (scratch.Cache, scratch.Segments);
         var intent = AuthorPhonologicalRuleIntentParser.Parse(JsonSerializer.SerializeToElement(new
         {
@@ -25,7 +93,7 @@ public sealed class FeatureRuleComposerTests(FeaturedSegmentsFixture fixture) : 
             output = new[] { new { change = new[] { new { feature = f.Place.Value, value = f.Labial.Value } } } },
         }));
         var operations = AuthorPhonologicalRuleComposer.Build(cache, intent);
-        SoundSystemComposerTests.Execute(cache, operations);
+        SoundSystemComposerTests.ExecuteHandlers(cache, operations);
         var rule = Assert.Single(cache.LangProject.PhonologicalDataOA.PhonRulesOS);
         var rhs = Assert.Single(((IPhRegularRule)rule).RightHandSidesOS);
         var output = Assert.IsAssignableFrom<IPhSimpleContextNC>(Assert.Single(rhs.StrucChangeOS));
@@ -39,7 +107,7 @@ public sealed class FeatureRuleComposerTests(FeaturedSegmentsFixture fixture) : 
         {
             rule = CanonicalId.FromGuid(rule.Guid).Value, name = "renamed", expected = wire,
         }));
-        SoundSystemComposerTests.Execute(cache, EditPhonologicalRuleComposer.Build(cache, edit));
+        SoundSystemComposerTests.ExecuteHandlers(cache, EditPhonologicalRuleComposer.Build(cache, edit));
         Assert.Equal("renamed", rule.Name.BestAnalysisAlternative.Text);
     }
     [Theory]
@@ -47,10 +115,10 @@ public sealed class FeatureRuleComposerTests(FeaturedSegmentsFixture fixture) : 
     [InlineData("-")]
     public void AlphaConstraintsPersistAndPartialEditsReuseTheSameVariable(string polarity)
     {
-        using var scratch = fixture.NewScratch();
+        using var scratch = workspace.Rent(fixture);
         var (cache, f) = (scratch.Cache, scratch.Segments);
         var intent = AuthorPhonologicalRuleIntentParser.Parse(f.Assimilation(polarity));
-        SoundSystemComposerTests.Execute(cache, AuthorPhonologicalRuleComposer.Build(cache, intent));
+        SoundSystemComposerTests.ExecuteHandlers(cache, AuthorPhonologicalRuleComposer.Build(cache, intent));
         var loader = new FwDataProjectLoader();
         loader.Save(cache);
         using var reopened = loader.LoadScratchCopy(cache.ProjectId.Path);
@@ -72,7 +140,7 @@ public sealed class FeatureRuleComposerTests(FeaturedSegmentsFixture fixture) : 
         {
             rule = CanonicalId.FromGuid(rule.Guid).Value, output = wire["output"], expected = wire,
         }));
-        SoundSystemComposerTests.Execute(reopened, EditPhonologicalRuleComposer.Build(reopened, edit));
+        SoundSystemComposerTests.ExecuteHandlers(reopened, EditPhonologicalRuleComposer.Build(reopened, edit));
         Assert.Equal(constraint.Guid, Assert.Single(data.FeatConstraintsOS).Guid);
         var after = PhonologicalRuleReader.ToJson(PhonologicalRuleReader.Read(rule)!);
         Assert.Equal(wire.ToJsonString(), after.ToJsonString());
@@ -91,7 +159,7 @@ public sealed class FeatureRuleComposerTests(FeaturedSegmentsFixture fixture) : 
     [InlineData("negative-context")]
     public void AlphaBindingsInEveryRepresentablePositionSurviveAWholeRuleRoundTrip(string location)
     {
-        using var scratch = fixture.NewScratch();
+        using var scratch = workspace.Rent(fixture);
         var (cache, f) = (scratch.Cache, scratch.Segments);
         var authored = AuthorPhonologicalRuleIntentParser.Parse(f.Assimilation()) with { Right = [] };
         if (location == "input") authored = authored with
@@ -105,7 +173,7 @@ public sealed class FeatureRuleComposerTests(FeaturedSegmentsFixture fixture) : 
             EnvironmentContext[] contexts = location.Contains("sequence") ? [new(Phoneme: f.Phones["a"]), binder] : [binder];
             authored = location.StartsWith("left") ? authored with { Left = contexts } : authored with { Right = contexts };
         }
-        SoundSystemComposerTests.Execute(cache, AuthorPhonologicalRuleComposer.Build(cache, authored));
+        SoundSystemComposerTests.ExecuteHandlers(cache, AuthorPhonologicalRuleComposer.Build(cache, authored));
         var rule = Assert.Single(cache.LangProject.PhonologicalDataOA.PhonRulesOS);
         var constraint = Assert.Single(cache.LangProject.PhonologicalDataOA.FeatConstraintsOS);
         var wire = PhonologicalRuleReader.ToJson(PhonologicalRuleReader.Read(rule)!);
@@ -191,7 +259,7 @@ public sealed class FeatureRuleComposerTests(FeaturedSegmentsFixture fixture) : 
     [Fact]
     public void LibLcmReadBackExposesTheLoaderOmissionAndAnEditCanMakeTheVariableDiscoverable()
     {
-        using var scratch = fixture.NewScratch();
+        using var scratch = workspace.Rent(fixture);
         var (cache, f) = (scratch.Cache, scratch.Segments);
         EnvironmentContext[] contexts = [new(Phoneme: f.Phones["a"]),
             new(NaturalClass: f.Stops, Minimum: 1, Maximum: -1, Variables: [new("alpha", f.Place)])];
@@ -216,7 +284,7 @@ public sealed class FeatureRuleComposerTests(FeaturedSegmentsFixture fixture) : 
             new(CanonicalId.FromGuid(rule.Guid), new(Name: "still hidden")), () => { minted++; return CanonicalId.Mint(); }));
         Assert.Contains("HCLoader", error.Message);
         Assert.Equal(0, minted);
-        AffixTestSupport.ApplyOps(reopened, EditPhonologicalRuleComposer.Build(reopened,
+        SoundSystemComposerTests.ExecuteHandlers(reopened, EditPhonologicalRuleComposer.Build(reopened,
             new(CanonicalId.FromGuid(rule.Guid), new(Left: [read.Left[1]]))));
         Assert.Equal(constraint.Guid, Assert.Single(rule.FeatureConstraints).Guid);
         Assert.NotNull(PhonologicalRuleReader.Read(rule));
@@ -229,7 +297,7 @@ public sealed class FeatureRuleComposerTests(FeaturedSegmentsFixture fixture) : 
     [InlineData("-", 2)]
     public void ReplacingAllInputReferencesPreservesAlphaSharing(string polarity, int count)
     {
-        using var scratch = fixture.NewScratch();
+        using var scratch = workspace.Rent(fixture);
         var (cache, f) = (scratch.Cache, scratch.Segments);
         var input = Enumerable.Range(0, count).Select(_ =>
             new PhonologicalRuleItem(NaturalClass: f.Nasals, Variables: [new("alpha", f.Place, polarity)])).ToArray();
@@ -274,7 +342,7 @@ public sealed class FeatureRuleComposerTests(FeaturedSegmentsFixture fixture) : 
     [InlineData("both-contexts", "-")]
     public void SingleReferencesAndAllNegativeVariablesReadBackAndRemainEditable(string location, string polarity)
     {
-        using var scratch = fixture.NewScratch();
+        using var scratch = workspace.Rent(fixture);
         var (cache, f) = (scratch.Cache, scratch.Segments);
         PhonologicalRuleVariable[] variables = [new("alpha", f.Surface.Feature, polarity)];
         var intent = new AuthorPhonologicalRuleIntent("agreement", PhonologicalRuleDirection.Simultaneous,
@@ -282,7 +350,7 @@ public sealed class FeatureRuleComposerTests(FeaturedSegmentsFixture fixture) : 
             [new(NaturalClass: f.Stops, Variables: location == "output" ? variables : null)],
             location is "left" or "both-contexts" ? [new(NaturalClass: f.Stops, Variables: variables)] : [],
             location is "right" or "both-contexts" ? [new(NaturalClass: f.Stops, Variables: variables)] : []);
-        AffixTestSupport.ApplyOps(cache, AuthorPhonologicalRuleComposer.Build(cache, intent));
+        SoundSystemComposerTests.ExecuteHandlers(cache, AuthorPhonologicalRuleComposer.Build(cache, intent));
         var rule = Assert.IsAssignableFrom<IPhRegularRule>(Assert.Single(cache.LangProject.PhonologicalDataOA.PhonRulesOS));
         var constraint = Assert.Single(rule.FeatureConstraints);
         var read = PhonologicalRuleReader.Read(rule)!;
@@ -294,7 +362,7 @@ public sealed class FeatureRuleComposerTests(FeaturedSegmentsFixture fixture) : 
             Assert.Equal(CanonicalId.FromGuid(constraint.Guid).Value, v.Variable);
             Assert.Equal(polarity, v.Polarity);
         });
-        AffixTestSupport.ApplyOps(cache, EditPhonologicalRuleComposer.Build(cache,
+        SoundSystemComposerTests.ExecuteHandlers(cache, EditPhonologicalRuleComposer.Build(cache,
             new(CanonicalId.FromGuid(rule.Guid), new(Name: "renamed"))));
         Assert.Equal("renamed", rule.Name.BestAnalysisAlternative.Text);
         Assert.Equal(constraint.Guid, Assert.Single(rule.FeatureConstraints).Guid);
@@ -305,7 +373,7 @@ public sealed class FeatureRuleComposerTests(FeaturedSegmentsFixture fixture) : 
     [InlineData(true)]
     public void ADeclaredFeatureMayBeUsedBeforeAnyPhonemeHasItsValues(bool alpha)
     {
-        using var scratch = fixture.NewScratch();
+        using var scratch = workspace.Rent(fixture);
         var (cache, f) = (scratch.Cache, scratch.Segments);
         var ops = AuthorPhonologicalFeatureComposer.Build(cache, new("unused", [new("yes"), new("no")]));
         SoundSystemComposerTests.ExecuteHandlers(cache, ops);
@@ -314,10 +382,10 @@ public sealed class FeatureRuleComposerTests(FeaturedSegmentsFixture fixture) : 
         var intent = new AuthorPhonologicalRuleIntent("declared feature", PhonologicalRuleDirection.Simultaneous,
             [new(NaturalClass: f.Nasals, Variables: alpha ? [new("alpha", feature)] : null)],
             [new(Change: alpha ? [] : [new(feature, value)], Variables: alpha ? [new("alpha", feature)] : null)], [], []);
-        AffixTestSupport.ApplyOps(cache, AuthorPhonologicalRuleComposer.Build(cache, intent));
+        SoundSystemComposerTests.ExecuteHandlers(cache, AuthorPhonologicalRuleComposer.Build(cache, intent));
         var rule = Assert.Single(cache.LangProject.PhonologicalDataOA.PhonRulesOS);
         Assert.NotNull(PhonologicalRuleReader.Read(rule));
-        AffixTestSupport.ApplyOps(cache, EditPhonologicalRuleComposer.Build(cache,
+        SoundSystemComposerTests.ExecuteHandlers(cache, EditPhonologicalRuleComposer.Build(cache,
             new(CanonicalId.FromGuid(rule.Guid), new(Name: "still editable"))));
         Assert.Equal("still editable", rule.Name.BestAnalysisAlternative.Text);
     }
@@ -336,7 +404,7 @@ public sealed class FeatureRuleComposerTests(FeaturedSegmentsFixture fixture) : 
                     phone.FeaturesOA.FeatureSpecsOC.Remove(spec);
         });
         var rule = Assert.Single(cache.LangProject.PhonologicalDataOA.PhonRulesOS);
-        AffixTestSupport.ApplyOps(cache, EditPhonologicalRuleComposer.Build(cache,
+        SoundSystemComposerTests.ExecuteHandlers(cache, EditPhonologicalRuleComposer.Build(cache,
             new(CanonicalId.FromGuid(rule.Guid), new(Name: "still editable"))));
         Assert.Equal("still editable", rule.Name.BestAnalysisAlternative.Text);
     }
@@ -357,14 +425,26 @@ public sealed class FeaturedSegmentsFixture : IDisposable
     public FeaturedSegmentsFixture(PristineProjectFixture pristine)
     {
         _templateDir = Path.Combine(_root, "template");
-        Directory.CreateDirectory(_templateDir);
+        var stagingDir = _templateDir + ".staging";
+        string sourceDir;
         using (var master = pristine.NewScratch())
         {
             ReadOnlySegments = new FeaturedSegments(master, SoundSystemComposerTests.ExecuteHandlers);
             var loader = new FwDataProjectLoader();
             loader.SavePrivate(master);
             _fwDataName = Path.GetFileName(master.ProjectId.Path);
-            PristineProjectFixture.CopyFieldWorksProjectFiles(Path.GetDirectoryName(master.ProjectId.Path)!, _templateDir);
+            sourceDir = Path.GetDirectoryName(master.ProjectId.Path)!;
+        }
+        // Copy only after disposing master so Windows does not hit a lock on .fwdata.
+        try
+        {
+            PristineProjectFixture.CopyFieldWorksProjectFiles(sourceDir, stagingDir);
+            Directory.Move(stagingDir, _templateDir);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            TryDeleteDirectory(stagingDir);
+            throw;
         }
         ReadOnlyCache = OpenCopy();
     }
@@ -376,6 +456,12 @@ public sealed class FeaturedSegmentsFixture : IDisposable
 
     internal Scratch NewScratch() => new(OpenCopy(), ReadOnlySegments);
 
+    internal Scratch NewScratchIn(string dir)
+    {
+        PristineProjectFixture.CopyFieldWorksProjectFiles(_templateDir, dir);
+        return new(new FwDataProjectLoader().LoadPrivateCache(Path.Combine(dir, _fwDataName)), ReadOnlySegments);
+    }
+
     private LcmCache OpenCopy()
     {
         var dir = Path.Combine(_root, "copy-" + Interlocked.Increment(ref _next));
@@ -386,8 +472,13 @@ public sealed class FeaturedSegmentsFixture : IDisposable
     public void Dispose()
     {
         ReadOnlyCache.Dispose();
-        try { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); }
-        catch { /* best effort */ }
+        TryDeleteDirectory(_root);
+    }
+
+    private static void TryDeleteDirectory(string path)
+    {
+        try { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* best effort */ }
     }
 }
 
