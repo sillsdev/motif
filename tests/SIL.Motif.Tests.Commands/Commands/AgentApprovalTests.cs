@@ -1,11 +1,22 @@
+using System.Text;
 using System.Text.Json;
+using SIL.LCModel;
+using SIL.LCModel.Core.Text;
+using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
-using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
+using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Store;
+using SIL.Motif.Scripture;
+using SIL.Motif.Tests.QueryScale;
 using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker.Projects;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
@@ -13,11 +24,245 @@ namespace SIL.Motif.Tests.Commands;
 /// <summary>An agent's compose call never stages the default user's evaluation or a Source occurrence approval, whichever verb makes it.</summary>
 [Trait("MotifTestLevel", "Integration")]
 [Collection(LcmCacheParallelCollections.Group3)]
-public sealed class AgentApprovalTests : SourceApprovalTestBase, IClassFixture<SourceApprovalTestBase.WorldTemplate>
+public sealed class AgentApprovalTests : SourceApprovalTestBase,
+    IClassFixture<SourceApprovalTestBase.WorldTemplate>,
+    IClassFixture<AgentApprovalTests.SharedAgentApprovalFixture>
 {
-    private readonly PristineProjectFixture _fixture;
+    private readonly PristineProjectFixture _pristine;
+    private readonly SharedAgentApprovalFixture _shared;
 
-    public AgentApprovalTests(PristineProjectFixture pristine, SourceApprovalTestBase.WorldTemplate template) : base(pristine, template) => _fixture = pristine;
+    public AgentApprovalTests(
+        PristineProjectFixture pristine,
+        SourceApprovalTestBase.WorldTemplate template,
+        SharedAgentApprovalFixture shared) : base(pristine, template)
+    {
+        _pristine = pristine;
+        _shared = shared;
+    }
+    public sealed class SharedAgentApprovalFixture : IDisposable
+    {
+        private readonly string _root = MachineScope.UniqueScratch("motif-agent-approval-shared-");
+        private readonly string _workDir;
+        private readonly string _baseSnapshotDir;
+        private readonly string _approvedSnapshotDir;
+        private World? _meta;
+        private bool _built;
+
+        public SharedAgentApprovalFixture()
+        {
+            _workDir = Path.Combine(_root, "work");
+            _baseSnapshotDir = Path.Combine(_root, "base-snapshot");
+            _approvedSnapshotDir = Path.Combine(_root, "approved-snapshot");
+        }
+
+        internal World RestoreBase(PristineProjectFixture pristine) =>
+            Restore(pristine, _baseSnapshotDir);
+
+        internal World RestoreApproved(PristineProjectFixture pristine) =>
+            Restore(pristine, _approvedSnapshotDir);
+
+        private World Restore(PristineProjectFixture pristine, string snapshotDir)
+        {
+            EnsureSnapshots(pristine);
+            RestoreDirectory(snapshotDir, _workDir);
+            var key = ProjectWorkspaceKey.Compute(new ProjectLocator(
+                _meta!.Path, Path.GetFileNameWithoutExtension(_meta.Path)));
+            ScriptureLocalStore.ForInstallation().SetSourcePath(key, "WEB", _meta.Folder);
+            return _meta;
+        }
+
+        private void EnsureSnapshots(PristineProjectFixture pristine)
+        {
+            if (_built) return;
+            try
+            {
+                var world = BuildBaseWorld(pristine, _workDir);
+                SnapshotDirectoryAtomic(_workDir, world.Path, _baseSnapshotDir);
+
+                Stage(world, "MAT 1:1#2", world.LampA);
+                Applied(world.Path);
+                SnapshotDirectoryAtomic(_workDir, world.Path, _approvedSnapshotDir);
+
+                _meta = world;
+                _built = true;
+            }
+            catch
+            {
+                TryDeleteDirectory(_approvedSnapshotDir);
+                TryDeleteDirectory(_baseSnapshotDir);
+                QuiesceAllDatabases(_workDir);
+                TryDeleteDirectory(_workDir);
+                _meta = null;
+                _built = false;
+                throw;
+            }
+        }
+
+        private static World BuildBaseWorld(PristineProjectFixture pristine, string dir)
+        {
+            QuiesceAllDatabases(dir);
+            if (Directory.Exists(dir))
+                Directory.Delete(dir, recursive: true);
+            Directory.CreateDirectory(dir);
+            CanonicalId lampA = default, lampB = default, keeps = default, lampWordform = default;
+            string copiedSource;
+            using (var cache = pristine.NewScratch())
+            {
+                var ws = cache.DefaultVernWs;
+                var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>()
+                    .GetObject(pristine.Seed.FirstEntryId);
+                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                {
+                    IWfiAnalysis Analysis(string text, bool withBundle)
+                    {
+                        var wordform = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
+                            .Create(TsStringUtils.MakeString(text, ws));
+                        if (text == "lamp") lampWordform = CanonicalId.FromGuid(wordform.Guid);
+                        var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
+                        wordform.AnalysesOC.Add(analysis);
+                        if (withBundle)
+                        {
+                            var bundle = cache.ServiceLocator.GetInstance<IWfiMorphBundleFactory>().Create();
+                            analysis.MorphBundlesOS.Add(bundle);
+                            bundle.MorphRA = entry.LexemeFormOA;
+                            bundle.MsaRA = entry.MorphoSyntaxAnalysesOC.First();
+                        }
+                        return analysis;
+                    }
+                    lampA = CanonicalId.FromGuid(Analysis("lamp", true).Guid);
+                    var lamp = cache.ServiceLocator.GetInstance<IWfiWordformRepository>()
+                        .AllInstances().First(w => w.Guid == lampWordform.ToGuid());
+                    var b = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
+                    lamp.AnalysesOC.Add(b);
+                    lampB = CanonicalId.FromGuid(b.Guid);
+                    keeps = CanonicalId.FromGuid(Analysis("keeps", false).Guid);
+                });
+                SeededGdrs.Seed(cache);
+                new FwDataProjectLoader().SavePrivate(cache);
+                copiedSource = Path.GetDirectoryName(cache.ProjectId.Path)!;
+            }
+            PristineProjectFixture.CopyFieldWorksProjectFiles(copiedSource, dir);
+            var path = Path.Combine(dir, NewLangProjFixture.ProjectName + ".fwdata");
+            Capture(path);
+            var folder = Path.Combine(dir, "paratext");
+            WriteParatextFiles(folder);
+            var added = ProposalCommands.StageSourceAdd(
+                new SourceAddRequest(path, "WEB", "Test", "English", "MAT", Folder: folder), TestActors.Person);
+            Assert.True(added.Succeeded, added.Refusal?.Message);
+            Applied(path);
+            return new(path, folder, lampA, lampB, keeps, lampWordform,
+                new Dictionary<string, CanonicalId>(StringComparer.Ordinal));
+        }
+
+        private static void WriteParatextFiles(string folder)
+        {
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "Settings.xml"), """
+                <ScriptureText>
+                  <StyleSheet>usfm.sty</StyleSheet>
+                  <Language>Invented</Language>
+                  <BiblicalTermsListSetting>Major::BiblicalTerms.xml</BiblicalTermsListSetting>
+                  <Encoding>65001</Encoding>
+                  <Name>TINY</Name>
+                  <Guid>00000000000000000000000000000000000000ab</Guid>
+                  <FullName>Tiny invented test project</FullName>
+                  <FileNameBookNameForm>41MAT</FileNameBookNameForm>
+                  <FileNamePrePart />
+                  <FileNamePostPart>.SFM</FileNamePostPart>
+                  <Versification>4</Versification>
+                </ScriptureText>
+                """, new UTF8Encoding(false));
+            var usfm = new StringBuilder("\\id MAT Invented\n\\h MAT\n");
+            for (var chapter = 1; chapter <= 3; chapter++)
+            {
+                usfm.Append($"\\c {chapter}\n\\p\n");
+                for (var verse = 1; verse <= 2; verse++)
+                    usfm.Append($"\\v {verse} The lamp MAT {chapter} keeps watch over verse {verse}.\n");
+            }
+            File.WriteAllText(Path.Combine(folder, "41MAT.SFM"), usfm.ToString(), new UTF8Encoding(false));
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string fwDataPath, string targetDir)
+        {
+            var storePath = StorePathFor(fwDataPath);
+            QuiesceAllDatabases(sourceDir);
+            StoreFiles.Quiesce(storePath);
+            if (File.Exists(storePath))
+                MotifDatabase.CheckpointHeldExclusively(storePath);
+            var stagingDir = targetDir + ".staging";
+            if (Directory.Exists(stagingDir))
+                Directory.Delete(stagingDir, recursive: true);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                if (Directory.Exists(targetDir))
+                    Directory.Delete(targetDir, recursive: true);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static void RestoreDirectory(string snapshotDir, string workDir)
+        {
+            var fwDataName = Path.GetFileName(Directory.GetFiles(snapshotDir, "*.fwdata").Single());
+            var workFwDataPath = Path.Combine(workDir, fwDataName);
+            var workStorePath = StorePathFor(workFwDataPath);
+            QuiesceAllDatabases(workDir);
+            StoreFiles.Quiesce(workStorePath);
+            if (Directory.Exists(workDir))
+                Directory.Delete(workDir, recursive: true);
+            StoreFiles.DeleteOrphanSidecars(workStorePath);
+            CopyDirectory(snapshotDir, workDir);
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+            }
+        }
+
+        private static void QuiesceAllDatabases(string root)
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+                foreach (var databasePath in Directory.EnumerateFiles(root, pattern, SearchOption.AllDirectories))
+                {
+                    try { StoreFiles.Quiesce(databasePath); }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+                }
+        }
+
+        private static void TryDeleteDirectory(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            QuiesceAllDatabases(_root);
+            TryDeleteDirectory(_root);
+        }
+    }
+
+    private World BaseWorld() => _shared.RestoreBase(_pristine);
+    private World ApprovedWorld() => _shared.RestoreApproved(_pristine);
 
     private const string OccurrenceVerb = "compose-set-occurrence-approval";
     private const string DecisionVerb = "compose-edit-analysis-decision";
@@ -62,7 +307,7 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase, IClassFixture<S
     [InlineData("intent", DecisionVerb)]
     public void AnAutonomousCallRefusesAnApprovalOnEveryRouteWhateverVerbMakesIt(string route, string verb)
     {
-        var world = World_();
+        var world = BaseWorld();
 
         var result = Run(route, world, verb, verb == OccurrenceVerb ? Occurrence(world) : StoredAnalysis(world), autonomous: true, TestActors.Agent);
 
@@ -75,7 +320,7 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase, IClassFixture<S
     [InlineData(DecisionVerb)]
     public void ACallThatCameInOverMcpIsAnAgentsEvenWhenTheRequestSaysPerson(string verb)
     {
-        var world = World_();
+        var world = BaseWorld();
 
         var result = Run("batch", world, verb, verb == OccurrenceVerb ? Occurrence(world) : StoredAnalysis(world), autonomous: false, TestActors.Mcp);
 
@@ -87,7 +332,7 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase, IClassFixture<S
     [InlineData(DecisionVerb)]
     public void APersonStillStagesTheApproval(string verb)
     {
-        var world = World_();
+        var world = BaseWorld();
 
         var result = Run("intent", world, verb, verb == OccurrenceVerb ? Occurrence(world) : StoredAnalysis(world), autonomous: false, TestActors.Person);
 
@@ -100,7 +345,7 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase, IClassFixture<S
     [InlineData(false)]
     public void AStepStagedWithNoAgentArgumentIsCheckedWhenTheCallerCameInOverMcp(bool overMcp)
     {
-        var world = World_();
+        var world = BaseWorld();
         var draft = "guide-route-" + Interlocked.Increment(ref _drafts);
         Assert.True(ProposalCommands.New(new(world.Path, Version, draft, "Guide route"),
             overMcp ? TestActors.McpAs("lane/agent/session") : TestActors.Person).Succeeded);
@@ -123,7 +368,7 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase, IClassFixture<S
     [Fact]
     public void TheTypedDecisionVerbRefusesAutonomousAndAgentCalls()
     {
-        var world = World_();
+        var world = BaseWorld();
         var draft = "typed-" + Interlocked.Increment(ref _drafts);
         Assert.True(ProposalCommands.New(new(world.Path, Version, draft, "Typed"), TestActors.Person).Succeeded);
 
@@ -141,9 +386,7 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase, IClassFixture<S
     [Fact]
     public void ImportingAForgedApprovalsRowStagesNothingForItWhoeverImports()
     {
-        var world = World_();
-        Stage(world, "MAT 1:1#2", world.LampA);
-        Applied(world.Path);
+        var world = ApprovedWorld();
         var folder = Path.Combine(world.Folder, "items");
         var exported = SIL.Motif.Commands.Records.RecordExportCommand.Run(new(world.Path, folder, Kind: "lists/item", All: true), TestActors.Person);
         Assert.True(exported.Succeeded, exported.Refusal?.Message);
@@ -197,7 +440,7 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase, IClassFixture<S
     [InlineData("intent")]
     public void AnAutonomousCallCannotMarkAWordformMisspelledOnAnyRoute(string route)
     {
-        var world = World_();
+        var world = BaseWorld();
 
         var result = Run(route, world, DecisionVerb, Misspelled(world), autonomous: true, TestActors.Agent);
 
@@ -207,7 +450,7 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase, IClassFixture<S
     [Fact]
     public void ACallThatCameInOverMcpCannotMarkAWordformMisspelled()
     {
-        var world = World_();
+        var world = BaseWorld();
 
         var result = Run("batch", world, DecisionVerb, Misspelled(world), autonomous: false, TestActors.Mcp);
 
@@ -217,7 +460,7 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase, IClassFixture<S
     [Fact]
     public void APersonStillMarksAWordformMisspelled()
     {
-        var world = World_();
+        var world = BaseWorld();
 
         var result = Run("intent", world, DecisionVerb, Misspelled(world), autonomous: false, TestActors.Person);
 
@@ -252,7 +495,7 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase, IClassFixture<S
     [Fact]
     public void AnAgentCannotDuplicateAPersonsApprovalIntoItsOwnProposal()
     {
-        var world = World_();
+        var world = BaseWorld();
         var created = ProposalCommands.New(new(world.Path, Version, "person-p", "Person"), TestActors.Person);
         Assert.True(created.Succeeded);
         Assert.True(ProposalTexts.SetRationale(new SetRationaleRequest(world.Path, Version, created.Value!.ProposalId, "A person approves lamp.")).Succeeded);
@@ -320,9 +563,7 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase, IClassFixture<S
     [InlineData("intent", false)]
     public void AnAgentsClearOfAnOccurrenceApprovalIsRefusedOnEveryRouteAndAPersonsIsNot(string route, bool autonomous)
     {
-        var world = World_();
-        Stage(world, "MAT 1:1#2", world.LampA);
-        Applied(world.Path);
+        var world = ApprovedWorld();
         var clear = JsonSerializer.Serialize(new { source = "WEB", anchor = "MAT 1:1#2", action = "Clear" });
 
         var result = Run(route, world, OccurrenceVerb, clear, autonomous, autonomous ? TestActors.Agent : TestActors.Person);

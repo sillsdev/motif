@@ -27,42 +27,234 @@ using SIL.Motif.Contract.Settings;
 namespace SIL.Motif.Tests.Cli;
 
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
-public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
+public sealed class PendingTrialArgvTests(
+    PristineProjectFixture pristine,
+    PendingTrialArgvTests.SharedPendingTrialFixture shared)
+    : IClassFixture<PendingTrialArgvTests.SharedPendingTrialFixture>
 {
+    public sealed class SharedPendingTrialFixture : IDisposable
+    {
+        private readonly string _root = MachineScope.UniqueScratch("motif-pending-trial-shared-");
+        private readonly string _workDir;
+        private readonly string _workerRoot;
+        private readonly string _capturedSnapshotDir;
+        private readonly string _pendingSnapshotDir;
+        private string? _projectPath;
+        private Guid _wordformId;
+        private string? _pendingDraftId;
+        private int _parserCopies;
+
+        public SharedPendingTrialFixture()
+        {
+            _workDir = Path.Combine(_root, "work");
+            _workerRoot = Path.Combine(_workDir, "worker");
+            _capturedSnapshotDir = Path.Combine(_root, "captured-snapshot");
+            _pendingSnapshotDir = Path.Combine(_root, "pending-snapshot");
+        }
+
+        internal (string ProjectPath, string WorkerRoot, Guid WordformId) RestoreCaptured(
+            PristineProjectFixture pristine)
+        {
+            EnsureSnapshots(pristine);
+            RestoreDirectory(_capturedSnapshotDir, _workDir, _workerRoot);
+            return (_projectPath!, _workerRoot, _wordformId);
+        }
+
+        internal (string ProjectPath, string WorkerRoot, string DraftId) RestorePending(
+            PristineProjectFixture pristine)
+        {
+            EnsureSnapshots(pristine);
+            RestoreDirectory(_pendingSnapshotDir, _workDir, _workerRoot);
+            return (_projectPath!, _workerRoot, _pendingDraftId!);
+        }
+
+        // Each test needs a unique parser path so ParserExecutableIdentity never reuses a cached probe.
+        internal string PrepareParser() =>
+            FakeParser.Copy(Path.Combine(_root, "parser-" + Interlocked.Increment(ref _parserCopies)));
+
+        private void EnsureSnapshots(PristineProjectFixture pristine)
+        {
+            if (_projectPath is not null && _pendingDraftId is not null)
+                return;
+
+            try
+            {
+                var path = SeedProjectWithWord(pristine, _workDir, "trial-word", out var wordformId);
+                var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), _workerRoot);
+                Assert.True(captured.Succeeded, captured.Refusal?.Message);
+                SnapshotDirectoryAtomic(_workDir, path, _capturedSnapshotDir);
+
+                var initial = PendingChanges.Load(new PendingChangesRequest(path, MotifProductVersion.CurrentText));
+                var pending = PendingChanges.Put(new PutPendingChangeRequest(path, MotifProductVersion.CurrentText,
+                    initial.Value!.Revision, new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
+                        CanonicalId.FromGuid(wordformId).Value, "trial-word", OriginPage: "Texts")), TestActors.Person);
+                Assert.True(pending.Succeeded, pending.Refusal?.Message);
+                SnapshotDirectoryAtomic(_workDir, path, _pendingSnapshotDir);
+
+                _projectPath = path;
+                _wordformId = wordformId;
+                _pendingDraftId = pending.Value!.DraftId!;
+            }
+            catch
+            {
+                TryDeleteDirectory(_pendingSnapshotDir);
+                TryDeleteDirectory(_capturedSnapshotDir);
+                QuiesceAllDatabases(_workDir);
+                TryDeleteDirectory(_workDir);
+                _projectPath = null;
+                _wordformId = Guid.Empty;
+                _pendingDraftId = null;
+                throw;
+            }
+        }
+
+        private static string SeedProjectWithWord(
+            PristineProjectFixture pristine, string workDir, string word, out Guid wordformId)
+        {
+            WaitAndQuiesceWorkDir(workDir, Path.Combine(workDir, "worker"));
+            if (Directory.Exists(workDir))
+                Directory.Delete(workDir, recursive: true);
+
+            var copiedPath = pristine.CopyProjectFile();
+            var copiedDir = Path.GetDirectoryName(copiedPath)!;
+            try
+            {
+                CopyDirectory(copiedDir, workDir);
+            }
+            finally
+            {
+                TryDeleteDirectory(copiedDir);
+            }
+
+            var path = Path.Combine(workDir, Path.GetFileName(copiedPath));
+            Guid createdWordform = Guid.Empty;
+            using (var cacheLease = ProjectApplyLease.TryAcquire(path)!)
+            using (var cache = new FwDataProjectLoader().LoadCacheForWrite(path, cacheLease))
+            {
+                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                    createdWordform = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
+                        .Create(TsStringUtils.MakeString(word, cache.DefaultVernWs)).Guid);
+                SIL.Motif.Tests.Scripture.SeededSourceList.RegisterWords(cache, path, word);
+                new FwDataProjectLoader().Save(cache);
+            }
+            wordformId = createdWordform;
+            return path;
+        }
+
+        private static string StorePathFor(string fwDataPath)
+        {
+            var full = Path.GetFullPath(fwDataPath);
+            var project = new ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string fwDataPath, string targetDir)
+        {
+            var storePath = StorePathFor(fwDataPath);
+            QuiesceAllDatabases(sourceDir);
+            StoreFiles.Quiesce(storePath);
+            if (File.Exists(storePath))
+                MotifDatabase.CheckpointHeldExclusively(storePath);
+            var stagingDir = targetDir + ".staging";
+            if (Directory.Exists(stagingDir))
+                Directory.Delete(stagingDir, recursive: true);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                if (Directory.Exists(targetDir))
+                    Directory.Delete(targetDir, recursive: true);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static void RestoreDirectory(string snapshotDir, string workDir, string workerRoot)
+        {
+            var fwDataName = Path.GetFileName(Directory.GetFiles(snapshotDir, "*.fwdata").Single());
+            var workFwDataPath = Path.Combine(workDir, fwDataName);
+            var workStorePath = StorePathFor(workFwDataPath);
+            WaitAndQuiesceWorkDir(workDir, workerRoot);
+            StoreFiles.Quiesce(workStorePath);
+            if (Directory.Exists(workDir))
+                Directory.Delete(workDir, recursive: true);
+            StoreFiles.DeleteOrphanSidecars(workStorePath);
+            CopyDirectory(snapshotDir, workDir);
+        }
+
+        private static void WaitAndQuiesceWorkDir(string workDir, string workerRoot)
+        {
+            if (Directory.Exists(workerRoot))
+                IsolatedRunner.TryWaitUntilExited(workerRoot);
+            QuiesceAllDatabases(workDir);
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+            }
+        }
+
+        private static void QuiesceAllDatabases(string root)
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+                foreach (var databasePath in Directory.EnumerateFiles(root, pattern, SearchOption.AllDirectories))
+                {
+                    try { StoreFiles.Quiesce(databasePath); }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+                }
+        }
+
+        private static void TryDeleteDirectory(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            WaitAndQuiesceWorkDir(_workDir, _workerRoot);
+            QuiesceAllDatabases(_root);
+            TryDeleteDirectory(_root);
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task AWaitedTrialWithAKilledParserReportsFailedAndKeepsJsonOnStdout(bool beforeOnly)
     {
-        using var scratch = pristine.NewScratch();
-        var path = scratch.ProjectId.Path;
-        Guid wordformId = Guid.Empty;
-        NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
-            wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                .Create(TsStringUtils.MakeString("signal-word", scratch.DefaultVernWs)).Guid);
-        SIL.Motif.Tests.Scripture.SeededSourceList.RegisterWords(scratch, path, "signal-word");
-        new FwDataProjectLoader().SavePrivate(scratch);
-        var root = Path.Combine(Path.GetDirectoryName(path)!, "signal-worker");
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
-        var initial = PendingChanges.Load(new PendingChangesRequest(path, MotifProductVersion.CurrentText));
-        var pending = PendingChanges.Put(new PutPendingChangeRequest(path, MotifProductVersion.CurrentText,
-            initial.Value!.Revision, new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
-                CanonicalId.FromGuid(wordformId).Value, "signal-word", OriginPage: "Texts")), TestActors.Person);
-        Assert.True(pending.Succeeded, pending.Refusal?.Message);
-        var parser = FakeParser.Copy(Path.Combine(root, "parser"));
+        var (path, root, draftId) = shared.RestorePending(pristine);
+        var parser = shared.PrepareParser();
         var killed = new { mode = "killed" };
         if (beforeOnly)
             FakeParser.BehaveInPhasesBesideExecutable(parser, "batch", killed, new { mode = "success" });
         else
             FakeParser.BehaveBesideExecutable(parser, killed);
         var words = Path.Combine(root, "signal-words.txt");
-        File.WriteAllText(words, "signal-word\n");
+        File.WriteAllText(words, "trial-word\n");
 
         var result = beforeOnly
-            ? await RunInProcessWithParserAsync(root, parser, "trial", "--project", path, pending.Value!.DraftId!,
+            ? await RunInProcessWithParserAsync(root, parser, "trial", "--project", path, draftId,
                 "--wait", "--json")
             // Subprocess smoke test: verifies real CLI exit code, stdout JSON, and detached worker handling.
-            : await RunWithParserAsync(root, parser, "trial", "--project", path, pending.Value!.DraftId!,
+            : await RunWithParserAsync(root, parser, "trial", "--project", path, draftId,
                 "--wait", "--json");
 
         Assert.True(result.ExitCode == 2, result.Error + result.Output);
@@ -82,22 +274,8 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
     [InlineData("version", true)]
     public async Task AWaitedTrialFailsWhenOnlyAnInitialParserProbeIsTerminated(string probe, bool memory)
     {
-        using var scratch = pristine.NewScratch();
-        var path = scratch.ProjectId.Path;
-        Guid wordformId = Guid.Empty;
-        NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
-            wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                .Create(TsStringUtils.MakeString("probe-word", scratch.DefaultVernWs)).Guid);
-        SIL.Motif.Tests.Scripture.SeededSourceList.RegisterWords(scratch, path, "probe-word");
-        new FwDataProjectLoader().SavePrivate(scratch);
-        var root = Path.Combine(Path.GetDirectoryName(path)!, "probe-worker");
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
-        var initial = PendingChanges.Load(new PendingChangesRequest(path, MotifProductVersion.CurrentText));
-        var pending = PendingChanges.Put(new PutPendingChangeRequest(path, MotifProductVersion.CurrentText,
-            initial.Value!.Revision, new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
-                CanonicalId.FromGuid(wordformId).Value, "probe-word", OriginPage: "Texts")), TestActors.Person);
-        Assert.True(pending.Succeeded, pending.Refusal?.Message);
-        var parser = FakeParser.Copy(Path.Combine(root, "parser"));
+        var (path, root, draftId) = shared.RestorePending(pristine);
+        var parser = shared.PrepareParser();
         var failure = memory
             ? (object)new { mode = "fail", exitCode = 1, standardError = "Out of memory.\n" }
             : new { mode = "killed" };
@@ -105,9 +283,9 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
             ? [new { mode = "success" }, failure, new { mode = "success" }]
             : [failure, new { mode = "success" }]);
         var words = Path.Combine(root, "probe-words.txt");
-        File.WriteAllText(words, "probe-word\n");
+        File.WriteAllText(words, "trial-word\n");
 
-        var result = await RunInProcessWithParserAsync(root, parser, "trial", "--project", path, pending.Value!.DraftId!,
+        var result = await RunInProcessWithParserAsync(root, parser, "trial", "--project", path, draftId,
             "--wait", "--json");
 
         Assert.True(result.ExitCode == 2, result.Error + result.Output);
@@ -127,31 +305,17 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
     [InlineData(true, true)]
     public async Task AWaitedTrialFailsWhenOnlyItsGrammarCheckIsTerminated(bool baseline, bool memory)
     {
-        using var scratch = pristine.NewScratch();
-        var path = scratch.ProjectId.Path;
-        Guid wordformId = Guid.Empty;
-        NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
-            wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                .Create(TsStringUtils.MakeString("grammar-word", scratch.DefaultVernWs)).Guid);
-        SIL.Motif.Tests.Scripture.SeededSourceList.RegisterWords(scratch, path, "grammar-word");
-        new FwDataProjectLoader().SavePrivate(scratch);
-        var root = Path.Combine(Path.GetDirectoryName(path)!, "grammar-worker");
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
-        var initial = PendingChanges.Load(new PendingChangesRequest(path, MotifProductVersion.CurrentText));
-        var pending = PendingChanges.Put(new PutPendingChangeRequest(path, MotifProductVersion.CurrentText,
-            initial.Value!.Revision, new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
-                CanonicalId.FromGuid(wordformId).Value, "grammar-word", OriginPage: "Texts")), TestActors.Person);
-        Assert.True(pending.Succeeded, pending.Refusal?.Message);
-        var parser = FakeParser.Copy(Path.Combine(root, "parser"));
+        var (path, root, draftId) = shared.RestorePending(pristine);
+        var parser = shared.PrepareParser();
         var failure = memory
             ? (object)new { mode = "fail", exitCode = 1, standardError = "memory allocation of 4096 bytes failed" }
             : new { mode = "killed" };
         FakeParser.BehaveInPhasesBesideExecutable(parser, "grammar-health",
             baseline ? new { mode = "success" } : failure, failure);
         var words = Path.Combine(root, "grammar-words.txt");
-        File.WriteAllText(words, "grammar-word\n");
+        File.WriteAllText(words, "trial-word\n");
 
-        var result = await RunInProcessWithParserAsync(root, parser, "trial", "--project", path, pending.Value!.DraftId!,
+        var result = await RunInProcessWithParserAsync(root, parser, "trial", "--project", path, draftId,
             "--wait", "--json");
 
         Assert.True(result.ExitCode == 2, result.Error + result.Output);
@@ -172,20 +336,11 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
     [Fact]
     public async Task TrialOverTheCountCapKeepsItsBeforeAndPrunesOldUnrootedEvidence()
     {
-        using var scratch = pristine.NewScratch();
-        var path = scratch.ProjectId.Path;
-        Guid wordformId = Guid.Empty;
-        NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
-            wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                .Create(TsStringUtils.MakeString("retention-word", scratch.DefaultVernWs)).Guid);
-        SIL.Motif.Tests.Scripture.SeededSourceList.RegisterWords(scratch, path, "retention-word");
-        new FwDataProjectLoader().SavePrivate(scratch);
-        var root = Path.Combine(Path.GetDirectoryName(path)!, "retention-worker");
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
+        var (path, root, wordformId) = shared.RestoreCaptured(pristine);
         var wordsPath = Path.Combine(Path.GetDirectoryName(path)!, "retention-words.txt");
         var oldWordsPath = Path.Combine(Path.GetDirectoryName(path)!, "old-retention-words.txt");
         File.WriteAllText(oldWordsPath, "obsolete-evidence\n");
-        File.WriteAllText(wordsPath, "retention-word\n");
+        File.WriteAllText(wordsPath, "trial-word\n");
         var old = await RunInProcessWithParserAsync(root, FakeParser.ExecutablePath, "assess", path, "--words", oldWordsPath, "--json");
         Assert.True(old.ExitCode == 0, old.Error);
         var oldIds = ProjectionJson.Deserialize<AssessCommandResponse>(old.Output)!.AssessmentIds;
@@ -196,7 +351,7 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         var initial = PendingChanges.Load(new PendingChangesRequest(path, MotifProductVersion.CurrentText));
         var pending = PendingChanges.Put(new PutPendingChangeRequest(path, MotifProductVersion.CurrentText,
             initial.Value!.Revision, new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
-                CanonicalId.FromGuid(wordformId).Value, "retention-word", OriginPage: "Texts")), TestActors.Person);
+                CanonicalId.FromGuid(wordformId).Value, "trial-word", OriginPage: "Texts")), TestActors.Person);
         Assert.True(pending.Succeeded, pending.Refusal?.Message);
         var project = new ProjectLocator(Path.GetFullPath(path), Path.GetFileNameWithoutExtension(path));
         using var database = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, MotifProductVersion.Current)
