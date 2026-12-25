@@ -92,6 +92,44 @@ public sealed class JobLeaseTests : IDisposable
     }
 
     [Fact]
+    public void ReclaimingAnExpiredRunningJobResetsProgressJson()
+    {
+        var jobs = new JobRepository(_database);
+        var claims = new JobClaims(_database);
+        jobs.Create("job-progress", Project, "trial", "{}", Now());
+        var first = claims.Claim(Project, "runner-a", Now(), Lease())!;
+        jobs.UpdateProgress(first.JobId,
+            "{\"Completed\":181884,\"Total\":200000,\"CurrentWord\":\"last\",\"StoppedWords\":[]}",
+            first.Version);
+
+        var reclaimed = claims.Claim(Project, "runner-b", Stamp(DateTimeOffset.UtcNow.AddMinutes(10)), Lease());
+
+        Assert.NotNull(reclaimed);
+        Assert.Equal(2, reclaimed!.Attempt);
+        Assert.Null(reclaimed.ProgressJson);
+    }
+
+    [Fact]
+    public void ReclaimingAnExpiredRunningJobWithCleanupEnvelopeResetsPublicProgressAndKeepsCleanupMetadata()
+    {
+        var jobs = new JobRepository(_database);
+        var claims = new JobClaims(_database);
+        jobs.Create("job-cleanup-progress", Project, "trial", "{}", Now());
+        var first = claims.Claim(Project, "runner-a", Now(), Lease())!;
+        jobs.UpdateProgress(first.JobId,
+            "{\"Completed\":50,\"Total\":100,\"CurrentWord\":\"mid\",\"StoppedWords\":[]}",
+            first.Version);
+        jobs.CancelActive(first.JobId, terminalCleanupDeadline: 123456);
+
+        var reclaimed = claims.Claim(Project, "runner-b", Stamp(DateTimeOffset.UtcNow.AddMinutes(10)), Lease());
+
+        Assert.NotNull(reclaimed);
+        Assert.Equal(2, reclaimed!.Attempt);
+        Assert.Null(JobCleanupProgress.PublicProgress(reclaimed.ProgressJson));
+        Assert.Equal(123456, JobCleanupProgress.Deadline(reclaimed.ProgressJson));
+    }
+
+    [Fact]
     public void AClaimedJobIsInvisibleToOtherClaimantsUntilItsLeaseExpires()
     {
         var jobs = new JobRepository(_database);

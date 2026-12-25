@@ -460,6 +460,10 @@ public sealed class PanGlossAssessor : IAssessor
                 if (retried is not null)
                     evidence = retried.Evidence;
             }
+            if (resumeDir is not null && resumeKey is null)
+                resumeKey = ParseResumeStore.Key(
+                    importedSnapshot?.SnapshotSha256 ?? evidence.SourceBytesSha256,
+                    evidence.ExecutableBytesSha256, batch);
             var rows = ReadAndValidateRows(requestedWords, evidence, retried);
             return new ParsedBatch(evidence, rows, artifactLease, publishedSource, directory, resumeDir, resumeKey, requestedWords);
         }

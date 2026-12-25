@@ -725,6 +725,16 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                         warningsKnown: true);
                     return probeFailure;
                 }
+                if (capturedBatch is { KeepStoppedRowsIn: { } keepFolder, ResumeKey: { } keepKey, CollectAnalyses: true } &&
+                    (capturedBatch.Discarded || checkpointer?.HasFlushed == true ||
+                     File.Exists(ParseResumeStore.PathFor(keepFolder, keepKey))))
+                    ParseResumeStore.Keep(keepFolder, keepKey, scratch, capturedBatch.Words,
+                        preferExisting: true,
+                        executableVersion: string.Equals(version.Version, "unavailable", StringComparison.OrdinalIgnoreCase)
+                            ? null : version.Version,
+                        executablePath: MachineScope.FullPath(executable),
+                        grammarWarnings: BatchInvocationEvidence.ExtractWarnings(standardError),
+                        warningsKnown: true);
                 var evidence = new BatchInvocationEvidence(
                     Path.GetFileName(scratch), capturedBatch.ProjectFilePath, sourceDigest!, executableDigest!,
                     wordsPath, wordsDigest!,

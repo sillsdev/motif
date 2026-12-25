@@ -491,8 +491,9 @@ internal sealed class TrialJobHandler
         {
             var words = input.WordList is { } list ? JobWordLists.Read(claim.Database, list) : input.Words;
             candidate = await RunCandidateAsync(claim, lane, proposal, input.Prerequisites ?? [],
-                scopeConfiguration, words, input.AllWords, input.Limits, baseline.FwDataPath,
-                scratchRoot, reviewArtifact is null ? null : ReviewInputPartitions.Create(reviewArtifact.Inputs),
+                scopeConfiguration, words, input.AllWords, input.Limits, baseline.Token, baseline.FwDataPath,
+                input.BaselineAssessmentIds, scratchRoot,
+                reviewArtifact is null ? null : ReviewInputPartitions.Create(reviewArtifact.Inputs),
                 // A working-set Trial measured only a chosen word list, so it says nothing about the grammar.
                 Parsimony is not null && !TrialSampleKind.IsWorkingSet(input.Sample),
                 cancellationToken).ConfigureAwait(false);
@@ -1002,7 +1003,8 @@ internal sealed class TrialJobHandler
     private async Task<CandidateRun> RunCandidateAsync(ClaimedJob claim, ProjectLane lane,
         Contract.Model.Proposal proposal, IReadOnlyList<FrozenProposalRevision> frozenPrerequisites,
         AssessmentScopeConfiguration scopeConfiguration,
-        IReadOnlyList<string>? requestedWords, bool allWords, TrialLimits? limits, string baselineFwDataPath,
+        IReadOnlyList<string>? requestedWords, bool allWords, TrialLimits? limits, BaselineToken baselineToken,
+        string baselineFwDataPath, IReadOnlyList<string>? baselineAssessmentIds,
         string scratchRoot, IReadOnlyList<ReviewParsePartition>? reviewPartitions, bool readRulings,
         CancellationToken cancellationToken)
     {
@@ -1021,7 +1023,10 @@ internal sealed class TrialJobHandler
                 var saved = readRulings ? ReadRulings(scratch?.PeekCache()) : null;
                 var dryRun = await _runDryRun(scratch, plan, laneToken).ConfigureAwait(false);
                 var rulings = saved is null ? null : saved.With(ReadRulings(scratch?.PeekCache()));
-                claim.PublishDryRun(DryRunJobHandler.BuildPublishedDryRunJson(dryRun));
+                if (!claim.Job.DryRunPublished)
+                    claim.PublishDryRun(DryRunJobHandler.BuildPublishedDryRunJson(dryRun));
+                else
+                    VerifyReclaimedDryRun(claim, dryRun, baselineToken, baselineAssessmentIds);
 
                 var cache = scratch?.PeekCache();
                 // The parser is asked about the same NFD spelling an Assess asks about, and a Selection stores.
@@ -1066,6 +1071,24 @@ internal sealed class TrialJobHandler
 
         // The lane either runs the work item to completion or rethrows, so this is set by here.
         return candidate ?? throw new InvalidOperationException("The lane produced no candidate.");
+    }
+
+    private static void VerifyReclaimedDryRun(ClaimedJob claim, DryRunModel dryRun,
+        BaselineToken currentBaseline, IReadOnlyList<string>? baselineAssessmentIds)
+    {
+        if (claim.Job.DryRunJson is not { } publishedJson)
+            throw new InvalidDataException("The reclaimed Trial has a published Dry Run flag without Dry Run JSON.");
+        ParsimonyCandidateEvidenceBuilder.VerifyReconstructedDryRun(publishedJson, dryRun);
+        if (baselineAssessmentIds is not { Count: > 0 }) return;
+        var assessments = new AssessmentRepository(claim.Database);
+        var bindings = new BeforeAssessmentBindingRepository(claim.Database);
+        foreach (var id in baselineAssessmentIds)
+        {
+            var header = assessments.GetHeader(id);
+            if (header is null || !bindings.MatchesBaseline(header, currentBaseline))
+                throw new InvalidDataException(
+                    $"The current Baseline changed after Dry Run publication; Baseline Assessment '{id}' no longer matches it.");
+        }
     }
 
     private static GdrCheckResponse? GdrSyncCheck(MotifDatabase database, LcmCache? cache)

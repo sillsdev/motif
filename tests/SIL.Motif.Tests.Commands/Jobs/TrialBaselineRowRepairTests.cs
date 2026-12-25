@@ -8,6 +8,7 @@ using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Affected;
+using SIL.Motif.Commands.Assess;
 using SIL.Motif.Commands.Queries.Subjects;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
@@ -18,6 +19,7 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Host;
+using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Jobs;
@@ -380,6 +382,101 @@ public sealed class TrialBaselineRowRepairTests : IDisposable
         Assert.Contains(kept, parsed);
         Assert.DoesNotContain(left, parsed);
         Assert.Equal(affected.UniverseWords, affected.RepairedBaselineRows);
+    }
+
+    [Fact]
+    public async Task ABaselineRowRepairStoppedByTheTimeLimitResumesOnlyTheRemainingWords()
+    {
+        var universe = Universe();
+        AssessWords([universe[0]]);
+        var missing = universe.Skip(1).ToArray();
+        Assert.True(missing.Length >= 2, "Need at least two missing words to stop partway.");
+
+        var release = Path.Combine(_managedRoot, "repair-stop-release");
+        var wordsLog = Path.Combine(_managedRoot, "repair-words.log");
+        var resumeFolder = MotifDataPaths.ParseResume(Path.ChangeExtension(_fwDataPath, ".motif.db"));
+        var savedBefore = StandaloneAssessments();
+        FakeParser.BehaveBesideExecutable(_parser, new
+        {
+            streamProgress = true,
+            holdEachWordUntil = release,
+            batchWordsLogPath = wordsLog,
+            words = missing.Select((word, index) => new { word, outcome = "no-analysis", elapsedMs = 10 + index }).ToArray(),
+        });
+
+        using var stop = new CancellationTokenSource();
+        AssessCommand.BudgetStopForTests.Value = stop.Token;
+        try
+        {
+            var firstProposal = NewProposal("repair-stopped");
+            var firstRun = Task.Run(() => Enqueue(firstProposal));
+            // Let word 0 finish and wait until word 1 starts in out.tsv, then trigger the time-limit stop.
+            File.WriteAllText(release + ".0", string.Empty);
+            await Wait.ForAsync(() => firstRun.IsCompleted || HasRepairStartedWord(missing[1]), TimeSpan.FromSeconds(60));
+            stop.Cancel();
+            var firstAffected = await Wait.Bound(firstRun, "the first Trial with a budget-stopped repair to return", TimeSpan.FromSeconds(60));
+
+            Assert.Equal(missing.Length, firstAffected.NoBaselineRow);
+            Assert.Equal(0, firstAffected.RepairedBaselineRows);
+            Assert.Equal(savedBefore, StandaloneAssessments());
+            Assert.True(Directory.Exists(resumeFolder));
+            Assert.Single(Directory.GetFiles(resumeFolder, "*.jsonl.gz"));
+
+            // Second Trial runs without the budget stop: must parse ONLY the remaining missing words.
+            AssessCommand.BudgetStopForTests.Value = null;
+            File.WriteAllLines(wordsLog, []);
+            FakeParser.BehaveBesideExecutable(_parser, new
+            {
+                batchWordsLogPath = wordsLog,
+                words = missing.Select((word, index) => new { word, outcome = "no-analysis", elapsedMs = 999 + index }).ToArray(),
+            });
+
+            var secondProposal = NewProposal("repair-resumed");
+            var secondAffected = Enqueue(secondProposal);
+
+            Assert.Equal(0, secondAffected.NoBaselineRow);
+            Assert.True(secondAffected.RepairedBaselineRows >= missing.Length);
+            var batchLines = File.ReadAllLines(wordsLog).Where(line => line.Length > 0).ToArray();
+            var firstBatchWords = batchLines[0].Split(',', StringSplitOptions.RemoveEmptyEntries);
+            Assert.DoesNotContain(missing[0], firstBatchWords);
+            Assert.Equal(missing.Skip(1), firstBatchWords);
+            Assert.False(Directory.Exists(resumeFolder));
+
+            // Confirm the resumed word kept its elapsed time from the stopped repair attempt.
+            using var database = ProjectMotifDatabase.Open(_fwDataPath);
+            var assessments = new AssessmentRepository(database);
+            var repaired = assessments.ListRecentBaselineHeaders(AssessmentKinds.Coverage, 20)
+                .Select(header => assessments.Get(header.AssessmentId))
+                .First(record => record.Selection.Name == AssessmentRetention.BaselineRowRepairSelection &&
+                    record.Words!.Any(word => word.Word == missing[0]));
+            Assert.Equal(10, repaired.Words!.Single(word => word.Word == missing[0]).ElapsedMs);
+            Assert.Equal(1, repaired.Invocation!.ResumedWords);
+        }
+        finally
+        {
+            AssessCommand.BudgetStopForTests.Value = null;
+            for (var index = 0; index < missing.Length; index++)
+                File.WriteAllText(release + "." + index, string.Empty);
+        }
+    }
+
+    private bool HasRepairStartedWord(string word)
+    {
+        var runs = Path.Combine(_managedRoot, MotifDataPaths.AssessmentRunsFolder);
+        if (!Directory.Exists(runs)) return false;
+        foreach (var path in Directory.EnumerateFiles(runs, "out.tsv", SearchOption.AllDirectories))
+        {
+            try
+            {
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
+                    FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(stream);
+                if (reader.ReadToEnd().Contains($"1\t{word}\tSTARTED", StringComparison.Ordinal))
+                    return true;
+            }
+            catch (IOException) { }
+        }
+        return false;
     }
 
     [Fact]

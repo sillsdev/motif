@@ -1247,6 +1247,112 @@ public sealed class TrialJobHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task ATrialKilledAfterParsingResumesWithZeroPanGlossBatchCallsAndResetsProgress()
+    {
+        var workerRoot = Path.Combine(_root, "resume-after-parse-worker");
+        var parserPath = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "resume-after-parse-parser"));
+        FakeParser.BehaveBesideExecutable(parserPath, new
+        {
+            words = new object[]
+            {
+                new { word = UnanalysedWordform, outcome = "no-analysis", elapsedMs = 7 },
+            },
+        });
+        var paths = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(workerRoot), _database.FullPath);
+        using var invoker = new PanGlossInvoker(parserPath,
+            new MachinePanGlossQueue(UniqueParserSlotNames("resume-after-parse")));
+        var assessor = new PanGlossAssessor(paths, invoker, retainArtifacts: false);
+        var (proxy, barrier) = AssessmentRepositoryBarrier.Create(_assessments);
+        barrier.PauseAfterReturn = true;
+        barrier.Release.Set();
+        barrier.RecordBatchFailure = new InvalidOperationException("simulated crash before commit");
+
+        using var lanes = new ProjectLaneRegistry(_ => _token);
+        var proposalId = CanonicalId.Mint("proposal/");
+        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "resume after parse");
+        SaveCommittedProposal(proposalId, proposalJson);
+        var job = CreateTrialJob(proposalJson, [UnanalysedWordform], startRunning: false);
+        var handler = BuildHandler(lanes, assessor, assessments: proxy, workerRoot: workerRoot);
+        var claims = new JobClaims(_database);
+        var projectKey = ProjectWorkspaceKey.Compute(_project);
+
+        // Attempt 1 parses all words, publishes progress, and crashes before Assessment commit.
+        var firstClaim = claims.Claim(projectKey, "worker-1", JobTimestamp.FormatUtc(DateTimeOffset.UtcNow),
+            TimeSpan.FromSeconds(1))!;
+        var firstOutcome = await handler.RunAsync(new ClaimedJob(_jobs, firstClaim), _project, CancellationToken.None);
+        Assert.NotNull(firstOutcome);
+        Assert.NotEqual(JobStatus.Completed, firstOutcome!.Status);
+        Assert.Single(FakeParser.Invocations(parserPath), command => command == "batch");
+        Assert.True(ParseResumeStore.HasFiles(paths.ParseResumeDirectory));
+        Assert.NotNull(_jobs.Get(job.JobId)!.ProgressJson);
+
+        // Reclaim as Attempt 2 after lease expiry: progress must reset cleanly.
+        var secondClaim = claims.Claim(projectKey, "worker-2",
+            JobTimestamp.FormatUtc(DateTimeOffset.UtcNow.AddMinutes(10)), TimeSpan.FromMinutes(5))!;
+        Assert.Equal(2, secondClaim.Attempt);
+        Assert.Null(secondClaim.ProgressJson);
+
+        // Attempt 2 must commit a valid Trial Assessment with 0 fresh PanGloss batch calls.
+        barrier.RecordBatchFailure = null;
+        var secondOutcome = await handler.RunAsync(new ClaimedJob(_jobs, secondClaim), _project, CancellationToken.None);
+        Assert.Null(secondOutcome);
+        Assert.Equal(JobStatus.Completed, _jobs.Get(job.JobId)!.Status);
+        Assert.Single(FakeParser.Invocations(parserPath), command => command == "batch");
+        Assert.False(ParseResumeStore.HasFiles(paths.ParseResumeDirectory));
+    }
+
+    [Fact]
+    public async Task AReclaimedTrialFailsClosedWhenItsPublishedDryRunNoLongerMatches()
+    {
+        using var lanes = new ProjectLaneRegistry(_ => _token);
+        var proposalId = CanonicalId.Mint("proposal/");
+        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "stale dry run");
+        SaveCommittedProposal(proposalId, proposalJson);
+        var job = CreateTrialJob(proposalJson, [UnanalysedWordform], startRunning: false);
+        var assessorCalled = false;
+        var assessor = new FakeAssessor("pangloss", [AssessmentKind.Coverage])
+        {
+            EmitProgress = _ => assessorCalled = true,
+        };
+        var handler = BuildHandler(lanes, assessor);
+        var claims = new JobClaims(_database);
+        var projectKey = ProjectWorkspaceKey.Compute(_project);
+
+        var firstClaim = claims.Claim(projectKey, "worker-1", JobTimestamp.FormatUtc(DateTimeOffset.UtcNow),
+            TimeSpan.FromSeconds(1))!;
+        var staleDryRun = JsonSerializer.Serialize(new
+        {
+            intentDigest = "sha256:" + new string('1', 64),
+            baselineNote = "stale",
+            expectedEffects = Array.Empty<object>(),
+            effectDigest = "sha256:" + new string('2', 64),
+            anchor = new
+            {
+                intentDigest = "sha256:" + new string('1', 64),
+                footprintDigest = "sha256:" + new string('3', 64),
+                effectDigest = "sha256:" + new string('2', 64),
+                runnerVersion = "0",
+                libLcmVersion = "0",
+                projectionVersion = "0",
+                dryRunAtUtc = "2026-08-29T00:00:00Z",
+            },
+        });
+        _jobs.PublishDryRun(firstClaim.JobId, staleDryRun, firstClaim.Version);
+
+        var secondClaim = claims.Claim(projectKey, "worker-2",
+            JobTimestamp.FormatUtc(DateTimeOffset.UtcNow.AddMinutes(10)), TimeSpan.FromMinutes(5))!;
+        Assert.Equal(2, secondClaim.Attempt);
+
+        var outcome = await handler.RunAsync(new ClaimedJob(_jobs, secondClaim), _project, CancellationToken.None);
+
+        Assert.NotNull(outcome);
+        Assert.Equal(JobStatus.CompletedWithAssessmentFailure, outcome!.Status);
+        Assert.Contains("did not reproduce the published Dry Run", outcome.ResultJson);
+        Assert.False(assessorCalled);
+        Assert.Empty(_assessments.ListByKind(AssessmentKinds.Coverage));
+    }
+
+    [Fact]
     public void ReviewCasesWithDifferentWritingSystemInputsRunSeparateAssessments()
     {
         using var cache = new FwDataProjectLoader().LoadScratchCopy(_baselines.GetCurrent(ProjectWorkspaceKey.Compute(_project))!.FwDataPath);

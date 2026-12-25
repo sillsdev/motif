@@ -1576,6 +1576,64 @@ public sealed class PanGlossAssessorTests : IDisposable
     }
 
     [Fact]
+    public async Task CompletedBatchKeepsAllRowsUntilCommitAndAttemptTwoSkipsPanGloss()
+    {
+        const string Warning = "warning: test-rule cannot be loaded as an affix rule";
+        var storePath = Path.Combine(_root, "completed-keep.motif.db");
+        var paths = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(Path.Combine(_root, "worker-completed-keep")), storePath);
+        var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "completed-keep-parser"));
+        FakeParser.BehaveBesideExecutable(parser, new
+        {
+            firstPassStandardError = Warning + "\n",
+            words = new object[]
+            {
+                new { word = "alpha", outcome = "no-analysis", elapsedMs = 4 },
+                new { word = "beta", outcome = "no-analysis", elapsedMs = 9 },
+                new { word = "gamma", outcome = "no-analysis", elapsedMs = 6 },
+            },
+        });
+        var workLimit = new ParserWorkLimit(500);
+        using var inner = RealFakeInvoker(parser);
+        var invoker = new RecordingBatchWordsInvoker(inner);
+        var assessor = new PanGlossAssessor(paths, invoker, retainArtifacts: false);
+        var scope = new AssessmentScope.Words(["alpha", "beta", "gamma"], [AssessmentKind.Coverage],
+            TimeSpan.FromMilliseconds(700), workLimit);
+
+        // Attempt 1 parses all 3 words (< DefaultMinNewRows) and simulates dying before commit (no RemoveConsumed).
+        var first = await assessor.ProduceAsync(scope, _candidate, CancellationToken.None);
+        Assert.Equal(["alpha", "beta", "gamma"], Assert.Single(invoker.Batches).Words);
+        Assert.NotNull(first[0].ParseResumeDirectory);
+        Assert.NotNull(first[0].ParseResumeKey);
+        var resumeFolder = first[0].ParseResumeDirectory!;
+        var resumeKey = first[0].ParseResumeKey!;
+        var resumePath = ParseResumeStore.PathFor(resumeFolder, resumeKey);
+        Assert.True(File.Exists(resumePath));
+        var saved = ParseResumeStore.TryLoad(resumeFolder, resumeKey, ["alpha", "beta", "gamma"]);
+        Assert.True(saved.WarningsKnown);
+        Assert.Equal(Warning, saved.GrammarWarnings);
+        Assert.False(string.IsNullOrEmpty(saved.ExecutableVersion));
+        Assert.NotEqual("unavailable", saved.ExecutableVersion);
+        Assert.Equal(MachineScope.FullPath(parser), saved.ExecutablePath);
+        Assert.Equal(["alpha", "beta", "gamma"], saved.Rows.Keys.Order());
+
+        // Attempt 2 hits full resume with 0 fresh PanGloss batch invocations and restores the warning.
+        invoker.Batches.Clear();
+        var second = await assessor.ProduceAsync(scope, _candidate, CancellationToken.None);
+        Assert.Empty(invoker.Batches);
+        var evidence = Assert.IsType<BatchInvocationEvidence>(second[0].Invocation);
+        Assert.Equal(3, evidence.ResumedWords);
+        Assert.Equal(Warning, evidence.GrammarWarnings);
+        var raw = Assert.IsType<AssessmentRaw.Batch>(second[0].Raw);
+        Assert.Equal(["alpha", "beta", "gamma"], raw.Analysis.Words.Select(w => w.Word));
+        Assert.Equal([4, 9, 6], raw.Analysis.Words.Select(w => w.ElapsedMs));
+
+        // Normal Assessment commit removes the resume file and empty folder.
+        ParseResumeStore.RemoveConsumed(second[0].ParseResumeDirectory!, second[0].ParseResumeKey!, second[0].ParseResumeWords!);
+        Assert.False(File.Exists(resumePath));
+        Assert.False(Directory.Exists(resumeFolder));
+    }
+
+    [Fact]
     public async Task FullResumeWithRetainArtifactsFalseLeavesNoRunDirectory()
     {
         var workerRoot = Path.Combine(_root, "worker-discarded-resume");

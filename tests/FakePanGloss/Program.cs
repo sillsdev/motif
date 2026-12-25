@@ -383,6 +383,8 @@ internal static class Program
                 ? word with { Outcome = word.RecoveredOutcome ?? "complete" } : word).ToArray(),
         };
         var words = File.Exists(wordsPath) ? File.ReadAllLines(wordsPath) : Array.Empty<string>();
+        if (behaviour.BatchWordsLogPath is { } wordsLogPath)
+            File.AppendAllText(wordsLogPath, string.Join(',', words) + "\n");
         if (behaviour.StartedPath is { } startedPath) File.WriteAllText(startedPath, string.Empty);
         if (behaviour.StartOrderPath is { } startOrderPath)
         {
@@ -1136,6 +1138,7 @@ internal static class Program
         public string? HoldUntilPath { get; init; }
         // A streamed batch stays on word i until a file named this path plus ".i" exists.
         public string? HoldEachWordUntil { get; init; }
+        public string? BatchWordsLogPath { get; init; }
         public string? ProcessIdPath { get; init; }
         public string? StandardError { get; init; }
         public string SemanticDigest { get; init; } = "sha256:" + new string('b', 64);
