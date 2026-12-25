@@ -13,6 +13,7 @@
     <InternalsVisibleTo Include="SIL.Motif.Tests.LibLcm" />
     <InternalsVisibleTo Include="SIL.Motif.Tests.Mcp" />
     <InternalsVisibleTo Include="motif" />
+    <InternalsVisibleTo Include="motif-fault-host" />
     <ProjectReference Include="..\SIL.Motif.Contract\SIL.Motif.Contract.csproj" />
     <ProjectReference Include="..\SIL.Motif.Host\SIL.Motif.Host.csproj" />
     <ProjectReference Include="..\SIL.Motif.Model\SIL.Motif.Model.csproj" />
