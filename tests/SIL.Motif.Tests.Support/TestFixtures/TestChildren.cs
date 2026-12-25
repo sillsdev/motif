@@ -65,13 +65,7 @@ public static class TestChildren
     {
         var configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent?.Name
             ?? throw new InvalidOperationException("The test configuration directory is missing.");
-        var start = new ProcessStartInfo("dotnet")
-        {
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true,
-        };
+        var start = NewDotnetHostStartInfo();
         start.ArgumentList.Add("test");
         start.ArgumentList.Add(projectPath);
         start.ArgumentList.Add("--configuration");
@@ -80,6 +74,28 @@ public static class TestChildren
         start.ArgumentList.Add("--no-restore");
         start.ArgumentList.Add("--filter");
         start.ArgumentList.Add(filter);
+        return start;
+    }
+
+    /// <summary>The start of one named test directly via <c>dotnet vstest</c>, skipping MSBuild evaluation with the same scrubbed environment.</summary>
+    public static ProcessStartInfo DotnetVsTestStartInfo(string assemblyPath, string filter)
+    {
+        var start = NewDotnetHostStartInfo();
+        start.ArgumentList.Add("vstest");
+        start.ArgumentList.Add(assemblyPath);
+        start.ArgumentList.Add("/TestCaseFilter:" + filter);
+        return start;
+    }
+
+    private static ProcessStartInfo NewDotnetHostStartInfo()
+    {
+        var start = new ProcessStartInfo("dotnet")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+        };
         foreach (var name in new[] { "DOTNET_ROOT", "DOTNET_ROOT_X64", "DOTNET_ROOT_ARM64" })
         {
             var value = Environment.GetEnvironmentVariable(name);

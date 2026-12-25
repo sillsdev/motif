@@ -4,10 +4,12 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Data.Sqlite;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Timing;
 using SIL.Motif.Contract.Responses;
 using SIL.LCModel;
@@ -15,6 +17,7 @@ using SIL.LCModel.Infrastructure;
 using SIL.Motif.Host.LcmUtils;
 using System.Text.Json;
 using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker.Store;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
@@ -26,8 +29,254 @@ namespace SIL.Motif.Tests.Commands;
 /// explanations, and a declined parser is a typed Refusal rather than an exception.
 /// </summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
-public sealed class WordTraceQueryTests : IDisposable
+public sealed class WordTraceQueryTests : IClassFixture<WordTraceQueryTests.SharedWordTraceFixture>, IDisposable
 {
+    public sealed class SharedWordTraceFixture : IDisposable
+    {
+        private readonly string? _snapshotRoot;
+        private readonly string _workDir;
+        private readonly string _managedRoot;
+        private readonly string _workSnapshotDir;
+        private readonly string _managedSnapshotDir;
+        private string? _projectPath;
+        private bool _built;
+        private bool _dirty;
+
+        public SharedWordTraceFixture()
+        {
+            try
+            {
+                _snapshotRoot = MachineScope.UniqueScratch("motif-word-trace-snapshots-");
+                _workDir = Path.Combine(_snapshotRoot, "work");
+                _managedRoot = Path.Combine(_snapshotRoot, "managed");
+                _workSnapshotDir = Path.Combine(_snapshotRoot, "work-snapshot");
+                _managedSnapshotDir = Path.Combine(_snapshotRoot, "managed-snapshot");
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        internal string GetReadOnlyProject(PristineProjectFixture pristine)
+        {
+            EnsureBuilt(pristine);
+            if (_dirty)
+                Restore();
+            return _projectPath!;
+        }
+
+        internal string RestoreMutableProject(PristineProjectFixture pristine)
+        {
+            EnsureBuilt(pristine);
+            Restore();
+            _dirty = true;
+            return _projectPath!;
+        }
+
+        private void EnsureBuilt(PristineProjectFixture pristine)
+        {
+            if (_built) return;
+            try
+            {
+                var copied = pristine.CopyProjectFile();
+                var sourceDir = Path.GetDirectoryName(copied)!;
+                var fwDataName = Path.GetFileName(copied);
+                QuiesceDatabasesUnder(_workDir);
+                QuiesceDatabasesUnder(_managedRoot);
+                if (Directory.Exists(_workDir))
+                    Directory.Delete(_workDir, recursive: true);
+                if (Directory.Exists(_managedRoot))
+                    Directory.Delete(_managedRoot, recursive: true);
+                CopyDirectory(sourceDir, _workDir);
+                Directory.CreateDirectory(_managedRoot);
+                var projectPath = Path.Combine(_workDir, fwDataName);
+                var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), _managedRoot);
+                Assert.True(captured.Succeeded, captured.Refusal?.Message);
+                SnapshotDirectoryAtomic(_workDir, projectPath, _workSnapshotDir);
+                SnapshotDirectoryAtomic(_managedRoot, null, _managedSnapshotDir);
+                _projectPath = projectPath;
+                _built = true;
+                _dirty = false;
+            }
+            catch
+            {
+                QuiesceDatabasesUnder(_workDir);
+                QuiesceDatabasesUnder(_managedRoot);
+                TryDeleteDirectory(_workDir);
+                TryDeleteDirectory(_managedRoot);
+                TryDeleteDirectory(_workSnapshotDir);
+                TryDeleteDirectory(_managedSnapshotDir);
+                _projectPath = null;
+                _built = false;
+                _dirty = false;
+                throw;
+            }
+        }
+
+        private void Restore()
+        {
+            var storePath = StorePathFor(_projectPath!);
+            var machineDbPath = MotifDataPaths.MachineDatabase(MachineScope.FullPath(_managedRoot));
+            RestoreDirectory(_workSnapshotDir, _workDir, storePath);
+            RestoreDirectory(_managedSnapshotDir, _managedRoot, machineDbPath);
+            _dirty = false;
+        }
+
+        private static string StorePathFor(string fwDataPath)
+        {
+            var full = Path.GetFullPath(fwDataPath);
+            var project = new SIL.Motif.Contract.Projects.ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string? fwDataPath, string targetDir)
+        {
+            var extraDb = fwDataPath is null ? null : StorePathFor(fwDataPath);
+            CheckpointDatabasesUnder(sourceDir, extraDb);
+            var stagingDir = targetDir + ".staging";
+            QuiesceDatabasesUnder(stagingDir);
+            if (Directory.Exists(stagingDir))
+                Directory.Delete(stagingDir, recursive: true);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                QuiesceDatabasesUnder(targetDir);
+                if (Directory.Exists(targetDir))
+                    Directory.Delete(targetDir, recursive: true);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static void RestoreDirectory(string snapshotDir, string workDir, string extraDbPath)
+        {
+            var databases = CollectDatabasesUnder(workDir, extraDbPath);
+            QuiesceDatabasesUnder(workDir);
+            TryQuiesceStore(extraDbPath);
+            if (Directory.Exists(workDir))
+                Directory.Delete(workDir, recursive: true);
+            foreach (var db in databases)
+                StoreFiles.DeleteOrphanSidecars(db);
+            CopyDirectory(snapshotDir, workDir);
+        }
+
+        private static HashSet<string> CollectDatabasesUnder(string root, string? extraDbPath = null)
+        {
+            var dbs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (extraDbPath is not null) dbs.Add(extraDbPath);
+            if (!Directory.Exists(root)) return dbs;
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+                foreach (var db in Directory.EnumerateFiles(root, pattern, SearchOption.AllDirectories))
+                    dbs.Add(db);
+            return dbs;
+        }
+
+        private static void CheckpointDatabasesUnder(string root, string? extraDbPath = null)
+        {
+            foreach (var db in CollectDatabasesUnder(root, extraDbPath))
+            {
+                if (!File.Exists(db)) continue;
+                if (Path.GetFileName(db).Equals("motif.db", StringComparison.OrdinalIgnoreCase))
+                {
+                    CheckpointMachineDatabase(db);
+                }
+                else
+                {
+                    StoreFiles.Quiesce(db);
+                    MotifDatabase.CheckpointHeldExclusively(db);
+                }
+            }
+        }
+
+        private static void CheckpointMachineDatabase(string dbPath)
+        {
+            StoreFiles.Quiesce(dbPath);
+            var cs = new SqliteConnectionStringBuilder
+            {
+                DataSource = dbPath,
+                Mode = SqliteOpenMode.ReadWrite,
+                Pooling = false,
+                DefaultTimeout = 30,
+            }.ToString();
+            using (var connection = new SqliteConnection(cs))
+            {
+                connection.Open();
+                using var command = connection.CreateCommand();
+                command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                using var reader = command.ExecuteReader();
+                // Columns: busy, log frames, checkpointed frames; last two are -1 outside WAL mode.
+                if (!reader.Read() || reader.GetInt64(0) != 0 || reader.GetInt64(1) > 0)
+                    throw new IOException($"The machine store WAL could not be checkpointed: {dbPath}");
+            }
+            StoreFiles.Quiesce(dbPath);
+        }
+
+        private static void CopyDirectory(string source, string destination)
+        {
+            Directory.CreateDirectory(destination);
+            foreach (var dir in Directory.GetDirectories(source, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destination, Path.GetRelativePath(source, dir)));
+            foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+            {
+                if (ShouldSkipCopyFile(file)) continue;
+                var target = Path.Combine(destination, Path.GetRelativePath(source, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(file, target, overwrite: true);
+                File.SetLastWriteTimeUtc(target, File.GetLastWriteTimeUtc(file));
+            }
+        }
+
+        private static bool ShouldSkipCopyFile(string file) =>
+            file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-wal", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-shm", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-journal", StringComparison.OrdinalIgnoreCase);
+
+        private static void TryQuiesceStore(string storePath)
+        {
+            try { StoreFiles.Quiesce(storePath); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        private static void QuiesceDatabasesUnder(string root)
+        {
+            if (!Directory.Exists(root)) return;
+            try
+            {
+                foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+                    foreach (var db in Directory.EnumerateFiles(root, pattern, SearchOption.AllDirectories))
+                        TryQuiesceStore(db);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        private static void TryDeleteDirectory(string path)
+        {
+            QuiesceDatabasesUnder(path);
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            if (_snapshotRoot is not null)
+                TryDeleteDirectory(_snapshotRoot);
+        }
+    }
+
     /// The same real capture <see cref="SIL.Motif.Tests.PanGloss.PanGlossTracerTests"/> pins at the reader level.
     private static readonly string GoldenStandardOutput = TraceEnvelope.Of("32+PAST|sag+?d",
         "{\"type\":\"WordAnalysis\",\"inputShape\":\"sagd\",\"children\":[" +
@@ -46,17 +295,31 @@ public sealed class WordTraceQueryTests : IDisposable
         "{\"type\":\"LexicalLookup\",\"source\":\"S\",\"inputShape\":\"sagd\",\"children\":[]}]}");
 
     private readonly PristineProjectFixture _pristine;
+    private readonly SharedWordTraceFixture _shared;
     private readonly string _managedRootsParent =
         MachineScope.Scratch("SIL.Motif.WordTraceQueryTests", Guid.NewGuid().ToString("N"));
 
-    public WordTraceQueryTests(PristineProjectFixture pristine)
+    public WordTraceQueryTests(PristineProjectFixture pristine, SharedWordTraceFixture shared)
     {
         _pristine = pristine;
+        _shared = shared;
         Directory.CreateDirectory(_managedRootsParent);
     }
 
     public void Dispose()
     {
+        try
+        {
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+                foreach (var db in Directory.EnumerateFiles(_managedRootsParent, pattern, SearchOption.AllDirectories))
+                {
+                    try { StoreFiles.Quiesce(db); }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                }
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
         try { Directory.Delete(_managedRootsParent, recursive: true); }
         catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
@@ -64,8 +327,7 @@ public sealed class WordTraceQueryTests : IDisposable
     [Fact]
     public void AContainmentMemoryStopRefusesTheTraceWithTheMemoryCode()
     {
-        var path = _pristine.CopyProjectFile();
-        Capture(path);
+        var path = _shared.GetReadOnlyProject(_pristine);
         var invoker = new FakeInvoker { Respond = _ => new PanGlossOutcome.MemoryLimit(new PanGlossMemoryKill(100, 200)) };
 
         var outcome = WordTraceQuery.Query(new WordTraceRequest(path, "sagd"), new PanGlossTracer(invoker),
@@ -117,8 +379,7 @@ public sealed class WordTraceQueryTests : IDisposable
     [Fact]
     public void ATraceOfTheBaselineGoesThroughTheWarmSessionKeyedByProjectAndBaselineToken()
     {
-        var path = _pristine.CopyProjectFile();
-        Capture(path);
+        var path = _shared.GetReadOnlyProject(_pristine);
         var warm = new RecordingWarmTracer(new PanGlossTracer(new FakeInvoker
         {
             Respond = _ => new PanGlossOutcome.Completed(GoldenStandardOutput, string.Empty, TimeSpan.Zero),
@@ -154,8 +415,7 @@ public sealed class WordTraceQueryTests : IDisposable
     [Fact]
     public void ACapitalisedWordIsTracedAsWrittenAndThenItsLowercaseFormAsAWordformOfItsOwn()
     {
-        var path = _pristine.CopyProjectFile();
-        Capture(path);
+        var path = _shared.GetReadOnlyProject(_pristine);
         var tracer = new WordRecordingTracer();
 
         var outcome = WordTraceQuery.Query(new WordTraceRequest(path, "Sagd"), tracer, CancellationToken.None);
@@ -185,8 +445,7 @@ public sealed class WordTraceQueryTests : IDisposable
     [Fact]
     public void AFailedLowercaseTraceIsReportedNotDropped()
     {
-        var path = _pristine.CopyProjectFile();
-        Capture(path);
+        var path = _shared.GetReadOnlyProject(_pristine);
 
         var outcome = WordTraceQuery.Query(new WordTraceRequest(path, "Sagd"), new RefusingLowercaseTracer(),
             CancellationToken.None);
@@ -200,8 +459,7 @@ public sealed class WordTraceQueryTests : IDisposable
     [Fact]
     public void AnAlreadyLowercaseWordIsTracedOnce()
     {
-        var path = _pristine.CopyProjectFile();
-        Capture(path);
+        var path = _shared.GetReadOnlyProject(_pristine);
         var tracer = new WordRecordingTracer();
 
         var outcome = WordTraceQuery.Query(new WordTraceRequest(path, "sagd"), tracer, CancellationToken.None);
@@ -215,8 +473,7 @@ public sealed class WordTraceQueryTests : IDisposable
     [Fact]
     public void TheExplicitParserOverloadUsesTheResidentSessionOnlyWhenWarmIsOn()
     {
-        var path = _pristine.CopyProjectFile();
-        Capture(path);
+        var path = _shared.GetReadOnlyProject(_pristine);
         try
         {
             var cold = WordTraceQuery.Query(new WordTraceRequest(path, "motifa"), FakeParser.ExecutablePath,
@@ -240,8 +497,7 @@ public sealed class WordTraceQueryTests : IDisposable
     [Fact]
     public async Task EvictKillsTheProjectsSessionIdempotentlyAndCapturingABaselineEvictsIt()
     {
-        var path = _pristine.CopyProjectFile();
-        Capture(path);
+        var path = _shared.RestoreMutableProject(_pristine);
         try
         {
             Assert.Equal(WarmSessionPhase.Ready, (await TryWordSessions.Prewarm(path, FakeParser.ExecutablePath)).Phase);
@@ -271,8 +527,7 @@ public sealed class WordTraceQueryTests : IDisposable
         Assert.Equal(WarmSessionPhase.Failed, none.Phase);
         Assert.Equal("wordtrace.no-baseline", none.FailureCode);
 
-        var path = _pristine.CopyProjectFile();
-        Capture(path);
+        var path = _shared.GetReadOnlyProject(_pristine);
         var seen = new System.Collections.Concurrent.ConcurrentQueue<WarmSessionPhase>();
         void Observe(object? sender, WarmSessionStateChangedEventArgs args) => seen.Enqueue(args.State.Phase);
         TryWordSessions.StateChanged += Observe;
@@ -295,8 +550,7 @@ public sealed class WordTraceQueryTests : IDisposable
     [Fact]
     public void CapturingAnInvalidShapeRetainsTheParserRefusalWhenReloaded()
     {
-        var path = _pristine.CopyProjectFile();
-        Capture(path);
+        var path = _shared.GetReadOnlyProject(_pristine);
         var invoker = new FakeInvoker
         {
             Respond = _ => new PanGlossOutcome.Completed(TraceEnvelope.Of("-", null, invalidShape: true),
@@ -367,8 +621,7 @@ public sealed class WordTraceQueryTests : IDisposable
     [Fact]
     public void ACompletedTraceMapsSuccessfulAndFailedCandidatesWithoutInventingAnExplanation()
     {
-        var fwDataPath = _pristine.CopyProjectFile();
-        Capture(fwDataPath);
+        var fwDataPath = _shared.GetReadOnlyProject(_pristine);
         var invoker = new FakeInvoker
         {
             Respond = _ => new PanGlossOutcome.Completed(GoldenStandardOutput, string.Empty, TimeSpan.FromMilliseconds(4)),
@@ -418,8 +671,7 @@ public sealed class WordTraceQueryTests : IDisposable
     [Fact]
     public void WithoutHostEvidenceTheTraceKeepsTheParserAnswerButSkipsTheFieldWorksProjectCopy()
     {
-        var fwDataPath = _pristine.CopyProjectFile();
-        Capture(fwDataPath);
+        var fwDataPath = _shared.GetReadOnlyProject(_pristine);
         var invoker = new FakeInvoker
         {
             Respond = _ => new PanGlossOutcome.Completed(GoldenStandardOutput, string.Empty, TimeSpan.Zero),
@@ -442,8 +694,7 @@ public sealed class WordTraceQueryTests : IDisposable
     [Fact]
     public void LiveTraceRecordsMeasuredHostElapsedTime()
     {
-        var fwDataPath = _pristine.CopyProjectFile();
-        Capture(fwDataPath);
+        var fwDataPath = _shared.GetReadOnlyProject(_pristine);
         var invoker = new FakeInvoker
         {
             Respond = _ => new PanGlossOutcome.Completed(GoldenStandardOutput, string.Empty, TimeSpan.Zero),
@@ -469,8 +720,7 @@ public sealed class WordTraceQueryTests : IDisposable
             "{\"type\":\"Failed\",\"failureReason\":\"PartialParse\",\"outputShape\":\"xy\",\"children\":[]}]}," +
             "{\"type\":\"MorphologicalRuleAnalysis\",\"source\":\"second\",\"outputShape\":\"x\",\"children\":[" +
             "{\"type\":\"Failed\",\"failureReason\":\"PartialParse\",\"outputShape\":\"x\",\"children\":[]}]}]}");
-        var fwDataPath = _pristine.CopyProjectFile();
-        Capture(fwDataPath);
+        var fwDataPath = _shared.GetReadOnlyProject(_pristine);
         var invoker = new FakeInvoker
         {
             Respond = _ => new PanGlossOutcome.Completed(twoBranches.Replace("sagd", "xyz", StringComparison.Ordinal), string.Empty, TimeSpan.FromMilliseconds(1)),
@@ -490,8 +740,7 @@ public sealed class WordTraceQueryTests : IDisposable
     [Fact]
     public void AWordWithNoTraceableShapeStillReportsASyntheticRoot()
     {
-        var fwDataPath = _pristine.CopyProjectFile();
-        Capture(fwDataPath);
+        var fwDataPath = _shared.GetReadOnlyProject(_pristine);
         var invoker = new FakeInvoker
         {
             Respond = _ => new PanGlossOutcome.Completed(TraceEnvelope.Of("-", null, invalidShape: true).Replace("sagd", "zagz", StringComparison.Ordinal), string.Empty, TimeSpan.Zero),
@@ -511,8 +760,7 @@ public sealed class WordTraceQueryTests : IDisposable
     [Fact]
     public void ATimedOutTraceIsSuccessfulButIncomplete_WithTheStopReasonCarried()
     {
-        var fwDataPath = _pristine.CopyProjectFile();
-        Capture(fwDataPath);
+        var fwDataPath = _shared.GetReadOnlyProject(_pristine);
         var invoker = new FakeInvoker
         {
             Respond = _ => new PanGlossOutcome.TimedOut(
@@ -530,8 +778,7 @@ public sealed class WordTraceQueryTests : IDisposable
     [Fact]
     public void AParserThatIsAbsentIsATypedRefusal_NotAnException()
     {
-        var fwDataPath = _pristine.CopyProjectFile();
-        Capture(fwDataPath);
+        var fwDataPath = _shared.GetReadOnlyProject(_pristine);
         var invoker = new FakeInvoker
         {
             Respond = _ => new PanGlossOutcome.Unavailable("Could not find the pangloss executable."),
