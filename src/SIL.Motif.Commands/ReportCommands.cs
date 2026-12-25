@@ -138,7 +138,11 @@ public static class ReportCommands
                     GrammarExportFormat = record.Invocation?.GrammarExportFormat,
                     TotalSearches = rendered.TotalSearches,
                     CompletedSearches = rendered.CompletedSearches,
-                    SelectionWords = record.Words?.Select(word => word.Word).ToArray() ?? Array.Empty<string>(),
+                    SelectionWords = record.Words?
+                        .Select(word => word.Word)
+                        .Where(word => string.IsNullOrWhiteSpace(request.Word) ||
+                            word.Normalize(System.Text.NormalizationForm.FormC) == request.Word.Normalize(System.Text.NormalizationForm.FormC))
+                        .ToArray() ?? Array.Empty<string>(),
                 });
         });
     }
