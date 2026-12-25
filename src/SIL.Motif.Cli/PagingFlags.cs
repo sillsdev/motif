@@ -26,21 +26,28 @@ internal static class PagingFlags
     internal static string LimitMessage => $"--limit must be a whole number from 1 to {ResultPaging.MaxLimit}.";
 
     /// <summary>Reads <c>--limit</c> as a whole number, or null when it is absent so the read fills its byte budget; false when it is not a number.</summary>
-    internal static bool TryOptionalLimit(IReadOnlyDictionary<string, string> flags, out int? limit)
+    internal static bool TryOptionalLimit(IReadOnlyDictionary<string, string> flags, out int? limit) =>
+        TryOptionalLimit(flags.GetValueOrDefault("limit"), out limit);
+
+    /// <summary>Reads a raw <c>--limit</c> value as a whole number, or null when absent; false when it is not a number.</summary>
+    internal static bool TryOptionalLimit(string? text, out int? limit)
     {
         limit = null;
-        if (!flags.ContainsKey("limit")) return true;
-        if (!TryLimit(flags, 0, out var number)) return false;
+        if (text is null) return true;
+        if (!TryLimit(text, 0, out var number)) return false;
         limit = number;
         return true;
     }
 
     /// <summary>Reads <c>--limit</c> as a whole number, or the default when it is absent; false when it is not a number.</summary>
-    internal static bool TryLimit(IReadOnlyDictionary<string, string> flags, int defaultLimit, out int limit)
+    internal static bool TryLimit(IReadOnlyDictionary<string, string> flags, int defaultLimit, out int limit) =>
+        TryLimit(flags.GetValueOrDefault("limit"), defaultLimit, out limit);
+
+    /// <summary>Reads a raw <c>--limit</c> value as a whole number, or the default when absent; false when it is not a number.</summary>
+    internal static bool TryLimit(string? text, int defaultLimit, out int limit)
     {
         limit = defaultLimit;
-        return !flags.TryGetValue("limit", out var text) ||
-            int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out limit);
+        return text is null || int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out limit);
     }
 
     /// <summary>The window the flags name, or the refusal explaining why they do not name one.</summary>

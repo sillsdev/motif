@@ -16,9 +16,9 @@ public sealed class FlagReadsAreDeclaredTests
     private static readonly string ProgramText = File.ReadAllText(Path.Combine(
         Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..")), "src", "SIL.Motif.Cli", "Program.cs"));
 
-    // The flag accessors: flags[...], GetValueOrDefault, ContainsKey, TryGetValue, Text, Number.
+    // The flag accessors: flags[...], helpers, and CliParseResult getters.
     private static readonly Regex Read = new(
-        @"(?:\bflags\s*(?:\[|\.(?:GetValueOrDefault|ContainsKey|TryGetValue)\()|\b(?:Text|Number|ReadRepeatedFlagValues\(flags,)\s*\(?)\s*""([a-z][a-z0-9-]*)""",
+        @"(?:\bflags\s*(?:\[|\.(?:GetValueOrDefault|ContainsKey|TryGetValue)\()|\b\w*[Pp]arsed\.(?:GetValue|TryGetValue|GetFlag|HasOption|GetValues)\(|\b(?:Text|Number|ReadRepeatedFlagValues\(flags,)\s*\(?)\s*""([a-z][a-z0-9-]*)""",
         RegexOptions.Compiled);
 
     // A list of names read as a group: Malformed("a", "b"), `flag is not ("a" or "b")`.

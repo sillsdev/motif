@@ -53,11 +53,25 @@ public sealed record CliPositionalSpec(string Placeholder, bool Required = true,
 public sealed record CliOptionGroup(
     IReadOnlyList<CliOptionSpec> Options,
     bool Required = false,
-    bool AllOrNone = false)
+    bool AllOrNone = false,
+    bool OneOf = false,
+    bool Nested = false)
 {
     /// <summary>Renders this option group's usage fragment.</summary>
     public string Render()
     {
+        if (OneOf)
+        {
+            var choices = string.Join(" | ", Options.Select(option => option.RenderCore()));
+            return Required ? $"({choices})" : $"[{choices}]";
+        }
+        if (Nested)
+        {
+            var gate = Options[0].RenderCore();
+            var tail = string.Join(' ', Options.Skip(1).Select(option => option.Render()));
+            var nested = tail.Length == 0 ? gate : $"{gate} {tail}";
+            return Required ? nested : $"[{nested}]";
+        }
         var inner = string.Join(' ', Options.Select(option => option.RenderCore()));
         return Required ? inner : $"[{inner}]";
     }
@@ -144,4 +158,14 @@ public sealed record CliCommandSyntax(
     /// <summary>Declares a group of options rendered together.</summary>
     public static CliSyntaxItem Group(bool required, bool allOrNone, params CliOptionSpec[] options) =>
         new CliSyntaxItem.Group(new CliOptionGroup(options, required, allOrNone));
+
+    /// <summary>Declares a mutually exclusive group of options rendered with <c>|</c>.</summary>
+    public static CliSyntaxItem OneOf(bool required, params CliOptionSpec[] options) =>
+        new CliSyntaxItem.Group(new CliOptionGroup(options, required, OneOf: true));
+
+    /// <summary>Declares a gate option followed by nested optional child options.</summary>
+    public static CliSyntaxItem Nested(bool required, params CliOptionSpec[] options) =>
+        options.Length == 0
+            ? throw new ArgumentException("A nested option group requires a gate option.", nameof(options))
+            : new CliSyntaxItem.Group(new CliOptionGroup(options, required, Nested: true));
 }

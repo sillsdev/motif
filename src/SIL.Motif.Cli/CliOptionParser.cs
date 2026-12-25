@@ -54,7 +54,8 @@ internal static class CliOptionParser
         CliCommandSyntax syntax,
         IReadOnlyList<string> tokens,
         int commandWordCount = 0,
-        bool enforceRequired = true)
+        bool enforceRequired = true,
+        bool enforceGroups = true)
     {
         var specsByName = new Dictionary<string, CliOptionSpec>(StringComparer.Ordinal);
         foreach (var option in syntax.Options)
@@ -129,9 +130,27 @@ internal static class CliOptionParser
             ? rawPositionals
             : rawPositionals.Skip(commandWordCount).ToList();
 
-        foreach (var group in syntax.Groups)
+        foreach (var group in enforceGroups ? syntax.Groups : [])
         {
             var present = group.Options.Count(option => values.ContainsKey(option.Name));
+            if (group.OneOf)
+            {
+                if (present > 1 || (enforceRequired && group.Required && present == 0))
+                {
+                    var quantifier = group.Required ? "exactly" : "at most";
+                    return Fail($"motif {syntax.Command} requires {quantifier} one of {group.Render()}.");
+                }
+                continue;
+            }
+            if (group.Nested)
+            {
+                var gate = group.Options[0];
+                if (!values.ContainsKey(gate.Name) && present > 0)
+                    return Fail($"motif {syntax.Command} requires --{gate.Name} with {group.Render()}.");
+                if (enforceRequired && group.Required && !values.ContainsKey(gate.Name))
+                    return Fail($"motif {syntax.Command} requires {group.Render()}.");
+                continue;
+            }
             if (group.AllOrNone && present > 0 && present < group.Options.Count)
             {
                 var missing = group.Options.Where(option => !values.ContainsKey(option.Name)).Select(option => "--" + option.Name);
@@ -162,7 +181,10 @@ internal static class CliOptionParser
     private static void Register(Dictionary<string, CliOptionSpec> table, CliOptionSpec spec)
     {
         foreach (var name in spec.AllNames())
-            table[name] = spec;
+        {
+            if (!table.TryAdd(name, spec))
+                throw new InvalidOperationException($"Duplicate CLI option name '--{name}'.");
+        }
     }
 
     private static bool HasValueToken(IReadOnlyList<string> tokens, int index) =>
