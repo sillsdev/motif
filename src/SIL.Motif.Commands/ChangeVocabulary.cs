@@ -158,6 +158,8 @@ public static class ChangeVocabulary
             ["AddInflectionFeatureValue"] = ("Add inflection feature value", "Add a value to an inflection feature"),
             ["AuthorAllomorphRequiredFeatures"] = ("Add Required Features", "Add Required Features to an allomorph"),
             ["AuthorFeatureStructure"] = ("Add feature structure", "Add a feature structure"),
+            ["AuthorVariantType"] = ("Add variant type", "Add an irregularly inflected variant type"),
+            ["EditVariantType"] = ("Change variant type", "Edit an irregularly inflected variant type"),
             ["AuthorLexemeForm"] = ("Add lexeme form", "Add a lexeme form"),
             ["ChangeAffixKind"] = ("Change affix kind", "Change an affix between inflectional, derivational and unclassified"),
             ["AuthorExceptionFeature"] = ("Add exception feature", "Add an exception feature"),

@@ -165,6 +165,8 @@ public static class DeletedObjectFootprint
                 Ids((target as ILexEntry)?.LexemeFormOA),
             MoStemMsaMsFeaturesOperationKinds.DeleteMsFeatures or MoStemMsaMsFeaturesOperationKinds.CreateMsFeatures =>
                 Ids((target as IMoStemMsa)?.MsFeaturesOA),
+            LexEntryInflTypeOperationKinds.DeleteInflFeats =>
+                Ids((target as ILexEntryInflType)?.InflFeatsOA),
             TextParagraphsOperationKinds.Set =>
                 TextParagraphsPayload.Parse(OperationSlotRegistry.After(operation)).Removed.Select(CanonicalId.Parse),
             AlternateFormRetirementOperationKinds.DeleteAlternateForm =>

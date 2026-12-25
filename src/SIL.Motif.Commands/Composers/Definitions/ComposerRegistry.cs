@@ -29,6 +29,8 @@ internal static class ComposerDefinitions
         new MakeVariantsOfDefinition(),
         new StripVariantSensesDefinition(),
         new AuthorVariantEntryDefinition(),
+        new AuthorVariantTypeDefinition(),
+        new EditVariantTypeDefinition(),
         new AuthorAdhocProhibitionDefinition(),
         new AuthorCompoundRuleDefinition(),
         new EditAdhocProhibitionReferencesDefinition(),

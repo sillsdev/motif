@@ -202,7 +202,7 @@ public static class BlackRecords
         var parts = (kind ?? "").Split('/');
         if (parts.Length < 3) return false;
         if (parts[0] == "grammar") return !StemSideClasses.Contains(parts[1]);
-        if (parts[0] == "lexical" && parts[1] == "moAffixProcess") return true;
+        if (parts[0] == "lexical" && parts[1] is "moAffixProcess" or "lexEntryInflType") return true;
         return parts[0] == "lexical" && parts[1] == "lexEntry" && parts[2].Contains("AlternateForm", StringComparison.Ordinal);
     }
 

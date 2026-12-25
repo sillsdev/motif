@@ -763,6 +763,27 @@
     ],
     "redirect": "Use only if the form is an irregular or spelling variant of one sense and has no meaning of its own; otherwise link an existing entry with compose-make-variant-of. If many variants share one pattern, look for an affix or phonological rule."
   },
+  "compose-author-variant-type": {
+    "title": "Add a variant type",
+    "description": "Creates an irregularly inflected variant type (LexEntryInflType) in the Variant Entry Types list or under a parent variant type, with optional abbreviation, gloss affixes, inflectional slots and closed inflection features. Existing or new variants can point at the returned type id.",
+    "source": "Authored from the typed command contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "name": "Name of the variant type, unique among its siblings in ws.",
+      "ws": "Analysis writing system tag of the text fields.",
+      "abbreviation": "Optional short label.",
+      "glossPrepend": "Optional gloss prefix.",
+      "glossAppend": "Optional gloss suffix.",
+      "parent": "Optional id of a parent variant type under the Variant Entry Types list.",
+      "slots": "Optional ids of inflectional affix slots this variant fills.",
+      "features": "Optional array of {feature, value} closed inflection feature choices."
+    },
+    "goals": [
+      "Create an irregularly inflected variant type with case, person or tense features",
+      "Define a variant type for suppletive pronoun or copula forms"
+    ],
+    "redirect": "Use only when defining a reusable irregularly inflected variant type; otherwise attach a variant with compose-author-variant-entry or relink an existing variant with compose-link-variant."
+  },
   "compose-author-wordform": {
     "title": "Author a wordform",
     "description": "Stores one wordform by its form and writing system, the way FieldWorks does when a word is first parsed in a text, so a spelling or analysis can be recorded for a corpus word the project lacks. Its identity comes from the form and a vernacular writing system alone, so replaying the same intent gives the same operation. A wordform the project already holds stages nothing.",
@@ -1694,6 +1715,28 @@
       "Record dispositions on tracked words in bulk"
     ],
     "redirect": "Use only if you replace segment Notes, giving one intent with many edits; otherwise remove one Note with compose-delete-text-segment-note. Notes change no parse."
+  },
+  "compose-edit-variant-type": {
+    "title": "Edit a variant type",
+    "description": "Edits an existing irregularly inflected variant type's name, abbreviation, gloss affixes, slots and closed inflection features in place while keeping its id and linked variants intact. Empty strings clear optional text fields; empty arrays clear slots or feature specifications.",
+    "source": "Authored from the typed command contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "target": "Id of the irregularly inflected variant type (LexEntryInflType) to edit.",
+      "ws": "Analysis writing system tag of the expected name and any edited text fields.",
+      "expectedName": "Current name of the variant type in ws, guarding against stale edits.",
+      "name": "New name, unique among siblings in ws. Leave out to keep it.",
+      "abbreviation": "New short label, or empty string to clear. Leave out to keep it.",
+      "glossPrepend": "New gloss prefix, or empty string to clear. Leave out to keep it.",
+      "glossAppend": "New gloss suffix, or empty string to clear. Leave out to keep it.",
+      "slots": "Exact replacement list of inflectional affix slot ids; empty clears. Leave out to keep them.",
+      "features": "Exact replacement list of {feature, value} closed inflection feature choices; empty clears. Leave out to keep them."
+    },
+    "goals": [
+      "Add or change inflection features on an existing irregularly inflected variant type",
+      "Update slots or gloss labels on a variant type without relinking its variants"
+    ],
+    "redirect": "Use only when editing an existing irregularly inflected variant type in place; otherwise create one with compose-author-variant-type or relink a variant with compose-link-variant."
   },
   "compose-link-variant": {
     "title": "Link a variant",
