@@ -22,6 +22,38 @@ namespace SIL.Motif.Commands.Queries;
 /// </summary>
 internal static class ParseReadLimits
 {
+    /// <summary>Resolves the effective <c>max-words</c> limit: flag, then <c>[parser] max-words</c>, then 1000.</summary>
+    internal static MaxWordsLimit ResolveMaxWords(string? projectPath, string? requested)
+    {
+        if (requested is not null)
+        {
+            try { return MaxWordsLimit.Parse(requested); }
+            catch (ArgumentException)
+            {
+                throw new QueryRefusalException(new Refusal(RefusalCodes.QueryCorpusInvalid, FailureReason.InvalidArgument,
+                    $"--max-words must be a positive whole number or 'all', not '{requested}'."));
+            }
+            catch (FormatException)
+            {
+                throw new QueryRefusalException(new Refusal(RefusalCodes.QueryCorpusInvalid, FailureReason.InvalidArgument,
+                    $"--max-words must be a positive whole number or 'all', not '{requested}'."));
+            }
+        }
+        if (!string.IsNullOrWhiteSpace(projectPath))
+        {
+            var located = ProjectStoreCommand.LocateProject(projectPath);
+            if (located.Succeeded)
+            {
+                try { return new ProjectConfigurationReader().Read(located.Value!).EffectiveMaxWords; }
+                catch (ProjectConfigurationException exception)
+                {
+                    throw new QueryRefusalException(ProjectWorkLimit.InvalidConfiguration(located.Value!, exception));
+                }
+            }
+        }
+        return MaxWordsLimit.Default;
+    }
+
     /// <summary>The limits for a read of <paramref name="at"/> in <paramref name="projectPath"/>.</summary>
     internal static ParseLimitsUsed For(string? projectPath, string? at, string? parserPath)
     {

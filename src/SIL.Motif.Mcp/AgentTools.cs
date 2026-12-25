@@ -1079,6 +1079,7 @@ internal static class AgentTools
                     "A stored Assessment id from an earlier result: page its words instead of measuring again."), false),
                 ("cursor", Schema.String("Opaque cursor from a previous response's nextCursor; omit for the first page."), false),
                 ("no_background", Schema.Boolean("True runs any Baseline recapture in the foreground only: no Source index or Parsimony job is queued and no runner is woken, so nothing commits after the tool returns."), false),
+                ("max_words", Schema.String("Maximum number of words to parse (positive whole number or 'all'); overrides [parser] max-words, defaulting to 1000."), false),
                 ("detail", Schema.String("'concise' (default) gives each word's outcome; 'detailed' adds its readings.", "concise", "detailed"), false),
                 ("limit", Schema.Integer("Words in a page. Leave it out and the page fills the 8 KB read budget and names the total.", 1, 200), false)]), false, false, true, true,
             (c, a, ct) => Task.Run(() => AssessWords(c, a, ct), ct))
@@ -1087,7 +1088,8 @@ internal static class AgentTools
                 {
                     ["Selection"] = null, ["PerWordLimitMs"] = null, ["PerWordParserWorkLimit"] = null,
                     ["ReplaceAssessmentId"] = null, ["BudgetSeconds"] = null,
-                    ["Collect"] = null, ["NoBackground"] = "no_background",
+                    ["Collect"] = null, ["NoBackground"] = "no_background", ["MaxWords"] = "max_words",
+                    ["Seed"] = null,
                 } },
         new("motif_difference_produce", string.Empty, AgentClass.Evaluate,
             Schema.Object(("proposal", Schema.String("Proposal whose completed Trial is compared."), true),
@@ -1776,7 +1778,7 @@ internal static class AgentTools
                     AssessSummary.PageStored(stored, record.Words, offset, limit, detailed));
             }), AssessNext(stored));
         }
-        var outcome = TrialResults.Assess(context, named.Value!, cancellation, args.Flag("no_background"));
+        var outcome = TrialResults.Assess(context, named.Value!, cancellation, args.Flag("no_background"), args.Optional("max_words"));
         if (!outcome.Succeeded) return ToolOutcome.Refused(outcome.Refusal!);
         if (outcome.Value!.InvocationId.Length == 0 && outcome.Value.AssessmentIds.FirstOrDefault() is { } reused)
         {

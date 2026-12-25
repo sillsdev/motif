@@ -54,7 +54,7 @@ internal static class SubjectQueryCli
             flags.GetValueOrDefault("pair"), flags.GetValueOrDefault("x"), flags.GetValueOrDefault("with"), flags.ContainsKey("max-x") ? maxX : null,
             flags.GetValueOrDefault("segments"), flags.ContainsKey("split-hyphens"), flags.ContainsKey("affected"), budgetMs,
             flags.GetValueOrDefault("expect-loss"), flags.GetValueOrDefault("expect-changed"), flags.GetValueOrDefault("expect-gold-doubled"),
-            flags.GetValueOrDefault("scope"));
+            flags.GetValueOrDefault("scope"), flags.GetValueOrDefault("max-words"));
         var outcome = SubjectQueryCommand.Run(request, actor, cancellationToken,
             line => InvocationOutput.Notice(NoticeKinds.Progress, line));
         return Finish(outcome, asJson, flags, positionals);
@@ -120,6 +120,9 @@ internal static class SubjectQueryCli
         text.Append(CultureInfo.InvariantCulture, $"# {answer["subject"]} at {answer["at"]}: {answer["total"]} matched\n");
         if (answer["warnings"] is JsonArray warnings)
             foreach (var warning in warnings) text.Append("# warning: ").Append(warning!.GetValue<string>()).Append('\n');
+        if (answer["maxWords"] is JsonObject maxWords && maxWords["limited"]?.GetValue<bool>() == true)
+            text.Append(CultureInfo.InvariantCulture,
+                $"# max-words: {Cell(maxWords["limit"])} (seed {Cell(maxWords["seed"])}); {Cell(maxWords["parsed"])} parsed, {Cell(maxWords["notParsed"])} not parsed of {Cell(maxWords["total"])}\n");
         // What an incomplete or partly read parse must be read with.
         foreach (var block in new[] { answer["readingsInfo"], answer["vsInfo"] }.OfType<JsonObject>())
             if (block["complete"]?.GetValue<bool>() == false && block["note"] is { } note)

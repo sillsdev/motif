@@ -72,6 +72,17 @@ On Linux, Motif may make a hidden folder named `.motif-scratch` beside a project
 A project's corpus is its Sources of kind corpus or word-list (the "Motif Sources" list in the project, ADR 0024 D3), registered with `motif source add <id> --kind corpus --path <folder|file> [--origin <text>] [--licence <text>]` and applied. `grammar progress` measures them, and `query words` (also with `--pair`) and the `trial` siblings read them when `--in` (`--corpus-types` for siblings) is left out; `--in corpus:<path>` or `--in file:<words>` reads an unregistered file. A Source's path is relative to the project's `corpora` folder. With no Source and no flag, the refusal is `corpus.no-source` and its next step is `source add`. A `[corpus]` table in `<project>.motif.toml` is refused as unknown, with the same advice. Progress reads the parse index that `query corpus forms` stored for the current grammar and builds none. Its gold and negatives are the review word sets of `[gate] word-sets`, below.
 
 
+## Parser word limit
+
+`[parser] max-words` sets how many words a normal `query words` or `assess` run parses before leaving the rest marked `not-parsed`. It accepts a positive whole number or `"all"` (also written `all`) to parse every word; when unset it defaults to `1000`. `--max-words <N|all>` on `query words` or `assess` overrides it for one run.
+
+```toml
+[parser]
+max-words = 1000
+```
+
+Explicitly named words (`--words`, `--where form is/in ...`, declared gate words) are always parsed even when there are more of them than the limit. Words settled without a full parse (such as cached rows) cost nothing. A limited `assess` run leaves unparsed words as `not-parsed` and never replaces a full Coverage Assessment.
+
 ## Trial canary
 
 `[trial] canary = 200` sets how many words from outside the Affected Set a Trial also parses, chosen by a seed from the Proposal's revision and the Baseline. Any change in one is a `canary-changed` Alert, shown in the receipt and the Trial's alerts; it blocks an autonomous Apply only once the autonomous gate reads the alert table. `0` measures none; a negative value is refused.

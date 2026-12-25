@@ -136,6 +136,15 @@ public sealed record ProjectConfiguration
     /// </summary>
     public int? AffectedBudgetMs { get; init; }
 
+    /// <summary>
+    /// The maximum number of words a run parses by default, from <c>[parser] max-words</c>; null when the project
+    /// declares none, which means <see cref="MaxWordsLimit.DefaultCount"/>.
+    /// </summary>
+    public MaxWordsLimit? MaxWords { get; init; }
+
+    /// <summary>The resolved <c>[parser] max-words</c> limit, defaulting to <see cref="MaxWordsLimit.Default"/>.</summary>
+    public MaxWordsLimit EffectiveMaxWords => MaxWords ?? MaxWordsLimit.Default;
+
     /// <summary>The longest <c>affected-budget-ms</c> (24 hours); a larger value is malformed.</summary>
     public const int AffectedBudgetMaximumMs = 24 * 60 * 60 * 1000;
 

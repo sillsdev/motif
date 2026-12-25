@@ -94,6 +94,9 @@ public static class CorpusQueryCommand
         Func<string, WordformInventory>? wordforms = null)
     {
         var readLimits = new Lazy<ParseLimitsUsed>(() => ParseReadLimits.For(request.ProjectPath, request.At, parserPath));
+        SIL.Motif.Contract.Assess.MaxWordsLimit maxWords;
+        try { maxWords = ParseReadLimits.ResolveMaxWords(request.ProjectPath, request.MaxWords); }
+        catch (QueryRefusalException refused) { return CommandOutcome<CorpusFormsResponse>.Refused(refused.Refusal); }
         if (!allowIndexBuild)
         {
             var inner = indexBuilder;
@@ -333,6 +336,7 @@ public static class CorpusQueryCommand
         WordsExportBody? exportBody = null;
         ExportHeader? vsExport = null;
         ParseInfo? parseInfo = null;
+        SIL.Motif.Contract.Assess.MaxWordsReport? maxWordsReport = null;
         SignatureForms.TryParse(request.Signature, out var signatureForm);
         if (usesReadings)
         {
@@ -384,24 +388,47 @@ public static class CorpusQueryCommand
                 // A bare id is an entry when the project says so, else an analysis or a form id: both are exact.
                 for (var at = 0; at < retire.Count; at++)
                     if (retire[at].Kind == "id" && catalogUsed is not null && catalogUsed.HasEntry(retire[at].Id)) retire[at] = retire[at] with { Kind = "entry" };
-                var words = approvedOnly
+                var allCorpusWords = approvedOnly
                     ? [.. approvedWords!.Words.Keys.Select(word => corpus.TryGet(word, out var held) ? held!.Form : null).OfType<string>().Distinct(StringComparer.Ordinal)]
                     : corpus.Words.Select(word => word.Form).ToList();
+                var explicitWords = CollectExplicitWords(where, request.ExplicitWords, approvedWords?.Words.Keys, allCorpusWords);
+                var budgetSeed = request.MaxWordsSeed ?? request.Seed ?? 0;
+                var budgetSelection = WordBudgetSelector.Select(
+                    [.. allCorpusWords.Select(word => (word, corpus.TryGet(word, out var held) ? held!.Tokens : 0L))],
+                    approvedOnly ? SIL.Motif.Contract.Assess.MaxWordsLimit.All : maxWords,
+                    explicitWords: explicitWords,
+                    seed: budgetSeed);
+                var words = budgetSelection.Selected;
                 WordformPairing? pairing = null;
                 if (request.BaselineGrammarPath is not null) (pairing, pairingInfo) = PairWords(request.GrammarPath!, request.BaselineGrammarPath, corpus, wordforms ?? WordformInventory.Read);
-                else if (comparing) pairingInfo = new CorpusPairing(PairingKinds.Form, "an export holds each word under the spelling it was parsed as", words.Count, 0, 0);
+                else if (comparing) pairingInfo = new CorpusPairing(PairingKinds.Form, "an export holds each word under the spelling it was parsed as", allCorpusWords.Count, 0, 0);
                 var atWords = pairing is null ? words : [.. words.Select(pairing.AtForm).Distinct(StringComparer.Ordinal)];
+                var coveringWords = budgetSelection.IsLimited ? allCorpusWords : (approvedOnly ? [.. corpus.Words.Select(word => word.Form)] : null);
                 ParseIndexAt built;
                 var indexStart = clock.Elapsed.TotalMilliseconds;
                 try
                 {
                     built = RealizesParseIndexCache.GetOrBuild(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, request.GrammarPath!, atWords,
                         indexBuilder ?? RealizesQuery.BatchBuilder(parserPath, readLimits.Value), notice ?? (_ => { }), cancellationToken, request.ProjectPath,
-                        waiting: Waiting(request), covering: approvedOnly ? [.. corpus.Words.Select(word => word.Form)] : null,
+                        waiting: Waiting(request), covering: coveringWords,
                         vernacularWritingSystem: catalogUsed?.VernacularWritingSystem);
                 }
                 catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed(failed.Message); }
                 Phase(built.Built ? "index-build" : "index-load", indexStart);
+                var notParsedSet = budgetSelection.IsLimited
+                    ? budgetSelection.NotParsed.Where(word => built.Index.Get(pairing is null ? word : pairing.AtForm(word)) is null).ToHashSet(StringComparer.Ordinal)
+                    : null;
+                if (notParsedSet is { Count: 0 }) notParsedSet = null;
+                var notParsedNote = notParsedSet is null ? null
+                    : $"{notParsedSet.Count} words were not parsed (max-words {maxWords.ToArgument()}; seed {budgetSeed}).";
+                maxWordsReport = new SIL.Motif.Contract.Assess.MaxWordsReport(
+                    maxWords.ToArgument(), budgetSeed,
+                    allCorpusWords.Count - (notParsedSet?.Count ?? 0),
+                    notParsedSet?.Count ?? 0,
+                    allCorpusWords.Count,
+                    budgetSelection.ExplicitCount,
+                    notParsedSet is not null,
+                    Saved: true);
                 targetIdentity = comparing || request.WithExport ? ReadingIdentities.OpenOrRefuse(request.GrammarPath!) : null;
                 IReadingIdentity? activeIdentity = targetIdentity is null ? null
                     : ReadingIdentities.Freeze(targetIdentity, built.Index, needEntries: signatureForm == SignatureForm.Morphs || request.WithExport);
@@ -410,10 +437,15 @@ public static class CorpusQueryCommand
                     targetIdentity!.Dispose();
                     targetIdentity = null;
                 }
-                readings = new ParsedReadings(built.Index, catalogUsed, activeIdentity, signatureForm, request.FoldCase) { IndexKey = pairing is null ? null : pairing.AtForm };
-                var reported = words;
+                readings = new ParsedReadings(built.Index, catalogUsed, activeIdentity, signatureForm, request.FoldCase)
+                {
+                    IndexKey = pairing is null ? null : pairing.AtForm,
+                    NotParsedWords = notParsedSet,
+                    NotParsedNote = notParsedNote,
+                };
+                var reported = allCorpusWords;
                 if (twins is not null)
-                    reported = [.. words, .. BindTwins(twins, corpus, readings, catalogUsed, request.GrammarPath!, cacheRoot, indexBuilder, parserPath, readLimits.Value, notice, cancellationToken, request.NoWait, request.FoldCase)];
+                    reported = [.. allCorpusWords, .. BindTwins(twins, corpus, readings, catalogUsed, request.GrammarPath!, cacheRoot, indexBuilder, parserPath, readLimits.Value, notice, cancellationToken, request.NoWait, request.FoldCase)];
                 readingsReport = ReadInPart(readings.Report(reported, needsClasses), built.Note ?? readings.Extra?.Note);
                 if (approvedOnly)
                 {
@@ -434,9 +466,9 @@ public static class CorpusQueryCommand
                 {
                     var exported = WordsExportFile.Read(exportPath, string.IsNullOrWhiteSpace(request.ProjectPath) ? null : FwDataProjectGuid.TryRead(request.ProjectPath));
                     var exportReadings = new ExportReadings(exported, signatureForm);
-                    baselineReport = exportReadings.Report(words);
-                    baseline = BaselineCells.Bind(words, exportReadings, readings);
-                    readingsReport = WithBaseline(readingsReport, baselineReport, words.Count(word => baseline.Cell(word)?.ChangeKind == BaselineSet.Unknown));
+                    baselineReport = exportReadings.Report(allCorpusWords);
+                    baseline = BaselineCells.Bind(allCorpusWords, exportReadings, readings);
+                    readingsReport = WithBaseline(readingsReport, baselineReport, allCorpusWords.Count(word => baseline.Cell(word)?.ChangeKind == BaselineSet.Unknown));
                     vsExport = exported.Header;
                 }
                 else if (comparing)
@@ -444,19 +476,25 @@ public static class CorpusQueryCommand
                     ParseIndexAt before;
                     try
                     {
+                        var vsWords = notParsedSet is null ? allCorpusWords : [.. allCorpusWords.Where(word => !notParsedSet.Contains(word))];
                         before = RealizesParseIndexCache.GetOrBuild(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, request.BaselineGrammarPath!,
-                            pairing is null ? words : [.. words.Select(pairing.VsForm).Distinct(StringComparer.Ordinal)],
+                            pairing is null ? vsWords : [.. vsWords.Select(pairing.VsForm).Distinct(StringComparer.Ordinal)],
                             indexBuilder ?? RealizesQuery.BatchBuilder(parserPath, readLimits.Value), notice ?? (_ => { }), cancellationToken, request.ProjectPath,
-                            waiting: Waiting(request),
+                            waiting: Waiting(request), covering: budgetSelection.IsLimited ? allCorpusWords : null,
                             vernacularWritingSystem: RealizesParseIndexCache.TryReadDefaultVernacular(request.BaselineGrammarPath!) ?? catalogUsed?.VernacularWritingSystem);
                     }
                     catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed("The baseline grammar: " + failed.Message); }
                     using var baselineIdentity = ReadingIdentities.OpenOrRefuse(request.BaselineGrammarPath!);
-                    var beforeReadings = new ParsedReadings(before.Index, null, baselineIdentity, signatureForm) { IndexKey = pairing is null ? null : pairing.VsForm };
-                    baselineReport = beforeReadings.Report(words, false);
-                    baseline = pairing is null ? BaselineCells.Bind(words, beforeReadings, readings)
-                        : BaselineCells.Bind(words, beforeReadings, readings, word => (pairing.IsPaired(word), pairing.AtForm(word), pairing.VsForm(word)));
-                    readingsReport = WithBaseline(readingsReport, baselineReport, words.Count(word => baseline.Cell(word)?.ChangeKind == BaselineSet.Unknown));
+                    var beforeReadings = new ParsedReadings(before.Index, null, baselineIdentity, signatureForm)
+                    {
+                        IndexKey = pairing is null ? null : pairing.VsForm,
+                        NotParsedWords = notParsedSet,
+                        NotParsedNote = notParsedNote,
+                    };
+                    baselineReport = beforeReadings.Report(allCorpusWords, false);
+                    baseline = pairing is null ? BaselineCells.Bind(allCorpusWords, beforeReadings, readings)
+                        : BaselineCells.Bind(allCorpusWords, beforeReadings, readings, word => (pairing.IsPaired(word), pairing.AtForm(word), pairing.VsForm(word)));
+                    readingsReport = WithBaseline(readingsReport, baselineReport, allCorpusWords.Count(word => baseline.Cell(word)?.ChangeKind == BaselineSet.Unknown));
                     if (before.Note is { } unread) readingsReport = ReadInPart(readingsReport, "The baseline grammar: " + unread);
                 }
                 if (seqItems.Count > 0)
@@ -588,7 +626,7 @@ public static class CorpusQueryCommand
                 Pairing: pairingInfo,
                 Truncated: cutBy is { } cut ? new RowsTruncated(rows.Count - cut, cut - offset, rows.Count, ResultPaging.Cursor(cut)) : null,
                 NextCursor: cutBy is { } next ? ResultPaging.Cursor(next) : null)
-                { RowsWritten = rowsWritten, ParseLimits = readings is null ? null : readLimits.Value, Export = exportBody, VsExport = vsExport, ParseInfo = parseInfo });
+                { RowsWritten = rowsWritten, ParseLimits = readings is null ? null : readLimits.Value, MaxWords = maxWordsReport, Export = exportBody, VsExport = vsExport, ParseInfo = parseInfo });
         }
         catch (QueryRefusalException refused)
         {
@@ -632,9 +670,41 @@ public static class CorpusQueryCommand
     private static ReadingsReport WithBaseline(ReadingsReport target, ReadingsReport baseline, int unknownWords)
     {
         if (baseline.Complete && unknownWords == 0) return target;
-        var note = $"The baseline grammar's parse: {baseline.Capped} words stopped at the work limit, {baseline.TimedOut} at the word timeout and {baseline.Failed} got no answer. " +
-            $"{unknownWords} word types therefore have change.kind = unknown: they are neither gained nor lost.";
+        var parts = new List<string>();
+        if (baseline.Capped + baseline.TimedOut + baseline.Failed > 0 || unknownWords > 0)
+            parts.Add($"The baseline grammar's parse: {baseline.Capped} words stopped at the work limit, {baseline.TimedOut} at the word timeout and {baseline.Failed} got no answer. " +
+                $"{unknownWords} word types therefore have change.kind = unknown: they are neither gained nor lost.");
+        if (baseline.NotParsed > 0)
+            parts.Add($"The baseline grammar left {baseline.NotParsed} words not-parsed due to the max-words limit.");
+        var note = string.Join(" ", parts);
         return target with { Complete = target.Complete && baseline.Complete, Note = target.Note is null ? note : target.Note + " " + note };
+    }
+
+    private static HashSet<string> CollectExplicitWords(QueryExpr? where, IReadOnlySet<string>? callerExplicit,
+        IEnumerable<string>? approvedKeys, IReadOnlyList<string> corpusWords)
+    {
+        var result = new HashSet<string>(StringComparer.Ordinal);
+        if (callerExplicit is not null) result.UnionWith(callerExplicit);
+        if (approvedKeys is not null) result.UnionWith(approvedKeys);
+        if (where is not null)
+        {
+            foreach (var leaf in QueryExprTools.Leaves(where))
+            {
+                if (leaf.Field != "form") continue;
+                if (leaf.Op == QueryOps.Eq && leaf.Value is string one) result.Add(one);
+                else if (leaf.Op == QueryOps.In && leaf.Value is IEnumerable<string> many) result.UnionWith(many);
+            }
+        }
+        if (result.Count == 0) return result;
+        // Also match NFD-canonical keys against corpus word forms.
+        var byKey = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var word in corpusWords)
+            byKey.TryAdd(SIL.Motif.Contract.Dispositions.WordTypeKey.Of(word), word);
+        var expanded = new HashSet<string>(result, StringComparer.Ordinal);
+        foreach (var item in result)
+            if (byKey.TryGetValue(SIL.Motif.Contract.Dispositions.WordTypeKey.Of(item), out var canonical))
+                expanded.Add(canonical);
+        return expanded;
     }
 
     /// <summary>The most word types the twins may add to the corpus parse: one batch parses the ones the corpus lacks.</summary>

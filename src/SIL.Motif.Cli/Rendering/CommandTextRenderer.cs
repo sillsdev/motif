@@ -1486,6 +1486,9 @@ public static class CommandTextRenderer
         if (page["perWordParserWorkLimit"] is { } workLimit)
             text.AppendLine(LimitsLine(page["perWordTimeLimitMs"]?.GetValue<long>(),
                 workLimit.Deserialize<SIL.Motif.Contract.Assess.ParserWorkLimit>()!.ToArgument()));
+        if (page["parseLimit"] is System.Text.Json.Nodes.JsonObject parseLimit && parseLimit["limited"]?.GetValue<bool>() == true)
+            text.AppendLine(MaxWordsLine(parseLimit["limit"]!.GetValue<string>(), parseLimit["seed"]!.Deserialize<long>(),
+                parseLimit["parsed"]!.Deserialize<int>(), parseLimit["notParsed"]!.Deserialize<int>()));
         if (page["corpusWritingSystemWarning"] is { } corpusWarning) text.AppendLine("Warning: " + corpusWarning.GetValue<string>());
         foreach (var word in page["words"]!.AsArray())
             text.AppendLine($"  {word!["word"]}: {word["outcome"]}" +
@@ -1510,7 +1513,11 @@ public static class CommandTextRenderer
     private static string CountsLine(AssessmentCounts counts) =>
         $"  Counts: {counts.Words} word(s); {counts.Analysed} analysed " +
         $"({counts.Accepted} accepted, {counts.GuessOnly} guess-only); {counts.NoAnalysis} no-analysis; " +
-        $"{counts.Capped} stopped at a parser limit; {counts.TimedOut} stopped at the time safety net; {counts.Skipped} skipped";
+        $"{counts.Capped} stopped at a parser limit; {counts.TimedOut} stopped at the time safety net; {counts.Skipped} skipped" +
+        (counts.NotParsed > 0 ? $"; {counts.NotParsed} not parsed" : string.Empty);
+
+    private static string MaxWordsLine(string limit, long seed, int parsed, int notParsed) =>
+        $"  Max-words limit: {limit} (seed {seed}); {parsed} parsed, {notParsed} not parsed; limited run not saved as a Coverage Assessment";
 
     private static string RenderAssessed(AssessCommandResponse response)
     {
@@ -1523,8 +1530,10 @@ public static class CommandTextRenderer
         if (AssessSummary.Scope(response) is { } scope) text.AppendLine("  Scope: " + scope);
         foreach (var entry in response.Selection.Provenance)
             text.AppendLine("    " + entry.Source + ": " + entry.Count);
-        text.AppendLine("  Assessments: " + string.Join(", ", response.AssessmentIds));
+        text.AppendLine("  Assessments: " + (response.AssessmentIds.Count == 0 ? "(none — limited run not saved)" : string.Join(", ", response.AssessmentIds)));
         text.AppendLine(LimitsLine(response.PerWordTimeLimitMs, response.PerWordParserWorkLimit.ToArgument()));
+        if (response.ParseLimit is { Limited: true } parseLimit)
+            text.AppendLine(MaxWordsLine(parseLimit.Limit, parseLimit.Seed, parseLimit.Parsed, parseLimit.NotParsed));
         text.AppendLine(CountsLine(response.Counts));
         if (AssessSummary.Stopped(response.Words) is { } stopped)
             text.AppendLine(StoppedLine(stopped.Total, [.. stopped.Words.Select(row => row.Word)]));

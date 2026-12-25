@@ -61,6 +61,7 @@ public static class AssessSummary
         result["words"] = DetailedWords(response.Words, degree);
         if (StoppedNode(response.Words) is { } stopped) result["stoppedWords"] = stopped;
         if (Scope(response) is { } scope) result["scope"] = scope;
+        if (response.ParseLimit is { } parseLimit) result["parseLimit"] = ProjectionJson.ToNode(parseLimit);
         return result;
     }
 
@@ -95,6 +96,7 @@ public static class AssessSummary
             if (response.PerWordTimeLimitMs is { } timeLimitMs) page["perWordTimeLimitMs"] = timeLimitMs;
             page["perWordParserWorkLimit"] = ProjectionJson.ToNode(response.PerWordParserWorkLimit);
             if (response.Population is { } population) page["population"] = ProjectionJson.ToNode(population);
+            if (response.ParseLimit is { } parseLimit) page["parseLimit"] = ProjectionJson.ToNode(parseLimit);
             if (response.CorpusWritingSystemWarning is { } warning) page["corpusWritingSystemWarning"] = warning;
             return page;
         });

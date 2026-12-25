@@ -30,12 +30,14 @@ public static class ReadingStates
     public const string Unsegmentable = "unsegmentable";
     /// <summary>The batch wrote no answer for the word.</summary>
     public const string Failed = "failed";
+    /// <summary>The word was not parsed because of a <c>max-words</c> limit.</summary>
+    public const string NotParsed = "not-parsed";
 
     /// <summary>Every state, in the order the help lists them.</summary>
-    public static IReadOnlyList<string> All { get; } = [Parsed, None, Capped, TimedOut, Unsegmentable, Failed];
+    public static IReadOnlyList<string> All { get; } = [Parsed, None, Capped, TimedOut, Unsegmentable, Failed, NotParsed];
 
     /// <summary>Whether the readings of a word in this state may be fewer than the grammar's.</summary>
-    public static bool MayBeIncomplete(string state) => state is Capped or TimedOut or Failed;
+    public static bool MayBeIncomplete(string state) => state is Capped or TimedOut or Failed or NotParsed;
 }
 
 /// <summary>One sense of an entry that uses an analysis: its id and its glosses by writing system.</summary>

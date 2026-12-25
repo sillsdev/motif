@@ -95,6 +95,7 @@ public static class WordsAnswer
         Copy(engine, "totals", answer);
         Copy(engine, "readingsInfo", answer);
         if (engine["baselineInfo"] is { } vsInfo) answer["vsInfo"] = vsInfo.DeepClone();
+        Copy(engine, "maxWords", answer);
         Copy(engine, "phon", answer);
         Copy(engine, "realizes", answer);
         Copy(engine, "sample", answer);

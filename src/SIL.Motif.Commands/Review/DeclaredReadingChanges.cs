@@ -27,6 +27,15 @@ public sealed class DeclaredReadingChanges
         _doubled = [.. doubled.Select(Key)];
     }
 
+    /// <summary>Every word declared across loss, changed, and doubled expectations (NFD keys).</summary>
+    internal IReadOnlySet<string> AllDeclaredKeys()
+    {
+        var all = new HashSet<string>(_lost, StringComparer.Ordinal);
+        all.UnionWith(_changed);
+        all.UnionWith(_doubled);
+        return all;
+    }
+
     /// <summary>The key a word is matched by: its NFD form, so a precomposed and a decomposed spelling are one word.</summary>
     public static string Key(string word) => word.Normalize(NormalizationForm.FormD);
 

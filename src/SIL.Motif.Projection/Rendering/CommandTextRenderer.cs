@@ -492,6 +492,8 @@ public static class CommandTextRenderer
         sb.AppendLine($"Regression gate: {(projection.GateOnRegression ? "on" : "off")}");
         sb.AppendLine($"Parsimony block-on: {(projection.ParsimonyBlockOn.Count == 0 ? "(advisory)" : string.Join(", ", projection.ParsimonyBlockOn))}");
         sb.AppendLine($"Parsimony fold: {(projection.ParsimonyFold.Count == 0 ? "(none)" : string.Join(", ", projection.ParsimonyFold))}");
+        if (projection.MaxWords is { } maxWords)
+            sb.AppendLine($"Parser max-words ([parser] max-words): {maxWords.ToArgument()}");
         sb.AppendLine($"Agents may remove unknown-author pending changes ([agents] may-remove-unknown-author): {(projection.MayRemoveUnknownAuthor ? "on" : "off")}");
         sb.AppendLine($"Scopes ({projection.Scopes.Count}):");
         foreach (var scope in projection.Scopes)

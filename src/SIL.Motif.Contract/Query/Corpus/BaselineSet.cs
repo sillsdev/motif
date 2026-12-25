@@ -56,9 +56,11 @@ public static class BaselineSet
     public const string Unpaired = "unpaired";
     /// <summary>A parse stopped at the work limit or the timeout, or got no answer, so the change cannot be known.</summary>
     public const string Unknown = "unknown";
+    /// <summary>At least one side did not parse the word because of a <c>max-words</c> limit.</summary>
+    public const string NotParsed = "not-parsed";
 
     /// <summary>Every kind of change, in the order the help lists them.</summary>
-    public static IReadOnlyList<string> Kinds { get; } = [Gained, Lost, Doubled, MoreReadings, FewerReadings, MsaRetarget, FeaturesChanged, ReadingsChanged, Same, Unpaired, Unknown];
+    public static IReadOnlyList<string> Kinds { get; } = [Gained, Lost, Doubled, MoreReadings, FewerReadings, MsaRetarget, FeaturesChanged, ReadingsChanged, Same, Unpaired, Unknown, NotParsed];
 
     /// <summary>The columns: <c>vs.parse.state</c>, <c>vs.readings</c>, <c>vs.signature</c> and <c>change.kind</c>.</summary>
     public static IReadOnlyList<string> Columns { get; } = ["vs.parse.state", "vs.readings", "vs.signature", ChangeKindColumn];
@@ -87,6 +89,7 @@ public static class BaselineSet
 
     private static string Classify(WordReadings before, WordReadings now)
     {
+        if (before.State == ReadingStates.NotParsed || now.State == ReadingStates.NotParsed) return NotParsed;
         if (before.MayBeIncomplete || now.MayBeIncomplete) return Unknown;
         var had = before.Readings.Count;
         var has = now.Readings.Count;
@@ -166,7 +169,7 @@ public static class BaselineSet
     {
         "vs.parse.state" => [cell.ParseState],
         "vs.signature" => [cell.Signature],
-        "vs.readings" => [cell.Readings.ToString(CultureInfo.InvariantCulture)],
+        "vs.readings" => cell.ParseState == ReadingStates.NotParsed ? [] : [cell.Readings.ToString(CultureInfo.InvariantCulture)],
         _ => [cell.ChangeKind],
     };
 }

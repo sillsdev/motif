@@ -54,6 +54,9 @@ public sealed record AssessCommandResponse(
     /// <summary>Milliseconds this run queued behind another parse of the project before it started; null when it did not wait.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? WaitedMs { get; init; }
+    /// <summary>How the run's <c>max-words</c> budget shaped what was parsed and left unparsed; null when unrestricted or not reported.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Assess.MaxWordsReport? ParseLimit { get; init; }
 }
 
 /// <summary>What an earlier measurement saved one Assess run.</summary>

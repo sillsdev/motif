@@ -356,6 +356,9 @@ internal static class WordsSubject
                 WithCause = WordsAnswer.Names(plainSelect, ReadingColumns.Cause) || WordsAnswer.Names(plainSelect, ReadingColumns.CauseDetail),
                 WithMorphSeq = WordsAnswer.Names(plainSelect, ReadingColumns.MorphSeq),
                 WithAmbiguity = WordsAnswer.Names(plainSelect, ReadingColumns.Ambiguity) || WordsAnswer.Names(plainSelect, ReadingColumns.AmbiguityIds),
+                MaxWords = request.MaxWords,
+                MaxWordsSeed = seed,
+                ExplicitWords = declaredChanges?.AllDeclaredKeys(),
             };
             if (request.At is not null || request.Vs is not null) BaselineReadScope.ReleaseActiveCache();
             var outcome = engine is null
@@ -392,6 +395,7 @@ internal static class WordsSubject
             if (request.Signature is not null) header["signature"] = request.Signature;
             if (withParse && outcome.Value!.ParseInfo is { } parseHeader) header["parseInfo"] = parseHeader.ToJson();
             if (outcome.Value!.ParseLimits is { } parseLimits) header["parseLimits"] = ProjectionJson.ToNode(parseLimits);
+            if (outcome.Value!.MaxWords is { } maxWordsInfo) header["maxWords"] = ProjectionJson.ToNode(maxWordsInfo);
             var selected = (presets || withParse) && string.IsNullOrWhiteSpace(plainSelect) ? string.Join(',', subject.DefaultSelect) : plainSelect;
             var reshaped = WordsAnswer.Reshape(response, group, header);
             if (group.Count == 0 && (WordsAnswer.Names(selected, "shape") || WordsAnswer.Names(selected, "syllables")))

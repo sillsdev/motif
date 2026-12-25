@@ -351,6 +351,18 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
     /// <summary>The most converted words kept; the oldest go first and are converted again when asked for.</summary>
     internal const int MaxCachedWords = 20_000;
 
+    /// <summary>Words left unparsed by a <c>max-words</c> limit; returned as <see cref="ReadingStates.NotParsed"/>, never <see cref="ReadingStates.Failed"/>.</summary>
+    public IReadOnlySet<string>? NotParsedWords { get; init; }
+
+    /// <summary>Note appended to <see cref="ReadingsReport.Note"/> when <see cref="NotParsedWords"/> leaves words unparsed.</summary>
+    public string? NotParsedNote { get; init; }
+
+    private static readonly WordReadings NotParsedReadings = new(ReadingStates.NotParsed, []);
+
+    private bool IsNotParsed(string word) =>
+        NotParsedWords is { Count: > 0 } skipped &&
+        (skipped.Contains(word) || skipped.Contains(SIL.Motif.Contract.Dispositions.WordTypeKey.Of(word)));
+
     private readonly ConcurrentQueue<string> _cachedOrder = new();
 
     /// <summary>How many converted words are held now.</summary>
@@ -358,6 +370,7 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
 
     public WordReadings? Get(string word)
     {
+        if (IsNotParsed(word)) return NotParsedReadings;
         if (!_cache.TryGetValue(word, out var cached))
         {
             var atWord = IndexKey?.Invoke(word) ?? word;
@@ -420,11 +433,12 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
     public ReadingsReport Report(IReadOnlyList<string> words, bool classesMatter)
     {
         _words = words;
-        int types = 0, capped = 0, timedOut = 0, failed = 0, unsegmentable = 0;
+        int types = 0, capped = 0, timedOut = 0, failed = 0, unsegmentable = 0, notParsed = 0;
         var unknown = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var word in words)
         {
             types++;
+            if (IsNotParsed(word)) { notParsed++; continue; }
             var atWord = IndexKey?.Invoke(word) ?? word;
             var indexed = Index.Get(atWord) ?? Extra?.Index.Get(atWord);
             if (indexed is null) { failed++; continue; }
@@ -440,16 +454,18 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
                 case IndexedStatus.Unsegmentable: unsegmentable++; break;
             }
         }
-        var complete = capped + timedOut + failed + unknown.Count == 0;
+        var complete = capped + timedOut + failed + notParsed + unknown.Count == 0;
         var notes = new List<string>();
-        if (!complete)
+        if (capped + timedOut + failed > 0)
             notes.Add($"{capped} words stopped at the parser's work limit, {timedOut} at its word timeout and {failed} got no answer, so their reading counts, cause groups and retire estimates may be low or missing.");
+        if (notParsed > 0)
+            notes.Add(NotParsedNote ?? $"{notParsed} words were not parsed due to the max-words limit.");
         if (unknown.Count > 0)
             notes.Add($"{unknown.Count} analyses in the parse are not in the project's lexicon (the grammar and the project do not match); their readings are not attributed to any entry, so entry: counts may be low.");
         if (catalog is null && classesMatter)
             notes.Add("No project named the morphs: entry ids and morph classes are absent, so entry: ids are refused.");
         return new ReadingsReport(complete, types, capped, timedOut, failed, unsegmentable, unknown.Count, catalog is null ? "unavailable" : "project",
-            notes.Count == 0 ? null : string.Join(" ", notes));
+            notes.Count == 0 ? null : string.Join(" ", notes), notParsed);
     }
 }
 

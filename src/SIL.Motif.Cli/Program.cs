@@ -3671,7 +3671,7 @@ try
             if (positionals.Count != 1) return Usage(AssessUsage(), asJson);
             if (flags.Keys.Any(flag => flag is not ("texts" or "all-wordforms" or "words" or "retry-failed" or
                     "retry-work-over" or "retry-source-assessment" or "replaces" or "time-limit-ms" or "parser-work-limit" or
-                    "summary" or "cursor" or "limit" or "max-seconds" or "collect" or "no-background" or "json"))) return Usage(AssessUsage(), asJson);
+                    "max-words" or "summary" or "cursor" or "limit" or "max-seconds" or "collect" or "no-background" or "json"))) return Usage(AssessUsage(), asJson);
             flags.TryGetValue("replaces", out var assessReplaces);
             if (assessReplaces is not null && !CanonicalId.TryParse(assessReplaces, out _))
                 return Usage(AssessUsage(), asJson);
@@ -3738,6 +3738,16 @@ try
                 try { assessParserWorkLimit = ParserWorkLimit.Parse(assessParserWorkLimitRaw); }
                 catch (FormatException) { return Usage(AssessUsage(), asJson); }
             }
+            string? assessMaxWords = null;
+            if (flags.TryGetValue("max-words", out var assessMaxWordsRaw))
+            {
+                try { _ = MaxWordsLimit.Parse(assessMaxWordsRaw); }
+                catch (Exception exception) when (exception is FormatException or ArgumentException)
+                {
+                    return Usage(AssessUsage(), asJson);
+                }
+                assessMaxWords = assessMaxWordsRaw;
+            }
             string[]? assessCollect = null;
             if (flags.TryGetValue("collect", out var assessCollectRaw))
             {
@@ -3773,7 +3783,8 @@ try
                 {
                     var request = new AssessRequest(positionals[0], assessSelection, assessTimeLimitMs,
                         assessParserWorkLimit, assessReplaces,
-                        assessBudgetSeconds, assessCollect, flags.ContainsKey("no-background"));
+                        assessBudgetSeconds, assessCollect, flags.ContainsKey("no-background"),
+                        assessMaxWords);
                     var assessed = assess is null
                         ? AssessCommand.Assess(request, asJson ? null : progress => Progress(progress.Message),
                             cancellationToken)

@@ -17,8 +17,9 @@ namespace SIL.Motif.Contract.Responses;
 /// <param name="Skipped">Words the parser refused to search.</param>
 /// <param name="Accepted">Analysed words with a reading whose every morph the parser identified.</param>
 /// <param name="GuessOnly">Analysed words whose every reading contains a guessed morph, or has no morph detail.</param>
+/// <param name="NotParsed">Words left unparsed by a <c>max-words</c> limit.</param>
 public sealed record AssessmentCounts(
-    int Words, int Analysed, int NoAnalysis, int TimedOut, int Capped, int Skipped, int Accepted, int GuessOnly)
+    int Words, int Analysed, int NoAnalysis, int TimedOut, int Capped, int Skipped, int Accepted, int GuessOnly, int NotParsed = 0)
 {
     /// <summary>Counts these rows.</summary>
     public static AssessmentCounts Of(IEnumerable<AssessmentWordResult> words)
@@ -28,7 +29,8 @@ public sealed record AssessmentCounts(
         var analysed = rows.Where(row => row.Outcome == "analysed").ToArray();
         var accepted = analysed.Count(IsAccepted);
         return new AssessmentCounts(rows.Length, analysed.Length, Outcome("no-analysis"), Outcome("timed-out"),
-            Outcome("capped") + Outcome("memory-capped"), Outcome("skipped"), accepted, analysed.Length - accepted);
+            Outcome("capped") + Outcome("memory-capped"), Outcome("skipped"), accepted, analysed.Length - accepted,
+            Outcome("not-parsed"));
     }
 
     /// <summary>Whether an analysed row has a reading with no guessed morph.</summary>
