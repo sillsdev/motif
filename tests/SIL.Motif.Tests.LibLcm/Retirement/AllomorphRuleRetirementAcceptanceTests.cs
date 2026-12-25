@@ -110,6 +110,14 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
             return (ids, Path.Combine(destinationDir, "project.fwdata"));
         }
 
+        internal (OwnerFixtureIds Ids, BaselineToken Token, string ProjectPath) CopyOwnerInitializedProject(
+            PristineProjectFixture pristine, string destinationDir)
+        {
+            var (ids, token) = EnsureOwnerInitialized(pristine);
+            CopyDirectory(Path.Combine(_ownerInitializedSnapshotDir, "project"), destinationDir);
+            return (ids, token, Path.Combine(destinationDir, "project.fwdata"));
+        }
+
         private OwnerFixtureIds EnsureOwnerTemplate(PristineProjectFixture pristine)
         {
             if (_ownerIds is not null) return _ownerIds;
@@ -312,10 +320,18 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         private static void RestoreDirectoryAtomic(string source, string destination)
         {
             var staging = destination + ".staging";
-            if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
-            CopyDirectory(source, staging);
-            if (Directory.Exists(destination)) Directory.Delete(destination, recursive: true);
-            Directory.Move(staging, destination);
+            try
+            {
+                if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+                CopyDirectory(source, staging);
+                if (Directory.Exists(destination)) Directory.Delete(destination, recursive: true);
+                Directory.Move(staging, destination);
+            }
+            catch
+            {
+                if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+                throw;
+            }
         }
 
         public void Dispose()
@@ -390,8 +406,8 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
     public async Task OwnerRaTaProposalPassesPairedVerificationAndRebuildsItsFinding()
     {
         Directory.CreateDirectory(_root);
-        var (fixtureIds, sourceBaseline) = shared.EnsureOwnerInitialized(pristine);
-        var (_, projectPath) = shared.CopyOwnerTemplate(pristine, Path.Combine(_root, "owner-rata-project"));
+        var (fixtureIds, sourceBaseline, projectPath) = shared.CopyOwnerInitializedProject(
+            pristine, Path.Combine(_root, "owner-rata-project"));
         using var cache = new FwDataProjectLoader().LoadPrivateCache(projectPath);
         var fixture = ResolveOwnerFixture(cache, fixtureIds);
         var affected = new[] { fixture.TargetWord.Guid, fixture.UnchangedWord.Guid };

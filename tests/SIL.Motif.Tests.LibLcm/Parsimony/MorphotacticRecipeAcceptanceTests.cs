@@ -192,10 +192,18 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
         private static void RestoreDirectoryAtomic(string source, string destination)
         {
             var staging = destination + ".staging";
-            if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
-            CopyDirectory(source, staging);
-            if (Directory.Exists(destination)) Directory.Delete(destination, recursive: true);
-            Directory.Move(staging, destination);
+            try
+            {
+                if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+                CopyDirectory(source, staging);
+                if (Directory.Exists(destination)) Directory.Delete(destination, recursive: true);
+                Directory.Move(staging, destination);
+            }
+            catch
+            {
+                if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+                throw;
+            }
         }
 
         private static void CopyDirectory(string source, string destination)
