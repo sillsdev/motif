@@ -184,29 +184,14 @@ private static bool TryRunHelpOrUsage(
     output = OutputText.Displaying(output);
     error = OutputText.Displaying(error);
     using var ambient = AmbientEnvironment.Push(environment);
-    var flags = new Dictionary<string, string>(StringComparer.Ordinal);
-    var positionals = new List<string>();
-    for (var i = 1; i < args.Length; i++)
-    {
-        var token = args[i];
-        if (token.StartsWith("--", StringComparison.Ordinal))
-        {
-            var key = token[2..];
-            if (i + 1 < args.Length && !args[i + 1].StartsWith('-'))
-                flags[key] = args[++i];
-            else
-                flags[key] = "true";
-        }
-        else
-        {
-            positionals.Add(token);
-        }
-    }
-
+    var usageArguments = args.Length > 0
+        ? ParseArgs(args[1..], isQuery: false)
+        : (Flags: new Dictionary<string, string>(StringComparer.Ordinal), Positionals: new List<string>(),
+            Forwarded: (IReadOnlyList<string>)Array.Empty<string>(), Repeated: default((string Name, IReadOnlyList<string> Values)?));
     var usageCommand = args.Length == 0 ? "cli" : "help";
-    CliCallNote.Current?.Name(usageCommand, flags, positionals);
+    CliCallNote.Current?.Name(usageCommand, usageArguments.Flags, usageArguments.Positionals);
 
-    var autonomousFlag = flags.TryGetValue("autonomous", out var autonomousRaw) && IsTruthyFlag(autonomousRaw);
+    var autonomousFlag = usageArguments.Flags.TryGetValue("autonomous", out var autonomousRaw) && IsTruthyFlag(autonomousRaw);
     var commandPolicy = CommandSurfacePolicy.FromEnvironment(
         environment.GetValueOrDefault(MotifSettings.DeveloperCommands),
         autonomousValue: environment.GetValueOrDefault(CommandSurfacePolicy.AutonomousEnvironmentVariable),
@@ -221,6 +206,86 @@ private static bool TryRunHelpOrUsage(
 
     exitCode = HelpCommand.Run(args[1..], commandPolicy, output, error);
     return true;
+}
+
+private static (Dictionary<string, string> Flags, List<string> Positionals, IReadOnlyList<string> Forwarded,
+    (string Name, IReadOnlyList<string> Values)? Repeated) ParseArgs(string[] tokens, bool isQuery = false)
+{
+    var flags = new Dictionary<string, string>(StringComparer.Ordinal);
+    var positionals = new List<string>();
+    // Every value given, so a repeat that does not join is reported.
+    var given = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+
+    bool Joins(string name) =>
+        name is "assessment" or "expect" or "job" or "with" or "twin" or "tried" || (name == "corpus" && isQuery);
+
+    void Set(string name, string value)
+    {
+        if (!given.TryGetValue(name, out var values)) given[name] = values = [];
+        values.Add(value);
+        flags[name] = Joins(name) && flags.TryGetValue(name, out var previous) ? previous + "\n" + value : value;
+    }
+
+    (string, IReadOnlyList<string>)? FirstRepeated()
+    {
+        foreach (var (name, values) in given)
+        {
+            if (values.Count < 2 || Joins(name)) continue;
+            // A forms or wordforms query reads every --where from the raw tokens.
+            if (name == "where" && isQuery && positionals is ["forms" or "wordforms", ..]) continue;
+            return (name, values);
+        }
+        return null;
+    }
+
+    for (var i = 0; i < tokens.Length; i++)
+    {
+        var token = tokens[i];
+        // A standalone "--" ends Motif's own vocabulary; everything after it is left unparsed.
+        if (token == "--")
+            return (flags, positionals, tokens[(i + 1)..], FirstRepeated());
+
+        if (token.StartsWith("--", StringComparison.Ordinal))
+        {
+            var name = token[2..];
+            // Bare canonical ids can start with "--"; keep one positional unless it names a known flag.
+            if (CliFlagCheck.IsPlainCanonicalId(token))
+            {
+                positionals.Add(token);
+                continue;
+            }
+            if (name is "latest" or "invocations" or "wait-terminal" or "refresh-report" or "trace" or "apply" or "bulk" or "effects" or "no-background" or "verbose" or "replace" or "json" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "affected" or "thorough" or "no-wait" or "with-counts" or "no-run" or "with-store" or "build" or "validate" or "claims" || (tokens.Length > 0 && tokens[0] == "backlog" && name is "done" or "open" or "closed" or "question" or "blocked" or "cascade" or "no-parent"))
+            {
+                Set(name, "true");
+                continue;
+            }
+            // --autonomous and --force are switches: the next token stays a positional unless it is true or false.
+            if (name == CommandSurfacePolicy.AutonomousFlag[2..] || name == "force")
+            {
+                var explicitValue = i + 1 < tokens.Length && tokens[i + 1] is "true" or "false";
+                Set(name, explicitValue ? tokens[++i] : "true");
+                continue;
+            }
+            // Canonical ids can start with "--", so recognize those before treating a token as another switch.
+            if (i + 1 >= tokens.Length ||
+                (tokens[i + 1].StartsWith("--", StringComparison.Ordinal) &&
+                    !CanonicalId.TryParse(tokens[i + 1], out _)))
+                Set(name, "true");
+            else
+            {
+                var value = tokens[++i];
+                // A word a caller types or pastes may be composed or decomposed; matching is decomposed (ADR 0037).
+                if (name is "word" or "morpheme" or "with" or "expect" or "filter") value = OutputText.Nfd(value);
+                Set(name, value);
+            }
+        }
+        else
+        {
+            positionals.Add(token);
+        }
+    }
+
+    return (flags, positionals, Array.Empty<string>(), FirstRepeated());
 }
 
 // The leading non-flag words name the verb; a help flag after `--` belongs to the forwarded command.
@@ -311,22 +376,12 @@ private static int RunCore(
 string ResolveRoot() => environment.TryGetValue(MotifSettings.WorkerRoot, out var root)
     && !string.IsNullOrWhiteSpace(root) ? root : MotifDataPaths.DefaultWorkerRoot;
 
-// `<verb> --help` prints the page `help <verb>` does and exits 0, so a probe can trust the code.
-if (HelpFlagRewrite(args) is { } helpArguments)
-    args = helpArguments;
-
-var usageVerb = args.Length > 0 ? args[0] : "cli";
-var usageArguments = args.Length > 0
-    ? ParseArgs(args[1..], usageVerb == "query")
-    : (new Dictionary<string, string>(StringComparer.Ordinal), new List<string>(),
-        (IReadOnlyList<string>)Array.Empty<string>(), default((string Name, IReadOnlyList<string> Values)?));
-var resolvedUsageCommand = args.Length > 0
-    ? CliCommandNames.Resolve(usageVerb, usageArguments.Item1, usageArguments.Item2)
-    : usageVerb;
-var usageCommand = resolvedUsageCommand == "help" ||
-    CommandCatalog.Find(resolvedUsageCommand) is not null
-        ? resolvedUsageCommand
-        : "unknown";
+var usageVerb = args[0];
+var usageArguments = ParseArgs(args[1..], usageVerb == "query");
+var resolvedUsageCommand = CliCommandNames.Resolve(usageVerb, usageArguments.Item1, usageArguments.Item2);
+var usageCommand = CommandCatalog.Find(resolvedUsageCommand) is not null
+    ? resolvedUsageCommand
+    : "unknown";
 CliCallNote.Current?.Name(usageCommand, usageArguments.Item1, usageArguments.Item2);
 
 var autonomousFlag = usageArguments.Item1.TryGetValue("autonomous", out var autonomousRaw) && IsTruthyFlag(autonomousRaw);
@@ -344,15 +399,6 @@ var actor = commandPolicy.AutonomousEnabled
 
 Refusal? GuardInputRead(string? path, string? project, string argument, bool allowStdin = false) =>
     path is null || (allowStdin && path == "-") ? null : ReadFileGuard.Check(path, project, actor, argument: argument);
-
-if (args.Length > 0 && args[0] == "help")
-    return HelpCommand.Run(args[1..], commandPolicy, output, error);
-
-if (args.Length == 0)
-{
-    PrintUsage(error, commandPolicy);
-    return 1;
-}
 
 var verb = args[0];
 var rest = args[1..];
@@ -4404,85 +4450,7 @@ static CommandOutcome<IReadOnlyList<string>> CheckWords(IReadOnlyDictionary<stri
     return WordListFile.Resolve(words, null);
 }
 
-static (Dictionary<string, string> Flags, List<string> Positionals, IReadOnlyList<string> Forwarded,
-    (string Name, IReadOnlyList<string> Values)? Repeated) ParseArgs(string[] tokens, bool isQuery = false)
-{
-    var flags = new Dictionary<string, string>(StringComparer.Ordinal);
-    var positionals = new List<string>();
-    // Every value given, so a repeat that does not join is reported.
-    var given = new Dictionary<string, List<string>>(StringComparer.Ordinal);
 
-    bool Joins(string name) =>
-        name is "assessment" or "expect" or "job" or "with" or "twin" or "tried" || (name == "corpus" && isQuery);
-
-    void Set(string name, string value)
-    {
-        if (!given.TryGetValue(name, out var values)) given[name] = values = [];
-        values.Add(value);
-        flags[name] = Joins(name) && flags.TryGetValue(name, out var previous) ? previous + "\n" + value : value;
-    }
-
-    (string, IReadOnlyList<string>)? FirstRepeated()
-    {
-        foreach (var (name, values) in given)
-        {
-            if (values.Count < 2 || Joins(name)) continue;
-            // A forms or wordforms query reads every --where from the raw tokens.
-            if (name == "where" && isQuery && positionals is ["forms" or "wordforms", ..]) continue;
-            return (name, values);
-        }
-        return null;
-    }
-
-    for (var i = 0; i < tokens.Length; i++)
-    {
-        var token = tokens[i];
-        // A standalone "--" ends Motif's own vocabulary; everything after it is left unparsed.
-        if (token == "--")
-            return (flags, positionals, tokens[(i + 1)..], FirstRepeated());
-
-        if (token.StartsWith("--", StringComparison.Ordinal))
-        {
-            var name = token[2..];
-            // Bare canonical ids can start with "--"; keep one positional unless it names a known flag.
-            if (CliFlagCheck.IsPlainCanonicalId(token))
-            {
-                positionals.Add(token);
-                continue;
-            }
-            if (name is "latest" or "invocations" or "wait-terminal" or "refresh-report" or "trace" or "apply" or "bulk" or "effects" or "no-background" or "verbose" or "replace" or "json" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "affected" or "thorough" or "no-wait" or "with-counts" or "no-run" or "with-store" or "build" or "validate" or "claims" || (tokens.Length > 0 && tokens[0] == "backlog" && name is "done" or "open" or "closed" or "question" or "blocked" or "cascade" or "no-parent"))
-            {
-                Set(name, "true");
-                continue;
-            }
-            // --autonomous and --force are switches: the next token stays a positional unless it is true or false.
-            if (name == CommandSurfacePolicy.AutonomousFlag[2..] || name == "force")
-            {
-                var explicitValue = i + 1 < tokens.Length && tokens[i + 1] is "true" or "false";
-                Set(name, explicitValue ? tokens[++i] : "true");
-                continue;
-            }
-            // Canonical ids can start with "--", so recognize those before treating a token as another switch.
-            if (i + 1 >= tokens.Length ||
-                (tokens[i + 1].StartsWith("--", StringComparison.Ordinal) &&
-                    !CanonicalId.TryParse(tokens[i + 1], out _)))
-                Set(name, "true");
-            else
-            {
-                var value = tokens[++i];
-                // A word a caller types or pastes may be composed or decomposed; matching is decomposed (ADR 0037).
-                if (name is "word" or "morpheme" or "with" or "expect" or "filter") value = OutputText.Nfd(value);
-                Set(name, value);
-            }
-        }
-        else
-        {
-            positionals.Add(token);
-        }
-    }
-
-    return (flags, positionals, Array.Empty<string>(), FirstRepeated());
-}
 
 static bool HasProjectTagValue(string[] tokens)
 {

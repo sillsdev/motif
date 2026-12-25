@@ -29,9 +29,12 @@ switch (args)
         return 0;
     }
 
-    // open-store <store> <fwdata> <project> <ready> <go> <result>: races to open an older store
-    case ["open-store", var storePath, var fwdataPath, var projectName, var readyFile, var goFile, var resultFile]:
+    // open-store <store> <fwdata> <project> <ready> <go> <result> [<timeout-s>]: races on an older store
+    case ["open-store", var storePath, var fwdataPath, var projectName, var readyFile, var goFile, var resultFile, .. var rest]
+        when rest.Length <= 1:
     {
+        var timeoutSeconds = rest is [var secondsText] && int.TryParse(secondsText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+            ? parsed : 120;
         var project = new ProjectLocator(fwdataPath, projectName);
         var expectedSchema = MotifSchema.CurrentSchema;
         using var notices = StoreUpgradeNotices.Begin();
@@ -39,7 +42,7 @@ switch (args)
         using (var probe = new SqliteConnection("Data Source=:memory:"))
             probe.Open();
         File.WriteAllText(readyFile, string.Empty);
-        var deadline = DateTime.UtcNow.AddSeconds(120);
+        var deadline = DateTime.UtcNow.AddSeconds(timeoutSeconds);
         while (!File.Exists(goFile))
         {
             if (DateTime.UtcNow >= deadline)

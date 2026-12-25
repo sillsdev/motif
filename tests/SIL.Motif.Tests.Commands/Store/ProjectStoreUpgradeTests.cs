@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Projects;
@@ -512,29 +513,33 @@ public sealed class ProjectStoreUpgradeTests : IDisposable
         var readyFiles = Enumerable.Range(0, 2).Select(index => Path.Combine(_root, $"ready-{index}")).ToArray();
         var resultFiles = Enumerable.Range(0, 2).Select(index => Path.Combine(_root, $"result-{index}")).ToArray();
         var goFile = Path.Combine(_root, "go");
-        var children = Enumerable.Range(0, 2).Select(index =>
-        {
-            var start = new System.Diagnostics.ProcessStartInfo(helper)
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            };
-            start.ArgumentList.Add("open-store");
-            start.ArgumentList.Add(Store);
-            start.ArgumentList.Add(Project.FullFwDataPath);
-            start.ArgumentList.Add(Project.FieldWorksProjectIdentity);
-            start.ArgumentList.Add(readyFiles[index]);
-            start.ArgumentList.Add(goFile);
-            start.ArgumentList.Add(resultFiles[index]);
-            return TestChildren.Start(start);
-        }).ToList();
+        var barrierTimeout = TimeSpan.FromMinutes(2);
+        var helperTimeoutSeconds = ((int)Math.Ceiling(Wait.Scaled(barrierTimeout).TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+        var children = new List<TestChild>(2);
         try
         {
+            for (var index = 0; index < 2; index++)
+            {
+                var start = new System.Diagnostics.ProcessStartInfo(helper)
+                {
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                };
+                start.ArgumentList.Add("open-store");
+                start.ArgumentList.Add(Store);
+                start.ArgumentList.Add(Project.FullFwDataPath);
+                start.ArgumentList.Add(Project.FieldWorksProjectIdentity);
+                start.ArgumentList.Add(readyFiles[index]);
+                start.ArgumentList.Add(goFile);
+                start.ArgumentList.Add(resultFiles[index]);
+                start.ArgumentList.Add(helperTimeoutSeconds);
+                children.Add(TestChildren.Start(start));
+            }
             await Wait.ForAsync(
                 () => readyFiles.All(File.Exists) || children.Any(child => child.HasExited),
-                Wait.Scaled(TimeSpan.FromMinutes(2)));
+                barrierTimeout);
             if (children.Any(child => child.HasExited) || !readyFiles.All(File.Exists))
             {
                 var details = new List<string>();
@@ -555,13 +560,16 @@ public sealed class ProjectStoreUpgradeTests : IDisposable
             for (var index = 0; index < children.Count; index++)
             {
                 var child = children[index];
-                await Wait.Bound(child.Exited, $"store opener process {index} to exit", TimeSpan.FromMinutes(2));
+                await Wait.Bound(child.Exited, $"store opener process {index} to exit", barrierTimeout);
                 var output = File.Exists(resultFiles[index]) ? File.ReadAllText(resultFiles[index]).Trim() : string.Empty;
                 var error = await child.Error;
                 Assert.True(child.ExitCode == 0, $"child {index} exited with {child.ExitCode}. result='{output}' stderr='{error}'");
                 var parts = output.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 Assert.True(parts.Length == 3, $"child {index} wrote unexpected result '{output}' (stderr: '{error}')");
-                results.Add((long.Parse(parts[0]), long.Parse(parts[1]), int.Parse(parts[2])));
+                results.Add((
+                    long.Parse(parts[0], CultureInfo.InvariantCulture),
+                    long.Parse(parts[1], CultureInfo.InvariantCulture),
+                    int.Parse(parts[2], CultureInfo.InvariantCulture)));
             }
 
             Assert.All(results, result =>
