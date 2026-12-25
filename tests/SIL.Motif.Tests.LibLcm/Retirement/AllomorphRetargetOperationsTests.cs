@@ -1,3 +1,6 @@
+using Microsoft.Data.Sqlite;
+using SIL.Motif.Host.Store;
+using SIL.Motif.Worker.Store;
 using SIL.Motif.Runner.Execution;
 using System.Text.Json;
 using SIL.Motif.Contract.Ids;
@@ -22,87 +25,442 @@ using ContractIntentDigest = SIL.Motif.Contract.Canonicalization.IntentDigest;
 namespace SIL.Motif.Tests.Retirement;
 
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
-public sealed class AllomorphRetargetOperationsTests : IDisposable
+public sealed class AllomorphRetargetOperationsTests
+    : IDisposable, IClassFixture<AllomorphRetargetOperationsTests.SharedFixture>
 {
-    private readonly LcmCache _cache;
-    private readonly SeededProject _seed;
-    private readonly IMoAffixAllomorph _retired;
-    private readonly IMoAffixAllomorph _replacement;
-    private readonly IWfiWordform _wordform;
-    private readonly IWfiAnalysis _analysis;
-    private readonly IWfiMorphBundle _bundle;
-    private readonly ISegment _textUse;
-
-    public AllomorphRetargetOperationsTests(PristineProjectFixture pristine)
+    public sealed class SharedFixture : IDisposable
     {
-        _cache = pristine.NewScratch();
-        _seed = pristine.Seed;
-        var entry = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(_seed.FirstEntryId);
-        var msa = entry.MorphoSyntaxAnalysesOC.Single();
-        var prefix = _cache.ServiceLocator.GetInstance<IMoMorphTypeRepository>()
-            .GetObject(MoMorphTypeTags.kguidMorphPrefix);
-        IMoAffixAllomorph retired = null!;
-        IMoAffixAllomorph replacement = null!;
-        IWfiWordform wordform = null!;
-        IWfiAnalysis analysis = null!;
-        IWfiMorphBundle bundle = null!;
-        ISegment textUse = null!;
+        internal sealed record SnapshotMeta(
+            string FwDataName,
+            Guid RetiredId,
+            Guid ReplacementId,
+            Guid WordformId,
+            Guid AnalysisId,
+            Guid BundleId,
+            Guid TextUseId);
 
-        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        internal sealed record PhonemesMeta(CanonicalId PhonemeR, CanonicalId PhonemeT, CanonicalId PhonemeA);
+
+        internal sealed record World(
+            LcmCache Cache,
+            IMoAffixAllomorph Retired,
+            IMoAffixAllomorph Replacement,
+            IWfiWordform Wordform,
+            IWfiAnalysis Analysis,
+            IWfiMorphBundle Bundle,
+            ISegment TextUse,
+            bool Owned);
+
+        private readonly PristineProjectFixture _pristine;
+        private readonly string _root;
+        private readonly string _baseSnapshotDir;
+        private readonly string _phonemesSnapshotDir;
+        private readonly string _workDir;
+        private readonly string _readOnlyDir;
+        private SnapshotMeta? _baseMeta;
+        private PhonemesMeta? _phonemesMeta;
+        private LcmCache? _readOnlyCache;
+
+        public SharedFixture(PristineProjectFixture pristine)
         {
-            retired = _cache.ServiceLocator.GetInstance<IMoAffixAllomorphFactory>().Create();
-            replacement = _cache.ServiceLocator.GetInstance<IMoAffixAllomorphFactory>().Create();
-            entry.AlternateFormsOS.Add(retired);
-            entry.AlternateFormsOS.Add(replacement);
-            retired.MorphTypeRA = prefix;
-            replacement.MorphTypeRA = prefix;
-            retired.Form.set_String(_cache.DefaultVernWs, "ta");
-            replacement.Form.set_String(_cache.DefaultVernWs, "ra");
+            _pristine = pristine;
+            _root = MachineScope.UniqueScratch("motif-retarget-fixture-");
+            try
+            {
+                _baseSnapshotDir = Path.Combine(_root, "base-snapshot");
+                _phonemesSnapshotDir = Path.Combine(_root, "phonemes-snapshot");
+                _workDir = Path.Combine(_root, "work");
+                _readOnlyDir = Path.Combine(_root, "readonly");
+                Directory.CreateDirectory(_root);
+                var baseMeta = EnsureBaseSnapshot();
+                EnsurePhonemesSnapshot(baseMeta);
+                GetReadOnly();
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
 
-            wordform = _cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                .Create(SIL.LCModel.Core.Text.TsStringUtils.MakeString("word-surface", _cache.DefaultVernWs));
-            analysis = _cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
-            wordform.AnalysesOC.Add(analysis);
-            bundle = _cache.ServiceLocator.GetInstance<IWfiMorphBundleFactory>().Create();
-            analysis.MorphBundlesOS.Add(bundle);
-            bundle.MorphRA = retired;
-            bundle.MsaRA = msa;
-            bundle.SenseRA = entry.SensesOS.FirstOrDefault();
-            var otherBundle = _cache.ServiceLocator.GetInstance<IWfiMorphBundleFactory>().Create();
-            analysis.MorphBundlesOS.Add(otherBundle);
-            otherBundle.MorphRA = entry.LexemeFormOA;
-            otherBundle.MsaRA = msa;
-            _cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, Opinions.approves);
-            _cache.LangProject.DefaultParserAgent.SetEvaluation(analysis, Opinions.approves);
+        internal SeededProject Seed => _pristine.Seed;
 
-            var text = _cache.ServiceLocator.GetInstance<ITextFactory>().Create();
-            text.Name.set_String(_cache.DefaultAnalWs, "retarget occurrence");
-            text.ContentsOA = _cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
-            var paragraph = _cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
-            text.ContentsOA.ParagraphsOS.Add(paragraph);
-            textUse = _cache.ServiceLocator.GetInstance<ISegmentFactory>().Create();
-            paragraph.SegmentsOS.Add(textUse);
-            textUse.AnalysesRS.Add(NewWordform(_cache, "before-text-use"));
-            textUse.AnalysesRS.Add(wordform);
-            textUse.AnalysesRS.Add(NewWordform(_cache, "after-text-use"));
-        });
+        internal World RestoreBase()
+        {
+            var meta = EnsureBaseSnapshot();
+            return RestoreWorld(_baseSnapshotDir, meta, owned: true);
+        }
 
-        _retired = retired;
-        _replacement = replacement;
-        _wordform = wordform;
-        _analysis = analysis;
-        _bundle = bundle;
-        _textUse = textUse;
+        internal (World World, CanonicalId PhonemeR, CanonicalId PhonemeT, CanonicalId PhonemeA) RestorePhonemes()
+        {
+            var meta = EnsureBaseSnapshot();
+            var phonemes = EnsurePhonemesSnapshot(meta);
+            var world = RestoreWorld(_phonemesSnapshotDir, meta, owned: true);
+            return (world, phonemes.PhonemeR, phonemes.PhonemeT, phonemes.PhonemeA);
+        }
+
+        internal World GetReadOnly()
+        {
+            var meta = EnsureBaseSnapshot();
+            if (_readOnlyCache is null)
+            {
+                RestoreDirectory(_baseSnapshotDir, _readOnlyDir, meta.FwDataName);
+                _readOnlyCache = new FwDataProjectLoader().LoadPrivateCache(
+                    Path.Combine(_readOnlyDir, meta.FwDataName));
+            }
+            return BindWorld(_readOnlyCache, meta, owned: false);
+        }
+
+        private SnapshotMeta EnsureBaseSnapshot()
+        {
+            if (_baseMeta is not null) return _baseMeta;
+            string sourceDir;
+            string fwDataName;
+            Guid retiredId;
+            Guid replacementId;
+            Guid wordformId;
+            Guid analysisId;
+            Guid bundleId;
+            Guid textUseId;
+            using (var cache = _pristine.NewScratch())
+            {
+                var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(Seed.FirstEntryId);
+                var msa = entry.MorphoSyntaxAnalysesOC.Single();
+                var prefix = cache.ServiceLocator.GetInstance<IMoMorphTypeRepository>()
+                    .GetObject(MoMorphTypeTags.kguidMorphPrefix);
+                IMoAffixAllomorph retired = null!;
+                IMoAffixAllomorph replacement = null!;
+                IWfiWordform wordform = null!;
+                IWfiAnalysis analysis = null!;
+                IWfiMorphBundle bundle = null!;
+                ISegment textUse = null!;
+
+                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                {
+                    retired = cache.ServiceLocator.GetInstance<IMoAffixAllomorphFactory>().Create();
+                    replacement = cache.ServiceLocator.GetInstance<IMoAffixAllomorphFactory>().Create();
+                    entry.AlternateFormsOS.Add(retired);
+                    entry.AlternateFormsOS.Add(replacement);
+                    retired.MorphTypeRA = prefix;
+                    replacement.MorphTypeRA = prefix;
+                    retired.Form.set_String(cache.DefaultVernWs, "ta");
+                    replacement.Form.set_String(cache.DefaultVernWs, "ra");
+
+                    wordform = cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create(
+                        SIL.LCModel.Core.Text.TsStringUtils.MakeString("word-surface", cache.DefaultVernWs));
+                    analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
+                    wordform.AnalysesOC.Add(analysis);
+                    bundle = cache.ServiceLocator.GetInstance<IWfiMorphBundleFactory>().Create();
+                    analysis.MorphBundlesOS.Add(bundle);
+                    bundle.MorphRA = retired;
+                    bundle.MsaRA = msa;
+                    bundle.SenseRA = entry.SensesOS.FirstOrDefault();
+                    var otherBundle = cache.ServiceLocator.GetInstance<IWfiMorphBundleFactory>().Create();
+                    analysis.MorphBundlesOS.Add(otherBundle);
+                    otherBundle.MorphRA = entry.LexemeFormOA;
+                    otherBundle.MsaRA = msa;
+                    cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, Opinions.approves);
+                    cache.LangProject.DefaultParserAgent.SetEvaluation(analysis, Opinions.approves);
+
+                    var text = cache.ServiceLocator.GetInstance<ITextFactory>().Create();
+                    text.Name.set_String(cache.DefaultAnalWs, "retarget occurrence");
+                    text.ContentsOA = cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
+                    var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+                    text.ContentsOA.ParagraphsOS.Add(paragraph);
+                    textUse = cache.ServiceLocator.GetInstance<ISegmentFactory>().Create();
+                    paragraph.SegmentsOS.Add(textUse);
+                    textUse.AnalysesRS.Add(NewWordform(cache, "before-text-use"));
+                    textUse.AnalysesRS.Add(wordform);
+                    textUse.AnalysesRS.Add(NewWordform(cache, "after-text-use"));
+                });
+
+                retiredId = retired.Guid;
+                replacementId = replacement.Guid;
+                wordformId = wordform.Guid;
+                analysisId = analysis.Guid;
+                bundleId = bundle.Guid;
+                textUseId = textUse.Guid;
+                new FwDataProjectLoader().SavePrivate(cache);
+                sourceDir = Path.GetDirectoryName(cache.ProjectId.Path)!;
+                fwDataName = Path.GetFileName(cache.ProjectId.Path);
+            }
+            // Cache is disposed above so no .fwdata.lock is held while copying.
+            try
+            {
+                SnapshotDirectoryAtomic(sourceDir, _baseSnapshotDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(_baseSnapshotDir);
+                throw;
+            }
+            _baseMeta = new SnapshotMeta(
+                fwDataName, retiredId, replacementId, wordformId, analysisId, bundleId, textUseId);
+            return _baseMeta;
+        }
+
+        private PhonemesMeta EnsurePhonemesSnapshot(SnapshotMeta meta)
+        {
+            if (_phonemesMeta is not null) return _phonemesMeta;
+            RestoreDirectory(_baseSnapshotDir, _workDir, meta.FwDataName);
+            CanonicalId phonemeR;
+            CanonicalId phonemeT;
+            CanonicalId phonemeA;
+            try
+            {
+                using (var cache = new FwDataProjectLoader().LoadPrivateCache(
+                           Path.Combine(_workDir, meta.FwDataName)))
+                {
+                    phonemeR = AddPhoneme(cache, "r");
+                    phonemeT = AddPhoneme(cache, "t");
+                    phonemeA = AddPhoneme(cache, "a");
+                    new FwDataProjectLoader().SavePrivate(cache);
+                }
+                // Cache is disposed above before snapshotting the project directory.
+                SnapshotDirectoryAtomic(_workDir, _phonemesSnapshotDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(_phonemesSnapshotDir);
+                QuiesceAllDatabases(_workDir);
+                TryDeleteDirectory(_workDir);
+                throw;
+            }
+            _phonemesMeta = new PhonemesMeta(phonemeR, phonemeT, phonemeA);
+            return _phonemesMeta;
+        }
+
+        private static CanonicalId AddPhoneme(LcmCache cache, string representation)
+        {
+            var operations = AuthorPhonemeComposer.Build(cache, new(representation, [representation]));
+            var proposal = new Proposal(
+                new Dictionary<string, string> { ["analysis"] = "1.0", ["lexical"] = "1.0", ["phonology"] = "1.0" },
+                CanonicalId.Mint(), null, operations);
+            var dryRun = ScratchDryRun.Of(cache, proposal);
+            ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "rule-backed-retirement-tests", "",
+                SIL.Motif.Contract.Requests.ApplyModes.Person);
+            return operations.Single(item => item.Kind == PhPhonemeSetPhonemesOperationKinds.Create)
+                .EntityId!.Value;
+        }
+
+        private World RestoreWorld(string snapshotDir, SnapshotMeta meta, bool owned)
+        {
+            RestoreDirectory(snapshotDir, _workDir, meta.FwDataName);
+            var cache = new FwDataProjectLoader().LoadPrivateCache(Path.Combine(_workDir, meta.FwDataName));
+            return BindWorld(cache, meta, owned);
+        }
+
+        private static World BindWorld(LcmCache cache, SnapshotMeta meta, bool owned)
+        {
+            var forms = cache.ServiceLocator.GetInstance<IMoFormRepository>();
+            var wordforms = cache.ServiceLocator.GetInstance<IWfiWordformRepository>();
+            var analyses = cache.ServiceLocator.GetInstance<IWfiAnalysisRepository>();
+            var bundles = cache.ServiceLocator.GetInstance<IWfiMorphBundleRepository>();
+            var segments = cache.ServiceLocator.GetInstance<ISegmentRepository>();
+            return new World(
+                cache,
+                (IMoAffixAllomorph)forms.GetObject(meta.RetiredId),
+                (IMoAffixAllomorph)forms.GetObject(meta.ReplacementId),
+                wordforms.GetObject(meta.WordformId),
+                analyses.GetObject(meta.AnalysisId),
+                bundles.GetObject(meta.BundleId),
+                segments.GetObject(meta.TextUseId),
+                owned);
+        }
+
+        private static string StorePathFor(string fwDataPath)
+        {
+            var full = Path.GetFullPath(fwDataPath);
+            var project = new SIL.Motif.Contract.Projects.ProjectLocator(
+                full, Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string targetDir)
+        {
+            QuiesceAndCheckpoint(sourceDir);
+            var stagingDir = targetDir + ".staging";
+            QuiesceAndDelete(stagingDir);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                QuiesceAndDelete(targetDir);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                QuiesceAllDatabases(stagingDir);
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static void RestoreDirectory(string snapshotDir, string targetDir, string fwDataName)
+        {
+            var stores = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                StorePathFor(Path.Combine(targetDir, fwDataName)),
+            };
+            if (Directory.Exists(targetDir))
+            {
+                QuiesceAllDatabases(targetDir, stores);
+                Directory.Delete(targetDir, recursive: true);
+            }
+            foreach (var store in stores)
+                StoreFiles.DeleteOrphanSidecars(store);
+            CopyDirectory(snapshotDir, targetDir);
+        }
+
+        private static void QuiesceAndDelete(string path)
+        {
+            QuiesceAllDatabases(path);
+            if (Directory.Exists(path))
+                Directory.Delete(path, recursive: true);
+        }
+
+        private static void QuiesceAndCheckpoint(string root)
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+                foreach (var databasePath in Directory.EnumerateFiles(root, pattern, SearchOption.AllDirectories))
+                {
+                    StoreFiles.Quiesce(databasePath);
+                    if (!File.Exists(databasePath)) continue;
+                    if (databasePath.EndsWith(".motif.db", StringComparison.OrdinalIgnoreCase))
+                        MotifDatabase.CheckpointHeldExclusively(databasePath);
+                    else
+                        CheckpointMachineDatabase(databasePath);
+                }
+        }
+
+        private static void CheckpointMachineDatabase(string databasePath)
+        {
+            using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+                   {
+                       DataSource = databasePath,
+                       Mode = SqliteOpenMode.ReadWrite,
+                       Pooling = false,
+                       DefaultTimeout = 30,
+                   }.ToString()))
+            {
+                connection.Open();
+                using var command = connection.CreateCommand();
+                command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                using var reader = command.ExecuteReader();
+                if (!reader.Read() || reader.GetInt32(0) != 0 || reader.GetInt32(1) != 0)
+                    throw new IOException($"SQLite checkpoint remained busy for {databasePath}.");
+            }
+            StoreFiles.Quiesce(databasePath);
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (IsSkippedCopyFile(file)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+                File.SetLastWriteTimeUtc(destination, File.GetLastWriteTimeUtc(file));
+            }
+        }
+
+        private static bool IsSkippedCopyFile(string file) =>
+            file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-wal", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-shm", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-journal", StringComparison.OrdinalIgnoreCase);
+
+        internal static void QuiesceAllDatabases(string root, HashSet<string>? collected = null)
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+            {
+                string[] paths;
+                try { paths = Directory.GetFiles(root, pattern, SearchOption.AllDirectories); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+                foreach (var databasePath in paths)
+                {
+                    collected?.Add(databasePath);
+                    try { StoreFiles.Quiesce(databasePath); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                }
+            }
+        }
+
+        internal static void TryDeleteDirectory(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            _readOnlyCache?.Dispose();
+            _readOnlyCache = null;
+            QuiesceAllDatabases(_workDir);
+            QuiesceAllDatabases(_readOnlyDir);
+            QuiesceAllDatabases(_root);
+            TryDeleteDirectory(_root);
+        }
+    }
+
+    private readonly SharedFixture _shared;
+    private readonly SeededProject _seed;
+    private LcmCache _cache = null!;
+    private IMoAffixAllomorph _retired = null!;
+    private IMoAffixAllomorph _replacement = null!;
+    private IWfiWordform _wordform = null!;
+    private IWfiAnalysis _analysis = null!;
+    private IWfiMorphBundle _bundle = null!;
+    private ISegment _textUse = null!;
+    private bool _ownsCache;
+
+    public AllomorphRetargetOperationsTests(SharedFixture shared)
+    {
+        _shared = shared;
+        _seed = shared.Seed;
+    }
+
+    private void UseBase() => Bind(_shared.RestoreBase());
+
+    private void UseReadOnly() => Bind(_shared.GetReadOnly());
+
+    private (CanonicalId PhonemeR, CanonicalId PhonemeT, CanonicalId PhonemeA) UsePhonemes()
+    {
+        var (world, r, t, a) = _shared.RestorePhonemes();
+        Bind(world);
+        return (r, t, a);
+    }
+
+    private void Bind(SharedFixture.World world)
+    {
+        _cache = world.Cache;
+        _retired = world.Retired;
+        _replacement = world.Replacement;
+        _wordform = world.Wordform;
+        _analysis = world.Analysis;
+        _bundle = world.Bundle;
+        _textUse = world.TextUse;
+        _ownsCache = world.Owned;
     }
 
     public void Dispose()
     {
-        if (!_cache.IsDisposed) _cache.Dispose();
+        if (_ownsCache && _cache is not null && !_cache.IsDisposed) _cache.Dispose();
     }
 
     [Fact]
     public void RetargetBundleMorph_DryRunShowsNativeFormCopyAndApplyPreservesTheApprovedAnalysis()
     {
+        UseBase();
         var proposal = Proposal();
         var beforeOpinion = _analysis.GetAgentOpinion(_cache.LangProject.DefaultUserAgent);
         var beforeSurface = _wordform.Form.VernacularDefaultWritingSystem.Text;
@@ -146,6 +504,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
     [InlineData(true)]
     public void CreatedAffixCanBeRetargetedInTheSameProposal(bool includeAdhoc)
     {
+        UseBase();
         var entry = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(_seed.FirstEntryId);
         IMoAlloAdhocProhib? rule = null;
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
@@ -189,6 +548,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
     [Fact]
     public void RetainedFormRetargetAllowsOwnedDependentsButRetirementRefusesThem()
     {
+        UseBase();
         IFsFeatStruc environmentFeatures = null!;
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
         {
@@ -220,6 +580,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
     [Fact]
     public void PinnedNativeMorphSetterCopiesReplacementAlternativesAndClearsMissingOnes()
     {
+        UseBase();
         _cache.ServiceLocator.WritingSystemManager.GetOrSet(NewLangProjFixture.SecondVernacularTag, out var secondVernacular);
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
         {
@@ -237,6 +598,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
     [Fact]
     public void BundleRetargetRefusesCustomizedRichAndMissingWritingSystemText()
     {
+        UseBase();
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
             _bundle.Form.set_String(_cache.DefaultVernWs, "customized"));
         var customized = Assert.Throws<InvalidOperationException>(() => ScratchDryRun.Of(_cache, Proposal()));
@@ -266,6 +628,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
     [Fact]
     public void DisabledAdHocReferencesRewriteAllSupportedFieldsInOneOrderedOperation()
     {
+        UseBase();
         var entry = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(_seed.FirstEntryId);
         IMoAffixAllomorph untouched = null!;
         IMoAlloAdhocProhib firstRule = null!;
@@ -311,6 +674,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
     [Fact]
     public void ActiveAdHocRetargetRequiresAnExactUnconditionedSameDenotation()
     {
+        UseBase();
         IMoAlloAdhocProhib rule = null!;
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
         {
@@ -332,6 +696,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
     [Fact]
     public void RetargetingRefusesSelfTargetsAndCollapsedSequenceDestinations()
     {
+        UseBase();
         var selfTarget = Assert.Throws<InvalidOperationException>(() => AllomorphRetargetComposer.Build(
             _cache, Intent(_retired), () => CanonicalId.Mint()));
         Assert.Contains("cannot be a retarget destination", selfTarget.Message, StringComparison.OrdinalIgnoreCase);
@@ -355,6 +720,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
     [Fact]
     public void RetargetingRefusesPatternAndNonPrefixForms()
     {
+        UseBase();
         var originalType = _retired.MorphTypeRA;
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () => _retired.IsAbstract = true);
         var pattern = Assert.Throws<InvalidOperationException>(() => Proposal());
@@ -375,6 +741,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
     [Fact]
     public void DisabledFirstAllomorphCannotCollapseIntoRestOfAllos()
     {
+        UseBase();
         IMoAlloAdhocProhib rule = null!;
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
         {
@@ -395,6 +762,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
     [Fact]
     public void FailedWholeProposalRollsBackBundleFormAndAdHocRetargets()
     {
+        UseBase();
         var entry = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(_seed.FirstEntryId);
         IMoAffixAllomorph untouched = null!;
         IMoAlloAdhocProhib rule = null!;
@@ -425,6 +793,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
     [Fact]
     public void AppliedRetargetSurvivesProjectSaveAndOpen()
     {
+        UseBase();
         var proposal = Proposal();
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "retirement-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
@@ -443,15 +812,15 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
         }
         finally
         {
-            try { Directory.Delete(root, recursive: true); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            SharedFixture.QuiesceAllDatabases(root);
+            SharedFixture.TryDeleteDirectory(root);
         }
     }
 
     [Fact]
     public void RetirementDeclaresRetargetsBeforeOwnedAlternateDeletionAndReadsBackAbsence()
     {
+        UseBase();
         var entry = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(_seed.FirstEntryId);
         IMoAffixAllomorph trailing = null!;
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
@@ -493,6 +862,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
     [Fact]
     public void AlternateFormDeletionAcceptsRemovingTheLastAlternate()
     {
+        UseReadOnly();
         var retiredId = CanonicalId.FromGuid(_retired.Guid);
         var survivorId = CanonicalId.FromGuid(_replacement.Guid);
         var payload = JsonSerializer.SerializeToElement(new
@@ -517,6 +887,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
     [Fact]
     public void AlternateFormDeletePayloadCarriesAnExplicitRuleReplacementWitness()
     {
+        UseReadOnly();
         var retiredId = CanonicalId.FromGuid(_retired.Guid);
         var survivorId = CanonicalId.FromGuid(_replacement.Guid);
         var ruleId = CanonicalId.Mint();
@@ -544,9 +915,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
     [Fact]
     public void RuleBackedRetirementRequiresTheNamedActiveRuleAndRetargetsInTheSameProposal()
     {
-        var phonemeR = AddPhoneme("r");
-        var phonemeT = AddPhoneme("t");
-        var phonemeA = AddPhoneme("a");
+        var (phonemeR, phonemeT, phonemeA) = UsePhonemes();
         var classOperations = AuthorNaturalClassComposer.Build(_cache,
             new("low vowel", "LV", [phonemeA]));
         Apply(classOperations);
@@ -586,8 +955,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
     [Fact]
     public void RuleReplacementRefusesMatchingActivePositionRestrictions()
     {
-        var input = AddPhoneme("r");
-        var output = AddPhoneme("t");
+        var (input, output, _) = UsePhonemes();
         IPhEnvironment environment = null!;
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
         {
@@ -605,9 +973,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
     [Fact]
     public void RuleComposerAllowsAnEnvironmentWithOneEmptySide()
     {
-        var input = AddPhoneme("r");
-        var output = AddPhoneme("t");
-        var vowel = AddPhoneme("a");
+        var (input, output, vowel) = UsePhonemes();
         var classOperations = AuthorNaturalClassComposer.Build(_cache,
             new("vowels", "V", [vowel]));
         Apply(classOperations);
@@ -625,9 +991,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
     [Fact]
     public void ReplacementComposerBuildsOneDependencyOrderedProposalWithAPlannedClass()
     {
-        var phonemeR = AddPhoneme("r");
-        var phonemeT = AddPhoneme("t");
-        var phonemeA = AddPhoneme("a");
+        var (phonemeR, phonemeT, phonemeA) = UsePhonemes();
         var classId = CanonicalId.Mint();
         var ruleId = CanonicalId.Mint();
         var abstractIds = Enumerable.Range(0, 12).Select(_ => CanonicalId.Mint()).ToArray();
@@ -682,6 +1046,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
     [Fact]
     public void RetirementFaultAfterEachOperationRestoresRetargetAndOwnedForm()
     {
+        UseBase();
         var entry = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(_seed.FirstEntryId);
         var beforeOrder = entry.AlternateFormsOS.Select(item => item.Guid).ToArray();
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
@@ -716,6 +1081,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
     [Fact]
     public void RetirementRefusesFormMeaningDriftAfterComposition()
     {
+        UseBase();
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
         {
             _retired.Form.set_String(_cache.DefaultVernWs, "ra");
@@ -743,6 +1109,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
     [Fact]
     public void MissingReferenceDestinationRefusesWithTheCompleteCountDiagnostic()
     {
+        UseBase();
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
         {
             _retired.Form.set_String(_cache.DefaultVernWs, "ra");
@@ -766,6 +1133,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
     [Fact]
     public void RetirementRefusesAnUnclassifiedCustomIncomingReference()
     {
+        UseBase();
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
             _replacement.Form.set_String(_cache.DefaultVernWs,
                 _retired.Form.get_String(_cache.DefaultVernWs)!.Text));
@@ -790,6 +1158,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
     [Fact]
     public void AReferenceAddedAfterCompositionBlocksTheDryRunBeforeAnyRetarget()
     {
+        UseBase();
         var proposal = Proposal();
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
         {
@@ -812,6 +1181,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
     [Fact]
     public void ApplyRefusesReplacementMsaOpinionAndTextUseDriftAfterDryRun()
     {
+        UseBase();
         var originalMsa = _bundle.MsaRA;
         var replacementProposal = Proposal();
         var replacementDryRun = ScratchDryRun.Of(_cache, replacementProposal);
@@ -854,7 +1224,6 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
 
     private Proposal Proposal(IMoAffixAllomorph? destination = null)
     {
-        new FwDataProjectLoader().SavePrivate(_cache);
         var intent = Intent(destination ?? _replacement);
         var operations = AllomorphRetargetComposer.Build(_cache, intent,
             () => CanonicalId.FromGuid(Guid.NewGuid()));
@@ -871,14 +1240,6 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
         var proposal = Proposal(operations);
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "rule-backed-retirement-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
-    }
-
-    private CanonicalId AddPhoneme(string representation)
-    {
-        var operations = AuthorPhonemeComposer.Build(_cache, new(representation, [representation]));
-        Apply(operations);
-        return operations.Single(item => item.Kind == PhPhonemeSetPhonemesOperationKinds.Create)
-            .EntityId!.Value;
     }
 
     private OperationEnvelope DeleteOperation(CanonicalId rule, CanonicalId input, CanonicalId output,
@@ -951,6 +1312,7 @@ public sealed class AllomorphRetargetOperationsTests : IDisposable
     [InlineData((AllomorphRetirementScope)99)]
     public void RetainedFormComposerRefusesUnsupportedScopeBeforeProducingOperations(AllomorphRetirementScope scope)
     {
+        UseReadOnly();
         var called = false;
         var intent = Intent(_replacement) with { Scope = scope };
         Assert.Throws<InvalidOperationException>(() => AllomorphRetargetComposer.Build(_cache, intent, () =>
