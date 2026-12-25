@@ -390,10 +390,7 @@ private static (Dictionary<string, string> Flags, List<string> Positionals, IRea
                 Set(name, "true");
             else
             {
-                var value = tokens[++i];
-                // A word a caller types or pastes may be composed or decomposed; matching is decomposed (ADR 0037).
-                if (name is "word" or "morpheme" or "with" or "expect" or "filter") value = OutputText.Nfd(value);
-                Set(name, value);
+                Set(name, CliOptionParser.NormalizeValue(name, tokens[++i]));
             }
         }
         else

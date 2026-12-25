@@ -458,6 +458,28 @@ public sealed class CliOptionParserTests : IDisposable
             ["--project", "p.fwdata"]).GetValue("kind"));
         Assert.Null(CliOptionParser.Parse(CommandCatalog.Find("difference produce")!.Cli!.Syntax!,
             ["produce", "--project", "p.fwdata", "--proposal", "p1", "--text", "t1"], commandWordCount: 1).GetValue("cursor"));
+
+        // Match ParseArgs: word/morpheme/with/expect/filter values are normalized to NFD (ADR 0037).
+        var diffWord = CliOptionParser.Parse(diffSyntax,
+            ["produce", "--project", "p.fwdata", "--proposal", "p1", "--text", "t1", "--word", "\u00e9"], commandWordCount: 1);
+        Assert.True(diffWord.Ok, diffWord.Error);
+        Assert.Equal("e\u0301", diffWord.GetValue("word"));
+        var nfdSyntax = new CliCommandSyntax("nfd-test",
+        [
+            CliCommandSyntax.Opt("morpheme", "<m>"),
+            CliCommandSyntax.Opt("with", "<w>"),
+            CliCommandSyntax.Opt("expect", "<e>"),
+            CliCommandSyntax.Opt("filter", "<f>"),
+            CliCommandSyntax.Opt("other", "<o>"),
+        ]);
+        var nfdParsed = CliOptionParser.Parse(nfdSyntax,
+            ["--morpheme", "\u00e9", "--with", "\u00e9", "--expect", "\u00e9", "--filter", "\u00e9", "--other", "\u00e9"]);
+        Assert.True(nfdParsed.Ok, nfdParsed.Error);
+        Assert.Equal("e\u0301", nfdParsed.GetValue("morpheme"));
+        Assert.Equal("e\u0301", nfdParsed.GetValue("with"));
+        Assert.Equal("e\u0301", nfdParsed.GetValue("expect"));
+        Assert.Equal("e\u0301", nfdParsed.GetValue("filter"));
+        Assert.Equal("\u00e9", nfdParsed.GetValue("other"));
         Assert.Equal(1, CliInProcess.Run(_root, null, true, "withdraw").ExitCode);
         Assert.Equal(1, CliInProcess.Run(_root, null, true, "find-composer").ExitCode);
         Assert.Equal(1, CliInProcess.Run(_root, null, true, "log").ExitCode);

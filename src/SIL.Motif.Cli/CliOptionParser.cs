@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Cli;
 
@@ -109,13 +110,13 @@ internal static class CliOptionParser
                         : "true";
                     break;
                 case CliOptionKind.OptionalValue:
-                    value = HasValueToken(tokens, i + 1) ? tokens[++i] : "true";
+                    value = HasValueToken(tokens, i + 1) ? NormalizeValue(spec.Name, tokens[++i]) : "true";
                     break;
                 case CliOptionKind.Value:
                 case CliOptionKind.RepeatableValue:
                     if (!HasValueToken(tokens, i + 1))
                         return Fail($"--{spec.Name} requires a value; nothing was run.");
-                    value = tokens[++i];
+                    value = NormalizeValue(spec.Name, tokens[++i]);
                     break;
                 default:
                     throw new ArgumentOutOfRangeException(nameof(syntax), spec.Kind, null);
@@ -186,6 +187,10 @@ internal static class CliOptionParser
                 throw new InvalidOperationException($"Duplicate CLI option name '--{name}'.");
         }
     }
+
+    /// <summary>Normalizes word and text option values to NFD so decomposed matching stays consistent (ADR 0037).</summary>
+    internal static string NormalizeValue(string name, string value) =>
+        name is "word" or "morpheme" or "with" or "expect" or "filter" ? OutputText.Nfd(value) : value;
 
     private static bool HasValueToken(IReadOnlyList<string> tokens, int index) =>
         index < tokens.Count &&
