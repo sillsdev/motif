@@ -170,6 +170,12 @@ public static class ComposeAdvisoryCodes
     /// <c>AuthorSimultaneousOverlappingMultiTokenRuleSucceedsAndWarns</c>.
     /// </summary>
     public const string OverlappingSimultaneousMultiTokenFocus = "compose.overlapping-simultaneous-multi-token-focus";
+
+    /// <summary>
+    /// An authored lexeme or alternate form cannot be segmented into the project's phoneme graphemes in its writing
+    /// system, or repeats an identical combining mark/virama not matched as a single grapheme. Advisory only.
+    /// </summary>
+    public const string UnsegmentableForm = "compose.unsegmentable-form";
 }
 
 /// <summary>
