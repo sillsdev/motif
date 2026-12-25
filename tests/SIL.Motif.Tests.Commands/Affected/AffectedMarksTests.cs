@@ -1001,10 +1001,12 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
     }
 
     [Theory]
-    [InlineData(0, false, true)]
-    [InlineData(0, true, false)]
-    [InlineData(1, false, false)]
-    public void OnlyTheFirstAffixOfAnObligatorySlotMarksItsTemplates(int affixesBefore, bool optional, bool marksTemplate)
+    [InlineData(0, false, false, true)]
+    [InlineData(0, true, false, true)]
+    [InlineData(0, true, true, false)]
+    [InlineData(1, false, false, false)]
+    public void OnlyTheFirstAffixOfAnObligatoryOrSoloNonFinalOptionalSlotMarksItsTemplates(
+        int affixesBefore, bool optional, bool final, bool marksTemplate)
     {
         using var before = pristine.NewScratch();
         using var after = pristine.NewScratch();
@@ -1021,6 +1023,7 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
                 slot.Optional = optional;
                 var template = services.GetInstance<IMoInflAffixTemplateFactory>().Create(templateId);
                 pos.AffixTemplatesOS.Add(template);
+                template.Final = final;
                 template.SuffixSlotsRS.Add(slot);
                 var suffix = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphSuffix);
                 for (var index = 0; index < affixes; index++)
@@ -1740,6 +1743,68 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
 
         var templates = ObjectMarks.TemplatesOfSlotsStartingOrStoppingToLoad([fGuid], before, after);
         Assert.Equal([tGuid], templates);
+    }
+
+    [Theory]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, false)]
+    public void TheFirstAffixOfAnOptionalSlotMarksOnlyASoloNonFinalTemplate(bool final, bool hasOtherLoadedSlot, bool expected)
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        var slotId = Guid.NewGuid();
+        var otherSlotId = Guid.NewGuid();
+        var templateId = Guid.NewGuid();
+        var entryId = Guid.NewGuid();
+        var otherEntryId = Guid.NewGuid();
+        foreach (var (cache, hasNewAffix) in new[] { (before, false), (after, true) })
+        {
+            Edit(cache, () =>
+            {
+                var pos = cache.ServiceLocator.GetInstance<IPartOfSpeechRepository>().GetObject(pristine.Seed.PartOfSpeechId);
+                var template = cache.ServiceLocator.GetInstance<IMoInflAffixTemplateFactory>().Create(templateId);
+                pos.AffixTemplatesOS.Add(template);
+                template.Final = final;
+                if (hasOtherLoadedSlot)
+                {
+                    var otherSlot = cache.ServiceLocator.GetInstance<IMoInflAffixSlotFactory>().Create(otherSlotId);
+                    pos.AffixSlotsOC.Add(otherSlot);
+                    otherSlot.Optional = false;
+                    template.SuffixSlotsRS.Add(otherSlot);
+                    var otherEntry = cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create(otherEntryId);
+                    var otherForm = cache.ServiceLocator.GetInstance<IMoAffixAllomorphFactory>().Create();
+                    otherEntry.LexemeFormOA = otherForm;
+                    otherForm.MorphTypeRA = cache.ServiceLocator.GetInstance<IMoMorphTypeRepository>()
+                        .GetObject(MoMorphTypeTags.kguidMorphSuffix);
+                    otherForm.Form.set_String(cache.DefaultVernWs, "o");
+                    var otherMsa = cache.ServiceLocator.GetInstance<IMoInflAffMsaFactory>().Create();
+                    otherEntry.MorphoSyntaxAnalysesOC.Add(otherMsa);
+                    otherMsa.SlotsRC.Add(otherSlot);
+                }
+                var slot = cache.ServiceLocator.GetInstance<IMoInflAffixSlotFactory>().Create(slotId);
+                pos.AffixSlotsOC.Add(slot);
+                slot.Optional = true;
+                template.SuffixSlotsRS.Add(slot);
+                if (hasNewAffix)
+                {
+                    var entry = cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create(entryId);
+                    var form = cache.ServiceLocator.GetInstance<IMoAffixAllomorphFactory>().Create();
+                    entry.LexemeFormOA = form;
+                    form.MorphTypeRA = cache.ServiceLocator.GetInstance<IMoMorphTypeRepository>()
+                        .GetObject(MoMorphTypeTags.kguidMorphSuffix);
+                    form.Form.set_String(cache.DefaultVernWs, "a");
+                    var msa = cache.ServiceLocator.GetInstance<IMoInflAffMsaFactory>().Create();
+                    entry.MorphoSyntaxAnalysesOC.Add(msa);
+                    msa.SlotsRC.Add(slot);
+                }
+            });
+        }
+
+        var templates = ObjectMarks.TemplatesOfSlotsStartingOrStoppingToLoad([entryId], before, after);
+        if (expected) Assert.Equal([templateId], templates);
+        else Assert.Empty(templates);
     }
 
     [Fact]

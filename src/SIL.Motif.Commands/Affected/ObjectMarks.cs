@@ -237,7 +237,8 @@ internal static class ObjectMarks
     /// <summary>
     /// The templates using a slot that <paramref name="ids"/> reach and that starts or stops loading. HCLoader loads only
     /// the slots that have a loaded affix, so the first affix of an obligatory slot takes readings from words that hold
-    /// no affix of it, and removing the last one gives them back. A slot that is optional where it loads does neither.
+    /// no affix of it, and removing the last one gives them back. The first or last affix of an optional slot does the
+    /// same to a non-final template that holds no other loaded slot.
     /// </summary>
     public static IReadOnlyList<Guid> TemplatesOfSlotsStartingOrStoppingToLoad(IEnumerable<Guid> ids, LcmCache before, LcmCache after)
     {
@@ -253,11 +254,29 @@ internal static class ObjectMarks
             var found = sides.Select(cache =>
                 cache.ServiceLocator.ObjectRepository.TryGetObject(id, out var obj) ? obj as IMoInflAffixSlot : null).ToArray();
             var loaded = found.Select(slot => slot is not null && HasLoadedAffix(slot)).ToArray();
-            if (loaded[0] == loaded[1] || found[loaded[0] ? 0 : 1]!.Optional) continue;
-            templates.UnionWith(found.OfType<IMoInflAffixSlot>()
-                .SelectMany(slot => slot.ReferringObjects.OfType<IMoInflAffixTemplate>()).Select(template => template.Guid));
+            if (loaded[0] == loaded[1]) continue;
+            var filledSide = loaded[0] ? 0 : 1;
+            var emptySide = 1 - filledSide;
+            var optional = found[filledSide]!.Optional;
+            foreach (var template in found.OfType<IMoInflAffixSlot>()
+                .SelectMany(slot => slot.ReferringObjects.OfType<IMoInflAffixTemplate>()))
+            {
+                if (!optional || TemplateStartsOrStopsLoading(template.Guid, id, sides[emptySide], sides[filledSide]))
+                    templates.Add(template.Guid);
+            }
         }
         return [.. templates];
+    }
+
+    private static bool TemplateStartsOrStopsLoading(Guid templateId, Guid slotId, LcmCache emptySide, LcmCache filledSide)
+    {
+        var onFilled = filledSide.ServiceLocator.ObjectRepository.TryGetObject(templateId, out var filledObj)
+            ? filledObj as IMoInflAffixTemplate : null;
+        if (onFilled is not { Final: false, Disabled: false }) return false;
+        var onEmpty = emptySide.ServiceLocator.ObjectRepository.TryGetObject(templateId, out var emptyObj)
+            ? emptyObj as IMoInflAffixTemplate : null;
+        return onEmpty is null || !onEmpty.PrefixSlotsRS.Concat(onEmpty.SuffixSlotsRS)
+            .Any(other => other.Guid != slotId && HasLoadedAffix(other));
     }
 
     // The slots whose loaded affixes an edit of this object can change.
