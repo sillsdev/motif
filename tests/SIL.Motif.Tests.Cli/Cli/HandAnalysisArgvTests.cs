@@ -131,8 +131,8 @@ public sealed class HandAnalysisArgvTests(PristineProjectFixture pristine)
         var bytes = File.ReadAllBytes(project);
         var start = CliProcess.CreateStartInfo(Path.GetDirectoryName(project)!, null, false,
             "hand-analysis", "check", "--project", project, "--input", input, "--json");
-        CliProcess.UnderFaultHost(start, "--fail-writing-system", Path.GetFileName(project));
-        var result = await CliProcess.RunAsync(start);
+        using var fault = TestPoints.FailWritingSystemFor.Set(Path.GetFileName(project));
+        var result = await CliInProcess.RunAsync(start);
         Assert.True(result.ExitCode == 2, result.Error + result.Output);
         var failure = AssertPublishedFailure(result.Error, "project.writing-system-missing", FailureReason.Refused);
         Assert.Equal(Path.Combine(Path.GetDirectoryName(project)!, "WritingSystemStore"), failure.Detail!["projectWritingSystemStore"]);

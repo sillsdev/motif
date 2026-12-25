@@ -80,7 +80,7 @@ public sealed class TrialGateParityRecorder
             var worker = Directory.CreateDirectory(Path.Combine(output, "worker")).FullName;
             foreach (var (call, argv) in Calls(label, P("project"), P("proposal"), P("report"), P("job"), scratch, empty, gold))
             {
-                var run = await CliProcess.RunAsync(worker, null, true, argv);
+                var run = await CliInProcess.RunAsync(worker, null, true, argv);
                 File.WriteAllText(Path.Combine(output, call + ".out"), run.Output);
                 File.WriteAllText(Path.Combine(output, call + ".err"), run.Error);
                 File.WriteAllText(Path.Combine(output, call + ".exit"), run.ExitCode.ToString());

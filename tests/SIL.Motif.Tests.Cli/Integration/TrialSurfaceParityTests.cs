@@ -167,12 +167,12 @@ public sealed class TrialSurfaceParityPart3Tests : TrialSurfaceParityBase
         var scratch = Directory.CreateDirectory(Path.Combine(fixture.Root, "green")).FullName;
         var worker = Directory.CreateDirectory(Path.Combine(scratch, "worker")).FullName;
         var manifests = Path.Combine(scratch, "manifests");
-        var written = await CliProcess.RunAsync(worker, null, false, "query", "readings", "--project", fixture.Project,
+        var written = await CliInProcess.RunAsync(worker, null, false, "query", "readings", "--project", fixture.Project,
             "--in", "trial:job/acceptance", "--at", "trial:job/acceptance", "--vs", "baseline", "--out", manifests, "--format", "manifests", "--json");
         Assert.True(written.ExitCode == 0, written.Error);
         var rows = Path.Combine(scratch, "green-rows.jsonl");
         var receipt = Path.Combine(scratch, "receipt.json");
-        var result = await CliProcess.RunAsync(worker, null, false, "proposal", "trial", "--project", fixture.Project, proposal, "--job", "job/acceptance", "--out", rows, "--json",
+        var result = await CliInProcess.RunAsync(worker, null, false, "proposal", "trial", "--project", fixture.Project, proposal, "--job", "job/acceptance", "--out", rows, "--json",
             "--expect-retired", Path.Combine(manifests, "expect-retired.jsonl"), "--write-receipt", receipt);
         Assert.True(result.ExitCode == 0, result.Error);
         Assert.True(File.Exists(receipt));

@@ -15,8 +15,8 @@ public sealed class WorkerStopArgvTests : IDisposable
     {
         Directory.CreateDirectory(_root);
 
-        var text = await CliProcess.RunAsync(_root, null, false, "worker", "stop");
-        var json = await CliProcess.RunAsync(_root, null, false, "worker", "stop", "--json");
+        var text = await CliInProcess.RunAsync(_root, null, false, "worker", "stop");
+        var json = await CliInProcess.RunAsync(_root, null, false, "worker", "stop", "--json");
 
         Assert.True(text.ExitCode == 0, text.Error);
         Assert.Contains("No background runner is running for the worker root", text.Output, StringComparison.Ordinal);
@@ -30,9 +30,9 @@ public sealed class WorkerStopArgvTests : IDisposable
     {
         Directory.CreateDirectory(_root);
 
-        var extra = await CliProcess.RunAsync(_root, null, false, "worker", "stop", "now");
-        var flag = await CliProcess.RunAsync(_root, null, false, "worker", "stop", "--force");
-        var bare = await CliProcess.RunAsync(_root, null, false, "worker");
+        var extra = await CliInProcess.RunAsync(_root, null, false, "worker", "stop", "now");
+        var flag = await CliInProcess.RunAsync(_root, null, false, "worker", "stop", "--force");
+        var bare = await CliInProcess.RunAsync(_root, null, false, "worker");
 
         foreach (var result in new[] { extra, flag, bare })
             Assert.True(result.ExitCode == FailureEnvelope.ExitCodeFor(FailureReason.InvalidArgument), result.Error);

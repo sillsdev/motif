@@ -25,7 +25,7 @@ using SIL.Motif.Contract.Settings;
 namespace SIL.Motif.Tests.Cli;
 
 /// <summary>
-/// Drives the real <c>motif</c> apphost against a project whose writing system LibLCM cannot load. The refusal
+/// Drives <c>motif</c> in process against a project whose writing system LibLCM cannot load. The refusal
 /// must reach the caller as a setup problem naming the user's own project folder, whichever command meets it.
 /// </summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
@@ -51,9 +51,12 @@ public sealed class WritingSystemMissingArgvTests(PristineProjectFixture pristin
 
         var root = Path.Combine(Path.GetDirectoryName(path)!, "writing-system-worker");
         var start = CliProcess.Start(IsolatedRunner.Options(root), "apply", "--proposal", proposalId, "--project", path, "--force", "--json");
-        CliProcess.UnderFaultHost(start, "--no-runner", faultFlag, byFileName ? Path.GetFileName(path) : path);
         start.Environment[MotifSettings.DeveloperCommands] = "1";
-        var (exitCode, output, error) = await CliProcess.RunAsync(start);
+        var target = byFileName ? Path.GetFileName(path) : path;
+        using var fault = faultFlag == "--fail-writing-system"
+            ? TestPoints.FailWritingSystemFor.Set(target)
+            : TestPoints.FailLiveApplyWritingSystemFor.Set(target);
+        var (exitCode, output, error) = await CliInProcess.RunAsync(start);
 
         Assert.True(exitCode == 2, $"exit {exitCode}; stderr: {error}; stdout: {output}");
         AssertSetupRefusal(error, path);
@@ -70,8 +73,8 @@ public sealed class WritingSystemMissingArgvTests(PristineProjectFixture pristin
         var root = Path.Combine(Path.GetDirectoryName(path)!, "writing-system-capture-worker");
 
         var start = CliProcess.Start(IsolatedRunner.Options(root), "baseline", "capture", "--project", path, "--json");
-        CliProcess.UnderFaultHost(start, "--fail-writing-system", Path.GetFileName(path));
-        var (exitCode, output, error) = await CliProcess.RunAsync(start);
+        using var fault = TestPoints.FailWritingSystemFor.Set(Path.GetFileName(path));
+        var (exitCode, output, error) = await CliInProcess.RunAsync(start);
 
         Assert.True(exitCode == 2, $"exit {exitCode}; stderr: {error}; stdout: {output}");
         AssertSetupRefusal(error, path);
@@ -98,8 +101,8 @@ public sealed class WritingSystemMissingArgvTests(PristineProjectFixture pristin
         var receiptsBefore = ReceiptCount(path);
 
         var start = CliProcess.Start(runner.Options, "apply", "--all-pending", "--project", path, "--json");
-        CliProcess.UnderFaultHost(start, "--no-runner", "--fail-writing-system", Path.GetFileName(path));
-        var (exitCode, output, error) = await CliProcess.RunAsync(start);
+        using var fault = TestPoints.FailWritingSystemFor.Set(Path.GetFileName(path));
+        var (exitCode, output, error) = await CliInProcess.RunAsync(start);
 
         Assert.True(exitCode == 2, $"exit {exitCode}; stderr: {error}; stdout: {output}");
         AssertSetupRefusal(error, path);
@@ -116,9 +119,9 @@ public sealed class WritingSystemMissingArgvTests(PristineProjectFixture pristin
         var path = UniquelyNamedProject();
         var root = Path.Combine(Path.GetDirectoryName(path)!, "writing-system-read-worker");
         var start = CliProcess.Start(IsolatedRunner.Options(root), verb, "--project", path, "--json");
-        CliProcess.UnderFaultHost(start, "--no-runner", "--fail-writing-system", Path.GetFileName(path));
         start.Environment[MotifSettings.DeveloperCommands] = "1";
-        var (exitCode, output, error) = await CliProcess.RunAsync(start);
+        using var fault = TestPoints.FailWritingSystemFor.Set(Path.GetFileName(path));
+        var (exitCode, output, error) = await CliInProcess.RunAsync(start);
 
         Assert.True(exitCode == 2, $"exit {exitCode}; stderr: {error}; stdout: {output}");
         AssertSetupRefusal(error, path);
