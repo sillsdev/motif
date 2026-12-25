@@ -22,8 +22,112 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 [Collection(LcmCacheParallelCollections.Group0)]
-public sealed class ProjectInitializationRecoveryTests : IDisposable
+public sealed class ProjectInitializationRecoveryTests : IClassFixture<ProjectInitializationRecoveryTests.SharedInitializationFixture>, IDisposable
 {
+    public sealed class SharedInitializationFixture : IDisposable
+    {
+        private readonly string? _snapshotRoot;
+        private readonly string _unseededSnapshotDir;
+        private bool _unseededBuilt;
+
+        public SharedInitializationFixture()
+        {
+            try
+            {
+                _snapshotRoot = MachineScope.UniqueScratch("motif-project-init-snapshots-");
+                _unseededSnapshotDir = Path.Combine(_snapshotRoot, "unseeded-snapshot");
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        internal string CopyUnseededProject(string targetRoot)
+        {
+            EnsureUnseededBuilt();
+            var targetProjectDir = Path.Combine(targetRoot, NewLangProjFixture.ProjectName);
+            if (Directory.Exists(targetProjectDir))
+                Directory.Delete(targetProjectDir, recursive: true);
+            CopyProjectDirectory(_unseededSnapshotDir, targetProjectDir);
+            return Path.Combine(targetProjectDir, NewLangProjFixture.ProjectName + ".fwdata");
+        }
+
+        private void EnsureUnseededBuilt()
+        {
+            if (_unseededBuilt) return;
+            var buildRoot = Path.Combine(_snapshotRoot!, "unseeded-build");
+            var stagingDir = _unseededSnapshotDir + ".staging";
+            try
+            {
+                if (Directory.Exists(buildRoot))
+                    Directory.Delete(buildRoot, recursive: true);
+                Directory.CreateDirectory(buildRoot);
+                using (var cache = NewLangProjFixture.CreateCache(buildRoot))
+                {
+                    new FwDataProjectLoader().Save(cache);
+                }
+                if (Directory.Exists(stagingDir))
+                    Directory.Delete(stagingDir, recursive: true);
+                CopyProjectDirectory(Path.Combine(buildRoot, NewLangProjFixture.ProjectName), stagingDir);
+                if (Directory.Exists(_unseededSnapshotDir))
+                    Directory.Delete(_unseededSnapshotDir, recursive: true);
+                Directory.Move(stagingDir, _unseededSnapshotDir);
+                _unseededBuilt = true;
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                TryDeleteDirectory(_unseededSnapshotDir);
+                _unseededBuilt = false;
+                throw;
+            }
+            finally
+            {
+                TryDeleteDirectory(buildRoot);
+            }
+        }
+
+        private static void CopyProjectDirectory(string source, string destination)
+        {
+            Directory.CreateDirectory(destination);
+            foreach (var dir in Directory.GetDirectories(source, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destination, Path.GetRelativePath(source, dir)));
+            foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+            {
+                if (ShouldSkipCopyFile(file)) continue;
+                var target = Path.Combine(destination, Path.GetRelativePath(source, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(file, target, overwrite: true);
+                File.SetLastWriteTimeUtc(target, File.GetLastWriteTimeUtc(file));
+            }
+        }
+
+        private static bool ShouldSkipCopyFile(string file) =>
+            file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-wal", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-shm", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-journal", StringComparison.OrdinalIgnoreCase);
+
+        private static void TryDeleteDirectory(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            if (_snapshotRoot is not null)
+                TryDeleteDirectory(_snapshotRoot);
+        }
+    }
+
     private const string Confirmation = "Initialize this project to work with Motif Proposals?";
     private const string CrashChildVariable = "MOTIF_INITIALIZATION_CRASH_CHILD";
     private const string CrashProjectVariable = "MOTIF_INITIALIZATION_CRASH_PROJECT";
@@ -31,11 +135,15 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
     private const string ChildParentIdVariable = "MOTIF_INITIALIZATION_PARENT_ID";
     private const string ChildReadyPathVariable = "MOTIF_INITIALIZATION_CHILD_READY";
     private const string ChildReleasePathVariable = "MOTIF_INITIALIZATION_CHILD_RELEASE";
+    private readonly PristineProjectFixture _pristine;
+    private readonly SharedInitializationFixture _shared;
     private readonly string _root = MachineScope.UniqueScratch("motif-project-initialization-");
     private readonly string _workerRoot;
 
-    public ProjectInitializationRecoveryTests()
+    public ProjectInitializationRecoveryTests(PristineProjectFixture pristine, SharedInitializationFixture shared)
     {
+        _pristine = pristine;
+        _shared = shared;
         Directory.CreateDirectory(_root);
         _workerRoot = Path.Combine(_root, "worker");
         Directory.CreateDirectory(_workerRoot);
@@ -548,7 +656,7 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
             case "copy-no-longer-matches":
             {
                 var project = CreateProject(seed: true);
-                var other = CreateProject(seed: true);
+                var other = CreateProject(seed: false);
                 PlantRecoveryCopy(project, other);
                 var before = File.ReadAllBytes(project);
                 return (project, Initialize(project), before);
@@ -590,12 +698,10 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
 
     private string CreateProject(bool seed)
     {
+        if (seed) return _pristine.CopyProjectFile();
         var root = Path.Combine(_root, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
-        using var cache = NewLangProjFixture.CreateCache(root);
-        if (seed) SeededProject.Seed(cache);
-        new FwDataProjectLoader().Save(cache);
-        return NewLangProjFixture.FwDataPath(root);
+        return _shared.CopyUnseededProject(root);
     }
 
     private static Guid ReadProjectIdentity(string project)
@@ -604,23 +710,29 @@ public sealed class ProjectInitializationRecoveryTests : IDisposable
         return cache.LangProject.Guid;
     }
 
-    private static string FindRepositoryRoot()
-    {
-        DirectoryInfo? directory = new(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "Motif.sln"))) return directory.FullName;
-            directory = directory.Parent;
-        }
-        throw new DirectoryNotFoundException("Could not find Motif.sln above the test output directory.");
-    }
-
     private TestChild StartChild(string mode, string project, string? readyPath = null, string? releasePath = null)
     {
-        var testProject = Path.Combine(FindRepositoryRoot(), "tests", "SIL.Motif.Tests.Commands",
-            "SIL.Motif.Tests.Commands.csproj");
-        var childStart = TestChildren.DotnetTestStartInfo(testProject,
-            "FullyQualifiedName=SIL.Motif.Tests.Commands.ProjectInitializationRecoveryTests.InitializationCrashAfterSaveRetriesAsNoOp");
+        var testAssembly = Path.Combine(AppContext.BaseDirectory, "SIL.Motif.Tests.Commands.dll");
+        var childStart = new ProcessStartInfo("dotnet")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+        };
+        childStart.ArgumentList.Add("vstest");
+        childStart.ArgumentList.Add(testAssembly);
+        childStart.ArgumentList.Add("/TestCaseFilter:FullyQualifiedName=SIL.Motif.Tests.Commands.ProjectInitializationRecoveryTests.InitializationCrashAfterSaveRetriesAsNoOp");
+        foreach (var name in new[] { "DOTNET_ROOT", "DOTNET_ROOT_X64", "DOTNET_ROOT_ARM64" })
+        {
+            var value = Environment.GetEnvironmentVariable(name);
+            if (value is not null) childStart.Environment[name] = value;
+        }
+        childStart.Environment.Remove("ICU_DATA");
+        // Child redirects its own temp root, so start from the real temp directory.
+        foreach (var name in new[] { "TMPDIR", "TMP", "TEMP" })
+            childStart.Environment[name] = TestTempDirectory.OriginalTempPath;
+        childStart.Environment.Remove(SIL.Motif.Contract.Settings.MotifSettings.TempRoot);
         childStart.Environment.Remove(ShardedTestFramework.ShardVariable);
         childStart.Environment.Remove(TestClassSelection.Variable);
         childStart.Environment.Remove(ShardedTestFramework.WeightsVariable);
