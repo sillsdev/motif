@@ -241,6 +241,43 @@ public sealed class AssessPlannerTests
     }
 
     [Fact]
+    public void PartialReuse_FiltersUnfilteredServedWordsAgainstWanted_AndAvoidsFalseFullCover()
+    {
+        var wanted = new HashSet<string>(["alpha", "beta"], StringComparer.Ordinal);
+
+        // Same count as wanted, but misses "beta" and carries an extra unrelated word.
+        var sameCountMismatch = AssessPlanner.SelectPartialReuse(wanted,
+        [
+            new PartialReuseCandidate(["a-1"], new HashSet<string>(["alpha", "extra"], StringComparer.Ordinal), IsBound: false),
+            new PartialReuseCandidate(["a-2"], new HashSet<string>(["beta", "other"], StringComparer.Ordinal), IsBound: false),
+        ]);
+
+        Assert.NotNull(sameCountMismatch);
+        Assert.Equal(["a-1", "a-2"], sameCountMismatch.AssessmentIds);
+        Assert.Equal(["alpha", "beta"], sameCountMismatch.ServedWords.Order(StringComparer.Ordinal));
+
+        // Superset covers all of wanted, but extra words must not leak out.
+        var superset = AssessPlanner.SelectPartialReuse(wanted,
+        [
+            new PartialReuseCandidate(["a-sup"], new HashSet<string>(["alpha", "beta", "extra"], StringComparer.Ordinal), IsBound: false),
+        ]);
+
+        Assert.NotNull(superset);
+        Assert.Equal(["a-sup"], superset.AssessmentIds);
+        Assert.Equal(["alpha", "beta"], superset.ServedWords.Order(StringComparer.Ordinal));
+
+        // Single partial run with extra word returns only the wanted intersection.
+        var singlePartial = AssessPlanner.SelectPartialReuse(wanted,
+        [
+            new PartialReuseCandidate(["a-part"], new HashSet<string>(["alpha", "extra"], StringComparer.Ordinal), IsBound: false),
+        ]);
+
+        Assert.NotNull(singlePartial);
+        Assert.Equal(["a-part"], singlePartial.AssessmentIds);
+        Assert.Equal(["alpha"], singlePartial.ServedWords.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void SafetyNetAdoption_PrefersLongerMatchingNet_AndSkipsForExplicitOrFrozenLimits()
     {
         var policy = new SelectionParsingLimits(WorkLimit, SelectionTimeLimitMode.Estimated, null);

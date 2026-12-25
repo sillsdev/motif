@@ -379,8 +379,16 @@ internal static class AssessPlanner
         if (wanted.Count == 0 || candidates.Count == 0) return null;
         var hasBound = candidates.Any(item => item.IsBound);
         foreach (var candidate in candidates)
-            if (candidate.ServedWords.Count == wanted.Count && (candidate.IsBound || !hasBound))
-                return new PartialReuseResult(candidate.AssessmentIds, candidate.ServedWords);
+        {
+            if (candidate.ServedWords.Count >= wanted.Count && (candidate.IsBound || !hasBound) &&
+                wanted.All(candidate.ServedWords.Contains))
+            {
+                var matched = candidate.ServedWords.Count == wanted.Count
+                    ? candidate.ServedWords
+                    : new HashSet<string>(wanted, StringComparer.Ordinal);
+                return new PartialReuseResult(candidate.AssessmentIds, matched);
+            }
+        }
         var uncovered = new HashSet<string>(wanted, StringComparer.Ordinal);
         var unionServed = new HashSet<string>(StringComparer.Ordinal);
         var chosenIds = new List<string>();
@@ -426,8 +434,8 @@ internal static class AssessPlanner
             var picked = candidates[bestIndex];
             foreach (var word in picked.ServedWords)
             {
-                uncovered.Remove(word);
-                unionServed.Add(word);
+                if (uncovered.Remove(word))
+                    unionServed.Add(word);
             }
             foreach (var id in picked.AssessmentIds)
                 if (seenIds.Add(id)) chosenIds.Add(id);
