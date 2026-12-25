@@ -40,6 +40,95 @@ public sealed class StoreCoreTests : IDisposable
     }
 
     [Fact]
+    public async Task DeferredListMaterializationPreservesSemanticsAndScalesLinearly()
+    {
+        const int sequenceField = 1000;
+        const int collectionField = 1001;
+        var seed = new GenericRecord { Id = Guid.NewGuid() };
+        seed.Values[sequenceField.ToString()] = JsonSerializer.SerializeToElement(Array.Empty<Guid>());
+        seed.Values[collectionField.ToString()] = JsonSerializer.SerializeToElement(Array.Empty<Guid>());
+        var layout = RecordInitialization.Layout([new(seed, new Dictionary<int, int> { [sequenceField] = 27, [collectionField] = 25 })]);
+
+        // Sequence order, distinct collections, copy isolation, delete/move/re-insert, and persistence.
+        var record = RecordInitialization.Prepare(new GenericRecord { Id = Guid.NewGuid() }, layout);
+        var a = Guid.NewGuid();
+        var b = Guid.NewGuid();
+        var c = Guid.NewGuid();
+        var client = Guid.NewGuid();
+        foreach (var item in new[] { a, b, a, c })
+            Assert.Equal(ListOutcome.Applied, record.ApplyListOp(sequenceField, record.HistoryFor(sequenceField).NextInitial(item)));
+        foreach (var item in new[] { a, b, c })
+            Assert.Equal(ListOutcome.Applied, record.ApplyListOp(collectionField, record.HistoryFor(collectionField).NextInitial(item)));
+        var dupCollection = ListAuthoring.Insert(record, collectionField, client, a, 1);
+        Assert.Equal(ListOutcome.Applied, record.ApplyListOp(collectionField, dupCollection.Operation, dupCollection.Seen));
+
+        // Copying before reading Values must keep both copies independent and up to date.
+        var copy = (GenericRecord)record.Copy();
+        Assert.Equal(new[] { a, b, a, c }, copy.Values[sequenceField.ToString()].EnumerateArray().Select(x => x.GetGuid()));
+        Assert.Equal(new[] { a, b, c }, copy.Values[collectionField.ToString()].EnumerateArray().Select(x => x.GetGuid()));
+
+        // Delete index 1 (b), move/re-insert via ListAuthoring, and verify duplicate ops are ignored.
+        var delete = ListAuthoring.Delete(record, sequenceField, client, 1);
+        Assert.Equal(ListOutcome.Applied, record.ApplyListOp(sequenceField, delete.Operation, delete.Seen));
+        Assert.Equal(ListOutcome.Duplicate, record.ApplyListOp(sequenceField, delete.Operation, delete.Seen));
+        var insert = ListAuthoring.Insert(record, sequenceField, client, b, 2);
+        Assert.Equal(ListOutcome.Applied, record.ApplyListOp(sequenceField, insert.Operation, insert.Seen));
+        var move = ListAuthoring.Move(record, sequenceField, client, 3, 0);
+        Assert.NotNull(move);
+        Assert.Equal(ListOutcome.Applied, record.ApplyListOp(sequenceField, move.Operation, move.Seen));
+        Assert.Equal(new[] { c, a, a, b }, record.Values[sequenceField.ToString()].EnumerateArray().Select(x => x.GetGuid()));
+        Assert.Equal(new[] { a, b, c }, record.Values[collectionField.ToString()].EnumerateArray().Select(x => x.GetGuid()));
+        // Copy taken before the delete/re-insert/move must remain unchanged.
+        Assert.Equal(new[] { a, b, a, c }, copy.Values[sequenceField.ToString()].EnumerateArray().Select(x => x.GetGuid()));
+
+        // Replacing Values clears any pending dirty list state.
+        var pending = ListAuthoring.Insert(record, sequenceField, client, c, 0);
+        Assert.Equal(ListOutcome.Applied, record.ApplyListOp(sequenceField, pending.Operation, pending.Seen));
+        record.Values = new(StringComparer.Ordinal) { [sequenceField.ToString()] = JsonSerializer.SerializeToElement(new[] { c }) };
+        Assert.Equal(new[] { c }, record.Values[sequenceField.ToString()].EnumerateArray().Select(x => x.GetGuid()));
+
+        // Persistence round-trip through ImportAsync + CommitListOperationsAsync + RegenerateAsync + reopen.
+        var persisted = new GenericRecord { Id = Guid.NewGuid() };
+        persisted.Values[sequenceField.ToString()] = JsonSerializer.SerializeToElement(new[] { a, b });
+        persisted.Values[collectionField.ToString()] = JsonSerializer.SerializeToElement(new[] { a, b });
+        var types = new Dictionary<int, int> { [sequenceField] = 27, [collectionField] = 25 };
+        await using (var store = new Store(Database))
+        {
+            await store.ImportAsync([new(persisted, types)], client);
+            var stored = Assert.Single(await store.ReadAsync());
+            var local = (GenericRecord)stored.Copy();
+            var del = ListAuthoring.Delete(local, sequenceField, client, 0);
+            Assert.Equal(ListOutcome.Applied, local.ApplyListOp(sequenceField, del.Operation, del.Seen));
+            var ins = ListAuthoring.Insert(local, sequenceField, client, c, 0);
+            Assert.Equal(ListOutcome.Applied, local.ApplyListOp(sequenceField, ins.Operation, ins.Seen));
+            var dup = ListAuthoring.Insert(local, collectionField, client, a, 0);
+            await store.CommitListOperationsAsync([del, ins, dup], client);
+            await store.RegenerateAsync();
+            var reloaded = Assert.Single(await store.ReadAsync());
+            Assert.Equal(new[] { c, b }, store.Lists.Read(reloaded, sequenceField));
+            Assert.Equal(new[] { a, b }, store.Lists.Read(reloaded, collectionField));
+        }
+
+        // Linear scaling: quadrupling the insert count must scale allocated bytes linearly, not quadratically (~16x).
+        long InsertAllocations(int count)
+        {
+            var items = Enumerable.Range(0, count).Select(_ => Guid.NewGuid()).ToArray();
+            var target = RecordInitialization.Prepare(new GenericRecord { Id = Guid.NewGuid() }, layout);
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < items.Length; i++)
+                Assert.Equal(ListOutcome.Applied, target.ApplyListOp(sequenceField, target.HistoryFor(sequenceField).NextInitial(items[i])));
+            Assert.Equal(count, target.Values[sequenceField.ToString()].GetArrayLength());
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        _ = InsertAllocations(100);
+        var small = InsertAllocations(500);
+        var large = InsertAllocations(2000);
+        var ratio = (double)large / small;
+        Assert.True(ratio < 8.0, $"Expected linear allocation scaling for 4x inserts, got {ratio:0.00}x ({small:N0} -> {large:N0} bytes).");
+    }
+
+    [Fact]
     public async Task CommitTimesAreWholeMicrosecondsUtcAndRemainOrderedAcrossReopen()
     {
         var now = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.FromHours(1)).AddTicks(19);
