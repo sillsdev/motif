@@ -1153,10 +1153,18 @@ internal static class RealizesParseIndexCache
         [.. words.Select(WordTypeKey.Of).Distinct(StringComparer.Ordinal)];
 
     /// <summary>The file name for one grammar digest, word list and parser identity.</summary>
-    public static string KeyFor(string grammarDigest, IEnumerable<string> words, string parserIdentity)
+    public static string KeyFor(string grammarDigest, IEnumerable<string> words, string parserIdentity) =>
+        $"{Bare(grammarDigest)[..16]}-{CorpusKey(words)}-{Bare(parserIdentity)[..16]}.{RealizesParseIndex.FileTag}.gz";
+
+    private static string CorpusKey(IEnumerable<string> words) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", Keys(words).Order(StringComparer.Ordinal)))))[..16];
+
+    /// <summary>Whether any cached index for this word list exists under <paramref name="root"/>, without reading the grammar or parser.</summary>
+    internal static bool HasAnyFor(string root, IReadOnlyList<string> words)
     {
-        var corpus = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", Keys(words).Order(StringComparer.Ordinal)))));
-        return $"{Bare(grammarDigest)[..16]}-{corpus[..16]}-{Bare(parserIdentity)[..16]}.{RealizesParseIndex.FileTag}.gz";
+        if (words.Count == 0 || !Directory.Exists(root)) return false;
+        try { return Directory.EnumerateFiles(root, $"*-{CorpusKey(words)}-*.{RealizesParseIndex.FileTag}.gz").Any(); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return false; }
     }
 
     /// <summary>
