@@ -915,6 +915,185 @@ public sealed class ApplyPromotionGatingAndSweepTests
         Assert.Equal("applied", GetRecord(proposalId).Status);
     }
 
+    [Theory]
+    [InlineData("memory-capped", false)]
+    [InlineData("memory-capped", true)]
+    [InlineData("capped", false)]
+    public void AutonomousApplySucceedsWithStartTimeExpectCapped(string outcome, bool cappedBefore)
+    {
+        var proposalId = UseGatedTrial();
+        RecordCorrectnessTrialWithCappedWord(proposalId, outcome, cappedBefore, startTimeExpectedCapped: ["beta"]);
+
+        var result = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Agent,
+            new ApplyAttribution("Apply with start-time expected-capped")));
+
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        Assert.Equal("applied", GetRecord(proposalId).Status);
+    }
+
+    [Fact]
+    public void AutonomousApplySucceedsAfterRefreshReportExpectCappedOnMemoryLimit()
+    {
+        var proposalId = UseGatedTrial();
+        var jobId = RecordCorrectnessTrialWithCappedWord(proposalId, "memory-capped", cappedBefore: false,
+            startTimeExpectedCapped: null);
+
+        var gateRefused = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null,
+            TestActors.Agent, new ApplyAttribution("Apply before expect-capped")));
+        Assert.Equal("apply.trial-gate", gateRefused.Refusal?.Code);
+
+        var personRefused = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null,
+            TestActors.Person, NoTrial: true));
+        Assert.Equal("apply.not-ready", personRefused.Refusal?.Code);
+        Assert.Contains("memory limit", personRefused.Refusal!.Message, StringComparison.Ordinal);
+
+        var cappedFile = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "expect-capped.txt");
+        File.WriteAllText(cappedFile, "beta\n");
+        var refresh = CliInProcess.Run(Path.GetDirectoryName(_fwDataPath)!, null, false,
+            "proposal", "trial", "--project", _fwDataPath, proposalId, "--job", jobId,
+            "--refresh-report", "--expect-capped", cappedFile);
+        Assert.True(refresh.ExitCode == 0, refresh.Output + refresh.Error);
+
+        using (var database = ProjectMotifDatabase.Open(_fwDataPath))
+        {
+            var latestId = new ReviewReportRepository(database).ReadLatestForTrial(jobId)!.Value.ReportId;
+            var latest = new ReviewReportRepository(database).ReadManifest(new ReviewReportId(latestId))!.Summary;
+            Assert.Equal(TrialGateState.Green, latest.Gate!.State);
+            PinReportParser(database, new ReviewReportId(latestId), "green");
+        }
+
+        var applied = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null,
+            TestActors.Agent, new ApplyAttribution("Apply after refresh-report expect-capped")));
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+        Assert.Equal("applied", GetRecord(proposalId).Status);
+    }
+
+    [Fact]
+    public async Task WithdrawingExpectCappedOrDeclaringOnAnotherTrialStillRefusesNotReady()
+    {
+        var proposalId = UseGatedTrial();
+        var firstJobId = RecordCorrectnessTrialWithCappedWord(proposalId, "memory-capped", cappedBefore: false,
+            startTimeExpectedCapped: null);
+
+        var cappedFile = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "expect-capped-one.txt");
+        File.WriteAllText(cappedFile, "beta\n");
+        using (var database = ProjectMotifDatabase.Open(_fwDataPath))
+        {
+            var project = new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath));
+            var key = ProjectWorkspaceKey.Compute(project);
+            var declared = await new TrialReviewCommands(database).ProduceAsync(new ReviewProduceRequest(
+                key, proposalId, firstJobId, null, null, null, null, ["beta"], TestActors.Person.Identity));
+            Assert.True(declared.Succeeded, declared.Refusal?.Message);
+            var report = Assert.IsType<AvailableTrialResult>(declared.Value).Report;
+            PinReportParser(database, new ReviewReportId(report.ReportId), "green");
+
+            var record = new ProposalRepository(database).Get(CanonicalId.Parse(proposalId));
+            var content = SIL.Motif.Contract.Parsing.ProposalJsonParser.Parse(record.ProposalJson!);
+            var manifest = SIL.Motif.Commands.Store.ProposalRecordMapping.ToManifest(record);
+            Assert.True(ApplyAuthorization.Evaluate(database, project, record, content, manifest, TestActors.Person)
+                .Authorized(force: false));
+
+            var withdrawn = await new TrialReviewCommands(database).ProduceAsync(new ReviewProduceRequest(
+                key, proposalId, firstJobId, null, null, null, null, [], TestActors.Person.Identity));
+            Assert.True(withdrawn.Succeeded, withdrawn.Refusal?.Message);
+            var withdrawnReport = Assert.IsType<AvailableTrialResult>(withdrawn.Value).Report;
+            PinReportParser(database, new ReviewReportId(withdrawnReport.ReportId), "green");
+
+            var afterWithdraw = ApplyAuthorization.Evaluate(database, project, record, content, manifest, TestActors.Person);
+            Assert.False(afterWithdraw.Authorized(force: false));
+            Assert.Contains(afterWithdraw.Readiness.Reasons, reason => reason.Contains("memory limit"));
+        }
+
+        // An unrelated Trial declaring --expect-capped beta must not excuse the first Trial's candidate.
+        RecordCorrectnessTrialWithCappedWord(proposalId, "memory-capped", cappedBefore: false,
+            startTimeExpectedCapped: ["beta"], recordCorrectnessAssessment: false);
+        var refused = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null,
+            TestActors.Person, NoTrial: true));
+        Assert.Equal("apply.not-ready", refused.Refusal?.Code);
+        Assert.Contains("memory limit", refused.Refusal!.Message, StringComparison.Ordinal);
+    }
+
+    private string RecordCorrectnessTrialWithCappedWord(string proposalId, string outcome, bool cappedBefore,
+        string[]? startTimeExpectedCapped, bool recordCorrectnessAssessment = true)
+    {
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        var project = new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath));
+        var key = ProjectWorkspaceKey.Compute(project);
+        var proposal = new ProposalRepository(database).Get(CanonicalId.Parse(proposalId));
+        var saved = new BaselineRepository(database).GetCurrent(key)!;
+        var baseline = saved.Token;
+        var baselineJson = JsonSerializer.Serialize(baseline, MotifJson.CreateOptions());
+        string[] words = ["alpha", "beta"];
+        var configuration = new ProjectConfigurationReader().Read(project);
+        var manifest = ReviewWordSetManifestReader.Read(
+            Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "gold.jsonl"), "regression");
+        var inputs = new FrozenReviewInputs(key, proposalId, "scope", "manifest", null,
+            [new ReviewSetBinding("gold", "Gold", "regression", "members", "expectations", manifest.SourceDigest, [])], [],
+            words.Select(word => new ReviewPlannedCase("case-" + word, "key-" + word, word, "ws", null,
+                [new ReviewMembership("gold", "case-" + word, "regression", 1, null, null, [])], [])).ToArray());
+        inputs = inputs with { DeclaredGate = DeclaredTrialGatePolicy.Capture(configuration, inputs) };
+        var reference = ReviewInputArtifacts.Store(database,
+            new ReviewInputArtifact(inputs, new Dictionary<string, byte[]>())
+            { Baseline = baseline, BaselineSidecarDigest = ProgressSourceIdentity.CaptureSidecars(saved.FwDataPath)!.Digest });
+        var morph = new ParseMorph("11111111-1111-1111-1111-111111111111",
+            "22222222-2222-2222-2222-222222222222", null, null);
+        var expected = new ApprovedMorphology([new(morph.Form, morph.Msa, null, [])]);
+        ParseWordEvidence Complete(string word) => new(ParseMorphEvidence.Schema, 0, word, 1, false, false, false,
+            [new ParseAnalysis([morph])], []);
+        ParseWordEvidence Capped(string word) => new(ParseMorphEvidence.Schema, 0, word, 1, Capped: true, TimedOut: false,
+            InvalidShape: false, [], []);
+        var beforeObservations = words.Select(word => word == "beta" && cappedBefore
+            ? new TrialReviewObservation("case-" + word, word, outcome, Capped(word))
+            : new TrialReviewObservation("case-" + word, word, "analysed", Complete(word))).ToArray();
+        var afterObservations = words.Select(word => word == "beta"
+            ? new TrialReviewObservation("case-" + word, word, outcome, Capped(word))
+            : new TrialReviewObservation("case-" + word, word, "analysed", Complete(word))).ToArray();
+        AssessedWord AssessedOf(TrialReviewObservation row) => new(row.Word, row.Outcome, [])
+        {
+            Morphology = row.Morphology,
+            Correctness = row.Outcome == "analysed"
+                ? new WordCorrectness(1, 1, "covered", [expected], [])
+                : new WordCorrectness(1, 0, "incomplete", [expected], [0]),
+        };
+        var selection = Selection.Create("scope", words);
+        var assessmentId = "assessment/" + Guid.NewGuid().ToString("N");
+        var kind = recordCorrectnessAssessment ? "Correctness" : "Coverage";
+        new AssessmentRepository(database).Record(new NewAssessmentRecord(
+            assessmentId, CanonicalId.Parse(proposalId), proposal.IntentDigest, "pangloss", kind,
+            """{"perWordLimitMs":1000,"perWordParserWorkLimit":{"steps":200000,"isUnbounded":false}}""",
+            "sha256:" + new string('a', 64), new AssessmentSubject.Words(selection, "none", "1"),
+            baselineJson, "sha256:" + new string('b', 64), "sha256:" + new string('c', 64),
+            GrammarSha, "model", "pipeline", 0,
+            new AssessmentRecordMaterial.Words(afterObservations.Select(AssessedOf).ToArray(), null)));
+        var input = new TrialJobInput(proposal.ProposalJson!, null, ReviewInputs: reference)
+        {
+            Build = TrialBuildIdentity.Running(PanGlossExecutable.TryLocate()),
+            ExpectedCapped = startTimeExpectedCapped,
+            ReviewBeforePartial = TrialReviewEvidence.StoreBefore(database, beforeObservations),
+        };
+        var jobs = new JobRepository(database);
+        var job = jobs.Create("capped-" + Guid.NewGuid().ToString("N"), key, "trial",
+            JsonSerializer.Serialize(input, MotifJson.CreateOptions()), JobTimestamp.FormatUtc(DateTimeOffset.UtcNow));
+        var running = jobs.Transition(job.JobId, JobStatus.Running);
+        if (StoredTrialJob.LatestDryRunJson(jobs, key, proposalId) is { } dryRunJson)
+            running = jobs.PublishDryRun(running.JobId, dryRunJson, running.Version);
+        var completion = JsonSerializer.Serialize(new
+        {
+            baselineToken = baseline,
+            assessmentIds = recordCorrectnessAssessment ? new[] { assessmentId } : Array.Empty<string>(),
+            allWords = false,
+            droppedGrammar = new DroppedGrammar([], 0),
+            build = TrialBuildIdentity.Running(PanGlossExecutable.TryLocate()),
+            reviewAfter = new[] { new ReviewAfterPartition("ws", afterObservations.Select(row => row.CaseKey).ToArray(), [assessmentId]) },
+        }, MotifJson.CreateOptions());
+        jobs.Transition(running.JobId, JobStatus.Completed, completion);
+        var ledger = new TrialReviewLedger(job.JobId, reference, beforeObservations, afterObservations, []);
+        var reportId = new TrialReviewPublisher(database)
+            .PublishAsync(new ReviewPublishRequest(job.JobId), ledger).GetAwaiter().GetResult();
+        PinReportParser(database, reportId, "green");
+        return job.JobId;
+    }
+
     [Fact]
     public void ApplyProposalWithNoTrialIsAllowedInAutonomousModeAndKeepsItsGate()
     {

@@ -70,7 +70,8 @@ public static class Readiness
         string? correctnessAssessmentExemptionReason = null,
         DroppedGrammar? droppedGrammar = null,
         Func<string, string?>? lowercaseOf = null,
-        DeclaredRetargets? retargets = null)
+        DeclaredRetargets? retargets = null,
+        IReadOnlySet<string>? expectedCappedWords = null)
     {
         if (!string.IsNullOrWhiteSpace(correctnessAssessmentExemptionReason))
             return new Decision([], false, false, correctnessAssessmentExemptionReason);
@@ -112,6 +113,11 @@ public static class Readiness
             lacking = lacking.Where(word => !(word.Morphology is { InvalidShape: true } &&
                 before.TryGetValue(Nfd(word.Word), out var earlier) && SameInvalidReason(earlier, word.Morphology))).ToArray();
         }
+        var excusedCapped = expectedCappedWords is { Count: > 0 }
+            ? expectedCappedWords.Select(Nfd).ToHashSet(StringComparer.Ordinal)
+            : null;
+        if (excusedCapped is not null)
+            lacking = lacking.Where(word => !IsExpectedCapped(word, excusedCapped)).ToArray();
         var unavailable = lacking.Length > 0;
         foreach (var cause in lacking.GroupBy(LackCause))
         {
@@ -146,7 +152,7 @@ public static class Readiness
         {
             try
             {
-                var finding = RegressionChecker.Check(current, candidate, retargets);
+                var finding = RegressionChecker.Check(current, candidate, retargets, excusedCapped);
                 if (finding is { IsRegression: true })
                 {
                     reasons.Add($"it would be a regression: {finding.Describe()}");
@@ -208,6 +214,16 @@ public static class Readiness
     /// <summary>Whether an invalid-shape row is one the person never asked about, which no Readiness rule counts.</summary>
     internal static bool IsUnaskedInvalidShape(AssessedWord word, HashSet<string> typed) =>
         word.Morphology is { InvalidShape: true } && !typed.Contains(Nfd(word.Word));
+
+    /// <summary>True when a word stopped on a work or memory limit alone and the Trial excused it.</summary>
+    internal static bool IsExpectedCapped(AssessedWord word, IReadOnlySet<string>? expectedCappedWords) =>
+        expectedCappedWords is { Count: > 0 } &&
+        expectedCappedWords.Contains(Nfd(word.Word)) &&
+        word.Correctness is not null &&
+        word.Morphology is { InvalidShape: false, Refusal: null, TimedOut: false, Unavailable.Count: 0 } morphology &&
+        (morphology.Capped || word.Outcome == "memory-capped") &&
+        word.Outcome is not ("timed-out" or "killed" or "skipped" or "stopped") &&
+        !Orphans(word).Any();
 
     // Names why one word lacks complete evidence, so the fix matches the cause.
     private static bool Lacks(AssessedWord word) => word.Correctness is null || word.Morphology is null ||

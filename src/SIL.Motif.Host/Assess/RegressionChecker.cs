@@ -78,7 +78,7 @@ public static class RegressionChecker
     /// caller must say so (pinned by `AnAssessmentHoldingBothSpellingsOfOneWordCannotBeCheckedAndSaysSo`).
     /// </exception>
     public static RegressionFinding? Check(CorrectnessAssessment? previous, CorrectnessAssessment candidate,
-        DeclaredRetargets? retargets = null)
+        DeclaredRetargets? retargets = null, IReadOnlySet<string>? expectedCappedWords = null)
     {
         ArgumentNullException.ThrowIfNull(candidate);
         if (previous is null) return null;
@@ -93,6 +93,15 @@ public static class RegressionChecker
             return null;
         }
         var shared = comparison.SharedWords.ToHashSet(StringComparer.Ordinal);
+        if (expectedCappedWords is { Count: > 0 })
+        {
+            var excused = expectedCappedWords.Select(Readiness.Nfd).ToHashSet(StringComparer.Ordinal);
+            var capped = candidate.Words
+                .Where(word => Readiness.IsExpectedCapped(word, excused))
+                .Select(AssessmentComparer.JoinKey)
+                .ToHashSet(StringComparer.Ordinal);
+            shared.ExceptWith(capped);
+        }
         var previousWords = previous.Words.Where(word => shared.Contains(AssessmentComparer.JoinKey(word))).ToArray();
         var candidateWords = candidate.Words.Where(word => shared.Contains(AssessmentComparer.JoinKey(word))).ToArray();
         var previousByWord = previousWords.ToDictionary(AssessmentComparer.JoinKey, StringComparer.Ordinal);
@@ -100,7 +109,7 @@ public static class RegressionChecker
                 LostApprovedReading(before, word, retargets))
             .Select(word => new WordChange(word.Word, WordChangeKind.LostAnalysis, "covered", "unmatched")).ToArray();
 
-        var sharedSelection = Selection.Create("shared words", comparison.SharedWords);
+        var sharedSelection = Selection.Create("shared words", shared);
         var previousCoverage = CorrectnessCoverage.Compute(
             previousWords, previous.Scope, sharedSelection, previous.GrammarSourceSha256, "regression");
         var candidateCoverage = CorrectnessCoverage.Compute(

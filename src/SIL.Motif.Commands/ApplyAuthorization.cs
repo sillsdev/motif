@@ -11,6 +11,7 @@ using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Review;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Config;
 using SIL.Motif.Host.Store;
@@ -250,11 +251,14 @@ internal static class ApplyAuthorization
             // Judged for the Trial that produced this Assessment; with that Trial gone nothing was checked.
             var dropped = candidate is null ? null : droppedByAssessment.Value.GetValueOrDefault(candidate.AssessmentId)
                 ?? DroppedGrammar.NotChecked("The Trial that made this Assessment is no longer stored.");
+            var expectedCappedWords = trial is null ? null
+                : ExpectedCappedWordsForTrial(database, projectKey, record.ProposalId.Value,
+                    manifest.CurrentIntentDigest, trial.JobId);
             var decision = Host.Assess.Readiness.Evaluate(
                 candidate?.ToCorrectness(), currentCorrectness, currentBaselineToken,
                 candidateBaselineToken, configuration.GateOnRegression, demanded, exemptionReason, dropped,
                 word => SIL.Motif.Host.Parser.LowercasePass.ForProjectIfNeeded(project.FullFwDataPath, [word]).LowercaseOf(word),
-                retargets.Value);
+                retargets.Value, expectedCappedWords);
             if (!decision.CorrectnessAssessmentRequired)
                 return decision;
             if (beforeIncomplete is not null)
@@ -298,6 +302,37 @@ internal static class ApplyAuthorization
             JudgedTogether = choice.JudgedTogether,
             CountsTrials = choice.CountsTrials,
         };
+    }
+
+    // Excuses only words that this Trial's own report adjudicated (or start-time input if no report exists).
+    private static IReadOnlySet<string>? ExpectedCappedWordsForTrial(MotifDatabase database,
+        string projectKey, string proposalId, string? currentIntentDigest, string jobId)
+    {
+        var reports = new ReviewReportRepository(database);
+        if (reports.ReadLatestForTrial(jobId) is { } latest)
+        {
+            var summary = reports.ReadManifest(new ReviewReportId(latest.ReportId))?.Summary;
+            if (summary is null ||
+                summary.Pins.ProjectKey != projectKey ||
+                summary.Pins.ProposalId != proposalId ||
+                summary.Pins.TrialJobId != jobId ||
+                (currentIntentDigest is not null && summary.Pins.IntentDigest != currentIntentDigest))
+                return null;
+            return ParseExpectedCappedWords(summary.ExpectedCappedWords);
+        }
+        var job = new JobRepository(database).GetWithoutDryRun(jobId);
+        if (job is null || job.ProjectKey != projectKey) return null;
+        return ParseExpectedCappedWords(TrialJobInput.Parse(job.InputJson).ExpectedCapped);
+    }
+
+    private static IReadOnlySet<string>? ParseExpectedCappedWords(IReadOnlyList<string>? lines)
+    {
+        if (lines is not { Count: > 0 }) return null;
+        var words = lines.Select(line => line.Split('\t', 2)[0].Trim())
+            .Where(word => word.Length > 0)
+            .Select(Readiness.Nfd)
+            .ToHashSet(StringComparer.Ordinal);
+        return words.Count == 0 ? null : words;
     }
 
     /// <summary>The replacements the Proposal declares, read against the saved project.</summary>

@@ -292,6 +292,128 @@ public sealed class ReadinessTests
         Assert.Empty(Readiness.Evaluate(candidate, null, null, "same", false).Reasons);
     }
 
+    [Theory]
+    [InlineData("memory-capped", true)]
+    [InlineData("capped", true)]
+    [InlineData("memory-capped", false)]
+    public void AnExpectedCappedWordStoppedOnMemoryOrWorkLimitIsExcused(string outcome, bool capped)
+    {
+        var candidate = Build("candidate", ("alpha", true), ("beta", false));
+        var word = candidate.Words[1];
+        candidate = candidate with
+        {
+            Words = [candidate.Words[0], word with { Outcome = outcome, Morphology = word.Morphology! with { Capped = capped, Analyses = [] } }],
+        };
+        var excused = new HashSet<string>(StringComparer.Ordinal) { "beta" };
+
+        Assert.Empty(Readiness.Evaluate(candidate, null, "same", "same", true, expectedCappedWords: excused).Reasons);
+    }
+
+    [Fact]
+    public void AnExpectedCappedWordMatchesAcrossNfcAndNfd()
+    {
+        var nfd = "cafe\u0301";
+        var nfc = "caf\u00e9";
+        var candidate = Build("candidate", (nfd, false));
+        var word = candidate.Words[0];
+        candidate = candidate with
+        {
+            Words = [word with { Outcome = "memory-capped", Morphology = word.Morphology! with { Capped = true, Analyses = [] } }],
+        };
+        var excused = new HashSet<string>(StringComparer.Ordinal) { nfc };
+
+        Assert.Empty(Readiness.Evaluate(candidate, null, "same", "same", true, expectedCappedWords: excused).Reasons);
+    }
+
+    [Fact]
+    public void AnUnexcusedCappedWordStillBlocksReadiness()
+    {
+        var candidate = Build("candidate", ("alpha", true), ("beta", false));
+        var word = candidate.Words[1];
+        candidate = candidate with
+        {
+            Words = [candidate.Words[0], word with { Outcome = "memory-capped", Morphology = word.Morphology! with { Capped = true, Analyses = [] } }],
+        };
+
+        var decision = Readiness.Evaluate(candidate, null, "same", "same", true,
+            expectedCappedWords: new HashSet<string>(StringComparer.Ordinal) { "alpha" });
+
+        Assert.Contains(decision.Reasons, reason => reason.Contains("\"beta\"") && reason.Contains("memory limit"));
+    }
+
+    [Theory]
+    [InlineData("timed-out-and-capped")]
+    [InlineData("invalid-shape")]
+    [InlineData("unavailable")]
+    [InlineData("refusal")]
+    [InlineData("orphan")]
+    [InlineData("outcome-timed-out")]
+    [InlineData("outcome-killed")]
+    [InlineData("outcome-skipped")]
+    [InlineData("outcome-stopped")]
+    public void AnExpectedCappedWordThatAlsoTimedOutOrFailedChecksStillBlocks(string defect)
+    {
+        var candidate = Build("candidate", ("beta", false));
+        var word = candidate.Words[0];
+        var morphology = word.Morphology! with { Capped = true, Analyses = [] };
+        var outcome = "memory-capped";
+        var correctness = word.Correctness!;
+        switch (defect)
+        {
+            case "timed-out-and-capped": morphology = morphology with { TimedOut = true }; break;
+            case "invalid-shape": morphology = morphology with { InvalidShape = true }; break;
+            case "unavailable": morphology = morphology with { Unavailable = ["missing root identity"] }; break;
+            case "refusal": morphology = morphology with { Refusal = new ParserRefusal("err", "parser refused") }; break;
+            case "orphan":
+                correctness = correctness with
+                {
+                    Expectations = [new ApprovedMorphology([new ApprovedMorph(null, null, null, [])])],
+                };
+                break;
+            case "outcome-timed-out": outcome = "timed-out"; break;
+            case "outcome-killed": outcome = "killed"; break;
+            case "outcome-skipped": outcome = "skipped"; break;
+            case "outcome-stopped": outcome = "stopped"; break;
+        }
+        candidate = candidate with { Words = [word with { Outcome = outcome, Morphology = morphology, Correctness = correctness }] };
+
+        var decision = Readiness.Evaluate(candidate, null, "same", "same", true,
+            expectedCappedWords: new HashSet<string>(StringComparer.Ordinal) { "beta" });
+
+        Assert.NotEmpty(decision.Reasons);
+    }
+
+    [Fact]
+    public void AnExpectedCappedWordDoesNotCauseAFalseCoverageDropInRegressionCheck()
+    {
+        var current = Build("current", ("alpha", false), ("beta", true));
+        var candidate = Build("candidate", ("alpha", false), ("beta", false));
+        var capped = candidate.Words[1] with
+        {
+            Outcome = "memory-capped",
+            Morphology = candidate.Words[1].Morphology! with { Capped = true, Analyses = [] },
+        };
+        candidate = candidate with { Words = [candidate.Words[0], capped] };
+
+        var decision = Readiness.Evaluate(candidate, current, "same", "same", true,
+            expectedCappedWords: new HashSet<string>(StringComparer.Ordinal) { "beta" });
+
+        Assert.False(decision.IsRegression);
+        Assert.Empty(decision.Reasons);
+    }
+
+    [Fact]
+    public void AnExpectedCappedWordThatActuallyFinishedIsStillRegressionChecked()
+    {
+        var current = Build("current", ("alpha", true));
+        var candidate = Build("candidate", ("alpha", false));
+
+        var decision = Readiness.Evaluate(candidate, current, "same", "same", true,
+            expectedCappedWords: new HashSet<string>(StringComparer.Ordinal) { "alpha" });
+
+        Assert.True(decision.IsRegression);
+    }
+
     private static CorrectnessAssessment Build(string assessmentId, params (string Word, bool Analysed)[] words)
     {
         var selection = Selection.Create("test", words.Select(w => w.Word));
