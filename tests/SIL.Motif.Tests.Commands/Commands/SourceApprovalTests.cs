@@ -428,8 +428,9 @@ public sealed class SourceApprovalPart2Tests(PristineProjectFixture pristine, So
         Stage(world, "MAT 1:3#2", world.Extras["r\u00e9sum\u00e9"]);
         Applied(world.Path);
 
-        Assert.All(Approvals(world), approval => Assert.Equal(ApprovalState.Approved, approval.State));
-        Assert.Equal(3, Approvals(world).Count);
+        var approvals = Approvals(world);
+        Assert.All(approvals, approval => Assert.Equal(ApprovalState.Approved, approval.State));
+        Assert.Equal(3, approvals.Count);
         var bulk = Stage(world, "MAT 2:1#2", cafe, bulk: true);
         Assert.Equal((2, 2, 0), (bulk.Approved, bulk.AlreadyApproved, bulk.Stale));
         Applied(world.Path);
