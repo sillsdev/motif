@@ -532,6 +532,35 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
     }
 
     [Fact]
+    public void RetargetingAProhibitionRefusesWhenAComponentAnalysisChangedAfterTheDryRun()
+    {
+        var (entry, _, oldMsa, newMsa) = SenseWithTwoAnalyses();
+        IMoStemMsa component = null!;
+        IMoMorphAdhocProhib rule = null!;
+        NonUndo(() =>
+        {
+            var services = _cache.ServiceLocator;
+            component = services.GetInstance<IMoStemMsaFactory>().Create();
+            entry.MorphoSyntaxAnalysesOC.Add(component);
+            component.MsFeaturesOA = services.GetInstance<IFsFeatStrucFactory>().Create();
+            oldMsa.ComponentsRS.Add(component);
+            rule = services.GetInstance<IMoMorphAdhocProhibFactory>().Create();
+            _cache.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC.Add(rule);
+            rule.FirstMorphemeRA = oldMsa;
+        });
+        var proposal = Proposal(Operation(MsaReferenceRetargetOperationKinds.RetargetProhibitionMorphemes, rule,
+            new { from = Id(oldMsa), to = Id(newMsa) }));
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        NonUndo(() => Edit(component.MsFeaturesOA));
+
+        var refusal = Assert.Throws<PreconditionRefusal>(() =>
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+
+        Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
+        Assert.True(component.IsValidObject);
+    }
+
+    [Fact]
     public void ForcedSenseMergeRefusesWhenTheMergedSensesAnalysisChangedAfterTheDryRun()
     {
         var (entry, merged, oldMsa, newMsa) = SenseWithTwoAnalyses();

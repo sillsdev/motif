@@ -32,7 +32,9 @@ public static class DeletedObjectFootprint
         foreach (var operation in proposal.Operations)
         {
             var merges = operation.Kind is LexEntryMergeOperationKinds.Merge or LexSenseMergeOperationKinds.Merge;
-            var survivorHvos = merges ? MergeSurvivorHvos(cache, operation) : null;
+            var survivorHvos = merges && (operation.Target is not { } targetId || !minted.Contains(targetId))
+                ? MergeSurvivorHvos(cache, operation, minted)
+                : null;
             foreach (var id in Deletes(cache, operation))
                 if (!minted.Contains(id) && repository.TryGetObject(id.ToGuid(), out var item))
                 {
@@ -70,16 +72,18 @@ public static class DeletedObjectFootprint
         }).ToArray();
     }
 
-    private static int[]? MergeSurvivorHvos(LcmCache cache, OperationEnvelope operation)
+    private static int[]? MergeSurvivorHvos(LcmCache cache, OperationEnvelope operation, IReadOnlySet<CanonicalId> minted)
     {
         try
         {
-            var into = operation.Kind == LexEntryMergeOperationKinds.Merge
+            var isEntry = operation.Kind == LexEntryMergeOperationKinds.Merge;
+            var into = isEntry
                 ? LexEntryMergePayload.Parse(OperationSlotRegistry.After(operation)).Into
                 : LexSenseMergePayload.Parse(OperationSlotRegistry.After(operation)).Into;
-            return cache.ServiceLocator.ObjectRepository.TryGetObject(into.ToGuid(), out var survivor)
-                ? OwnedGraphGuard.Members(survivor).Select(item => item.Hvo).ToArray()
-                : null;
+            if (minted.Contains(into) || !cache.ServiceLocator.ObjectRepository.TryGetObject(into.ToGuid(), out var survivor))
+                return null;
+            if (isEntry ? survivor is not ILexEntry : survivor is not ILexSense) return null;
+            return OwnedGraphGuard.Members(survivor).Select(item => item.Hvo).ToArray();
         }
         catch (ContractParseException)
         {
@@ -110,7 +114,7 @@ public static class DeletedObjectFootprint
             if (operation.Target is { } id) cache.ServiceLocator.ObjectRepository.TryGetObject(id.ToGuid(), out target);
             return operation.Kind switch
             {
-                StTxtParaContentsOperationKinds.Set or StTxtParaContentsOperationKinds.Clear => Ids(target),
+                StTxtParaContentsOperationKinds.Set or StTxtParaContentsOperationKinds.Clear => Ids(target as IStTxtPara),
                 TextParagraphsOperationKinds.Set => TextParagraphsPayload.Parse(OperationSlotRegistry.After(operation))
                     .Changed.Select(change => change.Key).OfType<string>().Select(CanonicalId.Parse),
                 LexSenseMorphoSyntaxAnalysisOperationKinds.SetMorphoSyntaxAnalysis or
@@ -118,18 +122,35 @@ public static class DeletedObjectFootprint
                     LexSenseMergeOperationKinds.Merge => Ids((target as ILexSense)?.MorphoSyntaxAnalysisRA),
                 MsaReferenceRetargetOperationKinds.SetBundleMsa => Ids((target as IWfiMorphBundle)?.MsaRA),
                 MsaReferenceRetargetOperationKinds.RetargetProhibitionMorphemes =>
-                    [MsaReferenceRetargetPayload.Parse(OperationSlotRegistry.After(operation), operation.Kind).From],
+                    WithComponents(cache, [MsaReferenceRetargetPayload.Parse(OperationSlotRegistry.After(operation), operation.Kind).From]),
                 MoMorphAdhocProhibFirstMorphemeOperationKinds.SetFirstMorpheme or
                     MoMorphAdhocProhibFirstMorphemeOperationKinds.ClearFirstMorpheme =>
-                    Ids((target as IMoMorphAdhocProhib)?.FirstMorphemeRA),
+                    WithComponents(cache, Ids((target as IMoMorphAdhocProhib)?.FirstMorphemeRA)),
                 MoMorphAdhocProhibRestOfMorphsOperationKinds.RemoveRefRestOfMorphs =>
-                    [MoMorphAdhocProhibRestOfMorphsMemberPayload.Parse(OperationSlotRegistry.After(operation), operation.Kind)],
+                    WithComponents(cache, [MoMorphAdhocProhibRestOfMorphsMemberPayload.Parse(OperationSlotRegistry.After(operation), operation.Kind)]),
                 _ => [],
             };
         }
         catch (ContractParseException)
         {
             return [];
+        }
+    }
+
+    // Native prohibition cleanup can cascade-delete analyses reached through ComponentsRS.
+    private static IEnumerable<CanonicalId> WithComponents(LcmCache cache, IEnumerable<CanonicalId> seeds)
+    {
+        var repository = cache.ServiceLocator.ObjectRepository;
+        var seen = new HashSet<Guid>();
+        var stack = new Stack<IMoMorphSynAnalysis>();
+        foreach (var seed in seeds)
+            if (repository.TryGetObject(seed.ToGuid(), out var item) && item is IMoMorphSynAnalysis msa)
+                stack.Push(msa);
+        while (stack.TryPop(out var current))
+        {
+            if (!seen.Add(current.Guid)) continue;
+            yield return CanonicalId.FromGuid(current.Guid);
+            foreach (var component in current.ComponentsRS) stack.Push(component);
         }
     }
 
