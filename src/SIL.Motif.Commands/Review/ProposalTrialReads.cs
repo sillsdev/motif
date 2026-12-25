@@ -161,8 +161,6 @@ public static class ProposalTrialReads
     private sealed record DeltaFacts(ReadingDeltaCounts Counts, IReadOnlyList<string> Changed, IReadOnlyList<string> Gained, bool? ComparisonComplete,
         TrialPartialLosses? PartialLosses);
 
-    private sealed record ExportFlag(bool? Complete);
-
     private static DeltaFacts? DeltaFactsOf(ProposalTrialRequest request, TrialReviewResult result, int limit)
     {
         if (result is not AvailableTrialResult { Report: { } report }) return null;
@@ -179,15 +177,7 @@ public static class ProposalTrialReads
             if (measuredPartial.Succeeded) partial = measuredPartial.Value;
         }
         bool? complete = null;
-        try
-        {
-            var flag = ProjectStoreCommand.ReadExisting(request.ProjectPath, CommandOutcome<ExportFlag>.Success(new ExportFlag(null)),
-                (database, _) => CommandOutcome<ExportFlag>.Success(new ExportFlag(
-                    new SIL.Motif.Worker.Store.ReviewReportRepository(database)
-                        .ReadManifest(new SIL.Motif.Contract.Review.ReviewReportId(report.ReportId))
-                        ?.Provenance?.ComparisonComplete)));
-            if (flag.Succeeded) complete = flag.Value!.Complete;
-        }
+        try { complete = TrialReadingDelta.ReadComparisonComplete(request.ProjectPath, report.ReportId); }
         catch (Exception exception) when (exception is InvalidDataException or JsonException) { }
         return new DeltaFacts(delta.Value!.Counts, Rows(ReadingDeltaClasses.Changed), Rows(ReadingDeltaClasses.Gained), complete, partial);
     }

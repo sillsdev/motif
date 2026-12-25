@@ -67,7 +67,7 @@ internal static class WordLayers
         {
             var index = order[i].Ordinal;
             var word = words[index];
-            var (ending, readings, extra) = Encode(word, morphs);
+            var (ending, readings, extra, _) = Encode(word, morphs);
             rows[i] = new PreparedRow(word.Word, index, ending, word.ElapsedMs, word.ParserWork,
                 readings is null ? null : EncodeReadings(readings),
                 judgements.Id(Serialize(Judgement.Of(word), ParseMorphEvidence.JsonOptions)), extra);
@@ -938,7 +938,18 @@ internal static class WordLayers
 
     private sealed record Morph(ParseMorph Parse, ReadingMorpheme? Signature, ReadingAcceptance? Acceptance);
 
-    private static (int Ending, List<Reading>? Readings, string? ExtraJson) Encode(AssessedWord word, Interned morphs)
+    /// <summary>Creates a fresh morph dictionary for building in-memory <see cref="RawRow"/> values without SQLite.</summary>
+    internal static Interned NewInterned() => new();
+
+    /// <summary>Encodes one <see cref="AssessedWord"/> into a <see cref="RawRow"/> with the exact flags and reading bytes of <see cref="ReadRaw"/>.</summary>
+    internal static RawRow RawRowOf(long layerId, AssessedWord word, Interned morphs)
+    {
+        var (ending, readings, _, hasWhole) = Encode(word, morphs);
+        return new RawRow(word.Word, layerId, ending, readings is null ? null : EncodeReadings(readings),
+            word.LowercaseOf, readings is null && hasWhole);
+    }
+
+    private static (int Ending, List<Reading>? Readings, string? ExtraJson, bool HasWhole) Encode(AssessedWord word, Interned morphs)
     {
         if (word.Analyses.Count != 0)
             throw new ArgumentException($"Stored words hold no parsed analyses: '{word.Word}'.", nameof(word));
@@ -975,7 +986,7 @@ internal static class WordLayers
             Whole = derivable ? null : evidence,
         };
         var json = Serialize(extra, ParseMorphEvidence.StoredJsonOptions);
-        return (ending, readings, json == "{}" ? null : json);
+        return (ending, readings, json == "{}" ? null : json, extra.Whole is not null);
     }
 
     private static Reading ToReading(ParseAnalysis analysis, Interned morphs)
@@ -1079,7 +1090,7 @@ internal static class WordLayers
     private static T Deserialize<T>(string json, JsonSerializerOptions options) =>
         JsonSerializer.Deserialize<T>(json, options) ?? throw new InvalidDataException("A stored word value is null.");
 
-    private sealed class Interned
+    internal sealed class Interned
     {
         private readonly Dictionary<string, int> _ids = new(StringComparer.Ordinal);
 
