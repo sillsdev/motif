@@ -852,11 +852,14 @@ try
         case "record":
             if (positionals is not ["export"])
                 return Usage(UsageLineFor("record export"), asJson);
-            var recordExportParsed = CliOptionParser.Parse(SyntaxFor("record export"), rest, commandWordCount: 1);
-            if (!recordExportParsed.Ok || recordExportParsed.GetValue("out") is not { Length: > 0 } recordExportOut)
+            var recordExportParsed = CliOptionParser.Parse(
+                SyntaxFor("record export"), rest, commandWordCount: 1, enforceRequired: false, enforceGroups: false);
+            if (!recordExportParsed.Ok ||
+                !recordExportParsed.TryGetValue("project", out var recordExportProject) ||
+                recordExportParsed.GetValue("out") is not { Length: > 0 } recordExportOut)
                 return Usage(UsageLineFor("record export"), asJson);
             result = RenderCommand(RecordExportCommand.Run(new RecordExportRequest(
-                recordExportParsed.GetValue("project")!, recordExportOut,
+                recordExportProject, recordExportOut,
                 recordExportParsed.GetValue("record"), recordExportParsed.GetValue("kind"),
                 recordExportParsed.GetFlag("all"), recordExportParsed.GetFlag("force")), actor));
             break;

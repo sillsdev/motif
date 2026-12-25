@@ -54,7 +54,8 @@ internal static class CliOptionParser
         CliCommandSyntax syntax,
         IReadOnlyList<string> tokens,
         int commandWordCount = 0,
-        bool enforceRequired = true)
+        bool enforceRequired = true,
+        bool enforceGroups = true)
     {
         var specsByName = new Dictionary<string, CliOptionSpec>(StringComparer.Ordinal);
         foreach (var option in syntax.Options)
@@ -129,13 +130,16 @@ internal static class CliOptionParser
             ? rawPositionals
             : rawPositionals.Skip(commandWordCount).ToList();
 
-        foreach (var group in syntax.Groups)
+        foreach (var group in enforceGroups ? syntax.Groups : [])
         {
             var present = group.Options.Count(option => values.ContainsKey(option.Name));
             if (group.OneOf)
             {
                 if (present > 1 || (enforceRequired && group.Required && present == 0))
-                    return Fail($"motif {syntax.Command} requires exactly one of {group.Render()}.");
+                {
+                    var quantifier = group.Required ? "exactly" : "at most";
+                    return Fail($"motif {syntax.Command} requires {quantifier} one of {group.Render()}.");
+                }
                 continue;
             }
             if (group.Nested)

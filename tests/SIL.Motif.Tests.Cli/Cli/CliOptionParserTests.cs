@@ -293,15 +293,36 @@ public sealed class CliOptionParserTests : IDisposable
 
         var workerUnknown = CliInProcess.Run(_root, null, true, "worker", "stop", "--bogus", "--json");
         Assert.Contains(HostRefusalCodes.CliUnknownFlag, workerUnknown.Error, StringComparison.Ordinal);
+
+        var recordNeither = CliInProcess.Run(_root, null, true, "record", "export", "--project", "p.fwdata", "--out", "o.md", "--json");
+        Assert.Equal(1, recordNeither.ExitCode);
+        Assert.Contains(RefusalCodes.RecordExportInvalidRequest, recordNeither.Error, StringComparison.Ordinal);
+
+        var recordBoth = CliInProcess.Run(_root, null, true, "record", "export", "--project", "p.fwdata", "--out", "o.md",
+            "--all", "--record", Guid.NewGuid().ToString("D"), "--json");
+        Assert.Equal(1, recordBoth.ExitCode);
+        Assert.Contains(RefusalCodes.RecordExportInvalidRequest, recordBoth.Error, StringComparison.Ordinal);
     }
 
     [Fact]
     public void ParserHandlesOneOfNestedAndRejectsDuplicateDeclarations()
     {
         var moveSyntax = CommandCatalog.Find("jobs move")!.Cli!.Syntax!;
-        Assert.False(CliOptionParser.Parse(moveSyntax, ["move", "j1", "--project", "p.fwdata"], commandWordCount: 1).Ok);
+        var moveMissing = CliOptionParser.Parse(moveSyntax, ["move", "j1", "--project", "p.fwdata"], commandWordCount: 1);
+        Assert.False(moveMissing.Ok);
+        Assert.Contains("exactly one of", moveMissing.Error, StringComparison.Ordinal);
         Assert.False(CliOptionParser.Parse(moveSyntax, ["move", "j1", "--project", "p.fwdata", "--to-top", "--to-bottom"], commandWordCount: 1).Ok);
         Assert.True(CliOptionParser.Parse(moveSyntax, ["move", "j1", "--project", "p.fwdata", "--before", "j2"], commandWordCount: 1).Ok);
+
+        var optionalOneOfSyntax = new CliCommandSyntax(
+            "opt-choice",
+            [CliCommandSyntax.OneOf(required: false,
+                new CliOptionSpec("a", CliOptionKind.Flag),
+                new CliOptionSpec("b", CliOptionKind.Flag))]);
+        Assert.True(CliOptionParser.Parse(optionalOneOfSyntax, []).Ok);
+        var optionalOneOfBoth = CliOptionParser.Parse(optionalOneOfSyntax, ["--a", "--b"]);
+        Assert.False(optionalOneOfBoth.Ok);
+        Assert.Contains("at most one of", optionalOneOfBoth.Error, StringComparison.Ordinal);
 
         var showSyntax = CommandCatalog.Find("jobs show")!.Cli!.Syntax!;
         Assert.True(CliOptionParser.Parse(showSyntax, ["show", "j1", "--project", "p.fwdata"], commandWordCount: 1).Ok);
