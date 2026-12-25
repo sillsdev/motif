@@ -21,16 +21,187 @@ namespace SIL.Motif.Tests.Composers;
 /// that nothing uses it.
 /// </summary>
 [Collection(LcmCacheParallelCollections.Group1)]
-public sealed class MergeAndRetirePhonemeUsersTests(PristineProjectFixture pristine) : IDisposable
+public sealed class MergeAndRetirePhonemeUsersTests(MergeAndRetirePhonemeUsersTests.SharedMergeAndRetireCache shared)
+    : IClassFixture<MergeAndRetirePhonemeUsersTests.SharedMergeAndRetireCache>
 {
     private const string SignScript = "ா";
     private const string VowelScript = "ஆ";
     private const string Pulli = "்";
-    private readonly List<LcmCache> _caches = [];
 
-    public void Dispose()
+    /// <summary>One initialized project cache with ta-Latn added once and reset between tests.</summary>
+    public sealed class SharedMergeAndRetireCache : IDisposable
     {
-        foreach (var cache in _caches.Where(cache => !cache.IsDisposed)) cache.Dispose();
+        private readonly LcmCache _cache;
+        private readonly int _scriptWs;
+        private readonly int _latinWs;
+        private readonly HashSet<Guid> _initialEntries;
+        private readonly HashSet<Guid> _initialWordforms;
+        private readonly HashSet<Guid> _initialProhibitions;
+        private readonly HashSet<Guid> _initialPartsOfSpeech;
+        private readonly HashSet<Guid> _initialSlots;
+        private readonly HashSet<Guid> _initialInflectionClasses;
+        private readonly HashSet<Guid> _initialNaturalClasses;
+        private readonly HashSet<Guid> _initialEnvironments;
+        private readonly HashSet<Guid> _initialRules;
+        private readonly HashSet<Guid> _initialContexts;
+        private readonly HashSet<Guid> _initialPhonemeSets;
+        private readonly HashSet<Guid> _initialPhonemes;
+        private readonly HashSet<Guid> _initialBoundaryMarkers;
+        private readonly HashSet<Guid> _initialMsFeatures;
+        private readonly HashSet<Guid> _initialPhFeatures;
+
+        public SharedMergeAndRetireCache(PristineProjectFixture pristine)
+        {
+            _cache = pristine.NewScratch();
+            try
+            {
+                var add = new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null,
+                    AddVernacularWritingSystemComposer.Build(_cache, new("ta-Latn", null)));
+                ProposalApplier.Apply(_cache, add, ScratchDryRun.Of(_cache, add).Anchor, "motif-tests", "",
+                    SIL.Motif.Contract.Requests.ApplyModes.Person);
+                _scriptWs = _cache.DefaultVernWs;
+                _latinWs = _cache.WritingSystemFactory.GetWsFromStr("ta-Latn");
+
+                // Seed canonical PhonemeSetsOS[0] boundary markers once so Reset() is order-independent.
+                SoundSystemComposerTests.ExecuteHandlers(_cache, AuthorPhonemeComposer.Build(_cache, new("seed", ["seed"])));
+                NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+                {
+                    foreach (var phoneme in _cache.LangProject.PhonologicalDataOA.PhonemeSetsOS[0].PhonemesOC.ToArray())
+                        phoneme.Delete();
+                });
+
+                var data = _cache.LangProject.PhonologicalDataOA;
+                var allPos = AllPartsOfSpeech(_cache).ToArray();
+                _initialEntries = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances()
+                    .Select(item => item.Guid).ToHashSet();
+                _initialWordforms = _cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances()
+                    .Select(item => item.Guid).ToHashSet();
+                _initialProhibitions = _cache.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC
+                    .Select(item => item.Guid).ToHashSet();
+                _initialPartsOfSpeech = allPos.Select(item => item.Guid).ToHashSet();
+                _initialSlots = allPos.SelectMany(pos => pos.AffixSlotsOC).Select(item => item.Guid).ToHashSet();
+                _initialInflectionClasses = allPos.SelectMany(pos => pos.InflectionClassesOC)
+                    .Select(item => item.Guid).ToHashSet();
+                _initialNaturalClasses = data.NaturalClassesOS.Select(item => item.Guid).ToHashSet();
+                _initialEnvironments = data.EnvironmentsOS.Select(item => item.Guid).ToHashSet();
+                _initialRules = data.PhonRulesOS.Select(item => item.Guid).ToHashSet();
+                _initialContexts = data.ContextsOS.Select(item => item.Guid).ToHashSet();
+                _initialPhonemeSets = data.PhonemeSetsOS.Select(item => item.Guid).ToHashSet();
+                _initialPhonemes = data.PhonemeSetsOS.SelectMany(set => set.PhonemesOC)
+                    .Select(item => item.Guid).ToHashSet();
+                _initialBoundaryMarkers = data.PhonemeSetsOS.SelectMany(set => set.BoundaryMarkersOC)
+                    .Select(item => item.Guid).ToHashSet();
+                _initialMsFeatures = _cache.LangProject.MsFeatureSystemOA.FeaturesOC
+                    .Select(item => item.Guid).ToHashSet();
+                _initialPhFeatures = _cache.LangProject.PhFeatureSystemOA.FeaturesOC
+                    .Select(item => item.Guid).ToHashSet();
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        internal (LcmCache Cache, int Script, int Latin) AcquireClean()
+        {
+            Reset();
+            return (_cache, _scriptWs, _latinWs);
+        }
+
+        private static IEnumerable<IPartOfSpeech> AllPartsOfSpeech(LcmCache cache)
+        {
+            static IEnumerable<IPartOfSpeech> Walk(IEnumerable<ICmPossibility> items)
+            {
+                foreach (var pos in items.OfType<IPartOfSpeech>())
+                {
+                    yield return pos;
+                    foreach (var child in Walk(pos.SubPossibilitiesOS))
+                        yield return child;
+                }
+            }
+            return Walk(cache.LangProject.PartsOfSpeechOA.PossibilitiesOS);
+        }
+
+        private void Reset()
+        {
+            var data = _cache.LangProject.PhonologicalDataOA;
+            var allPos = AllPartsOfSpeech(_cache).ToArray();
+            var rules = data.PhonRulesOS.Where(item => !_initialRules.Contains(item.Guid)).ToArray();
+            var environments = data.EnvironmentsOS.Where(item => !_initialEnvironments.Contains(item.Guid)).ToArray();
+            var contexts = data.ContextsOS.Where(item => !_initialContexts.Contains(item.Guid)).ToArray();
+            var naturalClasses = data.NaturalClassesOS
+                .Where(item => !_initialNaturalClasses.Contains(item.Guid)).ToArray();
+            var prohibitions = _cache.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC
+                .Where(item => !_initialProhibitions.Contains(item.Guid)).ToArray();
+            var wordforms = _cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances()
+                .Where(item => !_initialWordforms.Contains(item.Guid)).ToArray();
+            var entries = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances()
+                .Where(item => !_initialEntries.Contains(item.Guid)).ToArray();
+            var slots = allPos.SelectMany(pos => pos.AffixSlotsOC)
+                .Where(item => !_initialSlots.Contains(item.Guid)).ToArray();
+            var classes = allPos.SelectMany(pos => pos.InflectionClassesOC)
+                .Where(item => !_initialInflectionClasses.Contains(item.Guid)).ToArray();
+            var partsOfSpeech = allPos.Where(item => !_initialPartsOfSpeech.Contains(item.Guid)).ToArray();
+            var phonemes = data.PhonemeSetsOS.SelectMany(set => set.PhonemesOC)
+                .Where(item => !_initialPhonemes.Contains(item.Guid)).ToArray();
+            var markers = data.PhonemeSetsOS
+                .SelectMany(set => set.BoundaryMarkersOC
+                    .Where(marker => _initialPhonemeSets.Contains(set.Guid)
+                        ? !_initialBoundaryMarkers.Contains(marker.Guid)
+                        : marker.Guid != LangProjectTags.kguidPhRuleWordBdry &&
+                          marker.Guid != LangProjectTags.kguidPhRuleMorphBdry))
+                .ToArray();
+            var msFeatures = _cache.LangProject.MsFeatureSystemOA.FeaturesOC
+                .Where(item => !_initialMsFeatures.Contains(item.Guid)).ToArray();
+            var phFeatures = _cache.LangProject.PhFeatureSystemOA.FeaturesOC
+                .Where(item => !_initialPhFeatures.Contains(item.Guid)).ToArray();
+
+            if (rules.Length == 0 && environments.Length == 0 && contexts.Length == 0 &&
+                naturalClasses.Length == 0 && prohibitions.Length == 0 && wordforms.Length == 0 &&
+                entries.Length == 0 && slots.Length == 0 && classes.Length == 0 &&
+                partsOfSpeech.Length == 0 && phonemes.Length == 0 && markers.Length == 0 &&
+                msFeatures.Length == 0 && phFeatures.Length == 0)
+                return;
+
+            // Keep newly created phoneme sets alive with standard boundary markers after clearing extras.
+            NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+            {
+                foreach (var item in rules)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in environments)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in contexts)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in naturalClasses)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in prohibitions)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in wordforms)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in entries)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in slots)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in classes)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in partsOfSpeech)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in phonemes)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in markers)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in msFeatures)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in phFeatures)
+                    if (item.IsValidObject) item.Delete();
+            });
+        }
+
+        public void Dispose()
+        {
+            if (!_cache.IsDisposed) _cache.Dispose();
+        }
     }
 
     private sealed record Fixture(LcmCache Cache, int Script, int Latin, IPhPhoneme Sign, IPhPhoneme Vowel, IPhPhoneme K,
@@ -38,13 +209,7 @@ public sealed class MergeAndRetirePhonemeUsersTests(PristineProjectFixture prist
 
     private Fixture Project()
     {
-        var cache = pristine.NewScratch();
-        _caches.Add(cache);
-        var script = cache.DefaultVernWs;
-        var add = new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null,
-            AddVernacularWritingSystemComposer.Build(cache, new("ta-Latn", null)));
-        ProposalApplier.Apply(cache, add, ScratchDryRun.Of(cache, add).Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
-        var latin = cache.WritingSystemFactory.GetWsFromStr("ta-Latn");
+        var (cache, script, latin) = shared.AcquireClean();
         var services = cache.ServiceLocator;
         IPhPhoneme Make(IPhPhonemeSet set, string name, string scriptCode, string? latinCode)
         {
@@ -92,7 +257,7 @@ public sealed class MergeAndRetirePhonemeUsersTests(PristineProjectFixture prist
         var operations = AuthorPhonologicalRuleComposer.Build(cache, new AuthorPhonologicalRuleIntent("sign becomes k",
             PhonologicalRuleDirection.Simultaneous, [new(Phoneme: Id(input))], [new(Phoneme: Id(output))],
             [new(Phoneme: Id(output))], [new(Phoneme: Id(output))]));
-        SoundSystemComposerTests.Execute(cache, operations);
+        SoundSystemComposerTests.ExecuteHandlers(cache, operations);
         return cache.LangProject.PhonologicalDataOA.PhonRulesOS.OfType<IPhSegmentRule>().Single();
     }
 
@@ -110,7 +275,7 @@ public sealed class MergeAndRetirePhonemeUsersTests(PristineProjectFixture prist
         var signId = f.Sign.Guid;
 
         var users = MergePhonemeComposer.ReadAffectedUsers(cache, new(Id(f.Sign), Id(f.Vowel)));
-        SoundSystemComposerTests.Execute(cache, MergePhonemeComposer.Build(cache, new(Id(f.Sign), Id(f.Vowel))));
+        SoundSystemComposerTests.ExecuteHandlers(cache, MergePhonemeComposer.Build(cache, new(Id(f.Sign), Id(f.Vowel))));
 
         Assert.False(cache.ServiceLocator.ObjectRepository.TryGetObject(signId, out _));
         Assert.Equal(phonemeCount - 1, cache.LangProject.PhonologicalDataOA.PhonemeSetsOS[0].PhonemesOC.Count);
@@ -135,7 +300,7 @@ public sealed class MergeAndRetirePhonemeUsersTests(PristineProjectFixture prist
         var cache = f.Cache;
         var before = f.SignEnvironment.StringRepresentation.Text;
 
-        SoundSystemComposerTests.Execute(cache, MergePhonemeComposer.Build(cache, new(Id(f.Sign), Id(f.Vowel))));
+        SoundSystemComposerTests.ExecuteHandlers(cache, MergePhonemeComposer.Build(cache, new(Id(f.Sign), Id(f.Vowel))));
 
         Assert.Equal(before, f.SignEnvironment.StringRepresentation.Text);
         var index = PhonemeEnvironmentSegmenter.Index(cache, f.Script, f.Script);
@@ -160,12 +325,12 @@ public sealed class MergeAndRetirePhonemeUsersTests(PristineProjectFixture prist
     {
         var f = Project();
         var cache = f.Cache;
-        SoundSystemComposerTests.Execute(cache, MergePhonemeComposer.Build(cache, new(Id(f.Sign), Id(f.Vowel))));
+        SoundSystemComposerTests.ExecuteHandlers(cache, MergePhonemeComposer.Build(cache, new(Id(f.Sign), Id(f.Vowel))));
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             cache.LangProject.PhonologicalDataOA.EnvironmentsOS.Remove(f.PulliEnvironment));
         var pulliId = f.PulliPhoneme.Guid;
 
-        SoundSystemComposerTests.Execute(cache, RetirePhonemeComposer.Build(cache, new(Id(f.PulliPhoneme))));
+        SoundSystemComposerTests.ExecuteHandlers(cache, RetirePhonemeComposer.Build(cache, new(Id(f.PulliPhoneme))));
 
         Assert.False(cache.ServiceLocator.ObjectRepository.TryGetObject(pulliId, out _));
     }
@@ -307,7 +472,7 @@ public sealed class MergeAndRetirePhonemeUsersTests(PristineProjectFixture prist
             cache.LangProject.PhonologicalDataOA.EnvironmentsOS.Remove(f.PulliEnvironment);
             f.Class.SegmentsRC.Add(f.K);
         });
-        SoundSystemComposerTests.Execute(cache, AuthorPhonologicalRuleComposer.Build(cache, new AuthorPhonologicalRuleIntent("pair",
+        SoundSystemComposerTests.ExecuteHandlers(cache, AuthorPhonologicalRuleComposer.Build(cache, new AuthorPhonologicalRuleIntent("pair",
             PhonologicalRuleDirection.Simultaneous, [new(Phoneme: Id(f.Sign)), new(Phoneme: Id(f.K))],
             [new(Phoneme: Id(f.K)), new(Phoneme: Id(f.Sign))], [new(Phoneme: Id(f.K))], [new(Phoneme: Id(f.K))])));
         var rule = cache.LangProject.PhonologicalDataOA.PhonRulesOS.OfType<IPhSegmentRule>().Single();
@@ -350,16 +515,14 @@ public sealed class MergeAndRetirePhonemeUsersTests(PristineProjectFixture prist
     [Fact]
     public void DropReferencesRefusesAndNamesAnAffixProcessThatUsesThePhoneme()
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireClean().Cache;
         var used = AffixProcessPhoneme(cache, "z");
         var other = AffixProcessPhoneme(cache, "y");
         var intent = new AuthorAffixProcessIntent(CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphInfix), "AFX",
             cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs), new(LexicalEntryMsaKind.Unclassified, Id(AffixCategory(cache))),
             [new("c", Phoneme: Id(other)), new("rest", Remaining: true)],
             [new(Copy: "c"), new(Insert: [Id(used)]), new(Copy: "rest")], "Synthetic process");
-        var proposal = new Proposal(new Dictionary<string, string> { ["lexical"] = "1.0", ["grammar"] = "1.0", ["lists"] = "1.0" },
-            CanonicalId.Mint(), null, AuthorAffixProcessComposer.Build(cache, intent));
-        ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "retire-phoneme-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
+        SoundSystemComposerTests.ExecuteHandlers(cache, AuthorAffixProcessComposer.Build(cache, intent));
 
         var refusal = Assert.Throws<RetirePhonemeRefusal>(() =>
             RetirePhonemeComposer.Build(cache, new(Id(used), DropReferences: true)));
@@ -369,9 +532,14 @@ public sealed class MergeAndRetirePhonemeUsersTests(PristineProjectFixture prist
         Assert.Contains("affix process", refusal.Message);
     }
 
-    private static IPhPhoneme AffixProcessPhoneme(LcmCache cache, string name) =>
-        (IPhPhoneme)cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(SoundSystemComposerTests.Compose(cache, [],
-            () => AuthorPhonemeComposer.Build(cache, new(name, [name]))).ToGuid());
+    private static IPhPhoneme AffixProcessPhoneme(LcmCache cache, string name)
+    {
+        var operations = AuthorPhonemeComposer.Build(cache, new(name, [name]));
+        SoundSystemComposerTests.ExecuteHandlers(cache, operations);
+        var created = operations.First(o => o.EntityId is not null && o.Kind is not
+            (PhPhonDataPhonemeSetsOperationKinds.Create or PhPhonemeSetBoundaryMarkersOperationKinds.Create or PhTerminalUnitCodesOperationKinds.Create));
+        return (IPhPhoneme)cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(created.EntityId!.Value.ToGuid());
+    }
 
     private static IPartOfSpeech AffixCategory(LcmCache cache)
     {
@@ -392,7 +560,7 @@ public sealed class MergeAndRetirePhonemeUsersTests(PristineProjectFixture prist
             PhonologicalRuleDirection.Simultaneous, [new(Phoneme: Id(input))], [new(Phoneme: Id(output))],
             left.Select(item => new EnvironmentContext(Phoneme: Id(item))).ToArray(),
             right.Select(item => new EnvironmentContext(Phoneme: Id(item))).ToArray()));
-        SoundSystemComposerTests.Execute(cache, operations);
+        SoundSystemComposerTests.ExecuteHandlers(cache, operations);
         return cache.LangProject.PhonologicalDataOA.PhonRulesOS.OfType<IPhSegmentRule>().Single(rule => rule.Name.BestAnalysisAlternative.Text == name);
     }
 
@@ -401,7 +569,7 @@ public sealed class MergeAndRetirePhonemeUsersTests(PristineProjectFixture prist
         var operations = AuthorPhonologicalRuleComposer.Build(cache, new AuthorPhonologicalRuleIntent(name,
             PhonologicalRuleDirection.Simultaneous, [new(Phoneme: Id(input))], [new(Phoneme: Id(input))],
             [], [new EnvironmentContext(NaturalClass: Id(rightClass))]));
-        SoundSystemComposerTests.Execute(cache, operations);
+        SoundSystemComposerTests.ExecuteHandlers(cache, operations);
         return cache.LangProject.PhonologicalDataOA.PhonRulesOS.OfType<IPhSegmentRule>().Single(rule => rule.Name.BestAnalysisAlternative.Text == name);
     }
 
