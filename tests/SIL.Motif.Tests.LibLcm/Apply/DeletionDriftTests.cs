@@ -217,6 +217,103 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
         Assert.NotEqual(before, OwnedGraphGuard.Digest(_cache, contents));
     }
 
+    [Fact]
+    public void ReplacingALexemeFormRefusesWhenTheOldFormChangedAfterTheDryRun()
+    {
+        var probe = Seed();
+        var oldForm = probe.Entry.LexemeFormOA;
+        var ws = _cache.DefaultVernWs;
+        var tag = _cache.WritingSystemFactory.GetStrFromWs(ws);
+        NonUndo(() => oldForm.Form.set_String(ws, TsStringUtils.MakeString("old", ws)));
+        var operation = new OperationEnvelope(CanonicalId.Mint(), LexEntryLexemeFormOperationKinds.CreateLexemeForm,
+            CanonicalId.Mint(), CanonicalId.FromGuid(probe.Entry.Guid),
+            Json(new { morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value, ws = tag, text = "new" }));
+        var proposal = Proposal(operation);
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        NonUndo(() => oldForm.Form.set_String(ws, TsStringUtils.MakeString("corrected", ws)));
+
+        var refusal = Assert.Throws<PreconditionRefusal>(() =>
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+
+        Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
+        Assert.True(oldForm.IsValidObject);
+        Assert.Equal("corrected", oldForm.Form.get_String(ws).Text);
+    }
+
+    [Fact]
+    public void ReplacingALexemeFormRefusesWhenAReferenceToTheOldFormWasAddedAfterTheDryRun()
+    {
+        var probe = Seed();
+        var oldForm = probe.Entry.LexemeFormOA;
+        var ws = _cache.DefaultVernWs;
+        var tag = _cache.WritingSystemFactory.GetStrFromWs(ws);
+        NonUndo(() => oldForm.Form.set_String(ws, TsStringUtils.MakeString("old", ws)));
+        var operation = new OperationEnvelope(CanonicalId.Mint(), LexEntryLexemeFormOperationKinds.CreateLexemeForm,
+            CanonicalId.Mint(), CanonicalId.FromGuid(probe.Entry.Guid),
+            Json(new { morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value, ws = tag, text = "new" }));
+        var proposal = Proposal(operation);
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        NonUndo(() =>
+        {
+            var services = _cache.ServiceLocator;
+            var wordform = services.GetInstance<IWfiWordformFactory>().Create();
+            var analysis = services.GetInstance<IWfiAnalysisFactory>().Create();
+            wordform.AnalysesOC.Add(analysis);
+            var bundle = services.GetInstance<IWfiMorphBundleFactory>().Create();
+            analysis.MorphBundlesOS.Add(bundle);
+            bundle.MorphRA = oldForm;
+        });
+
+        var refusal = Assert.Throws<PreconditionRefusal>(() =>
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+
+        Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
+        Assert.True(oldForm.IsValidObject);
+    }
+
+    [Fact]
+    public void ReplacingStemFeaturesRefusesWhenTheOldFeaturesChangedAfterTheDryRun()
+    {
+        var probe = Seed();
+        var oldFeatures = probe.Features;
+        var operation = new OperationEnvelope(CanonicalId.Mint(), MoStemMsaMsFeaturesOperationKinds.CreateMsFeatures,
+            CanonicalId.Mint(), CanonicalId.FromGuid(probe.Msa.Guid), Json(new { }));
+        var proposal = Proposal(operation);
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        NonUndo(() => Edit(oldFeatures));
+
+        var refusal = Assert.Throws<PreconditionRefusal>(() =>
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+
+        Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
+        Assert.True(oldFeatures.IsValidObject);
+    }
+
+    [Fact]
+    public void ReplacingALexemeFormAllowsAnUnrelatedEditAfterTheDryRun()
+    {
+        var probe = Seed();
+        var ws = _cache.DefaultVernWs;
+        var tag = _cache.WritingSystemFactory.GetStrFromWs(ws);
+        var newFormId = CanonicalId.Mint();
+        var operation = new OperationEnvelope(CanonicalId.Mint(), LexEntryLexemeFormOperationKinds.CreateLexemeForm,
+            newFormId, CanonicalId.FromGuid(probe.Entry.Guid),
+            Json(new { morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value, ws = tag, text = "new" }));
+        var proposal = Proposal(operation);
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        NonUndo(() => Edit(probe.Other));
+
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person);
+
+        Assert.Equal(newFormId.ToGuid(), probe.Entry.LexemeFormOA.Guid);
+    }
+
+    private static JsonElement Json(object value)
+    {
+        using var document = JsonDocument.Parse(JsonSerializer.Serialize(value));
+        return document.RootElement.Clone();
+    }
+
     private (Proposal, ICmObject) Deletion(string what)
     {
         var probe = Seed();

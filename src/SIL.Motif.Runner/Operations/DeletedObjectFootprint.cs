@@ -73,8 +73,10 @@ public static class DeletedObjectFootprint
         if (operation.Target is { } id) cache.ServiceLocator.ObjectRepository.TryGetObject(id.ToGuid(), out target);
         return operation.Kind switch
         {
-            LexEntryLexemeFormOperationKinds.DeleteLexemeForm => Ids((target as ILexEntry)?.LexemeFormOA),
-            MoStemMsaMsFeaturesOperationKinds.DeleteMsFeatures => Ids((target as IMoStemMsa)?.MsFeaturesOA),
+            LexEntryLexemeFormOperationKinds.DeleteLexemeForm or LexEntryLexemeFormOperationKinds.CreateLexemeForm =>
+                Ids((target as ILexEntry)?.LexemeFormOA),
+            MoStemMsaMsFeaturesOperationKinds.DeleteMsFeatures or MoStemMsaMsFeaturesOperationKinds.CreateMsFeatures =>
+                Ids((target as IMoStemMsa)?.MsFeaturesOA),
             AlternateFormRetirementOperationKinds.DeleteAlternateForm =>
                 AlternateFormDeletePayload.Parse(OperationSlotRegistry.After(operation)).Forms,
             UnusedObjectDeleteOperationKinds.DeleteExceptionFeature when target is ICmPossibility feature =>
