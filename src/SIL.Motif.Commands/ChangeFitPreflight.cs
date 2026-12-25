@@ -27,7 +27,7 @@ public sealed record ChangeFitFingerprint(
 public static class ChangeFitPreflight
 {
     public static IReadOnlyList<ChangeFitResult> Check(LcmCache cache, Proposal proposal,
-        BaselineToken? currentBaseline = null, bool requireSameBaseline = true)
+        BaselineToken? currentBaseline = null, bool requireSameBaseline = false)
     {
         var result = new List<ChangeFitResult>();
         var objects = cache.ServiceLocator.ObjectRepository;
@@ -189,6 +189,7 @@ public static class ChangeFitPreflight
             }
             catch (Exception exception) when (exception is JsonException or ArgumentException) { captured = null; }
             if (captured is null || currentBaseline is null ||
+                !string.Equals(captured.ProjectIdentity, currentBaseline.ProjectIdentity, StringComparison.Ordinal) ||
                 requireSameBaseline && !captured.HasSameSemanticIdentity(currentBaseline))
             {
                 result.Add(NoFit(ChangeFitReasons.BaselineNotCurrent, fingerprint.BaselineToken));
@@ -224,10 +225,10 @@ public static class ChangeFitPreflight
     /// <param name="set">The evidence set the changes were made against.</param>
     /// <param name="projectCache">The saved project, read for a project set.</param>
     /// <param name="workspaceKey">The project whose Trial copy is read for a Trial set.</param>
-    /// <param name="requireSameBaseline">Whether a change made against an older Baseline stops fitting.</param>
+    /// <param name="requireSameBaseline">When true, a change made against an older Baseline stops fitting.</param>
     /// <returns>One result per collected change operation.</returns>
     public static IReadOnlyList<ChangeFitResult> Check(Proposal proposal, EvidenceSet set, LcmCache? projectCache,
-        string workspaceKey, bool requireSameBaseline = true)
+        string workspaceKey, bool requireSameBaseline = false)
     {
         if (set.Origin.Kind != EvidenceOriginKind.Trial)
             return Check(projectCache ?? throw new ArgumentNullException(nameof(projectCache)), proposal,
