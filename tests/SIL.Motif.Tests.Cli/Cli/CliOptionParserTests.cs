@@ -86,8 +86,25 @@ public sealed class CliOptionParserTests : IDisposable
             Cli = new CliCommandMetadata("Commands", "demo", ["demo list"]) { Syntax = variadicSyntax },
         };
 
+        var twoWordVerbSyntax = new CliCommandSyntax(
+            "evidence show",
+            [
+                CliCommandSyntax.Pos("<subject>", required: true),
+                CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+            ]);
+        var twoWordVerbDescriptor = fixedDescriptor with
+        {
+            Cli = new CliCommandMetadata("Commands", "evidence show", [twoWordVerbSyntax.RenderUsage()]) { Syntax = twoWordVerbSyntax },
+        };
+        var twoWordLegacyDescriptor = fixedDescriptor with
+        {
+            Cli = new CliCommandMetadata("Commands", "evidence show", [twoWordVerbSyntax.RenderUsage()]),
+        };
+
         Assert.Equal(3, CliPositionalArity.MaxForDescriptor(fixedDescriptor));
         Assert.Equal(CliPositionalArity.Unbounded, CliPositionalArity.MaxForDescriptor(variadicDescriptor));
+        Assert.Equal(2, CliPositionalArity.MaxForDescriptor(twoWordVerbDescriptor));
+        Assert.Equal(CliPositionalArity.MaxForDescriptor(twoWordLegacyDescriptor), CliPositionalArity.MaxForDescriptor(twoWordVerbDescriptor));
         Assert.Equal(1, CliPositionalArity.MaxFor("config show"));
         Assert.Equal(1, CliPositionalArity.MaxFor("store backup"));
         Assert.Equal(2, CliPositionalArity.MaxFor("store restore"));
@@ -206,9 +223,13 @@ public sealed class CliOptionParserTests : IDisposable
         Assert.Contains("store prune --project <fwdata> [--forget-missing [<fwdata>]] [--apply --plan <planId>] [--json]",
             prunePartial.Error, StringComparison.Ordinal);
 
-        var pruneFalseApply = CliInProcess.Run(_root, null, true, "store", "prune", "--project", "p.fwdata", "--apply", "false", "--plan", "plan-1");
-        Assert.Equal(1, pruneFalseApply.ExitCode);
-        Assert.Contains("store prune --project <fwdata>", pruneFalseApply.Error, StringComparison.Ordinal);
+        var prunePlanOnly = CliInProcess.Run(_root, null, true, "store", "prune", "--project", "p.fwdata", "--plan", "plan-1");
+        Assert.Equal(1, prunePlanOnly.ExitCode);
+        Assert.Contains("store prune --project <fwdata>", prunePlanOnly.Error, StringComparison.Ordinal);
+
+        var pruneApplyWithArg = CliInProcess.Run(_root, null, true, "store", "prune", "--project", "p.fwdata", "--apply", "false", "--plan", "plan-1");
+        Assert.Equal(1, pruneApplyWithArg.ExitCode);
+        Assert.Contains("'false'", pruneApplyWithArg.Error, StringComparison.Ordinal);
 
         var restorePointMissing = CliInProcess.Run(_root, null, true, "store", "restore-point");
         Assert.Equal(1, restorePointMissing.ExitCode);

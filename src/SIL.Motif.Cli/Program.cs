@@ -3678,7 +3678,6 @@ try
             if (!pruneParsed.Ok)
                 return Usage(UsageLineFor("store prune"), asJson);
             var pruneApply = pruneParsed.GetFlag("apply");
-            if (pruneApply != pruneParsed.HasOption("plan")) return Usage(UsageLineFor("store prune"), asJson);
             var forgetMissing = pruneParsed.GetValue("forget-missing") switch
             {
                 "true" or "all" => StorePruneRequest.AllMissing,

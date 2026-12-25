@@ -60,9 +60,9 @@ internal static class CliPositionalArity
         {
             var positionals = syntax.Positionals.ToList();
             if (positionals.Any(positional => positional.Variadic)) return Unbounded;
-            var verbWords = descriptor.Cli.Verb.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+            // StrayMessage passes args[0] as the verb, so every command word after the first counts as a positional.
             var commandWords = syntax.Command.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
-            return Math.Max(0, commandWords - verbWords) + positionals.Count;
+            return Math.Max(0, commandWords - 1) + positionals.Count;
         }
         return descriptor.Cli!.UsageLines.Where(line => IsUsageOf(descriptor, line)).Select(MaxOfLine).DefaultIfEmpty(0).Max();
     }

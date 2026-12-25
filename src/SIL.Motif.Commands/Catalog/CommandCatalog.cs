@@ -347,7 +347,7 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("project", "<fwdata>", required: true),
                     CliCommandSyntax.OptValue("forget-missing", "<fwdata>"),
                     CliCommandSyntax.Group(required: false, allOrNone: true,
-                        new CliOptionSpec("apply", CliOptionKind.Flag, AcceptsExplicitBool: true),
+                        new CliOptionSpec("apply", CliOptionKind.Flag),
                         new CliOptionSpec("plan", CliOptionKind.Value, Placeholder: "<planId>")),
                 ])),
         },
