@@ -177,6 +177,10 @@ internal static class AffectedSubject
             ["timeBudget"] = BudgetFacts(budget),
         };
         if (set.Operations.Count > OperationsShown) header["operationsNotShown"] = set.Operations.Count - OperationsShown;
+        if (set.WholeCorpusOperationId is { Length: > 0 } unmarkableOpId)
+            header["affected"]!["wholeCorpusOperationId"] = unmarkableOpId;
+        if (set.WholeCorpusDetail is { Length: > 0 } unmarkableDetail)
+            header["affected"]!["wholeCorpusDetail"] = unmarkableDetail;
         if (fallbacks.Count > 0) header["fallbacks"] = fallbacks;
         if (screen?.Cost is { } cost)
             header["screenCost"] = System.Text.Json.JsonSerializer.SerializeToNode(cost, SIL.Motif.Contract.MotifJson.CreateOptions());

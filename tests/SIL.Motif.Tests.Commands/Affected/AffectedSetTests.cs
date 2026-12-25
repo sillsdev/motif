@@ -476,8 +476,12 @@ public sealed class AffectedSetTests(PristineProjectFixture pristine)
     [Fact]
     public void AnUnmarkableOperationMakesTheWholeCorpusTheSetWhateverTheScreenSaid()
     {
-        var set = AffectedSet.Compute(Words("a", "b"), Unmarkable(), Run(words: [new MarkedWord("a", "no", [], null)]));
+        var marks = Unmarkable();
+        var op = Assert.Single(marks.Unmarkable);
+        var set = AffectedSet.Compute(Words("a", "b"), marks, Run(words: [new MarkedWord("a", "no", [], null)]));
         Assert.Equal("unmarkable:newgroup/newClass/setSomething", set.WholeCorpusReason);
+        Assert.Equal(op.OperationId, set.WholeCorpusOperationId);
+        Assert.Equal(op.Reason, set.WholeCorpusDetail);
         Assert.Equal(2, set.Rows.Count);
     }
 
@@ -485,12 +489,15 @@ public sealed class AffectedSetTests(PristineProjectFixture pristine)
     public void FlippingTheNoDefaultCompoundingSettingMakesTheWholeCorpusTheSetWithAnUnmarkableCode()
     {
         using var cache = pristine.NewScratch();
-        var marks = AffectedMarks.Compute([new OperationEnvelope(CanonicalId.Mint("op/"), "grammar/moMorphData/setNoDefaultCompounding",
+        var opId = CanonicalId.Mint("op/");
+        var marks = AffectedMarks.Compute([new OperationEnvelope(opId, "grammar/moMorphData/setNoDefaultCompounding",
             target: CanonicalId.FromGuid(cache.LangProject.MorphologicalDataOA.Guid), after: JsonSerializer.SerializeToElement(new { value = true }))], cache, cache);
 
         var set = AffectedSet.Compute(Words("a", "b"), marks, Run(words: [new MarkedWord("a", "no", [], null)]));
 
         Assert.Equal("unmarkable:grammar/moMorphData/setNoDefaultCompounding", set.WholeCorpusReason);
+        Assert.Equal(opId.Value, set.WholeCorpusOperationId);
+        Assert.NotEmpty(set.WholeCorpusDetail!);
         Assert.All(set.Rows, row => Assert.Equal("unmarkable:grammar/moMorphData/setNoDefaultCompounding", row.Fallback));
         Assert.Equal(2, set.Rows.Count);
     }

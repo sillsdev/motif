@@ -29,10 +29,18 @@ public sealed record TrialEnqueued(JobEnqueuedResponse Job, string? BaselineWarn
     /// <summary>The line that tells the caller which universe the Trial parses and why; null when the Trial froze no set.</summary>
     public string? AffectedNote => Affected is null ? null
         : Affected.Universe == SIL.Motif.Contract.Responses.TrialUniverse.WholeCorpus
-            ? $"affected: the whole corpus, {Affected.Count:N0} words ({Affected.WholeCorpusReason})" + CostNote
+            ? $"affected: the whole corpus, {Affected.Count:N0} words ({Affected.WholeCorpusReason}{UnmarkableNote})" + CostNote
             : $"affected: {Affected.Count:N0} of {Affected.UniverseWords:N0} words ({Affected.Digest})" +
               (Affected.RepairedBaselineRows > 0 ? $"; parsed {Affected.RepairedBaselineRows:N0} words with no saved Baseline parse" : "") +
               (Affected.NoBaselineRow > 0 ? $"; {Affected.NoBaselineRow:N0} words are UNMEASURED (no saved Baseline parse)" : "") + CostNote;
+
+    private string UnmarkableNote => (Affected?.WholeCorpusOperationId, Affected?.WholeCorpusDetail) switch
+    {
+        ({ Length: > 0 } opId, { Length: > 0 } detail) => $"; {opId}: {detail}",
+        ({ Length: > 0 } opId, _) => $"; {opId}",
+        (_, { Length: > 0 } detail) => $"; {detail}",
+        _ => "",
+    };
 
     private string CostNote => Affected?.ScreenCost is { } cost ? $". {cost.Line}" : "";
 }
@@ -77,7 +85,7 @@ public static class TrialWorkflow
             TrialAffectedFreeze.BaselineRowRepair? repair = request.BaselineAssessmentIds is not null ? null
                 : (words, limits, screened) => TrialBaselines.MeasureMissingRows(request, words, managedRoot, parserPath, limits,
                     admission, screened, requireExplicitRefresh, cancellationToken);
-            var frozen = TrialAffectedFreeze.Freeze(request, admission, parserPath, cancellationToken, repair);
+            var frozen = TrialAffectedFreeze.Freeze(request, admission, parserPath, cancellationToken, repair, onProgress);
             if (!frozen.Succeeded) return CommandOutcome<TrialEnqueued>.Refused(frozen.Refusal!);
             request = frozen.Value!;
             var resolved = JobCommands.ResolveTrialWords(request);

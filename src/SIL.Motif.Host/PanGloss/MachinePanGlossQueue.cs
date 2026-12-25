@@ -305,7 +305,7 @@ public sealed class MachinePanGlossQueue : IDisposable
                     {
                         waitReported = false;
                         lease.Waited = Waited();
-                        NotifyAdmissionWait(onAdmissionWait, waiting: false);
+                        NotifyAdmissionWait(onAdmissionWait, waiting: false, output);
                     }
                     return lease;
                 }
@@ -313,7 +313,7 @@ public sealed class MachinePanGlossQueue : IDisposable
                 if (!waitReported)
                 {
                     waitReported = true;
-                    NotifyAdmissionWait(onAdmissionWait, waiting: true);
+                    NotifyAdmissionWait(onAdmissionWait, waiting: true, output);
                     SlotWaitStarted?.Invoke(jobId);
                 }
                 // The notice goes first: a wait whose deadline passed before its first look still names the holder.
@@ -333,7 +333,7 @@ public sealed class MachinePanGlossQueue : IDisposable
         }
         finally
         {
-            if (waitReported) NotifyAdmissionWait(onAdmissionWait, waiting: false);
+            if (waitReported) NotifyAdmissionWait(onAdmissionWait, waiting: false, output);
             if (!transferred)
                 foreach (var owner in owners) owner.Dispose();
         }
@@ -372,9 +372,10 @@ public sealed class MachinePanGlossQueue : IDisposable
         }
     }
 
-    private static void NotifyAdmissionWait(Action<bool>? observer, bool waiting)
+    private static void NotifyAdmissionWait(Action<bool>? observer, bool waiting, object? output)
     {
         if (observer is null) return;
+        using var scope = InvocationOutput.Reinstate(output);
         try
         {
             observer(waiting);

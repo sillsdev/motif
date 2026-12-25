@@ -266,6 +266,8 @@ public sealed class ReviewReportExpandedTests
                 RepairedBaselineRows = 0,
                 GateWords = 2,
                 ScreenCost = new SIL.Motif.Contract.Responses.TrialScreenCost("screened", "ok", 10.0, 1.0),
+                WholeCorpusOperationId = "op-1",
+                WholeCorpusDetail = "example unmarkable reason",
             },
             Canary = new SIL.Motif.Contract.Responses.TrialCanary(5, 12345L, "sha256:" + new string('e', 64))
             {

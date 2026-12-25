@@ -1,7 +1,7 @@
 {
   "name": "parsimony-experimental",
   "description": "Experimental Parsimony evidence and Draft actions for morphotactics, review, cleanup, sound rules and natural classes.",
-  "instructions": "This profile exposes experimental Parsimony evidence and Draft actions, including creating category-owned affix slots and alternative templates, editing existing slots, template order, inflectional affix membership, allomorph conditions and alternate-form order. It can disable one confirmed duplicate ad hoc prohibition, retire a duplicate affix alternate form, author a simple ordered sound rule, and create, edit or selectively relink natural classes. It does not provide Apply or human-confirmed negative writes; only a person can Apply a Proposal. A pending keep does not suppress findings; run the measure again to see the current judgment state.",
+  "instructions": "This profile exposes experimental Parsimony evidence and Draft actions, including creating category-owned affix slots and alternative templates, editing existing slots, template order, inflectional affix membership, allomorph conditions and alternate-form order. It can disable one confirmed duplicate ad hoc prohibition, retire a duplicate affix alternate form, author a simple ordered sound rule, and create, edit or selectively relink natural classes. It does not provide Apply or human-confirmed negative writes; nothing touches the live project until Apply. A pending keep does not suppress findings; run the measure again to see the current judgment state.",
   "defaultDetail": "detailed",
   "tools": [
     { "tool": "motif_query" },

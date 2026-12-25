@@ -105,6 +105,14 @@ public sealed record TrialAffected(string Scope, string Universe, int Count, int
     /// <summary>What the parser said when a side's screen ended without an answer; null when no screen failed.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ScreenDetail { get; init; }
+
+    /// <summary>The operation id that made the set the whole corpus when <see cref="WholeCorpusReason"/> is <c>unmarkable:*</c>; null otherwise.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? WholeCorpusOperationId { get; init; }
+
+    /// <summary>Why the operation named by <see cref="WholeCorpusOperationId"/> could not be marked; null otherwise.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? WholeCorpusDetail { get; init; }
 }
 
 /// <summary>The seeded sample of words from outside the Affected Set that a Trial also measures; any change in it is an Alert.</summary>

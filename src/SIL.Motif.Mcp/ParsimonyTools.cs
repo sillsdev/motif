@@ -177,7 +177,7 @@ internal static class ParsimonyTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ParsimonyCommands.ReviseDisposition(
                 new ReviseParsimonyDispositionRequest(c.ProjectPath, c.ProductVersion, a.Required("draft"),
                     a.IntentJson("recordId", "expectedHeads", "disposition", "reason", "clearReason", "question")), c.Actor),
-                r => $"Draft now has {r.OperationCount} operations. Only a person can Apply this revision."))) { Requests = [typeof(ReviseParsimonyDispositionRequest)] },
+                r => $"Draft now has {r.OperationCount} operations. Saved to the Draft; nothing touches the live project until Apply."))) { Requests = [typeof(ReviseParsimonyDispositionRequest)] },
 
         new("motif_retract_parsimony_disposition",
             string.Empty,
@@ -195,7 +195,7 @@ internal static class ParsimonyTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ParsimonyCommands.RetractDisposition(
                 new RetractParsimonyDispositionRequest(c.ProjectPath, c.ProductVersion, a.Required("draft"),
                     a.IntentJson("recordId", "expectedHeads")), c.Actor),
-                r => $"Draft now has {r.OperationCount} operations. Only a person can Apply this retraction."))) { Requests = [typeof(RetractParsimonyDispositionRequest)] },
+                r => $"Draft now has {r.OperationCount} operations. Saved to the Draft; nothing touches the live project until Apply."))) { Requests = [typeof(RetractParsimonyDispositionRequest)] },
     ];
 
     internal static ListResourcesResult ListResources(bool includeMeasures) => new()

@@ -16,7 +16,7 @@ namespace SIL.Motif.Commands.Records;
 /// <summary>
 /// The <c>import --file</c> command: plans an edited record file against the saved project, lowers the plan to
 /// operations, and either reports what it found (a dry run, which writes nothing) or stages the operations in a new
-/// Draft. It never applies: only a person can Apply. The CLI and the MCP tool both call this and return
+/// Draft. It never applies: nothing touches the live project until Apply. The CLI and the MCP tool both call this and return
 /// its <see cref="RecordImportResponse"/>.
 /// </summary>
 public static partial class RecordImportCommand
