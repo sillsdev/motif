@@ -212,7 +212,7 @@ public abstract class ApplyPromotionGatingFixtureBase
         PinReportParser(database, new ReviewReportId(report.ReportId), "green");
     }
 
-    private void PinReportParser(MotifDatabase database, ReviewReportId reportId, string scenario)
+    protected void PinReportParser(MotifDatabase database, ReviewReportId reportId, string scenario)
     {
         {
             var report = new ReviewReportRepository(database).ReadManifest(reportId)!.Summary;
