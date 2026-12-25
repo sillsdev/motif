@@ -645,7 +645,6 @@ public sealed class SourceApprovalPart3Tests(PristineProjectFixture pristine, So
     public void AnApprovalIsStoredAtTheWordNumberTheSourceIndexGivesThatWord()
     {
         var world = World_();
-        Capture(world.Path);
         using (var database = ProjectMotifDatabase.Open(world.Path)) SIL.Motif.Worker.Sources.SourceIndexRefresh.Run(database);
         var indexed = SourcePassageQuery.Query(new SourcePassageRequest(world.Path, "WEB", "MAT 1", 200));
         Assert.True(indexed.Succeeded, indexed.Refusal?.Message);
@@ -654,7 +653,6 @@ public sealed class SourceApprovalPart3Tests(PristineProjectFixture pristine, So
 
         Assert.Equal(1, Stage(world, keeps.Anchor, world.Keeps).Approved);
         Applied(world.Path);
-        Capture(world.Path);
         using (var database = ProjectMotifDatabase.Open(world.Path)) SIL.Motif.Worker.Sources.SourceIndexRefresh.Run(database);
 
         var read = SourcePassageQuery.Query(new SourcePassageRequest(world.Path, "WEB", "MAT 1", 200));
