@@ -16,7 +16,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void UnchangedWordsAreCountedInTheSummaryAndHaveNoRows()
     {
-        using var fixture = new Fixture(_root, extraWords: FewWords);
+        using var fixture = new Fixture(_shared, extraWords: FewWords);
 
         var produced = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!;
 
@@ -42,7 +42,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     {
         // Every third word is gained (110 > bound), and every seventh has three places.
         const int extraWords = (ProposalDifferenceListing.MostWordsPerGroup + 10) * 3;
-        using var fixture = new Fixture(_root, extraWords: extraWords, placesOfExtraWord: i => i % 7 == 0 ? 3 : 1);
+        using var fixture = new Fixture(_shared, extraWords: extraWords, placesOfExtraWord: i => i % 7 == 0 ? 3 : 1);
 
         var produced = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!;
 
@@ -77,7 +77,7 @@ public sealed partial class ProposalDifferenceCommandsTests
 
     private void AssertListingTheSameInputAgainChoosesTheSameWords(int extraWords)
     {
-        using var fixture = new Fixture(_root, extraWords: extraWords, variedExtraWords: true);
+        using var fixture = new Fixture(_shared, extraWords: extraWords, variedExtraWords: true);
         var first = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!;
         var firstWords = AllListedWords(fixture, first.Summary.DifferenceId);
         fixture.Sql($"UPDATE ProposalDifferences SET SummaryJson = SummaryJson || ' ' WHERE DifferenceId = '{first.Summary.DifferenceId}';");
@@ -95,7 +95,7 @@ public sealed partial class ProposalDifferenceCommandsTests
 
     private void AssertEveryCountSaysHowManyOfItsWordsAreListed(int extraWords, bool variedExtraWords)
     {
-        using var fixture = new Fixture(_root, extraWords: extraWords, variedExtraWords: variedExtraWords);
+        using var fixture = new Fixture(_shared, extraWords: extraWords, variedExtraWords: variedExtraWords);
 
         var summary = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
 
@@ -124,7 +124,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void ASummarySavedBeforeTheBoundReadsAsHavingListedEveryWord()
     {
-        using var fixture = new Fixture(_root);
+        using var fixture = new Fixture(_shared);
         var id = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary.DifferenceId;
         var json = fixture.SummaryJson(id);
         var old = JsonNode.Parse(json)!.AsObject();
@@ -151,7 +151,7 @@ public sealed partial class ProposalDifferenceCommandsTests
 
     private void AssertSummaryStaysUnderEightKilobytes(int extraWords)
     {
-        using var fixture = new Fixture(_root, extraWords: extraWords, variedExtraWords: true, limitedExtraWords: true);
+        using var fixture = new Fixture(_shared, extraWords: extraWords, variedExtraWords: true, limitedExtraWords: true);
 
         var summary = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
 
@@ -170,7 +170,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void AWordWithMorePlacesThanTheBoundListsTheFirstInReadingOrderAndCountsTheRest()
     {
-        using var fixture = new Fixture(_root, extraWords: 30, placesOfExtraWord: i => i == 0 ? 25 : 1);
+        using var fixture = new Fixture(_shared, extraWords: 30, placesOfExtraWord: i => i == 0 ? 25 : 1);
         var produced = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!;
         var id = produced.Summary.DifferenceId;
 
@@ -226,7 +226,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void ADifferenceSavedBeforeThePlaceBoundReadsAsHavingListedEveryPlace()
     {
-        using var fixture = new Fixture(_root, extraWords: 30, placesOfExtraWord: i => i == 0 ? 7 : 1);
+        using var fixture = new Fixture(_shared, extraWords: 30, placesOfExtraWord: i => i == 0 ? 7 : 1);
         var id = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary.DifferenceId;
 
         var page = ProposalDifferenceCommands.Show(fixture.ShowRequest() with { Word = "w00000" }).Value!.Occurrences!;
