@@ -216,6 +216,9 @@ var actor = commandPolicy.AutonomousEnabled
     ? SIL.Motif.Contract.Requests.Actor.Agent(cliIdentity)
     : SIL.Motif.Contract.Requests.Actor.Person(cliIdentity);
 
+Refusal? GuardInputRead(string? path, string? project, string argument) =>
+    path is null or "-" or "true" ? null : ReadFileGuard.Check(path, project, actor, argument: argument);
+
 if (args.Length > 0 && args[0] == "help")
     return HelpCommand.Run(args[1..], commandPolicy, output, error);
 
@@ -557,6 +560,11 @@ try
             {
                 if (flags.ContainsKey("intent"))
                     return Usage("Give --notes-tsv or --intent, not both.", asJson);
+                if (GuardInputRead(notesTsv, flags.GetValueOrDefault("project"), "notes-tsv") is { } notesRefused)
+                {
+                    result = RenderCommand(CommandOutcome<object>.Refused(notesRefused));
+                    break;
+                }
                 if (!File.Exists(notesTsv)) return Usage($"The --notes-tsv file '{notesTsv}' does not exist.", asJson);
                 try
                 {
@@ -574,6 +582,11 @@ try
                     return Usage("Give --entries-file or --intent, not both.", asJson);
                 if (!flags.TryGetValue("tag", out var attributionTag))
                     return Usage("--entries-file needs --tag '<source>@<revision> <licence>'.", asJson);
+                if (GuardInputRead(entriesFile, flags.GetValueOrDefault("project"), "entries-file") is { } entriesRefused)
+                {
+                    result = RenderCommand(CommandOutcome<object>.Refused(entriesRefused));
+                    break;
+                }
                 if (!File.Exists(entriesFile)) return Usage($"The --entries-file '{entriesFile}' does not exist.", asJson);
                 try
                 {
@@ -775,6 +788,11 @@ try
                 !flags.TryGetValue("intents", out var batchFile))
                 return Usage("Usage: motif compose-batch --draft <name> --project <fwdata> --intents <file.json> [--validate] [--json]",
                     asJson);
+            if (GuardInputRead(batchFile, batchProject, "intents") is { } batchRefused)
+            {
+                result = RenderCommand(CommandOutcome<object>.Refused(batchRefused));
+                break;
+            }
             if (!File.Exists(batchFile))
                 return Usage($"The --intents file '{batchFile}' does not exist.", asJson);
             result = RenderProposal(ProposalCommands.ComposeBatch(new ComposeBatchRequest(
@@ -896,6 +914,11 @@ try
                     "(--intent '<closed intent JSON>' | --changes-tsv <file>)", asJson);
             if (decisionTsvPath is not null && flags.ContainsKey("cite-source"))
                 return Usage("--changes-tsv cannot be combined with --cite-source: cite each Answer in its rationale column.", asJson);
+            if (GuardInputRead(decisionTsvPath, decisionProject, "changes-tsv") is { } decisionRefused)
+            {
+                result = RenderCommand(CommandOutcome<object>.Refused(decisionRefused));
+                break;
+            }
             var decisionTsv = decisionTsvPath is null ? null : File.ReadAllText(decisionTsvPath);
             result = RenderProposal(ComposeWithCitation(decisionProject, decisionDraft, decisionIntent,
                 () => ProposalCommands.ComposeEditAnalysisDecision(new ComposeEditAnalysisDecisionRequest(
@@ -1151,8 +1174,8 @@ try
         case "check":
             if (positionals.Count != 1 || !flags.TryGetValue("project", out var checkProject))
                 return Usage(UsageLineFor("check"), asJson);
-            var checkWords = CheckWords(flags, "words");
-            var checkNever = CheckWords(flags, "never");
+            var checkWords = CheckWords(flags, "words", checkProject, actor);
+            var checkNever = CheckWords(flags, "never", checkProject, actor);
             if (!checkWords.Succeeded || !checkNever.Succeeded)
                 result = RenderCommand(CommandOutcome<CheckResponse>.Refused((checkWords.Refusal ?? checkNever.Refusal)!));
             else
@@ -1227,6 +1250,11 @@ try
             {
                 if (!flags.ContainsKey("wait"))
                     return Usage("--expect-loss needs --wait: the gate is read when the Trial completes.", asJson);
+                if (GuardInputRead(expectLossPath, trialProject, "expect-loss") is { } lossRefused)
+                {
+                    result = RenderCommand(CommandOutcome<object>.Refused(lossRefused));
+                    break;
+                }
                 var expectedList = DeclaredReadingChanges.ReadWordList(expectLossPath);
                 if (!expectedList.Succeeded)
                 {
@@ -1240,6 +1268,11 @@ try
             {
                 if (!flags.ContainsKey("wait"))
                     return Usage("--expect-gold-doubled needs --wait: the gate is read when the Trial completes.", asJson);
+                if (GuardInputRead(goldDoubledPath, trialProject, "expect-gold-doubled") is { } doubledRefused)
+                {
+                    result = RenderCommand(CommandOutcome<object>.Refused(doubledRefused));
+                    break;
+                }
                 var (goldDoubledLines, goldDoubledProblem) = DeclaredReadingChanges.ReadGoldDoubled(goldDoubledPath);
                 if (goldDoubledLines is null) return Usage(goldDoubledProblem!, asJson);
                 expectedGoldDoubled = goldDoubledLines;
@@ -1249,6 +1282,11 @@ try
             {
                 if (!flags.ContainsKey("wait"))
                     return Usage("--expect-open needs --wait: the gate is read when the Trial completes.", asJson);
+                if (GuardInputRead(openPath, trialProject, "expect-open") is { } openRefused)
+                {
+                    result = RenderCommand(CommandOutcome<object>.Refused(openRefused));
+                    break;
+                }
                 var (openLines, openProblem) = DeclaredReadingChanges.ReadOpen(openPath);
                 if (openLines is null) return Usage(openProblem!, asJson);
                 expectedOpen = openLines;
@@ -1258,6 +1296,11 @@ try
             {
                 if (!flags.ContainsKey("wait"))
                     return Usage("--expect-capped needs --wait: the gate is read when the Trial completes.", asJson);
+                if (GuardInputRead(expectCappedPath, trialProject, "expect-capped") is { } cappedRefused)
+                {
+                    result = RenderCommand(CommandOutcome<object>.Refused(cappedRefused));
+                    break;
+                }
                 var cappedList = DeclaredReadingChanges.ReadWordList(expectCappedPath);
                 if (!cappedList.Succeeded)
                 {
@@ -1271,6 +1314,11 @@ try
             {
                 if (!flags.ContainsKey("wait"))
                     return Usage("--expect-gain needs --wait: the targets are reported when the Trial completes.", asJson);
+                if (GuardInputRead(expectGainPath, trialProject, "expect-gain") is { } gainRefused)
+                {
+                    result = RenderCommand(CommandOutcome<object>.Refused(gainRefused));
+                    break;
+                }
                 var gainList = DeclaredReadingChanges.ReadWordList(expectGainPath);
                 if (!gainList.Succeeded)
                 {
@@ -1519,6 +1567,11 @@ try
                 if (positionals.Count != 0 || !flags.TryGetValue("project", out var attemptProject) ||
                     !flags.TryGetValue("plan", out var attemptPlan))
                     return Usage(UsageLineFor("parsimony --rule-attempts"), asJson);
+                if (GuardInputRead(attemptPlan, attemptProject, "plan") is { } planRefused)
+                {
+                    result = RenderCommand(CommandOutcome<object>.Refused(planRefused));
+                    break;
+                }
                 if (!File.Exists(attemptPlan))
                     return Usage($"The --plan file '{attemptPlan}' does not exist.", asJson);
                 result = RenderCommand(RuleAttemptCommands.Check(
@@ -1958,6 +2011,11 @@ try
                 string commentBody = "";
                 if (flags.TryGetValue("file", out var commentFile))
                 {
+                    if (GuardInputRead(commentFile, commentProject, "file") is { } commentRefused)
+                    {
+                        result = RenderCommand(CommandOutcome<object>.Refused(commentRefused));
+                        break;
+                    }
                     if (!File.Exists(commentFile))
                         return Usage("The file '" + commentFile + "' does not exist. " + commentUsage, asJson);
                     commentBody = File.ReadAllText(commentFile);
@@ -1999,6 +2057,11 @@ try
                     {
                         if (!long.TryParse(pictureCommentText, out var parsedComment)) return Usage(pictureUsage, asJson);
                         pictureComment = parsedComment;
+                    }
+                    if (GuardInputRead(pictureFile, pictureProject, "file") is { } pictureRefused)
+                    {
+                        result = RenderCommand(CommandOutcome<object>.Refused(pictureRefused));
+                        break;
                     }
                     if (new FileInfo(pictureFile).Length > PictureScaler.MaxSourceBytes)
                         return Usage("This file is " + new FileInfo(pictureFile).Length + " bytes; Motif reads picture files up to " +
@@ -2097,6 +2160,11 @@ try
                 string textBody;
                 if (flags.TryGetValue("file", out var textFile))
                 {
+                    if (GuardInputRead(textFile, textProject, "file") is { } textRefused)
+                    {
+                        result = RenderCommand(CommandOutcome<object>.Refused(textRefused));
+                        break;
+                    }
                     if (!File.Exists(textFile))
                         return Usage("The file '" + textFile + "' does not exist. " + textUsage, asJson);
                     textBody = File.ReadAllText(textFile);
@@ -2131,7 +2199,15 @@ try
             var trialRequest = TrialCli.Request(trialReadProject, positionals[1], flags, out var trialProblem);
             if (trialRequest is null) return Usage(trialProblem + " " + UsageLineFor("proposal trial"), asJson);
             if (ProposalTrialReads.Validate(trialRequest, actor) is { } trialInvalid)
+            {
+                if (trialInvalid.Code == RefusalCodes.ReadInputOutsideAllowedRoots)
+                {
+                    result = RenderCommand(CommandOutcome<ProposalTrialAnswer>.Refused(trialInvalid));
+                    alreadyRendered = true;
+                    break;
+                }
                 return Usage(trialInvalid.Message + " " + UsageLineFor("proposal trial"), asJson);
+            }
             var trialOutcome = ProposalTrialReads.Run(trialRequest, actor, JobRunnerLaunchOptions.ResolveParserPath());
             result = RenderCommand(trialOutcome);
             alreadyRendered = true;
@@ -2150,6 +2226,11 @@ try
                 !flags.TryGetValue("input", out var handInput) || handInput == "true" ||
                 flags.Keys.Any(key => key is not ("project" or "input" or "json")))
                 return Usage(UsageLineFor("hand-analysis check"), asJson);
+            if (GuardInputRead(handInput, handProject, "input") is { } handRefused)
+            {
+                result = RenderCommand(CommandOutcome<HandAnalysisCheckResponse>.Refused(handRefused));
+                break;
+            }
             string handJson;
             try { handJson = File.ReadAllText(handInput); }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
@@ -2279,6 +2360,11 @@ try
                 string? gdrAddBody = null;
                 if (flags.TryGetValue("from-file", out var gdrAddFile))
                 {
+                    if (GuardInputRead(gdrAddFile, gdrAddProject, "from-file") is { } gdrAddRefused)
+                    {
+                        result = RenderCommand(CommandOutcome<object>.Refused(gdrAddRefused));
+                        break;
+                    }
                     try
                     {
                         gdrAddBody = gdrAddFile == "-"
@@ -2328,6 +2414,11 @@ try
                     flags.GetValueOrDefault("dry-run", "true") != "true" ||
                     flags.TryGetValue("draft", out var gdrBatchDraft) && (gdrBatchDraft == "true" || draftAt + 1 >= args.Length || args[draftAt + 1].StartsWith("--", StringComparison.Ordinal)))
                     return Usage(string.Join(" OR ", CommandCatalog.Find("guide decide")!.Cli!.UsageLines), asJson);
+                if (GuardInputRead(gdrBatchFrom, gdrBatchProject, "from") is { } gdrBatchRefused)
+                {
+                    result = RenderCommand(CommandOutcome<object>.Refused(gdrBatchRefused));
+                    break;
+                }
                 string gdrBatchText;
                 try
                 {
@@ -2361,6 +2452,11 @@ try
                         flags.Keys.Any(key => key is not ("project" or "from-file" or "draft" or "json" or "autonomous")) ||
                         gdrDraft == "true")
                         return Usage(UsageLineFor("guide edit"), asJson);
+                    if (GuardInputRead(gdrFile, gdrEditProject, "from-file") is { } gdrFileRefused)
+                    {
+                        result = RenderCommand(CommandOutcome<object>.Refused(gdrFileRefused));
+                        break;
+                    }
                     string gdrMarkdown;
                     try
                     {
@@ -2568,6 +2664,11 @@ try
             {
                 if (positionals.Count != 0 || flags.Keys.Any(key => key is not ("project" or "query-json" or "json" or "cursor" or "out" or "force")))
                     return Usage(queryUsage, asJson);
+                if (GuardInputRead(queryJsonSource, queryProject, "query-json") is { } queryJsonRefused)
+                {
+                    result = RenderCommand(CommandOutcome<object>.Refused(queryJsonRefused));
+                    break;
+                }
                 string queryJson;
                 try
                 {
@@ -2673,8 +2774,14 @@ try
             switch (positionals[0])
             {
                 case "save":
-                    if (positionals.Count != 1 || !flags.TryGetValue("file", out var phonologyFile) ||
-                        !File.Exists(phonologyFile))
+                    if (positionals.Count != 1 || !flags.TryGetValue("file", out var phonologyFile))
+                        return Usage(UsageLineFor("phonology-examples save"), asJson);
+                    if (GuardInputRead(phonologyFile, phonologyProject, "file") is { } phonologyRefused)
+                    {
+                        result = RenderCommand(CommandOutcome<object>.Refused(phonologyRefused));
+                        break;
+                    }
+                    if (!File.Exists(phonologyFile))
                         return Usage(UsageLineFor("phonology-examples save"), asJson);
                     try
                     {
@@ -2947,6 +3054,11 @@ try
                     if (flags.ContainsKey("non-words") && (sub != "test" || string.IsNullOrWhiteSpace(nonWords)))
                         return Usage(UsageLineFor("hypothesis " + sub), asJson);
                     var hypothesisFile = flags.GetValueOrDefault("file");
+                    if (GuardInputRead(hypothesisFile, hypothesisProject, "file") is { } hypothesisRefused)
+                    {
+                        result = RenderCommand(CommandOutcome<object>.Refused(hypothesisRefused));
+                        break;
+                    }
                     if (hypothesisFile is null ? nonWords is null : !File.Exists(hypothesisFile))
                         return Usage(UsageLineFor("hypothesis " + sub), asJson);
                     var fileJson = hypothesisFile is null ? "{}" : File.ReadAllText(hypothesisFile);
@@ -3323,6 +3435,11 @@ try
                         : Array.Empty<string>();
                     var wordsFilePath = flags.GetValueOrDefault("words-file");
                     if (wordsFilePath == "true") return Usage(UsageLineFor("selection set-default"), asJson);
+                    if (GuardInputRead(wordsFilePath, selectionProject, "words-file") is { } selectionWordsRefused)
+                    {
+                        result = RenderCommand(CommandOutcome<object>.Refused(selectionWordsRefused));
+                        break;
+                    }
                     var wordFile = WordListFile.ResolveWithCounts(addedWords, wordsFilePath);
                     if (!wordFile.Succeeded)
                     {
@@ -3568,6 +3685,11 @@ try
             if (!TryParseGuidList(flags.GetValueOrDefault("texts"), out var assessTextIds))
                 return Usage(AssessUsage(), asJson);
             flags.TryGetValue("words", out var assessWordsFile);
+            if (GuardInputRead(assessWordsFile, positionals[0], "words") is { } assessWordsRefused)
+            {
+                result = RenderCommand(CommandOutcome<object>.Refused(assessWordsRefused));
+                break;
+            }
             var assessWordList = WordListFile.Resolve(null, assessWordsFile);
             if (!assessWordList.Succeeded)
             {
@@ -4188,7 +4310,8 @@ static bool TryParseExpectedContext(string? value, out ExpectedContext? expected
 }
 
 // The words of --<name> (a comma list) or of --<name>-file. A flag that names nothing is refused, not skipped.
-static CommandOutcome<IReadOnlyList<string>> CheckWords(IReadOnlyDictionary<string, string> flags, string name)
+static CommandOutcome<IReadOnlyList<string>> CheckWords(IReadOnlyDictionary<string, string> flags, string name,
+    string? projectPath, SIL.Motif.Contract.Requests.Actor actor)
 {
     CommandOutcome<IReadOnlyList<string>> Invalid(string message) => CommandOutcome<IReadOnlyList<string>>.Refused(
         new Refusal(RefusalCodes.CheckWordsInvalid, FailureReason.InvalidArgument, message));
@@ -4199,7 +4322,12 @@ static CommandOutcome<IReadOnlyList<string>> CheckWords(IReadOnlyDictionary<stri
     if (inline == "true" || file == "true" || filed && string.IsNullOrWhiteSpace(file))
         return Invalid($"--{name}{(filed ? "-file" : "")} needs a value; to check the word 'true', put it in a --{name}-file.");
     if (listed && filed) return Invalid($"Give --{name} or --{name}-file, not both.");
-    if (filed) return WordListFile.Resolve(null, file);
+    if (filed)
+    {
+        if (ReadFileGuard.Check(file, projectPath, actor, argument: name + "-file") is { } confined)
+            return CommandOutcome<IReadOnlyList<string>>.Refused(confined);
+        return WordListFile.Resolve(null, file);
+    }
     if (!listed) return CommandOutcome<IReadOnlyList<string>>.Success([]);
     var words = inline!.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     if (words.Length == 0) return Invalid($"--{name} names no word.");

@@ -284,8 +284,9 @@ public static class OutFileGuard
     /// </summary>
     internal static string RealPath(string path)
     {
-        var pending = new Stack<string>(MachineScope.FullPath(path).Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries).Reverse());
-        var current = Path.GetPathRoot(MachineScope.FullPath(path))!;
+        var full = MachineScope.FullPath(path);
+        var (current, initialSegments) = SplitRooted(full, Path.DirectorySeparatorChar);
+        var pending = new Stack<string>(initialSegments.Reverse());
         var hops = 0;
         while (pending.Count > 0)
         {
@@ -295,12 +296,45 @@ public static class OutFileGuard
             try { target = info.LinkTarget; }
             catch (IOException) { }
             if (target is null) { current = next; continue; }
-            if (++hops > 40) return Path.Combine(Path.GetPathRoot(next)!, "unresolved-link-chain");
-            var full = MachineScope.FullPath(Path.IsPathRooted(target) ? target : Path.Combine(current, target));
-            current = Path.GetPathRoot(full)!;
-            foreach (var part in full.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries).Reverse()) pending.Push(part);
+            if (++hops > 40) return Path.Combine(PathRoot(next, Path.DirectorySeparatorChar), "unresolved-link-chain");
+            var resolved = MachineScope.FullPath(Path.IsPathRooted(target) ? target : Path.Combine(current, target));
+            var (targetRoot, targetSegments) = SplitRooted(resolved, Path.DirectorySeparatorChar);
+            current = targetRoot;
+            for (var i = targetSegments.Length - 1; i >= 0; i--) pending.Push(targetSegments[i]);
         }
         return current;
+    }
+
+    /// <summary>Splits a full path into its platform root and the directory/file segments after that root.</summary>
+    internal static (string Root, string[] Segments) SplitRooted(string full, char separator)
+    {
+        var root = PathRoot(full, separator);
+        var rest = full[root.Length..];
+        if (separator == '\\') rest = rest.Replace('/', '\\');
+        return (root, rest.Split(separator, StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    /// <summary>The root prefix of <paramref name="full"/> for the given separator: <c>/</c> on Unix; drive, UNC, or extended-length prefix on Windows.</summary>
+    internal static string PathRoot(string full, char separator)
+    {
+        if (separator == '/') return full.StartsWith('/') ? "/" : "";
+        var normalized = full.Replace('/', '\\');
+        if (normalized.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
+        {
+            var parts = normalized[8..].Split('\\', StringSplitOptions.RemoveEmptyEntries);
+            return parts.Length >= 2 ? $@"\\?\UNC\{parts[0]}\{parts[1]}\" : @"\\?\UNC\";
+        }
+        if (normalized.StartsWith(@"\\?\", StringComparison.Ordinal) && normalized.Length >= 6 &&
+            char.IsAsciiLetter(normalized[4]) && normalized[5] == ':')
+            return normalized.Length >= 7 && normalized[6] == '\\' ? normalized[..7] : normalized[..6];
+        if (normalized.StartsWith(@"\\", StringComparison.Ordinal))
+        {
+            var parts = normalized[2..].Split('\\', StringSplitOptions.RemoveEmptyEntries);
+            return parts.Length >= 2 ? $@"\\{parts[0]}\{parts[1]}\" : @"\\";
+        }
+        if (normalized.Length >= 2 && char.IsAsciiLetter(normalized[0]) && normalized[1] == ':')
+            return normalized.Length >= 3 && normalized[2] == '\\' ? normalized[..3] : normalized[..2];
+        return normalized.StartsWith('\\') ? @"\" : "";
     }
 
     private static Refusal Invalid(string message) => new(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument, message);

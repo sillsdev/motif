@@ -6,6 +6,7 @@ using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Settings;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.Platform;
 
 namespace SIL.Motif.Commands;
@@ -122,21 +123,22 @@ public static class ReadFileGuard
                 {
                     var isLink = entry.LinkTarget is not null || (entry.Attributes & FileAttributes.ReparsePoint) != 0;
                     var isDir = (entry.Attributes & FileAttributes.Directory) != 0;
-                    if (isDir)
+                    if (isLink)
                     {
-                        if (!isLink)
+                        var target = OutFileGuard.RealPath(entry.FullName);
+                        if (isDir || Directory.Exists(target))
                         {
-                            if (visited.Add(entry.FullName)) pending.Push(entry.FullName);
-                            continue;
+                            if (!Inside(target, roots)) return Confined(path, roots, argument);
+                            if (visited.Add(target)) pending.Push(target);
                         }
-                        var targetDir = OutFileGuard.RealPath(entry.FullName);
-                        if (!Inside(targetDir, roots)) return Confined(path, roots, argument);
-                        if (Directory.Exists(targetDir) && visited.Add(targetDir)) pending.Push(targetDir);
+                        else if (searchPattern is null || Matches(entry.Name, searchPattern))
+                        {
+                            if (!Inside(target, roots)) return Confined(path, roots, argument);
+                        }
                     }
-                    else if (isLink && (searchPattern is null || Matches(entry.Name, searchPattern)))
+                    else if (isDir)
                     {
-                        var targetFile = OutFileGuard.RealPath(entry.FullName);
-                        if (!Inside(targetFile, roots)) return Confined(path, roots, argument);
+                        if (visited.Add(entry.FullName)) pending.Push(entry.FullName);
                     }
                 }
             }
@@ -209,6 +211,58 @@ public static class ReadFileGuard
             if (rawPart.StartsWith(ResolvedCorpus.SourcePrefix, StringComparison.OrdinalIgnoreCase)) continue;
             if (CheckDirectory(rawPart, projectPath, actor, cwd, argument, searchPattern: "*.txt") is { } refused)
                 return refused;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Validates every document source inside a parsed corpus bundle for an agent, refusing remote URLs,
+    /// <c>file:</c> URIs, non-file URI schemes, and local paths outside allowed read roots.
+    /// </summary>
+    public static Refusal? CheckBundleSources(CorpusBundle bundle, string? projectPath, Actor actor, string? workingDirectory = null)
+    {
+        ArgumentNullException.ThrowIfNull(bundle);
+        ArgumentNullException.ThrowIfNull(actor);
+        if (!actor.IsAgent) return null;
+        const string argument = "bundle.documents[].source";
+        var cwd = EffectiveWorkingDirectory(workingDirectory);
+        IReadOnlyList<string> roots;
+        try { roots = AllowedRoots(projectPath, cwd); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException
+            or NotSupportedException)
+        {
+            return Confined("", [], argument);
+        }
+        foreach (var entry in bundle.Documents)
+        {
+            switch (entry.Source)
+            {
+                case DocumentSource.Url:
+                    return new Refusal(
+                        RefusalCodes.ReadInputOutsideAllowedRoots,
+                        FailureReason.Refused,
+                        $"An agent may not fetch remote URLs from {argument}.",
+                        new Dictionary<string, string>(StringComparer.Ordinal)
+                        {
+                            ["argument"] = argument,
+                            ["allowedRoots"] = string.Join(";", roots),
+                        });
+                case DocumentSource.File file:
+                    if (file.Path.TrimStart().StartsWith("file:", StringComparison.OrdinalIgnoreCase) ||
+                        (Uri.TryCreate(file.Path, UriKind.Absolute, out var uri) && !uri.IsFile))
+                        return new Refusal(
+                            RefusalCodes.ReadInputOutsideAllowedRoots,
+                            FailureReason.Refused,
+                            $"An agent may read {argument} only as a local file inside allowed roots, not a URI.",
+                            new Dictionary<string, string>(StringComparer.Ordinal)
+                            {
+                                ["argument"] = argument,
+                                ["allowedRoots"] = string.Join(";", roots),
+                            });
+                    if (Check(file.Path, projectPath, actor, cwd, argument) is { } refused)
+                        return refused;
+                    break;
+            }
         }
         return null;
     }

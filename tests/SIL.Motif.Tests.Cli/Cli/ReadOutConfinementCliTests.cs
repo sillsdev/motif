@@ -119,5 +119,20 @@ public sealed class ReadOutConfinementCliTests : IDisposable
 
         var personExplain = Run("explain", "--load", secret);
         Assert.DoesNotContain("read.input-outside-allowed-roots", personExplain.Output + personExplain.Error, StringComparison.Ordinal);
+
+        var refusedProposalTrial = Run("proposal", "trial", "p1", "--project", "absent.fwdata", "--refresh-report", "--expect-loss", secret, "--autonomous");
+        Assert.NotEqual(0, refusedProposalTrial.ExitCode);
+        Assert.Contains("read.input-outside-allowed-roots", refusedProposalTrial.Output + refusedProposalTrial.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("SECRET_CLI_CANARY", refusedProposalTrial.Output + refusedProposalTrial.Error, StringComparison.Ordinal);
+
+        var refusedAssess = Run("assess", "absent.fwdata", "--words", secret, "--autonomous");
+        Assert.NotEqual(0, refusedAssess.ExitCode);
+        Assert.Contains("read.input-outside-allowed-roots", refusedAssess.Output + refusedAssess.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("SECRET_CLI_CANARY", refusedAssess.Output + refusedAssess.Error, StringComparison.Ordinal);
+
+        var refusedBatch = Run("compose-batch", "--draft", "d1", "--project", "absent.fwdata", "--intents", secret, "--autonomous");
+        Assert.NotEqual(0, refusedBatch.ExitCode);
+        Assert.Contains("read.input-outside-allowed-roots", refusedBatch.Output + refusedBatch.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("SECRET_CLI_CANARY", refusedBatch.Output + refusedBatch.Error, StringComparison.Ordinal);
     }
 }

@@ -94,7 +94,7 @@ public sealed record CorpusBundle(
                 var source = DocumentSource.Parse(raw);
 
                 // Resolved against the bundle's own directory, not the caller's cwd, so a bundle stays portable.
-                if (source is DocumentSource.File file && !Path.IsPathRooted(file.Path))
+                if (source is DocumentSource.File file && !Path.IsPathRooted(file.Path) && !IsUriText(file.Path))
                     source = new DocumentSource.File(MachineScope.FullPath(Path.Combine(baseDirectory, file.Path)));
 
                 entries.Add(new BundleEntry(
@@ -118,6 +118,10 @@ public sealed record CorpusBundle(
 
         return new CorpusBundle(corpusId, new CorpusProvenance(origin, tokenisation, qualification), entries);
     }
+
+    private static bool IsUriText(string value) =>
+        value.TrimStart().StartsWith("file:", StringComparison.OrdinalIgnoreCase) ||
+        (Uri.TryCreate(value, UriKind.Absolute, out var uri) && !uri.IsFile);
 
     private static LicenceCapabilities? ReadCapabilities(JsonElement parent)
     {

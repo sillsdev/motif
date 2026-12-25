@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Projection;
@@ -52,13 +53,17 @@ public static class CorpusCommands
     }
 
     /// <summary>Take in a whole corpus bundle written by a fetching tool.</summary>
-    public static CommandOutcome<CorpusBundleAddedResponse> AddBundle(AddCorpusBundleRequest request)
+    public static CommandOutcome<CorpusBundleAddedResponse> AddBundle(AddCorpusBundleRequest request, Actor? actor = null)
     {
+        if (actor is not null && ReadFileGuard.Check(request.BundlePath, request.FwDataPath, actor, argument: "bundle") is { } bundleRefused)
+            return CommandOutcome<CorpusBundleAddedResponse>.Refused(bundleRefused);
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) =>
         {
             try
             {
                 var bundle = CorpusBundle.ReadFile(request.BundlePath);
+                if (actor is not null && ReadFileGuard.CheckBundleSources(bundle, request.FwDataPath, actor) is { } sourceRefused)
+                    return CommandOutcome<CorpusBundleAddedResponse>.Refused(sourceRefused);
                 var ingestion = new CorpusIngestion(StoreFor(database));
                 var corpus = ingestion.AddBundleAsync(bundle).GetAwaiter().GetResult();
 
@@ -73,9 +78,11 @@ public static class CorpusCommands
             catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException
                                           or ArgumentException or IOException)
             {
+                var isAgent = actor?.IsAgent == true;
                 return CommandOutcome<CorpusBundleAddedResponse>.Refused(new Refusal(
-                    "corpus.bundle-invalid", FailureReason.InvalidArgument, ex.Message,
-                    Fact(("bundlePath", request.BundlePath))));
+                    "corpus.bundle-invalid", FailureReason.InvalidArgument,
+                    isAgent ? "The corpus bundle could not be read or is invalid." : ex.Message,
+                    Fact(("bundlePath", isAgent ? Path.GetFileName(request.BundlePath) : request.BundlePath))));
             }
         });
     }

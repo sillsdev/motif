@@ -214,4 +214,49 @@ public sealed class McpReadConfinementTests : IDisposable
         Assert.NotEqual(true, fromExtra.IsError);
         Assert.Contains("motif_overview", fromExtra.StructuredContent!.Value.GetRawText(), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task SourceAddBundleConfinesDocumentSourcesAndRefusesUrls()
+    {
+        using var _ = ScopedEnv();
+        KnownProjectTestSetup.AssignUniqueTag(_worker, _projectPath, "readconf");
+
+        string WriteBundle(string name, string sourceValue)
+        {
+            var path = Path.Combine(_projectDir, name);
+            var json = $$"""
+                {
+                  "corpusId": "btest",
+                  "origin": { "description": "test", "retrievedUtc": "2026-01-01T00:00:00Z" },
+                  "tokenisation": { "method": "motif-basic", "version": "1" },
+                  "documents": [{ "documentId": "d1", "source": {{JsonSerializer.Serialize(sourceValue)}} }]
+                }
+                """;
+            File.WriteAllText(path, json);
+            return path;
+        }
+
+        var outsideBundle = WriteBundle("outside.bundle.json", _secretFile);
+        AssertConfined(await CallAsync("motif_source_add", new()
+            { ["project"] = _projectPath, ["id"] = "btest", ["name"] = "B", ["kind"] = "corpus", ["bundle"] = outsideBundle }), _secretFile);
+
+        var url = "http://127.0.0.1:9/secret-endpoint";
+        var urlBundle = WriteBundle("url.bundle.json", url);
+        var urlResult = await CallAsync("motif_source_add", new()
+            { ["project"] = _projectPath, ["id"] = "btest", ["name"] = "B", ["kind"] = "corpus", ["bundle"] = urlBundle });
+        AssertConfined(urlResult);
+        Assert.DoesNotContain(url, string.Join("\n", urlResult.Content.OfType<TextContentBlock>().Select(b => b.Text)), StringComparison.Ordinal);
+
+        var fileUriBundle = WriteBundle("fileuri.bundle.json", "file://" + _secretFile);
+        AssertConfined(await CallAsync("motif_source_add", new()
+            { ["project"] = _projectPath, ["id"] = "btest", ["name"] = "B", ["kind"] = "corpus", ["bundle"] = fileUriBundle }), _secretFile);
+
+        var insideDoc = Path.Combine(_projectDir, "doc.txt");
+        File.WriteAllText(insideDoc, "hello world");
+        var validBundle = WriteBundle("valid.bundle.json", "doc.txt");
+        var validResult = await CallAsync("motif_source_add", new()
+            { ["project"] = _projectPath, ["id"] = "btest", ["name"] = "B", ["kind"] = "corpus", ["bundle"] = validBundle });
+        var validCode = validResult.IsError == true ? validResult.StructuredContent!.Value.GetProperty("code").GetString() : "";
+        Assert.NotEqual(RefusalCodes.ReadInputOutsideAllowedRoots, validCode);
+    }
 }

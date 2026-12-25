@@ -248,4 +248,75 @@ public sealed class ReadFileGuardTests : IDisposable
             new ProposalTrialRequest(_projectPath, "p1", RefreshReport: true, ExpectLoss: _secretFile), TestActors.Mcp);
         Assert.Equal(RefusalCodes.ReadInputOutsideAllowedRoots, trial!.Code);
     }
+
+    [Fact]
+    public void SymlinkedSubdirectoryIsCheckedEvenWhenSearchPatternDoesNotMatchItsName()
+    {
+        using var _ = PushEnv();
+        var logDir = Path.Combine(_projectDir, "logs");
+        Directory.CreateDirectory(logDir);
+        var linkSubdir = Path.Combine(logDir, "sub");
+        if (!TryCreateDirSymlink(linkSubdir, _outside)) return;
+
+        var refusal = ReadFileGuard.CheckDirectory(logDir, _projectPath, TestActors.Mcp, _cwd,
+            argument: "log", searchPattern: "calls-*.jsonl");
+        Assert.NotNull(refusal);
+        Assert.Equal(RefusalCodes.ReadInputOutsideAllowedRoots, refusal!.Code);
+        Assert.DoesNotContain(_outside, refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SplitRootedPreservesUnixWindowsDriveUncAndExtendedRoots()
+    {
+        var (unixRoot, unixSegs) = OutFileGuard.SplitRooted("/a/b/link", '/');
+        Assert.Equal("/", unixRoot);
+        Assert.Equal(["a", "b", "link"], unixSegs);
+
+        var (winRoot, winSegs) = OutFileGuard.SplitRooted(@"C:\dir\link.txt", '\\');
+        Assert.Equal(@"C:\", winRoot);
+        Assert.Equal(["dir", "link.txt"], winSegs);
+
+        var (uncRoot, uncSegs) = OutFileGuard.SplitRooted(@"\\server\share\dir\link", '\\');
+        Assert.Equal(@"\\server\share\", uncRoot);
+        Assert.Equal(["dir", "link"], uncSegs);
+
+        var (extRoot, extSegs) = OutFileGuard.SplitRooted(@"\\?\C:\dir\link", '\\');
+        Assert.Equal(@"\\?\C:\", extRoot);
+        Assert.Equal(["dir", "link"], extSegs);
+
+        var (extUncRoot, extUncSegs) = OutFileGuard.SplitRooted(@"\\?\UNC\server\share\dir\link", '\\');
+        Assert.Equal(@"\\?\UNC\server\share\", extUncRoot);
+        Assert.Equal(["dir", "link"], extUncSegs);
+    }
+
+    [Fact]
+    public void CheckBundleSourcesAllowsInsideFilesAndRefusesOutsideOrRemoteSources()
+    {
+        using var _ = PushEnv();
+        var insideDoc = Path.Combine(_projectDir, "doc.txt");
+        File.WriteAllText(insideDoc, "hello");
+        SIL.Motif.Host.Corpus.CorpusBundle BundleWith(string source)
+        {
+            var path = Path.Combine(_projectDir, "bundle-" + Guid.NewGuid().ToString("N") + ".json");
+            var json = $$"""
+                {
+                  "corpusId": "c1",
+                  "origin": { "description": "test", "retrievedUtc": "2026-01-01T00:00:00Z" },
+                  "tokenisation": { "method": "motif-basic", "version": "1" },
+                  "documents": [{ "documentId": "d1", "source": {{System.Text.Json.JsonSerializer.Serialize(source)}} }]
+                }
+                """;
+            File.WriteAllText(path, json);
+            return SIL.Motif.Host.Corpus.CorpusBundle.ReadFile(path);
+        }
+
+        Assert.Null(ReadFileGuard.CheckBundleSources(BundleWith("doc.txt"), _projectPath, TestActors.Mcp, _cwd));
+        Assert.Equal(RefusalCodes.ReadInputOutsideAllowedRoots,
+            ReadFileGuard.CheckBundleSources(BundleWith(_secretFile), _projectPath, TestActors.Mcp, _cwd)!.Code);
+        Assert.Equal(RefusalCodes.ReadInputOutsideAllowedRoots,
+            ReadFileGuard.CheckBundleSources(BundleWith("http://127.0.0.1:9/x"), _projectPath, TestActors.Mcp, _cwd)!.Code);
+        Assert.Equal(RefusalCodes.ReadInputOutsideAllowedRoots,
+            ReadFileGuard.CheckBundleSources(BundleWith("file://" + _secretFile), _projectPath, TestActors.Mcp, _cwd)!.Code);
+        Assert.Null(ReadFileGuard.CheckBundleSources(BundleWith(_secretFile), _projectPath, TestActors.Person, _cwd));
+    }
 }

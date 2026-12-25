@@ -113,7 +113,7 @@ public static partial class ProposalCommands
                     using var expandScope = ComposeProjectScope.Ensure(database, project);
                     (intentsJson, expanded) = ProjectReadCache.ReadSaved(project, (_, cache) =>
                     {
-                        var text = ExpandForEach(request.IntentsJson, request.BaseDirectory, cache, out var found);
+                        var text = ExpandForEach(request.IntentsJson, request.BaseDirectory, cache, out var found, request.FwDataPath, actor);
                         return (text, found);
                     });
                 }
@@ -129,6 +129,10 @@ public static partial class ProposalCommands
                     }).ToList();
                 PreflightBatch(project, database, request.DraftName, steps, entries, problems);
                 if (problems.Count > 0) throw new BatchPreflightException(problems);
+            }
+            catch (ForEachTargetsFileRefusedException refused)
+            {
+                return CommandOutcome<ComposedBatchResponse>.Refused(refused.Refusal);
             }
             catch (BatchPreflightException exception)
             {
