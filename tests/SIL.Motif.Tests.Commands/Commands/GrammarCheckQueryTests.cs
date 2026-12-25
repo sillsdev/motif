@@ -19,6 +19,7 @@ using SIL.LCModel.Infrastructure;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Texts;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Projects;
@@ -32,22 +33,184 @@ namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Pins how grammar-health report diagnostics become Motif findings.</summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
-public sealed class GrammarCheckQueryTests : IDisposable
+public sealed class GrammarCheckQueryTests : IClassFixture<GrammarCheckQueryTests.Snapshots>, IDisposable
 {
+    public sealed class Snapshots : IDisposable
+    {
+        private readonly string _root = MachineScope.UniqueScratch("motif-grammar-check-query-");
+        private readonly CapturedSnapshot _capturedPristine;
+        private readonly CapturedSnapshot _normalizedFeature;
+
+        internal string SpecGuid { get; }
+        internal string FeatStrucGuid { get; }
+        internal string MsaId { get; }
+
+        public Snapshots(PristineProjectFixture pristine)
+        {
+            _capturedPristine = BuildSnapshot(pristine, Path.Combine(_root, "pristine"), _ => { });
+
+            string specGuid = "", featStrucGuid = "", msaId = "";
+            _normalizedFeature = BuildSnapshot(pristine, Path.Combine(_root, "normalized-feature"), fwDataPath =>
+            {
+                var loader = new FwDataProjectLoader();
+                using var cache = loader.LoadPrivateCache(fwDataPath);
+                var services = cache.ServiceLocator;
+                var msa = (IMoStemMsa)services.GetInstance<ILexEntryRepository>()
+                    .GetObject(pristine.Seed.FirstEntryId).MorphoSyntaxAnalysesOC.First();
+                IFsClosedValue spec = null!;
+                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                {
+                    msa.MsFeaturesOA = services.GetInstance<IFsFeatStrucFactory>().Create();
+                    spec = services.GetInstance<IFsClosedValueFactory>().Create();
+                    msa.MsFeaturesOA.FeatureSpecsOC.Add(spec);
+                });
+                specGuid = spec.Guid.ToString("D");
+                featStrucGuid = msa.MsFeaturesOA.Guid.ToString("D");
+                msaId = msa.Guid.ToString("D");
+                loader.SavePrivate(cache);
+            });
+            SpecGuid = specGuid;
+            FeatStrucGuid = featStrucGuid;
+            MsaId = msaId;
+        }
+
+        internal string RestoreCapturedPristine() => _capturedPristine.Restore();
+
+        internal string RestoreNormalizedFeature() => _normalizedFeature.Restore();
+
+        public void Dispose()
+        {
+            QuiesceAllDatabases(_root);
+            TryDeleteDirectory(_root);
+        }
+
+        private static CapturedSnapshot BuildSnapshot(
+            PristineProjectFixture pristine, string baseDir, Action<string> mutate)
+        {
+            var workDir = Path.Combine(baseDir, "work");
+            var snapshotDir = Path.Combine(baseDir, "snapshot");
+            var stagingDir = snapshotDir + ".staging";
+            var projectDir = Path.Combine(workDir, "project", NewLangProjFixture.ProjectName);
+            var managedRoot = Path.Combine(workDir, "managed");
+            var fwDataPath = Path.Combine(projectDir, NewLangProjFixture.ProjectName + ".fwdata");
+
+            Directory.CreateDirectory(projectDir);
+            Directory.CreateDirectory(managedRoot);
+            var templateFwData = pristine.CopyProjectFile();
+            CopyDirectory(Path.GetDirectoryName(templateFwData)!, projectDir);
+
+            mutate(fwDataPath);
+
+            var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), managedRoot);
+            Assert.True(captured.Succeeded, captured.Refusal?.Message);
+
+            // Checkpoint and quiesce before snapshotting so SQLite state is complete on disk.
+            CheckpointAndQuiesceAllDatabases(workDir);
+            try
+            {
+                CopyDirectory(workDir, stagingDir);
+                Directory.Move(stagingDir, snapshotDir);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+            return new CapturedSnapshot(workDir, snapshotDir, fwDataPath);
+        }
+    }
+
+    private sealed class CapturedSnapshot(string workDir, string snapshotDir, string fwDataPath)
+    {
+        public string Restore()
+        {
+            // Collect existing DB paths before deleting workDir so orphan sidecars are cleared safely.
+            var previousDbs = CollectDatabasePaths(workDir);
+            QuiesceAllDatabases(workDir);
+            if (Directory.Exists(workDir))
+                Directory.Delete(workDir, recursive: true);
+            foreach (var db in previousDbs)
+                StoreFiles.DeleteOrphanSidecars(db);
+            CopyDirectory(snapshotDir, workDir);
+            return fwDataPath;
+        }
+    }
+
     private readonly PristineProjectFixture _pristine;
+    private readonly Snapshots _snapshots;
     private readonly string _managedRootsParent =
         MachineScope.Scratch("SIL.Motif.GrammarCheckQueryTests", Guid.NewGuid().ToString("N"));
 
-    public GrammarCheckQueryTests(PristineProjectFixture pristine)
+    public GrammarCheckQueryTests(PristineProjectFixture pristine, Snapshots snapshots)
     {
         _pristine = pristine;
+        _snapshots = snapshots;
         Directory.CreateDirectory(_managedRootsParent);
     }
 
     public void Dispose()
     {
-        try { Directory.Delete(_managedRootsParent, recursive: true); }
-        catch (IOException) { } catch (UnauthorizedAccessException) { }
+        QuiesceAllDatabases(_managedRootsParent);
+        TryDeleteDirectory(_managedRootsParent);
+    }
+
+    private static string[] CollectDatabasePaths(string directory)
+    {
+        if (!Directory.Exists(directory)) return [];
+        var paths = new System.Collections.Generic.List<string>();
+        paths.AddRange(Directory.EnumerateFiles(directory, "*.motif.db", SearchOption.AllDirectories));
+        paths.AddRange(Directory.EnumerateFiles(directory, "motif.db", SearchOption.AllDirectories));
+        return paths.ToArray();
+    }
+
+    private static void CheckpointAndQuiesceAllDatabases(string directory)
+    {
+        if (!Directory.Exists(directory)) return;
+        foreach (var db in Directory.EnumerateFiles(directory, "*.motif.db", SearchOption.AllDirectories))
+        {
+            TryQuiesce(db);
+            MotifDatabase.CheckpointHeldExclusively(db);
+        }
+        foreach (var db in Directory.EnumerateFiles(directory, "motif.db", SearchOption.AllDirectories))
+            TryQuiesce(db);
+    }
+
+    private static void QuiesceAllDatabases(string directory)
+    {
+        if (!Directory.Exists(directory)) return;
+        try
+        {
+            foreach (var db in Directory.EnumerateFiles(directory, "*.motif.db", SearchOption.AllDirectories))
+                TryQuiesce(db);
+            foreach (var db in Directory.EnumerateFiles(directory, "motif.db", SearchOption.AllDirectories))
+                TryQuiesce(db);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    private static void TryQuiesce(string storePath)
+    {
+        try { StoreFiles.Quiesce(storePath); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    private static void TryDeleteDirectory(string path)
+    {
+        try { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    private static void CopyDirectory(string sourceDir, string destinationDir)
+    {
+        Directory.CreateDirectory(destinationDir);
+        foreach (var file in Directory.EnumerateFiles(sourceDir))
+        {
+            var name = Path.GetFileName(file);
+            if (name.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+            File.Copy(file, Path.Combine(destinationDir, name), overwrite: true);
+        }
+        foreach (var dir in Directory.EnumerateDirectories(sourceDir))
+            CopyDirectory(dir, Path.Combine(destinationDir, Path.GetFileName(dir)));
     }
 
     [Fact]
@@ -57,8 +220,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
         var loader = new FwDataProjectLoader();
         Guid categoryGuid;
         Guid slotGuid;
-        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
-        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
+        using (var cache = loader.LoadPrivateCache(fwDataPath))
         {
             var services = cache.ServiceLocator;
             IPartOfSpeech category = null!;
@@ -89,7 +251,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
             });
             categoryGuid = category.Guid;
             slotGuid = slot.Guid;
-            loader.Save(cache);
+            loader.SavePrivate(cache);
         }
 
         Capture(fwDataPath);
@@ -111,8 +273,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
         Assert.True(warnings.Succeeded, warnings.Refusal?.Message);
         Assert.Contains(warnings.Value!.Findings, item => item.Code == GrammarFindingCodes.RequiredSlotEmpty);
 
-        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
-        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
+        using (var cache = loader.LoadPrivateCache(fwDataPath))
         {
             var services = cache.ServiceLocator;
             var category = (IPartOfSpeech)services.GetInstance<ICmObjectRepository>().GetObject(categoryGuid);
@@ -129,7 +290,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
                 msa.PartOfSpeechRA = category;
                 msa.SlotsRC.Add(slot);
             });
-            loader.Save(cache);
+            loader.SavePrivate(cache);
         }
 
         Capture(fwDataPath);
@@ -143,8 +304,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
         Guid negatedGuid;
-        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
-        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
+        using (var cache = loader.LoadPrivateCache(fwDataPath))
         {
             var services = cache.ServiceLocator;
             var msa = (IMoStemMsa)services.GetInstance<ILexEntryRepository>()
@@ -166,7 +326,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
                 negated.ValueRA = value;
             });
             negatedGuid = negated.Guid;
-            loader.Save(cache);
+            loader.SavePrivate(cache);
         }
 
         Capture(fwDataPath);
@@ -190,8 +350,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
     {
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
-        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
-        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
+        using (var cache = loader.LoadPrivateCache(fwDataPath))
         {
             var services = cache.ServiceLocator;
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -212,7 +371,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
                 negated.FeatureRA = feature;
                 negated.ValueRA = value;
             });
-            loader.Save(cache);
+            loader.SavePrivate(cache);
         }
 
         Capture(fwDataPath);
@@ -228,8 +387,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
     {
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
-        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
-        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
+        using (var cache = loader.LoadPrivateCache(fwDataPath))
         {
             var services = cache.ServiceLocator;
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -250,7 +408,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
                 negated.FeatureRA = feature;
                 negated.ValueRA = value;
             });
-            loader.Save(cache);
+            loader.SavePrivate(cache);
         }
 
         Capture(fwDataPath);
@@ -269,8 +427,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
         Guid msaGuid;
-        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
-        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
+        using (var cache = loader.LoadPrivateCache(fwDataPath))
         {
             var services = cache.ServiceLocator;
             IMoDerivAffMsa msa = null!;
@@ -294,7 +451,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
                 msa.FromInflectionClassRA = inflectionClass;
             });
             msaGuid = msa.Guid;
-            loader.Save(cache);
+            loader.SavePrivate(cache);
         }
 
         Capture(fwDataPath);
@@ -315,8 +472,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
         Guid emptyId = default, noMsaId = default, noMorphId = default, wholeId = default;
-        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
-        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
+        using (var cache = loader.LoadPrivateCache(fwDataPath))
         {
             var services = cache.ServiceLocator;
             var seed = _pristine.Seed;
@@ -341,7 +497,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
                 noMorphId = Approved(bundle => bundle.MsaRA = msa).Guid;
                 wholeId = Approved(bundle => { bundle.MorphRA = entry.LexemeFormOA; bundle.MsaRA = msa; }).Guid;
             });
-            loader.Save(cache);
+            loader.SavePrivate(cache);
         }
 
         Capture(fwDataPath);
@@ -372,8 +528,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
     {
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
-        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
-        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
+        using (var cache = loader.LoadPrivateCache(fwDataPath))
         {
             var phonemes = AddPhonemes(cache, "a", "b", "c", "d");
             var services = cache.ServiceLocator;
@@ -403,7 +558,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
                 naturalClass.Name.set_String(cache.DefaultAnalWs, "Voiced");
                 Give(null, structure => naturalClass.FeaturesOA = structure, plus);
             });
-            loader.Save(cache);
+            loader.SavePrivate(cache);
         }
 
         Capture(fwDataPath);
@@ -432,8 +587,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
         Guid templateGuid;
-        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
-        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
+        using (var cache = loader.LoadPrivateCache(fwDataPath))
         {
             var services = cache.ServiceLocator;
             IMoInflAffixTemplate template = null!;
@@ -448,7 +602,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
                 template.Name.set_String(cache.DefaultAnalWs, "Bare");
             });
             templateGuid = template.Guid;
-            loader.Save(cache);
+            loader.SavePrivate(cache);
         }
 
         Capture(fwDataPath);
@@ -467,8 +621,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
         Guid ngId;
-        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
-        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
+        using (var cache = loader.LoadPrivateCache(fwDataPath))
         {
             var phones = AddPhonemes(cache, "c", "ng", "a", "á", "/", "x");
             ngId = phones["ng"].Guid;
@@ -493,7 +646,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
                     code.Representation.set_String(cache.DefaultVernWs, alias);
                 }
             });
-            loader.Save(cache);
+            loader.SavePrivate(cache);
         }
         Capture(fwDataPath);
         var check = Check(fwDataPath);
@@ -517,8 +670,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
         Guid nyId;
-        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
-        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
+        using (var cache = loader.LoadPrivateCache(fwDataPath))
         {
             var phones = AddPhonemes(cache, true, ["a", "ny"]);
             nyId = phones["ny"].Guid;
@@ -532,7 +684,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
                 naturalClass.SegmentsRC.Add(phones["a"]);
                 naturalClass.SegmentsRC.Add(phones["ny"]);
             });
-            loader.Save(cache);
+            loader.SavePrivate(cache);
         }
         Capture(fwDataPath);
         var check = Check(fwDataPath);
@@ -549,12 +701,11 @@ public sealed class GrammarCheckQueryTests : IDisposable
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
         Guid ngGuid;
-        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
-        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
+        using (var cache = loader.LoadPrivateCache(fwDataPath))
         {
             var ng = AddPhonemes(cache, "n", "g", "ng", "s", "sh", "a");
             ngGuid = ng["ng"].Guid;
-            loader.Save(cache);
+            loader.SavePrivate(cache);
         }
 
         Capture(fwDataPath);
@@ -573,8 +724,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
         Guid archiphoneme;
-        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
-        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
+        using (var cache = loader.LoadPrivateCache(fwDataPath))
         {
             var phonemes = AddPhonemes(cache, "N", "m", "k", "z");
             archiphoneme = phonemes["N"].Guid;
@@ -591,7 +741,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
                 rule.StrucDescOS.Add(context);
                 context.FeatureStructureRA = phonemes["m"];
             });
-            loader.Save(cache);
+            loader.SavePrivate(cache);
         }
 
         Capture(fwDataPath);
@@ -609,8 +759,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
         Guid unreadableForm;
-        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
-        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
+        using (var cache = loader.LoadPrivateCache(fwDataPath))
         {
             AddPhonemes(cache, "t", "a");
             var services = cache.ServiceLocator;
@@ -621,7 +770,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
                 Stem(cache, "tat", "/ _ a");
             });
             unreadableForm = unreadable.Guid;
-            loader.Save(cache);
+            loader.SavePrivate(cache);
         }
 
         Capture(fwDataPath);
@@ -640,8 +789,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
         var repeating = Guid.Empty;
-        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
-        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
+        using (var cache = loader.LoadPrivateCache(fwDataPath))
         {
             AddPhonemes(cache, "b", "a", "t", "u", "n", "g");
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -649,7 +797,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
                 repeating = Stem(cache, "batung", "/ _ ng").Guid;
                 Stem(cache, "batu", "/ _ ng");
             });
-            loader.Save(cache);
+            loader.SavePrivate(cache);
         }
 
         Capture(fwDataPath);
@@ -667,13 +815,12 @@ public sealed class GrammarCheckQueryTests : IDisposable
     {
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
-        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
-        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
+        using (var cache = loader.LoadPrivateCache(fwDataPath))
         {
             AddPhonemes(cache, "t", "a");
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 ((ILexEntry)Stem(cache, "tata", "/ _ +a").Owner).DoNotUseForParsing = true);
-            loader.Save(cache);
+            loader.SavePrivate(cache);
         }
 
         Capture(fwDataPath);
@@ -686,8 +833,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
     {
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
-        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
-        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
+        using (var cache = loader.LoadPrivateCache(fwDataPath))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
@@ -712,7 +858,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
                 LexEntry(cache, MoMorphTypeTags.kguidMorphSuffix, "an-", "locative", null);
                 LexEntry(cache, MoMorphTypeTags.kguidMorphPrefix, "ka-", "stative", null);
             });
-            loader.Save(cache);
+            loader.SavePrivate(cache);
         }
 
         Capture(fwDataPath);
@@ -742,15 +888,14 @@ public sealed class GrammarCheckQueryTests : IDisposable
     {
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
-        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
-        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
+        using (var cache = loader.LoadPrivateCache(fwDataPath))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
                 for (var i = 0; i < 25; i++)
                     LexEntry(cache, MoMorphTypeTags.kguidMorphPrefix, "-p" + i, "prefix " + i, null);
             });
-            loader.Save(cache);
+            loader.SavePrivate(cache);
         }
 
         Capture(fwDataPath);
@@ -765,8 +910,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
     [Fact]
     public void ACleanLexiconHasNoHygieneFindings()
     {
-        var fwDataPath = _pristine.CopyProjectFile();
-        Capture(fwDataPath);
+        var fwDataPath = _snapshots.RestoreCapturedPristine();
 
         var codes = new[] { GrammarFindingCodes.StemTypedAsContentWord, GrammarFindingCodes.DuplicateEntry,
             GrammarFindingCodes.AffixHyphenOnWrongSide };
@@ -792,12 +936,11 @@ public sealed class GrammarCheckQueryTests : IDisposable
     {
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
-        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
-        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
+        using (var cache = loader.LoadPrivateCache(fwDataPath))
         {
             AddPhonemes(cache, "t");
             AddPhonemes(cache, "a", "aa", "\u25CCn", "g", "\u25CCng");
-            loader.Save(cache);
+            loader.SavePrivate(cache);
         }
 
         Capture(fwDataPath);
@@ -822,8 +965,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
         Guid wholeWord = default;
-        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
-        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
+        using (var cache = loader.LoadPrivateCache(fwDataPath))
         {
             AddPhonemes(cache, true, ["t", "a"]);
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -837,7 +979,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
                 })
                     used.PhoneEnvRC.Add(Env(cache, pattern));
             });
-            loader.Save(cache);
+            loader.SavePrivate(cache);
         }
 
         Capture(fwDataPath);
@@ -856,8 +998,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
         Guid lone = default;
-        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
-        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
+        using (var cache = loader.LoadPrivateCache(fwDataPath))
         {
             var services = cache.ServiceLocator;
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -886,7 +1027,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
                 Stem("two", pair);
                 Stem("three", pair);
             });
-            loader.Save(cache);
+            loader.SavePrivate(cache);
         }
 
         Capture(fwDataPath);
@@ -905,8 +1046,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
         var loader = new FwDataProjectLoader();
         Guid orphan = default;
         Guid referenced = default;
-        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
-        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
+        using (var cache = loader.LoadPrivateCache(fwDataPath))
         {
             AddPhonemes(cache, "t", "a");
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -914,7 +1054,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
                 referenced = Stem(cache, "ta", "/ t _").PhoneEnvRC.Single().Guid;
                 orphan = Env(cache, "/ a _").Guid;
             });
-            loader.Save(cache);
+            loader.SavePrivate(cache);
         }
 
         Capture(fwDataPath);
@@ -967,8 +1107,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
     {
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
-        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
-        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
+        using (var cache = loader.LoadPrivateCache(fwDataPath))
         {
             var services = cache.ServiceLocator;
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -1022,7 +1161,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
                 endo.RightMsaOA = services.GetInstance<IMoStemMsaFactory>().Create();
                 endo.RightMsaOA.PartOfSpeechRA = adjectival;
             });
-            loader.Save(cache);
+            loader.SavePrivate(cache);
         }
 
         Capture(fwDataPath);
@@ -1052,8 +1191,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
         Guid ruleGuid = default, nameGuid = default;
-        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
-        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
+        using (var cache = loader.LoadPrivateCache(fwDataPath))
         {
             var services = cache.ServiceLocator;
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -1104,7 +1242,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
                 compound.RightMsaOA.PartOfSpeechRA = right;
                 ruleGuid = compound.Guid;
             });
-            loader.Save(cache);
+            loader.SavePrivate(cache);
         }
         rule = ruleGuid;
         stemName = nameGuid;
@@ -1134,8 +1272,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
     [Fact]
     public void AGrammarWithNoAdviceKeepsTheCheckOutputAsItWas()
     {
-        var fwDataPath = _pristine.CopyProjectFile();
-        Capture(fwDataPath);
+        var fwDataPath = _snapshots.RestoreCapturedPristine();
 
         var check = Check(fwDataPath);
 
@@ -1212,28 +1349,9 @@ public sealed class GrammarCheckQueryTests : IDisposable
     [InlineData("FsFeatStruc", true)]
     public void NormalizedFeatureSubjectSurvivesReportStorageAndYourWords(string sourceClass, bool conflicting)
     {
-        var fwDataPath = _pristine.CopyProjectFile();
-        var loader = new FwDataProjectLoader();
-        string guid;
-        string msaId;
-        using (var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!)
-        using (var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease))
-        {
-            var services = cache.ServiceLocator;
-            var msa = (IMoStemMsa)services.GetInstance<ILexEntryRepository>()
-                .GetObject(_pristine.Seed.FirstEntryId).MorphoSyntaxAnalysesOC.First();
-            IFsClosedValue spec = null!;
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-            {
-                msa.MsFeaturesOA = services.GetInstance<IFsFeatStrucFactory>().Create();
-                spec = services.GetInstance<IFsClosedValueFactory>().Create();
-                msa.MsFeaturesOA.FeatureSpecsOC.Add(spec);
-            });
-            guid = (sourceClass == "FsClosedValue" ? spec.Guid : msa.MsFeaturesOA.Guid).ToString("D");
-            msaId = msa.Guid.ToString("D");
-            loader.Save(cache);
-        }
-        Capture(fwDataPath);
+        var fwDataPath = _snapshots.RestoreNormalizedFeature();
+        var guid = sourceClass == "FsClosedValue" ? _snapshots.SpecGuid : _snapshots.FeatStrucGuid;
+        var msaId = _snapshots.MsaId;
         var report = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
             "TestFixtures", "GrammarHealth", "schema-v6-producer.json")))!;
         var diagnostic = report["diagnostics"]![0]!;
@@ -1305,8 +1423,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
     [InlineData("live-link")]
     public void SchemaFourMissingFieldsAndFalseLiveLinksAreRefused(string defect)
     {
-        var fwDataPath = _pristine.CopyProjectFile();
-        Capture(fwDataPath);
+        var fwDataPath = _snapshots.RestoreCapturedPristine();
         var raw = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
             "TestFixtures", "GrammarHealth", "schema-v6-producer.json")))!.AsObject();
         var finding = raw["diagnostics"]![1]!;
@@ -1326,8 +1443,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
     [Fact]
     public void ProducerSchemaFourRetainsAdviceAndUnresolvedSubjects()
     {
-        var fwDataPath = _pristine.CopyProjectFile();
-        Capture(fwDataPath);
+        var fwDataPath = _snapshots.RestoreCapturedPristine();
         var raw = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "TestFixtures", "GrammarHealth", "schema-v6-producer.json"));
         var outcome = GrammarCheckQuery.Query(new GrammarCheckRequest(fwDataPath), new FakeInvoker
         {
@@ -1352,8 +1468,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
     [Fact]
     public void CapturedPinnedParserAdviceSurvivesReadingAndStorageForEveryKind()
     {
-        var fwDataPath = _pristine.CopyProjectFile();
-        Capture(fwDataPath);
+        var fwDataPath = _snapshots.RestoreCapturedPristine();
         var raw = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "TestFixtures", "GrammarHealth",
             "schema-v6-seeded.json"));
         using var document = JsonDocument.Parse(raw);
@@ -1401,8 +1516,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
     [Fact]
     public void CancelledGrammarCheckIsATypedCancellationRefusal()
     {
-        var fwDataPath = _pristine.CopyProjectFile();
-        Capture(fwDataPath);
+        var fwDataPath = _snapshots.RestoreCapturedPristine();
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
 
@@ -1416,8 +1530,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
     [Fact]
     public void ABaselineReadsReportDiagnosticsAndIgnoresStderr()
     {
-        var fwDataPath = _pristine.CopyProjectFile();
-        Capture(fwDataPath);
+        var fwDataPath = _snapshots.RestoreCapturedPristine();
         var entryGuid = _pristine.Seed.FirstEntryId.ToString("D");
         var openGuid = _pristine.Seed.SecondEntryId.ToString("D");
         var report = Report(entryGuid, openGuid);
@@ -1501,8 +1614,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
     public void CheckedInventoryComesFromTheSelectedBaselineWhenItsSavedSummaryIsUnavailableOrWrong(
         string summaryState)
     {
-        var fwDataPath = _pristine.CopyProjectFile();
-        Capture(fwDataPath);
+        var fwDataPath = _snapshots.RestoreCapturedPristine();
         var summary = ReadCurrentSummary(fwDataPath);
         AddLexicalEntryToLiveProject(fwDataPath);
         switch (summaryState)
@@ -1540,8 +1652,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
     [Fact]
     public void AVersionFourReportRetainsErrorsAsDistinctFindings()
     {
-        var fwDataPath = _pristine.CopyProjectFile();
-        Capture(fwDataPath);
+        var fwDataPath = _snapshots.RestoreCapturedPristine();
         var fixturePath = Path.Combine(RepoPaths.FindRepoRoot(), "tests", "SIL.Motif.Tests.Support",
             "TestFixtures", "GrammarHealth", "schema-v6-error.json");
         var invoker = new FakeInvoker
@@ -1561,8 +1672,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
     [Fact]
     public void ErrorFindingsInTheReportSurviveTheParserNonzeroExit()
     {
-        var fwDataPath = _pristine.CopyProjectFile();
-        Capture(fwDataPath);
+        var fwDataPath = _snapshots.RestoreCapturedPristine();
         var report = JsonSerializer.Serialize(new
         {
             schema = "pangloss.grammar-health", schemaVersion = 6, fst_checked = false, fst_check_error = (string?)null, locale = "en",
@@ -1604,8 +1714,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
     [Fact]
     public void AParserNonzeroExitWithoutErrorFindingsRemainsARefusal()
     {
-        var fwDataPath = _pristine.CopyProjectFile();
-        Capture(fwDataPath);
+        var fwDataPath = _snapshots.RestoreCapturedPristine();
         var invoker = new FakeInvoker
         {
             Respond = _ => new PanGlossOutcome.Refused(1, "unexpected failure",
@@ -1622,8 +1731,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
     [Fact]
     public void AMalformedReportRetainsTheParserContractAndReadFailureForDiagnosis()
     {
-        var fwDataPath = _pristine.CopyProjectFile();
-        Capture(fwDataPath);
+        var fwDataPath = _snapshots.RestoreCapturedPristine();
         var report = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
             "TestFixtures", "GrammarHealth", "schema-v6-navigation.json")))!.AsObject();
         report.Remove("locale");
@@ -1643,8 +1751,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
     [Fact]
     public void AReportWithTheOldFindingsMemberIsRejected()
     {
-        var fwDataPath = _pristine.CopyProjectFile();
-        Capture(fwDataPath);
+        var fwDataPath = _snapshots.RestoreCapturedPristine();
         var invoker = new FakeInvoker
         {
             Respond = _ => new PanGlossOutcome.Completed(
@@ -1666,8 +1773,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
     [InlineData(5)]
     public void AnUnsupportedSchemaVersionNamesTheVersionAndUpdateRequirement(int schemaVersion)
     {
-        var fwDataPath = _pristine.CopyProjectFile();
-        Capture(fwDataPath);
+        var fwDataPath = _snapshots.RestoreCapturedPristine();
         var invoker = new FakeInvoker
         {
             Respond = _ => new PanGlossOutcome.Completed(
@@ -1688,8 +1794,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
     [InlineData("{\"schema\":\"pangloss.grammar-health\",\"schemaVersion\":6,\"fieldworks_project\":{\"name\":null,\"source\":null},\"summary\":[],\"findings\":[]}")]
     public void AReportWithoutTheReportObjectAndDiagnosticsEnvelopeIsMalformed(string report)
     {
-        var fwDataPath = _pristine.CopyProjectFile();
-        Capture(fwDataPath);
+        var fwDataPath = _snapshots.RestoreCapturedPristine();
         var invoker = new FakeInvoker
         {
             Respond = _ => new PanGlossOutcome.Completed(report, string.Empty, TimeSpan.Zero),
@@ -1704,8 +1809,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
     [Fact]
     public void EveryRequestedReloadChecksTheParserAgain()
     {
-        var fwDataPath = _pristine.CopyProjectFile();
-        Capture(fwDataPath);
+        var fwDataPath = _snapshots.RestoreCapturedPristine();
         var invoker = new FakeInvoker
         {
             Respond = _ => new PanGlossOutcome.Completed(
@@ -1727,8 +1831,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
     [Fact]
     public void AParserThatDeclinesIsATypedRefusal_NotAnException()
     {
-        var fwDataPath = _pristine.CopyProjectFile();
-        Capture(fwDataPath);
+        var fwDataPath = _snapshots.RestoreCapturedPristine();
         var invoker = new FakeInvoker
         {
             Respond = _ => new PanGlossOutcome.Unavailable("Could not find the pangloss executable."),
@@ -1861,8 +1964,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
         var path = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
         CanonicalId entryId, solidId, hyphenId;
-        using (var cacheLease = ProjectApplyLease.TryAcquire(path)!)
-        using (var cache = loader.LoadCacheForWrite(path, cacheLease))
+        using (var cache = loader.LoadPrivateCache(path))
         {
             var phones = AddPhonemes(cache, "p", "u", "l", "-");
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -1901,7 +2003,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
             if (arrangement == "ignored")
                 NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                     cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(entryId.ToGuid()).DoNotUseForParsing = true);
-            loader.Save(cache);
+            loader.SavePrivate(cache);
 
             OperationEnvelope[] Apply(System.Collections.Generic.IReadOnlyList<OperationEnvelope> operations)
             {
@@ -1972,11 +2074,10 @@ public sealed class GrammarCheckQueryTests : IDisposable
     private static void AddLexicalEntryToLiveProject(string fwDataPath)
     {
         var loader = new FwDataProjectLoader();
-        using var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!;
-        using var cache = loader.LoadCacheForWrite(fwDataPath, cacheLease);
+        using var cache = loader.LoadPrivateCache(fwDataPath);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor,
             () => cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create());
-        loader.Save(cache);
+        loader.SavePrivate(cache);
     }
 
     private string NewManagedRoot()
