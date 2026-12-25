@@ -45,7 +45,12 @@ public sealed class GrammarObjectSubjectReaders(LcmCache cache, string? projectN
             var prohibition = found.Object as IMoAdhocProhib;
             var prohibitionMembers = prohibition is null ? null : Members(prohibition);
             if (needed.Contains("features"))
-                values["features"] = found.Object is IPhPhoneme featured ? FeatureEntries(featured.FeaturesOA) : null;
+                values["features"] = found.Object switch
+                {
+                    IPhPhoneme featured => FeatureEntries(featured.FeaturesOA),
+                    ILexEntryInflType inflType => FeatureEntries(inflType.InflFeatsOA),
+                    _ => null,
+                };
             if (needed.Contains("members"))
                 values["members"] = found.Object switch
                 {
@@ -62,7 +67,12 @@ public sealed class GrammarObjectSubjectReaders(LcmCache cache, string? projectN
             if (needed.Contains("member-labels"))
                 values["member-labels"] = prohibitionMembers is null ? null : string.Join(", ", prohibitionMembers.Select(MemberLabel));
             if (needed.Contains("slots"))
-                values["slots"] = found.Object is IMoInflAffixTemplate template ? SlotsInOrder(template) : null;
+                values["slots"] = found.Object switch
+                {
+                    IMoInflAffixTemplate template => SlotsInOrder(template),
+                    ILexEntryInflType inflType => SlotNames(inflType.SlotsRC),
+                    _ => null,
+                };
             if (needed.Contains("uses")) values["uses"] = Users(found.Object, found.Class).Count;
             var compound = found.Object as IMoCompoundRule;
             if (needed.Contains("kind")) values["kind"] = compound is null ? null : compound is IMoEndoCompound ? "endo" : "exo";
@@ -96,6 +106,10 @@ public sealed class GrammarObjectSubjectReaders(LcmCache cache, string? projectN
         return new JsonArray([.. template.PrefixSlotsRS.Reverse().Select(Slot).Append("[stem]").Concat(template.SuffixSlotsRS.Select(Slot))
             .Select(name => (JsonNode?)name)]);
     }
+
+    private JsonArray SlotNames(IEnumerable<IMoInflAffixSlot> slots) =>
+        new([.. slots.Select(slot => Label(slot.Name) ?? Id(slot))
+            .Order(StringComparer.Ordinal).Select(name => (JsonNode?)name)]);
 
     // Each feature spec as name:value in name order; a blank value reads *, a complex one [...], any other ?.
     private JsonArray FeatureEntries(IFsFeatStruc? structure)
@@ -289,6 +303,10 @@ public sealed class GrammarObjectSubjectReaders(LcmCache cache, string? projectN
             yield return new("compound_rule", rule, Name(rule.Name), null, null);
         foreach (var prohibition in language.MorphologicalDataOA.AdhocCoProhibitionsOC.OrderBy(item => item.Guid))
             yield return new("adhoc_prohibition", prohibition, null, null, null);
+        if (language.LexDbOA?.VariantEntryTypesOA is { } variantTypes)
+            foreach (var type in Flatten(variantTypes.PossibilitiesOS).OfType<ILexEntryType>())
+                yield return new("variant_type", type, Name(type.Name), Name(type.Abbreviation),
+                    type.Owner is ICmPossibility parent ? Name(parent.Name) : null);
     }
 
     private static IEnumerable<ICmPossibility> Flatten(IEnumerable<ICmPossibility> items) =>
