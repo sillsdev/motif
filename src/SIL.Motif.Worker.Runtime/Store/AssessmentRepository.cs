@@ -828,6 +828,24 @@ public sealed class AssessmentRepository : IAssessmentRepository
         return command.ExecuteScalar() is long layer ? WordLayers.Totals(connection, transaction, layer) : default;
     }
 
+    /// <summary>
+    /// The mean elapsed milliseconds per word of the newest Assessment of one kind, without loading any word or payload.
+    /// Null when there is no such Assessment, no layer, or no usable timing.
+    /// </summary>
+    internal decimal? ReadNewestWordElapsedMean(string kind)
+    {
+        if (string.IsNullOrWhiteSpace(kind)) throw new ArgumentException("A kind is required.", nameof(kind));
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction(deferred: true);
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText =
+            "SELECT LayerId FROM Assessments WHERE Kind = $kind ORDER BY SavedUtc DESC, AssessmentId DESC LIMIT 1;";
+        command.Parameters.AddWithValue("$kind", kind);
+        RepositoryReadCounters.QueryExecuted();
+        return command.ExecuteScalar() is long layer ? WordLayers.MeanElapsedMs(connection, transaction, layer) : null;
+    }
+
     /// <summary>Reads Assessment headers of one kind from a particular retained invocation.</summary>
     public IReadOnlyList<AssessmentRecord> ListByInvocationAndKind(string invocationId, string kind)
     {
@@ -870,6 +888,44 @@ public sealed class AssessmentRepository : IAssessmentRepository
         using var connection = _database.OpenConnection();
         using var transaction = connection.BeginTransaction(deferred: true);
         return ListBaselineAssessments(connection, transaction, kind);
+    }
+
+    internal sealed record BaselineOutcomeSummary(
+        string AssessmentId, string SavedUtc, int Complete, int Incomplete, int Skipped);
+
+    /// <summary>
+    /// Lists Baseline Assessment outcome counts for one kind, oldest first, without loading any word or payload.
+    /// </summary>
+    internal IReadOnlyList<BaselineOutcomeSummary> ListBaselineOutcomeSummaries(string kind)
+    {
+        if (kind.IsStoredKind(AssessmentKind.PhonologyExamples))
+            throw new ArgumentException("This read requires a Words Assessment kind.");
+        if (string.IsNullOrWhiteSpace(kind)) throw new ArgumentException("A kind is required.", nameof(kind));
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction(deferred: true);
+        var rows = new List<(string AssessmentId, string SavedUtc, long? LayerId)>();
+        using (var command = connection.CreateCommand())
+        {
+            command.Transaction = transaction;
+            command.CommandText =
+                "SELECT AssessmentId, SavedUtc, LayerId FROM Assessments WHERE Kind = $kind AND ProposalId IS NULL ORDER BY SavedUtc, AssessmentId;";
+            command.Parameters.AddWithValue("$kind", kind);
+            RepositoryReadCounters.QueryExecuted();
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+                rows.Add((reader.GetString(0), reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetInt64(2)));
+        }
+
+        var summaries = new List<BaselineOutcomeSummary>(rows.Count);
+        foreach (var (assessmentId, savedUtc, layerId) in rows)
+        {
+            var (complete, incomplete, skipped) = layerId is { } layer
+                ? WordLayers.OutcomeCounts(connection, transaction, layer)
+                : (0, 0, 0);
+            summaries.Add(new BaselineOutcomeSummary(assessmentId, savedUtc, complete, incomplete, skipped));
+        }
+
+        return summaries;
     }
 
     internal IReadOnlyList<AssessmentRecord> ListBaselineAssessments(SqliteConnection connection,
