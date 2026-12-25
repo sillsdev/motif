@@ -10,6 +10,23 @@ namespace SIL.Motif.Tests.Worker;
 public sealed class GcHeapHardLimitCollection
 {
     public const string Name = "GC heap hard limit (serialized: its tests mutate process-wide GCHeapHardLimit)";
+
+    /// <summary>Restores <c>GCHeapHardLimit</c> and refreshes the runtime limit, uncapping to host RAM if the prior cap was unset or below live heap.</summary>
+    public static void Restore(object? previousLimit)
+    {
+        GC.Collect();
+        AppContext.SetData("GCHeapHardLimit", previousLimit ?? 0UL);
+        try
+        {
+            GC.RefreshMemoryLimit();
+        }
+        catch (InvalidOperationException) when (previousLimit is not null)
+        {
+            // Uncap if the prior limit is below live heap, rather than masking a failure.
+            AppContext.SetData("GCHeapHardLimit", 0UL);
+            GC.RefreshMemoryLimit();
+        }
+    }
 }
 
 [Collection(GcHeapHardLimitCollection.Name)]
@@ -126,8 +143,7 @@ public sealed class PanGlossMemoryLimitSettingTests
         }
         finally
         {
-            AppContext.SetData("GCHeapHardLimit", previousLimit ?? beforeStart);
-            GC.RefreshMemoryLimit();
+            GcHeapHardLimitCollection.Restore(previousLimit);
         }
     }
 

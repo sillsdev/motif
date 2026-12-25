@@ -247,7 +247,6 @@ public sealed class Blocker1And2RegressionTests : IDisposable
         var ledger = new TrialReviewLedger("job/oom-check", reference, beforeObs, afterObs, []);
 
         var previousLimit = AppContext.GetData("GCHeapHardLimit");
-        var beforeStart = (ulong)Math.Max(1, MemoryBudget.HostAvailableMemoryBytes ?? GC.GetGCMemoryInfo().TotalAvailableMemoryBytes);
         try
         {
             MemoryBudget.SetHardLimitForTest(1167L << 20);
@@ -258,9 +257,7 @@ public sealed class Blocker1And2RegressionTests : IDisposable
         }
         finally
         {
-            GC.Collect();
-            AppContext.SetData("GCHeapHardLimit", previousLimit ?? beforeStart);
-            GC.RefreshMemoryLimit();
+            GcHeapHardLimitCollection.Restore(previousLimit);
         }
     }
 
