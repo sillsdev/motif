@@ -28,62 +28,400 @@ public sealed record ReadingSenseChangesFile(string? Path, long Rows, long Pairs
 public sealed record ReadingManifestSet(string Directory, IReadOnlyList<ReadingManifestFile> Manifests,
     ReadingRemappedManifest Remapped, ReadingSenseChangesFile SenseChanges);
 
+/// <summary>Streams UTF-8 bytes to an inner stream while computing SHA-256 incrementally without buffering the whole file.</summary>
+internal sealed class HashingWriteStream(Stream inner) : Stream
+{
+    private readonly IncrementalHash _hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+    private string? _digest;
+
+    public string CompleteDigest() =>
+        _digest ??= "sha256:" + Convert.ToHexStringLower(_hash.GetHashAndReset());
+
+    public override bool CanRead => false;
+    public override bool CanSeek => false;
+    public override bool CanWrite => true;
+    public override long Length => throw new NotSupportedException();
+    public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+    public override void Flush() => inner.Flush();
+    public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+    public override void SetLength(long value) => throw new NotSupportedException();
+
+    public override void Write(byte[] buffer, int offset, int count)
+    {
+        if (count <= 0) return;
+        _hash.AppendData(buffer, offset, count);
+        inner.Write(buffer, offset, count);
+    }
+
+    public override void Write(ReadOnlySpan<byte> buffer)
+    {
+        if (buffer.IsEmpty) return;
+        _hash.AppendData(buffer);
+        inner.Write(buffer);
+    }
+
+    public override void WriteByte(byte value)
+    {
+        _hash.AppendData([value]);
+        inner.WriteByte(value);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _hash.Dispose();
+            inner.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+}
+
+/// <summary>
+/// Incrementally streams the four manifest files to temporary names with bounded memory and commits them atomically
+/// (replacing old files only when all staged files are complete, and removing any stale sense-changes file when empty).
+/// </summary>
+internal sealed class ReadingManifestSetStream : IDisposable
+{
+    private const int BufferBytes = 1 << 16;
+    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+    private static readonly string[] Names =
+    [
+        ReadingManifestFormat.RetiredFile,
+        ReadingManifestFormat.AddedFile,
+        ReadingManifestFormat.RemappedFile,
+        ReadingManifestFormat.SenseChangesFile,
+    ];
+
+    private readonly string _directory;
+    private readonly string _jobId;
+    private readonly IReadOnlyDictionary<string, string>? _aliases;
+    private readonly bool _keepCase;
+    private readonly int _remappedSortLimit;
+    private readonly string _prefix;
+    private readonly string _backup;
+    private readonly string _runPrefix;
+    private readonly HashSet<string> _seenManifestWords = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _seenSenseWords = new(StringComparer.Ordinal);
+    private readonly List<string> _remappedBuffer = [];
+    private readonly List<string> _remappedSpillPaths = [];
+
+    private HashingWriteStream? _retiredHash;
+    private StreamWriter? _retiredWriter;
+    private HashingWriteStream? _addedHash;
+    private StreamWriter? _addedWriter;
+    private HashingWriteStream? _senseHash;
+    private StreamWriter? _senseWriter;
+
+    private long _retiredRows;
+    private long _retiredReadings;
+    private long _addedRows;
+    private long _addedReadings;
+    private long _remappedRows;
+    private long _remappedReadings;
+    private long _senseRows;
+    private long _sensePairs;
+    private bool _disposed;
+
+    internal ReadingManifestSetStream(string directory, string jobId, IReadOnlyDictionary<string, string>? aliases,
+        bool keepCase, int remappedSortLimit = 4096)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(remappedSortLimit, 1);
+        _directory = MachineScope.FullPath(directory);
+        _jobId = jobId;
+        _aliases = aliases;
+        _keepCase = keepCase;
+        _remappedSortLimit = remappedSortLimit;
+        var token = Guid.NewGuid().ToString("N");
+        _prefix = ".tmp-" + token + "-";
+        _backup = ".bak-" + token + "-";
+        _runPrefix = ".run-" + token + "-";
+
+        Directory.CreateDirectory(_directory);
+        try
+        {
+            (_retiredHash, _retiredWriter) = OpenWriter(StagedPath(Names[0]));
+            (_addedHash, _addedWriter) = OpenWriter(StagedPath(Names[1]));
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>Appends one joined <see cref="ReadingDeltaForm"/> in NFC <see cref="StringComparer.Ordinal"/> order.</summary>
+    internal void Add(ReadingDeltaForm form)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var manifestWord = _keepCase ? form.Word : ManifestWriter.ManifestWord(form.Word);
+
+        if (!form.Classes.Contains(ReadingDeltaClasses.Rejected) && (_keepCase || _seenManifestWords.Add(manifestWord)))
+        {
+            WriteSide(_retiredWriter!, manifestWord, form.Retired, form.Added, isRetired: true, form.EntryMerges, ref _retiredRows, ref _retiredReadings);
+            WriteSide(_addedWriter!, manifestWord, form.Added, form.Retired, isRetired: false, form.EntryMerges, ref _addedRows, ref _addedReadings);
+        }
+
+        if (form.SenseChanges is { Count: > 0 } senseChanges && _seenSenseWords.Add(manifestWord))
+        {
+            if (_senseWriter is null) (_senseHash, _senseWriter) = OpenWriter(StagedPath(Names[3]));
+            foreach (var (before, after, count) in senseChanges)
+            {
+                _senseWriter.Write(ReadingManifestFormat.SenseChangeRow(manifestWord, before, after, count, _jobId, _aliases));
+                _senseWriter.Write('\n');
+                _senseRows++;
+                _sensePairs += count;
+            }
+        }
+
+        if (form.EntryMergedPairs.Count > 0)
+        {
+            foreach (var pair in form.EntryMergedPairs)
+            {
+                _remappedBuffer.Add(ReadingManifestFormat.RemappedRow(manifestWord, pair.Retired, pair.Added, pair.Count, _aliases));
+                _remappedRows++;
+                _remappedReadings += pair.Count;
+                if (_remappedBuffer.Count >= _remappedSortLimit) SpillRemappedRun();
+            }
+        }
+    }
+
+    /// <summary>Finalizes all staged files, computes their digests, and swaps them atomically into the target directory.</summary>
+    internal ReadingManifestSet Commit()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var moved = new List<string>();
+        var backed = new List<string>();
+        try
+        {
+            var retiredSha = CloseAndDigest(ref _retiredWriter, ref _retiredHash)!;
+            var addedSha = CloseAndDigest(ref _addedWriter, ref _addedHash)!;
+            var senseSha = _senseRows > 0 ? CloseAndDigest(ref _senseWriter, ref _senseHash) : null;
+            var remappedSha = WriteSortedRemapped();
+            DeleteSpillFiles();
+
+            var staged = Names.Where(name => File.Exists(StagedPath(name))).ToArray();
+            var digests = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [Names[0]] = retiredSha,
+                [Names[1]] = addedSha,
+                [Names[2]] = remappedSha,
+            };
+            if (senseSha is not null) digests[Names[3]] = senseSha;
+
+            // Every old file leaves first, so a failed rename can put the whole old set back.
+            foreach (var name in Names.Where(name => File.Exists(FinalPath(name))))
+            {
+                File.Move(FinalPath(name), BackupPath(name));
+                backed.Add(name);
+            }
+            foreach (var name in staged)
+            {
+                File.Move(StagedPath(name), FinalPath(name));
+                moved.Add(name);
+            }
+
+            return new ReadingManifestSet(
+                _directory,
+                [
+                    new ReadingManifestFile("retired", FinalPath(Names[0]), _retiredRows, _retiredReadings, digests[Names[0]]),
+                    new ReadingManifestFile("added", FinalPath(Names[1]), _addedRows, _addedReadings, digests[Names[1]]),
+                ],
+                new ReadingRemappedManifest(FinalPath(Names[2]), _remappedRows, _remappedReadings, digests[Names[2]]),
+                _senseRows == 0
+                    ? new ReadingSenseChangesFile(null, 0, 0, null)
+                    : new ReadingSenseChangesFile(FinalPath(Names[3]), _senseRows, _sensePairs, digests[Names[3]]));
+        }
+        catch
+        {
+            foreach (var name in moved)
+                if (File.Exists(FinalPath(name))) File.Delete(FinalPath(name));
+            foreach (var name in backed)
+                if (File.Exists(BackupPath(name))) File.Move(BackupPath(name), FinalPath(name), overwrite: true);
+            backed.Clear();
+            throw;
+        }
+        finally
+        {
+            Dispose();
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        CloseQuietly(ref _retiredWriter, ref _retiredHash);
+        CloseQuietly(ref _addedWriter, ref _addedHash);
+        CloseQuietly(ref _senseWriter, ref _senseHash);
+        DeleteSpillFiles();
+        foreach (var name in Names)
+        {
+            TryDelete(StagedPath(name));
+            TryDelete(BackupPath(name));
+        }
+    }
+
+    private void WriteSide(StreamWriter writer, string word,
+        IReadOnlyList<(SIL.Motif.Contract.HandAnalysis.ReadingSignature Signature, long Count)> side,
+        IReadOnlyList<(SIL.Motif.Contract.HandAnalysis.ReadingSignature Signature, long Count)> other,
+        bool isRetired, EntryMergeMap? merges, ref long rows, ref long readings)
+    {
+        if (side.Count == 0) return;
+        var ordered = side.Count == 1
+            ? [side[0]]
+            : side.OrderBy(item => ReadingManifestFormat.Key(item.Signature, _aliases), StringComparer.Ordinal).ToArray();
+        var otherSignatures = other.Count == 0 ? [] : other.Select(item => item.Signature).ToArray();
+        var classes = ReadingMechanisms.ClassifyWithChange([.. ordered.Select(item => item.Signature)], otherSignatures, isRetired, merges);
+        for (var i = 0; i < ordered.Length; i++)
+        {
+            var (signature, count) = ordered[i];
+            writer.Write(ReadingManifestFormat.Row(word, signature, count, _aliases, classes[i].Mechanism));
+            writer.Write('\n');
+            rows++;
+            readings += count;
+        }
+    }
+
+    private void SpillRemappedRun()
+    {
+        _remappedBuffer.Sort(StringComparer.Ordinal);
+        var path = Path.Combine(_directory, _runPrefix + _remappedSpillPaths.Count + ".jsonl");
+        using (var writer = new StreamWriter(new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, BufferBytes), Utf8NoBom, BufferBytes))
+        {
+            foreach (var row in _remappedBuffer)
+            {
+                writer.Write(row);
+                writer.Write('\n');
+            }
+        }
+        _remappedSpillPaths.Add(path);
+        _remappedBuffer.Clear();
+    }
+
+    private string WriteSortedRemapped()
+    {
+        var (hash, writer) = OpenWriter(StagedPath(Names[2]));
+        try
+        {
+            _remappedBuffer.Sort(StringComparer.Ordinal);
+            if (_remappedSpillPaths.Count == 0)
+            {
+                foreach (var row in _remappedBuffer)
+                {
+                    writer.Write(row);
+                    writer.Write('\n');
+                }
+                _remappedBuffer.Clear();
+            }
+            else
+            {
+                var readers = new List<StreamReader>(_remappedSpillPaths.Count);
+                try
+                {
+                    var queue = new PriorityQueue<(string Line, int Source), string>(StringComparer.Ordinal);
+                    for (var i = 0; i < _remappedSpillPaths.Count; i++)
+                    {
+                        var reader = new StreamReader(new FileStream(_remappedSpillPaths[i], FileMode.Open, FileAccess.Read, FileShare.Read, BufferBytes), Utf8NoBom, detectEncodingFromByteOrderMarks: false, BufferBytes);
+                        readers.Add(reader);
+                        if (reader.ReadLine() is { } line) queue.Enqueue((line, i), line);
+                    }
+                    var memIndex = 0;
+                    if (memIndex < _remappedBuffer.Count)
+                    {
+                        var line = _remappedBuffer[memIndex++];
+                        queue.Enqueue((line, -1), line);
+                    }
+                    while (queue.TryDequeue(out var item, out _))
+                    {
+                        writer.Write(item.Line);
+                        writer.Write('\n');
+                        if (item.Source < 0)
+                        {
+                            if (memIndex < _remappedBuffer.Count)
+                            {
+                                var next = _remappedBuffer[memIndex++];
+                                queue.Enqueue((next, -1), next);
+                            }
+                        }
+                        else if (readers[item.Source].ReadLine() is { } next)
+                        {
+                            queue.Enqueue((next, item.Source), next);
+                        }
+                    }
+                    _remappedBuffer.Clear();
+                }
+                finally
+                {
+                    foreach (var reader in readers) reader.Dispose();
+                }
+            }
+            return CloseAndDigest(ref writer, ref hash)!;
+        }
+        finally
+        {
+            CloseQuietly(ref writer, ref hash);
+        }
+    }
+
+    private static (HashingWriteStream Hash, StreamWriter Writer) OpenWriter(string path)
+    {
+        var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, BufferBytes);
+        var hash = new HashingWriteStream(file);
+        var writer = new StreamWriter(hash, Utf8NoBom, BufferBytes, leaveOpen: true);
+        return (hash, writer);
+    }
+
+    private static string? CloseAndDigest(ref StreamWriter? writer, ref HashingWriteStream? hash)
+    {
+        if (writer is null || hash is null) return null;
+        writer.Flush();
+        writer.Dispose();
+        writer = null;
+        var digest = hash.CompleteDigest();
+        hash.Dispose();
+        hash = null;
+        return digest;
+    }
+
+    private static void CloseQuietly(ref StreamWriter? writer, ref HashingWriteStream? hash)
+    {
+        try { writer?.Dispose(); }
+        catch (IOException) { }
+        finally { writer = null; }
+        try { hash?.Dispose(); }
+        catch (IOException) { }
+        finally { hash = null; }
+    }
+
+    private void DeleteSpillFiles()
+    {
+        foreach (var path in _remappedSpillPaths) TryDelete(path);
+        _remappedSpillPaths.Clear();
+    }
+
+    private static void TryDelete(string path)
+    {
+        try { if (File.Exists(path)) File.Delete(path); }
+        catch (IOException) { }
+    }
+
+    private string StagedPath(string name) => Path.Combine(_directory, _prefix + name);
+    private string BackupPath(string name) => Path.Combine(_directory, _backup + name);
+    private string FinalPath(string name) => Path.Combine(_directory, name);
+}
+
 /// <summary>Writes the four manifest files together: under temporary names first, renamed only when all four are complete.</summary>
 internal static class ReadingManifestSetWriter
 {
     internal static ReadingManifestSet Write(string directory, IReadOnlyList<ReadingDeltaForm> forms, string jobId,
         IReadOnlyDictionary<string, string>? aliases, bool keepCase)
     {
-        directory = MachineScope.FullPath(directory);
-        Directory.CreateDirectory(directory);
-        var prefix = ".tmp-" + Guid.NewGuid().ToString("N") + "-";
-        var names = new[] { ReadingManifestFormat.RetiredFile, ReadingManifestFormat.AddedFile, ReadingManifestFormat.RemappedFile, ReadingManifestFormat.SenseChangesFile };
-        var backup = ".bak-" + Guid.NewGuid().ToString("N") + "-";
-        var moved = new List<string>();
-        var backed = new List<string>();
-        try
-        {
-            var summaries = ManifestWriter.Write(directory, forms, aliases, keepCase, prefix);
-            var (remappedRows, remappedReadings, remappedDigest) = ManifestWriter.RemappedRows(forms, aliases, keepCase);
-            Utf8(Path.Combine(directory, prefix + ReadingManifestFormat.RemappedFile), remappedRows);
-            var senseRows = SenseChangeRows(forms, jobId, aliases, keepCase);
-            if (senseRows.Rows.Count > 0) Utf8(Path.Combine(directory, prefix + ReadingManifestFormat.SenseChangesFile), senseRows.Rows);
-            var staged = names.Where(name => File.Exists(Path.Combine(directory, prefix + name))).ToArray();
-            var digests = staged.ToDictionary(name => name, name => Digest(Path.Combine(directory, prefix + name)), StringComparer.Ordinal);
-            // Every old file leaves first, so a failed rename can put the whole old set back.
-            foreach (var name in names.Where(name => File.Exists(Path.Combine(directory, name))))
-            {
-                File.Move(Path.Combine(directory, name), Path.Combine(directory, backup + name));
-                backed.Add(name);
-            }
-            foreach (var name in staged)
-            {
-                File.Move(Path.Combine(directory, prefix + name), Path.Combine(directory, name));
-                moved.Add(name);
-            }
-            string Final(string name) => Path.Combine(directory, name);
-            return new ReadingManifestSet(directory,
-                [.. summaries.Select(item => new ReadingManifestFile(item.Kind, Final(item.Kind == "retired" ? names[0] : names[1]),
-                    item.Rows, item.Readings, digests[item.Kind == "retired" ? names[0] : names[1]]))],
-                new ReadingRemappedManifest(Final(names[2]), remappedRows.Count, remappedReadings, remappedDigest),
-                senseRows.Rows.Count == 0 ? new ReadingSenseChangesFile(null, 0, 0, null)
-                    : new ReadingSenseChangesFile(Final(names[3]), senseRows.Rows.Count, senseRows.Pairs, digests[names[3]]));
-        }
-        catch
-        {
-            foreach (var name in moved) File.Delete(Path.Combine(directory, name));
-            foreach (var name in backed) File.Move(Path.Combine(directory, backup + name), Path.Combine(directory, name), overwrite: true);
-            backed.Clear();
-            throw;
-        }
-        finally
-        {
-            foreach (var name in names)
-            {
-                foreach (var leftover in new[] { prefix + name, backup + name })
-                    if (File.Exists(Path.Combine(directory, leftover))) File.Delete(Path.Combine(directory, leftover));
-            }
-        }
+        using var stream = new ReadingManifestSetStream(directory, jobId, aliases, keepCase);
+        foreach (var form in forms) stream.Add(form);
+        return stream.Commit();
     }
 
     /// <summary>One row per sense change, the first case context of each word, in the word order the manifests use.</summary>
@@ -105,9 +443,4 @@ internal static class ReadingManifestSetWriter
         }
         return (rows, pairs);
     }
-
-    private static void Utf8(string path, IEnumerable<string> rows) =>
-        File.WriteAllText(path, string.Concat(rows.Select(row => row + "\n")), new UTF8Encoding(false));
-
-    private static string Digest(string path) => "sha256:" + Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
 }
