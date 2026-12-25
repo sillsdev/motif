@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Projects;
 
@@ -12,6 +13,13 @@ public sealed partial class MotifDatabase
         "ParsimonyBundles", "RetainedInvocationMembers", "RetainedInvocations", "BaselineSummaries", "BaselineTextWords",
         "BaselineTextWordforms", "BaselineTextReadIndex", "Baselines",
     ];
+
+    // EvidenceJson properties that point at files inside the original project's worker folder.
+    private static readonly HashSet<string> CopiedEvidencePathFields = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "SourcePath", "WordsPath", "TsvPath", "StandardErrorPath", "AnalysesPath",
+        "ImportedSnapshotPath", "ImportedSnapshotSha256",
+    };
 
     /// <summary>
     /// Makes a fresh copy of a store the store of <paramref name="copy"/> alone, in one transaction and without
@@ -59,6 +67,8 @@ public sealed partial class MotifDatabase
         foreach (var table in CopyDroppedTables)
             if (TableExists(connection, transaction, table))
                 Execute(connection, transaction, $"DELETE FROM \"{table}\";");
+        if (Has("AssessmentInvocations", "EvidenceJson"))
+            ClearCopiedInvocationPaths(connection, transaction);
         if (Has("Proposals", "AnchorJson"))
             Execute(connection, transaction, "UPDATE Proposals SET AnchorJson = NULL;");
         Execute(connection, transaction,
@@ -78,5 +88,35 @@ public sealed partial class MotifDatabase
         }
         transaction.Commit();
         return carried;
+    }
+
+    // Clears worker-folder paths so the copy never reads the original project's deleted or pruned run files.
+    private static void ClearCopiedInvocationPaths(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        var updates = new List<(string Id, string Json)>();
+        using (var select = connection.CreateCommand())
+        {
+            select.Transaction = transaction;
+            select.CommandText = "SELECT InvocationId, EvidenceJson FROM AssessmentInvocations WHERE EvidenceJson IS NOT NULL;";
+            using var reader = select.ExecuteReader();
+            while (reader.Read())
+            {
+                var id = reader.GetString(0);
+                var raw = reader.GetString(1);
+                if (JsonNode.Parse(raw) is not JsonObject obj) continue;
+                var changed = false;
+                foreach (var key in obj.Select(pair => pair.Key).ToArray())
+                {
+                    if (!CopiedEvidencePathFields.Contains(key) || obj[key] is null) continue;
+                    obj[key] = null;
+                    changed = true;
+                }
+                if (changed) updates.Add((id, obj.ToJsonString()));
+            }
+        }
+        foreach (var (id, json) in updates)
+            Execute(connection, transaction,
+                "UPDATE AssessmentInvocations SET EvidenceJson = $json WHERE InvocationId = $id;",
+                ("$json", json), ("$id", id));
     }
 }
