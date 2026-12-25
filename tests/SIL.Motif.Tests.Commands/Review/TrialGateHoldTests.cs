@@ -490,6 +490,31 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void RefreshingAFinishedTrialWithOverBudgetLossDeclarationsAndOutWritesTheReportAndReturnsTheReceipt()
+    {
+        using var fixture = new SqliteProjectFixture();
+        var proposal = Publish(fixture.Project, [Word("kept", [1], [1])], memberships: inputs => inputs);
+        var lossFile = Path.Combine(fixture.Root, "losses.txt");
+        File.WriteAllLines(lossFile, Enumerable.Range(1, 200).Select(index => $"unmatched-word-{index:000}-{new string('x', 30)}"));
+        var outFile = Path.Combine(fixture.Root, "report.jsonl");
+
+        var withoutOut = ProposalTrialReads.Run(
+            new ProposalTrialRequest(fixture.Project, proposal, RefreshReport: true, ExpectLoss: lossFile), TestActors.Person);
+        Assert.False(withoutOut.Succeeded);
+        Assert.Equal(RefusalCodes.TrialSummaryOverBudget, withoutOut.Refusal!.Code);
+
+        var withOut = ProposalTrialReads.Run(
+            new ProposalTrialRequest(fixture.Project, proposal, RefreshReport: true, ExpectLoss: lossFile,
+                Out: outFile, Select: "report", Force: true), TestActors.Person);
+        Assert.True(withOut.Succeeded, withOut.Refusal?.Message);
+        Assert.True(File.Exists(outFile));
+        var receipt = JsonNode.Parse(withOut.Value!.Json)!;
+        Assert.True(receipt["path"] is not null, "Expected receipt with 'path', got: " + withOut.Value.Json);
+        Assert.Equal(outFile, receipt["path"]!.GetValue<string>());
+        Assert.Equal("report", receipt["written"]!.GetValue<string>());
+    }
+
+    [Fact]
     public void AnOlderReportWithoutDoubledWordsStaysGreenAfterUpgrade()
     {
         var green = ReportOf([Word("kept", [1], [1])], inputs => inputs);
