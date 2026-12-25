@@ -38,8 +38,12 @@ Every Proposal is tracked by a Backlog item, and `finalize` refuses a Proposal w
 
 Each step names its MCP tool; the tool's description gives the arguments. Project tools take `project: "<p>.fwdata"`.
 Tools marked **full** are reached only with `--profile full`; the rest are in the default profile.
-0. **Orthography and segments** (scripts with combining signs). One segment inventory and one normal form before
-   any import; queries compose to NFC, so one pattern gives one count. Done when each vowel sign is a named segment.
+0. **Orthography and phonetics first** (segments, IPA symbols, features). For scripts with combining signs,
+   settle one segment inventory and one normal form before any import; queries compose to NFC, so one pattern
+   gives one count. Done when each vowel sign is a named segment. Before morphology, record each phoneme's
+   IPA symbol (`BasicIPASymbol`) and phonological features where known. The parser ignores `BasicIPASymbol`
+   (so filling it in changes no parse), while PanGloss's speller uses IPA symbols for sound-neighbour
+   suggestions.
    [references/mine-and-neighbour.md](references/mine-and-neighbour.md)
 1. **Mine** the discovery set: `motif_query(from: "words", in: "file:<words.tsv>", pair: "suffix", examples: 5)`, and cluster the unparsed
    words. Output: a pattern ledger ranked by token mass. No grammar edit. Never open held-out books.

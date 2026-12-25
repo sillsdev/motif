@@ -32,7 +32,7 @@ record Guide sections) is `grammar-discovery-loop`.
    order it must be created in, and its *parser reach*, meaning whether PanGloss v0.5.x actually consumes
    it. A construct marked **not reached** (metathesis, bracket-pattern reduplication, custom strata) is
    modelled for FieldWorks only; state that in the sample and do not rely on it parsing.
-3. **Author in dependency order** inside one unit of work: writing system → phonemes and codes →
+3. **Author in dependency order** inside one unit of work: writing system → phonemes with IPA symbols (`BasicIPASymbol`) and features (phonetics first) →
    feature systems → natural classes → environments → parts of speech and inflection classes → entries,
    allomorphs, MSAs, senses → slots and templates → phonological rules → texts. The caller owns the cache
    and its persistence. In this repo the synthetic samples go through `tools/SampleProjects`
