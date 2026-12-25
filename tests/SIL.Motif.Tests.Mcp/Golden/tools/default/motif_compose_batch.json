@@ -10525,6 +10525,10 @@
                       "type": "string",
                       "description": "Writing system tag of the new name."
                     },
+                    "ownerPartOfSpeech": {
+                      "type": "string",
+                      "description": "Optional id of a new owning part of speech; existing users must stay under it."
+                    },
                     "addRegions": {
                       "type": "array",
                       "items": {

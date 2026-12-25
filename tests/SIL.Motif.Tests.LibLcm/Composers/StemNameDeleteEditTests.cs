@@ -260,6 +260,209 @@ public sealed class StemNameDeleteEditTests : IDisposable
     }
 
     [Fact]
+    public void MovingAStemNameToAnAncestorKeepsItsIdRegionsAndUsers()
+    {
+        var nominal = AddCategory(_cache, "Nominal");
+        var noun = AddSubcategory(nominal, "Noun");
+        var sibling = AddSubcategory(nominal, "PronounSub");
+        var name = Created(ApplyOps(_cache,
+            AuthorStemNameComposer.Build(_cache, new(noun, "POSS", Anal(_cache), [[new(_case, _gen)]]))),
+            PartOfSpeechStemNamesOperationKinds.Create);
+        var regionBefore = Assert.Single(Get<IMoStemName>(_cache, name).RegionsOC).Guid;
+        var entry = ApplyOps(_cache, AuthorLexicalEntryComposer.Build(_cache, new AuthorLexicalEntryIntent("stem",
+            Vern(_cache), MorphType(MoMorphTypeTags.kguidMorphStem), "stem", Anal(_cache),
+            new LexicalEntryMsa(LexicalEntryMsaKind.Stem, noun))));
+        var allomorph = Created(entry, LexEntryLexemeFormOperationKinds.CreateLexemeForm);
+        ApplyOps(_cache, EditStemAllomorphStemNameComposer.Build(_cache, new(allomorph, null, name)));
+
+        var operations = EditStemNameComposer.Build(_cache, new(name, "POSS", null, null, [], [], nominal));
+        Assert.Equal(MoStemNameMoveOperationKinds.MoveToOwner, Assert.Single(operations).Kind);
+        ApplyOps(_cache, operations);
+
+        var moved = Get<IMoStemName>(_cache, name);
+        Assert.Equal(nominal.ToGuid(), moved.Owner.Guid);
+        Assert.Equal(regionBefore, Assert.Single(moved.RegionsOC).Guid);
+        Assert.Equal(name.ToGuid(), Get<IMoStemAllomorph>(_cache, allomorph).StemNameRA.Guid);
+        Assert.Empty(Get<IPartOfSpeech>(_cache, noun).StemNamesOC);
+        Assert.Single(Get<IPartOfSpeech>(_cache, nominal).StemNamesOC);
+        // After moving to the shared parent, a sibling subcategory can reuse the same stem name.
+        Assert.True(LexicalFormAuthoring.InCategoryOrAncestor(moved.Owner as IPartOfSpeech, Get<IPartOfSpeech>(_cache, sibling)));
+    }
+
+    [Fact]
+    public void MovingAStemNameWithAnIncompatibleUserOrSameOwnerOrDuplicateNameIsRefused()
+    {
+        var nominal = AddCategory(_cache, "Nominal");
+        var noun = AddSubcategory(nominal, "Noun");
+        var other = AddSubcategory(nominal, "VerbLike");
+        var name = Created(ApplyOps(_cache,
+            AuthorStemNameComposer.Build(_cache, new(noun, "POSS", Anal(_cache), [[new(_case, _gen)]]))),
+            PartOfSpeechStemNamesOperationKinds.Create);
+        var entry = ApplyOps(_cache, AuthorLexicalEntryComposer.Build(_cache, new AuthorLexicalEntryIntent("stem",
+            Vern(_cache), MorphType(MoMorphTypeTags.kguidMorphStem), "stem", Anal(_cache),
+            new LexicalEntryMsa(LexicalEntryMsaKind.Stem, noun))));
+        var allomorph = Created(entry, LexEntryLexemeFormOperationKinds.CreateLexemeForm);
+        ApplyOps(_cache, EditStemAllomorphStemNameComposer.Build(_cache, new(allomorph, null, name)));
+
+        var wrongTarget = Refusal(() => EditStemNameComposer.Build(_cache, new(name, "POSS", null, null, [], [], other)));
+        Assert.Equal(RefusalCodes.InflectionStemNameWrongCategory, wrongTarget.Code);
+        Assert.Contains(allomorph.Value, wrongTarget.Message);
+
+        var sameOwner = Refusal(() => EditStemNameComposer.Build(_cache, new(name, "POSS", null, null, [], [], noun)));
+        Assert.Equal(RefusalCodes.InflectionStemNameWrongCategory, sameOwner.Code);
+
+        ApplyOps(_cache, AuthorStemNameComposer.Build(_cache, new(nominal, "POSS", Anal(_cache), [[new(_case, _dat)]])));
+        Assert.Throws<InvalidOperationException>(() =>
+            EditStemNameComposer.Build(_cache, new(name, "POSS", null, null, [], [], nominal)));
+
+        // Moving and renaming in the same call succeeds when the new name is unique on the target category.
+        var moveAndRename = EditStemNameComposer.Build(_cache, new(name, "POSS", "POSS-SHARED", Anal(_cache), [], [], nominal));
+        Assert.Equal(MoStemNameNameOperationKinds.SetName, moveAndRename[0].Kind);
+        Assert.Equal(MoStemNameMoveOperationKinds.MoveToOwner, moveAndRename[1].Kind);
+        ApplyOps(_cache, moveAndRename);
+        Assert.Equal(nominal.ToGuid(), Get<IMoStemName>(_cache, name).Owner.Guid);
+    }
+
+    [Fact]
+    public void MovingAndRenamingChecksOtherWritingSystemsAndApplyRechecksTargetUniqueness()
+    {
+        var nominal = AddCategory(_cache, "Nominal");
+        var noun = AddSubcategory(nominal, "Noun");
+        var analWs = Anal(_cache);
+        var otherWs = _cache.DefaultVernWs;
+        var name = Created(ApplyOps(_cache,
+            AuthorStemNameComposer.Build(_cache, new(noun, "POSS", analWs, [[new(_case, _gen)]]))),
+            PartOfSpeechStemNamesOperationKinds.Create);
+        var existingOnNominal = Created(ApplyOps(_cache,
+            AuthorStemNameComposer.Build(_cache, new(nominal, "OTHER", analWs, [[new(_case, _dat)]]))),
+            PartOfSpeechStemNamesOperationKinds.Create);
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            Get<IMoStemName>(_cache, name).Name.set_String(otherWs, "POSS-FR");
+            Get<IMoStemName>(_cache, existingOnNominal).Name.set_String(otherWs, "POSS-FR");
+        });
+
+        // Renaming only the analysis WS must still refuse a collision on the second WS.
+        var collision = Assert.Throws<InvalidOperationException>(() =>
+            EditStemNameComposer.Build(_cache, new(name, "POSS", "POSS-SHARED", analWs, [], [], nominal)));
+        Assert.Contains("POSS-FR", collision.Message);
+
+        // Clear the collision, compose the move, then create a duplicate on the target before Apply.
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+            Get<IMoStemName>(_cache, existingOnNominal).Name.set_String(otherWs, "DIFF-FR"));
+        var move = EditStemNameComposer.Build(_cache, new(name, "POSS", null, null, [], [], nominal));
+        ApplyOps(_cache, AuthorStemNameComposer.Build(_cache, new(nominal, "POSS", analWs, [[new(_case, _nom)]])));
+        var applyDuplicate = Assert.Throws<InvalidOperationException>(() => ApplyOps(_cache, move));
+        Assert.Contains("already exists", applyDuplicate.Message);
+        Assert.Equal(noun.ToGuid(), Get<IMoStemName>(_cache, name).Owner.Guid);
+    }
+
+    [Fact]
+    public void EditStemNameIntentParserParsesOwnerPartOfSpeechAndCombinedMoveAppliesCleanly()
+    {
+        var nominal = AddCategory(_cache, "Nominal");
+        var noun = AddSubcategory(nominal, "Noun");
+        var name = Created(ApplyOps(_cache,
+            AuthorStemNameComposer.Build(_cache, new(noun, "POSS", Anal(_cache), [[new(_case, _gen)]]))),
+            PartOfSpeechStemNamesOperationKinds.Create);
+        var regionBefore = Assert.Single(Get<IMoStemName>(_cache, name).RegionsOC).Guid;
+
+        var parsed = EditStemNameIntentParser.Parse(JsonDocument.Parse(
+            $$"""{"target":"{{name.Value}}","expectedName":"POSS","ownerPartOfSpeech":"{{nominal.Value}}"}""").RootElement);
+        Assert.Equal(nominal, parsed.OwnerPartOfSpeech);
+
+        // Combined move + addRegion + removeRegion + rename passes slot registration, Dry Run, and Apply.
+        var combined = EditStemNameComposer.Build(_cache,
+            new(name, "POSS", "POSS-SHARED", Anal(_cache), [[new(_case, _dat)]], [[new(_case, _gen)]], nominal));
+        var kinds = combined.Select(op => op.Kind).ToArray();
+        Assert.Contains(StemNameDeleteOperationKinds.DeleteRegions, kinds);
+        var setNameIndex = Array.IndexOf(kinds, MoStemNameNameOperationKinds.SetName);
+        var moveIndex = Array.IndexOf(kinds, MoStemNameMoveOperationKinds.MoveToOwner);
+        Assert.True(setNameIndex >= 0 && moveIndex > setNameIndex);
+        var slots = combined.SelectMany(OperationSlotRegistry.Resolve).ToArray();
+        Assert.Contains(slots, slot => slot.Field == MoStemNameMoveOperationKinds.OwnerField);
+        ApplyOps(_cache, combined);
+
+        var moved = Get<IMoStemName>(_cache, name);
+        Assert.Equal(nominal.ToGuid(), moved.Owner.Guid);
+        Assert.Equal("POSS-SHARED", moved.Name.get_String(_cache.DefaultAnalWs).Text);
+        var regionAfter = Assert.Single(moved.RegionsOC);
+        Assert.NotEqual(regionBefore, regionAfter.Guid);
+        Assert.Equal(_dat.ToGuid(), Assert.IsAssignableFrom<IFsClosedValue>(Assert.Single(regionAfter.FeatureSpecsOC)).ValueRA.Guid);
+    }
+
+    [Fact]
+    public void MovingAStemNameChecksDerivationalAffixAndDefaultStemUsers()
+    {
+        var nominal = AddCategory(_cache, "Nominal");
+        var noun = AddSubcategory(nominal, "Noun");
+        var other = AddSubcategory(nominal, "VerbLike");
+        var name = Created(ApplyOps(_cache,
+            AuthorStemNameComposer.Build(_cache, new(noun, "POSS", Anal(_cache), [[new(_case, _gen)]]))),
+            PartOfSpeechStemNamesOperationKinds.Create);
+
+        // Derivational affix whose FromPartOfSpeechRA is noun blocks moving to sibling other, allows parent nominal.
+        var affixProposal = ApplyOps(_cache, AuthorLexicalEntryComposer.Build(_cache, new AuthorLexicalEntryIntent("der-",
+            Vern(_cache), MorphType(MoMorphTypeTags.kguidMorphPrefix), "der", Anal(_cache),
+            new LexicalEntryMsa(LexicalEntryMsaKind.Derivational, noun, ToCategory: noun))));
+        var derivMsa = Created(affixProposal, LexEntryMorphoSyntaxAnalysesOperationKinds.Create);
+        ApplyOps(_cache, EditDerivationalAffixRestrictionComposer.Build(_cache, new(derivMsa, FromStemName: name)));
+
+        var blockedByDeriv = Refusal(() => EditStemNameComposer.Build(_cache, new(name, "POSS", null, null, [], [], other)));
+        Assert.Equal(RefusalCodes.InflectionStemNameWrongCategory, blockedByDeriv.Code);
+        Assert.Contains(derivMsa.Value, blockedByDeriv.Message);
+
+        // Another stem name on noun using DefaultStemRA also blocks moving to sibling other.
+        ApplyOps(_cache, EditDerivationalAffixRestrictionComposer.Build(_cache, new(derivMsa, ClearFromStemName: true)));
+        var dependent = Created(ApplyOps(_cache,
+            AuthorStemNameComposer.Build(_cache, new(noun, "DEP", Anal(_cache), [[new(_case, _dat)]]))),
+            PartOfSpeechStemNamesOperationKinds.Create);
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+            Get<IMoStemName>(_cache, dependent).DefaultStemRA = Get<IMoStemName>(_cache, name));
+
+        var blockedByDefault = Refusal(() => EditStemNameComposer.Build(_cache, new(name, "POSS", null, null, [], [], other)));
+        Assert.Equal(RefusalCodes.InflectionStemNameWrongCategory, blockedByDefault.Code);
+        Assert.Contains(dependent.Value, blockedByDefault.Message);
+
+        // Moving up to nominal keeps both the derivational affix and the dependent stem name valid.
+        ApplyOps(_cache, EditDerivationalAffixRestrictionComposer.Build(_cache, new(derivMsa, FromStemName: name)));
+        ApplyOps(_cache, EditStemNameComposer.Build(_cache, new(name, "POSS", null, null, [], [], nominal)));
+        Assert.Equal(nominal.ToGuid(), Get<IMoStemName>(_cache, name).Owner.Guid);
+        Assert.Equal(name.ToGuid(), Get<IMoDerivAffMsa>(_cache, derivMsa).FromStemNameRA!.Guid);
+        Assert.Equal(name.ToGuid(), Get<IMoStemName>(_cache, dependent).DefaultStemRA!.Guid);
+    }
+
+    [Fact]
+    public void MovingAStemNameChecksExpectedNameAgainAtApply()
+    {
+        var nominal = AddCategory(_cache, "Nominal");
+        var noun = AddSubcategory(nominal, "Noun");
+        var name = Created(ApplyOps(_cache,
+            AuthorStemNameComposer.Build(_cache, new(noun, "POSS", Anal(_cache), [[new(_case, _gen)]]))),
+            PartOfSpeechStemNamesOperationKinds.Create);
+        var move = EditStemNameComposer.Build(_cache, new(name, "POSS", null, null, [], [], nominal));
+        Rename(name, "RENAMED");
+
+        var refused = Refusal(() => ApplyOps(_cache, move));
+
+        Assert.Equal(RefusalCodes.InflectionStemNameChanged, refused.Code);
+        Assert.Equal(noun.ToGuid(), Get<IMoStemName>(_cache, name).Owner.Guid);
+    }
+
+    private CanonicalId AddSubcategory(CanonicalId parent, string name)
+    {
+        var created = default(CanonicalId);
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var pos = _cache.ServiceLocator.GetInstance<IPartOfSpeechFactory>().Create();
+            Get<IPartOfSpeech>(_cache, parent).SubPossibilitiesOS.Add(pos);
+            pos.Name.set_String(_cache.DefaultAnalWs, name);
+            created = CanonicalId.FromGuid(pos.Guid);
+        });
+        return created;
+    }
+
+    [Fact]
     public void ARenameToAnotherStemNamesNameIsRefused()
     {
         var name = AddName("OBL", _gen);
