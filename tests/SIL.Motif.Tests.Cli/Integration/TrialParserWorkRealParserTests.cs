@@ -92,9 +92,17 @@ public sealed class TrialParserWorkRealParserTests(PristineProjectFixture pristi
         }
         var after = await ParserWorkAsync(path);
 
-        var read = ProjectStoreCommand.Run<TrialReviewResult>(path, MotifProductVersion.CurrentText, (database, project) =>
-            new TrialReviewCommands(database).Read(new ReviewReadRequest(ProjectWorkspaceKey.Compute(project), proposalId)));
-        Assert.True(read.Succeeded, read.Refusal?.Message);
+        // Wait for the isolated runner to publish the review report after marking the Trial job Completed.
+        CommandOutcome<TrialReviewResult>? read = null;
+        await Wait.UntilAsync(() =>
+        {
+            read = ProjectStoreCommand.Run<TrialReviewResult>(path, MotifProductVersion.CurrentText, (database, project) =>
+                new TrialReviewCommands(database).Read(new ReviewReadRequest(ProjectWorkspaceKey.Compute(project), proposalId)));
+            return read.Succeeded && read.Value is not TrialJobResult;
+        }, why: "the Trial review report to be published",
+            timeout: TimeSpan.FromMinutes(1),
+            detail: () => read?.Refusal?.Message ?? read?.Value?.GetType().Name ?? "no read yet");
+        Assert.True(read!.Succeeded, read.Refusal?.Message);
         var work = Assert.IsType<AvailableTrialResult>(read.Value).Report.Summary.ParserWork;
         Assert.Equal((Words.Length, before.Values.Sum(), after.Values.Sum()),
             (work.WordsCompared, work.WorkBefore, work.WorkAfter));
