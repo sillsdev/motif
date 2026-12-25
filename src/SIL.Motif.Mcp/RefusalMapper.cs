@@ -35,7 +35,7 @@ internal static class RefusalMapper
         var policy = exposed is null ? DefaultPolicy.Value : ExposurePolicy.ForExposed(exposed);
         var outcomeHelp = RefusalCatalog.WaitOutcomeHelp(refusal);
         var hint = outcomeHelp is not null ? Help.RefusalWhy(outcomeHelp) ?? RefusalCatalog.ReasonHint(refusal.Reason) :
-            RefusalCatalog.Specs.GetValueOrDefault(refusal.Code)?.StepFor(refusal.Facts) is { } step
+            RefusalCatalog.NextStepFor(refusal) is { } step
             && Help.RefusalWhy(refusal.Code) is { } why
                 ? why + RenderStep(step, refusal, policy, callerArgs)
                 : RefusalCatalog.ReasonHint(refusal.Reason);
@@ -54,7 +54,10 @@ internal static class RefusalMapper
             return " Repeat this call" + SetClauses(values) + ".";
         if (policy.Resolve(step.Command) is CommandExposure.Tool tool)
             return " Call `" + tool.ToolName + "`" + SetClauses(values, tool.Selector) + ".";
-        var flags = string.Concat(values.Select(pair => " --" + pair.Key.Replace('_', '-') + " " + (pair.Value ?? "<" + pair.Key + ">")));
+        var positional = CommandCatalog.Find(step.Command)?.Cli?.PositionalArgument;
+        var flags = string.Concat(values.Select(pair => pair.Key == positional
+            ? " " + (pair.Value ?? "<" + pair.Key + ">")
+            : " --" + pair.Key.Replace('_', '-') + " " + (pair.Value ?? "<" + pair.Key + ">")));
         if (FullPolicy.Value.Resolve(step.Command) is CommandExposure.Tool hidden)
             return " Run `motif " + step.Command + flags + "`, or restart with `motif mcp --profile full` to call `" +
                 hidden.ToolName + "`, which the active profile does not load.";

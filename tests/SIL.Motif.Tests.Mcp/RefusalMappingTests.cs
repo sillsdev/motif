@@ -47,6 +47,29 @@ public sealed class RefusalMappingTests
     }
 
     [Fact]
+    public void AJobStartingWaitThatTimedOutAdvisesJobsWaitInsteadOfRepeating()
+    {
+        var refusal = new Refusal("job.wait-timeout", FailureReason.Busy, "Timed out.",
+            new Dictionary<string, string> { ["jobId"] = "job/abc", ["startsJob"] = "true" });
+        var full = MotifMcpServer.Expose(ToolProfile.Load("full"));
+
+        var next = RefusalMapper.NextFor(refusal, full);
+
+        Assert.Contains("motif_jobs_wait", next, StringComparison.Ordinal);
+        Assert.Contains("job_id set to job/abc", next, StringComparison.Ordinal);
+        Assert.DoesNotContain("repeat this", next, StringComparison.OrdinalIgnoreCase);
+
+        var step = Assert.IsType<NextStep>(RefusalCatalog.NextStepFor(refusal));
+        var tool = full.Single(t => t.Name == "motif_jobs_wait");
+        Assert.All(step.Args.Keys.Where(key => key != "project"), key => Assert.Contains(key, tool.Tool.ArgumentNames));
+
+        var defaultNext = RefusalMapper.NextFor(refusal, MotifMcpServer.Expose(ToolProfile.Builtin));
+        Assert.Contains("motif jobs wait job/abc --project <project>", defaultNext, StringComparison.Ordinal);
+        Assert.Contains("motif mcp --profile full", defaultNext, StringComparison.Ordinal);
+        Assert.DoesNotContain("repeat this", defaultNext, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void AWaitTimeoutThatCancelledTheJobDoesNotSuggestRepeatingIt()
     {
         var profile = MotifMcpServer.Expose(ToolProfile.Load("full"));

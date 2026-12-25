@@ -1,11 +1,18 @@
 using System.Text.Json;
 using SIL.Motif.Commands.Grammar;
 using SIL.Motif.Commands.Queries;
+using SIL.Motif.Contract;
+using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Commands;
-using SIL.Motif.Host;
-using SIL.Motif.Scripture;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
+using SIL.Motif.Host.Assess;
+using SIL.Motif.Host.Corpus;
+using SIL.Motif.Host.Parser;
+using SIL.Motif.Scripture;
+using SIL.Motif.Worker.Store;
+using static SIL.Motif.Tests.Commands.StoredWords;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
@@ -173,5 +180,106 @@ public sealed class GrammarProgressCorpusTests : IDisposable
         var reason = Measure(response, "2").Reason!;
         Assert.Contains("missing.tsv", reason);
         Assert.Equal(GrammarProgressStatus.Unavailable, Measure(response, "2").Status);
+    }
+
+    private static void RecordCorpusAssessment(OverviewMeasuresFixture fixture, IReadOnlyList<string> selectionWords,
+        params AssessedWord[] words)
+    {
+        var tokenJson = JsonSerializer.Serialize(fixture.Token, MotifJson.CreateOptions());
+        new AssessmentRepository(fixture.Database).Record(new NewAssessmentRecord(
+            AssessmentId: "corpus-assess-" + Guid.NewGuid().ToString("N")[..8], ProposalId: null,
+            ProposalIntentDigest: null, Assessor: "pangloss", Kind: AssessmentKinds.Coverage,
+            ScopeJson: "{}", ScopeDigest: "sha256:scope",
+            Subject: new AssessmentSubject.Words(Selection.Create("corpus", selectionWords), "whitespace", "1"),
+            BaselineToken: tokenJson, OutcomeDigest: "sha256:outcome", SemanticDigest: "sha256:semantic",
+            GrammarSourceSha256: "sha256:grammar", ModelFingerprint: "fingerprint", Pipeline: "pipeline",
+            DiagnosticCount: 0, Material: new AssessmentRecordMaterial.Words(words),
+            SavedUtc: "2026-09-25T10:00:00Z"));
+    }
+
+    [Fact]
+    public void ADeclaredCorpusWithoutAParseIndexFallsBackToAMatchingBaselineCoverageAssessment()
+    {
+        using var fixture = LaneProject();
+        File.SetLastWriteTimeUtc(fixture.FwDataPath, DateTimeOffset.Parse(fixture.Token.CapturedUtc).UtcDateTime);
+        Configure(fixture, FullConfiguration);
+        RecordCorpusAssessment(fixture, ["a", "b", "c", "d"],
+            StoredWords.Parsed("a", 1) with { ParserWork = 100 },
+            StoredWords.Parsed("b", 2) with { ParserWork = 200 },
+            NoAnalysis("c") with { ParserWork = 300 },
+            Stopped("d", work: true, time: false) with { ParserWork = 400 });
+
+        var response = Read(fixture, (_, _) => null, Declared());
+
+        var types = Measure(response, "2");
+        Assert.Equal(GrammarProgressStatus.Current, types.Status);
+        Assert.Equal((2, 3, 1), (types.Value!.Value.GetProperty("analysed").GetInt32(),
+            types.Value.Value.GetProperty("adjudicated").GetInt32(),
+            types.Value.Value.GetProperty("incomplete").GetInt32()));
+        var tokens = Measure(response, "1").Value!.Value;
+        Assert.Equal(175d / 181, tokens.GetProperty("share").GetDouble(), 6);
+        var bands = Measure(response, "3").Value!.Value.GetProperty("bands").EnumerateArray().ToArray();
+        Assert.Equal([0, 1, 1, 1, 1], bands.Select(b => b.GetProperty("types").GetInt32()));
+        var gold = Measure(response, "7a").Value!.Value;
+        Assert.Equal((2, 1), (gold.GetProperty("words").GetInt32(), gold.GetProperty("parsed").GetInt32()));
+        var negatives = Measure(response, "8").Value!.Value;
+        Assert.Equal(["b"], negatives.GetProperty("acceptedWords").EnumerateArray().Select(w => w.GetString()));
+        var work = Measure(response, "11a");
+        Assert.Equal(GrammarProgressStatus.Current, work.Status);
+        Assert.Equal(400, work.Value!.Value.GetProperty("p95WorkUnits").GetInt64());
+        Assert.Contains("Assessment recorded for the current Baseline over the corpus Sources' word list", types.Source);
+        Assert.Contains("corpus Sources' counts", Measure(response, "1").Source);
+        Assert.DoesNotContain("Selection's place counts", Measure(response, "1").Source);
+        Assert.Equal("sha256:grammar", types.AsOf.Grammar);
+    }
+
+    [Fact]
+    public void ADeclaredCorpusWithAnExistingParseIndexPrefersItOverAStoredAssessment()
+    {
+        using var fixture = LaneProject();
+        Configure(fixture, FullConfiguration);
+        RecordCorpusAssessment(fixture, ["a", "b", "c", "d"],
+            NoAnalysis("a"), NoAnalysis("b"), NoAnalysis("c"), NoAnalysis("d"));
+
+        var response = Read(fixture, (_, words) => Index(words), Declared());
+
+        var types = Measure(response, "2");
+        Assert.Equal(GrammarProgressStatus.Current, types.Status);
+        Assert.Equal(2, types.Value!.Value.GetProperty("analysed").GetInt32());
+        Assert.Contains("corpus Sources of the project", types.Source);
+    }
+
+    [Fact]
+    public void ADeclaredCorpusWithOnlyAPartialAssessmentStillReportsUnavailable()
+    {
+        using var fixture = LaneProject();
+        Configure(fixture, FullConfiguration);
+        RecordCorpusAssessment(fixture, ["a", "b"], StoredWords.Parsed("a", 1), StoredWords.Parsed("b", 1));
+
+        var response = Read(fixture, (_, _) => null, Declared());
+
+        foreach (var id in new[] { "1", "2", "3", "7a", "7b", "8", "9", "11a", "11b" })
+        {
+            var measure = Measure(response, id);
+            Assert.Equal(GrammarProgressStatus.Unavailable, measure.Status);
+            Assert.Contains("motif query words --project <fwdata> --at baseline --group readings", measure.Reason);
+        }
+    }
+
+    [Fact]
+    public void HasAnyForReturnsFalseWithoutTouchingTheParserWhenNoCacheDirectoryOrMatchExists()
+    {
+        var missing = Path.Combine(_root, "no-cache");
+        Assert.False(RealizesParseIndexCache.HasAnyFor(missing, ["a", "b"]));
+
+        var empty = Path.Combine(_root, "empty-cache");
+        Directory.CreateDirectory(empty);
+        Assert.False(RealizesParseIndexCache.HasAnyFor(empty, ["a", "b"]));
+
+        var otherFile = Path.Combine(empty, RealizesParseIndexCache.KeyFor(
+            "sha256:" + new string('1', 64), ["x", "y"], "sha256:" + new string('2', 64)));
+        File.WriteAllBytes(otherFile, []);
+        Assert.False(RealizesParseIndexCache.HasAnyFor(empty, ["a", "b"]));
+        Assert.True(RealizesParseIndexCache.HasAnyFor(empty, ["x", "y"]));
     }
 }

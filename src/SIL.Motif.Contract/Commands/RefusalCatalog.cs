@@ -51,6 +51,16 @@ public static partial class RefusalCatalog
         return refusal.Facts.GetValueOrDefault("terminal") == "true" ? "job-wait-ended" : null;
     }
 
+    /// <summary>The next step for a refusal with its facts; a job-starting wait that timed out leaving the job running advises <c>jobs wait</c> instead of repeating.</summary>
+    public static NextStep? NextStepFor(Refusal refusal)
+    {
+        if (refusal.Code == RefusalCodes.JobWaitTimeout &&
+            refusal.Facts.GetValueOrDefault("startsJob") == "true" &&
+            refusal.Facts.ContainsKey("jobId"))
+            return Command("jobs wait", ("job_id", NextArg.Fact("jobId")), Caller("project"));
+        return Specs.GetValueOrDefault(refusal.Code)?.StepFor(refusal.Facts);
+    }
+
     private static readonly IReadOnlyDictionary<FailureReason, string> ReasonHints = new Dictionary<FailureReason, string>
     {
         [FailureReason.InvalidArgument] = "Fix the argument the message names and try again.",

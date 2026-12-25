@@ -169,6 +169,19 @@ public sealed class CommandsRefusalsTests : IDisposable
         Assert.Equal(createdSenseId, result.Value!.Target);
     }
 
+    [Fact]
+    public void AddSetGloss_SubsenseCreatedEarlierInSameDraft_Accepted()
+    {
+        New("d", null);
+        var createdSubsenseId = CanonicalId.Mint().Value;
+        InjectCreateOperation("d", SIL.Motif.Runner.Operations.LexSenseSensesOperationKinds.Create, _target, createdSubsenseId);
+
+        var result = AddSetGloss("d", createdSubsenseId, "en", "new subsense gloss");
+
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        Assert.Equal(createdSubsenseId, result.Value!.Target);
+    }
+
     // --- AddDeleteLexemeForm ---
 
     [Fact]

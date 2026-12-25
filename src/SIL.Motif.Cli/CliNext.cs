@@ -26,7 +26,7 @@ internal static class CliNext
         var refusal = new Refusal(code, reason, string.IsNullOrWhiteSpace(message) ? code : message, facts);
         var outcomeHelp = RefusalCatalog.WaitOutcomeHelp(refusal);
         var hint = outcomeHelp is not null ? Help.RefusalWhy(outcomeHelp) ?? fallback :
-            RefusalCatalog.Specs.GetValueOrDefault(code)?.StepFor(refusal.Facts) is { } step && Help.RefusalWhy(code) is { } why
+            RefusalCatalog.NextStepFor(refusal) is { } step && Help.RefusalWhy(code) is { } why
                 ? why + RenderStep(step, refusal)
                 : fallback;
         foreach (var (key, value) in refusal.Facts) hint = hint.Replace("{" + key + "}", value, StringComparison.Ordinal);
