@@ -15,10 +15,12 @@ using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Scripture;
 using SIL.Motif.Tests.QueryScale;
 using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker.Store;
 using Xunit;
 using SIL.Motif.Contract.Settings;
 
@@ -50,14 +52,24 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
                 var kind = analyses ? "with-analyses" : "without-analyses";
                 work = Path.Combine(_root, kind + "-work");
                 snapshot = Path.Combine(_root, kind + "-snapshot");
-                meta = BuildInto(work, analyses);
-                CheckpointSqlite(meta.Path);
-                CopyDirectory(work, snapshot);
+                try
+                {
+                    meta = BuildInto(work, analyses);
+                    SnapshotDirectoryAtomic(work, meta.Path, snapshot);
+                }
+                catch
+                {
+                    TryDeleteDirectory(work);
+                    TryDeleteDirectory(snapshot);
+                    meta = null;
+                    snapshot = null;
+                    work = null;
+                    throw;
+                }
             }
             else
             {
-                if (Directory.Exists(work!)) Directory.Delete(work!, true);
-                CopyDirectory(snapshot, work!);
+                RestoreDirectory(snapshot, work!);
             }
             // Keep WEB mapped in the active UserDataHome across private-profile tests.
             var key = SIL.Motif.Worker.Projects.ProjectWorkspaceKey.Compute(new SIL.Motif.Contract.Projects.ProjectLocator(
@@ -68,8 +80,10 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
 
         private World BuildInto(string dir, bool analyses)
         {
+            TryDeleteDirectory(dir);
             Directory.CreateDirectory(dir);
             CanonicalId lampA = default, lampB = default, keeps = default, lampWordform = default;
+            string copiedSource;
             using (var cache = pristine.NewScratch())
             {
                 var ws = cache.DefaultVernWs;
@@ -105,8 +119,9 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
                 });
                 SeededGdrs.Seed(cache);
                 new FwDataProjectLoader().SavePrivate(cache);
-                PristineProjectFixture.CopyFieldWorksProjectFiles(Path.GetDirectoryName(cache.ProjectId.Path)!, dir);
+                copiedSource = Path.GetDirectoryName(cache.ProjectId.Path)!;
             }
+            PristineProjectFixture.CopyFieldWorksProjectFiles(copiedSource, dir);
             var path = Path.Combine(dir, NewLangProjFixture.ProjectName + ".fwdata");
             Capture(path);
             var folder = Path.Combine(dir, "paratext");
@@ -117,35 +132,110 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
             return new(path, folder, lampA, lampB, keeps, lampWordform, new Dictionary<string, CanonicalId>(StringComparer.Ordinal));
         }
 
-        private static void CheckpointSqlite(string projectPath)
+        private static void SnapshotDirectoryAtomic(string sourceDir, string fwDataPath, string targetDir)
         {
-            using var database = ProjectMotifDatabase.Open(projectPath);
-            using var connection = database.OpenConnection();
-            using var command = connection.CreateCommand();
-            command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
-            command.ExecuteNonQuery();
+            var storePath = StorePathFor(fwDataPath);
+            QuiesceDatabasesUnder(sourceDir);
+            StoreFiles.Quiesce(storePath);
+            if (File.Exists(storePath))
+                MotifDatabase.CheckpointHeldExclusively(storePath);
+            var stagingDir = targetDir + ".staging";
+            TryDeleteDirectory(stagingDir);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                TryDeleteDirectory(targetDir);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static void RestoreDirectory(string snapshotDir, string workDir)
+        {
+            var fwDataName = Path.GetFileName(Directory.GetFiles(snapshotDir, "*.fwdata").Single());
+            var workFwDataPath = Path.Combine(workDir, fwDataName);
+            var workStorePath = StorePathFor(workFwDataPath);
+            QuiesceDatabasesUnder(workDir);
+            TryQuiesceStore(workStorePath);
+            if (Directory.Exists(workDir))
+                Directory.Delete(workDir, recursive: true);
+            TryDeleteOrphanSidecars(workStorePath);
+            CopyDirectory(snapshotDir, workDir);
         }
 
         private static void CopyDirectory(string source, string destination)
         {
             Directory.CreateDirectory(destination);
-            foreach (var file in Directory.EnumerateFiles(source))
-                File.Copy(file, Path.Combine(destination, Path.GetFileName(file)), overwrite: true);
-            foreach (var dir in Directory.EnumerateDirectories(source))
-                CopyDirectory(dir, Path.Combine(destination, Path.GetFileName(dir)));
+            foreach (var dir in Directory.GetDirectories(source, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destination, Path.GetRelativePath(source, dir)));
+            foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                var target = Path.Combine(destination, Path.GetRelativePath(source, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(file, target, overwrite: true);
+            }
         }
 
         public void Dispose()
         {
-            try { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            TryDeleteDirectory(_root);
         }
+    }
+
+    internal static string StorePathFor(string fwDataPath)
+    {
+        var full = Path.GetFullPath(fwDataPath);
+        var project = new SIL.Motif.Contract.Projects.ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+        return ProjectDatabaseCatalog.DatabasePathFor(project);
+    }
+
+    private static void TryQuiesceStore(string storePath)
+    {
+        try { StoreFiles.Quiesce(storePath); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    private static void TryDeleteOrphanSidecars(string storePath)
+    {
+        try { StoreFiles.DeleteOrphanSidecars(storePath); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    private static void QuiesceDatabasesUnder(string root)
+    {
+        if (!Directory.Exists(root)) return;
+        try
+        {
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+                foreach (var db in Directory.EnumerateFiles(root, pattern, SearchOption.AllDirectories))
+                    TryQuiesceStore(db);
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    private static void TryDeleteDirectory(string path)
+    {
+        QuiesceDatabasesUnder(path);
+        try { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     public void Dispose()
     {
-        foreach (var folder in _folders) folder.Dispose();
+        foreach (var folder in _folders)
+        {
+            QuiesceDatabasesUnder(folder.FullName);
+            folder.Dispose();
+        }
     }
 
     /// <summary>A disposable project copy seeded with one Paratext Source and its wordforms.</summary>
@@ -171,6 +261,9 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
 
         CanonicalId lampA = default, lampB = default, keeps = default, lampWordform = default;
         var extra = new Dictionary<string, CanonicalId>(StringComparer.Ordinal);
+        var projectDir = TestTempDirectory.Create("source-approval-project-");
+        _folders.Add(projectDir);
+        string copiedSource;
         using (var cache = pristine.NewScratch())
         {
             var ws = cache.DefaultVernWs;
@@ -206,15 +299,17 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
                 foreach (var text in extras ?? []) extra[text] = CanonicalId.FromGuid(Analysis(text, false).Guid);
             });
             SeededGdrs.Seed(cache);
-            new FwDataProjectLoader().Save(cache);
-            var path = cache.ProjectId.Path;
-            Capture(path);
-            var folder = Paratext(usfm);
-            var added = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "WEB", "Test", "English", "MAT", Folder: folder), TestActors.Person);
-            Assert.True(added.Succeeded, added.Refusal?.Message);
-            Applied(path);
-            return new(path, folder, lampA, lampB, keeps, lampWordform, extra);
+            new FwDataProjectLoader().SavePrivate(cache);
+            copiedSource = Path.GetDirectoryName(cache.ProjectId.Path)!;
         }
+        PristineProjectFixture.CopyFieldWorksProjectFiles(copiedSource, projectDir.FullName);
+        var path = Path.Combine(projectDir.FullName, NewLangProjFixture.ProjectName + ".fwdata");
+        Capture(path);
+        var folder = Paratext(usfm);
+        var added = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "WEB", "Test", "English", "MAT", Folder: folder), TestActors.Person);
+        Assert.True(added.Succeeded, added.Refusal?.Message);
+        Applied(path);
+        return new(path, folder, lampA, lampB, keeps, lampWordform, extra);
     }
 
     protected string Paratext(string? text = null)
