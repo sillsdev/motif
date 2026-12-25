@@ -17,6 +17,8 @@ namespace SIL.Motif.Tests.TestFixtures;
 /// queued before one exists parks, as it does between runner sweeps. Pass <c>reconcileParkedJobs: true</c> to
 /// run <see cref="WorkerRuntime.ReconcileParkedJobs(string, JobRepository, BaselineRepository, DateTimeOffset, Func{IReadOnlyList{Contract.Jobs.JobRecord}}?)"/>
 /// between drain passes so parked Dry Runs and Trials trigger automatic Baseline refresh as the daemon does.
+/// Deferred <c>RetryInfrastructure</c> retries (whose <c>NotBeforeUtc</c> is in the future) are not waited for;
+/// the drain exits once no due job remains.
 /// </summary>
 /// <remarks>
 /// <see cref="Start"/> returns at once and drains in the background, as starting a runner process does, so
@@ -102,12 +104,16 @@ public sealed class InProcessRunnerLauncher : IJobRunnerLauncher, IAsyncDisposab
             }
             var jobs = new JobRepository(database);
             const int maxReconcilePasses = 16;
-            for (var pass = 0; pass < maxReconcilePasses && !stopping.IsCancellationRequested; pass++)
+            var pass = 0;
+            for (; pass < maxReconcilePasses && !stopping.IsCancellationRequested; pass++)
             {
                 WorkerRuntime.ReconcileParkedJobs(workspaceKey, jobs, baselines, DateTimeOffset.UtcNow);
                 if (loop.PeekHead() is null) break;
                 await loop.RunUntilIdleAsync(stopping).ConfigureAwait(false);
             }
+            if (pass == maxReconcilePasses && !stopping.IsCancellationRequested && loop.PeekHead() is not null)
+                throw new InvalidOperationException(
+                    $"In-process runner did not settle parked jobs within {maxReconcilePasses} reconcile passes for '{projectPath}'.");
         }
         finally
         {
