@@ -328,7 +328,7 @@ public static class TrialReadingDelta
                 var (aliases, aliasRefusal) = Aliases(database, handle, request, options);
                 if (aliasRefusal is not null) return CommandOutcome<ManifestWriteResult>.Refused(aliasRefusal.Refusal!);
 
-                var targets = PrepareTargets(database, handle, extraWords: null, includeJobFacts: false);
+                var (targets, evidence) = PrepareTargets(database, handle, extraWords: null, includeJobFacts: false);
                 var limitations = new SortedSet<string>(StringComparer.Ordinal);
                 var merges = EntryMerges(database, handle, limitations);
                 var goldWords = targets.DeclaredSets.Where(set => TrialGateVerdict.KindOf(set.Role) == "gold")
@@ -336,8 +336,7 @@ public static class TrialReadingDelta
                 var wordComparer = TrialCoverage.Comparer(options.KeepCase);
                 var approvedWords = targets.DeclaredSets.SelectMany(set => set.Words)
                     .Select(word => word.Normalize(NormalizationForm.FormC)).ToHashSet(wordComparer);
-                var assessments = new AssessmentRepository(database);
-                var useFastPath = !ForceFullDecodeForTests.Value;
+                var useFastPath = evidence.SupportsRawRows && !ForceFullDecodeForTests.Value;
 
                 var unmeasured = new HashSet<string>(StringComparer.Ordinal);
                 var unfinishedForms = new HashSet<string>(StringComparer.Ordinal);
@@ -354,7 +353,7 @@ public static class TrialReadingDelta
                         var key = wsKeys[0];
                         var set = targets.TargetsByWs[key];
                         targets.TargetsByWs.Remove(key);
-                        return StreamWritingSystem(key, set, targets, handle, assessments, merges, goldWords,
+                        return StreamWritingSystem(key, set, targets, handle, evidence, merges, goldWords,
                             wordComparer, approvedWords, useFastPath, unmeasured, unfinishedForms,
                             identityUnavailableForms, measuredApprovedFolded, missingApproved);
                     }
@@ -363,7 +362,7 @@ public static class TrialReadingDelta
                     {
                         var set = targets.TargetsByWs[key];
                         targets.TargetsByWs.Remove(key);
-                        streams.Add(StreamWritingSystem(key, set, targets, handle, assessments, merges, goldWords,
+                        streams.Add(StreamWritingSystem(key, set, targets, handle, evidence, merges, goldWords,
                             wordComparer, approvedWords, useFastPath, unmeasured, unfinishedForms,
                             identityUnavailableForms, measuredApprovedFolded, missingApproved));
                     }
@@ -443,9 +442,9 @@ public static class TrialReadingDelta
         Dictionary<string, HashSet<string>> TargetsByWs,
         Dictionary<(string? WritingSystem, string Word), string> CaseKeysByWsWord,
         HashSet<(string? WritingSystem, string Word)> NegativeByWsWord,
-        HashSet<string> PartitionsWithDispatch,
-        HashSet<(string? WritingSystem, string Form)> BeforeDispatched,
-        Dictionary<string, TrialReviewObservation> BeforePartial,
+        IReadOnlySet<string> PartitionsWithDispatch,
+        IReadOnlySet<(string? WritingSystem, string Form)> BeforeDispatched,
+        IReadOnlyDictionary<string, TrialReviewObservation> BeforePartial,
         Dictionary<string, HashSet<string>> AskedIn);
 
     private static IEnumerable<ReadingDeltaForm> StreamWritingSystem(
@@ -453,7 +452,7 @@ public static class TrialReadingDelta
         HashSet<string> formsSet,
         MeasureTargets targets,
         TrialHandle handle,
-        AssessmentRepository assessments,
+        ITrialEvidenceReader evidence,
         EntryMergeMap merges,
         string[] goldWords,
         StringComparer wordComparer,
@@ -520,9 +519,9 @@ public static class TrialReadingDelta
 
             if (useFastPath)
             {
-                TrialReviewEvidence.LoadPartitionRawRows(assessments, targets.BeforePartitions,
+                evidence.LoadRawRows(TrialEvidenceSide.Before,
                     partitionWs => (partitionWs ?? "") == wsKey ? chunkSet : null, beforeRaw);
-                TrialReviewEvidence.LoadPartitionRawRows(assessments, targets.AfterPartitions,
+                evidence.LoadRawRows(TrialEvidenceSide.After,
                     partitionWs => (partitionWs ?? "") == wsKey ? chunkSet : null, afterRaw);
             }
 
@@ -634,9 +633,9 @@ public static class TrialReadingDelta
 
             if (toDecode.Count > 0)
             {
-                TrialReviewEvidence.LoadPartitionWords(assessments, targets.BeforePartitions,
+                evidence.LoadWords(TrialEvidenceSide.Before,
                     partitionWs => (partitionWs ?? "") == wsKey ? toDecodeSet : null, beforeWords);
-                TrialReviewEvidence.LoadPartitionWords(assessments, targets.AfterPartitions,
+                evidence.LoadWords(TrialEvidenceSide.After,
                     partitionWs => (partitionWs ?? "") == wsKey ? toDecodeSet : null, afterWords);
 
                 var groupIdx = 0;
@@ -773,8 +772,19 @@ public static class TrialReadingDelta
         }
     }
 
-    private static MeasureTargets PrepareTargets(MotifDatabase database, TrialHandle handle, IReadOnlySet<string>? extraWords,
-        bool includeJobFacts = true)
+    internal sealed record MeasureInputs(
+        IReadOnlyList<ResolvedGateSet> DeclaredSets,
+        string? DeclaredProblem,
+        JobFacts JobFacts,
+        TrialJobInput? JobInput,
+        JobRecord? JobRecord,
+        EntryMergeMap Merges,
+        Func<(SIL.Motif.Host.Gdr.GuidePatternMatcher? Patterns, bool Failed)>? OpenPatterns = null,
+        Func<IReadOnlyList<ReadingDeltaForm>, SIL.Motif.Host.Gdr.GuidePatternMatcher?, bool, AmbiguityPatternCover.Marked>? MarkPatterns = null,
+        SortedSet<string>? InitialLimitations = null);
+
+    private static (MeasureTargets Targets, ITrialEvidenceReader Evidence) PrepareTargets(MotifDatabase database,
+        TrialHandle handle, IReadOnlySet<string>? extraWords, bool includeJobFacts = true)
     {
         var (declaredSets, declaredProblem) = TrialCoverage.Resolve(database, database.Project);
         var jobFacts = includeJobFacts ? JobDeclarations(database, handle) : new JobFacts([], [], null, [], []);
@@ -783,12 +793,25 @@ public static class TrialReadingDelta
         var completion = jobRecord is null || string.IsNullOrWhiteSpace(jobRecord.ResultJson)
             ? null
             : TrialJobHandler.TryParseCompletionReview(jobRecord.ResultJson);
+        var evidence = StoreTrialEvidenceReader.Open(database, handle.ReportId, input, completion, handle.Provenance);
+        var targets = PrepareTargets(evidence, handle, input, declaredSets, declaredProblem, jobFacts, jobRecord, extraWords);
+        return (targets, evidence);
+    }
 
-        var assessments = new AssessmentRepository(database);
-        var (beforeByWs, beforePartitions) = TrialReviewEvidence.ResolvePartitions(input?.ReviewBaselines,
-            static p => p.WritingSystemId, static p => (IReadOnlyList<string>)p.AssessmentIds, handle.Provenance.BeforeAssessmentIds);
-        var (afterByWs, afterPartitions) = TrialReviewEvidence.ResolvePartitions(completion?.ReviewAfter,
-            static p => p.WritingSystemId, static p => (IReadOnlyList<string>)p.AssessmentIds, handle.Provenance.AfterAssessmentIds);
+    private static MeasureTargets PrepareTargets(
+        ITrialEvidenceReader evidence,
+        TrialHandle handle,
+        TrialJobInput? input,
+        IReadOnlyList<ResolvedGateSet> declaredSets,
+        string? declaredProblem,
+        JobFacts jobFacts,
+        JobRecord? jobRecord,
+        IReadOnlySet<string>? extraWords)
+    {
+        var beforePartitions = evidence.BeforePartitions as List<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)>
+            ?? [.. evidence.BeforePartitions];
+        var afterPartitions = evidence.AfterPartitions as List<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)>
+            ?? [.. evidence.AfterPartitions];
 
         var targetsByWs = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         void AddTarget(string? ws, string word)
@@ -804,7 +827,7 @@ public static class TrialReadingDelta
         {
             foreach (var id in ids)
             {
-                var own = assessments.ReadOwnDeltaWords(id);
+                var own = evidence.ReadOwnDeltaWords(id);
                 if (own.BaseAssessmentId is null) allAfterHaveBase = false;
                 foreach (var w in own.ChangedWords)
                     AddTarget(ws, w);
@@ -814,8 +837,8 @@ public static class TrialReadingDelta
         }
 
         // Only expand after-side lowercase pairs up front; ReadLowercaseMappingsByPartition keeps only in-scope pairs.
-        var beforeLowercase = assessments.ReadLowercaseMappingsByPartition(beforePartitions);
-        var afterLowercase = assessments.ReadLowercaseMappingsByPartition(afterPartitions);
+        var beforeLowercase = evidence.BeforeLowercase;
+        var afterLowercase = evidence.AfterLowercase;
         foreach (var ((ws, orig), lowers) in afterLowercase)
         {
             AddTarget(ws, orig);
@@ -824,63 +847,51 @@ public static class TrialReadingDelta
 
         var caseKeysByWsWord = new Dictionary<(string? WritingSystem, string Word), string>();
         var negativeByWsWord = new HashSet<(string? WritingSystem, string Word)>();
-        var caseRowsFound = false;
         var storedCaseKeys = new HashSet<string>(StringComparer.Ordinal);
-        using (var connection = database.OpenConnection())
-        using (var command = connection.CreateCommand())
+        var caseRowsFound = evidence.ReadReportCases(row =>
         {
-            command.CommandText = """
-                SELECT c.CaseKey, c.Word, c.WritingSystemId,
-                       EXISTS (SELECT 1 FROM ReviewReportMemberships m WHERE m.ReportId = c.ReportId AND m.CaseKey = c.CaseKey AND m.Role = 'negative') AS IsNegative
-                FROM ReviewReportCases c
-                WHERE c.ReportId = $reportId;
-                """;
-            command.Parameters.AddWithValue("$reportId", handle.ReportId);
-            using var reader = command.ExecuteReader();
-            while (reader.Read())
-            {
-                caseRowsFound = true;
-                var caseKey = reader.GetString(0);
-                var word = reader.GetString(1);
-                var ws = reader.IsDBNull(2) ? null : reader.GetString(2);
-                var isNegative = reader.GetInt64(3) != 0;
-                storedCaseKeys.Add(caseKey);
-                caseKeysByWsWord.TryAdd((ws, word), caseKey);
-                if (isNegative) negativeByWsWord.Add((ws, word));
-                AddTarget(ws, word);
-            }
-        }
+            storedCaseKeys.Add(row.CaseKey);
+            caseKeysByWsWord.TryAdd((row.WritingSystemId, row.Word), row.CaseKey);
+            if (row.IsNegative) negativeByWsWord.Add((row.WritingSystemId, row.Word));
+            AddTarget(row.WritingSystemId, row.Word);
+        });
 
         // Load ReviewInputArtifact when detail is absent, After lacks a base, or screened lowercase needs origins.
         ReviewInputArtifact? artifact = null;
         // Unchanged cases of words with no writing system are not stored, yet this read still covers each word.
-        if (HoldsSparseDetail(database, handle.ReportId) && input?.ReviewInputs is { } frozen)
+        if (evidence.HoldsSparseDetail && input?.ReviewInputs is { } frozen)
         {
-            artifact = ReviewInputArtifacts.Read(database, frozen);
-            foreach (var item in artifact.Inputs.Cases)
+            artifact = evidence.ReadInputArtifact(frozen);
+            if (artifact is not null)
             {
-                if (!string.IsNullOrWhiteSpace(item.WritingSystemId) || storedCaseKeys.Contains(item.CaseKey)) continue;
-                var key = (item.WritingSystemId, item.Word);
-                // One spelling keeps its lowest case key, as it does when every case is read from the report.
-                if (!caseKeysByWsWord.TryGetValue(key, out var held) || string.CompareOrdinal(item.CaseKey, held) < 0)
-                    caseKeysByWsWord[key] = item.CaseKey;
-                caseRowsFound = true;
-                AddTarget(item.WritingSystemId, item.Word);
+                foreach (var item in artifact.Inputs.Cases)
+                {
+                    if (!string.IsNullOrWhiteSpace(item.WritingSystemId) || storedCaseKeys.Contains(item.CaseKey)) continue;
+                    var key = (item.WritingSystemId, item.Word);
+                    // One spelling keeps its lowest case key, as it does when every case is read from the report.
+                    if (!caseKeysByWsWord.TryGetValue(key, out var held) || string.CompareOrdinal(item.CaseKey, held) < 0)
+                        caseKeysByWsWord[key] = item.CaseKey;
+                    caseRowsFound = true;
+                    AddTarget(item.WritingSystemId, item.Word);
+                }
             }
         }
         var loadForScreenedLowercase = caseRowsFound && allAfterHaveBase && input?.Affected is not null && beforeLowercase.Count > 0;
         if ((!caseRowsFound || !allAfterHaveBase || loadForScreenedLowercase || extraWords is { Count: > 0 }) &&
             input?.ReviewInputs is { } reference)
         {
-            artifact ??= ReviewInputArtifacts.Read(database, reference);
-            foreach (var item in artifact.Inputs.Cases)
+            artifact ??= evidence.ReadInputArtifact(reference);
+            if (artifact is not null)
             {
-                caseKeysByWsWord.TryAdd((item.WritingSystemId, item.Word), item.CaseKey);
-                if (item.Memberships.Any(m => m.Role == "negative"))
-                    negativeByWsWord.Add((item.WritingSystemId, item.Word));
-                if (!allAfterHaveBase) AddTarget(item.WritingSystemId, item.Word);
-                if (artifact.BeforeExpansionForms?.TryGetValue(item.CaseKey, out var bExp) == true)
-                    AddTarget(item.WritingSystemId, bExp);
+                foreach (var item in artifact.Inputs.Cases)
+                {
+                    caseKeysByWsWord.TryAdd((item.WritingSystemId, item.Word), item.CaseKey);
+                    if (item.Memberships.Any(m => m.Role == "negative"))
+                        negativeByWsWord.Add((item.WritingSystemId, item.Word));
+                    if (!allAfterHaveBase) AddTarget(item.WritingSystemId, item.Word);
+                    if (artifact.BeforeExpansionForms?.TryGetValue(item.CaseKey, out var bExp) == true)
+                        AddTarget(item.WritingSystemId, bExp);
+                }
             }
         }
         else if (!allAfterHaveBase && !caseRowsFound && targetsByWs.Count == 0)
@@ -891,7 +902,10 @@ public static class TrialReadingDelta
 
         if (extraWords is { Count: > 0 })
         {
-            var allWsKeys = targetsByWs.Keys.Concat(beforeByWs.Keys).Concat(afterByWs.Keys).Distinct(StringComparer.Ordinal).ToArray();
+            var allWsKeys = targetsByWs.Keys
+                .Concat(beforePartitions.Select(p => p.WritingSystemId ?? ""))
+                .Concat(afterPartitions.Select(p => p.WritingSystemId ?? ""))
+                .Distinct(StringComparer.Ordinal).ToArray();
             if (allWsKeys.Length == 0) allWsKeys = [""];
             foreach (var wsKey in allWsKeys)
             {
@@ -905,8 +919,9 @@ public static class TrialReadingDelta
             }
         }
 
-        var (partitionsWithDispatch, beforeDispatched) = TrialReviewEvidence.ReadBeforeDispatches(database, input?.ReviewBeforeDispatches);
-        var beforePartial = TrialReviewEvidence.ReadBeforePartialMap(database, input?.ReviewBeforePartial);
+        var partitionsWithDispatch = evidence.PartitionsWithBeforeDispatch;
+        var beforeDispatched = evidence.BeforeDispatched;
+        var beforePartial = evidence.BeforePartial;
 
         // Include dropped Baseline words only when the Trial was not intentionally screened to a subset.
         if (input?.Affected is null)
@@ -936,7 +951,7 @@ public static class TrialReadingDelta
         {
             foreach (var (ws, bIds) in beforePartitions)
                 foreach (var bId in bIds)
-                    foreach (var w in assessments.ReadOwnIncompleteWords(bId))
+                    foreach (var w in evidence.ReadOwnIncompleteWords(bId))
                         if (input?.Affected is null ||
                             caseKeysByWsWord.ContainsKey((ws, w)) ||
                             expandedBeforeLowercase.Contains((ws, w)))
@@ -947,21 +962,24 @@ public static class TrialReadingDelta
         var askedIn = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         if (Math.Max(beforePartitions.Count, afterPartitions.Count) > 1 && input?.ReviewInputs is { } planned)
         {
-            artifact ??= ReviewInputArtifacts.Read(database, planned);
-            void Ask(string? ws, string form)
+            artifact ??= evidence.ReadInputArtifact(planned);
+            if (artifact is not null)
             {
-                if (!askedIn.TryGetValue(form, out var systems)) askedIn[form] = systems = new(StringComparer.Ordinal);
-                systems.Add(ws ?? "");
+                void Ask(string? ws, string form)
+                {
+                    if (!askedIn.TryGetValue(form, out var systems)) askedIn[form] = systems = new(StringComparer.Ordinal);
+                    systems.Add(ws ?? "");
+                }
+                foreach (var item in artifact.Inputs.Cases)
+                {
+                    Ask(item.WritingSystemId, item.Word);
+                    if (artifact.BeforeExpansionForms?.TryGetValue(item.CaseKey, out var expansion) == true)
+                        Ask(item.WritingSystemId, expansion);
+                }
+                foreach (var ((ws, orig), lowers) in beforeLowercase.Concat(afterLowercase))
+                    if (askedIn.TryGetValue(orig, out var systems) && systems.Contains(ws ?? ""))
+                        foreach (var lower in lowers) Ask(ws, lower);
             }
-            foreach (var item in artifact.Inputs.Cases)
-            {
-                Ask(item.WritingSystemId, item.Word);
-                if (artifact.BeforeExpansionForms?.TryGetValue(item.CaseKey, out var expansion) == true)
-                    Ask(item.WritingSystemId, expansion);
-            }
-            foreach (var ((ws, orig), lowers) in beforeLowercase.Concat(afterLowercase))
-                if (askedIn.TryGetValue(orig, out var systems) && systems.Contains(ws ?? ""))
-                    foreach (var lower in lowers) Ask(ws, lower);
         }
 
         return new MeasureTargets(declaredSets, declaredProblem, jobFacts, jobRecord, allAfterHaveBase,
@@ -972,15 +990,36 @@ public static class TrialReadingDelta
     private static Measured Measure(MotifDatabase database, TrialHandle handle, ManifestOptions options, bool patterns = true,
         IReadOnlySet<string>? extraWords = null, bool changedOnly = false)
     {
-        var targets = PrepareTargets(database, handle, extraWords);
-        var (declaredSets, declaredProblem, jobFacts, jobRecord, allAfterHaveBase, beforePartitions, afterPartitions,
+        var (declaredSets, declaredProblem) = TrialCoverage.Resolve(database, database.Project);
+        var jobFacts = JobDeclarations(database, handle);
+        var jobRecord = new JobRepository(database).Get(handle.JobId);
+        var input = jobRecord is null ? null : TrialJobInput.Parse(jobRecord.InputJson);
+        var completion = jobRecord is null || string.IsNullOrWhiteSpace(jobRecord.ResultJson)
+            ? null
+            : TrialJobHandler.TryParseCompletionReview(jobRecord.ResultJson);
+        var evidence = StoreTrialEvidenceReader.Open(database, handle.ReportId, input, completion, handle.Provenance);
+        var limitations = new SortedSet<string>(StringComparer.Ordinal);
+        var merges = EntryMerges(database, handle, limitations);
+        var projectKey = jobRecord?.ProjectKey ?? "";
+        var inputs = new MeasureInputs(declaredSets, declaredProblem, jobFacts, input, jobRecord, merges,
+            () => AmbiguityPatternCover.TryOpenPatterns(database, projectKey),
+            (f, p, failed) => AmbiguityPatternCover.Mark(database, projectKey, f, p, failed),
+            limitations);
+        return Measure(evidence, handle, inputs, options, patterns, extraWords, changedOnly);
+    }
+
+    internal static Measured Measure(ITrialEvidenceReader evidence, TrialHandle handle, MeasureInputs inputs,
+        ManifestOptions options, bool patterns = true, IReadOnlySet<string>? extraWords = null, bool changedOnly = false)
+    {
+        var targets = PrepareTargets(evidence, handle, inputs.JobInput, inputs.DeclaredSets, inputs.DeclaredProblem,
+            inputs.JobFacts, inputs.JobRecord, extraWords);
+        var (declaredSets, declaredProblem, jobFacts, _, allAfterHaveBase, _, _,
             targetsByWs, caseKeysByWsWord, negativeByWsWord, partitionsWithDispatch, beforeDispatched, beforePartial, askedIn) = targets;
-        var assessments = new AssessmentRepository(database);
 
         const int wordChunkSize = 1024;
-        var limitations = new SortedSet<string>(StringComparer.Ordinal);
+        var limitations = inputs.InitialLimitations ?? new SortedSet<string>(StringComparer.Ordinal);
         var goldWords = declaredSets.Where(set => TrialGateVerdict.KindOf(set.Role) == "gold").SelectMany(set => set.Words).ToArray();
-        var merges = EntryMerges(database, handle, limitations);
+        var merges = inputs.Merges;
         var wordComparer = TrialCoverage.Comparer(options.KeepCase);
         var keepUnchangedForSharedSpelling = targetsByWs.Count > 1;
         var unmeasured = new HashSet<string>(StringComparer.Ordinal);
@@ -1003,7 +1042,7 @@ public static class TrialReadingDelta
         var changedNormalized = keepUnchangedForSharedSpelling ? new HashSet<string>(StringComparer.Ordinal) : null;
         var computedForms = 0L;
         var computedParsedBefore = 0L;
-        var useFastPath = !ForceFullDecodeForTests.Value;
+        var useFastPath = evidence.SupportsRawRows && !ForceFullDecodeForTests.Value;
 
         var wsIndex = 0;
         foreach (var (wsKey, formsSet) in targetsByWs.OrderBy(p => p.Key, StringComparer.Ordinal))
@@ -1029,9 +1068,9 @@ public static class TrialReadingDelta
                     beforeWords.Clear();
                     afterWords.Clear();
                     chunkInputs.Clear();
-                    TrialReviewEvidence.LoadPartitionWords(assessments, beforePartitions,
+                    evidence.LoadWords(TrialEvidenceSide.Before,
                         partitionWs => (partitionWs ?? "") == wsKey ? chunkSet : null, beforeWords);
-                    TrialReviewEvidence.LoadPartitionWords(assessments, afterPartitions,
+                    evidence.LoadWords(TrialEvidenceSide.After,
                         partitionWs => (partitionWs ?? "") == wsKey ? chunkSet : null, afterWords);
 
                     for (var i = 0; i < count; i++)
@@ -1118,9 +1157,9 @@ public static class TrialReadingDelta
             {
                 var beforeRaw = new Dictionary<(string? WritingSystem, string Word), WordLayers.RawRow>();
                 var afterRaw = new Dictionary<(string? WritingSystem, string Word), WordLayers.RawRow>();
-                TrialReviewEvidence.LoadPartitionRawRows(assessments, beforePartitions,
+                evidence.LoadRawRows(TrialEvidenceSide.Before,
                     partitionWs => (partitionWs ?? "") == wsKey ? formsSet : null, beforeRaw);
-                TrialReviewEvidence.LoadPartitionRawRows(assessments, afterPartitions,
+                evidence.LoadRawRows(TrialEvidenceSide.After,
                     partitionWs => (partitionWs ?? "") == wsKey ? formsSet : null, afterRaw);
 
                 // First identify every spelling that requires full decoding so duplicate NFC/NFD spellings stay in exact order.
@@ -1251,9 +1290,9 @@ public static class TrialReadingDelta
                 var formSet = items.Select(item => item.Form).ToHashSet(StringComparer.Ordinal);
                 beforeWords.Clear();
                 afterWords.Clear();
-                TrialReviewEvidence.LoadPartitionWords(assessments, beforePartitions,
+                evidence.LoadWords(TrialEvidenceSide.Before,
                     partitionWs => (partitionWs ?? "") == wsKey ? formSet : null, beforeWords);
-                TrialReviewEvidence.LoadPartitionWords(assessments, afterPartitions,
+                evidence.LoadWords(TrialEvidenceSide.After,
                     partitionWs => (partitionWs ?? "") == wsKey ? formSet : null, afterWords);
                 foreach (var (form, normalized, formIdx) in items)
                 {
@@ -1299,9 +1338,9 @@ public static class TrialReadingDelta
         (SIL.Motif.Host.Gdr.GuidePatternMatcher? Patterns, bool Failed) openedPatterns = (null, false);
         var hasPatternCandidates = patterns && perWritingSystem.Any(side => side.Any(form =>
             form.Classes.Contains(ReadingDeltaClasses.Doubled) || form.Classes.Contains(ReadingDeltaClasses.NewCompetingParse)));
-        if (hasPatternCandidates)
+        if (hasPatternCandidates && inputs.MarkPatterns is { } markPatterns)
         {
-            openedPatterns = AmbiguityPatternCover.TryOpenPatterns(database, jobRecord?.ProjectKey ?? "");
+            openedPatterns = inputs.OpenPatterns?.Invoke() ?? (null, false);
             if (openedPatterns.Patterns is not null && unchangedMultiReading is { Count: > 0 })
                 foreach (var (wsIdx, form, normalized, formIdx) in unchangedMultiReading)
                     QueueHydrate(wsIdx, form, normalized, formIdx);
@@ -1309,10 +1348,9 @@ public static class TrialReadingDelta
         if (hydrateRequests.Count > 0) HydrateStubs(hydrateRequests);
 
         IReadOnlyList<ReadingDeltaForm> forms = [.. perWritingSystem.SelectMany(side => side)];
-        if (hasPatternCandidates)
+        if (hasPatternCandidates && inputs.MarkPatterns is { } mark)
         {
-            var marked = AmbiguityPatternCover.Mark(database, jobRecord?.ProjectKey ?? "", forms,
-                openedPatterns.Patterns, openedPatterns.Failed);
+            var marked = mark(forms, openedPatterns.Patterns, openedPatterns.Failed);
             forms = marked.Forms;
             if (marked.Limitation is not null) limitations.Add(marked.Limitation);
         }
@@ -1353,14 +1391,15 @@ public static class TrialReadingDelta
         form.Classes.Count > 0 || form.Retired.Count > 0 || form.Added.Count > 0 ||
         form.SenseChanges is { Count: > 0 } || form.EntryMerged > 0;
 
-    private static bool HoldsSparseDetail(MotifDatabase database, string reportId)
+    internal static bool? ReadComparisonComplete(string projectPath, string reportId)
     {
-        using var connection = database.OpenConnection();
-        using var command = connection.CreateCommand();
-        command.CommandText = "SELECT 1 FROM ReviewReports WHERE ReportId=$id AND DetailAvailable=1 AND IsDeltaIndexed=1;";
-        command.Parameters.AddWithValue("$id", reportId);
-        return command.ExecuteScalar() is not null;
+        var flag = ProjectStoreCommand.ReadExisting(projectPath, CommandOutcome<ComparisonFlag>.Success(new ComparisonFlag(null)),
+            (database, _) => CommandOutcome<ComparisonFlag>.Success(new ComparisonFlag(
+                new ReviewReportRepository(database).ReadManifest(new ReviewReportId(reportId))?.Provenance?.ComparisonComplete)));
+        return flag.Succeeded ? flag.Value!.Complete : null;
     }
+
+    private sealed record ComparisonFlag(bool? Complete);
 
     private static IReadOnlySet<string>? CollectTargetWords(MotifDatabase database, TrialHandle handle,
         TrialExpectations? expectations, string? manifestDirectory)

@@ -83,54 +83,56 @@ internal enum TrialWitnessStatus
     [JsonStringEnumMemberName("killed")] Killed,
 }
 
-/// <summary>Streams witness rows on demand in bounded pages directly from SQLite Assessments and retained review inputs.</summary>
+/// <summary>Streams witness rows on demand in bounded pages through an <see cref="ITrialEvidenceReader"/>.</summary>
 internal sealed class TrialWitnessReader
 {
-    private readonly AssessmentRepository _assessments;
+    private readonly ITrialEvidenceReader _evidence;
     private readonly ReviewInputArtifact _artifact;
     private readonly ReviewReportProvenance _provenance;
     private readonly string _jobId;
     private readonly string _reportId;
     private readonly string? _reportDigest;
     private readonly string _evidenceDigest;
-    private readonly IReadOnlyList<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)> _beforePartitions;
-    private readonly IReadOnlyList<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)> _afterPartitions;
-    private readonly HashSet<string> _partitionsWithBeforeDispatch;
-    private readonly HashSet<(string? WritingSystem, string Form)> _beforeDispatched;
-    private readonly Dictionary<string, TrialReviewObservation> _beforePartial;
-    private readonly Dictionary<(string? WritingSystem, string Original), List<string>> _beforeLowercase;
-    private readonly Dictionary<(string? WritingSystem, string Original), List<string>> _afterLowercase;
 
     private TrialWitnessReader(
-        AssessmentRepository assessments,
+        ITrialEvidenceReader evidence,
         ReviewInputArtifact artifact,
         ReviewReportProvenance provenance,
         string jobId,
         string reportId,
         string? reportDigest,
-        string evidenceDigest,
-        IReadOnlyList<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)> beforePartitions,
-        IReadOnlyList<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)> afterPartitions,
-        HashSet<string> partitionsWithBeforeDispatch,
-        HashSet<(string? WritingSystem, string Form)> beforeDispatched,
-        Dictionary<string, TrialReviewObservation> beforePartial,
-        Dictionary<(string? WritingSystem, string Original), List<string>> beforeLowercase,
-        Dictionary<(string? WritingSystem, string Original), List<string>> afterLowercase)
+        string evidenceDigest)
     {
-        _assessments = assessments;
+        _evidence = evidence;
         _artifact = artifact;
         _provenance = provenance;
         _jobId = jobId;
         _reportId = reportId;
         _reportDigest = reportDigest;
         _evidenceDigest = evidenceDigest;
-        _beforePartitions = beforePartitions;
-        _afterPartitions = afterPartitions;
-        _partitionsWithBeforeDispatch = partitionsWithBeforeDispatch;
-        _beforeDispatched = beforeDispatched;
-        _beforePartial = beforePartial;
-        _beforeLowercase = beforeLowercase;
-        _afterLowercase = afterLowercase;
+    }
+
+    internal static TrialWitnessReader Open(
+        ITrialEvidenceReader evidence,
+        ReviewInputArtifact artifact,
+        ReviewReportProvenance provenance,
+        string jobId,
+        string reportId,
+        string? reportDigest)
+    {
+        if (artifact.Inputs.Cases.Count != provenance.TotalSubmitted)
+            throw new InvalidDataException("Trial input cases count does not match report provenance.");
+
+        evidence.VerifyChainsAvailable(provenance.BeforeAssessmentIds.Concat(provenance.AfterAssessmentIds));
+        var stampSource = string.Join("\0",
+            reportId,
+            reportDigest ?? "",
+            artifact.Inputs.ScopeDigest,
+            string.Join(",", provenance.BeforeAssessmentIds),
+            string.Join(",", provenance.AfterAssessmentIds));
+        var evidenceDigest = "sha256:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(stampSource)));
+
+        return new TrialWitnessReader(evidence, artifact, provenance, jobId, reportId, reportDigest, evidenceDigest);
     }
 
     internal static TrialWitnessReader? TryOpen(MotifDatabase database, string jobId, string reportId, string? reportDigest)
@@ -142,33 +144,9 @@ internal sealed class TrialWitnessReader
         var stored = new ReviewReportRepository(database).ReadManifest(new ReviewReportId(reportId));
         if (stored?.Provenance is not { } provenance) return null;
         var artifact = ReviewInputArtifacts.Read(database, reference);
-        if (artifact.Inputs.Cases.Count != provenance.TotalSubmitted)
-            throw new InvalidDataException("Trial input cases count does not match report provenance.");
-
-        var assessments = new AssessmentRepository(database);
-        assessments.VerifyChainsAvailable(provenance.BeforeAssessmentIds.Concat(provenance.AfterAssessmentIds));
         var completion = string.IsNullOrWhiteSpace(job.ResultJson) ? null : TrialJobHandler.TryParseCompletionReview(job.ResultJson);
-        var (_, beforePartitions) = TrialReviewEvidence.ResolvePartitions(input.ReviewBaselines,
-            static p => p.WritingSystemId, static p => (IReadOnlyList<string>)p.AssessmentIds, provenance.BeforeAssessmentIds);
-        var (_, afterPartitions) = TrialReviewEvidence.ResolvePartitions(completion?.ReviewAfter,
-            static p => p.WritingSystemId, static p => (IReadOnlyList<string>)p.AssessmentIds, provenance.AfterAssessmentIds);
-        var (partitionsWithDispatch, beforeDispatched) = TrialReviewEvidence.ReadBeforeDispatches(database, input.ReviewBeforeDispatches);
-        var beforePartial = TrialReviewEvidence.ReadBeforePartialMap(database, input.ReviewBeforePartial);
-        var beforeLowercase = assessments.ReadLowercaseMappingsByPartition(beforePartitions);
-        var afterLowercase = assessments.ReadLowercaseMappingsByPartition(afterPartitions);
-
-        var stampSource = string.Join("\0",
-            reportId,
-            reportDigest ?? "",
-            artifact.Inputs.ScopeDigest,
-            string.Join(",", provenance.BeforeAssessmentIds),
-            string.Join(",", provenance.AfterAssessmentIds));
-        var evidenceDigest = "sha256:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(stampSource)));
-
-        return new TrialWitnessReader(
-            assessments, artifact, provenance, jobId, reportId, reportDigest, evidenceDigest,
-            beforePartitions, afterPartitions, partitionsWithDispatch, beforeDispatched, beforePartial,
-            beforeLowercase, afterLowercase);
+        var evidence = StoreTrialEvidenceReader.Open(database, reportId, input, completion, provenance);
+        return Open(evidence, artifact, provenance, jobId, reportId, reportDigest);
     }
 
     internal TrialWitnessPage ReadPage(int start, int limit)
@@ -182,16 +160,16 @@ internal sealed class TrialWitnessReader
             if (!neededByWs.TryGetValue(wsKey, out var set)) neededByWs[wsKey] = set = new(StringComparer.Ordinal);
             set.Add(item.Word);
             if (_artifact.BeforeExpansionForms?.TryGetValue(item.CaseKey, out var planned) == true) set.Add(planned);
-            if (_beforeLowercase.TryGetValue((item.WritingSystemId, item.Word), out var bList))
+            if (_evidence.BeforeLowercase.TryGetValue((item.WritingSystemId, item.Word), out var bList))
                 foreach (var form in bList) set.Add(form);
-            if (_afterLowercase.TryGetValue((item.WritingSystemId, item.Word), out var aList))
+            if (_evidence.AfterLowercase.TryGetValue((item.WritingSystemId, item.Word), out var aList))
                 foreach (var form in aList) set.Add(form);
         }
 
         var beforeWords = new Dictionary<(string? WritingSystem, string Word), AssessedWord>();
         var afterWords = new Dictionary<(string? WritingSystem, string Word), AssessedWord>();
-        TrialReviewEvidence.LoadPartitionWords(_assessments, _beforePartitions, ws => neededByWs.GetValueOrDefault(ws ?? ""), beforeWords);
-        TrialReviewEvidence.LoadPartitionWords(_assessments, _afterPartitions, ws => neededByWs.GetValueOrDefault(ws ?? ""), afterWords);
+        _evidence.LoadWords(TrialEvidenceSide.Before, ws => neededByWs.GetValueOrDefault(ws ?? ""), beforeWords);
+        _evidence.LoadWords(TrialEvidenceSide.After, ws => neededByWs.GetValueOrDefault(ws ?? ""), afterWords);
 
         var words = new TrialWitnessWord[pageCases.Length];
         for (var i = 0; i < pageCases.Length; i++)
@@ -230,13 +208,13 @@ internal sealed class TrialWitnessReader
         var planned = _artifact.BeforeExpansionForms?.GetValueOrDefault(item.CaseKey);
         var matchingBefore = planned is not null && WasBeforeDispatched(item.WritingSystemId, planned, beforeWords)
             ? [planned] : Array.Empty<string>();
-        IEnumerable<string> observedBefore = _beforeLowercase.TryGetValue((item.WritingSystemId, item.Word), out var bList)
+        IEnumerable<string> observedBefore = _evidence.BeforeLowercase.TryGetValue((item.WritingSystemId, item.Word), out var bList)
             ? bList.Where(form => WasBeforeDispatched(item.WritingSystemId, form, beforeWords))
             : [];
-        IEnumerable<string> partialBefore = _beforePartial.TryGetValue(item.CaseKey, out var pObs) && pObs.ExpandedForms is { Count: > 0 }
+        IEnumerable<string> partialBefore = _evidence.BeforePartial.TryGetValue(item.CaseKey, out var pObs) && pObs.ExpandedForms is { Count: > 0 }
             ? pObs.ExpandedForms.Select(e => e.Word).Where(form => WasBeforeDispatched(item.WritingSystemId, form, beforeWords))
             : [];
-        IEnumerable<string> observedAfter = _afterLowercase.TryGetValue((item.WritingSystemId, item.Word), out var aList)
+        IEnumerable<string> observedAfter = _evidence.AfterLowercase.TryGetValue((item.WritingSystemId, item.Word), out var aList)
             ? aList
             : [];
         return new[] { item.Word }
@@ -253,8 +231,8 @@ internal sealed class TrialWitnessReader
         Dictionary<(string? WritingSystem, string Word), AssessedWord> beforeWords)
     {
         var wsKey = writingSystem ?? "";
-        if (_partitionsWithBeforeDispatch.Contains(wsKey))
-            return _beforeDispatched.Contains((writingSystem, form)) ||
+        if (_evidence.PartitionsWithBeforeDispatch.Contains(wsKey))
+            return _evidence.BeforeDispatched.Contains((writingSystem, form)) ||
                    (beforeWords.TryGetValue((writingSystem, form), out var retained) && retained.Morphology is not null);
         return beforeWords.ContainsKey((writingSystem, form));
     }
@@ -264,7 +242,7 @@ internal sealed class TrialWitnessReader
         string form,
         Dictionary<(string? WritingSystem, string Word), AssessedWord> beforeWords)
     {
-        var fromPartial = _beforePartial.TryGetValue(item.CaseKey, out var partial)
+        var fromPartial = _evidence.BeforePartial.TryGetValue(item.CaseKey, out var partial)
             ? TrialReviewEvidence.ResolvePartialWord(partial, form, item.Word) : null;
         beforeWords.TryGetValue((item.WritingSystemId, form), out var fromAssessment);
         if (fromAssessment is null) return fromPartial;
