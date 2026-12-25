@@ -33,6 +33,14 @@ public static class ParsimonyFindingIdentity
     public static string RepeatedFormsIdentity(string entryGuid, IEnumerable<string> memberIds) =>
         $"entry/{entryGuid}/duplicate-forms/repeated/" + Digest(string.Join("\n", memberIds));
 
+    /// <summary>The attachment identity of one same-shape stem-name alternate group, named by every member GUID.</summary>
+    public static string SameShapeStemNameIdentity(string entryGuid, IEnumerable<string> memberIds) =>
+        $"entry/{entryGuid}/same-shape-stem-name/" + Digest(string.Join("\n", memberIds));
+
+    /// <summary>The attachment identity of one lexeme-equal stem-named alternate safe-drop candidate.</summary>
+    public static string LexemeEqualStemNameIdentity(string entryGuid, string alternateGuid) =>
+        $"entry/{entryGuid}/lexeme-equal-stem-name/{alternateGuid}";
+
     /// <summary>The group key shared by every few-carrier exception-feature finding.</summary>
     public const string ExceptionFeatureGroupKey = "exception-features";
 
@@ -143,6 +151,12 @@ public static class ParsimonyFindingIdentity
             ParsimonyGroupKind.AllomorphDuplicateForms => key is not null &&
                 key.StartsWith("entry/", StringComparison.Ordinal) &&
                 identity.StartsWith(key + "/duplicate-forms/", StringComparison.Ordinal),
+            ParsimonyGroupKind.StemNameSameShape => key is not null &&
+                key.StartsWith("entry/", StringComparison.Ordinal) &&
+                identity.StartsWith(key + "/same-shape-stem-name/", StringComparison.Ordinal),
+            ParsimonyGroupKind.StemNameLexemeEqual => key is not null &&
+                key.StartsWith("entry/", StringComparison.Ordinal) &&
+                identity.StartsWith(key + "/lexeme-equal-stem-name/", StringComparison.Ordinal),
             ParsimonyGroupKind.MsaWithoutCategory => key is not null &&
                 key.StartsWith("entry/", StringComparison.Ordinal) &&
                 identity.StartsWith(key + "/msa/", StringComparison.Ordinal),
@@ -210,6 +224,8 @@ public static class ParsimonyFindingIdentity
     {
         ParsimonyGroupKind.AlternationFamily or ParsimonyGroupKind.AllomorphDuplicateForms =>
             AllomorphClasses.Contains(className),
+        ParsimonyGroupKind.StemNameSameShape or ParsimonyGroupKind.StemNameLexemeEqual =>
+            className == "MoStemAllomorph",
         ParsimonyGroupKind.AdhocSlotOrder => AdhocClasses.Contains(className),
         ParsimonyGroupKind.UnusedStatement => StatementClasses.Contains(className),
         ParsimonyGroupKind.DuplicateEnvironments => className == "PhEnvironment",

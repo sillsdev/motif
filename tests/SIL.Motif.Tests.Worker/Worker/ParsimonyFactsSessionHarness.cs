@@ -138,7 +138,8 @@ internal sealed class ParsimonyFactsSessionHarness : IDisposable
             "VALUES ($p0, '', $p1, 'valid');", guid, representation);
 
     /// <summary>Opens a session over the facts file once <paramref name="addFacts"/> has edited it.</summary>
-    public async Task<T> RunAsync<T>(Action<string> addFacts, Func<ParsimonyQuerySession, string, T> use)
+    public async Task<T> RunAsync<T>(Action<string> addFacts, Func<ParsimonyQuerySession, string, T> use,
+        Action<string>? editEvidence = null)
     {
         var publishedRoot = Path.Combine(_root, "published-baseline");
         var template = PublishedBaselineTemplate<SeededText>.Get("seeded-text", _pristine,
@@ -167,10 +168,16 @@ internal sealed class ParsimonyFactsSessionHarness : IDisposable
         var bundleId = result.RootElement.GetProperty("bundleId").GetString()!;
         var bundle = new ParsimonyBundleRepository(_database).Get(bundleId)!;
         addFacts(bundle.GrammarFactsPath);
+        var evidenceSha = bundle.EvidenceSha256;
+        if (editEvidence is not null)
+        {
+            editEvidence(bundle.EvidencePath);
+            evidenceSha = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(bundle.EvidencePath))).ToLowerInvariant();
+        }
         var inputs = new ParsimonyReportInputs(bundle.BundleId, _token, "baseline", null, bundle.ModelFingerprint,
             new ParsimonyArtifactDigest(bundle.GrammarFactsSchemaVersion,
                 Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(bundle.GrammarFactsPath))).ToLowerInvariant()),
-            new ParsimonyArtifactDigest(bundle.EvidenceSchemaVersion, bundle.EvidenceSha256),
+            new ParsimonyArtifactDigest(bundle.EvidenceSchemaVersion, evidenceSha),
             null, null, [], ParsimonyEvidenceScopeKind.ProjectApproved);
         using var session = new ParsimonyQuerySession(bundle.GrammarFactsPath, bundle.EvidencePath, inputs);
         return use(session, bundleId);

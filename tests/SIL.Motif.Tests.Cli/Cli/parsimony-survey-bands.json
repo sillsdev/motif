@@ -40,6 +40,16 @@
         "findingsMin": 0,
         "findingsMax": 25
       },
+      "P-allo-same-shape-stem-name": {
+        "status": "Computed",
+        "findingsMin": 0,
+        "findingsMax": 25
+      },
+      "P-allo-lexeme-equal-stem-name": {
+        "status": "Computed",
+        "findingsMin": 0,
+        "findingsMax": 25
+      },
       "P-env-duplicate": {
         "status": "Computed",
         "findingsMin": 0,
@@ -168,6 +178,16 @@
         "findingsMax": 7
       },
       "P-allo-repeated-form": {
+        "status": "Computed",
+        "findingsMin": 0,
+        "findingsMax": 25
+      },
+      "P-allo-same-shape-stem-name": {
+        "status": "Computed",
+        "findingsMin": 0,
+        "findingsMax": 25
+      },
+      "P-allo-lexeme-equal-stem-name": {
         "status": "Computed",
         "findingsMin": 0,
         "findingsMax": 25
@@ -304,6 +324,16 @@
         "findingsMin": 0,
         "findingsMax": 25
       },
+      "P-allo-same-shape-stem-name": {
+        "status": "Computed",
+        "findingsMin": 0,
+        "findingsMax": 25
+      },
+      "P-allo-lexeme-equal-stem-name": {
+        "status": "Computed",
+        "findingsMin": 0,
+        "findingsMax": 25
+      },
       "P-env-duplicate": {
         "status": "Computed",
         "findingsMin": 0,
@@ -430,6 +460,16 @@
         "findingsMax": 5
       },
       "P-allo-repeated-form": {
+        "status": "Computed",
+        "findingsMin": 0,
+        "findingsMax": 25
+      },
+      "P-allo-same-shape-stem-name": {
+        "status": "Computed",
+        "findingsMin": 0,
+        "findingsMax": 25
+      },
+      "P-allo-lexeme-equal-stem-name": {
         "status": "Computed",
         "findingsMin": 0,
         "findingsMax": 25
@@ -562,6 +602,16 @@
         "findingsMax": 5
       },
       "P-allo-repeated-form": {
+        "status": "Computed",
+        "findingsMin": 0,
+        "findingsMax": 25
+      },
+      "P-allo-same-shape-stem-name": {
+        "status": "Computed",
+        "findingsMin": 0,
+        "findingsMax": 25
+      },
+      "P-allo-lexeme-equal-stem-name": {
         "status": "Computed",
         "findingsMin": 0,
         "findingsMax": 25
