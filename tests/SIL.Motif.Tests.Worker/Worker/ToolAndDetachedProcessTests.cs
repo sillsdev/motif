@@ -65,7 +65,8 @@ public sealed class ToolAndDetachedProcessTests
             {
                 Deadline = TimeSpan.FromSeconds(2),
             };
-            Assert.IsType<ProcessOutcome.TimedOut>(ToolRun.Run(spec));
+            var outcome = ToolRun.Run(spec);
+            Assert.True(outcome is ProcessOutcome.TimedOut, $"expected TimedOut, got {outcome}");
             var grandchild = int.Parse(File.ReadAllText(pidPath));
             Assert.False(UnixProcessIdentity.ProcessExists(grandchild) && !IsZombie(grandchild),
                 "the grandchild outlived the timed-out tool");

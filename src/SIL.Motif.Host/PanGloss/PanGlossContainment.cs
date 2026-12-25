@@ -96,19 +96,28 @@ public abstract class PanGlossContainmentJob : IDisposable
     {
         var scope = PanGlossCleanupScope.Current;
         using var deadline = new Deadline(Lane, KillConfirmBudget);
+        var step = "terminate";
         try
         {
             Terminate(process);
+            step = "wait-exit";
             await process.WaitForExitAsync(deadline.Token).WaitAsync(deadline.Token).ConfigureAwait(false);
+            step = "wait-descendants";
             await WaitForTerminatedDescendantsAsync(process.Id, deadline.Token)
                 .WaitAsync(deadline.Token).ConfigureAwait(false);
+            step = "stop-monitoring";
             await process.StopContainmentMonitoringAsync().WaitAsync(deadline.Token).ConfigureAwait(false);
-            if (outputDrained is not null) await outputDrained.WaitAsync(deadline.Token).ConfigureAwait(false);
+            if (outputDrained is not null)
+            {
+                step = "drain-output";
+                await outputDrained.WaitAsync(deadline.Token).ConfigureAwait(false);
+            }
+            step = "confirm-exited";
             // A wait that returned is not proof: the caller reports Cancelled or TimedOut only for a process that is gone.
             if (!process.HasExited)
                 throw new IOException($"The parser (pid {process.Id}) was still running after termination was requested.");
         }
-        catch (OperationCanceledException) when (deadline.IsCancellationRequested)
+        catch (OperationCanceledException exception) when (deadline.IsCancellationRequested)
         {
             // The wait may have run out of budget after the process was already stopped.
             if (await IsGoneNowAsync(process, process.Id).ConfigureAwait(false))
@@ -116,21 +125,29 @@ public abstract class PanGlossContainmentJob : IDisposable
                 using var grace = new Deadline(Lane, PostKillGrace);
                 try
                 {
+                    step = "post-kill-stop-monitoring";
                     await process.StopContainmentMonitoringAsync().WaitAsync(grace.Token).ConfigureAwait(false);
-                    if (outputDrained is not null) await outputDrained.WaitAsync(grace.Token).ConfigureAwait(false);
+                    if (outputDrained is not null)
+                    {
+                        step = "post-kill-drain-output";
+                        await outputDrained.WaitAsync(grace.Token).ConfigureAwait(false);
+                    }
                 }
-                catch
+                catch (Exception graceException)
                 {
+                    graceException.Data["motif.step"] = step;
                     scope?.MarkUnconfirmed();
                     throw;
                 }
                 return;
             }
+            exception.Data["motif.step"] = step;
             scope?.MarkUnconfirmed();
             throw;
         }
-        catch
+        catch (Exception exception)
         {
+            exception.Data["motif.step"] = step;
             scope?.MarkUnconfirmed();
             throw;
         }
