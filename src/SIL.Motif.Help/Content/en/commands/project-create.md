@@ -5,7 +5,7 @@ Creates a new blank FieldWorks project with one vernacular writing system and on
 ## Example
 
 ```text
-motif project create --into ./projects --name Sample --vernacular qaa --vernacular-name "Sample" --word-forming "'-" --analysis en --autonomous --json
+motif project create --into ./projects --name Sample --vernacular qaa --vernacular-name "Sample" --word-forming "'-" --analysis en --json
 ```
 
 ## Where the project is created
