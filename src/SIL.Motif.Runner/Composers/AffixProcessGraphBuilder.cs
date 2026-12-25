@@ -15,7 +15,7 @@ namespace SIL.Motif.Runner.Composers;
 /// </summary>
 internal static class AffixProcessGraphBuilder
 {
-    /// <summary>Requires every phoneme and natural class the pattern names to be usable in a process.</summary>
+    /// <summary>Requires every phoneme, boundary marker and natural class the pattern names to be usable in a process.</summary>
     internal static void RequireReferences(LcmCache cache, IReadOnlyList<AffixProcessInputPart> input,
         IReadOnlyList<AffixProcessOutputStep> output)
     {
@@ -24,8 +24,9 @@ internal static class AffixProcessGraphBuilder
             if (part.Phoneme is { } phone) AffixProcessSemanticValidator.RequirePhoneme(cache, phone);
             if (part.NaturalClass is { } naturalClass) AffixProcessSemanticValidator.RequireNaturalClass(cache, naturalClass);
         }
-        foreach (var phone in output.Where(step => step.Insert is not null).SelectMany(step => step.Insert!))
-            AffixProcessSemanticValidator.RequirePhoneme(cache, phone);
+        foreach (var unit in output.Where(step => step.Insert is not null).SelectMany(step => step.Insert!))
+            AffixProcessSemanticValidator.RequireTerminalUnit(cache,
+                ReferenceFieldLowering.Resolve<IPhTerminalUnit>(cache, unit, "affix process"));
         foreach (var step in output)
         {
             if (step.InsertClass is { } insertClass) AffixProcessSemanticValidator.RequireNaturalClass(cache, insertClass);
