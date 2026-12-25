@@ -908,6 +908,78 @@ public sealed class PanGlossAssessorTests : IDisposable
         Assert.Contains("0.50.0", exception.Message);
     }
 
+    [Fact]
+    public async Task BatchPassesScreenFirstSkipAndPreservesScreenedOutcomeWithZeroWork()
+    {
+        var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "screened-assess"));
+        FakeParser.BehaveBesideExecutable(parser, new
+        {
+            words = new object[]
+            {
+                new { word = "kat", outcome = "screened" },
+                new { word = "motifa", outcome = "complete", parserWork = 420 },
+            },
+        });
+        using var invoker = RealFakeInvoker(parser);
+        var assessor = new PanGlossAssessor(_paths, invoker);
+
+        var produced = await assessor.ProduceAsync(
+            new AssessmentScope.Words(["kat", "motifa"], [AssessmentKind.Coverage],
+                TimeSpan.FromMilliseconds(700), 123), _candidate, CancellationToken.None);
+
+        var batch = Assert.IsType<AssessmentRaw.Batch>(Assert.Single(produced).Raw).Analysis;
+        Assert.Equal(WordOutcome.NoAnalysis, batch.Words[0].Outcome);
+        Assert.True(batch.Words[0].Screened);
+        Assert.True(batch.Words[0].Morphology!.Screened);
+        Assert.Equal(0L, batch.Words[0].ParserWork);
+        Assert.Equal(WordOutcome.Analysed, batch.Words[1].Outcome);
+        Assert.False(batch.Words[1].Screened);
+        Assert.False(batch.Words[1].Morphology!.Screened);
+        Assert.Equal(420L, batch.Words[1].ParserWork);
+        Assert.Equal(0, batch.Incomplete);
+        Assert.Equal(2, batch.Adjudicated);
+    }
+
+    [Fact]
+    public async Task MismatchedTsvOkAndJsonlScreenedFailsTheAssessment()
+    {
+        using var inner = RealFakeInvoker();
+        var invoker = new ScreenedMismatchInvoker(inner);
+        var assessor = new PanGlossAssessor(_paths, invoker);
+
+        await Assert.ThrowsAsync<AssessorUnavailableException>(() => assessor.ProduceAsync(
+            new AssessmentScope.Words(["motifa"], [AssessmentKind.Coverage],
+                TimeSpan.FromMilliseconds(700), 123), _candidate, CancellationToken.None));
+    }
+
+    private sealed class ScreenedMismatchInvoker(IPanGlossInvoker inner) : IPanGlossInvoker
+    {
+        public async Task<PanGlossOutcome> RunAsync(PanGlossRequest request, string label,
+            CancellationToken cancellationToken, TimeSpan? wallClockCap = null)
+        {
+            var completed = Assert.IsType<PanGlossOutcome.Completed>(
+                await inner.RunAsync(request, label, cancellationToken, wallClockCap));
+            var evidence = completed.BatchEvidence!;
+            const string rows = "0\tmotifa\t0\tok\t-\t0\n";
+            const string jsonl =
+                "{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"index\":0,\"word\":\"motifa\"," +
+                "\"elapsedMs\":0,\"capped\":false,\"timedOut\":false,\"invalidShape\":false," +
+                "\"analyses\":[],\"unavailable\":[],\"screened\":true}\n";
+            File.WriteAllText(evidence.TsvPath!, rows);
+            File.WriteAllText(evidence.AnalysesPath!, jsonl);
+            return completed with
+            {
+                Output = rows,
+                MorphologyOutput = jsonl,
+                BatchEvidence = evidence with
+                {
+                    TsvSha256 = BatchInvocationEvidence.DigestFile(evidence.TsvPath!),
+                    AnalysesSha256 = BatchInvocationEvidence.DigestFile(evidence.AnalysesPath!),
+                },
+            };
+        }
+    }
+
     private sealed class RewritingInvoker(IPanGlossInvoker inner) : IPanGlossInvoker
     {
         public int Calls { get; private set; }

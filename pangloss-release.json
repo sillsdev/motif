@@ -31,7 +31,8 @@
         "--threads": true,
         "--analyses": true,
         "--capture-cap-mib": true,
-        "--max-words": true
+        "--max-words": true,
+        "--screen-first": true
       },
       "import": {
         "--out": true,

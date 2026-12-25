@@ -150,6 +150,8 @@ public static class ParseMorphEvidence
     {
         if (row.InvalidShape && (row.Capped || row.TimedOut || row.Analyses.Count != 0 || row.Unavailable.Count != 0))
             throw new JsonException("An invalid shape cannot contain search findings or limits.");
+        if (row.Screened && (row.InvalidShape || row.Capped || row.TimedOut || row.Analyses.Count != 0 || row.Unavailable.Count != 0))
+            throw new JsonException("A screened word cannot contain search findings, limits or an invalid shape.");
         if (row.Unavailable.Any(string.IsNullOrWhiteSpace)) throw new JsonException("Missing projection reason.");
         var analyses = row.Analyses;
         var internedAnalyses = guidPool is null || analyses.Count == 0 ? null : new ParseAnalysis[analyses.Count];

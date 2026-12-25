@@ -83,6 +83,9 @@ public sealed record WordAnalysis(int Index, string Word, int ElapsedMs, WordOut
 
     /// <summary>The total parser work in the final per-word evidence, or null when that evidence supplied none.</summary>
     public long? ParserWork { get; init; }
+
+    /// <summary>Whether the PanGloss sound screen rejected this word without running a full parse (<c>SCREENED</c>).</summary>
+    public bool Screened { get; init; }
 }
 
 /// <summary>
@@ -172,14 +175,16 @@ public static class BatchTsvParser
             if (!int.TryParse(columns[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var index))
                 continue;
 
+            var status = columns[3];
             yield return new WordAnalysis(
                 Index: index,
                 Word: columns[1],
                 ElapsedMs: elapsedMs,
-                Outcome: ToOutcome(columns[3], columns[4]),
+                Outcome: ToOutcome(status, columns[4]),
                 Signature: columns[4])
             {
                 ParserWork = ReadCounter(columns, parserWorkColumn ?? (!hasHeader && columns.Length is 6 ? 5 : null)),
+                Screened = status == "SCREENED",
             };
         }
     }
@@ -220,6 +225,7 @@ public static class BatchTsvParser
         "CAP" => WordOutcome.Capped,
         "MEMCAP" => WordOutcome.MemoryCapped,
         "SKIPPED" => WordOutcome.Skipped,
+        "SCREENED" => WordOutcome.NoAnalysis,
         "none" or "NONE" or "no-analysis" => WordOutcome.NoAnalysis,
         _ => throw new InvalidOperationException(
             $"Unrecognised parser status '{status}' (signature '{signature}'). Add it to " +

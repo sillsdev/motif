@@ -286,10 +286,14 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
         {
             var surface = await VerifySurfaceAsync(executable, containment, token).ConfigureAwait(false);
             var effectiveRequest = request is PanGlossRequest.Batch batch &&
-                surface.Capabilities?.BatchTsv >= PanGlossInterfaceVersions.BatchTsvWorkColumnsVersion &&
-                surface.Capabilities.Commands.TryGetValue("batch", out var batchCommand) &&
-                batchCommand.Flags.ContainsKey("--work-columns")
-                    ? batch with { WorkColumns = true } : request;
+                surface.Capabilities?.Commands.TryGetValue("batch", out var batchCommand) == true
+                    ? batch with
+                    {
+                        WorkColumns = surface.Capabilities.BatchTsv >= PanGlossInterfaceVersions.BatchTsvWorkColumnsVersion &&
+                            batchCommand.Flags.ContainsKey("--work-columns"),
+                        ScreenFirst = batch.ScreenFirst && batchCommand.Flags.ContainsKey("--screen-first"),
+                    }
+                    : request;
             if (request is PanGlossRequest.WhyNot whyNot && surface.IsValid && surface.Capabilities is { } described)
             {
                 if (described.WhyNotRefusal() is { } incapable)

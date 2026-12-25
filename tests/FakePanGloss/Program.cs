@@ -77,7 +77,7 @@ internal static class Program
         new("phonology-examples", ["grammar", "request.json"], [new("--out", true)], RunPhonologyExamples),
         new("batch", ["grammar", "words.txt"],
             [new("--out", true), new("--word-timeout-ms", true), new("--work-cap", true), new("--capture-cap-mib", true), new("--threads", true),
-                new("--work-columns", false), new("--analyses", true), new("--max-words", true)], RunBatch),
+                new("--work-columns", false), new("--analyses", true), new("--max-words", true), new("--screen-first", true)], RunBatch),
         new("screen", ["grammar", "wordforms.tsv"],
             [new("--out", true), new("--summary-out", true), new("--query", true), new("--deadline-ms", true), new("--cache-dir", true)], RunScreen),
         new("facts", ["snapshot.json"],
@@ -472,13 +472,15 @@ internal static class Program
                 "memory-capped" => "MEMCAP",
                 "timed-out" => "TIMEOUT",
                 "not-parsed" => "NOTPARSED",
+                "screened" => "SCREENED",
                 _ => "ok",
             };
             var signature = known?.Signature ?? (known is { Outcome: "complete" } ? words[i] + "-sig" : "-");
+            var elapsed = known?.Outcome == "screened" ? 0 : known?.ElapsedMs ?? 3;
             builder.Append(i).Append('\t').Append(words[i]).Append('\t')
-                .Append((known?.ElapsedMs ?? 3).ToString(CultureInfo.InvariantCulture)).Append('\t')
+                .Append(elapsed.ToString(CultureInfo.InvariantCulture)).Append('\t')
                 .Append(status).Append('\t').Append(signature);
-            if (workColumns) builder.Append('\t').Append(known?.ParserWork);
+            if (workColumns) builder.Append('\t').Append(known?.Outcome == "screened" ? known?.ParserWork ?? 0 : known?.ParserWork);
             builder.Append('\n');
         }
         return builder.ToString();
@@ -1090,6 +1092,13 @@ internal static class Program
                     schema = "pangloss.parse-analysis", schemaVersion = 1, index, word, elapsedMs = known?.ElapsedMs ?? 0,
                     capped = false, timedOut = false, invalidShape = false,
                     analyses = Array.Empty<object>(), unavailable = Array.Empty<string>(), notParsed = true,
+                });
+            if (known?.Outcome == "screened")
+                return JsonSerializer.Serialize(new
+                {
+                    schema = "pangloss.parse-analysis", schemaVersion = 1, index, word, elapsedMs = 0,
+                    capped = false, timedOut = false, invalidShape = false,
+                    analyses = Array.Empty<object>(), unavailable = Array.Empty<string>(), screened = true,
                 });
             return JsonSerializer.Serialize(new
             {

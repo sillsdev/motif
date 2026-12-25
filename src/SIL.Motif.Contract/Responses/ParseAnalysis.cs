@@ -63,6 +63,9 @@ public sealed record ParseWordEvidence(
     public ParserRefusal? Refusal { get; init; }
     /// <summary>The analysis attempts attributed to this word by batch statistics.</summary>
     public int? Attempts { get; init; }
+    /// <summary>Whether the PanGloss sound screen rejected this word without running a full parse.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Screened { get; init; }
 }
 
 /// <summary>A parser refusal code and its recorded explanation, independent of parse completion.</summary>

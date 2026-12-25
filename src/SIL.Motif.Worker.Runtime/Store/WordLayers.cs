@@ -28,7 +28,7 @@ namespace SIL.Motif.Worker.Store;
 internal static class WordLayers
 {
     private const int OutcomeMask = 7;
-    private const int Incomplete = 8, Capped = 16, TimedOut = 32, InvalidShape = 64, HasEvidence = 128, Unfinished = 256;
+    private const int Incomplete = 8, Capped = 16, TimedOut = 32, InvalidShape = 64, HasEvidence = 128, Unfinished = 256, Screened = 512;
     // The last two say how a comparison takes the reading, so that it needs no morph.
     private const int WithSignature = 1, WithAcceptance = 2, Whole = 4, NotCounted = 8, Unidentified = 16;
 
@@ -816,6 +816,7 @@ internal static class WordLayers
                         SchemaVersion = ParseMorphEvidence.SchemaVersion,
                         Refusal = extra.Refusal,
                         Attempts = extra.EvidenceAttempts,
+                        Screened = (row.Ending & Screened) != 0,
                     });
                 if (!_judgements.TryGetValue(row.JudgementId, out var judgement))
                     throw new InvalidDataException($"Judgement {row.JudgementId} is missing.");
@@ -865,6 +866,7 @@ internal static class WordLayers
             if (evidence.Capped) ending |= Capped;
             if (evidence.TimedOut) ending |= TimedOut;
             if (evidence.InvalidShape) ending |= InvalidShape;
+            if (evidence.Screened) ending |= Screened;
             if (derivable && evidence.Analyses.Count > 0)
                 readings = [.. evidence.Analyses.Select(analysis => ToReading(analysis, morphs))];
         }

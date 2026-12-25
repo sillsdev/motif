@@ -59,6 +59,34 @@ public sealed class CheckCommandTests(PristineProjectFixture pristine) : IDispos
     }
 
     [Fact]
+    public void AScreenedWordInCheckCompletesWithZeroWorkAndNoUnknown()
+    {
+        var path = pristine.CopyProjectFile();
+        Assert.True(ProposalCommands.New(new(path, Version, "check-screened", "Nothing"), TestActors.Person).Succeeded);
+        var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "screened-check"));
+        FakeParser.BehaveBesideExecutable(parser, new
+        {
+            words = new object[]
+            {
+                new { word = "sag", outcome = "screened" },
+            },
+        });
+        using var queue = new MachinePanGlossQueue(["MotifCheckScreenedTest-" + Guid.NewGuid().ToString("N")]);
+        using var invoker = new PanGlossInvoker(parser, queue);
+
+        var outcome = CheckCommand.Run(new CheckRequest(path, "check-screened", ["sag"]), "pangloss",
+            CancellationToken.None, invoker);
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Equal(0, outcome.Value!.Unknown.Total);
+        Assert.Equal(TrialGateState.Green, outcome.Value.Verdict);
+        Assert.Equal(["sag"], outcome.Value.NoReading.Rows);
+        Assert.Equal(0L, outcome.Value.ParserWork.Before);
+        Assert.Equal(0L, outcome.Value.ParserWork.After);
+        Assert.Equal(1, outcome.Value.ParserWork.Words);
+    }
+
+    [Fact]
     public void AWordPastTheWordLimitFailsCheckAndLeavesNothingBehind()
     {
         var path = pristine.CopyProjectFile();

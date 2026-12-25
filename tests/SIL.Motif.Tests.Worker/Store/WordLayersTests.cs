@@ -519,6 +519,35 @@ public sealed class WordLayersTests : IDisposable
     private static IEnumerable<string> Times(IEnumerable<AssessedWord> words) =>
         words.Select(word => $"{word.Word}:{word.ElapsedMs}");
 
+    [Fact]
+    public void ScreenedFlagRoundTripsInEndingBitmaskAndMarksLayerDifference()
+    {
+        var unscreened = new AssessedWord("kat", "no-analysis", [], 10)
+        {
+            ParserWork = 120,
+            Morphology = Evidence("kat") with { SchemaVersion = ParseMorphEvidence.SchemaVersion },
+        };
+        var screened = new AssessedWord("kat", "no-analysis", [], 0)
+        {
+            ParserWork = 0,
+            Morphology = Evidence("kat") with { SchemaVersion = ParseMorphEvidence.SchemaVersion, Screened = true },
+        };
+
+        var firstLayer = Write(null, unscreened);
+        var secondLayer = Write(firstLayer, screened);
+        using var connection = Open();
+
+        var firstRead = Assert.Single(WordLayers.Read(connection, null, firstLayer));
+        var secondRead = Assert.Single(WordLayers.Read(connection, null, secondLayer));
+        Assert.False(firstRead.Morphology!.Screened);
+        Assert.True(secondRead.Morphology!.Screened);
+        Assert.Equal(0L, secondRead.ParserWork);
+        Assert.Equal("no-analysis", secondRead.Outcome);
+        var (changed, removed) = WordLayers.Differences(connection, null, firstLayer, secondLayer);
+        Assert.Equal(["kat"], changed);
+        Assert.Empty(removed);
+    }
+
     private static ParseWordEvidence Evidence(string word) =>
         new(ParseMorphEvidence.Schema, 0, word, 0, false, false, false, [], []);
 

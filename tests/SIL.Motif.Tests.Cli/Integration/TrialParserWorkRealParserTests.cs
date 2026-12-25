@@ -36,7 +36,7 @@ namespace SIL.Motif.Tests.Cli.Integration;
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class TrialParserWorkRealParserTests(PristineProjectFixture pristine)
 {
-    private static readonly string[] Words = ["kata", "taka", "tatata"];
+    private static readonly string[] Words = ["tata", "kata", "taka", "tatata"];
 
     [RealParserFact]
     public async Task TheReportsParserWorkIsTheSumOfTheParsersOwnCounts()
@@ -46,7 +46,14 @@ public sealed class TrialParserWorkRealParserTests(PristineProjectFixture pristi
         Directory.CreateDirectory(workerRoot);
         var loader = new FwDataProjectLoader();
         using (var cache = loader.LoadScratchCopy(path))
+        {
+            SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var first = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId);
+                first.LexemeFormOA.Form.set_String(cache.DefaultVernWs, "tata");
+            });
             RealParserProject.PrepareForParsing(cache, "k", "a", "t");
+        }
         var baseline = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), workerRoot);
         Assert.True(baseline.Succeeded, baseline.Refusal?.Message);
         var before = await ParserWorkAsync(path);
@@ -119,7 +126,7 @@ public sealed class TrialParserWorkRealParserTests(PristineProjectFixture pristi
         Directory.CreateDirectory(folder);
         using var invoker = new PanGlossInvoker();
         var outcome = await invoker.RunAsync(new PanGlossRequest.Batch(path, Words, TimeSpan.FromSeconds(30),
-            ParserWorkLimit.Default) { CollectAnalyses = true, WorkDirectory = folder }, "test:parser-work",
+            ParserWorkLimit.Default) { CollectAnalyses = true, ScreenFirst = true, WorkDirectory = folder }, "test:parser-work",
             CancellationToken.None);
         Assert.True(outcome is PanGlossOutcome.Completed, outcome.ToString());
         return BatchTsvParser.ReadFile(Path.Combine(folder, "out.tsv"))
