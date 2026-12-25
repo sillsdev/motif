@@ -676,7 +676,11 @@ public sealed class CliOptionParserTests : IDisposable
         Assert.True(unlinkParsed.Ok, unlinkParsed.Error);
         Assert.Equal("true", unlinkParsed.GetValue("needs-decision"));
 
-        // Explicit booleans on backlog close (--done / --cascade) and report (--force).
+        // Explicit booleans on backlog close (--done / --cascade), report (--force), and apply --proposal (--force).
+        var applyForceFalse = CliOptionParser.Parse(CommandCatalog.Find("apply --proposal")!.Cli!.Syntax!,
+            ["--proposal", "p", "--project", "p.fwdata", "--force", "false"], enforceGroups: false);
+        Assert.True(applyForceFalse.Ok, applyForceFalse.Error);
+        Assert.False(applyForceFalse.GetFlag("force"));
         var closeParsed = CliOptionParser.Parse(CommandCatalog.Find("backlog close")!.Cli!.Syntax!,
             ["close", "BI-1", "--project", "p.fwdata", "--done", "false", "--cascade", "false"],
             commandWordCount: 1, enforceGroups: false);

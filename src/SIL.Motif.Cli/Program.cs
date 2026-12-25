@@ -2322,10 +2322,12 @@ try
                                 return Usage("The rung is a number from 1 to 6. " + metaUsage, asJson);
                             blackRung = parsedRung;
                         }
-                        var blackTried = metaParsed.GetValues("tried");
+                        var blackTried = metaParsed.GetValues("tried")
+                            .SelectMany(value => value.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                            .ToArray();
                         result = RenderCommand(ProposalCommands.SetBlackRecord(new SetBlackRecordRequest(metaProject, CliProductVersion(), metaTarget,
                             blackRung, metaParsed.GetValue("section"),
-                            blackTried.Count > 0 ? blackTried : null,
+                            blackTried.Length > 0 ? blackTried : null,
                             metaParsed.GetValue("not-applicable"), metaParsed.GetValue("reason"), metaParsed.GetValue("corrects")), actor));
                         break;
                     case "proposal unlink":

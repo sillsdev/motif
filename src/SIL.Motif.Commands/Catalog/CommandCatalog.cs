@@ -97,10 +97,18 @@ public static class CommandCatalog
             var names = syntax.Options.Select(option => option.Name).ToHashSet(StringComparer.Ordinal);
             if (guideSuffix != "" && !names.Contains("guide"))
                 items.Add(CliCommandSyntax.Opt("guide", "<section-id>[,<section-id>...]"));
-            if (citeSuffix != "" && !names.Contains("cite-source"))
-                items.Add(CliCommandSyntax.Nested(false,
-                    new CliOptionSpec("cite-source", CliOptionKind.Value, Placeholder: "<text>"),
-                    new CliOptionSpec("cite-locator", CliOptionKind.Value, Placeholder: "<text>")));
+            if (citeSuffix != "")
+            {
+                var citeOptions = new List<CliOptionSpec>(2);
+                if (!names.Contains("cite-source"))
+                    citeOptions.Add(new CliOptionSpec("cite-source", CliOptionKind.Value, Placeholder: "<text>"));
+                if (!names.Contains("cite-locator"))
+                    citeOptions.Add(new CliOptionSpec("cite-locator", CliOptionKind.Value, Placeholder: "<text>"));
+                if (citeOptions.Count > 0)
+                    items.Add(citeOptions.Count == 2
+                        ? CliCommandSyntax.Nested(false, citeOptions[0], citeOptions[1])
+                        : new CliSyntaxItem.Option(citeOptions[0]));
+            }
             syntax = syntax with { Items = items };
         }
         return guideSuffix + citeSuffix == "" ? descriptor : descriptor with
@@ -2211,7 +2219,7 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("project", "<fwdata>", required: true),
                     CliCommandSyntax.Opt("revision", "<r>"),
                     CliCommandSyntax.OneOf(required: false,
-                        new CliOptionSpec("force", CliOptionKind.Flag),
+                        new CliOptionSpec("force", CliOptionKind.Flag, AcceptsExplicitBool: true),
                         new CliOptionSpec("no-trial", CliOptionKind.Flag)),
                     CliCommandSyntax.Opt("receipt", "<file>"),
                     CliCommandSyntax.Flag("autonomous", acceptsExplicitBool: true),
