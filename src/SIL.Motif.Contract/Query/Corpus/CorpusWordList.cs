@@ -313,7 +313,7 @@ public sealed class CorpusRow
     internal CorpusRow(CorpusEntry word, CorpusSegments segments)
     {
         Word = word;
-        _text = new TextColumns(word.Form, segments.Index, QueryFold.Compile(null));
+        _text = new TextColumns(word.Form, segments.Index, QueryFold.Compile(null), segments.Classes);
     }
 
     /// <summary>The word.</summary>

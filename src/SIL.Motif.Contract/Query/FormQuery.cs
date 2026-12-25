@@ -32,8 +32,9 @@ public static partial class FormQuery
     /// <param name="rows">The Trial's form rows.</param>
     /// <param name="graphemes">The project's grapheme table.</param>
     /// <param name="phon">Resolves the <c>phon</c> and <c>env</c> predicates through PanGloss; without it a query that has any cannot run.</param>
+    /// <param name="classes">The project's phoneme-inventory classes for vowel/consonant classification; null falls back to default Latin rules.</param>
     public static QueryResult Run(QueryRecord query, IReadOnlyList<QueryForm> rows, IReadOnlyList<string> graphemes,
-        PhonSession? phon = null)
+        PhonSession? phon = null, SegmentClasses? classes = null)
     {
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(rows);
@@ -42,8 +43,8 @@ public static partial class FormQuery
         RejectHypothesisFields(query, "the forms source");
         var fold = QueryFold.Compile(query.Fold);
         var segmentIndex = Index(query.RawLetters ? [] : graphemes);
-        if (QueryAnalysis.Wants(query)) return AnalyseForms(query, rows, graphemes, segmentIndex, fold);
-        var outcome = QueryEngine.Execute(query, rows.Select(row => (IQueryRowView)new FormValues(row, segmentIndex, fold)), FormSpec,
+        if (QueryAnalysis.Wants(query)) return AnalyseForms(query, rows, graphemes, segmentIndex, fold, classes);
+        var outcome = QueryEngine.Execute(query, rows.Select(row => (IQueryRowView)new FormValues(row, segmentIndex, fold, classes)), FormSpec,
             phon: phon);
         QueryForm Project(IQueryRowView view)
         {
@@ -59,7 +60,9 @@ public static partial class FormQuery
     /// <param name="query">The record; its <c>From</c> names the source.</param>
     /// <param name="rows">The stored rows of that source.</param>
     /// <param name="graphemes">The project's grapheme table, used by the text columns of stems.</param>
-    public static QueryResult RunRows(QueryRecord query, IReadOnlyList<QueryRow> rows, IReadOnlyList<string> graphemes)
+    /// <param name="classes">The project's phoneme-inventory classes for vowel/consonant classification; null falls back to default Latin rules.</param>
+    public static QueryResult RunRows(QueryRecord query, IReadOnlyList<QueryRow> rows, IReadOnlyList<string> graphemes,
+        SegmentClasses? classes = null)
     {
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(rows);
@@ -72,17 +75,17 @@ public static partial class FormQuery
         var stored = QuerySources.StoredColumns(source);
         var spec = new QuerySpec(c => QuerySources.IsColumn(source, c), c => QuerySources.IsStoredSet(source, c),
             c => QuerySources.IsNumeric(source, c), source);
-        if (QueryAnalysis.Wants(query)) return AnalyseStems(query, rows, graphemes, segmentIndex, fold, stored, spec);
-        var outcome = QueryEngine.Execute(query, rows.Select(row => (IQueryRowView)new StoredValues(source, stored, row, segmentIndex, fold)), spec);
+        if (QueryAnalysis.Wants(query)) return AnalyseStems(query, rows, graphemes, segmentIndex, fold, stored, spec, classes);
+        var outcome = QueryEngine.Execute(query, rows.Select(row => (IQueryRowView)new StoredValues(source, stored, row, segmentIndex, fold, classes)), spec);
         QueryItem Item(IQueryRowView view) => ((StoredValues)view).Project();
         return new QueryResult([], [.. outcome.Groups.Select(g => new QueryGroup(g.Key, g.Count, g.Tokens, [])
             { Samples = [.. g.Examples.Select(Item)] })], outcome.Ids) { Items = [.. outcome.Selected.Select(Item)] };
     }
 
     private static QueryResult AnalyseForms(QueryRecord query, IReadOnlyList<QueryForm> rows, IReadOnlyList<string> graphemes,
-        IReadOnlyDictionary<char, string[]> segmentIndex, Func<string, string> fold)
+        IReadOnlyDictionary<char, string[]> segmentIndex, Func<string, string> fold, SegmentClasses? classes)
     {
-        var views = rows.Select(row => (IQueryRowView)new FormValues(row, segmentIndex, fold)).ToList();
+        var views = rows.Select(row => (IQueryRowView)new FormValues(row, segmentIndex, fold, classes)).ToList();
         var spec = FormSpec;
         var matched = new List<IQueryRowView>();
         QueryAnalysis.Select(query, views, spec, matched);
@@ -98,11 +101,12 @@ public static partial class FormQuery
     }
 
     private static QueryResult AnalyseStems(QueryRecord query, IReadOnlyList<QueryRow> rows, IReadOnlyList<string> graphemes,
-        IReadOnlyDictionary<char, string[]> segmentIndex, Func<string, string> fold, IReadOnlyList<string> stored, QuerySpec spec)
+        IReadOnlyDictionary<char, string[]> segmentIndex, Func<string, string> fold, IReadOnlyList<string> stored, QuerySpec spec,
+        SegmentClasses? classes)
     {
         if (query.From != QuerySources.Stems)
             throw new ArgumentException("Split, size and evidence read the stems or forms source.");
-        var views = rows.Select(row => (IQueryRowView)new StoredValues(QuerySources.Stems, stored, row, segmentIndex, fold)).ToList();
+        var views = rows.Select(row => (IQueryRowView)new StoredValues(QuerySources.Stems, stored, row, segmentIndex, fold, classes)).ToList();
         var matched = new List<IQueryRowView>();
         QueryAnalysis.Select(query, views, spec, matched);
         var setup = new AnalysisSetup(QuerySources.Stems, QueryAnalysis.StemColumns, QueryAnalysis.ExpressibleFor(graphemes, query.RawLetters),
@@ -122,7 +126,7 @@ public static partial class FormQuery
         .GroupBy(g => g[0]).ToDictionary(g => g.Key, g => g.ToArray());
 
     private sealed class StoredValues(string source, IReadOnlyList<string> columns, QueryRow row,
-        IReadOnlyDictionary<char, string[]> graphemes, Func<string, string> fold) : IQueryRowView
+        IReadOnlyDictionary<char, string[]> graphemes, Func<string, string> fold, SegmentClasses? classes = null) : IQueryRowView
     {
         private TextColumns? _text;
         public string Id => row.Id;
@@ -133,7 +137,7 @@ public static partial class FormQuery
             if (column == "id") return [row.Id];
             var at = IndexOf(column);
             if (at >= 0) return row.Values[at];
-            _text ??= new TextColumns(Get("form")[0], graphemes, fold);
+            _text ??= new TextColumns(Get("form")[0], graphemes, fold, classes);
             return _text.Get(column);
         }
         private int IndexOf(string column)
@@ -163,11 +167,12 @@ public static partial class FormQuery
         public string Id => Row.Id;
         public string SortKey => Row.Form;
         public long? Tokens => Row.Tokens;
-        public FormValues(QueryForm row, IReadOnlyDictionary<char, string[]> graphemes, Func<string, string> fold)
+        public FormValues(QueryForm row, IReadOnlyDictionary<char, string[]> graphemes, Func<string, string> fold,
+            SegmentClasses? classes = null)
         {
             Row = row;
             _graphemes = graphemes;
-            _text = new TextColumns(row.Form, graphemes, fold);
+            _text = new TextColumns(row.Form, graphemes, fold, classes);
         }
         private void EnsureChange()
         {

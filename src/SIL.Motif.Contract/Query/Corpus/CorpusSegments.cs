@@ -15,11 +15,12 @@ namespace SIL.Motif.Contract.Query.Corpus;
 public sealed class CorpusSegments
 {
     /// <summary>No graphemes: segments are code points.</summary>
-    public static CorpusSegments None { get; } = new([]);
+    public static CorpusSegments None { get; } = new([], SegmentClasses.Empty);
 
-    private CorpusSegments(IReadOnlyList<string> graphemes)
+    private CorpusSegments(IReadOnlyList<string> graphemes, SegmentClasses classes)
     {
         Graphemes = graphemes;
+        Classes = classes;
         var index = new Dictionary<char, List<string>>();
         foreach (var grapheme in graphemes.Where(grapheme => grapheme.Length > 1))
         {
@@ -33,6 +34,9 @@ public sealed class CorpusSegments
     /// <summary>The graphemes the file listed, NFC-normalised, distinct, in ordinal order.</summary>
     public IReadOnlyList<string> Graphemes { get; }
 
+    /// <summary>The vowel and consonant classes declared via optional <c>vowels:</c> / <c>consonants:</c> lines; empty when none are declared.</summary>
+    public SegmentClasses Classes { get; }
+
     /// <summary>True when no multi-character grapheme is listed.</summary>
     public bool IsEmpty => Index.Count == 0;
 
@@ -42,14 +46,33 @@ public sealed class CorpusSegments
     public static CorpusSegments Parse(string text)
     {
         var graphemes = new SortedSet<string>(StringComparer.Ordinal);
+        var vowels = new SortedSet<string>(StringComparer.Ordinal);
+        var consonants = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var rawLine in text.Split('\n'))
         {
             var line = rawLine;
             if (line.IndexOf('#') is var hash and >= 0) line = line[..hash];
+            var trimmed = line.TrimStart();
+            SortedSet<string>? target = null;
+            if (trimmed.StartsWith("vowels:", StringComparison.OrdinalIgnoreCase))
+            {
+                target = vowels;
+                line = trimmed["vowels:".Length..];
+            }
+            else if (trimmed.StartsWith("consonants:", StringComparison.OrdinalIgnoreCase))
+            {
+                target = consonants;
+                line = trimmed["consonants:".Length..];
+            }
             foreach (var entry in line.Split([' ', '\t', ',', '\r'], StringSplitOptions.RemoveEmptyEntries))
-                graphemes.Add(entry.Normalize(NormalizationForm.FormC));
+            {
+                var normalized = entry.Normalize(NormalizationForm.FormC);
+                graphemes.Add(normalized);
+                target?.Add(normalized);
+            }
         }
-        return graphemes.Count == 0 ? None : new CorpusSegments([.. graphemes]);
+        var classes = vowels.Count == 0 && consonants.Count == 0 ? SegmentClasses.Empty : new SegmentClasses(vowels, consonants);
+        return graphemes.Count == 0 && !classes.HasInventory ? None : new CorpusSegments([.. graphemes], classes);
     }
 
     /// <summary>Reads and parses a segment file.</summary>

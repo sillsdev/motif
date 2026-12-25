@@ -56,9 +56,10 @@ public sealed class QueryNotMeasuredException(string message) : ArgumentExceptio
 /// <param name="Forms">Every lexeme, alternate and variant form with its entry, for the entry-collision check.</param>
 /// <param name="Parse">Reads which words parse today; null when the project has no current parser evidence.</param>
 /// <param name="Frequency">The sampled-token weight of each evidence word; null when the word sets carry none. Held-out words never appear here.</param>
+/// <param name="Classes">The project's phoneme-inventory classes for vowel/consonant classification and same-class control selection; null falls back to default Latin rules.</param>
 public sealed record QueryHypothesisInputs(IReadOnlyCollection<string> Evidence, IReadOnlyCollection<string> Discovery,
     IReadOnlyCollection<string> HeldOut, IReadOnlyCollection<(string Form, string Entry)> Forms,
-    Func<QueryParseEvidence?>? Parse, IReadOnlyDictionary<string, long>? Frequency = null);
+    Func<QueryParseEvidence?>? Parse, IReadOnlyDictionary<string, long>? Frequency = null, SegmentClasses? Classes = null);
 
 /// <summary>What parses today, as measured by the current parser run.</summary>
 /// <param name="Parses">Each measured word and whether it has an analysis; a word absent from it was not measured.</param>
