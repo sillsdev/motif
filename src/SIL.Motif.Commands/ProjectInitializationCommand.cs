@@ -13,6 +13,11 @@ using System.Threading;
 namespace SIL.Motif.Commands;
 
 /// <summary>Prepares a FieldWorks project for Motif human judgments after explicit confirmation.</summary>
+/// <remarks>
+/// Only installs Motif's reserved custom-field definitions. It leaves <c>LanguageProject.HomographWs</c> untouched;
+/// a missing or non-vernacular value is reported by <c>grammar check</c> and repaired by
+/// <c>compose-set-homograph-ws</c>.
+/// </remarks>
 public static class ProjectInitializationCommand
 {
     /// <summary>The exact confirmation sentence accepted by both Motif front ends.</summary>

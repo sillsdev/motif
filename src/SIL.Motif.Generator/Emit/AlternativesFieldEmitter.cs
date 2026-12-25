@@ -13,6 +13,7 @@ public static class AlternativesFieldEmitter
     {
         var prefix = spec.SnapshotFieldConstant; // e.g. "LexEntryCitationForm"
         var varName = spec.Construct; // e.g. "lexEntry", "moForm" — lowerFirst(DeclaringClass)
+        var trackHomographs = spec.DeclaringClass == "LexEntry" && spec.FieldName == "CitationForm";
 
         return Template
             .Replace("__PREFIX__", prefix)
@@ -27,7 +28,10 @@ public static class AlternativesFieldEmitter
             .Replace("__TARGETIFACE__", spec.TargetInterface)
             .Replace("__VAR__", varName)
             .Replace("__SNAPSHOTTER__", spec.DeclaringClass + "Snapshotter")
-            .Replace("__SNAPSHOTFIELD__", "SnapshotFields." + prefix);
+            .Replace("__SNAPSHOTFIELD__", "SnapshotFields." + prefix)
+            .Replace("__SET_HOMOGRAPH_BEFORE__", trackHomographs ? "var homographs = HomographNumbering.Before(" + varName + ", text);\n        " : "")
+            .Replace("__CLEAR_HOMOGRAPH_BEFORE__", trackHomographs ? "var homographs = HomographNumbering.Before(" + varName + ", null);\n        " : "")
+            .Replace("__HOMOGRAPH_AFTER_ARG__", trackHomographs ? ", homographs.After()" : "");
     }
 
     private const string Template = """
@@ -149,10 +153,10 @@ public static class AlternativesFieldEmitter
                 touchedTargets.Add(id);
 
                 var before = ReadField(cache, __VAR__);
-                __PREFIX__SetLowering.Apply(cache, __VAR__, writingSystemTag, text);
+                __SET_HOMOGRAPH_BEFORE____PREFIX__SetLowering.Apply(cache, __VAR__, writingSystemTag, text);
                 var afterValue = ReadField(cache, __VAR__);
 
-                return new ExpectedEffect(id, __SNAPSHOTFIELD__, before, afterValue);
+                return new ExpectedEffect(id, __SNAPSHOTFIELD__, before, afterValue__HOMOGRAPH_AFTER_ARG__);
             }
 
             public ExpectedEffect ReadCurrentFootprint(LcmCache cache, OperationEnvelope operation)
@@ -196,10 +200,10 @@ public static class AlternativesFieldEmitter
                 touchedTargets.Add(id);
 
                 var before = ReadField(cache, __VAR__);
-                __PREFIX__ClearLowering.Apply(cache, __VAR__, writingSystemTag);
+                __CLEAR_HOMOGRAPH_BEFORE____PREFIX__ClearLowering.Apply(cache, __VAR__, writingSystemTag);
                 var afterValue = ReadField(cache, __VAR__);
 
-                return new ExpectedEffect(id, __SNAPSHOTFIELD__, before, afterValue);
+                return new ExpectedEffect(id, __SNAPSHOTFIELD__, before, afterValue__HOMOGRAPH_AFTER_ARG__);
             }
 
             public ExpectedEffect ReadCurrentFootprint(LcmCache cache, OperationEnvelope operation)

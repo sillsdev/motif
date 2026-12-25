@@ -2075,3 +2075,4 @@ ComputedFields	LexEntry	head-word	LexEntry.HeadWord	ClearRich	none	ComputedField
 # Handler	writingSystems/langProject/addVernacular	(no direct field edit)
 # Handler	writingSystems/langProject/setCharacterClass	(no direct field edit)
 # Handler	writingSystems/langProject/setDefaultVernacular	(no direct field edit)
+# Handler	writingSystems/langProject/setHomographWs	(no direct field edit)

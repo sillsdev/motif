@@ -145,4 +145,7 @@ public static class GrammarCheckAdvisoryCodes
 
     /// <summary>An environment that no allomorph references.</summary>
     public const string OrphanEnvironment = "grammar.orphan-environment";
+
+    /// <summary>The project's <c>HomographWs</c> is missing or not one of its current vernacular writing systems.</summary>
+    public const string HomographWritingSystemMismatch = "grammar.homograph-ws-mismatch";
 }

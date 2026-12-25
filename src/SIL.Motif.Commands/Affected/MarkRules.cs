@@ -171,6 +171,8 @@ public static class MarkRules
     {
         ["grammar/moMorphData/setNoDefaultCompounding"] = new(MarkFamily.Unmarkable,
             "noDefaultCompounding: the setting turns the default compounding rules on or off, and no query member names it"),
+        ["writingSystems/langProject/setHomographWs"] = new(MarkFamily.Inert,
+            "homograph writing system and homograph numbers are read by no parse"),
         ["lexical/lexEntry/moveSenses"] = new(MarkFamily.Inert, "sense order changes display only, not parsing"),
         ["grammar/partOfSpeech/moveAffixTemplates"] = new(MarkFamily.Inert, "template list order is read by no parse"),
         ["grammar/phPhonData/movePhonRules"] = new(MarkFamily.RuleOrder),

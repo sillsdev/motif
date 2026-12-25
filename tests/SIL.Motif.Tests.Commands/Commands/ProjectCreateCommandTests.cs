@@ -43,6 +43,7 @@ public sealed class ProjectCreateCommandTests : IDisposable
         using var cache = new FwDataProjectLoader().LoadScratchCopy(created.FwDataPath);
         var vernacular = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem;
         Assert.Equal("swh", vernacular.LanguageTag);
+        Assert.Equal("swh", cache.LangProject.HomographWs);
         Assert.Equal("en", cache.ServiceLocator.WritingSystems.DefaultAnalysisWritingSystem.LanguageTag);
         Assert.Single(cache.ServiceLocator.WritingSystems.CurrentVernacularWritingSystems);
         Assert.Equal(["kwa'heri", "rafiki"], new WritingSystemWordTokeniser(vernacular).Tokenise("kwa'heri, rafiki."));
@@ -90,6 +91,40 @@ public sealed class ProjectCreateCommandTests : IDisposable
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal("en", outcome.Value!.Analysis);
         Assert.Empty(outcome.Value.WordFormingCharacters);
+    }
+
+    [Fact]
+    public void CreatedProjectSetsHomographWsToVernacularSoCitationFormsDoNotAssignSpuriousNumbers()
+    {
+        var outcome = ProjectCreateCommand.Create(new ProjectCreateRequest(_root, "Sample", "qaa", "Sample", null, "en"));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(outcome.Value!.FwDataPath);
+        Assert.Equal("qaa", cache.LangProject.HomographWs);
+
+        var vernHandle = cache.DefaultVernWs;
+        var entries = new List<ILexEntry>();
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var factory = cache.ServiceLocator.GetInstance<ILexEntryFactory>();
+            foreach (var form in new[] { "alpha", "beta", "gamma" })
+            {
+                var entry = factory.Create();
+                entry.CitationForm.set_String(vernHandle, form);
+                entries.Add(entry);
+            }
+        });
+        Assert.Equal([0, 0, 0], entries.Select(entry => entry.HomographNumber).ToArray());
+
+        // Genuine homographs still receive 1 and 2.
+        ILexEntry twin = null!;
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            twin = cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
+            twin.CitationForm.set_String(vernHandle, "alpha");
+        });
+        Assert.Equal([1, 2], new[] { entries[0].HomographNumber, twin.HomographNumber });
+        Assert.Equal([0, 0], new[] { entries[1].HomographNumber, entries[2].HomographNumber });
     }
 
     [Fact]

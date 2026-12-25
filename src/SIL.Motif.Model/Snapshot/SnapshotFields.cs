@@ -92,6 +92,9 @@ public static partial class SnapshotFields
     /// <summary>Which vernacular writing system is first in the project's current vernacular list, the default the parser reads; never the rest of the list.</summary>
     public const string LangProjectWritingSystemDefaultVernacular = "writingSystems/langProject/defaultVernacular";
 
+    /// <summary>The writing system tag <c>LanguageProject.HomographWs</c> uses to compute homograph numbers.</summary>
+    public const string LangProjectHomographWs = "writingSystems/langProject/homographWs";
+
     /// <summary>One Segment's ordered Notes: each Note's identity and its text per writing system.</summary>
     public const string TextSegmentNotes = "texts/segment/notes";
 

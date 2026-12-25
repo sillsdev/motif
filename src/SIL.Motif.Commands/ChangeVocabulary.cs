@@ -196,6 +196,7 @@ public static class ChangeVocabulary
             ["TransduceForms"] = ("Fill forms by converting", "Fill one writing system's forms from another's with a script converter"),
             ["RewriteEnvironments"] = ("Rewrite environments", "Rewrite the phoneme codes written in environments into the default writing system"),
             ["SetDefaultVernacular"] = ("Change default vernacular", "Make a vernacular writing system the project's default"),
+            ["SetHomographWs"] = ("Change homograph writing system", "Set the writing system used for homograph numbers and reset them"),
             ["RewriteLexemeForm"] = ("Change lexeme form", "Rewrite the lexeme form of existing entries"),
             ["EditDerivationalAffixRestriction"] = ("Restrict derivational affix", "Restrict the stems a derivational affix attaches to"),
             ["EditAffixSlot"] = ("Change affix slot", "Change an affix slot"),
