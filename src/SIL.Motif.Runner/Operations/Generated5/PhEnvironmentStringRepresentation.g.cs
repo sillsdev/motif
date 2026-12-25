@@ -48,8 +48,8 @@ internal sealed class EnvironmentStringHandler(bool clear) : IOperationHandler
         {
             var ws = ClosedPayloadParsing.GetRequiredString(after, "ws", operation.Kind);
             var text = ClosedPayloadParsing.GetRequiredString(after, "text", operation.Kind);
-            var left = AuthorEnvironmentIntentParser.Contexts(after, "left");
-            var right = AuthorEnvironmentIntentParser.Contexts(after, "right");
+            var left = AuthorEnvironmentIntentParser.Contexts(after, "left", allowRepeat: true);
+            var right = AuthorEnvironmentIntentParser.Contexts(after, "right", allowRepeat: true);
             if (left.Length + right.Length == 0 || text != AuthorEnvironmentComposer.RenderPattern(cache, left, right))
                 throw new InvalidOperationException("Environment references no longer match the authored string; author a fresh intent.");
             var handle = cache.WritingSystemFactory.GetWsFromStr(ws);

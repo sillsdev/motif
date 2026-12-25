@@ -304,8 +304,8 @@ internal static class AffixAuthoringPrerequisites
                 else if (operation.Kind == PhEnvironmentStringRepresentationOperationKinds.Set && operation.After is { } after)
                 {
                     ReadSoundScope();
-                    foreach (var context in AuthorEnvironmentIntentParser.Contexts(after, "left")
-                        .Concat(AuthorEnvironmentIntentParser.Contexts(after, "right")))
+                    foreach (var context in AuthorEnvironmentIntentParser.Contexts(after, "left", allowRepeat: true)
+                        .Concat(AuthorEnvironmentIntentParser.Contexts(after, "right", allowRepeat: true)))
                     {
                         if (context.Phoneme is { } phone) IncludeSound(phone.ToGuid());
                         if (context.NaturalClass is { } cls) IncludeSound(cls.ToGuid());

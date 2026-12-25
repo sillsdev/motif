@@ -157,7 +157,7 @@ public static class AuthorPhonologicalRuleIntentParser
 
     internal static EnvironmentContext[] ParseContexts(JsonElement authored, string name)
     {
-        var contexts = AuthorEnvironmentIntentParser.Contexts(authored, name, allowRepeat: true);
+        var contexts = AuthorEnvironmentIntentParser.Contexts(authored, name, allowRepeat: true, allowVariables: true);
         RequireContextLength(contexts, name);
         return contexts;
     }
@@ -193,5 +193,5 @@ public static class AuthorPhonologicalRuleIntentParser
 
     /// <summary>A rule's left or right context may be absent, as LibLCM and FieldWorks' loader allow.</summary>
     private static EnvironmentContext[] OptionalContexts(JsonElement authored, string name) =>
-        authored.TryGetProperty(name, out _) ? AuthorEnvironmentIntentParser.Contexts(authored, name, allowRepeat: true) : [];
+        authored.TryGetProperty(name, out _) ? AuthorEnvironmentIntentParser.Contexts(authored, name, allowRepeat: true, allowVariables: true) : [];
 }
