@@ -48,10 +48,21 @@ internal static class StoppedWordRetryRunner
             .OrderBy(row => row.Index).ToArray();
         if (stopped.Length == 0) return null;
         var chosen = secondPass is null ? stopped.Take(StoppedWordRetry.MaxWords).ToArray() : stopped;
+        void KeepFirstPassIfStopped()
+        {
+            if (secondPass is null || first.KeepStoppedRowsIn is not { } keepIn) return;
+            var firstFolder = Path.GetDirectoryName(evidence.AnalysesPath);
+            if (firstFolder is null) return;
+            ParseResumeStore.Keep(keepIn, ParseResumeStore.Key(
+                first.ImportedSnapshot?.SnapshotSha256 ?? evidence.SourceBytesSha256,
+                evidence.ExecutableBytesSha256, first), firstFolder, first.Words);
+        }
         var firstPassTsvSha256 = evidence.TsvSha256;
         var firstPassAnalysesSha256 = evidence.AnalysesSha256;
         var screenedIndices = new HashSet<int>();
         var retryLimitMs = retryTime is { } time ? (int)Math.Min(time.TotalMilliseconds, int.MaxValue - 1) : 0;
+        try
+        {
         if (secondPass is not null)
         {
             // The screen's sound no settles a word as no parse; the rest are parsed again.
@@ -97,6 +108,7 @@ internal static class StoppedWordRetryRunner
                         : evidence.ImportedSnapshotPath is { } path ? snapshot with { Path = path, TransferOwnership = false } : first.ImportedSnapshot)
                     : null,
                 SharedArtifactDirectory = first.SharedArtifactDirectory,
+                KeepStoppedRowsIn = first.KeepStoppedRowsIn,
                 OnSharedArtifactPublished = first.OnSharedArtifactPublished,
                 OnAdmissionWait = onAdmissionWait,
                 ThreadCount = secondPass is null ? 1 : first.ThreadCount,
@@ -180,6 +192,12 @@ internal static class StoppedWordRetryRunner
         finally
         {
             lease?.Dispose();
+        }
+        }
+        catch
+        {
+            KeepFirstPassIfStopped();
+            throw;
         }
 
         // The stopped rows stay stopped; the record says a retry was tried and why it gave nothing.

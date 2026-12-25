@@ -452,7 +452,7 @@ internal static class Program
                 }
                 else File.WriteAllText(outPath, BatchTsv(behaviour, words, workColumns));
                 if (analysesPath is not null && !behaviour.StreamProgress)
-                    File.WriteAllText(analysesPath, BatchMorphology(behaviour, words));
+                    File.WriteAllText(analysesPath, BatchMorphology(behaviour, words) + (words.Length > 0 ? "\n" : ""));
                 if (recovered && behaviour.RetryStandardError is { } retryError) Console.Error.Write(retryError);
                 if (!recovered && behaviour.FirstPassStandardError is { } firstPassError) Console.Error.Write(firstPassError);
                 return behaviour.ExitCode;

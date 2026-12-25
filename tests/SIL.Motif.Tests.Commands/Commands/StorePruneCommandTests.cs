@@ -612,6 +612,42 @@ public sealed class StorePruneCommandTests : IDisposable
     }
 
     [Fact]
+    public void StorePruneDeletesExpiredParseResumeFilesAndKeepsFreshAndTempFiles()
+    {
+        var (project, data) = SeedStores("parse-resume-prune");
+        var store = Path.ChangeExtension(project, ".motif.db");
+        var folder = MotifDataPaths.ParseResume(store);
+        Directory.CreateDirectory(folder);
+        var now = DateTime.UtcNow;
+        string WriteResume(string name, int daysOld)
+        {
+            var path = Path.Combine(folder, name);
+            File.WriteAllBytes(path, [1, 2, 3, 4]);
+            File.SetLastWriteTimeUtc(path, now.AddDays(-daysOld));
+            return path;
+        }
+        var expired = WriteResume(new string('a', 64) + ".jsonl.gz", 8);
+        var fresh = WriteResume(new string('b', 64) + ".jsonl.gz", 1);
+        var temp = WriteResume(new string('c', 64) + ".jsonl.gz.1234.tmp", 8);
+
+        var plan = StorePruneCommand.RunPlan(new StorePruneRequest(project), data).Value!;
+
+        Assert.Contains(expired, plan.Files!);
+        Assert.DoesNotContain(fresh, plan.Files!);
+        Assert.DoesNotContain(temp, plan.Files!);
+        var applied = ProjectStoreCommand.Run<StorePruneResponse>(project, MotifProductVersion.CurrentText, (database, locator) =>
+        {
+            using var lease = ProjectParseLease.TryAcquire(database)!;
+            return StorePruneCommand.RunHeld(database, locator, lease, AssessmentRetention.StandaloneRetainedPerKind,
+                data, compact: false, sweepUserData: true, expectedPlanId: plan.PlanId);
+        });
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+        Assert.False(File.Exists(expired));
+        Assert.True(File.Exists(fresh));
+        Assert.True(File.Exists(temp));
+    }
+
+    [Fact]
     public void APlanDoesNotTakeTheParseLease()
     {
         var (project, data) = SeedStores("leaseless");

@@ -1,3 +1,7 @@
+using System.IO.Compression;
+using System.Text;
+using System.Text.Json;
+using SIL.Motif.Contract.Assess;
 using SIL.Motif.Host.PanGloss;
 using Xunit;
 
@@ -20,33 +24,37 @@ public sealed class ParseResumeStoreTests : IDisposable
             $"\"timedOut\":{(row.TimedOut ? "true" : "false")}}}\n")) + "{\"index\":9,\"wo");
     }
 
+    private static string HexKey(char digit) => new(digit, 64);
+
     [Fact]
     public void EachKeptWordNamesTheLimitThatStoppedIt()
     {
         string[] words = ["done", "work", "memory", "time", "both"];
         WriteRun([("done", "ok", false, false), ("work", "CAP", true, false), ("memory", "MEMCAP", true, false),
             ("time", "TIMEOUT", false, true), ("both", "TIMEOUT", true, true)]);
+        var key = HexKey('a');
 
-        ParseResumeStore.Keep(Folder, "k", _root, words);
+        ParseResumeStore.Keep(Folder, key, _root, words);
 
         Assert.Equal([null, "work-limit", "memory-limit", "time-limit", "work-and-time-limit"],
-            ParseResumeStore.Read(Folder, "k").Select(row => row.StoppedBy));
-        Assert.Empty(ParseResumeStore.Read(Folder, "another"));
+            ParseResumeStore.Read(Folder, key).Select(row => row.StoppedBy));
+        Assert.Empty(ParseResumeStore.Read(Folder, HexKey('b')));
     }
 
     [Fact]
     public void ASecondStopAddsItsWordsToTheFirst()
     {
+        var key = HexKey('a');
         WriteRun([("one", "ok", false, false)]);
-        ParseResumeStore.Keep(Folder, "k", _root, ["one"]);
+        ParseResumeStore.Keep(Folder, key, _root, ["one"]);
         WriteRun([("two", "ok", false, false)]);
-        ParseResumeStore.Keep(Folder, "k", _root, ["two"]);
+        ParseResumeStore.Keep(Folder, key, _root, ["two"]);
 
-        Assert.Equal(["one", "two"], ParseResumeStore.Read(Folder, "k").Select(row => row.Word).Order());
+        Assert.Equal(["one", "two"], ParseResumeStore.Read(Folder, key).Select(row => row.Word).Order());
     }
 
     [Fact]
-    public void FilesPastAWeekAndTheOldestOverTheCapExpire()
+    public void FilesPastAWeekAndTheOldestOverTheCapExpireAndTempFilesAreIgnored()
     {
         Directory.CreateDirectory(Folder);
         var now = DateTime.UtcNow;
@@ -57,14 +65,87 @@ public sealed class ParseResumeStoreTests : IDisposable
             File.SetLastWriteTimeUtc(path, now.AddDays(-daysOld));
             return path;
         }
-        var newest = Sized("newest", ParseResumeStore.MaxBytes - 1, 0);
-        var overTheCap = Sized("older", 2, 1);
-        var stale = Sized("stale", 0, 8);
+        var newest = Sized("newest.jsonl.gz", ParseResumeStore.MaxBytes - 1, 0);
+        var overTheCap = Sized("older.jsonl.gz", 2, 1);
+        var stale = Sized("stale.jsonl.gz", 0, 8);
+        var temp = Sized("active.jsonl.gz.1234.tmp", 0, 8);
 
         var expired = ParseResumeStore.Expired(Folder, now);
 
         Assert.DoesNotContain(newest, expired);
+        Assert.DoesNotContain(temp, expired);
         Assert.Contains(overTheCap, expired);
         Assert.Contains(stale, expired);
+    }
+
+    [Fact]
+    public void SingleNewestFileOverTheCapIsNotEvicted()
+    {
+        Directory.CreateDirectory(Folder);
+        var now = DateTime.UtcNow;
+        var path = Path.Combine(Folder, "huge.jsonl.gz");
+        using (var stream = File.Create(path)) stream.SetLength(ParseResumeStore.MaxBytes + 1);
+        File.SetLastWriteTimeUtc(path, now);
+
+        Assert.Empty(ParseResumeStore.Expired(Folder, now));
+    }
+
+    [Fact]
+    public void DamagedFileWithJsonNullIsSkippedWithoutThrowing()
+    {
+        var key = HexKey('c');
+        Directory.CreateDirectory(Folder);
+        using (var file = File.Create(ParseResumeStore.PathFor(Folder, key)))
+        using (var zip = new GZipStream(file, CompressionLevel.Fastest))
+        using (var writer = new StreamWriter(zip, new UTF8Encoding(false)))
+        {
+            writer.WriteLine(JsonSerializer.Serialize(new { Kind = ParseResumeStore.Kind, Note = "test", Key = key }));
+            writer.WriteLine("null");
+            writer.WriteLine("{\"Word\":\"first\",\"StoppedBy\":null,\"ElapsedMs\":5,\"Analysis\":{\"index\":0,\"word\":\"first\",\"capped\":false,\"timedOut\":false}}");
+        }
+
+        Assert.Equal(["first"], ParseResumeStore.Read(Folder, key).Select(row => row.Word));
+        WriteRun([("second", "ok", false, false)]);
+        ParseResumeStore.Keep(Folder, key, _root, ["second"]);
+        Assert.Equal(["first", "second"], ParseResumeStore.Read(Folder, key).Select(row => row.Word).Order());
+    }
+
+    [Fact]
+    public void UnknownTsvStatusSkipsOnlyThatRow()
+    {
+        var key = HexKey('d');
+        File.WriteAllText(Path.Combine(_root, "out.tsv"),
+            "0\tgood\t7\tok\t-\n1\tbad\t7\tFUTURE_UNKNOWN\t-\n");
+        File.WriteAllText(Path.Combine(_root, "analyses.jsonl"),
+            "{\"index\":0,\"word\":\"good\",\"capped\":false,\"timedOut\":false}\n" +
+            "{\"index\":1,\"word\":\"bad\",\"capped\":false,\"timedOut\":false}\n");
+
+        ParseResumeStore.Keep(Folder, key, _root, ["good", "bad"]);
+
+        Assert.Equal(["good"], ParseResumeStore.Read(Folder, key).Select(row => row.Word));
+    }
+
+    [Fact]
+    public void AnalysesWithNotParsedFlagAbortsKeep()
+    {
+        var key = HexKey('e');
+        File.WriteAllText(Path.Combine(_root, "out.tsv"), "0\tgood\t7\tok\t-\n1\tleft\t0\tok\t-\n");
+        File.WriteAllText(Path.Combine(_root, "analyses.jsonl"),
+            "{\"index\":0,\"word\":\"good\",\"capped\":false,\"timedOut\":false}\n" +
+            "{\"index\":1,\"word\":\"left\",\"capped\":false,\"timedOut\":false,\"notParsed\":true}\n");
+
+        ParseResumeStore.Keep(Folder, key, _root, ["good", "left"]);
+
+        Assert.False(Directory.Exists(Folder));
+    }
+
+    [Fact]
+    public void NullAndDefaultWorkLimitShareTheSameKey()
+    {
+        var nullLimit = new PanGlossRequest.Batch(Path.Combine(_root, "a.fwdata"), ["w"], null, (ParserWorkLimit?)null);
+        var defaultLimit = new PanGlossRequest.Batch(Path.Combine(_root, "a.fwdata"), ["w"], null, ParserWorkLimit.Default);
+
+        Assert.Equal(ParseResumeStore.Key("sha", "exe", nullLimit),
+            ParseResumeStore.Key("sha", "exe", defaultLimit));
     }
 }

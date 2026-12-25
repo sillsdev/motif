@@ -741,12 +741,21 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
 
     internal static void PublishPartial(PanGlossRequest.Batch batch, string scratch)
     {
+        if (batch.OnPartial is null && batch.KeepStoppedRowsIn is null) return;
         var path = Path.Combine(scratch, "analyses.jsonl");
-        if (!File.Exists(path)) return;
-        // A batch whose parser ignored --max-words all must never leak partial rows before failing.
-        if (BatchNotParsed.Count(Path.Combine(scratch, "out.tsv"), null) > 0) return;
-        if (batch is { KeepStoppedRowsIn: { } folder, ResumeKey: { } key })
-            ParseResumeStore.Keep(folder, key, scratch, batch.Words);
+        try
+        {
+            if (!File.Exists(path)) return;
+            // A batch whose parser ignored --max-words all must never leak partial rows before failing.
+            if (BatchNotParsed.Count(Path.Combine(scratch, "out.tsv"), null) > 0) return;
+            if (batch is { KeepStoppedRowsIn: { } folder, ResumeKey: { } key })
+                ParseResumeStore.Keep(folder, key, scratch, batch.Words);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or OutOfMemoryException)
+        {
+            if (batch.OnPartial is null) return;
+            throw;
+        }
         if (batch.OnPartial is null) return;
         var rows = new Dictionary<int, SIL.Motif.Contract.Responses.ParseWordEvidence>();
         var duplicates = new HashSet<int>();

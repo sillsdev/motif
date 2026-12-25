@@ -1,4 +1,5 @@
 using SIL.Motif.Host;
+using SIL.Motif.Host.PanGloss;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Jobs;
@@ -193,6 +194,12 @@ internal static class ClosedProposalEvidence
             cancellationToken.ThrowIfCancellationRequested();
             Delete(file);
         }
+        foreach (var file in ParseResumeStore.Expired(MotifDataPaths.ParseResume(database.FullPath), DateTime.UtcNow)
+            .Where(path => allowed is null || allowed.Contains(path)))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Delete(file);
+        }
         var kept = Size(database);
         return new SidecarSweep(Math.Max(0, before - kept), kept);
     }
@@ -221,7 +228,8 @@ internal static class ClosedProposalEvidence
                      MotifDataPaths.ReviewInputs(full),
                      MotifDataPaths.ReviewBefore(full),
                      MotifDataPaths.ReviewReadings(full),
-                     MotifDataPaths.JobInputs(full) })
+                     MotifDataPaths.JobInputs(full),
+                     MotifDataPaths.ParseResume(full) })
         {
             try
             {

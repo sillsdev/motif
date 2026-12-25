@@ -963,6 +963,65 @@ public sealed class PanGlossAssessorTests : IDisposable
         Assert.Equal("saved evidence", File.ReadAllText(sentinel));
     }
 
+    [Fact]
+    public async Task CompletedSecondPassWithNoStoppedWordsWritesNoParseResumeFile()
+    {
+        var storePath = Path.Combine(_root, "no-stopped.motif.db");
+        var paths = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(Path.Combine(_root, "worker-no-stopped")), storePath);
+        var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "no-stopped-parser"));
+        FakeParser.BehaveBesideExecutable(parser, new
+        {
+            words = new object[] { new { word = "quick", outcome = "complete" } },
+        });
+        using var invoker = RealFakeInvoker(parser);
+        var assessor = new PanGlossAssessor(paths, invoker);
+
+        await assessor.ProduceAsync(
+            new AssessmentScope.Words(["quick"], [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(700), 20_000_000)
+                { SecondPass = RaisedLimits },
+            _candidate, CancellationToken.None);
+
+        Assert.False(Directory.Exists(MotifDataPaths.ParseResume(storePath)));
+    }
+
+    [Fact]
+    public async Task CancelledSecondPassInRamScratchKeepsFirstPassFinishedWords()
+    {
+        var storePath = Path.Combine(_root, "ram-second-pass.motif.db");
+        var paths = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(Path.Combine(_root, "worker-ram-second")), storePath);
+        var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "ram-second-parser"));
+        FakeParser.BehaveBesideExecutable(parser, new
+        {
+            words = new object[]
+            {
+                new { word = "quick", outcome = "complete" },
+                new { word = "slow", outcome = "timed-out", recoversAtTimeoutMs = 99_999_999 },
+            },
+        });
+        using var inner = RealFakeInvoker(parser);
+        var invoker = new CancelSecondBatchInvoker(inner);
+        var assessor = new PanGlossAssessor(paths, invoker, retainArtifacts: false);
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => assessor.ProduceAsync(
+            new AssessmentScope.Words(["quick", "slow"], [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(700), 20_000_000)
+                { SecondPass = RaisedLimits },
+            _candidate, CancellationToken.None));
+
+        var folder = MotifDataPaths.ParseResume(storePath);
+        var file = Assert.Single(Directory.GetFiles(folder, "*.jsonl.gz"));
+        var key = Path.GetFileName(file)[..^ParseResumeStore.Extension.Length];
+        Assert.Equal(["quick", "slow"], ParseResumeStore.Read(folder, key).Select(row => row.Word).Order());
+    }
+
+    private sealed class CancelSecondBatchInvoker(IPanGlossInvoker inner) : IPanGlossInvoker
+    {
+        public Task<PanGlossOutcome> RunAsync(PanGlossRequest request, string label,
+            CancellationToken cancellationToken, TimeSpan? wallClockCap = null) =>
+            label == "assess:retry-stopped"
+                ? Task.FromResult<PanGlossOutcome>(new PanGlossOutcome.Cancelled())
+                : inner.RunAsync(request, label, cancellationToken, wallClockCap);
+    }
+
     private sealed class FixedDirectory(string directory) : IAssessorCachePathResolver
     {
         public string DirectoryFor(string invocationId) => directory;

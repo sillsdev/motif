@@ -370,11 +370,6 @@ public sealed class PanGlossAssessor : IAssessor
                 {
                     if (BatchInvocationEvidence.DigestFile(evidence.AnalysesPath) != evidence.AnalysesSha256)
                         throw new InvalidDataException("The retained morphology artifact changed.");
-                    // A stop during the second pass runs no interrupted-batch path for the finished first pass.
-                    if (wordsScope.SecondPass is not null && _paths.ParseResumeDirectory is { } keepIn)
-                        ParseResumeStore.Keep(keepIn, ParseResumeStore.Key(
-                            importedSnapshot?.SnapshotSha256 ?? evidence.SourceBytesSha256,
-                            evidence.ExecutableBytesSha256, batch), directory, requestedWords);
                     retried = await StoppedWordRetryRunner.RunAsync(_invoker, _paths, batch, evidence,
                         onAdmissionWait, cancellationToken, wordsScope.SecondPass).ConfigureAwait(false);
                 }
