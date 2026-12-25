@@ -1105,6 +1105,52 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         Assert.Equal([], GdrDecisionLinks.Unlinked(section, operations));
     }
 
+    [Fact]
+    public void ASectionWithAStagedLinkCanBeExportedEditedAndStagedAgain()
+    {
+        Guid linkedEntry = Guid.Empty;
+        var path = ProjectWithGdrs(cache => NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var entry = cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
+            var form = cache.ServiceLocator.GetInstance<IMoStemAllomorphFactory>().Create();
+            entry.LexemeFormOA = form;
+            form.Form.set_String(cache.DefaultVernWs, "kapi");
+            linkedEntry = entry.Guid;
+        }));
+        var url = SIL.TextEditing.Markdown.SilfwUrl.Build(linkedEntry, "lexiconEdit");
+        var baseline = GdrQuery.ShowMarkdown(new GdrShowRequest(path, "GDR-1"),
+            Path.GetFileNameWithoutExtension(path), TestActors.Person);
+        Assert.True(baseline.Succeeded, baseline.Refusal?.Message);
+        var end = baseline.Value!.LastIndexOf("\n:::\n", StringComparison.Ordinal);
+        var withLink = baseline.Value![..end] + $"\n\nSee [kapi]({url}) for details." + baseline.Value![end..];
+        var first = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", withLink), TestActors.Person);
+        Assert.True(first.Succeeded, first.Refusal?.Message);
+        var draft = first.Value!.DraftName;
+
+        var exported = GdrQuery.ShowMarkdown(new GdrShowRequest(path, "GDR-1", AsOf: draft),
+            Path.GetFileNameWithoutExtension(path), TestActors.Person);
+        Assert.True(exported.Succeeded, exported.Refusal?.Message);
+
+        var sameAgain = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", exported.Value!, draft), TestActors.Person);
+        Assert.True(sameAgain.Succeeded, sameAgain.Refusal?.Message);
+
+        var changed = exported.Value!.Replace("for details.", "for updated details.", StringComparison.Ordinal);
+        Assert.NotEqual(exported.Value, changed);
+        var second = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", changed, draft), TestActors.Person);
+        Assert.True(second.Succeeded, second.Refusal?.Message);
+
+        var proseReplacedSameLink = exported.Value!.Replace(
+            $"See [kapi]({url}) for details.", $"Compare [entry]({url}) elsewhere.", StringComparison.Ordinal);
+        var third = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", proseReplacedSameLink, draft), TestActors.Person);
+        Assert.True(third.Succeeded, third.Refusal?.Message);
+
+        var otherUrl = SIL.TextEditing.Markdown.SilfwUrl.Build(Guid.NewGuid(), "lexiconEdit");
+        var staleOtherLink = baseline.Value![..end] + $"\n\nUnrelated [note]({otherUrl}) paragraph." + baseline.Value![end..];
+        var refused = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", staleOtherLink, draft), TestActors.Person);
+        Assert.False(refused.Succeeded);
+        Assert.Equal(RefusalCodes.GdrMarkdownInvalid, refused.Refusal!.Code);
+    }
+
     private string ProjectWithGdrs(Action<LcmCache>? alsoSeed = null)
     {
         using var cache = pristine.NewScratch();

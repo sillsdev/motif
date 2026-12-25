@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using SIL.LCModel;
+using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Queries.Subjects;
@@ -110,6 +111,58 @@ public sealed class ProposalGuideSectionsTests(PristineProjectFixture pristine)
         Assert.Equal(sections.Length, summary.Total);
         Assert.Equal(GuideSectionsAffected.Shown, summary.Sections.Count);
         Assert.Contains("--at P1 --affected", summary.Next, StringComparison.Ordinal);
+
+        var full = ProposalGuideSections.Summarize(sections, "P1", includeAll: true);
+        Assert.Equal(sections.Length, full.Total);
+        Assert.Equal(sections.Length, full.Sections.Count);
+        Assert.Null(full.Next);
+    }
+
+    [Fact]
+    public void ShowOutWritesEveryAffectedGuideSectionWhileKeepingTheInlineReplyBounded()
+    {
+        var (project, cache) = Seeded(withBaseline: false);
+        var count = GuideSectionsAffected.Shown + 5;
+        var ids = new List<string>();
+        using (cache)
+        {
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var list = SeededGdrs.Records(cache);
+                for (var i = 0; i < count; i++)
+                {
+                    var item = cache.ServiceLocator.GetInstance<ICmPossibilityFactory>().Create();
+                    list.PossibilitiesOS.Add(item);
+                    var number = "GDR-OUT-" + i;
+                    item.Abbreviation.set_String(cache.DefaultAnalWs, number);
+                    item.Name.set_String(cache.DefaultAnalWs, "Section " + i);
+                    ids.Add(number);
+                }
+            });
+            cache.ActionHandlerAccessor.Commit();
+        }
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project, NoBackground: true),
+            SIL.Motif.Worker.RunnerOptions.ResolveRoot()).Succeeded);
+
+        string? draft = null;
+        foreach (var number in ids)
+        {
+            var edited = GdrEditCommands.Edit(new GdrEditRequest(project, number, "edited section " + number.Replace("GDR-", "", StringComparison.Ordinal), draft), TestActors.Person);
+            Assert.True(edited.Succeeded, edited.Refusal?.Message);
+            draft = edited.Value!.DraftName;
+        }
+
+        var outFile = Path.Combine(Path.GetDirectoryName(project)!, "proposal.json");
+        var shown = ProposalCommands.Show(new ShowProposalRequest(project, "test", draft!, OutPath: outFile), TestActors.Person);
+        Assert.True(shown.Succeeded, shown.Refusal?.Message);
+        Assert.Equal(count, shown.Value!.GuideSections!.Total);
+        Assert.Equal(GuideSectionsAffected.Shown, shown.Value.GuideSections.Sections.Count);
+        Assert.Contains($"--at {shown.Value.ProposalId} --affected", shown.Value.GuideSections.Next, StringComparison.Ordinal);
+
+        var file = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(outFile))!["guideSections"]!;
+        Assert.Equal(count, file["total"]!.GetValue<int>());
+        Assert.Equal(count, file["sections"]!.AsArray().Count);
+        Assert.Null(file["next"]);
     }
 
     [Fact]

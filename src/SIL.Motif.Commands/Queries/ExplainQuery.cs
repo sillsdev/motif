@@ -145,7 +145,7 @@ public static class ExplainQuery
         Action<string>? notice = null) =>
         Run(request, actor, SIL.Motif.Host.Parser.PanGlossExecutable.TryLocate(), cancellationToken, notice);
 
-    /// <summary>Runs the request with an explicitly selected parser.</summary>
+    /// <summary>Runs the request with an explicitly selected parser, or the located parser when <see langword="null"/>.</summary>
     /// <returns>The typed response of the question asked, or a parse.already-running refusal naming the call to repeat when the project parser stayed busy.</returns>
     public static CommandOutcome<object> Run(ExplainRequest request, Actor actor, string? parserPath, CancellationToken cancellationToken = default,
         Action<string>? notice = null)
@@ -153,6 +153,8 @@ public static class ExplainQuery
         ArgumentNullException.ThrowIfNull(actor);
         var (kind, refusal) = Classify(request);
         if (kind is null) return CommandOutcome<object>.Refused(refusal!);
+        if (kind.Value != ExplainKind.Load)
+            parserPath ??= SIL.Motif.Host.Parser.PanGlossExecutable.TryLocate();
         var at = request.At;
         var proposal = string.IsNullOrWhiteSpace(at) || at == "baseline" ? null : at;
         var started = DateTime.UtcNow;

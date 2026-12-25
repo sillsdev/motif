@@ -85,6 +85,45 @@ public sealed class RealParserAffixProcessComposerTests(PristineProjectFixture p
     }
 
     [RealParserFact]
+    public async Task InsertedMorphemeBoundaryTriggersAPhonologicalRuleWithPlusInItsContext()
+    {
+        using var cache = pristine.NewScratch();
+        RealParserProject.PrepareForParsing(cache, "k", "a", "e", "t", "d", "s");
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            OwnedBoundaryMarkerFixture.EnsureReservedMarkers(cache, cache.LangProject.PhonologicalDataOA.PhonemeSetsOS.Single()));
+        var category = Created(ApplyOps(cache, AuthorPartOfSpeechComposer.Build(cache,
+            new AuthorPartOfSpeechIntent("Synthetic word", Anal(cache), "W"))),
+            CmPossibilityListPossibilitiesOperationKinds.Create);
+        var phonemes = Phonemes(cache);
+        var morphBoundary = CanonicalId.FromGuid(LangProjectTags.kguidPhRuleMorphBdry);
+        var names = new Dictionary<CanonicalId, string>(CanonicalId.ByGuid)
+        {
+            [Form(cache, ApplyOps(cache, AuthorLexicalEntryComposer.Build(cache, new AuthorLexicalEntryIntent("ka",
+                Vern(cache), CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem), "ka", Anal(cache),
+                new LexicalEntryMsa(LexicalEntryMsaKind.Stem, category)))))] = "ka",
+            [Form(cache, ApplyOps(cache, AuthorLexicalEntryComposer.Build(cache, new AuthorLexicalEntryIntent("set",
+                Vern(cache), CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem), "set", Anal(cache),
+                new LexicalEntryMsa(LexicalEntryMsaKind.Stem, category)))))] = "set",
+            [Process(cache, MoMorphTypeTags.kguidMorphSuffix, category,
+                [new("rest", Remaining: true), new("a", Phoneme: phonemes["a"])],
+                [new(Copy: "rest"), new(Insert: [phonemes["e"], morphBoundary, phonemes["t"]])])] = "SUF",
+        };
+        ApplyOps(cache, AuthorPhonologicalRuleComposer.Build(cache,
+            new AuthorPhonologicalRuleIntent("voice after inserted boundary", PhonologicalRuleDirection.Simultaneous,
+                [new(Phoneme: phonemes["t"])], [new(Phoneme: phonemes["d"])],
+                [new(Phoneme: phonemes["e"]), new(BoundaryMarker: morphBoundary)], [])));
+        var path = cache.ProjectId.Path;
+        new FwDataProjectLoader().SavePrivate(cache);
+        using var invoker = new PanGlossInvoker();
+        var tracer = new PanGlossTracer(invoker);
+        var panel = new Panel(names);
+
+        Assert.Equal(["ka+SUF"], await Readings(tracer, path, "ked", panel));
+        Assert.Empty(await Readings(tracer, path, "ket", panel));
+        Assert.Equal(["set"], await Readings(tracer, path, "set", panel));
+    }
+
+    [RealParserFact]
     public async Task NasalSubstitutionProcessesDeleteTheStemInitialConsonantAndParseTheDerivedForms()
     {
         using var cache = pristine.NewScratch();

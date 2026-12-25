@@ -30,8 +30,10 @@ public enum SubjectColumnKind
 /// <param name="Sortable">Whether <c>--sort</c> may order rows by this column (ignored when <paramref name="Preset"/> is true).</param>
 /// <param name="EngineName">The spelling the underlying query engine uses when it differs from <paramref name="Name"/>; null when both match.</param>
 /// <param name="Template">True for a placeholder column name (such as <c>initial:n</c>) whose concrete runtime columns are matched dynamically.</param>
+/// <param name="Values">When the column takes only a fixed set of literal values, those values; null for open-ended columns.</param>
 public sealed record SubjectColumn(string Name, SubjectColumnKind Kind, string Doc, bool Preset = false,
-    bool Selectable = true, bool Filterable = true, bool Groupable = true, bool Sortable = true, string? EngineName = null, bool Template = false)
+    bool Selectable = true, bool Filterable = true, bool Groupable = true, bool Sortable = true, string? EngineName = null, bool Template = false,
+    IReadOnlyList<string>? Values = null)
 {
     /// <summary>The JSON key of the column: its name in camelCase, as Motif JSON spells <c>morph-type</c> (<c>morphType</c>).</summary>
     public string Key => SubjectNaming.CamelCase(Name);
@@ -216,8 +218,16 @@ public static class SubjectSchema
         ["doc"] = subject.Doc,
         ["defaultSelect"] = new System.Text.Json.Nodes.JsonArray([.. subject.DefaultSelect.Select(name => (System.Text.Json.Nodes.JsonNode)name)]),
         ["defaultSort"] = subject.DefaultSort,
-        ["columns"] = new System.Text.Json.Nodes.JsonArray([.. subject.Queryable.Select(column => (System.Text.Json.Nodes.JsonNode)new System.Text.Json.Nodes.JsonObject
-            { ["name"] = column.Name, ["key"] = column.Key, ["kind"] = column.Kind.ToString().ToLowerInvariant(), ["doc"] = column.Doc })]),
+        ["columns"] = new System.Text.Json.Nodes.JsonArray([.. subject.Queryable.Select(column =>
+        {
+            var node = new System.Text.Json.Nodes.JsonObject
+            {
+                ["name"] = column.Name, ["key"] = column.Key, ["kind"] = column.Kind.ToString().ToLowerInvariant(), ["doc"] = column.Doc,
+            };
+            if (column.Values is { Count: > 0 } values)
+                node["values"] = new System.Text.Json.Nodes.JsonArray([.. values.Select(value => (System.Text.Json.Nodes.JsonNode)value)]);
+            return (System.Text.Json.Nodes.JsonNode)node;
+        })]),
         ["presets"] = new System.Text.Json.Nodes.JsonArray([.. subject.Presets.Select(column => (System.Text.Json.Nodes.JsonNode)new System.Text.Json.Nodes.JsonObject
             { ["name"] = "+" + column.Name, ["key"] = column.Key, ["doc"] = column.Doc })]),
     };

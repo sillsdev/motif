@@ -61,6 +61,19 @@ public sealed class EncodingGuidesTests
     }
 
     [Fact]
+    public void EveryGuideNamedByACommandExistsInEncodingGuides()
+    {
+        var help = HelpCatalog.Load(System.Globalization.CultureInfo.GetCultureInfo("en"));
+        var missing = help.Entries
+            .Where(entry => entry.Kind == HelpEntryKind.Command && entry.Guides is not null)
+            .SelectMany(entry => entry.Guides!.Select(topic => $"{entry.Code}: {topic}"))
+            .Where(item => !EncodingGuides.Topics.Contains(item.Split(": ", 2)[1], StringComparer.Ordinal))
+            .ToArray();
+
+        Assert.Empty(missing);
+    }
+
+    [Fact]
     public void EveryCatalogRecipeIsListedAndReadFromTheSharedHelpPage()
     {
         var recipes = ParsimonyRecipeCatalog.Load().Recipes;

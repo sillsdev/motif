@@ -1364,7 +1364,8 @@ public static partial class ProposalCommands
             if (detail.Operations.Count > 0)
                 detail = detail with
                 {
-                    GuideSections = ProposalGuideSections.Read(database, project, detail.ProposalId),
+                    GuideSections = ProposalGuideSections.Read(database, project, detail.ProposalId,
+                        includeAll: request.OutPath is not null && request.Records is null),
                     Reaffirmations = ProposalGuideSections.Reaffirmations(database, detail.ProposalId),
                 };
             // A record grouping lists files, not operations, so no operation row is left to carry entries.
@@ -1379,10 +1380,18 @@ public static partial class ProposalCommands
     {
         var written = OutFileGuard.WriteJson(request.OutPath!, request.Force, detail.WithTotal(), detail.Operations.Count, request.FwDataPath, actor);
         if (written.Refusal is not null) return CommandOutcome<ProposalDetailProjection>.Refused(written.Refusal);
+        var guideSections = detail.GuideSections is { Sections.Count: > GuideSectionsAffected.Shown } full
+            ? full with
+            {
+                Sections = [.. full.Sections.Take(GuideSectionsAffected.Shown)],
+                Next = $"motif query guide --project <fwdata> --at {detail.ProposalId} --affected",
+            }
+            : detail.GuideSections;
         return CommandOutcome<ProposalDetailProjection>.Success(detail with
         {
             Rationale = null, Comments = null, Operations = [], ExtensionsJson = null, AppliedRecord = null,
             CommentsChanged = false, OperationTotal = detail.Operations.Count, Out = written.Receipt,
+            GuideSections = guideSections,
         });
     }
 

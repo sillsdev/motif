@@ -3,9 +3,18 @@ namespace SIL.Motif.Contract.Query.Subjects;
 /// <summary>The subjects of <c>motif query</c> that read the LibLCM objects of a grammar project, with their columns.</summary>
 public static class ReadSubjects
 {
-    private static SubjectColumn Text(string name, string doc) => new(name, SubjectColumnKind.Text, doc);
+    private static readonly IReadOnlyList<string> Booleans = ["true", "false"];
+    private static readonly IReadOnlyList<string> WordParseStates = [.. SIL.Motif.Contract.Query.Readings.ReadingStates.All, "absent"];
+    private static readonly IReadOnlyList<string> WordListParseStates =
+        [.. WordParseStates, WordGrouping.Approved, WordGrouping.Unparsed];
+    private static readonly IReadOnlyList<string> MsaKinds =
+        ["stem", "inflectional", "derivational", "MoUnclassifiedAffixMsa", "MoDerivStepMsa"];
 
-    private static SubjectColumn Many(string name, string doc) => new(name, SubjectColumnKind.Multi, doc);
+    private static SubjectColumn Text(string name, string doc, IReadOnlyList<string>? values = null) =>
+        new(name, SubjectColumnKind.Text, doc, Values: values);
+
+    private static SubjectColumn Many(string name, string doc, IReadOnlyList<string>? values = null) =>
+        new(name, SubjectColumnKind.Multi, doc, Values: values);
 
     private static SubjectColumn Count(string name, string doc) => new(name, SubjectColumnKind.Number, doc);
 
@@ -14,12 +23,12 @@ public static class ReadSubjects
     private static SubjectColumn Preset(string name, string doc, SubjectColumnKind kind = SubjectColumnKind.Multi) => new(name, kind, doc, Preset: true);
 
     private static SubjectColumn WordColumn(string name, SubjectColumnKind kind, string doc, bool selectable = true, bool filterable = true,
-        bool groupable = true, bool sortable = false, string? engineName = null, bool template = false) =>
-        new(name, kind, doc, Preset: false, Selectable: selectable, Filterable: filterable, Groupable: groupable, Sortable: sortable, EngineName: engineName, Template: template);
+        bool groupable = true, bool sortable = false, string? engineName = null, bool template = false, IReadOnlyList<string>? values = null) =>
+        new(name, kind, doc, Preset: false, Selectable: selectable, Filterable: filterable, Groupable: groupable, Sortable: sortable, EngineName: engineName, Template: template, Values: values);
 
     private static SubjectColumn WordText(string name, string doc, bool selectable = true, bool filterable = true, bool groupable = true,
-        bool sortable = false, string? engineName = null, bool template = false) =>
-        WordColumn(name, SubjectColumnKind.Text, doc, selectable, filterable, groupable, sortable, engineName, template);
+        bool sortable = false, string? engineName = null, bool template = false, IReadOnlyList<string>? values = null) =>
+        WordColumn(name, SubjectColumnKind.Text, doc, selectable, filterable, groupable, sortable, engineName, template, values);
 
     private static SubjectColumn WordMany(string name, string doc, bool filterable = true, bool groupable = true) =>
         WordColumn(name, SubjectColumnKind.Multi, doc, filterable: filterable, groupable: groupable);
@@ -40,7 +49,7 @@ public static class ReadSubjects
         Many("category", "The category of each analysis; a derivation names its source and target."),
         Many("class", "The inflection class of each analysis; a class also matches by its abbreviation, id and ancestors."),
         Text("gloss", "The gloss of the first sense."),
-        Text("has-gloss", "true when some sense has a gloss."),
+        Text("has-gloss", "true when some sense has a gloss.", Booleans),
         Count("used-by", "How many slots and templates an inflectional analysis of the entry reaches."),
         Many("form", "The lexeme form and every alternate form, and the headword."),
         Many("environment", "The string form of every environment of every allomorph."),
@@ -49,10 +58,10 @@ public static class ReadSubjects
         Many("template", "The templates that list those slots, by id and name."),
         Many("glosses", "The gloss of every sense."),
         Text("search", "The headword, glosses and alternate forms folded to lower case without diacritics; test with ~."),
-        Text("affix", "true when the lexeme form is an affix form."),
-        Text("redundant", "true when another stem plus a derivational affix spells this stem's lexeme form (a redundant stem); an affix entry is never redundant."),
+        Text("affix", "true when the lexeme form is an affix form.", Booleans),
+        Text("redundant", "true when another stem plus a derivational affix spells this stem's lexeme form (a redundant stem); an affix entry is never redundant.", Booleans),
         Many("redundant-of", "The ids of the base entries that spell it with a derivational affix."),
-        Text("redundancy", "The strongest candidate: strong (the base's category fits the affix's From category, the stem's fits its To category and the stem's gloss contains the base's), category (both categories fit) or form (spelling only)."),
+        Text("redundancy", "The strongest candidate: strong (the base's category fits the affix's From category, the stem's fits its To category and the stem's gloss contains the base's), category (both categories fit) or form (spelling only).", ["strong", "category", "form"]),
         Many("guide", "The Guide sections whose Discussion links this object or an object that owns it, each {id, number, title}; test with is a section id or section number, and exists. Read from the Guide of the state read."),
         Many("origin", "The applied Proposal that created or last changed the entry or an object it owns, as {id, proposal, composer, applied}: composer is the catalog verb that made the change (unknown for a Proposal applied before composers were kept) and applied is when its Receipt was recorded. Joined from the project's Receipts, so it needs --project; empty when no applied Proposal touched the entry, and test with is a Proposal id or composer, and exists."),
         Preset("bases", "Each candidate as {base, baseForm, affix, affixForm, direction, categoryCheck, glossMatch}, strongest first; direction is suffix or prefix by the affix's morph type, categoryCheck is match, open, from-only, to-only or mismatch. Allomorph environments are not checked.", SubjectColumnKind.Multi),
@@ -71,7 +80,7 @@ public static class ReadSubjects
     [
         Text("id", "The analysis's canonical id."),
         Text("entry", "The id of the entry that owns it."),
-        Text("kind", "stem, inflectional or derivational."),
+        Text("kind", "stem, inflectional, derivational, MoUnclassifiedAffixMsa or MoDerivStepMsa.", MsaKinds),
         Text("category", "The category; a derivation's source."),
         Text("class", "The inflection class; a derivation's source class."),
         Many("slots", "The affix slots an inflectional analysis fills, each {id, name}."),
@@ -122,7 +131,7 @@ public static class ReadSubjects
         Text("graphemes", "A phoneme's letters: the written form of each of its codes, the default vernacular writing system's bare and any other as <ws>: <text>, separated by ' / '. A dependent vowel sign and an independent vowel can share a label and differ here."),
         Text("parent", "The name of the owning category, class or feature value that holds it."),
         Text("notation", "An environment's string form, or a phonological rule written as input → output / left _ right with every right-hand side."),
-        Text("whole-word", "true for an environment that anchors a word boundary on both sides of the target."),
+        Text("whole-word", "true for an environment that anchors a word boundary on both sides of the target.", Booleans),
         Many("features", "A phoneme's phonological features, one name:value entry each, such as voice:+; test with has, such as --where 'features has voice:+'. A blank value shows as name:*; quote a name with a space or comma. A phoneme with no features has none; null for any other object."),
         Many("members", "A natural class's members, one entry each: the phoneme names of a segment class in name order, or the defining name:value features of a feature-defined class (a blank value shows as name:*); test with has, such as --where 'members has b'. Null for any other object."),
         Count("member-count", "How many phonemes a segment natural class lists, or how many morphemes or allomorphs an ad hoc prohibition names (its first and its rest)."),
@@ -131,18 +140,18 @@ public static class ReadSubjects
         Text("member-labels", "The same members as readable names, separated by ', ': a form's text with its entry's headword, or an analysis's entry headword and kind."),
         Many("slots", "An affix template's slots in word order, one name each: the prefix slots outermost first, then [stem], then the suffix slots; test with has, such as --where 'slots has Tense'. Null for any other object."),
         Count("uses", "How many objects refer to it."),
-        Text("kind", "A compound rule's kind: endo (endocentric, MoEndoCompound) or exo (exocentric, MoExoCompound); null for any other object."),
+        Text("kind", "A compound rule's kind: endo (endocentric, MoEndoCompound) or exo (exocentric, MoExoCompound); null for any other object.", ["endo", "exo"]),
         Text("left-category", "A compound rule's left member: the category it requires."),
         Text("left-class", "A compound rule's left member: the inflection class it requires."),
         Text("right-category", "A compound rule's right member: the category it requires."),
         Text("right-class", "A compound rule's right member: the inflection class it requires."),
         Text("result-category", "A compound rule's result: an exocentric rule's own category, or an endocentric rule's overriding category; null when an endocentric rule has none and the head's category stands."),
         Text("result-class", "A compound rule's result inflection class, with the same nulls as result-category."),
-        Text("headedness", "An endocentric compound rule's head member, left or right; null for an exocentric rule, which has none."),
-        Text("disabled", "true when the compound rule or ad hoc prohibition is switched off, false when it is on; null for any other object."),
+        Text("headedness", "An endocentric compound rule's head member, left or right; null for an exocentric rule, which has none.", ["left", "right"]),
+        Text("disabled", "true when the compound rule or ad hoc prohibition is switched off, false when it is on; null for any other object.", Booleans),
         Text("stratum", "A compound rule's stratum, when it names one."),
-        Text("inflect-before-compounding", "true when the compound rule lets its non-head take a non-final inflectional template before compounding (FieldWorks LT-22721), false when it does not; null for any other object. Recorded in the project's parser settings and off by default; with it on, parsing the grammar takes longer and a screen answers undecided for it."),
-        Text("derive-before-compounding", "true when the compound rule lets its non-head take derivational affixes before compounding (sillsdev/machine#676), false when it does not; null for any other object. Recorded and costing as inflect-before-compounding is."),
+        Text("inflect-before-compounding", "true when the compound rule lets its non-head take a non-final inflectional template before compounding (FieldWorks LT-22721), false when it does not; null for any other object. Recorded in the project's parser settings and off by default; with it on, parsing the grammar takes longer and a screen answers undecided for it.", Booleans),
+        Text("derive-before-compounding", "true when the compound rule lets its non-head take derivational affixes before compounding (sillsdev/machine#676), false when it does not; null for any other object. Recorded and costing as inflect-before-compounding is.", Booleans),
         Many("guide", "The Guide sections whose Discussion links this object or an object that owns it, each {id, number, title}; test with is a section id or section number, and exists. Read from the Guide of the state read."),
         Preset("link", "The silfw: link that opens the object in FieldWorks, at its nearest owner a tool lists; null when no tool lists it, or when the read has no project name.", SubjectColumnKind.Text),
         Preset("detail", "The full grammar item of the object, with its kind-specific fields.", SubjectColumnKind.Text),
@@ -172,10 +181,10 @@ public static class ReadSubjects
         WordText("fold", "The word folded to lower case without diacritics; a where or group column, not shown in rows.", selectable: false),
         WordText("initial:n", "The first n segments, such as initial:2; a where or group column, not shown in rows.", selectable: false, template: true),
         WordText("final:n", "The last n segments, such as final:2; a where or group column, not shown in rows.", selectable: false, template: true),
-        WordText("parse.state", "The parse at --at: parsed, capped, timed-out, none or failed; absent when the form is not in the parse index; failed when the parse ran but gave no answer for the word; null without --at unless the word list carries one.", sortable: true),
+        WordText("parse.state", "The parse at --at: parsed, capped, timed-out, none or failed; absent when the form is not in the parse index; failed when the parse ran but gave no answer for the word; null without --at unless the word list carries one (headed TSV lists also use approved or unparsed).", sortable: true, values: WordListParseStates),
         WordCount("readings", "How many readings the grammar at --at gives the word (a count, null without --at). Use +parse to list the readings themselves.", sortable: true),
-        WordText("cause", "Why a word with two or more readings has them: " + string.Join(", ", SIL.Motif.Contract.Query.Readings.ReadingCause.All) + "; absent for a word with fewer than two readings; needs --at and the project."),
-        WordText("cause.detail", "For cause same-segmentation, whether the differing morphs are stems, affixes or mixed; absent otherwise."),
+        WordText("cause", "Why a word with two or more readings has them: " + string.Join(", ", SIL.Motif.Contract.Query.Readings.ReadingCause.All) + "; absent for a word with fewer than two readings; needs --at and the project.", values: SIL.Motif.Contract.Query.Readings.ReadingCause.All),
+        WordText("cause.detail", "For cause same-segmentation, whether the differing morphs are stems, affixes or mixed; absent otherwise.", values: [SIL.Motif.Contract.Query.Readings.ReadingCause.Stems, SIL.Motif.Contract.Query.Readings.ReadingCause.Affixes, SIL.Motif.Contract.Query.Readings.ReadingCause.Mixed]),
         WordMany("morph-seq", "The distinct morph sequences of the word's readings, each as text/gloss per morph joined by ' + '; a word with two sequences is listed in both of a --group morph-seq, so the groups' types add up to more than the matches."),
         WordText("ambiguity", "For a word with two or more readings, what is left of each reading after the morphs every reading shares (the same morph at the same span) are removed, each as form.gloss in surface order, the alternatives in canonical order joined by ' | ', so equal values are the same ambiguity pattern; absent for a word with fewer than two readings or whose readings differ only in allomorph; needs --at and the project."),
         WordMany("ambiguity.ids", "The identities behind ambiguity, one value per alternative in the same order: the analysis (MSA) id of each affix, the entry and analysis id of each stem, morphs joined by a space; needs --at and the project."),
@@ -184,13 +193,13 @@ public static class ReadSubjects
         WordColumn("stem-next", SubjectColumnKind.Multi, "The stem allomorph with the morph after it, as headword/gloss:form + text/gloss, or (end) when the stem is last, so --group stem-next counts each allomorph per following suffix; in a compound the morph after the first stem is the second stem; a where and group column, not shown in rows; needs --at and the project.", selectable: false),
         WordColumn("stem-prev", SubjectColumnKind.Multi, "The morph before the stem and the stem allomorph, as text/gloss + headword/gloss:form, or (start) when the stem is first, so --group stem-prev counts each allomorph per preceding prefix; a where and group column, not shown in rows; needs --at and the project.", selectable: false),
         WordMany("pattern", "The approved ambiguity patterns (query guide --select +patterns) that cover the word, each by its canonical id; empty for a word no pattern covers. A pattern covers a word when the alternatives of its ambiguity signature are exactly the pattern's forms (same analyses, same order) and the word meets the pattern's narrowing: every reading has a morph whose analysis carries the narrowing category, inflection class or slot. Only a pattern that reads ok counts. A row column only: select it, not where, group or sort; needs --at and --project, and reads the Guide of the state --at names.", filterable: false, groupable: false),
-        WordText("change.kind", "With --vs: the one kind of change from --vs to --at, one of " + string.Join(", ", SIL.Motif.Contract.Query.Corpus.BaselineSet.Kinds) + "; precedence and meanings in query-corpus-forms help.", sortable: true),
-        WordText("vs.parse.state", "The parse state at --vs."),
+        WordText("change.kind", "With --vs: the one kind of change from --vs to --at, one of " + string.Join(", ", SIL.Motif.Contract.Query.Corpus.BaselineSet.Kinds) + "; precedence and meanings in query-corpus-forms help.", sortable: true, values: SIL.Motif.Contract.Query.Corpus.BaselineSet.Kinds),
+        WordText("vs.parse.state", "The parse state at --vs.", values: WordParseStates),
         WordCount("vs.readings", "The reading count at --vs."),
         WordText("twin.form", "With --twin: the word rewritten by the template; twin2 and later name the later templates."),
         WordCount("twin.tokens", "The twin's tokens in the source."),
-        WordText("twin.in-corpus", "true when the twin is a word of the source.", engineName: "twin.inCorpus"),
-        WordText("twin.parse.state", "The twin's parse state."),
+        WordText("twin.in-corpus", "true when the twin is a word of the source.", engineName: "twin.inCorpus", values: Booleans),
+        WordText("twin.parse.state", "The twin's parse state.", values: WordParseStates),
         WordCount("twin.readings", "The twin's reading count."),
         WordText("outcome", "At retire: or draft:, what the change does to the word: lost, reduced, capped or failed; null when unaffected.", filterable: false, groupable: false, sortable: true),
         WordCount("readings-via", "At retire: the readings that use the retired objects.", filterable: false, groupable: false),
@@ -203,7 +212,7 @@ public static class ReadSubjects
         WordMany("extra", "With --vs approved: produced readings that are not approved.", filterable: false, groupable: false),
         WordText("all-approved-kept", "With --vs approved: true when no approved reading is missing.", filterable: false, groupable: false),
         WordText("no-extras", "With --vs approved: true when no produced reading is unapproved.", filterable: false, groupable: false),
-        WordText("disposition", "The category of the word type's standing disposition (name, loan, other-language, abbreviation, numeral, non-word or misspelling); absent when it has none; needs --project; test it with exists."),
+        WordText("disposition", "The category of the word type's standing disposition (name, loan, other-language, abbreviation, numeral, non-word or misspelling); absent when it has none; needs --project; test it with exists.", values: SIL.Motif.Contract.Dispositions.DispositionCategories.Names),
         WordMany("matches", "Where each phon or env predicate of --where matched the word; added when the where has one.", filterable: false, groupable: false),
         WordMany("realizes", "The variants of each realizes predicate the word carries; added when the where has one.", filterable: false),
         WordMany("guide", "The Guide sections that link a wordform spelled like the word, or whose evidence names it, each {id, number, title}; test with is a section id or section number, and exists; needs --project, and reads the Guide of the state --at names: the Baseline (the default), a Proposal id (the Guide as the Proposal would leave it), trial:<jobId> (the Trial's frozen copy) or file: (draft: and retire: hold no Guide and are refused as guide.at-baseline-only).", groupable: false),
@@ -222,10 +231,10 @@ public static class ReadSubjects
         Text("case", "The Trial case the spelling belongs to."),
         Text("signature", "The Reading as an ordered list of morph objects, each with entryId, msaId, allomorphId, senseId and features; a group counts its entries in order."),
         Count("count", "The copies of this Reading on its side; a Reading may occur more than once."),
-        Text("side", "retired for a Reading only the Baseline parses, added for one only the Trial copy parses; a sense change has no side."),
-        Text("bucket", "retired, added or sense: the side of the Reading, or sense for a Reading that changed only in sense resolution."),
-        Many("change", "The classes of the word: " + string.Join(", ", ReadingChanges) + "."),
-        Text("mechanism", "What changed the Reading, by the closest Reading on the other side."),
+        Text("side", "retired for a Reading only the Baseline parses, added for one only the Trial copy parses; a sense change has no side.", ["retired", "added"]),
+        Text("bucket", "retired, added or sense: the side of the Reading, or sense for a Reading that changed only in sense resolution.", ["retired", "added", "sense"]),
+        Many("change", "The classes of the word: " + string.Join(", ", ReadingChanges) + ".", ReadingChanges),
+        Text("mechanism", "What changed the Reading, by the closest Reading on the other side.", SIL.Motif.Contract.Review.ReadingMechanisms.All),
         Text("sense-before", "For a sense change, the Reading before, as a list of morph objects."),
         Text("sense-after", "For a sense change, the Reading after, as a list of morph objects."),
         Many("pattern", "The approved ambiguity patterns (query guide --select +patterns) that cover the Reading's word on the Reading's side (the Baseline's readings for a retired Reading, the Trial's for an added one or a sense change), each by its canonical id; empty when none does. Reads the Guide of the Trial's frozen copy."),
@@ -243,7 +252,7 @@ public static class ReadSubjects
     public static readonly SubjectDescriptor Affected = new("affected", "WfiWordform", "One row per word of every Text and every Active corpus, word-list and non-word Source that a Proposal's change could alter the parse of; every other word is certain not to change. A superset, never a sample.",
     [
         Text("form", "The word as it is spelled in the set: NFD, so the rows of a set and its digest agree on one normalization."),
-        Many("source", "Where the word is read: texts for a wordform of the project, corpus for a word of an Active corpus or word-list Source, non-word for a word of a non-word Source, operation for a word a change names."),
+        Many("source", "Where the word is read: texts for a wordform of the project, corpus for a word of an Active corpus or word-list Source, non-word for a word of a non-word Source, operation for a word a change names.", ["texts", "corpus", "non-word", "operation"]),
         Many("sources", "The id of each registered Source the word is read from, as `motif source list` shows it; empty for a Text word that no Source holds."),
         Many("objects", "The marked queries that reach the word, each named <operationId>/<objectId>; empty when the word is in the set by a fallback."),
         Text("fallback", "Why the word is in the set without a marked answer: screen-unavailable (also a screen run that timed out, was parser-killed, ran out of memory, was refused or did not complete, with the side in the suffix), a refused build or query, an unmarkable change, or undecided with the screen's reason."),
@@ -260,12 +269,12 @@ public static class ReadSubjects
         Count("words", "How many wordforms it links."),
         Many("cites", "The canonical id of each object its Discussion links; cites is <id> also matches a section that links an owner of that object (an entry for its allomorph, analysis or sense, a category for its template, slot or class)."),
         Many("word", "The wordforms it links; test with = a word."),
-        Text("reason", "With --affected: created or changed when the Proposal itself adds, edits, moves or deletes the section, links-changed-object when it only changes an object the section links; empty otherwise."),
+        Text("reason", "With --affected: created or changed when the Proposal itself adds, edits, moves or deletes the section, links-changed-object when it only changes an object the section links; empty otherwise.", ["created", "changed", "links-changed-object"]),
         Many("via", "With --affected: the canonical id of each object the Proposal changes or creates that the section links, owns or sits under (a created section names itself); empty otherwise."),
         Preset("cited", "Each linked object as {id, class, label}; an id the project no longer holds has class missing."),
         Count("pattern-count", "How many ambiguity patterns the section owns."),
         Many("pattern", "The canonical id of each ambiguity pattern it owns; pattern has <id>,<id> also limits +patterns to those patterns."),
-        Many("pattern-state", "The state of each ambiguity pattern it owns: ok, stale (the section's claim or a linked analysis changed since the pattern was stated), dangling (a link does not resolve, or resolves to the wrong class), retired, or unreadable (a malformed block or form line, a missing stamp line, a name that lost its prefix, or fewer than two forms); test with has stale or has dangling."),
+        Many("pattern-state", "The state of each ambiguity pattern it owns: ok, stale (the section's claim or a linked analysis changed since the pattern was stated), dangling (a link does not resolve, or resolves to the wrong class), retired, or unreadable (a malformed block or form line, a missing stamp line, a name that lost its prefix, or fewer than two forms); test with has stale or has dangling.", ["ok", "stale", "dangling", "retired", "unreadable"]),
         Preset("patterns", "Each ambiguity pattern it owns as {id, name, by, class, at, pos, inflclass, slot, stamp, morphemes, retired, state, problems, forms}, each form {id, name, morphemes, problem}. A section with more patterns than fit the read budget ends the list with {omitted, next}: next is the call for the patterns left.", SubjectColumnKind.Multi),
     ], ["id", "number", "title", "links", "words"], "id", "motif query guide --project <fwdata> --where 'cites is <id>'");
 

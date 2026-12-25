@@ -355,6 +355,54 @@ public sealed class AuthorAffixProcessComposerTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => AuthorAffixProcessComposer.Build(_cache, good));
     }
 
+    [Fact]
+    public void AnInsertMayHoldAMorphemeBoundaryFromTheFirstPhonemeSet()
+    {
+        IPhBdryMarker? marker = null;
+        Setup(() =>
+        {
+            marker = _cache.LangProject.PhonologicalDataOA.PhonemeSetsOS[0].BoundaryMarkersOC
+                .OfType<IPhBdryMarker>().FirstOrDefault(item => item.Name.get_String(_cache.DefaultAnalWs)?.Text == "Morpheme");
+            if (marker is null)
+            {
+                marker = _cache.ServiceLocator.GetInstance<IPhBdryMarkerFactory>().Create();
+                _cache.LangProject.PhonologicalDataOA.PhonemeSetsOS[0].BoundaryMarkersOC.Add(marker);
+                marker.Name.set_String(_cache.DefaultAnalWs, "Morpheme");
+                marker.CodesOS.Add(_cache.ServiceLocator.GetInstance<IPhCodeFactory>().Create());
+                marker.CodesOS[0].Representation.set_String(_cache.DefaultVernWs, "+");
+            }
+        });
+        var intent = Intent() with
+        {
+            Input = [new("rest", Remaining: true), new("v", Phoneme: Id(_vowel))],
+            Output = [new(Copy: "rest"), new(Insert: [Id(_insert), Id(marker!), Id(_vowel)])],
+        };
+
+        var operations = AuthorAffixProcessComposer.Build(_cache, intent);
+        var proposal = Proposal(operations);
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        var applied = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "affix-boundary-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
+
+        Assert.Equal(dryRun.EffectDigest, applied.EffectDigest);
+        var processId = Created(operations, LexEntryLexemeFormOperationKinds.CreateLexemeForm);
+        var process = (IMoAffixProcess)Repository.GetObject(processId.ToGuid());
+        var units = process.OutputOS.OfType<IMoInsertPhones>().SelectMany(step => step.ContentRS).ToArray();
+        Assert.Contains(units, unit => unit.Guid == marker!.Guid);
+
+        IPhBdryMarker foreign = null!;
+        Setup(() =>
+        {
+            var otherSet = _cache.ServiceLocator.GetInstance<IPhPhonemeSetFactory>().Create();
+            _cache.LangProject.PhonologicalDataOA.PhonemeSetsOS.Add(otherSet);
+            foreign = _cache.ServiceLocator.GetInstance<IPhBdryMarkerFactory>().Create();
+            otherSet.BoundaryMarkersOC.Add(foreign);
+        });
+        Assert.Throws<InvalidOperationException>(() => AuthorAffixProcessComposer.Build(_cache, intent with
+        {
+            Output = [new(Copy: "rest"), new(Insert: [Id(foreign)])],
+        }));
+    }
+
     [Theory]
     [InlineData(17, 2, 1)]
     [InlineData(1, 65, 1)]
