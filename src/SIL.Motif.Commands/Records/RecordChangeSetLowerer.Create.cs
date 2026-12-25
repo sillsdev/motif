@@ -85,6 +85,15 @@ public sealed partial class RecordChangeSetLowerer
             subtree.Guid == record || subtree.Fields.Any(field => field.Value is RecordObject nested && SameGuid(nested, record) ||
                 field.Value is RecordList list && list.Items.OfType<RecordObject>().Any(item => SameGuid(item, record)));
 
+        private static void CollectSenseGuids(RecordObject sense, HashSet<Guid> target)
+        {
+            if (sense.Guid is { } guid)
+                target.Add(guid);
+            if (sense["senses"] is RecordList list)
+                foreach (var child in list.Items.OfType<RecordObject>())
+                    CollectSenseGuids(child, target);
+        }
+
         private RecordLowering Whole(ProjectRecordPlan plan, string part, string path, string? detail = null)
         {
             var set = plan.ChangeSet;
@@ -232,7 +241,9 @@ public sealed partial class RecordChangeSetLowerer
                     skeletonClasses[ids.Msa!.Value.ToGuid()] = msa.Class ?? "";
                     _lists[(record, "senses")] = [ids.Sense!.Value.ToGuid()];
                     var entryCreate = created.First(operation => operation.Kind == LexDbEntriesOperationKinds.Create).OperationId;
-                    var senseGuids = All("senses").Select(index => Changes[index].Subtree!.Guid).OfType<Guid>().ToHashSet();
+                    var senseGuids = new HashSet<Guid>();
+                    foreach (var index in All("senses"))
+                        CollectSenseGuids(Changes[index].Subtree!, senseGuids);
                     foreach (var refIndex in complexRefs)
                     {
                         var reference = Changes[refIndex].Subtree!;

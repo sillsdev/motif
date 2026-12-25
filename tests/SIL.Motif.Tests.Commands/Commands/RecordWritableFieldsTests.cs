@@ -123,6 +123,10 @@ public sealed class RecordWritableFieldsTests : IDisposable
             lexicon.Resolve("LexEntry", "lexeme-form", RecordWriteVerb.RemoveObject));
         Assert.Equal(new WritableFieldResolution.Covered("lexical/lexEntry/createSenses"),
             lexicon.Resolve("LexEntry", "senses", RecordWriteVerb.AddObject, "LexSense", BeforeNeighbor));
+        Assert.Equal(new WritableFieldResolution.Covered("lexical/lexSense/createSenses"),
+            lexicon.Resolve("LexSense", "senses", RecordWriteVerb.AddObject, "LexSense", BeforeNeighbor));
+        Assert.Equal(new WritableFieldResolution.Uncovered(UncoveredFieldReason.NoOperationKind),
+            lexicon.Resolve("LexSense", "senses", RecordWriteVerb.MoveObject, "LexSense", BeforeNeighbor));
         Assert.Equal(new WritableFieldResolution.Uncovered(UncoveredFieldReason.UnsupportedPlacement),
             lists.Resolve("PartOfSpeech", "sub-possibilities", RecordWriteVerb.AddObject, "PartOfSpeech", BeforeNeighbor));
         Assert.Equal(new WritableFieldResolution.Uncovered(UncoveredFieldReason.UnsupportedChildClass),
