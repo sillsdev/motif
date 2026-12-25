@@ -148,4 +148,41 @@ public sealed class ParseResumeStoreTests : IDisposable
         Assert.Equal(ParseResumeStore.Key("sha", "exe", nullLimit),
             ParseResumeStore.Key("sha", "exe", defaultLimit));
     }
+
+    [Fact]
+    public void EmptyAndForeignFilesCanBeOverwrittenByKeep()
+    {
+        var key = HexKey('f');
+        Directory.CreateDirectory(Folder);
+        var path = ParseResumeStore.PathFor(Folder, key);
+        File.WriteAllBytes(path, []);
+        Assert.Empty(ParseResumeStore.Read(Folder, key));
+        WriteRun([("one", "ok", false, false)]);
+        ParseResumeStore.Keep(Folder, key, _root, ["one"]);
+        Assert.Equal(["one"], ParseResumeStore.Read(Folder, key).Select(row => row.Word));
+
+        using (var file = File.Create(path))
+        using (var zip = new GZipStream(file, CompressionLevel.Fastest))
+        using (var writer = new StreamWriter(zip, new UTF8Encoding(false)))
+            writer.WriteLine(JsonSerializer.Serialize(new { Kind = "other", Note = "x", Key = key }));
+        Assert.Empty(ParseResumeStore.Read(Folder, key));
+        WriteRun([("two", "ok", false, false)]);
+        ParseResumeStore.Keep(Folder, key, _root, ["two"]);
+        Assert.Equal(["two"], ParseResumeStore.Read(Folder, key).Select(row => row.Word));
+    }
+
+    [Fact]
+    public void PreferExistingKeepsAlreadySavedRecoveredRowOverStaleStoppedRow()
+    {
+        var key = HexKey('1');
+        WriteRun([("slow", "ok", false, false)]);
+        ParseResumeStore.Keep(Folder, key, _root, ["slow"]);
+
+        WriteRun([("quick", "ok", false, false), ("slow", "TIMEOUT", false, true)]);
+        ParseResumeStore.Keep(Folder, key, _root, ["quick", "slow"], preferExisting: true);
+
+        var rows = ParseResumeStore.Read(Folder, key).OrderBy(row => row.Word).ToArray();
+        Assert.Equal(["quick", "slow"], rows.Select(row => row.Word));
+        Assert.All(rows, row => Assert.Null(row.StoppedBy));
+    }
 }

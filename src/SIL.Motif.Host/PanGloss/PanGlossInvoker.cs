@@ -753,8 +753,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or OutOfMemoryException)
         {
-            if (batch.OnPartial is null) return;
-            throw;
+            return;
         }
         if (batch.OnPartial is null) return;
         var rows = new Dictionary<int, SIL.Motif.Contract.Responses.ParseWordEvidence>();

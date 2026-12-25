@@ -41,7 +41,8 @@ internal static class ParseResumeStore
     /// Merges the finished rows in <paramref name="runDirectory"/> into the file for <paramref name="key"/>.
     /// Best effort: a failure leaves the run's own outcome as it was.
     /// </summary>
-    internal static void Keep(string folder, string key, string runDirectory, IReadOnlyList<string> words)
+    internal static void Keep(string folder, string key, string runDirectory, IReadOnlyList<string> words,
+        bool preferExisting = false)
     {
         string? temporary = null;
         var moved = false;
@@ -60,18 +61,43 @@ internal static class ParseResumeStore
                 if (rows.Count == 0) return;
 
                 var writtenWords = new HashSet<string>(StringComparer.Ordinal);
+                var wroteAnyNew = false;
                 FileStream? file = null;
                 GZipStream? zip = null;
                 StreamWriter? writer = null;
+                void EnsureWriter()
+                {
+                    if (writer is not null) return;
+                    createdFolder = !Directory.Exists(folder);
+                    Directory.CreateDirectory(folder);
+                    temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                    file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write);
+                    zip = new GZipStream(file, CompressionLevel.Fastest);
+                    writer = new StreamWriter(zip, new UTF8Encoding(false));
+                    writer.WriteLine(JsonSerializer.Serialize(new Header(Kind,
+                        "Words kept from a parse that stopped. This is not an Assessment.", key)));
+                }
+                void CopyExisting()
+                {
+                    // Copy earlier kept words without buffering the whole file.
+                    foreach (var existing in EnumerateKept(folder, key))
+                    {
+                        if (!writtenWords.Add(existing.Word)) continue;
+                        EnsureWriter();
+                        writer!.WriteLine(JsonSerializer.Serialize(existing));
+                    }
+                }
                 try
                 {
+                    if (preferExisting) CopyExisting();
                     foreach (var line in TerminatedLines(analyses))
                     {
-                        if (BatchNotParsed.TryReadNotParsedLine(line, out _)) return;
+                        var trimmed = line.TrimStart('\uFEFF');
+                        if (BatchNotParsed.TryReadNotParsedLine(trimmed, out _)) return;
                         KeptParse? kept = null;
                         try
                         {
-                            using var document = JsonDocument.Parse(line.TrimStart('\uFEFF'));
+                            using var document = JsonDocument.Parse(trimmed);
                             var root = document.RootElement;
                             if (root.ValueKind != JsonValueKind.Object) continue;
                             var index = root.GetProperty("index").GetInt32();
@@ -83,25 +109,13 @@ internal static class ParseResumeStore
                             or InvalidOperationException) { }
                         if (kept is null || !writtenWords.Add(kept.Word)) continue;
 
-                        if (writer is null)
-                        {
-                            createdFolder = !Directory.Exists(folder);
-                            Directory.CreateDirectory(folder);
-                            temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                            file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write);
-                            zip = new GZipStream(file, CompressionLevel.Fastest);
-                            writer = new StreamWriter(zip, new UTF8Encoding(false));
-                            writer.WriteLine(JsonSerializer.Serialize(new Header(Kind,
-                                "Words kept from a parse that stopped. This is not an Assessment.", key)));
-                        }
-                        writer.WriteLine(JsonSerializer.Serialize(kept));
+                        EnsureWriter();
+                        writer!.WriteLine(JsonSerializer.Serialize(kept));
+                        wroteAnyNew = true;
                     }
 
-                    if (writer is null) return;
-                    // Copy earlier kept words that this run did not replace without buffering the whole file.
-                    foreach (var existing in EnumerateKept(folder, key))
-                        if (writtenWords.Add(existing.Word))
-                            writer.WriteLine(JsonSerializer.Serialize(existing));
+                    if (!wroteAnyNew) return;
+                    if (!preferExisting) CopyExisting();
                 }
                 finally
                 {
@@ -142,26 +156,21 @@ internal static class ParseResumeStore
         StreamReader? reader = null;
         try
         {
-            stream = File.OpenRead(path);
-            zip = new GZipStream(stream, CompressionMode.Decompress);
-            reader = new StreamReader(zip, Encoding.UTF8);
-            var first = reader.ReadLine();
-            if (first is null) yield break;
-            var header = JsonSerializer.Deserialize<Header>(first);
-            if (header is null || header.Kind != Kind || header.Key != key) yield break;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException
-            or InvalidDataException or OutOfMemoryException)
-        {
-            reader?.Dispose();
-            zip?.Dispose();
-            stream?.Dispose();
-            yield break;
-        }
-        using (stream)
-        using (zip)
-        using (reader)
-        {
+            try
+            {
+                stream = File.OpenRead(path);
+                zip = new GZipStream(stream, CompressionMode.Decompress);
+                reader = new StreamReader(zip, Encoding.UTF8);
+                var first = reader.ReadLine();
+                if (first is null) yield break;
+                var header = JsonSerializer.Deserialize<Header>(first);
+                if (header is null || header.Kind != Kind || header.Key != key) yield break;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException
+                or InvalidDataException or OutOfMemoryException)
+            {
+                yield break;
+            }
             while (true)
             {
                 KeptParse? item = null;
@@ -179,6 +188,12 @@ internal static class ParseResumeStore
                     or OutOfMemoryException) { }
                 if (item is not null) yield return item;
             }
+        }
+        finally
+        {
+            reader?.Dispose();
+            zip?.Dispose();
+            stream?.Dispose();
         }
     }
 

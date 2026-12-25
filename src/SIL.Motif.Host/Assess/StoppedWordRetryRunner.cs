@@ -55,7 +55,7 @@ internal static class StoppedWordRetryRunner
             if (firstFolder is null) return;
             ParseResumeStore.Keep(keepIn, ParseResumeStore.Key(
                 first.ImportedSnapshot?.SnapshotSha256 ?? evidence.SourceBytesSha256,
-                evidence.ExecutableBytesSha256, first), firstFolder, first.Words);
+                evidence.ExecutableBytesSha256, first), firstFolder, first.Words, preferExisting: true);
         }
         var firstPassTsvSha256 = evidence.TsvSha256;
         var firstPassAnalysesSha256 = evidence.AnalysesSha256;
