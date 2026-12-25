@@ -180,9 +180,10 @@ public static class MotifMcpServer
         return result;
     }
 
-    /// <summary>The Composer verbs a call addresses, read from the catalog commands the tool serves.</summary>
+    /// <summary>The Composer verbs a call addresses, from its typed verb or catalog commands.</summary>
     private static string[] ComposerVerbs(AgentTool tool, JsonObject args)
     {
+        if (tool.ComposerVerb is { } composerVerb) return [composerVerb];
         var verbs = new List<string>();
         foreach (var command in CommandCatalog.All.Where(command => tool.Requests.Contains(command.RequestType)))
         {

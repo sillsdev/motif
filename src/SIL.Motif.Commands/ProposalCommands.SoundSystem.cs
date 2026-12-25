@@ -1358,19 +1358,6 @@ public static partial class ProposalCommands
                CanonicalId.TryParse(target, out var replacing) && CanonicalId.ByGuid.Equals(recorded, replacing);
     }
 
-    private static void ValidateUniqueAdhocDisabledWrites(
-        IReadOnlyList<OperationEnvelope> staged, IReadOnlyList<OperationEnvelope> additions)
-    {
-        var targets = staged.Concat(additions)
-            .Where(operation => operation.Kind is MoAdhocProhibDisabledOperationKinds.SetDisabled or
-                MoAdhocProhibDisabledOperationKinds.ClearDisabled)
-            .Where(operation => operation.Target is not null)
-            .GroupBy(operation => operation.Target!.Value);
-        if (targets.Any(group => group.Count() > 1))
-            throw new InvalidOperationException(
-                "A Draft may contain only one write to an ad hoc prohibition's Disabled field.");
-    }
-
     internal static void CollectIds(JsonElement value, HashSet<Guid> ids, bool reference = false)
     {
         if (reference && value.ValueKind == JsonValueKind.String && CanonicalId.TryParse(value.GetString(), out var id))

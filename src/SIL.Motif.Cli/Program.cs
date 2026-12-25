@@ -905,14 +905,10 @@ try
         case "compose-author-environment":
         case "compose-author-phonological-rule":
         case "compose-author-metathesis-rule":
-        case "compose-author-affix-slot":
-        case "compose-author-part-of-speech":
         case "compose-author-inflection-feature":
-        case "compose-author-inflection-class":
         case "compose-author-stem-name":
         case "compose-author-lexical-entry":
         case "compose-author-alternate-form":
-        case "compose-author-affix-template":
         case "compose-edit-natural-class":
         case "compose-relink-natural-class":
             if (!flags.TryGetValue("draft", out var soundDraft) ||
@@ -929,19 +925,11 @@ try
                     new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
                 "compose-author-inflection-feature" => ProposalCommands.ComposeAuthorInflectionFeature(
                     new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
-                "compose-author-inflection-class" => ProposalCommands.ComposeAuthorInflectionClass(
-                    new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
                 "compose-author-stem-name" => ProposalCommands.ComposeAuthorStemName(
                     new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
                 "compose-author-lexical-entry" => ProposalCommands.ComposeAuthorLexicalEntry(
                     new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
                 "compose-author-alternate-form" => ProposalCommands.ComposeAuthorAlternateForm(
-                    new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
-                "compose-author-part-of-speech" => ProposalCommands.ComposeAuthorPartOfSpeech(
-                    new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
-                "compose-author-affix-slot" => ProposalCommands.ComposeAuthorAffixSlot(
-                    new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
-                "compose-author-affix-template" => ProposalCommands.ComposeAuthorAffixTemplate(
                     new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
                 "compose-edit-natural-class" => ProposalCommands.ComposeEditNaturalClass(
                     new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
@@ -1008,17 +996,6 @@ try
                     composeFsProject, CliProductVersion(), composeFsDraftName, composeFsIntent), actor)));
             break;
 
-        case "compose-edit-adhoc-prohibition":
-            if (!flags.TryGetValue("draft", out var adhocDraft) ||
-                !flags.TryGetValue("project", out var adhocProject) ||
-                !flags.TryGetValue("intent", out var adhocIntent))
-                return Usage("Usage: motif compose-edit-adhoc-prohibition --draft <name> " +
-                    "--project <fwdata> --intent '<closed intent JSON>'", asJson);
-            result = RenderProposal(ComposeWithCitation(adhocProject, adhocDraft, adhocIntent,
-                () => ProposalCommands.ComposeEditAdhocProhibition(new ComposeEditAdhocProhibitionRequest(
-                    adhocProject, CliProductVersion(), adhocDraft, adhocIntent), actor)));
-            break;
-
         case "compose-edit-affix-slot":
             if (!flags.TryGetValue("draft", out var affixSlotDraft) ||
                 !flags.TryGetValue("project", out var affixSlotProject) ||
@@ -1039,18 +1016,6 @@ try
             result = RenderProposal(ComposeWithCitation(affixTemplateProject, affixTemplateDraft, affixTemplateIntent,
                 () => ProposalCommands.ComposeEditAffixTemplate(new ComposeEditAffixTemplateRequest(
                     affixTemplateProject, CliProductVersion(), affixTemplateDraft, affixTemplateIntent), actor)));
-            break;
-
-        case "compose-edit-inflectional-affix":
-            if (!flags.TryGetValue("draft", out var inflectionalAffixDraft) ||
-                !flags.TryGetValue("project", out var inflectionalAffixProject) ||
-                !flags.TryGetValue("intent", out var inflectionalAffixIntent))
-                return Usage("Usage: motif compose-edit-inflectional-affix --draft <name> --project <fwdata> " +
-                    "--intent '<closed intent JSON>'", asJson);
-            result = RenderProposal(ComposeWithCitation(inflectionalAffixProject, inflectionalAffixDraft,
-                inflectionalAffixIntent, () => ProposalCommands.ComposeEditInflectionalAffix(
-                    new ComposeEditInflectionalAffixRequest(inflectionalAffixProject, CliProductVersion(),
-                        inflectionalAffixDraft, inflectionalAffixIntent), actor)));
             break;
 
         case "compose-edit-allomorph-condition":

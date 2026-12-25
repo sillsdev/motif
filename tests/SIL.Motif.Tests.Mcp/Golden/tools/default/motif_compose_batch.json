@@ -1748,96 +1748,6 @@
                   "type": "string",
                   "description": "Composing verb for this intent.",
                   "enum": [
-                    "compose-author-part-of-speech"
-                  ]
-                },
-                "intent": {
-                  "type": "object",
-                  "description": "Structured intent for compose-author-part-of-speech.",
-                  "properties": {
-                    "name": {
-                      "type": "string",
-                      "description": "Category name, such as noun; unique among the project\u0027s categories."
-                    },
-                    "ws": {
-                      "type": "string",
-                      "description": "Writing system tag for the name and abbreviation."
-                    },
-                    "abbreviation": {
-                      "type": "string",
-                      "description": "Optional short label, such as n."
-                    },
-                    "parent": {
-                      "type": "string",
-                      "description": "Optional canonical id of an existing category to place this one under."
-                    }
-                  },
-                  "additionalProperties": false,
-                  "required": [
-                    "name",
-                    "ws"
-                  ]
-                },
-                "citation": {
-                  "type": "object",
-                  "properties": {
-                    "source": {
-                      "type": "string",
-                      "description": "Where this change came from."
-                    },
-                    "locator": {
-                      "type": "string",
-                      "description": "Optional page, section or other source location."
-                    }
-                  },
-                  "required": [
-                    "source"
-                  ],
-                  "additionalProperties": false
-                },
-                "guides": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
-                },
-                "as": {
-                  "type": "string",
-                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
-                },
-                "forEach": {
-                  "type": "object",
-                  "properties": {
-                    "targets": {
-                      "type": "array",
-                      "items": {
-                        "type": "string",
-                        "description": "An id or a form."
-                      },
-                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
-                    }
-                  },
-                  "required": [
-                    "targets"
-                  ],
-                  "additionalProperties": false,
-                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
-                }
-              },
-              "required": [
-                "verb",
-                "intent"
-              ],
-              "additionalProperties": false
-            },
-            {
-              "type": "object",
-              "properties": {
-                "verb": {
-                  "type": "string",
-                  "description": "Composing verb for this intent.",
-                  "enum": [
                     "compose-author-inflection-feature"
                   ]
                 },
@@ -1884,101 +1794,6 @@
                     "name",
                     "ws",
                     "values"
-                  ]
-                },
-                "citation": {
-                  "type": "object",
-                  "properties": {
-                    "source": {
-                      "type": "string",
-                      "description": "Where this change came from."
-                    },
-                    "locator": {
-                      "type": "string",
-                      "description": "Optional page, section or other source location."
-                    }
-                  },
-                  "required": [
-                    "source"
-                  ],
-                  "additionalProperties": false
-                },
-                "guides": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
-                },
-                "as": {
-                  "type": "string",
-                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
-                },
-                "forEach": {
-                  "type": "object",
-                  "properties": {
-                    "targets": {
-                      "type": "array",
-                      "items": {
-                        "type": "string",
-                        "description": "An id or a form."
-                      },
-                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
-                    }
-                  },
-                  "required": [
-                    "targets"
-                  ],
-                  "additionalProperties": false,
-                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
-                }
-              },
-              "required": [
-                "verb",
-                "intent"
-              ],
-              "additionalProperties": false
-            },
-            {
-              "type": "object",
-              "properties": {
-                "verb": {
-                  "type": "string",
-                  "description": "Composing verb for this intent.",
-                  "enum": [
-                    "compose-author-inflection-class"
-                  ]
-                },
-                "intent": {
-                  "type": "object",
-                  "description": "Structured intent for compose-author-inflection-class.",
-                  "properties": {
-                    "category": {
-                      "type": "string",
-                      "description": "Canonical id of the category owning this class tree."
-                    },
-                    "name": {
-                      "type": "string",
-                      "description": "Inflection class name, such as a noun class."
-                    },
-                    "ws": {
-                      "type": "string",
-                      "description": "Writing system tag for the name and abbreviation."
-                    },
-                    "abbreviation": {
-                      "type": "string",
-                      "description": "Optional short class label."
-                    },
-                    "parent": {
-                      "type": "string",
-                      "description": "Optional existing parent class in the declared category."
-                    }
-                  },
-                  "additionalProperties": false,
-                  "required": [
-                    "category",
-                    "name",
-                    "ws"
                   ]
                 },
                 "citation": {
@@ -2441,304 +2256,6 @@
                   "type": "string",
                   "description": "Composing verb for this intent.",
                   "enum": [
-                    "compose-author-affix-slot"
-                  ]
-                },
-                "intent": {
-                  "type": "object",
-                  "description": "Structured intent for compose-author-affix-slot.",
-                  "properties": {
-                    "category": {
-                      "type": "string",
-                      "description": "Canonical id of the existing category that owns the new slot."
-                    },
-                    "name": {
-                      "type": "string",
-                      "description": "Slot name in the project\u0027s writing system."
-                    },
-                    "ws": {
-                      "type": "string",
-                      "description": "Writing system tag for the slot name."
-                    },
-                    "optional": {
-                      "type": "boolean",
-                      "description": "Whether forms may omit this slot."
-                    },
-                    "assignments": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      },
-                      "description": "Optional canonical ids of existing inflectional affix MSAs to assign."
-                    },
-                    "copyAssignmentsFrom": {
-                      "type": "string",
-                      "description": "Optional id of an existing slot whose affix MSAs the new slot also takes (an obligatory twin of an optional slot)."
-                    }
-                  },
-                  "additionalProperties": false,
-                  "required": [
-                    "category",
-                    "name",
-                    "ws",
-                    "optional"
-                  ]
-                },
-                "citation": {
-                  "type": "object",
-                  "properties": {
-                    "source": {
-                      "type": "string",
-                      "description": "Where this change came from."
-                    },
-                    "locator": {
-                      "type": "string",
-                      "description": "Optional page, section or other source location."
-                    }
-                  },
-                  "required": [
-                    "source"
-                  ],
-                  "additionalProperties": false
-                },
-                "guides": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
-                },
-                "as": {
-                  "type": "string",
-                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
-                },
-                "forEach": {
-                  "type": "object",
-                  "properties": {
-                    "targets": {
-                      "type": "array",
-                      "items": {
-                        "type": "string",
-                        "description": "An id or a form."
-                      },
-                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
-                    }
-                  },
-                  "required": [
-                    "targets"
-                  ],
-                  "additionalProperties": false,
-                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
-                }
-              },
-              "required": [
-                "verb",
-                "intent"
-              ],
-              "additionalProperties": false
-            },
-            {
-              "type": "object",
-              "properties": {
-                "verb": {
-                  "type": "string",
-                  "description": "Composing verb for this intent.",
-                  "enum": [
-                    "compose-author-affix-template"
-                  ]
-                },
-                "intent": {
-                  "type": "object",
-                  "description": "Structured intent for compose-author-affix-template.",
-                  "properties": {
-                    "category": {
-                      "type": "string",
-                      "description": "Canonical id of the existing category that owns the template."
-                    },
-                    "name": {
-                      "type": "string",
-                      "description": "Template name in the project\u0027s writing system."
-                    },
-                    "ws": {
-                      "type": "string",
-                      "description": "Writing system tag for the template name."
-                    },
-                    "prefixSlots": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      },
-                      "description": "Ordered canonical ids of prefix slots."
-                    },
-                    "suffixSlots": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      },
-                      "description": "Ordered canonical ids of suffix slots."
-                    },
-                    "final": {
-                      "type": "boolean",
-                      "description": "Whether a word can end after this template; true for a word-final template, false only when a derivation continues from it."
-                    }
-                  },
-                  "additionalProperties": false,
-                  "required": [
-                    "category",
-                    "name",
-                    "ws",
-                    "prefixSlots",
-                    "suffixSlots",
-                    "final"
-                  ]
-                },
-                "citation": {
-                  "type": "object",
-                  "properties": {
-                    "source": {
-                      "type": "string",
-                      "description": "Where this change came from."
-                    },
-                    "locator": {
-                      "type": "string",
-                      "description": "Optional page, section or other source location."
-                    }
-                  },
-                  "required": [
-                    "source"
-                  ],
-                  "additionalProperties": false
-                },
-                "guides": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
-                },
-                "as": {
-                  "type": "string",
-                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
-                },
-                "forEach": {
-                  "type": "object",
-                  "properties": {
-                    "targets": {
-                      "type": "array",
-                      "items": {
-                        "type": "string",
-                        "description": "An id or a form."
-                      },
-                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
-                    }
-                  },
-                  "required": [
-                    "targets"
-                  ],
-                  "additionalProperties": false,
-                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
-                }
-              },
-              "required": [
-                "verb",
-                "intent"
-              ],
-              "additionalProperties": false
-            },
-            {
-              "type": "object",
-              "properties": {
-                "verb": {
-                  "type": "string",
-                  "description": "Composing verb for this intent.",
-                  "enum": [
-                    "compose-edit-adhoc-prohibition"
-                  ]
-                },
-                "intent": {
-                  "type": "object",
-                  "description": "Structured intent for compose-edit-adhoc-prohibition.",
-                  "properties": {
-                    "target": {
-                      "type": "string",
-                      "description": "Canonical id of one flat allomorph or morpheme prohibition."
-                    },
-                    "expectedDisabled": {
-                      "type": "boolean",
-                      "description": "The value the target must currently have."
-                    },
-                    "disabled": {
-                      "type": "boolean",
-                      "description": "The explicit Disabled value to write."
-                    }
-                  },
-                  "additionalProperties": false,
-                  "required": [
-                    "target",
-                    "expectedDisabled",
-                    "disabled"
-                  ]
-                },
-                "citation": {
-                  "type": "object",
-                  "properties": {
-                    "source": {
-                      "type": "string",
-                      "description": "Where this change came from."
-                    },
-                    "locator": {
-                      "type": "string",
-                      "description": "Optional page, section or other source location."
-                    }
-                  },
-                  "required": [
-                    "source"
-                  ],
-                  "additionalProperties": false
-                },
-                "guides": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
-                },
-                "as": {
-                  "type": "string",
-                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
-                },
-                "forEach": {
-                  "type": "object",
-                  "properties": {
-                    "targets": {
-                      "type": "array",
-                      "items": {
-                        "type": "string",
-                        "description": "An id or a form."
-                      },
-                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
-                    }
-                  },
-                  "required": [
-                    "targets"
-                  ],
-                  "additionalProperties": false,
-                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
-                }
-              },
-              "required": [
-                "verb",
-                "intent"
-              ],
-              "additionalProperties": false
-            },
-            {
-              "type": "object",
-              "properties": {
-                "verb": {
-                  "type": "string",
-                  "description": "Composing verb for this intent.",
-                  "enum": [
                     "compose-edit-affix-slot"
                   ]
                 },
@@ -2883,99 +2400,6 @@
                     "prefixSlots",
                     "expectedSuffixSlots",
                     "suffixSlots"
-                  ]
-                },
-                "citation": {
-                  "type": "object",
-                  "properties": {
-                    "source": {
-                      "type": "string",
-                      "description": "Where this change came from."
-                    },
-                    "locator": {
-                      "type": "string",
-                      "description": "Optional page, section or other source location."
-                    }
-                  },
-                  "required": [
-                    "source"
-                  ],
-                  "additionalProperties": false
-                },
-                "guides": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
-                },
-                "as": {
-                  "type": "string",
-                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
-                },
-                "forEach": {
-                  "type": "object",
-                  "properties": {
-                    "targets": {
-                      "type": "array",
-                      "items": {
-                        "type": "string",
-                        "description": "An id or a form."
-                      },
-                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
-                    }
-                  },
-                  "required": [
-                    "targets"
-                  ],
-                  "additionalProperties": false,
-                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
-                }
-              },
-              "required": [
-                "verb",
-                "intent"
-              ],
-              "additionalProperties": false
-            },
-            {
-              "type": "object",
-              "properties": {
-                "verb": {
-                  "type": "string",
-                  "description": "Composing verb for this intent.",
-                  "enum": [
-                    "compose-edit-inflectional-affix"
-                  ]
-                },
-                "intent": {
-                  "type": "object",
-                  "description": "Structured intent for compose-edit-inflectional-affix.",
-                  "properties": {
-                    "target": {
-                      "type": "string",
-                      "description": "Canonical id of the existing inflectional affix MSA."
-                    },
-                    "expectedSlots": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      },
-                      "description": "Current slot ids assigned to the MSA."
-                    },
-                    "slots": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      },
-                      "description": "Requested slot ids; order has no meaning."
-                    }
-                  },
-                  "additionalProperties": false,
-                  "required": [
-                    "target",
-                    "expectedSlots",
-                    "slots"
                   ]
                 },
                 "citation": {
@@ -3459,6 +2883,582 @@
                     }
                   },
                   "additionalProperties": false
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-author-part-of-speech"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-author-part-of-speech.",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "Category name, such as noun; unique among the project\u0027s categories."
+                    },
+                    "ws": {
+                      "type": "string",
+                      "description": "Writing system tag for the name and abbreviation."
+                    },
+                    "abbreviation": {
+                      "type": "string",
+                      "description": "Optional short label, such as n."
+                    },
+                    "parent": {
+                      "type": "string",
+                      "description": "Optional canonical id of an existing category to place this one under."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "name",
+                    "ws"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-author-inflection-class"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-author-inflection-class.",
+                  "properties": {
+                    "category": {
+                      "type": "string",
+                      "description": "Canonical id of the category owning this class tree."
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "Inflection class name, such as a noun class."
+                    },
+                    "ws": {
+                      "type": "string",
+                      "description": "Writing system tag for the name and abbreviation."
+                    },
+                    "abbreviation": {
+                      "type": "string",
+                      "description": "Optional short class label."
+                    },
+                    "parent": {
+                      "type": "string",
+                      "description": "Optional existing parent class in the declared category."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "category",
+                    "name",
+                    "ws"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-author-affix-slot"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-author-affix-slot.",
+                  "properties": {
+                    "category": {
+                      "type": "string",
+                      "description": "Canonical id of the existing category that owns the new slot."
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "Slot name in the project\u0027s writing system."
+                    },
+                    "ws": {
+                      "type": "string",
+                      "description": "Writing system tag for the slot name."
+                    },
+                    "optional": {
+                      "type": "boolean",
+                      "description": "Whether forms may omit this slot."
+                    },
+                    "assignments": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Optional canonical ids of existing inflectional affix MSAs to assign."
+                    },
+                    "copyAssignmentsFrom": {
+                      "type": "string",
+                      "description": "Optional id of an existing slot whose affix MSAs the new slot also takes (an obligatory twin of an optional slot)."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "category",
+                    "name",
+                    "ws",
+                    "optional"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-author-affix-template"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-author-affix-template.",
+                  "properties": {
+                    "category": {
+                      "type": "string",
+                      "description": "Canonical id of the existing category that owns the template."
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "Template name in the project\u0027s writing system."
+                    },
+                    "ws": {
+                      "type": "string",
+                      "description": "Writing system tag for the template name."
+                    },
+                    "prefixSlots": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Ordered canonical ids of prefix slots."
+                    },
+                    "suffixSlots": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Ordered canonical ids of suffix slots."
+                    },
+                    "final": {
+                      "type": "boolean",
+                      "description": "Whether a word can end after this template; true for a word-final template, false only when a derivation continues from it."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "category",
+                    "name",
+                    "ws",
+                    "prefixSlots",
+                    "suffixSlots",
+                    "final"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-edit-adhoc-prohibition"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-edit-adhoc-prohibition.",
+                  "properties": {
+                    "target": {
+                      "type": "string",
+                      "description": "Canonical id of one flat allomorph or morpheme prohibition."
+                    },
+                    "expectedDisabled": {
+                      "type": "boolean",
+                      "description": "The value the target must currently have."
+                    },
+                    "disabled": {
+                      "type": "boolean",
+                      "description": "The explicit Disabled value to write."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "target",
+                    "expectedDisabled",
+                    "disabled"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-edit-inflectional-affix"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-edit-inflectional-affix.",
+                  "properties": {
+                    "target": {
+                      "type": "string",
+                      "description": "Canonical id of the existing inflectional affix MSA."
+                    },
+                    "expectedSlots": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Current slot ids assigned to the MSA."
+                    },
+                    "slots": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Requested slot ids; order has no meaning."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "target",
+                    "expectedSlots",
+                    "slots"
+                  ]
                 },
                 "citation": {
                   "type": "object",
