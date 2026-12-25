@@ -629,6 +629,15 @@ function Invoke-MotifStampedCompile {
         Write-Host "Build failed: dotnet build of $($names -join ', ')." -ForegroundColor Red
         return
     }
+    if ($Configuration -eq 'Release') {
+        $unoptimized = @(Get-MotifUnoptimizedReleaseAssemblies -RepoRoot $RepoRoot -Configuration $Configuration)
+        if ($unoptimized.Count -gt 0) {
+            Write-Host ''
+            Write-Host "Build failed: Release output holds Debug-compiled (unoptimized) assemblies: $($unoptimized -join ', ')." -ForegroundColor Red
+            $global:LASTEXITCODE = 1
+            return
+        }
+    }
     Write-MotifSourceSet -RepoRoot $RepoRoot
     $state = @(Get-MotifFileState -RepoRoot $RepoRoot -RelativePath @(Get-MotifOutputFiles -RepoRoot $RepoRoot -Configuration $Configuration))
     foreach ($gate in $gates.Values) { Complete-MotifGate $gate -State $state }
@@ -778,7 +787,8 @@ function Test-MotifAssemblyJitOptimized {
                     $reader.GetString($parent.Name) -cne 'DebuggableAttribute') { continue }
                 $bytes = $reader.GetBlobBytes($attr.Value)
                 if ($bytes.Length -eq 8 -and $bytes[0] -eq 1 -and $bytes[1] -eq 0) {
-                    if (([BitConverter]::ToInt32($bytes, 2) -band 0x100) -ne 0) { return $false }
+                    $modes = ([int]$bytes[2]) -bor ([int]$bytes[3] -shl 8) -bor ([int]$bytes[4] -shl 16) -bor ([int]$bytes[5] -shl 24)
+                    if (($modes -band 0x100) -ne 0) { return $false }
                 }
                 elseif ($bytes.Length -eq 6 -and $bytes[0] -eq 1 -and $bytes[1] -eq 0 -and $bytes[3] -ne 0) {
                     return $false

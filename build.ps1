@@ -323,15 +323,6 @@ Invoke-MotifStampedCompile -RepoRoot $repoRoot -Configuration $Configuration -Ta
     -OnStart { param($labels) Write-Step "dotnet build $labels ($Configuration, $nodeText)"; . $startCompilerServer }
 if ($LASTEXITCODE -ne 0) { Exit-Run 1 }
 
-if ($Configuration -eq 'Release') {
-    $unoptimized = @(Get-MotifUnoptimizedReleaseAssemblies -RepoRoot $repoRoot -Configuration $Configuration)
-    if ($unoptimized.Count -gt 0) {
-        Write-Host ''
-        Write-Host "Build failed: Release output holds Debug-compiled (unoptimized) assemblies: $($unoptimized -join ', ')." -ForegroundColor Red
-        Exit-Run 1
-    }
-}
-
 $script:buildSeconds = [Math]::Round($buildClock.Elapsed.TotalSeconds, 1)
 if (-not $IsWindows) {
     Write-Step 'SIL ICU beside the product and test hosts'
