@@ -1,9 +1,10 @@
 using System.Globalization;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
-using SIL.Motif.Host.Platform;
+using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Projects;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Projection;
@@ -62,7 +63,12 @@ public static class ProjectOpenCommand
         return full;
     }
 
-    /// A project file that will not open, keyed by the same exception shape <see cref="ReasonFor"/> reads.
+    /// <summary>The bounded message for stored content that does not parse as a Proposal.</summary>
+    internal static string UnreadableContentMessage(ContractParseException exception) =>
+        DroppedGrammarClassifier.BoundMessage(
+            "A stored Proposal or Draft could not be read as a Proposal: " + exception.Message);
+
+    /// <summary>A project file that will not open, keyed by the same exception shape <see cref="ReasonFor"/> reads.</summary>
     internal static Refusal ProjectFileRefusal(Exception exception) =>
         new(ProjectFileRefusalCode(exception), ReasonFor(exception), exception.Message);
 
@@ -75,7 +81,7 @@ public static class ProjectOpenCommand
         _ => "project.refused",
     };
 
-    /// A caught exception knows more than a broad catch does; anything else is refused, which does not retry.
+    /// <summary>A caught exception knows more than a broad catch does; anything else is refused, which does not retry.</summary>
     internal static FailureReason ReasonFor(Exception exception) => exception switch
     {
         NeedsReconciliationException => FailureReason.StoreInconsistent,

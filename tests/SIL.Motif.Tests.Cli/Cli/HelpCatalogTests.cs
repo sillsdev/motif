@@ -871,6 +871,17 @@ public sealed class HelpCatalogTests
     }
 
     [Fact]
+    public void OpenFastPathMatchesCatalogDescriptor()
+    {
+        var open = Assert.IsType<CommandDescriptor>(CommandCatalog.Find("open"));
+        Assert.Equal(CommandSurface.Released, open.Surface);
+        Assert.Equal(AgentClass.Draft, open.Agent);
+        Assert.Equal("path", open.Cli?.PositionalArgument);
+        Assert.Equal(["json"], CliFlagCheck.DeclaredFlags("open"));
+        Assert.Equal(1, CliPositionalArity.MaxFor("open"));
+    }
+
+    [Fact]
     public void ProjectOpenCommandDoesNotCallProposalCommandsOrOperationBootstrap()
     {
         var method = typeof(SIL.Motif.Commands.ProjectOpenCommand).GetMethod(nameof(SIL.Motif.Commands.ProjectOpenCommand.Open))!;

@@ -433,7 +433,7 @@ public static class ProjectStoreCommand
             var facts = OperationFacts(fwDataPath, exception);
             facts["exceptionDetail"] = DroppedGrammarClassifier.BoundMessage(exception.Message);
             return CommandOutcome<T>.Refused(new Refusal(RefusalCodes.ProposalUnreadable, FailureReason.Refused,
-                ProposalCommands.UnreadableContentMessage(exception), facts));
+                ProjectOpenCommand.UnreadableContentMessage(exception), facts));
         }
         catch (MotifStoreUpgradeFailedException exception)
         {

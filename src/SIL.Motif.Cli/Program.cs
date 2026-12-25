@@ -212,7 +212,7 @@ private static bool TryRunHelpOrUsage(
     return true;
 }
 
-// Runs valid `motif open <fwdata> [--json] [--autonomous]` without JIT-compiling RunCore or initializing ProposalCommands.
+// Runs valid `motif open` without JITting RunCore or initializing ProposalCommands.
 private static bool TryRunOpen(
     string[] args,
     TextWriter output,
@@ -254,66 +254,74 @@ private static bool TryRunOpen(
         exitCode = result.ExitCode;
         return true;
     }
-    catch (ProjectWritingSystemsUnavailableException ex)
-    {
-        NoteStoreUpgrades();
-        var refusal = ProjectStoreCommand.WritingSystemRefusal(ex, projectPath);
-        if (asJson)
-            error.WriteLine(ProjectionJson.Serialize(
-                CliNext.Envelope(refusal.Reason, refusal.Message, refusal.Facts, refusal.Code,
-                    jobId: refusal.Facts.GetValueOrDefault("jobId"))));
-        else
-            error.WriteLine($"{refusal.Code}: {refusal.Message}");
-        exitCode = FailureEnvelope.ExitCodeFor(refusal.Reason);
-        return true;
-    }
-    catch (OperationCanceledException ex)
-    {
-        NoteStoreUpgrades();
-        var message = string.IsNullOrWhiteSpace(ex.Message) ? "The CLI operation was cancelled." : ex.Message;
-        if (asJson)
-            error.WriteLine(ProjectionJson.Serialize(
-                CliNext.Envelope(FailureReason.Cancelled, message, code: "cli.cancelled")));
-        else
-            error.WriteLine($"cli.cancelled: {message}");
-        exitCode = FailureEnvelope.ExitCodeFor(FailureReason.Cancelled);
-        return true;
-    }
-    catch (OutOfMemoryException ex)
-    {
-        NoteStoreUpgrades();
-        var message = MemoryBudget.Refusal(ex);
-        if (asJson)
-            error.WriteLine(ProjectionJson.Serialize(
-                CliNext.Envelope(FailureReason.Refused, message, code: HostRefusalCodes.CliOutOfMemory)));
-        else
-            error.WriteLine($"{HostRefusalCodes.CliOutOfMemory}: {message}");
-        exitCode = FailureEnvelope.ExitCodeFor(FailureReason.Refused);
-        return true;
-    }
-    catch (Exception ex) when (SqliteConnections.IsBusyInChain(ex))
-    {
-        NoteStoreUpgrades();
-        const string message = "Motif's store is locked by another process. Wait a few seconds and repeat the same call.";
-        if (asJson)
-            error.WriteLine(ProjectionJson.Serialize(
-                CliNext.Envelope(FailureReason.Busy, message, code: HostRefusalCodes.CliStoreBusy)));
-        else
-            error.WriteLine($"{HostRefusalCodes.CliStoreBusy}: {message}");
-        exitCode = FailureEnvelope.ExitCodeFor(FailureReason.Busy);
-        return true;
-    }
     catch (Exception ex)
     {
-        NoteStoreUpgrades();
-        var reason = SIL.Motif.Host.Store.UnexpectedFailure.ReasonFor(ex);
-        var message = SIL.Motif.Host.Store.UnexpectedFailure.MessageFor(ex);
-        if (asJson)
-            error.WriteLine(ProjectionJson.Serialize(CliNext.Envelope(reason, message, code: "cli.unexpected")));
-        else
-            error.WriteLine($"error: {message}");
-        exitCode = FailureEnvelope.ExitCodeFor(reason);
+        exitCode = HandleCliException(ex, asJson, projectPath, error, NoteStoreUpgrades);
         return true;
+    }
+}
+
+private static int HandleCliException(
+    Exception ex, bool asJson, string? namedProject, TextWriter error, Action noteStoreUpgrades)
+{
+    noteStoreUpgrades();
+    switch (ex)
+    {
+        case ProjectWritingSystemsUnavailableException writingSystems:
+        {
+            // A setup problem the message explains, never an unexpected failure, even outside a project-store command.
+            var refusal = ProjectStoreCommand.WritingSystemRefusal(writingSystems, namedProject);
+            if (asJson)
+                error.WriteLine(ProjectionJson.Serialize(
+                    CliNext.Envelope(refusal.Reason, refusal.Message, refusal.Facts, refusal.Code,
+                        jobId: refusal.Facts.GetValueOrDefault("jobId"))));
+            else
+                error.WriteLine($"{refusal.Code}: {refusal.Message}");
+            return FailureEnvelope.ExitCodeFor(refusal.Reason);
+        }
+        case OperationCanceledException canceled:
+        {
+            var message = string.IsNullOrWhiteSpace(canceled.Message) ? "The CLI operation was cancelled." : canceled.Message;
+            if (asJson)
+                error.WriteLine(ProjectionJson.Serialize(
+                    CliNext.Envelope(FailureReason.Cancelled, message, code: "cli.cancelled")));
+            else
+                error.WriteLine($"cli.cancelled: {message}");
+            return FailureEnvelope.ExitCodeFor(FailureReason.Cancelled);
+        }
+        case OutOfMemoryException outOfMemory:
+        {
+            // A memory shortage says nothing about the store, so it is a refusal, not the "something broke" bucket.
+            var message = MemoryBudget.Refusal(outOfMemory);
+            if (asJson)
+                error.WriteLine(ProjectionJson.Serialize(
+                    CliNext.Envelope(FailureReason.Refused, message, code: HostRefusalCodes.CliOutOfMemory)));
+            else
+                error.WriteLine($"{HostRefusalCodes.CliOutOfMemory}: {message}");
+            return FailureEnvelope.ExitCodeFor(FailureReason.Refused);
+        }
+        case var busy when SqliteConnections.IsBusyInChain(busy):
+        {
+            // Another process held a store lock past the busy timeout. Nothing is damaged; the same call can be repeated.
+            const string message = "Motif's store is locked by another process. Wait a few seconds and repeat the same call.";
+            if (asJson)
+                error.WriteLine(ProjectionJson.Serialize(
+                    CliNext.Envelope(FailureReason.Busy, message, code: HostRefusalCodes.CliStoreBusy)));
+            else
+                error.WriteLine($"{HostRefusalCodes.CliStoreBusy}: {message}");
+            return FailureEnvelope.ExitCodeFor(FailureReason.Busy);
+        }
+        default:
+        {
+            // Nothing decided this; it escaped. That is a bug, not a refusal, and it gets its own code.
+            var reason = SIL.Motif.Host.Store.UnexpectedFailure.ReasonFor(ex);
+            var message = SIL.Motif.Host.Store.UnexpectedFailure.MessageFor(ex);
+            if (asJson)
+                error.WriteLine(ProjectionJson.Serialize(CliNext.Envelope(reason, message, code: "cli.unexpected")));
+            else
+                error.WriteLine($"error: {message}");
+            return FailureEnvelope.ExitCodeFor(reason);
+        }
     }
 }
 
@@ -4026,65 +4034,9 @@ try
         : result.Output);
     return result.ExitCode;
 }
-catch (ProjectWritingSystemsUnavailableException ex)
-{
-    NoteStoreUpgrades();
-    // A setup problem the message explains, never an unexpected failure, even outside a project-store command.
-    var refusal = ProjectStoreCommand.WritingSystemRefusal(ex, namedProject);
-    if (asJson)
-        error.WriteLine(ProjectionJson.Serialize(
-            CliNext.Envelope(refusal.Reason, refusal.Message, refusal.Facts, refusal.Code,
-                jobId: refusal.Facts.GetValueOrDefault("jobId"))));
-    else
-        error.WriteLine($"{refusal.Code}: {refusal.Message}");
-    return FailureEnvelope.ExitCodeFor(refusal.Reason);
-}
-catch (OperationCanceledException ex)
-{
-    NoteStoreUpgrades();
-    var message = string.IsNullOrWhiteSpace(ex.Message) ? "The CLI operation was cancelled." : ex.Message;
-    if (asJson)
-        error.WriteLine(ProjectionJson.Serialize(
-            CliNext.Envelope(FailureReason.Cancelled, message, code: "cli.cancelled")));
-    else
-        error.WriteLine($"cli.cancelled: {message}");
-    return FailureEnvelope.ExitCodeFor(FailureReason.Cancelled);
-}
-catch (OutOfMemoryException ex)
-{
-    NoteStoreUpgrades();
-    // A memory shortage says nothing about the store, so it is a refusal, not the "something broke" bucket.
-    var message = MemoryBudget.Refusal(ex);
-    if (asJson)
-        error.WriteLine(ProjectionJson.Serialize(
-            CliNext.Envelope(FailureReason.Refused, message, code: HostRefusalCodes.CliOutOfMemory)));
-    else
-        error.WriteLine($"{HostRefusalCodes.CliOutOfMemory}: {message}");
-    return FailureEnvelope.ExitCodeFor(FailureReason.Refused);
-}
-catch (Exception ex) when (SqliteConnections.IsBusyInChain(ex))
-{
-    NoteStoreUpgrades();
-    // Another process held a store lock past the busy timeout. Nothing is damaged; the same call can be repeated.
-    const string message = "Motif's store is locked by another process. Wait a few seconds and repeat the same call.";
-    if (asJson)
-        error.WriteLine(ProjectionJson.Serialize(
-            CliNext.Envelope(FailureReason.Busy, message, code: HostRefusalCodes.CliStoreBusy)));
-    else
-        error.WriteLine($"{HostRefusalCodes.CliStoreBusy}: {message}");
-    return FailureEnvelope.ExitCodeFor(FailureReason.Busy);
-}
 catch (Exception ex)
 {
-    NoteStoreUpgrades();
-    // Nothing decided this; it escaped. That is a bug, not a refusal, and it gets its own code.
-    var reason = SIL.Motif.Host.Store.UnexpectedFailure.ReasonFor(ex);
-    var message = SIL.Motif.Host.Store.UnexpectedFailure.MessageFor(ex);
-    if (asJson)
-        error.WriteLine(ProjectionJson.Serialize(CliNext.Envelope(reason, message, code: "cli.unexpected")));
-    else
-        error.WriteLine($"error: {message}");
-    return FailureEnvelope.ExitCodeFor(reason);
+    return HandleCliException(ex, asJson, namedProject, error, NoteStoreUpgrades);
 }
 
 static bool TryReadCitation(IReadOnlyDictionary<string, string> flags, out SIL.Motif.Contract.Model.OperationCitation? citation,

@@ -3071,8 +3071,7 @@ public static partial class ProposalCommands
 
     /// <summary>The bounded message for stored content that does not parse as a Proposal.</summary>
     internal static string UnreadableContentMessage(ContractParseException exception) =>
-        DroppedGrammarClassifier.BoundMessage(
-            "A stored Proposal or Draft could not be read as a Proposal: " + exception.Message);
+        ProjectOpenCommand.UnreadableContentMessage(exception);
 
     private static string ProposalLoadRefusalCode(Exception exception) => exception switch
     {
