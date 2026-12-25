@@ -3094,6 +3094,11 @@
     "description": "Copies a project's saved .fwdata, WritingSystemStore, SharedSettings and .motif.toml to a new path and captures a Baseline there, so the copy reads at once. The copy has its own Motif store and tag, and carries no Proposal, Draft or Trial. With --with-store the copy gets the source's store instead, without an upgrade or a Baseline, for trying a change on real records.",
     "source": "Hand-written from the project copy contract and command behavior."
   },
+  "project create": {
+    "title": "Create a blank project",
+    "description": "Creates a new blank FieldWorks project inside a subfolder named after the project under --into, with one vernacular and one analysis writing system (default en). It contains no phonemes, parts of speech, features, lexicon, or texts yet; only FieldWorks' reserved word (#) and morpheme (+) boundary markers are seeded so the parser can compile.",
+    "source": "Hand-written from ProjectCreateCommand and command behavior."
+  },
   "project export": {
     "title": "Export a FieldWorks backup",
     "description": "Writes a .fwbackup of the project's saved .fwdata that FieldWorks's Restore accepts, with the layout, BackupSettings and file name FieldWorks's own backup uses, and the same optional extras.",
