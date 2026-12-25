@@ -318,7 +318,12 @@ internal sealed class TrialJobHandler
         using var forcedBudget = BudgetStopForTests.Value?.Register(budget.Cancel);
         using var budgetTimer = TimingLanes.Current.After(remaining, budget.Cancel);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Token);
-        var progress = new BudgetProgress(TimingLanes.Current.Clock) { Total = review?.Inputs.Cases.Count ?? 0 };
+        var progress = new BudgetProgress(TimingLanes.Current.Clock)
+        {
+            Total = review?.Inputs.Cases.Count ?? 0,
+            PaceWarning = new ParseBudgetPaceWarning(limit, TimingLanes.Current.Clock, claim.ClaimElapsed,
+                retryCommand: "motif trial --max-seconds"),
+        };
         string CancellationCode() => cancellationToken.IsCancellationRequested ? "cancelled" : RefusalCodes.AssessmentStoppedByBudget;
         try
         {
@@ -353,6 +358,7 @@ internal sealed class TrialJobHandler
         public int Done;
         public int Total;
         public bool PastFirstPass;
+        public ParseBudgetPaceWarning? PaceWarning { get; init; }
         private long? _parseStarted;
 
         public void ParserStarted() => _parseStarted ??= clock.GetTimestamp();
@@ -646,6 +652,7 @@ internal sealed class TrialJobHandler
                             var completed = completedEarlier + wordProgress.Completed;
                             progress.ParserStarted();
                             Interlocked.Exchange(ref progress.Done, completed);
+                            progress.PaceWarning?.ObserveAndNotice(completed, totalWords);
                             // The second pass reports no words, so a finished partition is the last sign of where the run is.
                             Volatile.Write(ref progress.PastFirstPass, input.Limits?.SecondPass is not null &&
                                 wordProgress.Completed >= freshWords);

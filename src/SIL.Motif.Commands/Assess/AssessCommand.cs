@@ -539,11 +539,15 @@ public static class AssessCommand
                     });
                 };
                 parsingStarted = clock.GetTimestamp();
+                var paceWarning = new ParseBudgetPaceWarning(
+                    limit, clock, clock.GetElapsedTime(started),
+                    retryCommand: recordBudgetStop ? "motif assess --max-seconds" : "motif trial --max-seconds");
                 // By the whole Selection, so a large run's short retry batch does not enter the small lane.
                 using var admissions = PanGlossSlotWait.CollectForWords(selectedWords);
                 produced = assessor.ProduceAsync(scope, exportedCandidate, wordProgress =>
                 {
                     latestWordProgress = wordProgress;
+                    paceWarning.ObserveAndNotice(wordProgress.Completed, wordProgress.Total);
                     onProgress?.Invoke(new AssessmentProgress(AssessmentStage.Parsing,
                         wordProgress.Completed, wordProgress.Total,
                         wordProgress.CurrentWord is { } word ? $"Parsing {word}" : "Reading word results...")
