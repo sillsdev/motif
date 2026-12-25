@@ -57,6 +57,63 @@ public sealed class TrialGateEvidenceTests
     }
 
     [Fact]
+    public void StoppedWordInBothCorpusAndGateSetIsCountedAndListedOncePerSide()
+    {
+        var evidence = new TrialGateEvidence();
+        var corpus = Case("saat", false) with
+        {
+            CaseKey = "sha256:ff518129",
+            Before = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Unavailable, Parsed = null, StopReasons = ["invalid-evidence"] },
+        };
+        var gold = Case("saat", false, "reference") with
+        {
+            CaseKey = "sha256:0d77ebd8",
+            Before = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Unavailable, Parsed = null, StopReasons = ["invalid-evidence"] },
+        };
+        var otherSide = Case("saat", false) with
+        {
+            CaseKey = "sha256:ff518129",
+            After = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Stopped, Parsed = false, StopReasons = ["time-limit"] },
+        };
+        evidence.Add(corpus, null);
+        evidence.Add(gold, new HashSet<string> { "set" });
+        evidence.Add(otherSide, null);
+
+        Assert.Equal(2, evidence.StoppedTotal);
+        Assert.Equal(2, evidence.StoppedWords.Count);
+        var before = Assert.Single(evidence.StoppedWords, item => item.Side == Side.Before);
+        Assert.Equal("sha256:0d77ebd8", before.CaseKey);
+        Assert.Equal("saat", before.Word);
+        var after = Assert.Single(evidence.StoppedWords, item => item.Side == Side.After);
+        Assert.Equal("saat", after.Word);
+    }
+
+    [Fact]
+    public void StoppedWordInTwoWritingSystemsOnSameSideKeepsBoth()
+    {
+        var evidence = new TrialGateEvidence();
+        var ws1 = Case("saat", false) with
+        {
+            CaseKey = "sha256:01",
+            WritingSystemId = "ws1",
+            Before = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Stopped, Parsed = false, StopReasons = ["time-limit"] },
+        };
+        var ws2 = Case("saat", false) with
+        {
+            CaseKey = "sha256:02",
+            WritingSystemId = "ws2",
+            Before = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Stopped, Parsed = false, StopReasons = ["memory-limit"] },
+        };
+        var ws1Dup = ws1 with { CaseKey = "sha256:03" };
+        evidence.Add(ws1, null);
+        evidence.Add(ws2, null);
+        evidence.Add(ws1Dup, null);
+
+        Assert.Equal(2, evidence.StoppedTotal);
+        Assert.Equal(["sha256:01", "sha256:02"], evidence.StoppedWords.Select(item => item.CaseKey));
+    }
+
+    [Fact]
     public void AnApprovedWordWithSeveralReadingsBeforeThatGainsAnUnapprovedOneIsHeld() =>
         Assert.Equal(["w"], Held(Case("w", true,
             Row(Side.Before, "a", true), Row(Side.Before, "b", false),
