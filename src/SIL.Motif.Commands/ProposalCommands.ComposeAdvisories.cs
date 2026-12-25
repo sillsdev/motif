@@ -87,6 +87,7 @@ public static partial class ProposalCommands
         IReadOnlyList<(JsonElement Input, OperationEnvelope[] Added)> results)
     {
         var advisories = LiteralEnvironmentAdvisories(cache, steps, results);
+        advisories.AddRange(UnsegmentableFormAdvisories(cache, steps, results));
         var lastApplied = false;
         var stemNameSteps = Enumerable.Range(0, Math.Min(steps.Count, results.Count))
             .Where(index => steps[index].Verb is "compose-author-compound-rule" or "compose-edit-compound-rule"
@@ -252,5 +253,91 @@ public static partial class ProposalCommands
         return message is null
             ? null
             : new(ComposeAdvisoryCodes.OverlappingSimultaneousMultiTokenFocus, message, [index]);
+    }
+
+    // Advises when an authored form fails phoneme segmentation or repeats a combining mark.
+    private static IEnumerable<ComposeAdvisory> UnsegmentableFormAdvisories(LcmCache cache, IReadOnlyList<ComposeStep> steps,
+        IReadOnlyList<(JsonElement Input, OperationEnvelope[] Added)> results)
+    {
+        var graphemesByWs = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        string[] GraphemesFor(string ws)
+        {
+            if (graphemesByWs.TryGetValue(ws, out var cached)) return cached;
+            var codes = Queries.FormSegmentation.Graphemes(cache, ws)
+                .Select(code => code.Normalize(System.Text.NormalizationForm.FormD))
+                .Distinct(StringComparer.Ordinal)
+                .OrderByDescending(code => code.Length)
+                .ThenBy(code => code, StringComparer.Ordinal)
+                .ToArray();
+            return graphemesByWs[ws] = codes;
+        }
+
+        for (var index = 0; index < steps.Count && index < results.Count; index++)
+        {
+            if (steps[index].Verb is not ("compose-author-alternate-form" or "compose-author-lexical-entry")) continue;
+            foreach (var operation in results[index].Added)
+            {
+                if (operation.After is not { ValueKind: JsonValueKind.Object } after ||
+                    !after.TryGetProperty("ws", out var wsEl) || wsEl.ValueKind != JsonValueKind.String ||
+                    !after.TryGetProperty("text", out var textEl) || textEl.ValueKind != JsonValueKind.String) continue;
+                var ws = wsEl.GetString()!;
+                var raw = textEl.GetString()!;
+                var graphemes = GraphemesFor(ws);
+                if (FindUnsegmentableReason(raw, graphemes) is { } reason)
+                    yield return new(ComposeAdvisoryCodes.UnsegmentableForm,
+                        $"Intent {index}: form '{raw}' ({ws}) {reason}. It may fail to match any surface word when parsing; " +
+                        "check the spelling and phoneme inventory.", [index]);
+            }
+        }
+    }
+
+    internal static string? FindUnsegmentableReason(string raw, IReadOnlyList<string> nfdGraphemesLongestFirst)
+    {
+        var core = raw.Trim().Trim('-', '=', '~').Normalize(System.Text.NormalizationForm.FormD);
+        if (core.Length == 0) return null;
+        if (nfdGraphemesLongestFirst.Count < 2)
+        {
+            for (var i = 1; i < core.Length; i++)
+                if (core[i] == core[i - 1] &&
+                    System.Globalization.CharUnicodeInfo.GetUnicodeCategory(core[i]) == System.Globalization.UnicodeCategory.NonSpacingMark &&
+                    !nfdGraphemesLongestFirst.Any(grapheme => grapheme.Contains(core.Substring(i - 1, 2), StringComparison.Ordinal)))
+                    return $"repeats combining mark U+{(int)core[i]:X4} consecutively without a matching phoneme grapheme";
+            return null;
+        }
+        var at = 0;
+        string? previousSingleMark = null;
+        while (at < core.Length)
+        {
+            if (char.IsWhiteSpace(core[at])) { previousSingleMark = null; at++; continue; }
+            string? match = null;
+            foreach (var grapheme in nfdGraphemesLongestFirst)
+            {
+                if (grapheme.Length > 0 && at + grapheme.Length <= core.Length &&
+                    core.AsSpan(at, grapheme.Length).Equals(grapheme.AsSpan(), StringComparison.Ordinal))
+                {
+                    match = grapheme;
+                    break;
+                }
+            }
+            if (match is null)
+            {
+                var rune = System.Text.Rune.GetRuneAt(core, at);
+                var code = $"U+{rune.Value:X4}";
+                return $"cannot be segmented into the project's phonemes at '{rune}' ({code}, index {at})";
+            }
+            if (match.Length == 1 &&
+                System.Globalization.CharUnicodeInfo.GetUnicodeCategory(match[0]) == System.Globalization.UnicodeCategory.NonSpacingMark)
+            {
+                if (previousSingleMark == match)
+                    return $"repeats combining mark U+{(int)match[0]:X4} consecutively without a matching phoneme grapheme";
+                previousSingleMark = match;
+            }
+            else
+            {
+                previousSingleMark = null;
+            }
+            at += match.Length;
+        }
+        return null;
     }
 }

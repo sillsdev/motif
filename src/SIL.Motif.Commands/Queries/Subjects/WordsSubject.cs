@@ -235,6 +235,16 @@ internal static class WordsSubject
                 return Refuse($"+{WordsAnswer.ParsePreset} reads each morph's lexicon entry, senses and forms from the project: give --project <fwdata>.", "project", [], parsesNext);
             if (request.At is null)
                 return Refuse($"+{WordsAnswer.ParsePreset} lists the readings of the grammar at a state: give --at (baseline, a Proposal id or trial:<jobId>).", "at", [], parsesNext);
+            if (request.At.StartsWith("retire:", StringComparison.Ordinal))
+                return Refuse($"+{WordsAnswer.ParsePreset} cannot read post-retirement parses because --at retire: only estimates from the Baseline parse index without modifying the grammar. " +
+                    "Use --select form,outcome,readings-via,readings-other,alternative with --at retire:, or stage the deletions in a Draft and run motif check <draft> --words <words>.",
+                    "at", ["baseline", "<proposalId>", "trial:<jobId>", "file:<fwdata>"],
+                    next + " --project <fwdata> --at " + request.At + " --select form,outcome,readings-via,readings-other,alternative");
+            if (request.At.StartsWith("draft:", StringComparison.Ordinal))
+                return Refuse($"+{WordsAnswer.ParsePreset} cannot read post-Draft parses because --at draft: is a structural what-if without modifying the grammar. " +
+                    "Use --select form,outcome,operations with --at draft:, or run motif check <draft> --words <words>.",
+                    "at", ["baseline", "<proposalId>", "trial:<jobId>", "file:<fwdata>"],
+                    next + " --project <fwdata> --at " + request.At + " --select form,outcome,operations");
             if (group.Count > 0)
                 return Refuse($"+{WordsAnswer.ParsePreset} is a column of rows; drop --group, or read the groups without it.", "select", [], parsesNext);
             if (SubjectEngine.SplitList(plainSelect) is { Count: > 0 } chosenColumns && !chosenColumns.Contains("form"))

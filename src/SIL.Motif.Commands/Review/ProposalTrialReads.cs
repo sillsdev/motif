@@ -126,14 +126,18 @@ public static class ProposalTrialReads
                 ProjectWorkspaceKey.Compute(project), request.ProposalId, review.JobId, review.ReportId, declared,
                 request.ExpectDeclaredSets, goldDoubled, capped, actor.Identity, open)).GetAwaiter().GetResult(), database));
         if (!produced.Succeeded) return Refuse(produced.Refusal!);
-        var summary = SummaryOf(produced.Value!, request.Limit ?? ProposalTrialRequest.DefaultLimit, null, AlertsFor(request.ProjectPath, produced.Value!));
-        if (summary.Refusal is not null) return Refuse(summary.Refusal);
-        if (request.Out is null) return Answer(summary.Json!);
+        if (request.Out is null)
+        {
+            var summary = SummaryOf(produced.Value!, request.Limit ?? ProposalTrialRequest.DefaultLimit, null, AlertsFor(request.ProjectPath, produced.Value!));
+            return summary.Refusal is not null ? Refuse(summary.Refusal) : Answer(summary.Json!);
+        }
         var refreshedId = ReportIdOf(produced.Value!);
         // The declarations are in the refreshed report; left on the request they would read as a check.
-        var written = Out(request with { RefreshReport = false, ExpectGoldDoubled = null, JobId = null, ReportId = refreshedId }, review with { JobId = null, ReportId = refreshedId },
-            actor, parserPath);
-        return written.Succeeded ? Answer(summary.Json!) : written;
+        var written = Out(request with { RefreshReport = false, ExpectGoldDoubled = null, JobId = null, ReportId = refreshedId },
+            review with { JobId = null, ReportId = refreshedId }, actor, parserPath);
+        if (!written.Succeeded) return written;
+        var compact = SummaryOf(produced.Value!, request.Limit ?? ProposalTrialRequest.DefaultLimit, null, AlertsFor(request.ProjectPath, produced.Value!));
+        return compact.Refusal is not null ? written : Answer(compact.Json!);
     }
 
     private static CommandOutcome<ProposalTrialAnswer> Summary(ProposalTrialRequest request, ReviewReadRequest review, string? parserPath, int limit)

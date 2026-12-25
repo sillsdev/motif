@@ -130,6 +130,43 @@ public sealed class AuthorCompoundRuleDraftTests(PristineProjectFixture pristine
     }
 
     [Fact]
+    public void ADraftCreatedCompoundRuleGetsDependsOnForBeforeCompoundingAndAppliesEvenWhenSortedFirst()
+    {
+        using var cache = pristine.NewScratch();
+        var path = cache.ProjectId.Path;
+        var noun = Id(pristine.Seed.PartOfSpeechId);
+        new FwDataProjectLoader().SavePrivate(cache);
+        Assert.True(ProposalCommands.New(new(path, Version, "compound-ibc", "Compound with before-compounding"), TestActors.Person).Succeeded);
+        var batch = ProposalCommands.ComposeBatch(new(path, Version, "compound-ibc", $$$"""
+            {"intents":[
+              {"verb":"compose-author-compound-rule","as":"nn","intent":{"kind":"endocentric","name":"N+N","left":"{{{noun}}}","right":"{{{noun}}}","head":"right"}},
+              {"verb":"compose-edit-compound-rule","intent":{"target":"@nn","inflectBeforeCompounding":true,"deriveBeforeCompounding":true}}]}
+            """), TestActors.Person);
+        Assert.True(batch.Succeeded, batch.Refusal?.Message);
+        Assert.True(DraftRationale.Write(path, Version, "compound-ibc", "Compound rule with before-compounding.").Succeeded);
+
+        var proposal = ReadFinal(path, "compound-ibc");
+        var createOp = Assert.Single(proposal.Operations, operation => operation.Kind == CompoundRuleCreateOperationKinds.Create);
+        var setInflect = Assert.Single(proposal.Operations, operation => operation.Kind == MoMorphDataCompoundRuleBeforeCompoundingOperationKinds.SetInflect);
+        var setDerive = Assert.Single(proposal.Operations, operation => operation.Kind == MoMorphDataCompoundRuleBeforeCompoundingOperationKinds.SetDerive);
+        Assert.Contains(setInflect.DependsOn, dependency => dependency.OperationId == createOp.OperationId);
+        Assert.Contains(setDerive.DependsOn, dependency => dependency.OperationId == createOp.OperationId);
+
+        // Reverse operation order to prove execution relies on dependsOn rather than array position.
+        var reversed = new Proposal(proposal.ContractVersions, proposal.ProposalId, proposal.Requires,
+            proposal.Operations.Reverse().ToArray(), proposal.Extensions);
+        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadPrivateCache(path), "compound ibc");
+        var dry = ProposalDryRunner.Run(scratch, reversed);
+        ProposalApplier.Apply(cache, reversed, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
+
+        var applied = Assert.IsAssignableFrom<IMoEndoCompound>(Assert.Single(cache.LangProject.MorphologicalDataOA.CompoundRulesOS));
+        Assert.True(CompoundRuleBeforeCompoundingParserParameters.Read(
+            cache.LangProject.MorphologicalDataOA.ParserParameters, applied.Guid, BeforeCompoundingOption.InflectBeforeCompounding));
+        Assert.True(CompoundRuleBeforeCompoundingParserParameters.Read(
+            cache.LangProject.MorphologicalDataOA.ParserParameters, applied.Guid, BeforeCompoundingOption.DeriveBeforeCompounding));
+    }
+
+    [Fact]
     public void TheVerbIsOfferedToAnAgentAsADraftComposer()
     {
         var descriptor = Assert.Single(ProposalCommands.ComposerDescriptors, composer => composer.Verb == Verb);

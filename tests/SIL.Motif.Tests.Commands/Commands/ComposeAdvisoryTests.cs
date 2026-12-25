@@ -252,6 +252,48 @@ public sealed class ComposeAdvisoryTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void AuthoringAnUnsegmentableOrDoubledViramaAlternateFormEmitsAnAdvisory()
+    {
+        var project = NewProject("unsegmentable");
+        string morphType;
+        using (var cacheLease = ProjectApplyLease.TryAcquire(project.Path)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(project.Path, cacheLease))
+        {
+            morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value;
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var set = cache.LangProject.PhonologicalDataOA.PhonemeSetsOS.FirstOrDefault() ??
+                    cache.ServiceLocator.GetInstance<IPhPhonemeSetFactory>().Create();
+                if (!cache.LangProject.PhonologicalDataOA.PhonemeSetsOS.Contains(set))
+                    cache.LangProject.PhonologicalDataOA.PhonemeSetsOS.Add(set);
+                foreach (var code in new[] { "a", "k", "\u0BCD" })
+                {
+                    var phoneme = cache.ServiceLocator.GetInstance<IPhPhonemeFactory>().Create();
+                    set.PhonemesOC.Add(phoneme);
+                    var rep = cache.ServiceLocator.GetInstance<IPhCodeFactory>().Create();
+                    phoneme.CodesOS.Add(rep);
+                    rep.Representation.set_String(cache.DefaultVernWs, code);
+                }
+            });
+            new FwDataProjectLoader().Save(cache);
+        }
+
+        var batch = ProposalCommands.ComposeBatch(new(project.Path, Version, "unsegmentable", $$$"""
+            {"intents":[
+              {"verb":"compose-author-alternate-form","intent":{"entry":"{{{project.Entries[0]}}}","morphType":"{{{morphType}}}","form":"ak\u0BCD\u0BCD","formWs":"{{{project.Vernacular}}}"}},
+              {"verb":"compose-author-alternate-form","intent":{"entry":"{{{project.Entries[0]}}}","morphType":"{{{morphType}}}","form":"az","formWs":"{{{project.Vernacular}}}"}},
+              {"verb":"compose-author-alternate-form","intent":{"entry":"{{{project.Entries[0]}}}","morphType":"{{{morphType}}}","form":"ak\u0BCD","formWs":"{{{project.Vernacular}}}"}}]}
+            """), TestActors.Person);
+
+        Assert.True(batch.Succeeded, batch.Refusal?.Message);
+        var advisories = batch.Value!.Advisories!.Where(item => item.Code == ComposeAdvisoryCodes.UnsegmentableForm).ToArray();
+        Assert.Equal(2, advisories.Length);
+        Assert.Contains(advisories, item => item.Intents.Contains(0) && item.Message.Contains("U+0BCD", StringComparison.Ordinal));
+        Assert.Contains(advisories, item => item.Intents.Contains(1) && item.Message.Contains("cannot be segmented", StringComparison.Ordinal));
+        Assert.DoesNotContain(advisories, item => item.Intents.Contains(2));
+    }
+
+    [Fact]
     public void AClassWithTwoStemsCarriesNoAdvisory()
     {
         var project = NewProject("pair", withClass: true);
