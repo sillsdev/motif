@@ -7,6 +7,7 @@ using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Gdr;
 using SIL.Motif.Contract.HandAnalysis;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
@@ -17,6 +18,7 @@ using SIL.Motif.Contract.Review;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Corpus;
+using SIL.Motif.Host.Gdr;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
@@ -63,13 +65,13 @@ public sealed class TrialFastCheckParityTests(ITestOutputHelper output)
 
     private static AssessedWord Word(string word, string outcome, ParseAnalysis[] analyses,
         int? elapsedMs = 10, long? parserWork = 50, bool invalidShape = false, bool capped = false, bool timedOut = false,
-        int evidenceElapsedMs = 0, string? lowercaseOf = null) =>
+        int evidenceElapsedMs = 0, string? lowercaseOf = null, bool screened = false) =>
         new(word, outcome, [], elapsedMs)
         {
             ParserWork = parserWork,
             LowercaseOf = lowercaseOf,
-            Morphology = new ParseWordEvidence(ParseMorphEvidence.Schema, evidenceElapsedMs, word, 0, capped, timedOut,
-                invalidShape, analyses, []) { SchemaVersion = ParseMorphEvidence.SchemaVersion },
+            Morphology = new ParseWordEvidence(ParseMorphEvidence.Schema, 0, word, evidenceElapsedMs, capped, timedOut,
+                invalidShape, analyses, []) { SchemaVersion = ParseMorphEvidence.SchemaVersion, Screened = screened },
         };
 
     private static ProposalCompareExports.FormSpec RowSpec(string word, AssessedWord? before, AssessedWord? after,
@@ -227,13 +229,13 @@ public sealed class TrialFastCheckParityTests(ITestOutputHelper output)
             RowSpec("unidentified-same",
                 Word("unidentified-same", "analysed", [AnalysisOf(Sig(24), ReadingAcceptance.Unresolved)]),
                 Word("unidentified-same", "analysed", [AnalysisOf(Sig(24), ReadingAcceptance.Unresolved)])),
-            // Non-zero evidence ElapsedMs forces WordLayers to store Extra.Whole.
+            // Negative evidence ElapsedMs bypasses CanonicalizeMorphology, forcing Extra.Whole.
             RowSpec("whole-row",
-                Word("whole-row", "analysed", [AnalysisOf(Sig(25))], evidenceElapsedMs: 7),
-                Word("whole-row", "analysed", [AnalysisOf(Sig(25))], evidenceElapsedMs: 7)),
+                Word("whole-row", "analysed", [AnalysisOf(Sig(25))], evidenceElapsedMs: -1),
+                Word("whole-row", "analysed", [AnalysisOf(Sig(25))], evidenceElapsedMs: -1)),
             RowSpec("whole-changed",
-                Word("whole-changed", "analysed", [AnalysisOf(Sig(26))], evidenceElapsedMs: 7),
-                Word("whole-changed", "analysed", [AnalysisOf(Sig(26)), AnalysisOf(Sig(27))], evidenceElapsedMs: 9)),
+                Word("whole-changed", "analysed", [AnalysisOf(Sig(26))], evidenceElapsedMs: -1),
+                Word("whole-changed", "analysed", [AnalysisOf(Sig(26)), AnalysisOf(Sig(27))], evidenceElapsedMs: -1)),
             // Duplicate NFC/NFD spellings where the NFD spelling (first in ordinal order) changed.
             RowSpec("a\u0301", Word("a\u0301", "analysed", [AnalysisOf(Sig(28))]),
                 Word("a\u0301", "analysed", [AnalysisOf(Sig(29))])),
@@ -251,6 +253,19 @@ public sealed class TrialFastCheckParityTests(ITestOutputHelper output)
         AssertParity(fast, full);
         Assert.True(fast.Reads.RecordsDeserialized < full.Reads.RecordsDeserialized,
             $"Expected fast path ({fast.Reads.RecordsDeserialized}) to decode fewer words than full decode ({full.Reads.RecordsDeserialized}).");
+
+        // Confirm Extra.Whole was genuinely stored (HasWhole == true) for whole-row and whole-changed.
+        var verifyWhole = ProjectStoreCommand.ReadExisting(fixture.Project, CommandOutcome<string>.Success("no-store"), (database, located) =>
+        {
+            var repo = new AssessmentRepository(database);
+            var job = Trials.JobsFor(database, located, CanonicalId.Parse(proposal)).First();
+            var input = TrialJobInput.Parse(job.InputJson);
+            var beforeId = input.ReviewBaselines!.First().AssessmentIds.First();
+            var raw = repo.ReadRawRows(beforeId, new HashSet<string>(["whole-row", "whole-changed"], StringComparer.Ordinal));
+            return CommandOutcome<string>.Success(raw["whole-row"].HasWhole && raw["whole-changed"].HasWhole ? "true" : "false");
+        });
+        Assert.Equal("true", verifyWhole.Value);
+
         output.WriteLine($"AllWordClasses deserialized: full={full.Reads.RecordsDeserialized}, fast={fast.Reads.RecordsDeserialized}");
     }
 
@@ -413,7 +428,7 @@ public sealed class TrialFastCheckParityTests(ITestOutputHelper output)
         const int lostCount = 10;
         const int gainedCount = 10;
 
-        using var fixture = new SqliteProjectFixture();
+        using var fixture = new ReviewAcceptanceFixture();
         var forms = new List<ProposalCompareExports.FormSpec>(totalWords);
         for (var i = 0; i < totalWords; i++)
         {
@@ -479,5 +494,269 @@ public sealed class TrialFastCheckParityTests(ITestOutputHelper output)
         Assert.Equal(gainedCount, fast.Check.Value.Counts.Gained);
         Assert.True(fast.Reads.RecordsDeserialized < full.Reads.RecordsDeserialized / 10,
             $"Expected fast path ({fast.Reads.RecordsDeserialized}) < 10% of full decode ({full.Reads.RecordsDeserialized}).");
+    }
+
+    [Fact]
+    public void FastPathTreatsDispatchedButMissingBeforeRowAsUnmeasured()
+    {
+        using var fixture = new SqliteProjectFixture();
+        const string jobId = "job/fast-dispatched-missing";
+        var proposalId = CanonicalId.Mint("proposal/").Value;
+
+        var setup = ProjectStoreCommand.Run<string>(fixture.Project, MotifProductVersion.CurrentText, (database, locator) =>
+        {
+            var projectKey = ProjectWorkspaceKey.Compute(locator);
+            var proposalJson = ProposalCompareExports.OtherProposalJson(proposalId);
+            ProposalCompareExports.SaveProposal(database, proposalId, proposalJson);
+            ProposalCompareExports.RecordCurrentBaseline(database, locator);
+            var stored = new BaselineRepository(database).GetCurrent(projectKey)!.Token;
+            var baselineJson = JsonSerializer.Serialize(stored, MotifJson.CreateOptions());
+            var parserSha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("fake-pangloss"u8));
+            var invocation = new BatchInvocationEvidence("inv/b", null, "sha256:src", parserSha,
+                null, "sha256:w", null, "sha256:t", null, "sha256:e", 500, 5000, 1);
+
+            var allWords = new[] { "present-same", "dispatched-missing", "dispatched-missing-screened" };
+            var planned = allWords.Select((w, i) => new ReviewPlannedCase("case/" + i, "key/" + w, w, "ws", null, [], [])).ToArray();
+            var assessments = new AssessmentRepository(database);
+            void Measure(string id, params AssessedWord[] rows)
+            {
+                var rowWords = rows.Select(row => row.Word).ToArray();
+                assessments.Record(ProposalCompareExports.NewTestAssessment(id, null, baselineJson,
+                    ScopeCodec.Write(new StoredScope.Trial("words", rowWords, [AssessmentKind.Coverage],
+                        TimeSpan.FromMilliseconds(500), new ParserWorkLimit(5000))),
+                    Selection.Create("words", rowWords), invocation with { InvocationId = "inv/" + id }, rows));
+            }
+
+            // Before assessment holds only present-same; the two dispatched-missing words were never saved.
+            AssessedWord[] beforeRows = [Word("present-same", "analysed", [AnalysisOf(Sig(1))])];
+            AssessedWord[] afterRows =
+            [
+                Word("present-same", "analysed", [AnalysisOf(Sig(1))]),
+                Word("dispatched-missing", "no-analysis", []),
+                Word("dispatched-missing-screened", "no-analysis", [], screened: true),
+            ];
+            Measure("a/dm-before", beforeRows);
+            Measure("a/dm-after", afterRows);
+
+            var dispatchDigest = JobWordLists.Store(database, allWords);
+            var reference = ReviewInputArtifacts.Store(database, new ReviewInputArtifact(
+                new FrozenReviewInputs(projectKey, proposalId, "scope", "manifest", null, [], [], planned) { ParserDigest = parserSha },
+                new Dictionary<string, byte[]>()) { Baseline = stored });
+            var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
+            {
+                BaselineAssessmentIds = ["a/dm-before"],
+                ReviewCounterSemantics = 1,
+                ReviewBaselines = [new ReviewBaselinePartition("ws", [], ["a/dm-before"])],
+                ReviewBeforeDispatches = [new TrialBeforeDispatch("ws", parserSha, dispatchDigest)],
+            };
+            var resultJson = JsonSerializer.Serialize(new
+            {
+                assessmentIds = new[] { "a/dm-after" },
+                reviewCounterSemantics = 1,
+                reviewAfter = new[] { new ReviewAfterPartition("ws", [], ["a/dm-after"]) },
+            }, MotifJson.CreateOptions());
+            new JobRepository(database).Create(jobId, projectKey, "trial",
+                JsonSerializer.Serialize(input, MotifJson.CreateOptions()), "2026-01-01T00:00:00Z");
+            using (var conn = database.OpenConnection())
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = "UPDATE Jobs SET Status='completed', ArchivedUtc='2026-01-01T00:00:00Z', TrialProposalId=$p, ResultJson=$r WHERE JobId=$j;";
+                cmd.Parameters.AddWithValue("$p", proposalId);
+                cmd.Parameters.AddWithValue("$r", resultJson);
+                cmd.Parameters.AddWithValue("$j", jobId);
+                cmd.ExecuteNonQuery();
+            }
+
+            TrialReviewObservation[] Obs(AssessedWord[] rows) => [.. planned.Select(item =>
+            {
+                var row = rows.FirstOrDefault(r => r.Word == item.Word);
+                return new TrialReviewObservation(item.CaseKey, item.Word, row?.Outcome ?? "not-measured", row?.Morphology);
+            })];
+            _ = new TrialReviewPublisher(database).PublishAsync(new ReviewPublishRequest(jobId),
+                new TrialReviewLedger(jobId, reference, Obs(beforeRows), Obs(afterRows), [])).GetAwaiter().GetResult();
+            return CommandOutcome<string>.Success("");
+        });
+        Assert.True(setup.Succeeded, setup.Refusal?.Message);
+
+        var expectations = new TrialExpectations(MaxDoubledFrac: 0);
+        var fast = RunCheck(fixture.Project, proposalId, expectations, forceFullDecode: false);
+        var full = RunCheck(fixture.Project, proposalId, expectations, forceFullDecode: true);
+
+        AssertParity(fast, full);
+        Assert.Equal(2, fast.Check.Value!.Counts.Unmeasured);
+        Assert.Contains("form-unfinished", fast.Check.Value.Limitations);
+        Assert.Equal(ReadingExpectationStates.Unmeasured, fast.Check.Value.Expectations!.State);
+    }
+
+    [Fact]
+    public void FastPathMatchesFullDecodeOnMixedInventoryRejectedDuplicatesAndScreened()
+    {
+        using var fixture = new SqliteProjectFixture();
+        DeclareGate(fixture.Project, ("gate", "regression", ["\u00e9", "screened-same"]));
+        var forms = new List<ProposalCompareExports.FormSpec>
+        {
+            // NFD sorts before NFC (rejected then normal); InventoryGap must keep it segmented.
+            RowSpec("e\u0301", Word("e\u0301", "skipped", [], invalidShape: true),
+                Word("e\u0301", "skipped", [], invalidShape: true)),
+            RowSpec("\u00e9", Word("\u00e9", "no-analysis", []), Word("\u00e9", "no-analysis", [])),
+            RowSpec("screened-same", Word("screened-same", "no-analysis", [], screened: true),
+                Word("screened-same", "no-analysis", [], screened: true)),
+            RowSpec("screened-gained", Word("screened-gained", "no-analysis", [], screened: true),
+                Word("screened-gained", "analysed", [AnalysisOf(Sig(1))])),
+            RowSpec("unchanged-normal", Word("unchanged-normal", "analysed", [AnalysisOf(Sig(2))]),
+                Word("unchanged-normal", "analysed", [AnalysisOf(Sig(2))])),
+        };
+
+        var proposal = Publish(fixture.Project, forms);
+        var expectations = new TrialExpectations(MaxDoubledFrac: 0);
+
+        var fast = RunCheck(fixture.Project, proposal, expectations, forceFullDecode: false);
+        var full = RunCheck(fixture.Project, proposal, expectations, forceFullDecode: true);
+
+        AssertParity(fast, full);
+        Assert.NotEqual(ReadingExpectationStates.Unmeasured, fast.Check.Value!.Expectations!.State);
+        Assert.Equal(1, fast.Check.Value.Counts.Gained);
+        Assert.True(fast.Reads.RecordsDeserialized < full.Reads.RecordsDeserialized,
+            $"Expected fast path ({fast.Reads.RecordsDeserialized}) < full decode ({full.Reads.RecordsDeserialized}).");
+    }
+
+    [Fact]
+    public void FastPathMatchesFullDecodeOnPatternBeforeHydration()
+    {
+        static Guid G(int value) => new(value, 0, 0, [1, 2, 3, 4, 5, 6, 7, 8]);
+        static ReadingMorpheme PatternMorph(int msa, bool stem) =>
+            new(Id(msa + 1000), Id(900001), [], ReadingSenseStatus.Resolved, Id(msa), Id(msa + 2000), null, stem, null, []);
+        static ReadingSignature PatternReading(params int[] affixes) =>
+            new([PatternMorph(1, true), .. affixes.Select(msa => PatternMorph(msa, false))]);
+
+        var r1 = PatternReading(10);
+        var r2 = PatternReading(20);
+        var pattern = new GdrPattern(G(77), G(5000), "Ambiguity: pair",
+            new GuidePatternBlock("person", "person", DateTimeOffset.UnixEpoch, null, null, null, "c1:0", "c1:0", []),
+            [
+                new GdrPatternForm(G(771), "f0", [G(10)], null, []),
+                new GdrPatternForm(G(772), "f1", [G(20)], null, []),
+            ], GdrPattern.Ok, []);
+        var matcher = GuidePatternMatcher.Of([pattern]);
+
+        using var fixture = new ReviewAcceptanceFixture();
+        var forms = new List<ProposalCompareExports.FormSpec>
+        {
+            // Doubled candidate triggers AmbiguityPatternCover; unchanged-two must hydrate for PatternBefore.
+            RowSpec("doubled-pair", Word("doubled-pair", "analysed", [AnalysisOf(r1)]),
+                Word("doubled-pair", "analysed", [AnalysisOf(r1), AnalysisOf(r2)])),
+            RowSpec("unchanged-two", Word("unchanged-two", "analysed", [AnalysisOf(r1), AnalysisOf(r2)]),
+                Word("unchanged-two", "analysed", [AnalysisOf(r1), AnalysisOf(r2)])),
+            // Single-reading unchanged words must NOT be hydrated for PatternBefore.
+            RowSpec("unchanged-one-a", Word("unchanged-one-a", "analysed", [AnalysisOf(r1)]),
+                Word("unchanged-one-a", "analysed", [AnalysisOf(r1)])),
+            RowSpec("unchanged-one-b", Word("unchanged-one-b", "analysed", [AnalysisOf(r2)]),
+                Word("unchanged-one-b", "analysed", [AnalysisOf(r2)])),
+            RowSpec("unchanged-zero", Word("unchanged-zero", "no-analysis", []),
+                Word("unchanged-zero", "no-analysis", [])),
+        };
+        var proposal = Publish(fixture.Project, forms);
+        var expectations = new TrialExpectations(MaxDoubled: 0);
+
+        var prevPatterns = AmbiguityPatternCover.PatternsForTests.Value;
+        AmbiguityPatternCover.PatternsForTests.Value = matcher;
+        try
+        {
+            var fast = RunCheck(fixture.Project, proposal, expectations, forceFullDecode: false);
+            var full = RunCheck(fixture.Project, proposal, expectations, forceFullDecode: true);
+
+            AssertParity(fast, full);
+            var row = Assert.Single(fast.Check.Value!.Expectations!.Patterns!);
+            Assert.Equal(1, row.Before);
+            Assert.True(fast.Reads.RecordsDeserialized < full.Reads.RecordsDeserialized,
+                $"Expected fast path ({fast.Reads.RecordsDeserialized}) < full decode ({full.Reads.RecordsDeserialized}).");
+        }
+        finally
+        {
+            AmbiguityPatternCover.PatternsForTests.Value = prevPatterns;
+        }
+    }
+
+    [Fact]
+    public void InspectReadingsHandlesMultiByteLeb128Varints()
+    {
+        static void Put(MemoryStream stream, ulong value)
+        {
+            for (; value >= 0x80; value >>= 7) stream.WriteByte((byte)(value | 0x80));
+            stream.WriteByte((byte)value);
+        }
+
+        // 130 readings (2-byte count), 3-byte morph IDs, NotCounted (8), Unidentified (16).
+        using var stream = new MemoryStream();
+        const int totalReadings = 130;
+        Put(stream, totalReadings);
+        for (var i = 0; i < totalReadings; i++)
+        {
+            var flags = i == 0 ? 8 : i == 1 ? 16 : 0; // 1 NotCounted, 1 Unidentified, 128 Identified
+            Put(stream, (ulong)flags);
+            Put(stream, 2);
+            Put(stream, (ulong)(20000 + i));
+            Put(stream, (ulong)(300 + i));
+        }
+
+        var (counted, hasUnidentified) = WordLayers.InspectReadings(stream.ToArray());
+        Assert.Equal(129, counted);
+        Assert.True(hasUnidentified);
+
+        using var identifiedOnly = new MemoryStream();
+        Put(identifiedOnly, totalReadings);
+        for (var i = 0; i < totalReadings; i++)
+        {
+            Put(identifiedOnly, i < 2 ? 8UL : 0UL);
+            Put(identifiedOnly, 1);
+            Put(identifiedOnly, (ulong)(50000 + i));
+        }
+        Assert.Equal((128, false), WordLayers.InspectReadings(identifiedOnly.ToArray()));
+    }
+
+    [Fact]
+    public void FastPathMatchesFullDecodeWithChangedOnlyAndEmptyReadRaw()
+    {
+        using var fixture = new SqliteProjectFixture();
+        var forms = new List<ProposalCompareExports.FormSpec>
+        {
+            RowSpec("same-1", Word("same-1", "analysed", [AnalysisOf(Sig(1))]), Word("same-1", "analysed", [AnalysisOf(Sig(1))])),
+            RowSpec("same-2", Word("same-2", "no-analysis", []), Word("same-2", "no-analysis", [])),
+            RowSpec("changed", Word("changed", "analysed", [AnalysisOf(Sig(2))]), Word("changed", "analysed", [AnalysisOf(Sig(3))])),
+            RowSpec("doubled", Word("doubled", "analysed", [AnalysisOf(Sig(4))]),
+                Word("doubled", "analysed", [AnalysisOf(Sig(4)), AnalysisOf(Sig(5))])),
+        };
+        var proposal = Publish(fixture.Project, forms);
+        var jobId = ProjectStoreCommand.ReadExisting(fixture.Project, CommandOutcome<string>.Success(""), (database, located) =>
+        {
+            var job = Trials.JobsFor(database, located, CanonicalId.Parse(proposal)).First();
+            var beforeId = TrialJobInput.Parse(job.InputJson).ReviewBaselines!.First().AssessmentIds.First();
+            using var scope = RepositoryReadCounters.BeginScope();
+            var empty = new AssessmentRepository(database).ReadRawRows(beforeId, new HashSet<string>(StringComparer.Ordinal));
+            Assert.Empty(empty);
+            return CommandOutcome<string>.Success(job.JobId);
+        }).Value!;
+
+        string RunChangedOnly(bool forceFull)
+        {
+            var prev = TrialReadingDelta.ForceFullDecodeForTests.Value;
+            TrialReadingDelta.ForceFullDecodeForTests.Value = forceFull;
+            try
+            {
+                var result = TrialReadingDelta.ReadMeasured(fixture.Project, jobId, new ManifestOptions(AliasCreated: false),
+                    needCauses: false, beforeIsBaseline: false, patterns: false,
+                    measure => CommandOutcome<string>.Success(JsonSerializer.Serialize(new
+                    {
+                        measure.Measured.Counts,
+                        Forms = measure.Measured.Forms.Select(f => new { f.Word, f.BeforeCount, f.AfterCount, f.Classes }),
+                    }, ReviewJson.Options)),
+                    changedOnly: true);
+                Assert.True(result.Succeeded, result.Refusal?.Message);
+                return result.Value!;
+            }
+            finally { TrialReadingDelta.ForceFullDecodeForTests.Value = prev; }
+        }
+
+        Assert.Equal(RunChangedOnly(forceFull: true), RunChangedOnly(forceFull: false));
     }
 }

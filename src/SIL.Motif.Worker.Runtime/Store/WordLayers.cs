@@ -357,6 +357,7 @@ internal static class WordLayers
     public static Dictionary<string, RawRow> ReadRaw(SqliteConnection connection, SqliteTransaction? transaction,
         long layerId, IReadOnlySet<string>? words = null)
     {
+        if (words is { Count: 0 }) return new Dictionary<string, RawRow>(StringComparer.Ordinal);
         const int jsonEachLimit = 1024;
         var filterInSql = words is { Count: > 0 and < jsonEachLimit };
         using var command = Command(connection, transaction, """

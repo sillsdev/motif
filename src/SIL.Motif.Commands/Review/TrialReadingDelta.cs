@@ -524,7 +524,7 @@ public static class TrialReadingDelta
         var absent = new HashSet<string>(StringComparer.Ordinal);
         var perWritingSystem = new List<List<ReadingDeltaForm>>(targetsByWs.Count);
         var perWritingSystemKey = new List<string>(targetsByWs.Count);
-        var stubLocations = keepUnchangedForSharedSpelling || patterns
+        var stubLocations = keepUnchangedForSharedSpelling
             ? new Dictionary<(int WsIndex, string Normalized), (string Form, int Index)>()
             : null;
         var unchangedMultiReading = patterns ? new List<(int WsIndex, string Form, string Normalized, int Index)>() : null;
@@ -676,7 +676,7 @@ public static class TrialReadingDelta
                         ? beforeDispatched.Contains((ws, form)) || (hasBefore && bRow.HasMorphology && handle.Provenance.BeforeAssessmentIds.Count > 0)
                         : hasBefore;
                     var aDispatched = hasAfter;
-                    if (!bDispatched || !aDispatched || !bRow.IsComplete || !aRow.IsComplete) continue;
+                    if (!bDispatched || !hasBefore || !aDispatched || !hasAfter || !bRow.IsComplete || !aRow.IsComplete) continue;
                     var sameReadings = bRow.LayerId == aRow.LayerId ||
                         (bRow.IsInventoryRejected == aRow.IsInventoryRejected &&
                          bRow.Readings.AsSpan().SequenceEqual(aRow.Readings));
@@ -708,7 +708,7 @@ public static class TrialReadingDelta
                         if (approvedWords.Contains(normalized) && caseKeysByWsWord.ContainsKey((ws, form))) missing.Add(normalized);
                         continue;
                     }
-                    if (!bDispatched || !aDispatched || !bRow.IsComplete || !aRow.IsComplete)
+                    if (!bDispatched || !hasBefore || !aDispatched || !hasAfter || !bRow.IsComplete || !aRow.IsComplete)
                     {
                         unjudged.Add(normalized);
                         unfinishedForms.Add(normalized);
@@ -721,9 +721,9 @@ public static class TrialReadingDelta
                         identityUnavailableForms.Add(normalized);
                         continue;
                     }
-                    if (!wsMeasured.Add(normalized)) continue;
                     if (!changedOnly)
                         (bRow.IsInventoryRejected ? rejectedBoth : segmented).Add(normalized);
+                    if (!wsMeasured.Add(normalized)) continue;
                     computedForms++;
                     if (counted > 0) computedParsedBefore++;
                     if (!changedOnly || keepUnchangedForSharedSpelling)
@@ -735,6 +735,7 @@ public static class TrialReadingDelta
                                 : aRow.LowercaseOf is { } aOrig && caseKeysByWsWord.TryGetValue((ws, aOrig), out var aOrigCk)
                                     ? aOrigCk
                                     : "case:" + wsKey + ":" + form;
+                        // Unchanged stubs omit BeforeReadings, AfterReadings, and EntryMerges unless hydrated below.
                         var stub = new ReadingDeltaForm(normalized, caseKey, counted, counted, [], [], EmptyClasses, []);
                         var idx = wsForms.Count;
                         wsForms.Add(stub);
@@ -800,19 +801,20 @@ public static class TrialReadingDelta
         }
 
         var hydrated = new HashSet<(int WsIndex, int Index)>();
+        var hydrateRequests = new Dictionary<int, List<(string Form, string Normalized, int Index)>>();
+        void QueueHydrate(int wsIdx, string form, string normalized, int formIdx)
+        {
+            if (!hydrated.Add((wsIdx, formIdx))) return;
+            if (!hydrateRequests.TryGetValue(wsIdx, out var list)) hydrateRequests[wsIdx] = list = [];
+            list.Add((form, normalized, formIdx));
+        }
+
         if (keepUnchangedForSharedSpelling && changedNormalized is { Count: > 0 } && stubLocations is not null)
         {
-            var multiWsRequests = new Dictionary<int, List<(string Form, string Normalized, int Index)>>();
             for (var i = 0; i < perWritingSystem.Count; i++)
-            {
                 foreach (var word in changedNormalized)
-                {
-                    if (!stubLocations.TryGetValue((i, word), out var loc) || !hydrated.Add((i, loc.Index))) continue;
-                    if (!multiWsRequests.TryGetValue(i, out var list)) multiWsRequests[i] = list = [];
-                    list.Add((loc.Form, word, loc.Index));
-                }
-            }
-            if (multiWsRequests.Count > 0) HydrateStubs(multiWsRequests);
+                    if (stubLocations.TryGetValue((i, word), out var loc))
+                        QueueHydrate(i, loc.Form, word, loc.Index);
         }
 
         // Fold case as coverage does: another writing system's spelling must not measure this one's word.
@@ -829,17 +831,10 @@ public static class TrialReadingDelta
         {
             openedPatterns = AmbiguityPatternCover.TryOpenPatterns(database, jobRecord?.ProjectKey ?? "");
             if (openedPatterns.Patterns is not null && unchangedMultiReading is { Count: > 0 })
-            {
-                var patternRequests = new Dictionary<int, List<(string Form, string Normalized, int Index)>>();
                 foreach (var (wsIdx, form, normalized, formIdx) in unchangedMultiReading)
-                {
-                    if (!hydrated.Add((wsIdx, formIdx))) continue;
-                    if (!patternRequests.TryGetValue(wsIdx, out var list)) patternRequests[wsIdx] = list = [];
-                    list.Add((form, normalized, formIdx));
-                }
-                if (patternRequests.Count > 0) HydrateStubs(patternRequests);
-            }
+                    QueueHydrate(wsIdx, form, normalized, formIdx);
         }
+        if (hydrateRequests.Count > 0) HydrateStubs(hydrateRequests);
 
         IReadOnlyList<ReadingDeltaForm> forms = [.. perWritingSystem.SelectMany(side => side)];
         if (hasPatternCandidates)

@@ -23,14 +23,13 @@ internal static class AmbiguityPatternCover
     /// <summary>The marked forms and, when the patterns could not be read, the limitation that says so.</summary>
     internal sealed record Marked(IReadOnlyList<ReadingDeltaForm> Forms, string? Limitation);
 
-    /// <summary>
-    /// The forms with the pattern each doubled one fits. The patterns come only from the current Baseline's published copy, never from the Trial copy,
-    /// so a Proposal cannot excuse its own doubles (the gate is also held by the Trial being current). A Baseline that cannot be read leaves every
-    /// double flagged and the result says so with <see cref="PatternsUnavailable"/>, so a read that worked before never fails and nothing is excused silently.
-    /// </summary>
+    /// <summary>When set, supplies the matcher <see cref="TryOpenPatterns"/> returns without opening the Baseline copy.</summary>
+    internal static readonly AsyncLocal<GuidePatternMatcher?> PatternsForTests = new();
+
     /// <summary>Opens the current Baseline's approved ambiguity patterns once, reporting whether loading failed.</summary>
     internal static (GuidePatternMatcher? Patterns, bool Failed) TryOpenPatterns(MotifDatabase database, string projectKey)
     {
+        if (PatternsForTests.Value is { } injected) return (injected.Counting == 0 ? null : injected, false);
         try
         {
             // No Baseline record means no patterns to read; a record whose copy is gone is a failed read.
@@ -66,6 +65,11 @@ internal static class AmbiguityPatternCover
         }
     }
 
+    /// <summary>
+    /// The forms with the pattern each doubled one fits. The patterns come only from the current Baseline's published copy, never from the Trial copy,
+    /// so a Proposal cannot excuse its own doubles (the gate is also held by the Trial being current). A Baseline that cannot be read leaves every
+    /// double flagged and the result says so with <see cref="PatternsUnavailable"/>, so a read that worked before never fails and nothing is excused silently.
+    /// </summary>
     internal static Marked Mark(MotifDatabase database, string projectKey, IReadOnlyList<ReadingDeltaForm> forms)
     {
         var candidates = forms.Where(IsCandidate).ToArray();
