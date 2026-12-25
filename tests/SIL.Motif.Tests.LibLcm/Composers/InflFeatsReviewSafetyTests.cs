@@ -210,14 +210,14 @@ public sealed class InflFeatsReviewSafetyTests(
             // Copy only after disposing the cache so Windows hits no lock on .fwdata.
             var targetDir = Path.Combine(_root, templateKey);
             var stagingDir = targetDir + ".staging";
-            TryDeleteDirectory(stagingDir);
+            if (Directory.Exists(stagingDir)) Directory.Delete(stagingDir, recursive: true);
             try
             {
                 PristineProjectFixture.CopyFieldWorksProjectFiles(sourceDir, stagingDir);
-                TryDeleteDirectory(targetDir);
+                if (Directory.Exists(targetDir)) Directory.Delete(targetDir, recursive: true);
                 Directory.Move(stagingDir, targetDir);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            catch
             {
                 TryDeleteDirectory(stagingDir);
                 throw;

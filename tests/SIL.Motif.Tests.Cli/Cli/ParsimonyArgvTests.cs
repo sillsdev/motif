@@ -14,7 +14,6 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker;
-using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
 using Xunit;
 
@@ -119,11 +118,13 @@ public sealed class ParsimonyArgvTests : IDisposable, IClassFixture<ParsimonyArg
         {
             QuiesceAndCheckpoint(sourceDir);
             var stagingDir = targetDir + ".staging";
-            TryDeleteDirectory(stagingDir);
+            QuiesceAllDatabases(stagingDir);
+            if (Directory.Exists(stagingDir)) Directory.Delete(stagingDir, recursive: true);
             try
             {
                 CopyDirectory(sourceDir, stagingDir);
-                TryDeleteDirectory(targetDir);
+                QuiesceAllDatabases(targetDir);
+                if (Directory.Exists(targetDir)) Directory.Delete(targetDir, recursive: true);
                 Directory.Move(stagingDir, targetDir);
             }
             catch
@@ -135,7 +136,7 @@ public sealed class ParsimonyArgvTests : IDisposable, IClassFixture<ParsimonyArg
 
         private static void RestoreDirectory(string snapshotDir, string targetDir)
         {
-            var stores = CollectMotifStores(snapshotDir, targetDir);
+            var stores = CollectMotifStores(targetDir);
             QuiesceAllDatabases(targetDir);
             if (Directory.Exists(targetDir))
                 Directory.Delete(targetDir, recursive: true);
