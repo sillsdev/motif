@@ -890,6 +890,46 @@ public sealed class OperationParityTests(PristineProjectFixture pristine)
                 })];
             }));
 
+        add(LexEntryInflTypeOperationKinds.Create, new(LexEntryInflTypeOperationKinds.Create,
+            cache => InUnitOfWork(cache, () =>
+            {
+                cache.LangProject.LexDbOA.VariantEntryTypesOA ??=
+                    cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().Create();
+                return cache.LangProject.LexDbOA.VariantEntryTypesOA.Guid;
+            }),
+            (_, listGuid) =>
+                [Op(LexEntryInflTypeOperationKinds.Create, CanonicalId.FromGuid(listGuid),
+                    entity: CanonicalId.FromGuid(Guid.Parse("00000000-0000-4000-8000-000000002212")),
+                    after: new { })]));
+
+        add(LexEntryInflTypeOperationKinds.CreateInflFeats, new(LexEntryInflTypeOperationKinds.CreateInflFeats,
+            cache => InUnitOfWork(cache, () =>
+            {
+                var list = cache.LangProject.LexDbOA.VariantEntryTypesOA ??=
+                    cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().Create();
+                var inflType = cache.ServiceLocator.GetInstance<ILexEntryInflTypeFactory>().Create();
+                list.PossibilitiesOS.Add(inflType);
+                return inflType.Guid;
+            }),
+            (_, inflTypeGuid) =>
+                [Op(LexEntryInflTypeOperationKinds.CreateInflFeats, CanonicalId.FromGuid(inflTypeGuid),
+                    entity: CanonicalId.FromGuid(Guid.Parse("00000000-0000-4000-8000-000000002213")),
+                    after: new { })]));
+
+        add(LexEntryInflTypeOperationKinds.DeleteInflFeats, new(LexEntryInflTypeOperationKinds.DeleteInflFeats,
+            cache => InUnitOfWork(cache, () =>
+            {
+                var list = cache.LangProject.LexDbOA.VariantEntryTypesOA ??=
+                    cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().Create();
+                var inflType = cache.ServiceLocator.GetInstance<ILexEntryInflTypeFactory>().Create();
+                list.PossibilitiesOS.Add(inflType);
+                inflType.InflFeatsOA = cache.ServiceLocator.GetInstance<IFsFeatStrucFactory>().Create();
+                return inflType.Guid;
+            }),
+            (_, inflTypeGuid) =>
+                [Op(LexEntryInflTypeOperationKinds.DeleteInflFeats, CanonicalId.FromGuid(inflTypeGuid),
+                    after: new { })]));
+
         add(MoInsertPhonesReplaceOperationKinds.ReplaceRefContent, new(MoInsertPhonesReplaceOperationKinds.ReplaceRefContent,
             cache => InUnitOfWork(cache, () =>
             {

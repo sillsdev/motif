@@ -158,6 +158,7 @@ Covered	LexEntry	restrictions	LexEntry.Restrictions	SetRich	text/setRichString	-
 Covered	LexEntry	restrictions	LexEntry.Restrictions	ClearRich	text/setRichString	-	-
 Covered	LexEntry	senses	LexEntry.Senses	AddObject	lexical/lexEntry/createSenses	-	-
 Covered	LexEntry	senses	LexEntry.Senses	RemoveObject	lexical/lexSense/remove	-	-
+Covered	LexEntry	senses	LexEntry.Senses	MoveObject	lexical/lexEntry/moveSenses	-	-
 Covered	LexEntry	summary-definition	LexEntry.SummaryDefinition	SetPlainRich	lexical/lexEntry/setSummaryDefinition	-	-
 Covered	LexEntry	summary-definition	LexEntry.SummaryDefinition	SetRich	text/setRichString	-	-
 Covered	LexEntry	summary-definition	LexEntry.SummaryDefinition	ClearRich	text/setRichString	-	-
@@ -172,6 +173,7 @@ Covered	LexEntryInflType	gloss-append	LexEntryInflType.GlossAppend	SetAlternativ
 Covered	LexEntryInflType	gloss-append	LexEntryInflType.GlossAppend	ClearAlternative	lexical/lexEntryInflType/clearGlossAppend	-	-
 Covered	LexEntryInflType	gloss-prepend	LexEntryInflType.GlossPrepend	SetAlternative	lexical/lexEntryInflType/setGlossPrepend	-	-
 Covered	LexEntryInflType	gloss-prepend	LexEntryInflType.GlossPrepend	ClearAlternative	lexical/lexEntryInflType/clearGlossPrepend	-	-
+Covered	LexEntryInflType	infl-feats	LexEntryInflType.InflFeats	AddObject	lexical/lexEntryInflType/createInflFeats	-	-
 Covered	LexEntryInflType	name	CmPossibility.Name	SetAlternative	lists/cmPossibility/setName	-	-
 Covered	LexEntryInflType	name	CmPossibility.Name	ClearAlternative	lists/cmPossibility/clearName	-	-
 Covered	LexEntryInflType	slots	LexEntryInflType.Slots	AddReference	lexical/lexEntryInflType/addRefSlots	-	-
@@ -559,6 +561,7 @@ CoveredNotLowered	FsFeatStruc	feature-specs	FsFeatStruc.FeatureSpecs	RemoveObjec
 CoveredNotLowered	LexEntry	allomorphs	LexEntry.AlternateForms	RemoveObject	lexical/lexEntry/removeAlternateForm	delete-composer	-
 CoveredNotLowered	LexEntry	lexeme-form	LexEntry.LexemeForm	RemoveObject	lexical/lexEntry/deleteLexemeForm	delete-composer	-
 CoveredNotLowered	LexEntry	morpho-syntax-analyses	LexEntry.MorphoSyntaxAnalyses	RemoveObject	lexical/lexEntry/deleteMorphoSyntaxAnalyses	delete-composer	-
+CoveredNotLowered	LexEntryInflType	infl-feats	LexEntryInflType.InflFeats	RemoveObject	lexical/lexEntryInflType/deleteInflFeats	delete-composer	-
 CoveredNotLowered	PartOfSpeech	affix-slots	PartOfSpeech.AffixSlots	RemoveObject	grammar/partOfSpeech/deleteAffixSlots	delete-composer	-
 CoveredNotLowered	PartOfSpeech	affix-templates	PartOfSpeech.AffixTemplates	RemoveObject	grammar/partOfSpeech/deleteAffixTemplates	delete-composer	-
 CustomFields	LexEntry	custom-LexEntry-ExampleFlag	LexEntry.ExampleFlag	Set	none	CustomField	-
@@ -923,7 +926,6 @@ OtherFields	LexEntry	etymology	LexEntry.Etymology	RemoveObject	none	NoOperationK
 OtherFields	LexEntry	etymology	LexEntry.Etymology	MoveObject	none	NoOperationKind	-
 OtherFields	LexEntry	pronunciations	LexEntry.Pronunciations	RemoveObject	none	NoOperationKind	-
 OtherFields	LexEntry	pronunciations	LexEntry.Pronunciations	MoveObject	none	NoOperationKind	-
-OtherFields	LexEntry	senses	LexEntry.Senses	MoveObject	none	NoOperationKind	-
 OtherFields	LexEntryInflType	back-color	CmPossibility.BackColor	Set	none	NoOperationKind	-
 OtherFields	LexEntryInflType	back-color	CmPossibility.BackColor	Clear	none	NoOperationKind	-
 OtherFields	LexEntryInflType	confidence	CmPossibility.Confidence	Set	none	NoOperationKind	-
@@ -934,8 +936,6 @@ OtherFields	LexEntryInflType	help-id	CmPossibility.HelpId	Set	none	NoOperationKi
 OtherFields	LexEntryInflType	help-id	CmPossibility.HelpId	Clear	none	NoOperationKind	-
 OtherFields	LexEntryInflType	hidden	CmPossibility.Hidden	Set	none	NoOperationKind	-
 OtherFields	LexEntryInflType	hidden	CmPossibility.Hidden	Clear	none	NoOperationKind	-
-OtherFields	LexEntryInflType	infl-feats	LexEntryInflType.InflFeats	AddObject	none	NoOperationKind	-
-OtherFields	LexEntryInflType	infl-feats	LexEntryInflType.InflFeats	RemoveObject	none	NoOperationKind	-
 OtherFields	LexEntryInflType	is-protected	CmPossibility.IsProtected	Set	none	NoOperationKind	-
 OtherFields	LexEntryInflType	is-protected	CmPossibility.IsProtected	Clear	none	NoOperationKind	-
 OtherFields	LexEntryInflType	researchers	CmPossibility.Researchers	AddReference	none	NoOperationKind	-
@@ -1763,6 +1763,7 @@ ComputedFields	LexEntry	head-word	LexEntry.HeadWord	ClearRich	none	ComputedField
 # Handler	lexical/lexEntry/deleteRedundantZeroAffixGraph	(no direct field edit)
 # Handler	lexical/lexEntry/merge	(no direct field edit)
 # Handler	lexical/lexEntry/moveAlternateForms	LexEntry	AlternateForms	MoveObject	Required	-		Unspecified	False
+# Handler	lexical/lexEntry/moveSenses	LexEntry	Senses	MoveObject	Required	-		Unspecified	False
 # Handler	lexical/lexEntry/remove	(no direct field edit)
 # Handler	lexical/lexEntry/removeAlternateForm	LexEntry	AlternateForms	RemoveObject	Forbidden	-		Unspecified	False
 # Handler	lexical/lexEntry/removeRefDialectLabels	LexEntry	DialectLabels	RemoveReference	Forbidden	-		Unspecified	False
@@ -1778,6 +1779,9 @@ ComputedFields	LexEntry	head-word	LexEntry.HeadWord	ClearRich	none	ComputedField
 # Handler	lexical/lexEntryInflType/addRefSlots	LexEntryInflType	Slots	AddReference	Forbidden	-		Unspecified	False
 # Handler	lexical/lexEntryInflType/clearGlossAppend	LexEntryInflType	GlossAppend	ClearAlternative	Forbidden	-		Unspecified	False
 # Handler	lexical/lexEntryInflType/clearGlossPrepend	LexEntryInflType	GlossPrepend	ClearAlternative	Forbidden	-		Unspecified	False
+# Handler	lexical/lexEntryInflType/create	(no direct field edit)
+# Handler	lexical/lexEntryInflType/createInflFeats	LexEntryInflType	InflFeats	AddObject	Forbidden	-	FsFeatStruc	Unspecified	False
+# Handler	lexical/lexEntryInflType/deleteInflFeats	LexEntryInflType	InflFeats	RemoveObject	Forbidden	-	FsFeatStruc	Unspecified	False
 # Handler	lexical/lexEntryInflType/removeRefSlots	LexEntryInflType	Slots	RemoveReference	Forbidden	-		Unspecified	False
 # Handler	lexical/lexEntryInflType/setGlossAppend	LexEntryInflType	GlossAppend	SetAlternative	Forbidden	-		Unspecified	False
 # Handler	lexical/lexEntryInflType/setGlossPrepend	LexEntryInflType	GlossPrepend	SetAlternative	Forbidden	-		Unspecified	False

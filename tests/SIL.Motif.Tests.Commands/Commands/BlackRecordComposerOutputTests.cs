@@ -466,4 +466,19 @@ public sealed class BlackRecordComposerOutputTests(PristineProjectFixture pristi
             FormOp("grammar/moForm/setForm", newAffixForm));
         AssertRefused(project, "created-affix", BlackRecords.Lexicon);
     }
+
+    [Fact]
+    public void LexEntryInflTypeOperationsAreRefusedUnderLexiconAndBugFixExemptions()
+    {
+        Assert.True(BlackRecords.EditsGrammar("lexical/lexEntryInflType/create"));
+        Assert.True(BlackRecords.EditsGrammar("lexical/lexEntryInflType/createInflFeats"));
+        Assert.True(BlackRecords.EditsGrammar("lexical/lexEntryInflType/deleteInflFeats"));
+
+        var target = CanonicalId.Mint().Value;
+        Assert.NotNull(Check(BlackRecords.Lexicon, null, Operation("lexical/lexEntryInflType/create", target, CanonicalId.Mint().Value)));
+        Assert.NotNull(Check(BlackRecords.Lexicon, null, Operation("lexical/lexEntryInflType/createInflFeats", target, CanonicalId.Mint().Value)));
+        Assert.NotNull(Check(BlackRecords.Lexicon, null, Operation("lexical/lexEntryInflType/deleteInflFeats", target)));
+        Assert.NotNull(Check(BlackRecords.BugFix, null, Operation("lexical/lexEntryInflType/create", target, CanonicalId.Mint().Value)));
+        Assert.NotNull(Check(BlackRecords.BugFix, null, Operation("lexical/lexEntryInflType/createInflFeats", target, CanonicalId.Mint().Value)));
+    }
 }
