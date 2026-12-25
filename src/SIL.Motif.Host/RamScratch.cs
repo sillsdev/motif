@@ -70,6 +70,12 @@ internal static class RamScratch
         return project.Exists ? TryLend(purpose, project.Length * bytesPerProjectByte) : null;
     }
 
+    /// <summary>Deletes folders left behind by dead processes under <see cref="Root"/>, when owned by this user.</summary>
+    internal static void SweepDead()
+    {
+        if (Root is { } root) ScratchCopies.SweepDead(root);
+    }
+
     /// <summary>A new folder in memory with room for <paramref name="bytes"/>, or null when the files belong on disk.</summary>
     internal static ScratchFolder? TryLend(string purpose, long bytes = 0)
     {
@@ -77,7 +83,7 @@ internal static class RamScratch
         {
             if (Root is not { } root) return null;
             // Before the room check: what dead processes left here takes the very room it measures.
-            ScratchCopies.SweepDead(root);
+            SweepDead();
             var fits = Override.Value is { } chosen
                 ? bytes <= chosen.Cap
                 : MotifSettings.NonBlank(MotifSettings.TempRoot) is null && Directory.Exists("/dev/shm") &&

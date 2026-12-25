@@ -240,6 +240,10 @@ public static class CommandTextRenderer
             text.AppendLine($"Unresolved variants: {response.UnresolvedVariants:N0}.");
         foreach (var note in response.NotMeasured.Take(TextListLimit)) text.AppendLine("Not measured: " + note);
         AppendTextListOverflow(text, response.NotMeasured.Count, TextListLimit);
+        if (response.Sides is { } sides)
+            foreach (var state in sides.States)
+                if (!string.IsNullOrWhiteSpace(state.Note))
+                    text.AppendLine($"State {state.Side} ({(string.IsNullOrWhiteSpace(state.Label) ? state.Side : state.Label)}): {state.Note}");
         foreach (var row in result.Rows.Take(TextListLimit))
             text.AppendLine($"  {row.Form} ({row.Kind}) from {row.Base}" +
                 (row.Tokens is { } tokens ? $"; {tokens:N0} tokens" : string.Empty));
