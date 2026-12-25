@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
 using System.Diagnostics;
 using SIL.Motif.Host.Platform;
@@ -945,6 +946,27 @@ public sealed class RealizesCorpusParseTests : IDisposable
         Assert.False(Directory.Exists(gone));
         Assert.True(Directory.Exists(mine));
         Assert.True(Directory.Exists(other));
+    }
+
+    [Fact]
+    public void SweepStaleFoldersRemovesDeadOwnerFoldersFromTempAndMemory()
+    {
+        var temp = Directory.CreateDirectory(Path.Combine(_folder, "temp-sweep")).FullName;
+        var tempGone = Directory.CreateDirectory(
+            Path.Combine(temp, $"{PanGlossIndexBuilder.WorkFolderPrefix}{DeadPid()}-cccc")).FullName;
+        var memory = Directory.CreateDirectory(Path.Combine(_folder, "ram-sweep")).FullName;
+        var memoryGone = Directory.CreateDirectory(Path.Combine(memory, Guid.NewGuid().ToString("N"))).FullName;
+        File.WriteAllText(memoryGone + ScratchCopies.OwnerSuffix,
+            $"motif-scratch-owner 1\n{Environment.MachineName}\n{DeadPid()}\n1\ndiscarded-batch\nend\n");
+        if (!HostPlatform.IsWindows)
+            File.SetUnixFileMode(memory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        using (MachineScope.UseTempRoot(temp))
+        using (RamScratch.Use(memory, capBytes: 1))
+            PanGlossIndexBuilder.SweepStaleFolders();
+
+        Assert.False(Directory.Exists(tempGone));
+        Assert.False(Directory.Exists(memoryGone));
     }
 
     [Fact]

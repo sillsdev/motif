@@ -63,6 +63,22 @@ public sealed class CommandTextRendererReviewFindingsTests
     }
 
     [Fact]
+    public void FormsQueryTextAndJsonBothShowSideStateNotes()
+    {
+        const string partialNote = "The writing-system file could not be read; answers are incomplete.";
+        var state = new QuerySideState(QuerySideNames.At, QuerySideNames.Ready, "baseline", null, "Baseline", partialNote);
+        var sides = new QuerySidesResult(QuerySidesResult.CurrentVersion, QuerySideNames.At, [state], []);
+        var response = new FormsQueryResponse("trial/one", "grammar/one", "bundle/one", false, 0, new QueryResult([], [], []))
+            { Sides = sides };
+
+        var text = CommandTextRenderer.Render(CommandOutcome<FormsQueryResponse>.Success(response), asJson: false).Output;
+        var json = CommandTextRenderer.Render(CommandOutcome<FormsQueryResponse>.Success(response), asJson: true).Output;
+
+        Assert.Contains("State at (Baseline): " + partialNote, text, StringComparison.Ordinal);
+        Assert.Contains(partialNote, json, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ProposalReviewTextShowsWordPayloadAndGrammarEffects()
     {
         var beforeReading = new ParserReading([new ParserReadingMorph("before-form", "before-gloss", "n", null, false, null)]);

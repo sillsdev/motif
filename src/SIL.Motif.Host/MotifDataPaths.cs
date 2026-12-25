@@ -48,6 +48,9 @@ public static class MotifDataPaths
     /// <summary>Worker-root folder holding derived Parsimony artifact trees.</summary>
     public const string ParsimonyFolder = "p";
 
+    /// <summary>Worker-root folder holding private Trial copies when <see cref="MotifSettings.TrialScratchRoot"/> is unset.</summary>
+    public const string TrialScratchFolder = "trial-scratch";
+
     /// <summary>Worker-root folder holding daily CLI and MCP call logs.</summary>
     public const string CallsFolder = "calls";
 
@@ -140,9 +143,12 @@ public static class MotifDataPaths
     /// <summary>The per-user folder holding tunnel process registry records.</summary>
     public static string TunnelProcesses => Path.Combine(UserRoot(Host.UserDataHome.Path), "tunnel-processes");
 
+    /// <summary>The private Trial copies folder inside <paramref name="workerRoot"/>.</summary>
+    public static string TrialScratch(string workerRoot) => Path.Combine(workerRoot, TrialScratchFolder);
+
     /// <summary>The root folder that holds private Trial copies.</summary>
     public static string TrialScratchRoot =>
-        MotifSettings.NonBlank(MotifSettings.TrialScratchRoot) ?? MachineScope.Scratch("SIL.Motif.Trial");
+        MotifSettings.NonBlank(MotifSettings.TrialScratchRoot) ?? TrialScratch(ResolveWorkerRoot());
 
     /// <summary>A file under the machine-wide shared application data folder on Windows.</summary>
     internal static string MachineDataFile(string fileName) => Path.Combine(

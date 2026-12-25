@@ -2716,7 +2716,12 @@ try
             var queryOutcome = FormsQueryCommand.Run(new FormsQueryRequest(queryProject, CliProductVersion(), record,
                 flags.GetValueOrDefault("cursor"), flags.GetValueOrDefault("out"), flags.ContainsKey("force"),
                 next => "motif query " + string.Join(' ', nextWords) + " --cursor " + next), actor);
-            if (asJson || !queryOutcome.Succeeded) result = RenderCommand(queryOutcome);
+            if (asJson || !queryOutcome.Succeeded)
+            {
+                if (queryOutcome.Succeeded && (record.At is not null || record.Vs is not null))
+                    foreach (var note in queryOutcome.Value!.NotMeasured) Warn(note);
+                result = RenderCommand(queryOutcome);
+            }
             else
             {
                 alreadyRendered = true;
