@@ -36,6 +36,8 @@ using SIL.Motif.Runner.Operations;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Projects;
+using SIL.Motif.Host;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Store;
 using Xunit;
 using SIL.Motif.Contract.Settings;
@@ -49,16 +51,276 @@ namespace SIL.Motif.Tests.Cli;
 /// decision 5), including the default refusal and an explicit forced Apply.
 /// </summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
-public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixtureBase
+public sealed class ApplyPromotionGatingAndSweepTests
+    : ApplyPromotionGatingFixtureBase, IClassFixture<ApplyPromotionGatingAndSweepTests.SharedApplyPromotionFixture>
 {
-    public ApplyPromotionGatingAndSweepTests(PristineProjectFixture pristine) : base(pristine)
+    private const string SharedPlainGloss = "shared plain gloss";
+    private const string SharedGatedGloss = "shared gated gloss";
+
+    private readonly PristineProjectFixture _pristine;
+    private readonly SharedApplyPromotionFixture _shared;
+
+    public ApplyPromotionGatingAndSweepTests(
+        PristineProjectFixture pristine,
+        SharedApplyPromotionFixture shared) : base(pristine.Seed, shared.WorkFwDataPath)
     {
+        _pristine = pristine;
+        _shared = shared;
     }
+
+    public sealed class SharedApplyPromotionFixture : IDisposable
+    {
+        private readonly string _root = MachineScope.UniqueScratch("motif-apply-promotion-shared-");
+        private readonly string _workDir;
+        private readonly string _workStorePath;
+        private sealed record SnapshotEntry(
+            string SnapshotDir,
+            string? BaselineTargetDir,
+            string? BaselineFwDataPath,
+            object? State);
+
+        private readonly Dictionary<string, SnapshotEntry> _snapshots = new(StringComparer.Ordinal);
+
+        public string WorkFwDataPath { get; }
+
+        public SharedApplyPromotionFixture()
+        {
+            _workDir = Path.Combine(_root, "work");
+            WorkFwDataPath = Path.Combine(_workDir, NewLangProjFixture.ProjectName + ".fwdata");
+            var locator = new ProjectLocator(Path.GetFullPath(WorkFwDataPath),
+                Path.GetFileNameWithoutExtension(WorkFwDataPath));
+            _workStorePath = ProjectDatabaseCatalog.DatabasePathFor(locator);
+        }
+
+        internal T RestoreOrBuild<T>(
+            string templateKey,
+            PristineProjectFixture pristine,
+            Func<T> build,
+            string? baseTemplateKey = null)
+        {
+            if (_snapshots.TryGetValue(templateKey, out var cached))
+            {
+                RestoreSnapshot(cached);
+                return (T)cached.State!;
+            }
+
+            if (baseTemplateKey is not null)
+                RestoreSnapshot(_snapshots[baseTemplateKey]);
+            else
+                PrepareCleanWorkDir(pristine);
+
+            var state = build();
+            var snapshotDir = Path.Combine(_root, templateKey + "-snapshot");
+            var (baselineTargetDir, baselineFwDataPath) = SnapshotWorkDirAtomic(snapshotDir);
+            _snapshots[templateKey] = new SnapshotEntry(snapshotDir, baselineTargetDir, baselineFwDataPath, state);
+            return state;
+        }
+
+        private void PrepareCleanWorkDir(PristineProjectFixture pristine)
+        {
+            StoreFiles.Quiesce(_workStorePath);
+            if (Directory.Exists(_workDir))
+            {
+                StoreFiles.DeleteOrphanSidecars(_workStorePath);
+                Directory.Delete(_workDir, recursive: true);
+            }
+            var copiedPath = pristine.CopyProjectFile();
+            CopyDirectory(Path.GetDirectoryName(copiedPath)!, _workDir);
+        }
+
+        private (string? BaselineTargetDir, string? BaselineFwDataPath) SnapshotWorkDirAtomic(string targetDir)
+        {
+            string? baselineTargetDir = null;
+            string? baselineFwDataPath = null;
+            if (File.Exists(_workStorePath))
+            {
+                var locator = new ProjectLocator(Path.GetFullPath(WorkFwDataPath),
+                    Path.GetFileNameWithoutExtension(WorkFwDataPath));
+                using var database = ProjectMotifDatabase.Open(WorkFwDataPath);
+                var current = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(locator));
+                if (current is not null)
+                {
+                    baselineFwDataPath = current.FwDataPath;
+                    baselineTargetDir = Path.GetDirectoryName(current.FwDataPath);
+                }
+            }
+
+            StoreFiles.Quiesce(_workStorePath);
+            if (File.Exists(_workStorePath))
+                MotifDatabase.CheckpointHeldExclusively(_workStorePath);
+
+            var stagingDir = targetDir + ".staging";
+            try
+            {
+                if (Directory.Exists(stagingDir)) Directory.Delete(stagingDir, recursive: true);
+                CopyDirectory(_workDir, Path.Combine(stagingDir, "work"));
+                if (baselineTargetDir is not null && Directory.Exists(baselineTargetDir))
+                    CopyDirectory(baselineTargetDir, Path.Combine(stagingDir, "baseline"));
+                if (Directory.Exists(targetDir)) Directory.Delete(targetDir, recursive: true);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                try { if (Directory.Exists(stagingDir)) Directory.Delete(stagingDir, recursive: true); }
+                catch { /* best effort cleanup of failed snapshot staging */ }
+                throw;
+            }
+            return (baselineTargetDir, baselineFwDataPath);
+        }
+
+        private void RestoreSnapshot(SnapshotEntry entry)
+        {
+            StoreFiles.Quiesce(_workStorePath);
+            if (Directory.Exists(_workDir))
+            {
+                StoreFiles.DeleteOrphanSidecars(_workStorePath);
+                Directory.Delete(_workDir, recursive: true);
+            }
+            CopyDirectory(Path.Combine(entry.SnapshotDir, "work"), _workDir);
+            StoreFiles.DeleteOrphanSidecars(_workStorePath);
+
+            var baselineSnapshotDir = Path.Combine(entry.SnapshotDir, "baseline");
+            if (entry.BaselineTargetDir is not null &&
+                entry.BaselineFwDataPath is not null &&
+                Directory.Exists(baselineSnapshotDir) &&
+                !File.Exists(entry.BaselineFwDataPath))
+            {
+                var stagingDir = entry.BaselineTargetDir + ".restore-staging-" + Guid.NewGuid().ToString("N");
+                try
+                {
+                    CopyDirectory(baselineSnapshotDir, stagingDir);
+                    if (Directory.Exists(entry.BaselineTargetDir))
+                        Directory.Delete(entry.BaselineTargetDir, recursive: true);
+                    Directory.CreateDirectory(Path.GetDirectoryName(entry.BaselineTargetDir)!);
+                    Directory.Move(stagingDir, entry.BaselineTargetDir);
+                }
+                catch
+                {
+                    try { if (Directory.Exists(stagingDir)) Directory.Delete(stagingDir, recursive: true); }
+                    catch { /* best effort cleanup of failed baseline restore staging */ }
+                    throw;
+                }
+            }
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+            }
+        }
+
+        public void Dispose()
+        {
+            try { StoreFiles.Quiesce(_workStorePath); }
+            catch { /* best effort quiesce during test fixture cleanup */ }
+            try { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); }
+            catch { /* best effort cleanup of test scratch */ }
+        }
+    }
+
+    private string UsePlainTrial() =>
+        _shared.RestoreOrBuild("plain-trial", _pristine, () =>
+            FinalizeAndTrial("shared-plain", SharedPlainGloss));
+
+    private string UsePlainMeasured()
+    {
+        var proposalId = UsePlainTrial();
+        return _shared.RestoreOrBuild("plain-measured", _pristine, () =>
+        {
+            RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+            return proposalId;
+        }, baseTemplateKey: "plain-trial");
+    }
+
+    private (string ProposalId, string PreviousId) UseRegressionGated()
+    {
+        var proposalId = UsePlainTrial();
+        return _shared.RestoreOrBuild("regression-gated", _pristine, () =>
+        {
+            WriteConfiguration(gateOnRegression: true);
+            var previousId = PromotePrevious(("alpha", true));
+            return (proposalId, previousId);
+        }, baseTemplateKey: "plain-trial");
+    }
+
+    private string UseGatedTrial() =>
+        _shared.RestoreOrBuild("gated-trial", _pristine, () =>
+        {
+            WriteGateConfiguration();
+            return FinalizeAndTrial("shared-gated", SharedGatedGloss);
+        });
+
+    private string UseGatedMeasured()
+    {
+        var proposalId = UseGatedTrial();
+        return _shared.RestoreOrBuild("gated-measured", _pristine, () =>
+        {
+            RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+            return proposalId;
+        }, baseTemplateKey: "gated-trial");
+    }
+
+    private string UseGatedGreen()
+    {
+        var proposalId = UseGatedMeasured();
+        return _shared.RestoreOrBuild("gated-green", _pristine, () =>
+        {
+            RecordGate(proposalId, "green");
+            return proposalId;
+        }, baseTemplateKey: "gated-measured");
+    }
+
+    private void UseGuideBase() =>
+        _shared.RestoreOrBuild("guide-base", _pristine, () =>
+        {
+            var loader = new FwDataProjectLoader();
+            using (var cacheLease = ProjectApplyLease.TryAcquire(_fwDataPath)!)
+            using (var cache = loader.LoadCacheForWrite(_fwDataPath, cacheLease))
+            {
+                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                {
+                    foreach (var name in new[] { "Heading 3", "Bulleted List" })
+                    {
+                        var style = cache.ServiceLocator.GetInstance<IStStyleFactory>().Create();
+                        cache.LangProject.StylesOC.Add(style);
+                        style.Name = name;
+                        style.Type = StyleType.kstParagraph;
+                    }
+                });
+                loader.Save(cache);
+            }
+            Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_fwDataPath)).Succeeded);
+            return true;
+        });
+
+    private (string ProposalId, Guid WordformId) UseMisspellingMeasured() =>
+        _shared.RestoreOrBuild("misspelling-measured", _pristine, () =>
+        {
+            var wordformGuid = CreateWordform("motifmisspelt");
+            WriteGateConfiguration();
+            var wordform = CanonicalId.FromGuid(wordformGuid).Value;
+            var proposalId = FinalizeAndTrial("autonomous-spelling-gate", draft => Assert.True(
+                ProposalCommands.ComposeEditAnalysisDecision(new(_fwDataPath, ProductVersion, draft, JsonSerializer.Serialize(new
+                {
+                    decision = "misspelled", wordform,
+                    intendedForm = new { form = "motifmisspelled", writingSystem = NewLangProjFixture.VernacularTag },
+                })), TestActors.Person).Succeeded));
+            RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+            return (proposalId, wordformGuid);
+        });
 
     [Fact]
     public void ApplyWithPurgeOnDefault_PromotesTheCandidate_AndTheProposalsOtherAssessmentsAreGone()
     {
-        var proposalId = FinalizeAndTrial("trap-purge-on", "purge-on test gloss");
+        var proposalId = UsePlainTrial();
         var intentDigest = GetRecord(proposalId).IntentDigest!;
         using var parserScope = UseFixedDigestParser(out var parserPath);
         var (candidateId, coverageId) = RecordVerifiedAssessmentPair(proposalId, intentDigest, parserPath, ("alpha", true));
@@ -85,9 +347,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [InlineData("failed-latest")]
     public void AutonomousApplyRequiresTheGateTrialsCurrentGreenGate(string scenario)
     {
-        WriteGateConfiguration();
-        var proposalId = FinalizeAndTrial("autonomous-gate", "gate protected gloss");
-        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+        var proposalId = UseGatedMeasured();
         if (scenario != "missing-report")
         {
             RecordGate(proposalId, "green");
@@ -127,8 +387,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [InlineData("queued-only")]
     public void APersonsApplyIsRefusedEvidenceAnotherBuildsTrialMadeUnlessForced(string recorded)
     {
-        var proposalId = FinalizeAndTrial("other-build-evidence", "gate protected gloss");
-        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+        var proposalId = UsePlainMeasured();
         if (recorded == "another-source") StampStoredTrialsWithAnotherSource();
         else RemoveTheRunnersBuildFromStoredResults();
         var request = new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Person,
@@ -145,8 +404,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void ApplyProposalRefusesItsGateTrialWhenAnotherBuildMadeIt()
     {
-        var proposalId = FinalizeAndTrial("gate-trial-other-build", "gate protected gloss");
-        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+        var proposalId = UsePlainMeasured();
         StampStoredTrialsWithAnotherSource();
 
         var refused = PendingChangesWorkflow.Apply(
@@ -183,8 +441,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [InlineData("chosen-words")]
     public void ApplyProposalRefusesTheNewestCorpusTrialOfAnotherBuildWhateverRanAfterIt(string later)
     {
-        var proposalId = FinalizeAndTrial("proposal-newer-build-" + later, "newer build gloss");
-        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+        var proposalId = UsePlainMeasured();
         StoredTrialJob.Record(_fwDataPath, proposalId);
         var corpus = StoredTrialJob.RecordAs(_fwDataPath, proposalId, allWords: true, JobStatus.Completed);
         ChangeStoredResults("UPDATE Jobs SET CreatedUtc = '2090-01-01T00:00:00.0000000Z', UpdatedUtc = '2090-01-01T00:00:00.0000000Z', " +
@@ -219,10 +476,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     public void AutonomousApplyNamesAnUnavailableParserAndTheFix(string kind, string verdict)
     {
         if (kind == "not-executable" && HostPlatform.IsWindows) return;
-        WriteGateConfiguration();
-        var proposalId = FinalizeAndTrial("autonomous-gate-" + kind, "gate protected gloss");
-        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
-        RecordGate(proposalId, "green");
+        var proposalId = UseGatedGreen();
         var unusable = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "unusable-pangloss");
         if (kind == "not-executable")
         {
@@ -249,10 +503,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void ANewerWordListTrialLeavesTheGateVerdictUnchanged()
     {
-        WriteGateConfiguration();
-        var proposalId = FinalizeAndTrial("word-list-after-gate", "gate protected gloss");
-        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
-        RecordGate(proposalId, "green");
+        var proposalId = UseGatedGreen();
         var greenJob = GateJobId(proposalId);
         var before = GateCheck(proposalId);
 
@@ -267,9 +518,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void AnAffectedTrialThatMeasuredTheDeclaredGateSetsPassesTheAutonomousGate()
     {
-        WriteGateConfiguration();
-        var proposalId = FinalizeAndTrial("affected-gate", "gate protected gloss");
-        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+        var proposalId = UseGatedMeasured();
         RecordGate(proposalId, "affected-green");
 
         Assert.Null(GateCheck(proposalId));
@@ -283,10 +532,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void AnAgentAppliesAProposalWithAGreenGateAndNoPersonApprovals()
     {
-        WriteGateConfiguration();
-        var proposalId = FinalizeAndTrial("agent-green-gate", "gate protected gloss");
-        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
-        RecordGate(proposalId, "green");
+        var proposalId = UseGatedGreen();
 
         var result = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Agent,
             new ApplyAttribution("Review confirmed")));
@@ -314,8 +560,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void TheReportsDeclaredSetsDigestEqualsTheReceiptsForTheSameTrial()
     {
-        WriteGateConfiguration();
-        var proposalId = FinalizeAndTrial("declared-parity", "declared parity gloss");
+        var proposalId = UseGatedTrial();
         RecordGate(proposalId, "green");
         var receipt = JsonSerializer.Deserialize<TrialReceipt>(File.ReadAllText(WriteReceipt(proposalId, "parity.receipt.json")),
             MotifJson.CreateOptions())!;
@@ -333,9 +578,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void LossesDeclaredAfterTheTrialExcuseOnlyTheNamedWords_AndAnUndeclaredLossStillRefuses()
     {
-        WriteGateConfiguration();
-        var proposalId = FinalizeAndTrial("declared-after", "declared after gloss");
-        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+        var proposalId = UseGatedMeasured();
         RecordGate(proposalId, "loss-signed");
         DeclareExpectedLossesAfterTheTrial(proposalId, "alpha");
 
@@ -352,9 +595,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void ApplyJudgesTheDeclarationMadeLast_EvenWhenAnEarlierReportHasTheSameDigest()
     {
-        WriteGateConfiguration();
-        var proposalId = FinalizeAndTrial("declared-last", "declared last gloss");
-        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+        var proposalId = UseGatedMeasured();
         RecordGate(proposalId, "loss-signed");
         DeclareExpectedLossesAfterTheTrial(proposalId, "alpha", "beta");
         DeclareExpectedLossesAfterTheTrial(proposalId, "alpha");
@@ -389,8 +630,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void AutonomousApplyRequiresADeclaredGateAndShowsExactToml()
     {
-        var id = FinalizeAndTrial("undeclared", "proposal gloss");
-        RecordAssessment(id, GetRecord(id).IntentDigest!, "Correctness", ("alpha", true));
+        var id = UsePlainMeasured();
         var stale = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, id, null, TestActors.Agent,
             new ApplyAttribution("Review confirmed")));
         Assert.Equal("apply.trial-stale", stale.Refusal!.Code);
@@ -422,10 +662,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [InlineData(true, true)]
     public void AutonomousApplyRefusesExternalChangesOutsideTheProposalFootprint(bool writingSystem, bool recapture)
     {
-        WriteGateConfiguration();
-        var id = FinalizeAndTrial("external-state", "proposal gloss");
-        RecordAssessment(id, GetRecord(id).IntentDigest!, "Correctness", ("alpha", true));
-        RecordGate(id, "green");
+        var id = UseGatedGreen();
         if (writingSystem)
         {
             var path = Directory.GetFiles(Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "WritingSystemStore"), "*.ldml")[0];
@@ -470,8 +707,8 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void ApplyKeepsTheCurrentAssessmentAndReleasesTheRestOfTheAppliedTrialEvidence()
     {
+        var proposalId = UsePlainTrial();
         WriteConfiguration(gateOnRegression: false);
-        var proposalId = FinalizeAndTrial("trap-purge-off", "purge-off test gloss");
         var intentDigest = GetRecord(proposalId).IntentDigest!;
         using var parserScope = UseFixedDigestParser(out var parserPath);
         var (candidateId, coverageId) = RecordVerifiedAssessmentPair(proposalId, intentDigest, parserPath, ("alpha", true));
@@ -495,9 +732,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     {
         using var parser = SIL.Motif.Contract.Settings.AmbientEnvironment.Push(new Dictionary<string, string?>
             { [PanGlossExecutable.PathVariable] = FakeParser.ExecutablePath });
-        WriteGateConfiguration();
-        var proposalId = FinalizeAndTrial("backlog-after-apply", "backlog after apply gloss");
-        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+        var proposalId = UseGatedMeasured();
         RecordGate(proposalId, "green");
         Assert.True(BacklogCommands.Add(new AddBacklogItemRequest(_fwDataPath, ProductVersion, "Gloss"), TestActors.Person).Succeeded);
         Assert.True(BacklogCommands.Link(new LinkBacklogItemRequest(_fwDataPath, ProductVersion, "BI-1", ResolvedBy: proposalId),
@@ -535,8 +770,8 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void AnAutonomousRepeatOfAnAppliedProposalNeedsNoGateTrialAndItsReceiptKeepsTheFirstTrialTime()
     {
+        var proposalId = UsePlainTrial();
         WriteConfiguration(gateOnRegression: false);
-        var proposalId = FinalizeAndTrial("repeat-autonomous", "repeat autonomous gloss");
         var intentDigest = GetRecord(proposalId).IntentDigest!;
         RecordAssessment(proposalId, intentDigest, "Correctness", ("alpha", true));
         Assert.True(ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person)).Succeeded);
@@ -561,8 +796,8 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void AnAutonomousRepeatOfAnAppliedProposalTheProjectNoLongerHoldsIsRefusedAndWritesNothing()
     {
+        var proposalId = UsePlainTrial();
         WriteConfiguration(gateOnRegression: false);
-        var proposalId = FinalizeAndTrial("repeat-reverted", "repeat reverted gloss");
         var intentDigest = GetRecord(proposalId).IntentDigest!;
         RecordAssessment(proposalId, intentDigest, "Correctness", ("alpha", true));
         var beforeApply = File.ReadAllBytes(_fwDataPath);
@@ -580,7 +815,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void RegressionByDefault_Gates_SoAnUnconfiguredProjectIsStillProtected()
     {
-        var proposalId = FinalizeAndTrial("regression-default", "regression default gloss");
+        var proposalId = UsePlainTrial();
         var intentDigest = GetRecord(proposalId).IntentDigest!;
         PromotePrevious(("alpha", true));
         RecordAssessment(proposalId, intentDigest, "Correctness", ("alpha", false));
@@ -597,7 +832,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void FreshBaselineEvidenceGatesARegressionBeforeAnyAssessmentIsPromoted()
     {
-        var proposalId = FinalizeAndTrial("baseline-regression", "baseline regression gloss");
+        var proposalId = UsePlainTrial();
         var intentDigest = GetRecord(proposalId).IntentDigest!;
         RecordAssessment(null, null, "Correctness", ("alpha", true));
         RecordAssessment(proposalId, intentDigest, "Correctness", ("alpha", false));
@@ -613,10 +848,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void RecapturingUnchangedStateKeepsMeasuredEvidenceReadyToApply()
     {
-        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_fwDataPath));
-        Assert.True(captured.Succeeded, captured.Refusal?.Message);
-        var proposalId = FinalizeAndTrial("recaptured-evidence", "recaptured evidence gloss");
-        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+        var proposalId = UsePlainMeasured();
         using var database = ProjectMotifDatabase.Open(_fwDataPath);
         var projectKey = ProjectWorkspaceKey.Compute(new ProjectLocator(_fwDataPath,
             Path.GetFileNameWithoutExtension(_fwDataPath)));
@@ -634,7 +866,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void ApplyWithNoAssessmentAtAll_IsRefused_BecauseNothingHasMeasuredWhatItWouldDo()
     {
-        var proposalId = FinalizeAndTrial("unmeasured", "unmeasured gloss");
+        var proposalId = UsePlainTrial();
 
         var refused = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person));
 
@@ -651,7 +883,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void ApplyProposalWithForceAppliesTheBoundDryRunAndSkipsReadiness()
     {
-        var proposalId = FinalizeAndTrial("proposal-force", "forced proposal gloss");
+        var proposalId = UsePlainTrial();
 
         var plain = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Person));
         Assert.False(plain.Succeeded);
@@ -668,7 +900,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void ApplyProposalWithNoTrialChecksReadinessOnTheBoundDryRunAndNeedsNoTrial()
     {
-        var proposalId = FinalizeAndTrial("proposal-no-trial", "no trial gloss");
+        var proposalId = UsePlainTrial();
 
         var unassessed = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Person, NoTrial: true));
         Assert.Equal("apply.not-ready", unassessed.Refusal!.Code);
@@ -686,9 +918,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void ApplyProposalWithNoTrialIsAllowedInAutonomousModeAndKeepsItsGate()
     {
-        WriteGateConfiguration();
-        var proposalId = FinalizeAndTrial("proposal-no-trial-autonomous", "no trial autonomous gloss");
-        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+        var proposalId = UseGatedMeasured();
 
         var refused = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Agent,
             new ApplyAttribution("agent"), NoTrial: true));
@@ -700,7 +930,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public async Task NoTrialWithForceIsRefusedBecauseForceAlreadySkipsMore()
     {
-        var id = FinalizeAndTrial("no-trial-force", "no trial force gloss");
+        var id = UsePlainTrial();
         var root = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "no-trial-force-worker");
 
         var run = await CliInProcess.RunAsync(root, null, developerCommands: false,
@@ -716,23 +946,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [InlineData(true)]
     public void AGuideOnlyProposalAppliesAutonomouslyWithNoTrial(bool addsASource)
     {
-        var loader = new FwDataProjectLoader();
-        using (var cacheLease = ProjectApplyLease.TryAcquire(_fwDataPath)!)
-        using (var cache = loader.LoadCacheForWrite(_fwDataPath, cacheLease))
-        {
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-            {
-                foreach (var name in new[] { "Heading 3", "Bulleted List" })
-                {
-                    var style = cache.ServiceLocator.GetInstance<IStStyleFactory>().Create();
-                    cache.LangProject.StylesOC.Add(style);
-                    style.Name = name;
-                    style.Type = StyleType.kstParagraph;
-                }
-            });
-            loader.Save(cache);
-        }
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_fwDataPath)).Succeeded);
+        UseGuideBase();
         var proposalId = FinalizeAndTrial("guide-only", draft =>
         {
             var added = GdrAddCommands.Add(new GdrAddRequest(_fwDataPath, "Stems", Markdown: "### How it works\n\nStems are listed here.", Draft: draft), TestActors.Person);
@@ -753,7 +967,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void ApplyProposalWithForceIsRefusedInAutonomousMode()
     {
-        var proposalId = FinalizeAndTrial("proposal-force-autonomous", "autonomous forced gloss");
+        var proposalId = UsePlainTrial();
 
         var refused = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Agent,
             new ApplyAttribution("agent"), Force: true));
@@ -765,7 +979,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void CoverageOnlyAssessmentsKeepApplyGatedAndExplainRequiredCorrectness()
     {
-        var proposalId = FinalizeAndTrial("coverage-only", "coverage only gloss");
+        var proposalId = UsePlainTrial();
         var intentDigest = GetRecord(proposalId).IntentDigest!;
         RecordAssessment(proposalId, intentDigest, "Coverage", ("alpha", true));
 
@@ -785,7 +999,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void ApplyIsRefusedWhenTheAssessmentMeasuredADifferentProjectStateThanTheCurrentOne()
     {
-        var proposalId = FinalizeAndTrial("stale", "stale gloss");
+        var proposalId = UsePlainTrial();
         var intentDigest = GetRecord(proposalId).IntentDigest!;
         PromotePrevious(("alpha", true));
         RecordAssessment(proposalId, intentDigest, "Correctness", baselineToken: """{"snapshot":"moved"}""",
@@ -802,10 +1016,8 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void RegressionGated_WithoutAnOverride_RefusesAndNamesTheRegression()
     {
-        WriteConfiguration(gateOnRegression: true);
-        var proposalId = FinalizeAndTrial("regression-gated-refuse", "regression gated refuse gloss");
+        var (proposalId, previousId) = UseRegressionGated();
         var intentDigest = GetRecord(proposalId).IntentDigest!;
-        var previousId = PromotePrevious(("alpha", true));
         RecordAssessment(proposalId, intentDigest, "Correctness", ("alpha", false));
 
         var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person));
@@ -822,10 +1034,8 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void ANewerNotReadyAssessmentDoesNotHideAnOlderReadyOne_AndTheSweepKeepsTheOneRead()
     {
-        WriteConfiguration(gateOnRegression: true);
-        var proposalId = FinalizeAndTrial("older-ready", "older ready gloss");
+        var (proposalId, _) = UseRegressionGated();
         var intentDigest = GetRecord(proposalId).IntentDigest!;
-        PromotePrevious(("alpha", true));
         using var parserScope = UseFixedDigestParser(out var parserPath);
         var firstSavedUtc = DateTimeOffset.UtcNow.AddSeconds(-10);
         var (olderReadyId, olderCoverageId) = RecordVerifiedAssessmentPairAt(
@@ -849,10 +1059,8 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void WhenBothAssessmentsAreReadyTheNewestIsTheOneRead()
     {
-        WriteConfiguration(gateOnRegression: true);
-        var proposalId = FinalizeAndTrial("both-ready", "both ready gloss");
+        var (proposalId, _) = UseRegressionGated();
         var intentDigest = GetRecord(proposalId).IntentDigest!;
-        PromotePrevious(("alpha", true));
         using var parserScope = UseFixedDigestParser(out var parserPath);
         var firstSavedUtc = DateTimeOffset.UtcNow.AddSeconds(-10);
         RecordVerifiedAssessmentPairAt(proposalId, intentDigest, parserPath, firstSavedUtc, ("alpha", true));
@@ -868,10 +1076,8 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void WhenNoAssessmentIsReadyTheRefusalNamesTheNewestInItsFactsAndMessage()
     {
-        WriteConfiguration(gateOnRegression: true);
-        var proposalId = FinalizeAndTrial("none-ready", "none ready gloss");
+        var (proposalId, _) = UseRegressionGated();
         var intentDigest = GetRecord(proposalId).IntentDigest!;
-        PromotePrevious(("alpha", true));
         var firstSavedUtc = DateTimeOffset.UtcNow.AddSeconds(-10);
         RecordAssessmentAt(proposalId, intentDigest, "Correctness", firstSavedUtc, ("alpha", false));
         var newestId = RecordAssessmentAt(proposalId, intentDigest, "Correctness",
@@ -891,10 +1097,8 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void RegressionGated_WithForce_AppliesAnyway()
     {
-        WriteConfiguration(gateOnRegression: true);
-        var proposalId = FinalizeAndTrial("regression-gated-override", "regression gated override gloss");
+        var (proposalId, _) = UseRegressionGated();
         var intentDigest = GetRecord(proposalId).IntentDigest!;
-        PromotePrevious(("alpha", true));
         using var parserScope = UseFixedDigestParser(out var parserPath);
         var (candidateId, _) = RecordVerifiedAssessmentPair(proposalId, intentDigest, parserPath, ("alpha", false));
 
@@ -910,8 +1114,8 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     public async Task ReleasedApplyProposalForceProcessConsumesBoundDryRunAndPersistsItsReceipt()
     {
         const bool force = true;
-        var gloss = "human readiness override";
-        var id = FinalizeAndTrial("released-plain-apply", gloss);
+        var gloss = SharedPlainGloss;
+        var id = UsePlainTrial();
         var root = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "released-plain-apply-worker");
         var arguments = new List<string> { "apply", "--proposal", id, "--project", _fwDataPath, "--json" };
         var plain = await CliInProcess.RunAsync(root, null, developerCommands: false, arguments.ToArray());
@@ -945,7 +1149,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public async Task TheRigGateFlagSetAppliesTheBoundDryRunWithReadinessSkipped()
     {
-        var id = FinalizeAndTrial("rig-gate-flags", "rig gate gloss");
+        var id = UsePlainTrial();
         var root = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "rig-gate-worker");
 
         var applied = await CliInProcess.RunAsync(root, null, developerCommands: false,
@@ -963,7 +1167,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public async Task ReleasedApplyProposalForceCannotOverrideProjectDrift()
     {
-        var id = FinalizeAndTrial("released-drift-apply", "proposal gloss");
+        var id = UsePlainTrial();
         var loader = new FwDataProjectLoader();
         using (var cacheLease = ProjectApplyLease.TryAcquire(_fwDataPath)!)
         using (var cache = loader.LoadCacheForWrite(_fwDataPath, cacheLease))
@@ -993,16 +1197,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [InlineData("failed-latest")]
     public void AnAgentApplyOfAMisspellingIsRefusedForThePersonsApprovalWhateverTheTrial(string scenario)
     {
-        var wordformGuid = CreateWordform("motifmisspelt");
-        WriteGateConfiguration();
-        var wordform = CanonicalId.FromGuid(wordformGuid).Value;
-        var proposalId = FinalizeAndTrial("autonomous-spelling-gate", draft => Assert.True(
-            ProposalCommands.ComposeEditAnalysisDecision(new(_fwDataPath, ProductVersion, draft, JsonSerializer.Serialize(new
-            {
-                decision = "misspelled", wordform,
-                intendedForm = new { form = "motifmisspelled", writingSystem = NewLangProjFixture.VernacularTag },
-            })), TestActors.Person).Succeeded));
-        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+        var (proposalId, wordformGuid) = UseMisspellingMeasured();
         RecordGate(proposalId, scenario);
 
         var result = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Agent,
@@ -1026,7 +1221,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void ApplyRefusesProjectDriftAsAPreconditionNotAnUntrustworthyCache()
     {
-        var id = FinalizeAndTrial("precondition-drift-apply", "proposal gloss");
+        var id = UsePlainTrial();
         var loader = new FwDataProjectLoader();
         using (var cacheLease = ProjectApplyLease.TryAcquire(_fwDataPath)!)
         using (var cache = loader.LoadCacheForWrite(_fwDataPath, cacheLease))
@@ -1049,7 +1244,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void ApplyRefusesATargetDeletedAfterTheDryRunWithItsPreconditionKind()
     {
-        var id = FinalizeAndTrial("precondition-target-gone-apply", "proposal gloss");
+        var id = UsePlainTrial();
         var loader = new FwDataProjectLoader();
         using (var cacheLease = ProjectApplyLease.TryAcquire(_fwDataPath)!)
         using (var cache = loader.LoadCacheForWrite(_fwDataPath, cacheLease))
@@ -1072,7 +1267,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void ApplyWithAReceiptThatBindsTheCurrentRevisionAndBaselineSucceeds()
     {
-        var proposalId = ReadyProposal("receipt-valid", "receipt valid gloss");
+        var proposalId = UsePlainMeasured();
         var receipt = WriteReceipt(proposalId, "receipt.json");
 
         var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person,
@@ -1085,7 +1280,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void ApplyTakesTheWaivedLossesFromTheReceiptAndNeedsNoRepeatedExpectation()
     {
-        var proposalId = ReadyProposal("receipt-waived", "receipt waived gloss");
+        var proposalId = UsePlainMeasured();
         var receipt = WriteReceipt(proposalId, "receipt.json", waivedLosses: ["lostone", "losttwo"]);
         var written = System.Text.Json.JsonSerializer.Deserialize<SIL.Motif.Contract.Review.TrialReceipt>(File.ReadAllText(receipt),
             SIL.Motif.Contract.MotifJson.CreateOptions())!;
@@ -1101,7 +1296,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void ApplyRefusesAReceiptWhoseWaivedLossesWereRemovedAfterTheGateWroteIt()
     {
-        var proposalId = ReadyProposal("receipt-waived-gone", "receipt waived gone gloss");
+        var proposalId = UsePlainMeasured();
         var receipt = WriteReceipt(proposalId, "receipt.json", waivedLosses: ["lostone"]);
         File.WriteAllText(receipt, File.ReadAllText(receipt).Replace("\"lostone\"", "", StringComparison.Ordinal));
 
@@ -1115,7 +1310,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void ApplyRefusesAReceiptWhoseWaivedLossesWereEditedAfterTheGateWroteIt()
     {
-        var proposalId = ReadyProposal("receipt-waived-edit", "receipt waived edit gloss");
+        var proposalId = UsePlainMeasured();
         var receipt = WriteReceipt(proposalId, "receipt.json", waivedLosses: ["lostone"]);
         File.WriteAllText(receipt, File.ReadAllText(receipt).Replace("lostone", "losttwo", StringComparison.Ordinal));
 
@@ -1130,8 +1325,9 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void ApplyWithAReceiptIsRefusedAfterAnotherApplyMovedTheBaseline()
     {
-        var first = ReadyProposal("receipt-first", "receipt first gloss");
-        var second = ReadyProposal("receipt-second", "receipt second gloss");
+        var first = UsePlainMeasured();
+        var second = FinalizeAndTrial("receipt-second", "receipt second gloss");
+        RecordAssessment(second, GetRecord(second).IntentDigest!, "Correctness", ("alpha", true));
         var receipt = WriteReceipt(second, "receipt.json");
         Assert.True(ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, first, TestActors.Person)).Succeeded);
 
@@ -1146,7 +1342,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void ApplyWithAReceiptIsRefusedAfterFieldWorksDataChangedSinceTheBaseline()
     {
-        var proposalId = ReadyProposal("receipt-edited", "receipt edited gloss");
+        var proposalId = UsePlainMeasured();
         var receipt = WriteReceipt(proposalId, "receipt.json");
         var loader = new FwDataProjectLoader();
         using (var cacheLease = ProjectApplyLease.TryAcquire(_fwDataPath)!)

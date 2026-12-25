@@ -34,10 +34,256 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands.SelectionReading;
 
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
-public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDisposable
+public sealed class SelectionReaderTests(
+    PristineProjectFixture pristine,
+    SelectionReaderTests.SharedSelectionProjectFixture shared)
+    : IClassFixture<SelectionReaderTests.SharedSelectionProjectFixture>, IDisposable
 {
     private readonly string _root = MachineScope.Scratch("SIL.Motif.SelectionReaderTests",
         Guid.NewGuid().ToString("N"));
+
+    internal sealed record SnapshotState(
+        string ProjectPath,
+        string ManagedRoot,
+        BaselineToken Baseline,
+        SeededText FirstText,
+        SeededText? SecondText = null);
+
+    public sealed class SharedSelectionProjectFixture : IDisposable
+    {
+        private readonly string _root = MachineScope.UniqueScratch("motif-selection-reader-shared-");
+        private readonly string _workDir;
+        private readonly string _managedRoot;
+        private readonly string _workFwDataPath;
+        private readonly string _workStorePath;
+
+        private SnapshotState? _single;
+        private SnapshotState? _singleParseCurrentFirst;
+        private SnapshotState? _two;
+        private SnapshotState? _markedBase;
+        private SnapshotState? _markedMoved;
+
+        public SharedSelectionProjectFixture()
+        {
+            _workDir = Path.Combine(_root, "work");
+            _managedRoot = Path.Combine(_workDir, "managed");
+            _workFwDataPath = Path.Combine(_workDir, NewLangProjFixture.ProjectName + ".fwdata");
+            var locator = new ProjectLocator(Path.GetFullPath(_workFwDataPath),
+                Path.GetFileNameWithoutExtension(_workFwDataPath));
+            _workStorePath = ProjectDatabaseCatalog.DatabasePathFor(locator);
+        }
+
+        internal SnapshotState RestoreSingle(PristineProjectFixture pristine)
+        {
+            var snapshotDir = Path.Combine(_root, "single-snapshot");
+            if (_single is null)
+                _single = BuildSnapshot(pristine, snapshotDir, cache =>
+                    (SeededProject.SeedText(cache, pristine.Seed), null));
+            return RestoreSnapshot(snapshotDir, _single);
+        }
+
+        internal SnapshotState RestoreSingleParseCurrentFirst(PristineProjectFixture pristine)
+        {
+            var snapshotDir = Path.Combine(_root, "single-parse-current-first-snapshot");
+            if (_singleParseCurrentFirst is null)
+                _singleParseCurrentFirst = BuildSnapshot(pristine, snapshotDir, cache =>
+                {
+                    var text = SeededProject.SeedText(cache, pristine.Seed);
+                    var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaRepository>()
+                        .GetObject(text.FirstParagraphId);
+                    NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => paragraph.ParseIsCurrent = true);
+                    return (text, null);
+                });
+            return RestoreSnapshot(snapshotDir, _singleParseCurrentFirst);
+        }
+
+        internal SnapshotState RestoreTwo(PristineProjectFixture pristine)
+        {
+            var snapshotDir = Path.Combine(_root, "two-snapshot");
+            if (_two is null)
+                _two = BuildSnapshot(pristine, snapshotDir, cache =>
+                    (SeededProject.SeedText(cache, pristine.Seed), SeededProject.SeedText(cache, pristine.Seed)));
+            return RestoreSnapshot(snapshotDir, _two);
+        }
+
+        internal SnapshotState RestoreMarkedBase(PristineProjectFixture pristine)
+        {
+            var snapshotDir = Path.Combine(_root, "marked-base-snapshot");
+            if (_markedBase is null)
+                _markedBase = BuildMarkedBase(pristine, snapshotDir);
+            return RestoreSnapshot(snapshotDir, _markedBase);
+        }
+
+        internal SnapshotState RestoreMarkedMoved(PristineProjectFixture pristine)
+        {
+            var snapshotDir = Path.Combine(_root, "marked-moved-snapshot");
+            if (_markedMoved is null)
+            {
+                var baseState = RestoreMarkedBase(pristine);
+                using (var cache = new FwDataProjectLoader().LoadPrivateCache(_workFwDataPath))
+                {
+                    var segment = cache.ServiceLocator.GetInstance<ISegmentRepository>()
+                        .GetObject(baseState.FirstText.FirstSegmentId);
+                    var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaRepository>()
+                        .GetObject(baseState.FirstText.FirstParagraphId);
+                    NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                    {
+                        var comma = cache.ServiceLocator.GetInstance<IPunctuationFormFactory>().Create();
+                        comma.Form = TsStringUtils.MakeString(",", cache.DefaultVernWs);
+                        segment.AnalysesRS.Insert(0, comma);
+                        paragraph.Contents = TsStringUtils.MakeString(
+                            $", {SeededProject.AnalysedWordForm} {MarkedWords.SecondWord}{SeededProject.PunctuationForm}",
+                            cache.DefaultVernWs);
+                        paragraph.ParseIsCurrent = true;
+                    });
+                    new FwDataProjectLoader().SavePrivate(cache);
+                }
+                File.SetLastWriteTimeUtc(_workFwDataPath,
+                    File.GetLastWriteTimeUtc(_workFwDataPath).AddMinutes(1));
+                SnapshotWorkDirAtomic(snapshotDir);
+                _markedMoved = baseState;
+            }
+            return RestoreSnapshot(snapshotDir, _markedMoved);
+        }
+
+        private SnapshotState BuildMarkedBase(PristineProjectFixture pristine, string snapshotDir)
+        {
+            PrepareCleanWorkDir(pristine);
+            SeededText text;
+            using (var cache = new FwDataProjectLoader().LoadPrivateCache(_workFwDataPath))
+            {
+                text = SeededProject.SeedText(cache, pristine.Seed);
+                var segment = cache.ServiceLocator.GetInstance<ISegmentRepository>()
+                    .GetObject(text.FirstSegmentId);
+                var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaRepository>()
+                    .GetObject(text.FirstParagraphId);
+                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                {
+                    var word = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
+                        .Create(TsStringUtils.MakeString(MarkedWords.SecondWord, cache.DefaultVernWs));
+                    segment.AnalysesRS.Insert(1, word);
+                    paragraph.Contents = TsStringUtils.MakeString(
+                        $"{SeededProject.AnalysedWordForm} {MarkedWords.SecondWord}{SeededProject.PunctuationForm}",
+                        cache.DefaultVernWs);
+                    paragraph.ParseIsCurrent = true;
+                });
+                new FwDataProjectLoader().SavePrivate(cache);
+            }
+
+            Directory.CreateDirectory(_managedRoot);
+            var locator = new ProjectLocator(Path.GetFullPath(_workFwDataPath),
+                Path.GetFileNameWithoutExtension(_workFwDataPath));
+            var catalog = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, new Version(1, 0));
+            using (var database = catalog.OpenOwned(locator))
+                new NamedSelectionRepository(database).SetDefault("Default", [text.TextId], [],
+                    new SelectionParsingLimits(ParserWorkLimit.Default, SelectionTimeLimitMode.Estimated, null), null);
+            var capture = BaselineCaptureCommand.Capture(
+                new BaselineCaptureRequest(locator.FullFwDataPath), _managedRoot);
+            Assert.True(capture.Succeeded, capture.Refusal?.Message);
+            using (var database = catalog.OpenOwned(locator))
+                RecordSelectionAssessment(database, locator, capture.Value!.Token, "marking", null,
+                    DateTimeOffset.UtcNow);
+            var marked = ReadStateCommands.Execute(new WordReadStateRequest(locator.FullFwDataPath, text.TextId,
+                IsRead: true, Occurrences:
+                [
+                    new OccurrenceAnchor(text.TextId, text.FirstParagraphId, text.FirstSegmentId, 0),
+                    new OccurrenceAnchor(text.TextId, text.FirstParagraphId, text.FirstSegmentId, 1),
+                ]) { ExpectedContext = new ExpectedContext(capture.Value!.Token) });
+            Assert.True(marked.Succeeded, marked.Refusal?.Message);
+            Assert.Equal(2, marked.Value!.ReadOccurrences.Count);
+
+            SnapshotWorkDirAtomic(snapshotDir);
+            return new SnapshotState(_workFwDataPath, _managedRoot, capture.Value.Token, text);
+        }
+
+        private SnapshotState BuildSnapshot(
+            PristineProjectFixture pristine,
+            string snapshotDir,
+            Func<LcmCache, (SeededText First, SeededText? Second)> seed)
+        {
+            PrepareCleanWorkDir(pristine);
+            SeededText first;
+            SeededText? second;
+            using (var cache = new FwDataProjectLoader().LoadPrivateCache(_workFwDataPath))
+            {
+                (first, second) = seed(cache);
+                new FwDataProjectLoader().SavePrivate(cache);
+            }
+            Directory.CreateDirectory(_managedRoot);
+            var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_workFwDataPath), _managedRoot);
+            Assert.True(capture.Succeeded, capture.Refusal?.Message);
+            SnapshotWorkDirAtomic(snapshotDir);
+            return new SnapshotState(_workFwDataPath, _managedRoot, capture.Value!.Token, first, second);
+        }
+
+        private void PrepareCleanWorkDir(PristineProjectFixture pristine)
+        {
+            StoreFiles.Quiesce(_workStorePath);
+            if (Directory.Exists(_workDir))
+            {
+                StoreFiles.DeleteOrphanSidecars(_workStorePath);
+                Directory.Delete(_workDir, recursive: true);
+            }
+            var copiedPath = pristine.CopyProjectFile();
+            CopyDirectory(Path.GetDirectoryName(copiedPath)!, _workDir);
+        }
+
+        private void SnapshotWorkDirAtomic(string targetDir)
+        {
+            StoreFiles.Quiesce(_workStorePath);
+            if (File.Exists(_workStorePath))
+                MotifDatabase.CheckpointHeldExclusively(_workStorePath);
+            var stagingDir = targetDir + ".staging";
+            try
+            {
+                if (Directory.Exists(stagingDir)) Directory.Delete(stagingDir, recursive: true);
+                CopyDirectory(_workDir, stagingDir);
+                if (Directory.Exists(targetDir)) Directory.Delete(targetDir, recursive: true);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                try { if (Directory.Exists(stagingDir)) Directory.Delete(stagingDir, recursive: true); }
+                catch { /* best effort cleanup of failed snapshot staging */ }
+                throw;
+            }
+        }
+
+        private SnapshotState RestoreSnapshot(string snapshotDir, SnapshotState state)
+        {
+            StoreFiles.Quiesce(_workStorePath);
+            if (Directory.Exists(_workDir))
+            {
+                StoreFiles.DeleteOrphanSidecars(_workStorePath);
+                Directory.Delete(_workDir, recursive: true);
+            }
+            CopyDirectory(snapshotDir, _workDir);
+            StoreFiles.DeleteOrphanSidecars(_workStorePath);
+            return state;
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+            }
+        }
+
+        public void Dispose()
+        {
+            try { StoreFiles.Quiesce(_workStorePath); }
+            catch { /* best effort quiesce during test fixture cleanup */ }
+            try { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); }
+            catch { /* best effort cleanup of test scratch */ }
+        }
+    }
 
     [Fact]
     public async Task IndependentlyPagedLinesShareOneRangeAndRetainTheirExactSourceOffsets()
@@ -106,15 +352,9 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
     [Fact]
     public async Task OpenBindsTheBaselineAndSelectionIdentityAndDisposeReleasesTheSession()
     {
-        Directory.CreateDirectory(_root);
-        using var cache = pristine.NewScratch();
-        var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().SavePrivate(cache);
-        var projectPath = cache.ProjectId.Path;
-        var managedRoot = Path.Combine(_root, "managed");
-        Directory.CreateDirectory(managedRoot);
-        var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), managedRoot);
-        Assert.True(capture.Succeeded, capture.Refusal?.Message);
+        var state = shared.RestoreSingle(pristine);
+        var text = state.FirstText;
+        var projectPath = state.ProjectPath;
 
         var project = new ProjectLocator(Path.GetFullPath(projectPath), Path.GetFileNameWithoutExtension(projectPath));
         using var database = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, new Version(1, 0)).OpenOwned(project);
@@ -131,7 +371,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         Assert.True(opened.Succeeded, opened.Refusal?.Message);
         var reader = opened.Value!;
         var context = reader.Context;
-        Assert.Equal(capture.Value!.Token, context.Baseline);
+        Assert.Equal(state.Baseline, context.Baseline);
         Assert.Equal(request.ProjectKey, context.ProjectKey);
         Assert.Equal([text.TextId], context.TextIds);
         Assert.Equal(["cafe\u0301", "word", SeededProject.AnalysedWordForm], context.AddedWords);
@@ -189,14 +429,9 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
     [Fact]
     public async Task OwnedFactoryHoldsTheStoreUseLeaseUntilDisposalAndAllowsConcurrentCommands()
     {
-        Directory.CreateDirectory(_root);
-        using var cache = pristine.NewScratch();
-        var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().SavePrivate(cache);
-        var projectPath = cache.ProjectId.Path;
-        var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath),
-            Path.Combine(_root, "managed"));
-        Assert.True(capture.Succeeded, capture.Refusal?.Message);
+        var state = shared.RestoreSingle(pristine);
+        var text = state.FirstText;
+        var projectPath = state.ProjectPath;
         var project = new ProjectLocator(Path.GetFullPath(projectPath), Path.GetFileNameWithoutExtension(projectPath));
         var lockPath = ProjectDatabaseCatalog.DatabasePathFor(project) + ".use.lock";
 
@@ -246,16 +481,10 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
     [Fact]
     public async Task DetailReadsKeepContextWideLineAndTokenModelCountsBounded()
     {
-        Directory.CreateDirectory(_root);
-        using var cache = pristine.NewScratch();
-        var text = SeededProject.SeedText(cache, pristine.Seed);
-        var secondText = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().SavePrivate(cache);
-        var projectPath = cache.ProjectId.Path;
-        var managedRoot = Path.Combine(_root, "managed");
-        Directory.CreateDirectory(managedRoot);
-        var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), managedRoot);
-        Assert.True(capture.Succeeded, capture.Refusal?.Message);
+        var state = shared.RestoreTwo(pristine);
+        var text = state.FirstText;
+        var secondText = state.SecondText!;
+        var projectPath = state.ProjectPath;
         var project = new ProjectLocator(Path.GetFullPath(projectPath), Path.GetFileNameWithoutExtension(projectPath));
         using var database = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, new Version(1, 0)).OpenOwned(project);
         var opened = await SelectionReader.OpenAsync(database,
@@ -364,15 +593,9 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
     [Fact]
     public async Task ResultLeasesBoundEvictedRangesPrefetchPinsAndActiveHandles()
     {
-        Directory.CreateDirectory(_root);
-        using var cache = pristine.NewScratch();
-        var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().SavePrivate(cache);
-        var projectPath = cache.ProjectId.Path;
-        var managedRoot = Path.Combine(_root, "managed");
-        Directory.CreateDirectory(managedRoot);
-        var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), managedRoot);
-        Assert.True(capture.Succeeded, capture.Refusal?.Message);
+        var state = shared.RestoreSingle(pristine);
+        var text = state.FirstText;
+        var projectPath = state.ProjectPath;
         var project = new ProjectLocator(Path.GetFullPath(projectPath), Path.GetFileNameWithoutExtension(projectPath));
         using var database = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, new Version(1, 0))
             .OpenOwned(project);
@@ -464,15 +687,9 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
     [InlineData("occurrences", "invalidate")]
     public async Task InFlightDetailCannotRepublishAfterSessionCloses(string detailKind, string closeAction)
     {
-        Directory.CreateDirectory(_root);
-        using var cache = pristine.NewScratch();
-        var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().SavePrivate(cache);
-        var projectPath = cache.ProjectId.Path;
-        var managedRoot = Path.Combine(_root, "managed");
-        Directory.CreateDirectory(managedRoot);
-        var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), managedRoot);
-        Assert.True(capture.Succeeded, capture.Refusal?.Message);
+        var state = shared.RestoreSingle(pristine);
+        var text = state.FirstText;
+        var projectPath = state.ProjectPath;
         var project = new ProjectLocator(Path.GetFullPath(projectPath), Path.GetFileNameWithoutExtension(projectPath));
         using var database = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, new Version(1, 0))
             .OpenOwned(project);
@@ -574,15 +791,9 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
     [InlineData("UPDATE BaselineTextReadIndex SET IndexJson = '{' WHERE ProjectKey = $project;")]
     public async Task OpenRefusesAMissingOrMalformedCompactIndex(string sql)
     {
-        Directory.CreateDirectory(_root);
-        using var cache = pristine.NewScratch();
-        var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().SavePrivate(cache);
-        var projectPath = cache.ProjectId.Path;
-        var managedRoot = Path.Combine(_root, "managed");
-        Directory.CreateDirectory(managedRoot);
-        var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), managedRoot);
-        Assert.True(capture.Succeeded, capture.Refusal?.Message);
+        var state = shared.RestoreSingle(pristine);
+        var text = state.FirstText;
+        var projectPath = state.ProjectPath;
         var project = new ProjectLocator(Path.GetFullPath(projectPath), Path.GetFileNameWithoutExtension(projectPath));
         using var database = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, new Version(1, 0))
             .OpenOwned(project);
@@ -612,15 +823,9 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
     [InlineData("null-form")]
     public async Task OpenRefusesCompactIndexesWithMalformedOrContradictoryAnalysisFacts(string corruption)
     {
-        Directory.CreateDirectory(_root);
-        using var cache = pristine.NewScratch();
-        var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().SavePrivate(cache);
-        var projectPath = cache.ProjectId.Path;
-        var managedRoot = Path.Combine(_root, "managed");
-        Directory.CreateDirectory(managedRoot);
-        var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), managedRoot);
-        Assert.True(capture.Succeeded, capture.Refusal?.Message);
+        var state = shared.RestoreSingle(pristine);
+        var text = state.FirstText;
+        var projectPath = state.ProjectPath;
         var project = new ProjectLocator(Path.GetFullPath(projectPath), Path.GetFileNameWithoutExtension(projectPath));
         using var database = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, new Version(1, 0))
             .OpenOwned(project);
@@ -712,15 +917,9 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
     [InlineData("digest")]
     public async Task CompactIndexRefusesDetailMismatchAndDigestMismatch(string corruption)
     {
-        Directory.CreateDirectory(_root);
-        using var cache = pristine.NewScratch();
-        var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().SavePrivate(cache);
-        var projectPath = cache.ProjectId.Path;
-        var managedRoot = Path.Combine(_root, "managed");
-        Directory.CreateDirectory(managedRoot);
-        var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), managedRoot);
-        Assert.True(capture.Succeeded, capture.Refusal?.Message);
+        var state = shared.RestoreSingle(pristine);
+        var text = state.FirstText;
+        var projectPath = state.ProjectPath;
         var project = new ProjectLocator(Path.GetFullPath(projectPath), Path.GetFileNameWithoutExtension(projectPath));
         using var database = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, new Version(1, 0))
             .OpenOwned(project);
@@ -794,15 +993,9 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
     [Fact]
     public async Task OpenJoinsTheCurrentDefaultAssessmentAndStampsItsIdentity()
     {
-        Directory.CreateDirectory(_root);
-        using var cache = pristine.NewScratch();
-        var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().SavePrivate(cache);
-        var projectPath = cache.ProjectId.Path;
-        var managedRoot = Path.Combine(_root, "managed");
-        Directory.CreateDirectory(managedRoot);
-        var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), managedRoot);
-        Assert.True(capture.Succeeded, capture.Refusal?.Message);
+        var state = shared.RestoreSingle(pristine);
+        var text = state.FirstText;
+        var projectPath = state.ProjectPath;
         var project = new ProjectLocator(Path.GetFullPath(projectPath), Path.GetFileNameWithoutExtension(projectPath));
         using var database = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, new Version(1, 0))
             .OpenOwned(project);
@@ -819,7 +1012,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
             OccurrenceCount = 1,
             ReadingGrades = ["A"],
         }).ToArray();
-        var baselineJson = System.Text.Json.JsonSerializer.Serialize(capture.Value!.Token, MotifJson.CreateOptions());
+        var baselineJson = System.Text.Json.JsonSerializer.Serialize(state.Baseline, MotifJson.CreateOptions());
         new AssessmentRepository(database).Record(new NewAssessmentRecord(
             AssessmentId: "selection-reader-assessment",
             ProposalId: null,
@@ -866,21 +1059,15 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
     [Fact]
     public async Task ReaderJoinsReadDraftAndWarningStateAndAdvancesPresentationStamp()
     {
-        Directory.CreateDirectory(_root);
-        using var cache = pristine.NewScratch();
-        var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().SavePrivate(cache);
-        var projectPath = cache.ProjectId.Path;
-        var managedRoot = Path.Combine(_root, "managed");
-        Directory.CreateDirectory(managedRoot);
-        var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), managedRoot);
-        Assert.True(capture.Succeeded, capture.Refusal?.Message);
+        var state = shared.RestoreSingle(pristine);
+        var text = state.FirstText;
+        var projectPath = state.ProjectPath;
         var project = new ProjectLocator(Path.GetFullPath(projectPath), Path.GetFileNameWithoutExtension(projectPath));
         using var database = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, new Version(1, 0))
             .OpenOwned(project);
         new NamedSelectionRepository(database).SetDefault("Default", [text.TextId], [],
             new SelectionParsingLimits(ParserWorkLimit.Default, SelectionTimeLimitMode.Estimated, null), null);
-        var root = RecordSelectionAssessment(database, project, capture.Value!.Token, "presentation-root", null,
+        var root = RecordSelectionAssessment(database, project, state.Baseline, "presentation-root", null,
             DateTimeOffset.UtcNow);
         var warning = new GrammarWarning(GrammarDiagnosticLevel.Warning, "spelling", [
             new GrammarWarningPart("motif word", GrammarWarningPartRole.Object, "subject")
@@ -894,7 +1081,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         {
             Code = "selection-reader-spelling",
         };
-        var baselineJson = System.Text.Json.JsonSerializer.Serialize(capture.Value.Token, MotifJson.CreateOptions());
+        var baselineJson = System.Text.Json.JsonSerializer.Serialize(state.Baseline, MotifJson.CreateOptions());
         new GrammarCheckRepository(database).Save(baselineJson, root.Selection.Sha256, null,
             new GrammarCheckResponse([warning], true));
 
@@ -961,24 +1148,18 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
     [Fact]
     public async Task PresentationReadsDoNotClearOrCreatePendingFitRows()
     {
-        Directory.CreateDirectory(_root);
-        using var cache = pristine.NewScratch();
-        var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().SavePrivate(cache);
-        var projectPath = cache.ProjectId.Path;
-        var managedRoot = Path.Combine(_root, "managed");
-        Directory.CreateDirectory(managedRoot);
-        var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), managedRoot);
-        Assert.True(capture.Succeeded, capture.Refusal?.Message);
+        var state = shared.RestoreSingle(pristine);
+        var text = state.FirstText;
+        var projectPath = state.ProjectPath;
         var project = new ProjectLocator(Path.GetFullPath(projectPath), Path.GetFileNameWithoutExtension(projectPath));
         using var database = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, new Version(1, 0))
             .OpenOwned(project);
         new NamedSelectionRepository(database).SetDefault("Default", [text.TextId], [],
             new SelectionParsingLimits(ParserWorkLimit.Default, SelectionTimeLimitMode.Estimated, null), null);
-        RecordSelectionAssessment(database, project, capture.Value!.Token, "readonly-fit-root", null,
+        RecordSelectionAssessment(database, project, state.Baseline, "readonly-fit-root", null,
             DateTimeOffset.UtcNow);
         var fits = new PendingChangeFitRepository(database);
-        var baselineIdentity = System.Text.Json.JsonSerializer.Serialize(capture.Value.Token.SemanticIdentity,
+        var baselineIdentity = System.Text.Json.JsonSerializer.Serialize(state.Baseline.SemanticIdentity,
             MotifJson.CreateOptions());
         fits.Save("orphan-fit-row", File.GetLastWriteTimeUtc(projectPath).Ticks, "unrelated-baseline", []);
         var beforeNoDraft = ReadPendingFitRows(database);
@@ -1021,29 +1202,19 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
     public async Task PresentationDiagnosticsCountNestedReadsAndMaterializedDetails(
         bool hasReadMarks, bool hasCachedFits)
     {
-        Directory.CreateDirectory(_root);
-        using var cache = pristine.NewScratch();
-        var text = SeededProject.SeedText(cache, pristine.Seed);
-        if (hasReadMarks)
-        {
-            var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaRepository>()
-                .GetObject(text.FirstParagraphId);
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => paragraph.ParseIsCurrent = true);
-        }
-        new FwDataProjectLoader().SavePrivate(cache);
-        var projectPath = cache.ProjectId.Path;
-        var managedRoot = Path.Combine(_root, "managed");
-        Directory.CreateDirectory(managedRoot);
-        var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), managedRoot);
-        Assert.True(capture.Succeeded, capture.Refusal?.Message);
+        var state = hasReadMarks
+            ? shared.RestoreSingleParseCurrentFirst(pristine)
+            : shared.RestoreSingle(pristine);
+        var text = state.FirstText;
+        var projectPath = state.ProjectPath;
         var project = new ProjectLocator(Path.GetFullPath(projectPath), Path.GetFileNameWithoutExtension(projectPath));
         using var database = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, new Version(1, 0))
             .OpenOwned(project);
         new NamedSelectionRepository(database).SetDefault("Default", [text.TextId], [],
             new SelectionParsingLimits(ParserWorkLimit.Default, SelectionTimeLimitMode.Estimated, null), null);
-        RecordSelectionAssessment(database, project, capture.Value!.Token, "presentation-count-root", null,
+        RecordSelectionAssessment(database, project, state.Baseline, "presentation-count-root", null,
             DateTimeOffset.UtcNow);
-        var context = new ExpectedContext(capture.Value.Token);
+        var context = new ExpectedContext(state.Baseline);
         if (hasReadMarks)
         {
             var marked = ReadStateCommands.Execute(new WordReadStateRequest(projectPath, text.TextId,
@@ -1100,7 +1271,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
     [InlineData(true)]
     public void ReadMarksSurviveAStoreUpgradeAndReturnOnceTheWordsAreMeasuredAgain(bool editAnotherMarkFirst)
     {
-        using var project = new MarkedWords(pristine, _root);
+        var project = new MarkedWords(shared.RestoreMarkedBase(pristine));
         var store = ProjectDatabaseCatalog.DatabasePathFor(project.Locator);
         StoreFiles.Quiesce(store);
         using (var db = OlderStoreFixture.Open(store))
@@ -1122,8 +1293,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
     [InlineData("both")]
     public void ReadMarksStayOnTheirWordsWhenTheWordsMoveWhileSomeAreNotMeasured(string measured)
     {
-        using var project = new MarkedWords(pristine, _root);
-        project.InsertPunctuationFirst();
+        var project = new MarkedWords(shared.RestoreMarkedMoved(pristine));
         var edited = measured == "none" ? project.Measure(null) : project.Measure("edited", word => measured switch
         {
             "first" => word != MarkedWords.SecondWord,
@@ -1138,52 +1308,23 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
     [Fact]
     public void UnreadingAMovedWordThatIsNotMeasuredKeepsItUnread()
     {
-        using var project = new MarkedWords(pristine, _root);
-        project.InsertPunctuationFirst();
+        var project = new MarkedWords(shared.RestoreMarkedMoved(pristine));
         project.Unread(project.Measure(null), 1);
 
         Assert.Equal([2], project.ReadIndexes(project.Measure("all")));
     }
 
     /// <summary>A project whose first sentence holds two measured words, both marked Read.</summary>
-    private sealed class MarkedWords : IDisposable
+    private sealed class MarkedWords(SnapshotState state)
     {
         public const string SecondWord = "second-word";
 
-        private readonly LcmCache _cache;
-        private readonly SeededText _text;
-        private readonly string _managedRoot;
+        private readonly SeededText _text = state.FirstText;
+        private readonly string _managedRoot = state.ManagedRoot;
 
-        public MarkedWords(PristineProjectFixture pristine, string root)
-        {
-            Directory.CreateDirectory(root);
-            _cache = pristine.NewScratch();
-            _text = SeededProject.SeedText(_cache, pristine.Seed);
-            NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
-            {
-                var word = _cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                    .Create(TsStringUtils.MakeString(SecondWord, _cache.DefaultVernWs));
-                Segment.AnalysesRS.Insert(1, word);
-                SetSentence($"{SeededProject.AnalysedWordForm} {SecondWord}{SeededProject.PunctuationForm}");
-            });
-            new FwDataProjectLoader().SavePrivate(_cache);
-            _managedRoot = Path.Combine(root, "managed");
-            Directory.CreateDirectory(_managedRoot);
-            var path = _cache.ProjectId.Path;
-            Locator = new ProjectLocator(Path.GetFullPath(path), Path.GetFileNameWithoutExtension(path));
-            using (var database = Catalog.OpenOwned(Locator))
-                new NamedSelectionRepository(database).SetDefault("Default", [_text.TextId], [],
-                    new SelectionParsingLimits(ParserWorkLimit.Default, SelectionTimeLimitMode.Estimated, null), null);
-            var marked = ReadState(Measure("marking"), isRead: true,
-                [Anchor(0), Anchor(1)]);
-            Assert.Equal(2, marked.ReadOccurrences.Count);
-        }
-
-        public ProjectLocator Locator { get; }
+        public ProjectLocator Locator { get; } = new(Path.GetFullPath(state.ProjectPath),
+            Path.GetFileNameWithoutExtension(state.ProjectPath));
         public ProjectDatabaseCatalog Catalog { get; } = new(MotifSchema.CurrentSchema, new Version(1, 0));
-
-        private ISegment Segment =>
-            _cache.ServiceLocator.GetInstance<ISegmentRepository>().GetObject(_text.FirstSegmentId);
 
         public BaselineToken Measure(string? id, Func<string, bool>? measured = null)
         {
@@ -1205,30 +1346,6 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         public int[] ReadIndexes(BaselineToken token) =>
             ReadState(token).ReadOccurrences.Select(anchor => anchor.Index).Order().ToArray();
 
-        public void InsertPunctuationFirst()
-        {
-            NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
-            {
-                var comma = _cache.ServiceLocator.GetInstance<IPunctuationFormFactory>().Create();
-                comma.Form = TsStringUtils.MakeString(",", _cache.DefaultVernWs);
-                Segment.AnalysesRS.Insert(0, comma);
-                SetSentence($", {SeededProject.AnalysedWordForm} {SecondWord}{SeededProject.PunctuationForm}");
-            });
-            new FwDataProjectLoader().SavePrivate(_cache);
-            File.SetLastWriteTimeUtc(Locator.FullFwDataPath,
-                File.GetLastWriteTimeUtc(Locator.FullFwDataPath).AddMinutes(1));
-        }
-
-        public void Dispose() => _cache.Dispose();
-
-        private void SetSentence(string contents)
-        {
-            var paragraph = _cache.ServiceLocator.GetInstance<IStTxtParaRepository>()
-                .GetObject(_text.FirstParagraphId);
-            paragraph.Contents = TsStringUtils.MakeString(contents, _cache.DefaultVernWs);
-            paragraph.ParseIsCurrent = true;
-        }
-
         private OccurrenceAnchor Anchor(int index) =>
             new(_text.TextId, _text.FirstParagraphId, _text.FirstSegmentId, index);
 
@@ -1247,21 +1364,15 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
     [InlineData("missing")]
     public async Task PresentationFitMissReturnsProjectStoreRefusalsWithoutChangingDraftOrFits(string fault)
     {
-        Directory.CreateDirectory(_root);
-        using var cache = pristine.NewScratch();
-        var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().SavePrivate(cache);
-        var projectPath = cache.ProjectId.Path;
-        var managedRoot = Path.Combine(_root, "managed");
-        Directory.CreateDirectory(managedRoot);
-        var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), managedRoot);
-        Assert.True(capture.Succeeded, capture.Refusal?.Message);
+        var state = shared.RestoreSingle(pristine);
+        var text = state.FirstText;
+        var projectPath = state.ProjectPath;
         var project = new ProjectLocator(Path.GetFullPath(projectPath), Path.GetFileNameWithoutExtension(projectPath));
         using var database = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, new Version(1, 0))
             .OpenOwned(project);
         new NamedSelectionRepository(database).SetDefault("Default", [text.TextId], [],
             new SelectionParsingLimits(ParserWorkLimit.Default, SelectionTimeLimitMode.Estimated, null), null);
-        RecordSelectionAssessment(database, project, capture.Value!.Token, "presentation-fault-root", null,
+        RecordSelectionAssessment(database, project, state.Baseline, "presentation-fault-root", null,
             DateTimeOffset.UtcNow);
         var opened = await SelectionReader.OpenAsync(database, new SelectionReadRequest(
             ProjectWorkspaceKey.Compute(project), [text.TextId], []) { ProjectPath = projectPath });
@@ -1282,7 +1393,6 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         var fitsBefore = ReadPendingFitRows(database);
         Assert.Empty(fitsBefore);
 
-        cache.Dispose();
         if (fault == "missing")
             File.Delete(projectPath);
         else
@@ -1304,15 +1414,9 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
     [InlineData(true)]
     public async Task PresentationKeepsStoredParseWarningsOfTheReplacedAndReplacingRuns(bool saveGrammarCheck)
     {
-        Directory.CreateDirectory(_root);
-        using var cache = pristine.NewScratch();
-        var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().SavePrivate(cache);
-        var projectPath = cache.ProjectId.Path;
-        var managedRoot = Path.Combine(_root, "managed");
-        Directory.CreateDirectory(managedRoot);
-        var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), managedRoot);
-        Assert.True(capture.Succeeded, capture.Refusal?.Message);
+        var state = shared.RestoreSingle(pristine);
+        var text = state.FirstText;
+        var projectPath = state.ProjectPath;
         var project = new ProjectLocator(Path.GetFullPath(projectPath), Path.GetFileNameWithoutExtension(projectPath));
         using var database = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, new Version(1, 0))
             .OpenOwned(project);
@@ -1326,21 +1430,21 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         Assert.Contains(form, selection.Words);
         var rootAllomorphWarning = StoredAllomorphWarning(form);
         var replacementAllomorphWarning = StoredAllomorphWarning(form);
-        var root = NewAssessment("warning-root", capture.Value!.Token, selection,
+        var root = NewAssessment("warning-root", state.Baseline, selection,
             selection.Words.Select(word => new AssessedWord(word, "analysed", [])).ToArray(), null,
             DateTimeOffset.UtcNow.AddMinutes(-1)) with
-        { Material = NewAssessment("warning-root", capture.Value!.Token, selection,
+        { Material = NewAssessment("warning-root", state.Baseline, selection,
             selection.Words.Select(word => new AssessedWord(word, "analysed", [])).ToArray(), null,
             DateTimeOffset.UtcNow.AddMinutes(-1)).RequireWordMaterial() with { Invocation = Invocation("warning-root-invocation", rootAllomorphWarning) } };
         new AssessmentRepository(database).Record(root);
         var replacementSelection = SIL.Motif.Host.Corpus.Selection.Create("Default", [form]);
-        var replacement = NewAssessment("warning-replacement", capture.Value.Token, replacementSelection,
+        var replacement = NewAssessment("warning-replacement", state.Baseline, replacementSelection,
             [new AssessedWord(form, "analysed", [])], root.AssessmentId, DateTimeOffset.UtcNow) with
-        { Material = NewAssessment("warning-replacement", capture.Value.Token, replacementSelection,
+        { Material = NewAssessment("warning-replacement", state.Baseline, replacementSelection,
             [new AssessedWord(form, "analysed", [])], root.AssessmentId, DateTimeOffset.UtcNow).RequireWordMaterial() with { Invocation = Invocation("warning-replacement-invocation", replacementAllomorphWarning) } };
         new AssessmentRepository(database).Record(replacement);
 
-        var baselineJson = System.Text.Json.JsonSerializer.Serialize(capture.Value.Token, MotifJson.CreateOptions());
+        var baselineJson = System.Text.Json.JsonSerializer.Serialize(state.Baseline, MotifJson.CreateOptions());
         if (saveGrammarCheck)
             new GrammarCheckRepository(database).Save(baselineJson, selection.Sha256, null,
                 new GrammarCheckResponse([], true));
@@ -1396,21 +1500,15 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
     [Fact]
     public async Task OlderPresentationReadCannotPublishWithANewerStamp()
     {
-        Directory.CreateDirectory(_root);
-        using var cache = pristine.NewScratch();
-        var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().SavePrivate(cache);
-        var projectPath = cache.ProjectId.Path;
-        var managedRoot = Path.Combine(_root, "managed");
-        Directory.CreateDirectory(managedRoot);
-        var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), managedRoot);
-        Assert.True(capture.Succeeded, capture.Refusal?.Message);
+        var state = shared.RestoreSingle(pristine);
+        var text = state.FirstText;
+        var projectPath = state.ProjectPath;
         var project = new ProjectLocator(Path.GetFullPath(projectPath), Path.GetFileNameWithoutExtension(projectPath));
         using var database = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, new Version(1, 0))
             .OpenOwned(project);
         new NamedSelectionRepository(database).SetDefault("Default", [text.TextId], [],
             new SelectionParsingLimits(ParserWorkLimit.Default, SelectionTimeLimitMode.Estimated, null), null);
-        RecordSelectionAssessment(database, project, capture.Value!.Token, "stamp-race-root", null,
+        RecordSelectionAssessment(database, project, state.Baseline, "stamp-race-root", null,
             DateTimeOffset.UtcNow);
 
         using var reached = new ManualResetEventSlim();
@@ -1461,21 +1559,15 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
     [Fact]
     public async Task PresentationPublicationRejectsAnOlderSnapshotThatFinishesLater()
     {
-        Directory.CreateDirectory(_root);
-        using var cache = pristine.NewScratch();
-        var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().SavePrivate(cache);
-        var projectPath = cache.ProjectId.Path;
-        var managedRoot = Path.Combine(_root, "managed");
-        Directory.CreateDirectory(managedRoot);
-        var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), managedRoot);
-        Assert.True(capture.Succeeded, capture.Refusal?.Message);
+        var state = shared.RestoreSingle(pristine);
+        var text = state.FirstText;
+        var projectPath = state.ProjectPath;
         var project = new ProjectLocator(Path.GetFullPath(projectPath), Path.GetFileNameWithoutExtension(projectPath));
         using var database = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, new Version(1, 0))
             .OpenOwned(project);
         new NamedSelectionRepository(database).SetDefault("Default", [text.TextId], [],
             new SelectionParsingLimits(ParserWorkLimit.Default, SelectionTimeLimitMode.Estimated, null), null);
-        RecordSelectionAssessment(database, project, capture.Value!.Token, "snapshot-order-root", null,
+        RecordSelectionAssessment(database, project, state.Baseline, "snapshot-order-root", null,
             DateTimeOffset.UtcNow);
 
         using var firstValidationReached = new ManualResetEventSlim();
@@ -1544,16 +1636,10 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
     [Fact]
     public void ExpectedContextMismatchLeavesReadAndPendingStoresUnchanged()
     {
-        Directory.CreateDirectory(_root);
-        using var cache = pristine.NewScratch();
-        var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().SavePrivate(cache);
-        var projectPath = cache.ProjectId.Path;
-        var managedRoot = Path.Combine(_root, "managed");
-        Directory.CreateDirectory(managedRoot);
-        var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), managedRoot);
-        Assert.True(capture.Succeeded, capture.Refusal?.Message);
-        var baselineToken = capture.Value!.Token;
+        var state = shared.RestoreSingle(pristine);
+        var text = state.FirstText;
+        var projectPath = state.ProjectPath;
+        var baselineToken = state.Baseline;
         var stale = new ExpectedContext(new BaselineToken(baselineToken.ProjectIdentity,
             baselineToken.SemanticSnapshotDigest, baselineToken.ProjectionVersion, baselineToken.CapturedUtc,
             "sha256:" + new string('0', 64), baselineToken.CapturedHostSessionId,
@@ -1606,15 +1692,10 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
     public async Task DetailReadsRefuseEvidenceChangedAfterTheirInitialValidation(
         string change, bool cached)
     {
-        Directory.CreateDirectory(_root);
-        using var cache = pristine.NewScratch();
-        var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().SavePrivate(cache);
-        var projectPath = cache.ProjectId.Path;
-        var managedRoot = Path.Combine(_root, "managed");
-        Directory.CreateDirectory(managedRoot);
-        var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), managedRoot);
-        Assert.True(capture.Succeeded, capture.Refusal?.Message);
+        var state = shared.RestoreSingle(pristine);
+        var text = state.FirstText;
+        var projectPath = state.ProjectPath;
+        var managedRoot = state.ManagedRoot;
         var project = new ProjectLocator(Path.GetFullPath(projectPath), Path.GetFileNameWithoutExtension(projectPath));
         using var database = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, new Version(1, 0))
             .OpenOwned(project);
@@ -1622,7 +1703,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
             new SelectionParsingLimits(ParserWorkLimit.Default, SelectionTimeLimitMode.Estimated, null), null);
         AssessmentRecord? root = null;
         if (change == "subset-replacement")
-            root = RecordSelectionAssessment(database, project, capture.Value!.Token, "detail-race-root", null,
+            root = RecordSelectionAssessment(database, project, state.Baseline, "detail-race-root", null,
                 DateTimeOffset.UtcNow.AddMinutes(-1));
 
         using var reached = new ManualResetEventSlim();
@@ -1660,11 +1741,14 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
             switch (change)
             {
                 case "refresh":
-                    SeededProject.SeedText(cache, pristine.Seed);
-                    new FwDataProjectLoader().SavePrivate(cache);
-                    var refreshed = await new BaselineRefresh(new BaselineRepository(database), managedRoot)
-                        .RefreshAsync(cache, project, CancellationToken.None);
-                    Assert.NotEqual(capture.Value!.Token, refreshed);
+                    using (var cache = new FwDataProjectLoader().LoadPrivateCache(projectPath))
+                    {
+                        SeededProject.SeedText(cache, pristine.Seed);
+                        new FwDataProjectLoader().SavePrivate(cache);
+                        var refreshed = await new BaselineRefresh(new BaselineRepository(database), managedRoot)
+                            .RefreshAsync(cache, project, CancellationToken.None);
+                        Assert.NotEqual(state.Baseline, refreshed);
+                    }
                     break;
                 case "default-declaration":
                     new NamedSelectionRepository(database).SetDefault("Changed", [text.TextId], [],
@@ -1675,7 +1759,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
                     var subset = SIL.Motif.Host.Corpus.Selection.Create("Default", selected);
                     var replacementWords = selected.Select(word => new AssessedWord(word, "analysed", [])).ToArray();
                     new AssessmentRepository(database).Record(NewAssessment("detail-race-replacement",
-                        capture.Value!.Token, subset, replacementWords, root.AssessmentId, DateTimeOffset.UtcNow));
+                        state.Baseline, subset, replacementWords, root.AssessmentId, DateTimeOffset.UtcNow));
                     break;
             }
         }
@@ -1694,12 +1778,9 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
     [Fact]
     public async Task OrdinaryRowsLinesAndTokensHaveBudgetsIndependentOfExplicitPins()
     {
-        using var cache = pristine.NewScratch();
-        var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().SavePrivate(cache);
-        var path = cache.ProjectId.Path;
-        var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), Path.Combine(_root, "managed"));
-        Assert.True(capture.Succeeded, capture.Refusal?.Message);
+        var state = shared.RestoreSingle(pristine);
+        var text = state.FirstText;
+        var path = state.ProjectPath;
         var opened = await SelectionReader.OpenAsync(new OpenSelectionReaderRequest(path, [text.TextId], []));
         Assert.True(opened.Succeeded, opened.Refusal?.Message);
         await using var reader = opened.Value!;
@@ -1771,15 +1852,10 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
     [InlineData("subset-replacement")]
     public async Task OpenUsesOneFiniteSnapshotAndLaterReadsRefuseChangedEvidence(string change)
     {
-        Directory.CreateDirectory(_root);
-        using var cache = pristine.NewScratch();
-        var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().SavePrivate(cache);
-        var projectPath = cache.ProjectId.Path;
-        var managedRoot = Path.Combine(_root, "managed");
-        Directory.CreateDirectory(managedRoot);
-        var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), managedRoot);
-        Assert.True(capture.Succeeded, capture.Refusal?.Message);
+        var state = shared.RestoreSingle(pristine);
+        var text = state.FirstText;
+        var projectPath = state.ProjectPath;
+        var managedRoot = state.ManagedRoot;
         var project = new ProjectLocator(Path.GetFullPath(projectPath), Path.GetFileNameWithoutExtension(projectPath));
         using var database = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, new Version(1, 0))
             .OpenOwned(project);
@@ -1790,7 +1866,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
             new NamedSelectionRepository(database).SetDefault("Default", [text.TextId], [],
                 new SelectionParsingLimits(ParserWorkLimit.Default, SelectionTimeLimitMode.Estimated, null), null);
             if (change == "subset-replacement")
-                root = RecordSelectionAssessment(database, project, capture.Value!.Token, "root", null,
+                root = RecordSelectionAssessment(database, project, state.Baseline, "root", null,
                     DateTimeOffset.UtcNow.AddMinutes(-1));
         }
 
@@ -1813,11 +1889,14 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
             switch (change)
             {
                 case "refresh":
-                    SeededProject.SeedText(cache, pristine.Seed);
-                    new FwDataProjectLoader().SavePrivate(cache);
-                    var refreshedToken = await new BaselineRefresh(new BaselineRepository(database), managedRoot)
-                        .RefreshAsync(cache, project, CancellationToken.None);
-                    Assert.NotEqual(capture.Value!.Token, refreshedToken);
+                    using (var cache = new FwDataProjectLoader().LoadPrivateCache(projectPath))
+                    {
+                        SeededProject.SeedText(cache, pristine.Seed);
+                        new FwDataProjectLoader().SavePrivate(cache);
+                        var refreshedToken = await new BaselineRefresh(new BaselineRepository(database), managedRoot)
+                            .RefreshAsync(cache, project, CancellationToken.None);
+                        Assert.NotEqual(state.Baseline, refreshedToken);
+                    }
                     break;
                 case "default-declaration":
                     new NamedSelectionRepository(database).SetDefault("Changed", [text.TextId], [],
@@ -1827,7 +1906,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
                     var selected = root!.Selection.Words.Take(1).ToArray();
                     var selection = SIL.Motif.Host.Corpus.Selection.Create("Default", selected);
                     var replacementWords = selected.Select(word => new AssessedWord(word, "analysed", [])).ToArray();
-                    new AssessmentRepository(database).Record(NewAssessment("replacement", capture.Value!.Token,
+                    new AssessmentRepository(database).Record(NewAssessment("replacement", state.Baseline,
                         selection, replacementWords, "root", DateTimeOffset.UtcNow));
                     break;
             }
@@ -1840,7 +1919,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         var opened = await opening;
         Assert.True(opened.Succeeded, opened.Refusal?.Message);
         using var reader = opened.Value!;
-        Assert.Equal(capture.Value!.Token, reader.Context.Baseline);
+        Assert.Equal(state.Baseline, reader.Context.Baseline);
         var summary = await reader.ReadSummaryAsync(new SelectionViewRequest());
         Assert.False(summary.Succeeded);
         Assert.Equal("texts.evidence-changed", summary.Refusal!.Code);
@@ -1873,15 +1952,9 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
     [Fact]
     public async Task OpenRejectsASuppliedSnapshotAfterItsDefaultDeclarationChanges()
     {
-        Directory.CreateDirectory(_root);
-        using var cache = pristine.NewScratch();
-        var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().SavePrivate(cache);
-        var projectPath = cache.ProjectId.Path;
-        var managedRoot = Path.Combine(_root, "managed");
-        Directory.CreateDirectory(managedRoot);
-        var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), managedRoot);
-        Assert.True(capture.Succeeded, capture.Refusal?.Message);
+        var state = shared.RestoreSingle(pristine);
+        var text = state.FirstText;
+        var projectPath = state.ProjectPath;
         var project = new ProjectLocator(Path.GetFullPath(projectPath), Path.GetFileNameWithoutExtension(projectPath));
         using var database = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, new Version(1, 0))
             .OpenOwned(project);
@@ -1908,21 +1981,15 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
     [Fact]
     public async Task OpenReadsOnlyTheSelectedAssessmentAndReplacementRows()
     {
-        Directory.CreateDirectory(_root);
-        using var cache = pristine.NewScratch();
-        var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().SavePrivate(cache);
-        var projectPath = cache.ProjectId.Path;
-        var managedRoot = Path.Combine(_root, "managed");
-        Directory.CreateDirectory(managedRoot);
-        var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), managedRoot);
-        Assert.True(capture.Succeeded, capture.Refusal?.Message);
+        var state = shared.RestoreSingle(pristine);
+        var text = state.FirstText;
+        var projectPath = state.ProjectPath;
         var project = new ProjectLocator(Path.GetFullPath(projectPath), Path.GetFileNameWithoutExtension(projectPath));
         using var database = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, new Version(1, 0))
             .OpenOwned(project);
         new NamedSelectionRepository(database).SetDefault("Default", [text.TextId], [],
             new SelectionParsingLimits(ParserWorkLimit.Default, SelectionTimeLimitMode.Estimated, null), null);
-        var root = RecordSelectionAssessment(database, project, capture.Value!.Token, "selected-root", null,
+        var root = RecordSelectionAssessment(database, project, state.Baseline, "selected-root", null,
             DateTimeOffset.UtcNow.AddMinutes(-2));
         var assessmentRepository = new AssessmentRepository(database);
         for (var number = 0; number < 20; number++)
@@ -1930,13 +1997,13 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
             var unrelatedForm = $"unrelated-{number}";
             var unrelatedSelection = SIL.Motif.Host.Corpus.Selection.Create(
                 $"Unrelated {number}", [unrelatedForm]);
-            assessmentRepository.Record(NewAssessment($"unrelated-{number}", capture.Value.Token,
+            assessmentRepository.Record(NewAssessment($"unrelated-{number}", state.Baseline,
                 unrelatedSelection, [new AssessedWord(unrelatedForm, "analysed", [])], null,
                 DateTimeOffset.UtcNow.AddMinutes(-1)));
         }
         var replacedForm = root.Selection.Words[0];
         var replacementSelection = SIL.Motif.Host.Corpus.Selection.Create("Default", [replacedForm]);
-        assessmentRepository.Record(NewAssessment("selected-replacement", capture.Value.Token,
+        assessmentRepository.Record(NewAssessment("selected-replacement", state.Baseline,
             replacementSelection, [new AssessedWord(replacedForm, "analysed", [])], root.AssessmentId,
             DateTimeOffset.UtcNow));
 
@@ -2191,15 +2258,9 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
     [Fact]
     public async Task AddedWordsResolveBaselineTargetsOutsideTheChosenTexts()
     {
-        Directory.CreateDirectory(_root);
-        using var cache = pristine.NewScratch();
-        var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().SavePrivate(cache);
-        var projectPath = cache.ProjectId.Path;
-        var managedRoot = Path.Combine(_root, "managed");
-        Directory.CreateDirectory(managedRoot);
-        var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), managedRoot);
-        Assert.True(capture.Succeeded, capture.Refusal?.Message);
+        var state = shared.RestoreSingle(pristine);
+        var text = state.FirstText;
+        var projectPath = state.ProjectPath;
         var project = new ProjectLocator(Path.GetFullPath(projectPath), Path.GetFileNameWithoutExtension(projectPath));
         using var database = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, new Version(1, 0)).OpenOwned(project);
         var form = SeededProject.AnalysedWordForm.Normalize(NormalizationForm.FormD);
@@ -2209,7 +2270,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
             includeResolvedReadings: false, includeWordContext: false);
         Assert.True(current.Succeeded, current.Refusal?.Message);
         var selection = current.Value!.Selection!.Selection;
-        new AssessmentRepository(database).Record(NewAssessment("added-outside-texts", capture.Value!.Token,
+        new AssessmentRepository(database).Record(NewAssessment("added-outside-texts", state.Baseline,
             selection, [new AssessedWord(form, "analysed", [])
             {
                 Morphology = new ParseWordEvidence("selection-test", 0, form, 1,
@@ -2302,15 +2363,9 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
     [Fact]
     public async Task WordsWithoutAssessmentRemainInTheNotAssessedFilter()
     {
-        Directory.CreateDirectory(_root);
-        using var cache = pristine.NewScratch();
-        var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().SavePrivate(cache);
-        var projectPath = cache.ProjectId.Path;
-        var managedRoot = Path.Combine(_root, "managed");
-        Directory.CreateDirectory(managedRoot);
-        var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), managedRoot);
-        Assert.True(capture.Succeeded, capture.Refusal?.Message);
+        var state = shared.RestoreSingle(pristine);
+        var text = state.FirstText;
+        var projectPath = state.ProjectPath;
         var project = new ProjectLocator(Path.GetFullPath(projectPath), Path.GetFileNameWithoutExtension(projectPath));
         using var database = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, new Version(1, 0)).OpenOwned(project);
         var opened = await SelectionReader.OpenAsync(database, new SelectionReadRequest(
@@ -2344,22 +2399,16 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
     public async Task DisplayedEvidenceKeepsItsNamedRootAcrossTextScopesAndGuardsWrites(
         string change, bool current, bool shownAssessment)
     {
-        Directory.CreateDirectory(_root);
-        using var cache = pristine.NewScratch();
-        var first = SeededProject.SeedText(cache, pristine.Seed);
-        var other = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().SavePrivate(cache);
-        var projectPath = cache.ProjectId.Path;
-        var managedRoot = Path.Combine(_root, "managed");
-        Directory.CreateDirectory(managedRoot);
-        var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), managedRoot);
-        Assert.True(capture.Succeeded, capture.Refusal?.Message);
+        var state = shared.RestoreTwo(pristine);
+        var first = state.FirstText;
+        var other = state.SecondText!;
+        var projectPath = state.ProjectPath;
         var project = new ProjectLocator(Path.GetFullPath(projectPath), Path.GetFileNameWithoutExtension(projectPath));
         using var database = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, new Version(1, 0)).OpenOwned(project);
         var key = ProjectWorkspaceKey.Compute(project);
         new NamedSelectionRepository(database).SetDefault("Default", [first.TextId], [],
             new SelectionParsingLimits(ParserWorkLimit.Default, SelectionTimeLimitMode.Estimated, null), null);
-        var root = RecordSelectionAssessment(database, project, capture.Value!.Token, "displayed-root", null,
+        var root = RecordSelectionAssessment(database, project, state.Baseline, "displayed-root", null,
             DateTimeOffset.UtcNow.AddMinutes(-1));
         var original = await SelectionReader.OpenAsync(database, new SelectionReadRequest(key, [first.TextId], [])
             { ProjectPath = projectPath });
@@ -2392,7 +2441,7 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
             new NamedSelectionRepository(database).SetDefault("Changed", [other.TextId], [],
                 new SelectionParsingLimits(ParserWorkLimit.Default, SelectionTimeLimitMode.Estimated, null), null);
         if (change is "exploratory" or "replacement")
-            new AssessmentRepository(database).Record(NewAssessment("displayed-later", capture.Value.Token,
+            new AssessmentRepository(database).Record(NewAssessment("displayed-later", state.Baseline,
                 root.Selection, root.Words!, change == "replacement" ? root.AssessmentId : null,
                 DateTimeOffset.UtcNow));
 
@@ -2429,21 +2478,15 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
     [InlineData("wrong-origin")]
     public async Task DisplayedEvidenceRefusesMismatchedNamedDescriptors(string fault)
     {
-        Directory.CreateDirectory(_root);
-        using var cache = pristine.NewScratch();
-        var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().SavePrivate(cache);
-        var projectPath = cache.ProjectId.Path;
-        var managedRoot = Path.Combine(_root, "managed");
-        Directory.CreateDirectory(managedRoot);
-        var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), managedRoot);
-        Assert.True(capture.Succeeded, capture.Refusal?.Message);
+        var state = shared.RestoreSingle(pristine);
+        var text = state.FirstText;
+        var projectPath = state.ProjectPath;
         var project = new ProjectLocator(Path.GetFullPath(projectPath), Path.GetFileNameWithoutExtension(projectPath));
         using var database = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, new Version(1, 0)).OpenOwned(project);
         var key = ProjectWorkspaceKey.Compute(project);
         new NamedSelectionRepository(database).SetDefault("Default", [text.TextId], [],
             new SelectionParsingLimits(ParserWorkLimit.Default, SelectionTimeLimitMode.Estimated, null), null);
-        RecordSelectionAssessment(database, project, capture.Value!.Token, "displayed-valid", null,
+        RecordSelectionAssessment(database, project, state.Baseline, "displayed-valid", null,
             DateTimeOffset.UtcNow);
         var opened = await SelectionReader.OpenAsync(database, new SelectionReadRequest(key, [text.TextId], []));
         Assert.True(opened.Succeeded, opened.Refusal?.Message);
@@ -2471,16 +2514,10 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
     [Fact]
     public async Task PlainSentenceContextUsesExactUncheckedTextAnchorsAndHydratesNoWordformDetail()
     {
-        Directory.CreateDirectory(_root);
-        using var cache = pristine.NewScratch();
-        var chosen = SeededProject.SeedText(cache, pristine.Seed);
-        var uncheckedText = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().SavePrivate(cache);
-        var projectPath = cache.ProjectId.Path;
-        var managedRoot = Path.Combine(_root, "managed");
-        Directory.CreateDirectory(managedRoot);
-        var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), managedRoot);
-        Assert.True(capture.Succeeded, capture.Refusal?.Message);
+        var state = shared.RestoreTwo(pristine);
+        var chosen = state.FirstText;
+        var uncheckedText = state.SecondText!;
+        var projectPath = state.ProjectPath;
         var project = new ProjectLocator(Path.GetFullPath(projectPath), Path.GetFileNameWithoutExtension(projectPath));
         using var database = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, new Version(1, 0)).OpenOwned(project);
         var opened = await SelectionReader.OpenAsync(database, new SelectionReadRequest(
@@ -2558,15 +2595,9 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
     [Fact]
     public async Task VisibleWordDetailBatchSharesWritingSystemRowsWithoutReadingSentencesAndRejectsUnknownTargets()
     {
-        Directory.CreateDirectory(_root);
-        using var cache = pristine.NewScratch();
-        var text = SeededProject.SeedText(cache, pristine.Seed);
-        new FwDataProjectLoader().SavePrivate(cache);
-        var projectPath = cache.ProjectId.Path;
-        var managedRoot = Path.Combine(_root, "managed");
-        Directory.CreateDirectory(managedRoot);
-        var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), managedRoot);
-        Assert.True(capture.Succeeded, capture.Refusal?.Message);
+        var state = shared.RestoreSingle(pristine);
+        var text = state.FirstText;
+        var projectPath = state.ProjectPath;
         var project = new ProjectLocator(Path.GetFullPath(projectPath), Path.GetFileNameWithoutExtension(projectPath));
         using var database = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, new Version(1, 0)).OpenOwned(project);
         var opened = await SelectionReader.OpenAsync(database, new SelectionReadRequest(
