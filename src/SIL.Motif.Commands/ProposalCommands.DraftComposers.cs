@@ -60,23 +60,6 @@ public static partial class ProposalCommands
 
     private static DraftComposer[] LegacyComposers() => new DraftComposer[]
     {
-        new("compose-author-phonological-rule", "AuthorPhonologicalRule", ["phonological-rules"], (cache, input, _) =>
-                AuthorPhonologicalRuleComposer.Build(cache, AuthorPhonologicalRuleIntentParser.Parse(input)),
-            RelatedObjects: (cache, input) =>
-            {
-                var intent = AuthorPhonologicalRuleIntentParser.Parse(input);
-                return MultiMemberOutputWarning.Read(cache, intent.Outcomes.SelectMany(outcome => outcome.Output))
-                    .Concat(AlphaRuleComposeWarning.Read(cache, intent)).ToArray();
-            }),
-        new("compose-author-metathesis-rule", "AuthorMetathesisRule", ["phonological-rules"], (cache, input, _) =>
-            AuthorMetathesisRuleComposer.Build(cache, AuthorMetathesisRuleIntentParser.Parse(input))),
-        new("compose-author-lexical-entry", "AuthorLexicalEntry", ["lexical-entries-and-glosses", "senses-and-definitions"], (cache, input, _) =>
-                AuthorLexicalEntryComposer.Build(cache, AuthorLexicalEntryIntentParser.Parse(input)),
-            RelatedObjects: (cache, input) => DerivationDirection.Read(cache, AuthorLexicalEntryIntentParser.Parse(input).Msa)),
-        new("compose-author-stem-name", "AuthorStemName", ["stem-alternation"], (cache, input, _) =>
-            AuthorStemNameComposer.Build(cache, AuthorStemNameIntentParser.Parse(input))),
-        new("compose-author-alternate-form", "AuthorAlternateForm", ["stem-alternation", "conditioned-allomorphy", "lexical-entries-and-glosses"], (cache, input, _) =>
-            AuthorAlternateFormComposer.Build(cache, AuthorAlternateFormIntentParser.Parse(input))),
         new("compose-author-text", "AuthorText", ["texts-and-analyses"], (cache, input, _) =>
             AuthorTextDraftBuilder.Build(cache, AuthorTextIntentParser.Parse(input)),
             RelatedObjects: (cache, input) => AuthorTextExisting.Check(cache, AuthorTextIntentParser.Parse(input)) is { } held ? [held] : []),

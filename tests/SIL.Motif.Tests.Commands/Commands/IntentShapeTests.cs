@@ -121,6 +121,111 @@ public sealed class IntentShapeTests
     [Fact]
     public void FieldNamesMustBeUnique() =>
         Assert.Throws<ArgumentException>(() => IntentShape.Of(Field.Text("a"), Field.Flag("a")));
+
+    [Fact]
+    public void OmitFromSchemaKeepsFieldAcceptedAndTrackedWhileOmittingItFromJsonSchema()
+    {
+        var id = Id(1);
+        var shape = IntentShape.Of(Field.Text("name", required: true), Field.Id("hidden").OmitFromSchema());
+        shape.RequireClosed(Json($$"""{"name":"n","hidden":"{{id}}"}"""), "Demo");
+        Assert.Equal(new[] { id }, shape.References(Json($$"""{"name":"n","hidden":"{{id}}"}""")).Select(x => x.Value));
+        var properties = shape.ToJsonSchema()["properties"]!.AsObject();
+        Assert.True(properties.ContainsKey("name"));
+        Assert.False(properties.ContainsKey("hidden"));
+    }
+
+    [Fact]
+    public void OmitFromSchemaRefusesRequiredTogetherAndAtMostOneFields()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            IntentShape.Of(Field.Text("a", required: true).OmitFromSchema()));
+        Assert.Throws<ArgumentException>(() =>
+            IntentShape.Of(Field.Text("a"), Field.Text("b").OmitFromSchema()).Together("a", "b"));
+        Assert.Throws<ArgumentException>(() =>
+            IntentShape.Of(Field.Text("a"), Field.Text("b").OmitFromSchema()).AtMostOne("a", "b"));
+        Assert.Throws<ArgumentException>(() =>
+            IntentShape.Of(Field.Text("a"), Field.Text("b").OmitFromSchema()).ExclusiveChoice(("a", ["b"])));
+        Assert.Throws<ArgumentException>(() =>
+            IntentShape.Of(Field.Text("a").OmitFromSchema(), Field.Text("b")).ExclusiveChoice(("a", ["b"])));
+    }
+
+    [Fact]
+    public void WithoutSchemaDescriptionRecordsTopLevelOmissionWithoutChangingSchema()
+    {
+        var shape = IntentShape.Of(
+            Field.Text("name"),
+            Field.Nested("placement", Placement).WithoutSchemaDescription(),
+            Field.Id("hidden").OmitFromSchema().WithoutSchemaDescription());
+        Assert.Equal(new[] { "placement" }, shape.UndescribedSchemaFields);
+        Assert.True(shape.ToJsonSchema()["properties"]!.AsObject().ContainsKey("placement"));
+    }
+
+    [Fact]
+    public void IntegerBoundsAndItemBoundsEmitExpectedSchemaKeywords()
+    {
+        var shape = IntentShape.Of(
+            Field.Integer("minimum", min: 0, max: 100),
+            Field.Integer("maximum", min: -1, max: 100),
+            Field.Nested("items", Placement, many: true).WithMinItems(1).WithMaxItems(8));
+        var properties = shape.ToJsonSchema()["properties"]!.AsObject();
+        Assert.Equal("integer", properties["minimum"]!["type"]!.GetValue<string>());
+        Assert.Equal(0, properties["minimum"]!["minimum"]!.GetValue<int>());
+        Assert.Equal(100, properties["minimum"]!["maximum"]!.GetValue<int>());
+        Assert.Equal(-1, properties["maximum"]!["minimum"]!.GetValue<int>());
+        Assert.Equal(1, properties["items"]!["minItems"]!.GetValue<int>());
+        Assert.Equal(8, properties["items"]!["maxItems"]!.GetValue<int>());
+        Assert.Throws<ArgumentException>(() =>
+            IntentShape.Of(Field.Nested("bad", Placement, many: true).WithMinItems(5).WithMaxItems(2)));
+    }
+
+    [Fact]
+    public void NestedGroupsValidatesTracksReferencesAndEmitsNestedArraySchema()
+    {
+        var feature = Id(1);
+        var value = Id(2);
+        var groupShape = IntentShape.Of(Field.Id("feature", required: true), Field.Id("value", required: true));
+        var shape = IntentShape.Of(Field.NestedGroups("regions", groupShape, required: true));
+        var authored = Json($$"""{"regions":[[{"feature":"{{feature}}","value":"{{value}}"}]]}""");
+        shape.RequireClosed(authored, "Demo");
+        Assert.Throws<ContractParseException>(() =>
+            shape.RequireClosed(Json("""{"regions":[[{"feature":"x","bogus":1}]]}"""), "Demo"));
+        Assert.Equal(new[] { feature, value }, shape.References(authored).Select(id => id.Value));
+        var regions = shape.ToJsonSchema()["properties"]!["regions"]!.AsObject();
+        Assert.Equal("array", regions["type"]!.GetValue<string>());
+        Assert.Equal("array", regions["items"]!["type"]!.GetValue<string>());
+        Assert.Equal("object", regions["items"]!["items"]!["type"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void ExclusiveChoiceEmitsOneOfSchemaAndValidatesArguments()
+    {
+        var shape = IntentShape.Of(
+            Field.Text("output"),
+            Field.Text("rightHandSides"),
+            Field.Text("left"))
+            .ExclusiveChoice(
+                ("output", ["rightHandSides"]),
+                ("rightHandSides", ["output", "left"]));
+        var oneOf = shape.ToJsonSchema()["oneOf"]!.AsArray();
+        Assert.Equal(2, oneOf.Count);
+        Assert.Equal("output", oneOf[0]!["required"]![0]!.GetValue<string>());
+        Assert.Equal("rightHandSides", oneOf[0]!["not"]!["required"]![0]!.GetValue<string>());
+        Assert.Equal("rightHandSides", oneOf[1]!["required"]![0]!.GetValue<string>());
+        Assert.Equal(2, oneOf[1]!["not"]!["anyOf"]!.AsArray().Count);
+        Assert.Throws<ArgumentException>(() =>
+            IntentShape.Of(Field.Text("a")).ExclusiveChoice(("a", [])));
+    }
+
+    [Fact]
+    public void ComposerExposureCliUsageFlowsThroughDescriptor()
+    {
+        var withOverride = ProposalCommands.ComposerDescriptors.Single(d => d.Verb == "compose-author-lexeme-form");
+        Assert.Equal(
+            "compose-author-lexeme-form --draft <name> --project <fwdata> --intent '{\"entry\":...,\"morphType\":...,\"ws\":...,\"text\":...}' [--json]",
+            withOverride.CliUsage);
+        var withoutOverride = ProposalCommands.ComposerDescriptors.Single(d => d.Verb == "compose-author-alternate-form");
+        Assert.Null(withoutOverride.CliUsage);
+    }
 }
 
 [Trait("MotifTestLevel", "Unit")]

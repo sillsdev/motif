@@ -152,11 +152,11 @@ public sealed class FindComposerTests
     [Fact]
     public void ATypedComposerCarriesItsOwnSchemaAndALegacyOneSaysHelpDescribesIt()
     {
-        var typed = Assert.Single(Run(null, "stem-alternation").Results, r => r.Verb == "compose-edit-stem-allomorph-stem-name");
+        var typed = Assert.Single(Run(null, "stem-alternation").Results, r => r.Verb == "compose-author-stem-name");
         Assert.NotNull(typed.IntentSchema);
         Assert.Equal("shape", typed.SchemaSource);
 
-        var legacy = Assert.Single(Run(null, "stem-alternation").Results, r => r.Verb == "compose-author-stem-name");
+        var legacy = Assert.Single(Run(null, "texts-and-analyses").Results, r => r.Verb == "compose-author-text");
         Assert.Null(legacy.IntentSchema);
         Assert.Equal("help", legacy.SchemaSource);
     }

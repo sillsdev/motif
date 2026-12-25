@@ -34,11 +34,6 @@ internal static class AgentTools
     private static readonly (string, JsonObject, bool)[] NoArguments = [];
     private static readonly string[] BatchComposerVerbs =
     [
-        "compose-author-phonological-rule",
-        "compose-author-metathesis-rule",
-        "compose-author-stem-name",
-        "compose-author-lexical-entry",
-        "compose-author-alternate-form",
         "compose-author-text",
         "compose-edit-analysis-decision",
     ];
@@ -385,7 +380,8 @@ internal static class AgentTools
                 r => "Run motif_dry_run and motif_trial on positive and negative words, revise, then Finalize."))) { ComposerVerb = "compose-author-environment" },
 
         new("motif_add_phonological_rule",
-            string.Empty,
+            ComposerTools.Describe("compose-author-phonological-rule") +
+            "\nDraftName: The name of the Draft being authored.\nIntentJson: The closed semantic intent JSON accepted by this composer.",
             AgentClass.Draft,
             RuleComposerSchema(),
             false,
@@ -395,10 +391,11 @@ internal static class AgentTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorPhonologicalRule(
                 new(c.ProjectPath, c.ProductVersion, a.Required("draft"), a.IntentJson("name", "direction", "input",
                     "output", "left", "right", "placement", "rightHandSides", "inputCategories")), c.Actor),
-                r => $"Draft now has {r.OperationCount} operations. Run motif_dry_run and motif_trial, revise, then Finalize."))) { Requests = [typeof(ComposeAuthorPhonologicalRuleRequest)] },
+                r => $"Draft now has {r.OperationCount} operations. Run motif_dry_run and motif_trial, revise, then Finalize."))) { ComposerVerb = "compose-author-phonological-rule" },
 
         new("motif_add_metathesis_rule",
-            string.Empty,
+            ComposerTools.Describe("compose-author-metathesis-rule") +
+            "\nDraftName: The name of the Draft being authored.\nIntentJson: The closed semantic intent JSON accepted by this composer.",
             AgentClass.Draft,
             MetathesisRuleSchema(),
             false,
@@ -408,7 +405,7 @@ internal static class AgentTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorMetathesisRule(
                 new(c.ProjectPath, c.ProductVersion, a.Required("draft"), a.IntentJson("name", "direction", "left",
                     "leftSwitch", "middle", "middleWith", "rightSwitch", "right", "placement")), c.Actor),
-                r => $"Draft now has {r.OperationCount} operations. Run motif_dry_run and motif_trial, revise, then Finalize."))) { Requests = [typeof(ComposeAuthorMetathesisRuleRequest)] },
+                r => $"Draft now has {r.OperationCount} operations. Run motif_dry_run and motif_trial, revise, then Finalize."))) { ComposerVerb = "compose-author-metathesis-rule" },
 
         new("motif_add_affix_slot",
             ComposerTools.Describe("compose-author-affix-slot") +
@@ -467,7 +464,8 @@ internal static class AgentTools
             { ComposerVerb = "compose-author-inflection-class" },
 
         new("motif_add_stem_name",
-            string.Empty,
+            ComposerTools.Describe("compose-author-stem-name") +
+            "\nDraftName: The Draft to append the authored operations to.\nIntentJson: The closed stem name input, resolved against the prepared Draft.",
             AgentClass.Draft,
             Schema.Object(
                 ("draft", Schema.String("The Draft name from motif_start_proposal."), true),
@@ -483,10 +481,11 @@ internal static class AgentTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorStemName(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"), a.IntentJson("category", "name", "ws", "abbreviation", "regions")), c.Actor),
                 r => "Attaching the created stem name to an allomorph is separate; Dry Run and Trial before Finalize.")))
-            { Requests = [typeof(ComposeAuthorStemNameRequest)] },
+            { ComposerVerb = "compose-author-stem-name" },
 
         new("motif_add_lexical_entry",
-            string.Empty,
+            ComposerTools.Describe("compose-author-lexical-entry") +
+            "\nDraftName: The name of the Draft being authored.\nIntentJson: The closed semantic intent JSON accepted by this composer.",
             AgentClass.Draft,
             Schema.Object(
                 ("draft", Schema.String("The draft name from motif_start_proposal."), true),
@@ -514,10 +513,11 @@ internal static class AgentTools
                 c.ProjectPath, c.ProductVersion, a.Required("draft"),
                 a.IntentJson("form", "formWs", "morphType", "gloss", "analysisWs", "definition", "msa", "inflectionClasses",
                     "environments")), c.Actor),
-                r => $"Draft now has {r.OperationCount} changes. Dry Run, try the new word with motif_explain, then Finalize; nothing touches the live project until Apply."))) { Requests = [typeof(ComposeAuthorLexicalEntryRequest)] },
+                r => $"Draft now has {r.OperationCount} changes. Dry Run, try the new word with motif_explain, then Finalize; nothing touches the live project until Apply."))) { ComposerVerb = "compose-author-lexical-entry" },
 
         new("motif_add_alternate_form",
-            string.Empty,
+            ComposerTools.Describe("compose-author-alternate-form") +
+            "\nDraftName: The name of the Draft being authored.\nIntentJson: The closed semantic intent JSON accepted by this composer.",
             AgentClass.Draft,
             Schema.Object(
                 ("draft", Schema.String("The draft name from motif_start_proposal."), true),
@@ -537,7 +537,7 @@ internal static class AgentTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorAlternateForm(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"),
                 a.IntentJson("entry", "form", "formWs", "morphType", "environments", "inflectionClasses", "placement")), c.Actor),
-                r => $"Draft now has {r.OperationCount} changes. Dry Run, try the affected words with motif_explain, then Finalize; nothing touches the live project until Apply."))) { Requests = [typeof(ComposeAuthorAlternateFormRequest)] },
+                r => $"Draft now has {r.OperationCount} changes. Dry Run, try the affected words with motif_explain, then Finalize; nothing touches the live project until Apply."))) { ComposerVerb = "compose-author-alternate-form" },
 
         new("motif_add_part_of_speech",
             ComposerTools.Describe("compose-author-part-of-speech") +

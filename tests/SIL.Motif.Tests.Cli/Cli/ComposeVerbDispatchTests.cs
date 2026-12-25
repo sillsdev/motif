@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using SIL.Motif.Commands;
 using Xunit;
 
 namespace SIL.Motif.Tests.Cli;
@@ -6,22 +7,25 @@ namespace SIL.Motif.Tests.Cli;
 public sealed class ComposeVerbDispatchTests
 {
     [Fact]
-    public void EveryVerbOfTheSoundSystemComposeBlockHasItsOwnArmAndNoComposerIsTheDefault()
+    public void TheLegacySoundSystemComposeBlockIsGoneAndItsVerbsAreTypedDescriptors()
     {
         var source = File.ReadAllText(Path.Combine(FindRepoRoot(), "src", "SIL.Motif.Cli", "Program.cs"));
-        var split = source.IndexOf("var soundOutcome", StringComparison.Ordinal);
-        Assert.True(split > 0, "The sound-system compose block was not found.");
-        var start = source.LastIndexOf("break;", split, StringComparison.Ordinal);
-        var end = source.IndexOf("break;", split, StringComparison.Ordinal);
-        var block = source[start..end];
-        split -= start;
-        var labels = Regex.Matches(block[..split], "case \"(compose-[a-z-]+)\":").Select(m => m.Groups[1].Value).ToList();
-        var arms = block[split..];
+        Assert.DoesNotContain("var soundOutcome", source, StringComparison.Ordinal);
 
-        Assert.NotEmpty(labels);
-        foreach (var verb in labels)
-            Assert.Matches("\"" + Regex.Escape(verb) + "\"\\s*=>", arms);
-        Assert.DoesNotMatch("_\\s*=>\\s*ProposalCommands\\.Compose", arms);
+        var typed = ProposalCommands.ComposerDescriptors.Select(descriptor => descriptor.Verb)
+            .ToHashSet(StringComparer.Ordinal);
+        foreach (var verb in new[]
+                 {
+                     "compose-author-phonological-rule",
+                     "compose-author-metathesis-rule",
+                     "compose-author-stem-name",
+                     "compose-author-lexical-entry",
+                     "compose-author-alternate-form",
+                 })
+        {
+            Assert.Contains(verb, typed);
+            Assert.DoesNotMatch($"case \"{Regex.Escape(verb)}\":", source);
+        }
     }
 
     private static string FindRepoRoot()

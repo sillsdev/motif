@@ -885,32 +885,6 @@ try
                     actor, commandCitation));
             break;
 
-        case "compose-author-phonological-rule":
-        case "compose-author-metathesis-rule":
-        case "compose-author-stem-name":
-        case "compose-author-lexical-entry":
-        case "compose-author-alternate-form":
-            if (!flags.TryGetValue("draft", out var soundDraft) ||
-                !flags.TryGetValue("project", out var soundProject) ||
-                !flags.TryGetValue("intent", out var soundIntent))
-                return Usage("Usage: motif " + verb + " --draft <name> --project <fwdata> --intent '<closed intent JSON>'", asJson);
-            var soundOutcome = ComposeWithCitation(soundProject, soundDraft, soundIntent, () => verb switch
-            {
-                "compose-author-phonological-rule" => ProposalCommands.ComposeAuthorPhonologicalRule(
-                    new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
-                "compose-author-metathesis-rule" => ProposalCommands.ComposeAuthorMetathesisRule(
-                    new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
-                "compose-author-stem-name" => ProposalCommands.ComposeAuthorStemName(
-                    new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
-                "compose-author-lexical-entry" => ProposalCommands.ComposeAuthorLexicalEntry(
-                    new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
-                "compose-author-alternate-form" => ProposalCommands.ComposeAuthorAlternateForm(
-                    new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
-                _ => throw new InvalidOperationException($"'{verb}' has a compose case label but no composer arm."),
-            });
-            result = RenderProposal(soundOutcome);
-            break;
-
         case "compose-batch":
             if (!flags.TryGetValue("draft", out var batchDraft) ||
                 !flags.TryGetValue("project", out var batchProject) ||
