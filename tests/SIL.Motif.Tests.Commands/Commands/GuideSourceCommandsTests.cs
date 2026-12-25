@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Core.Text;
@@ -30,9 +31,303 @@ namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Typed sources (#1280): staged as Proposal operations, written to the "Guide Sources" list in FieldWorks, cited by a linked line.</summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
-public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
+public sealed class GuideSourceCommandsTests(
+    PristineProjectFixture pristine,
+    GuideSourceCommandsTests.SharedGuideSourceFixture shared)
+    : IClassFixture<GuideSourceCommandsTests.SharedGuideSourceFixture>
 {
-    private string Project() => ProjectWith(SeededGdrs.Seed);
+    public sealed class SharedGuideSourceFixture : IDisposable
+    {
+        private readonly TestTempDirectory _snapshotRoot = TestTempDirectory.Create("motif-guide-source-snapshots-");
+        private readonly string _workDir;
+        private readonly string _baseDir;
+        private readonly string _oneGrammarDir;
+        private readonly string _twoGrammarsDir;
+        private string? _projectPath;
+        private bool _baseBuilt;
+        private bool _oneGrammarBuilt;
+        private bool _twoGrammarsBuilt;
+
+        public SharedGuideSourceFixture()
+        {
+            try
+            {
+                _workDir = _snapshotRoot.Combine("work");
+                _baseDir = _snapshotRoot.Combine("base");
+                _oneGrammarDir = _snapshotRoot.Combine("one-grammar");
+                _twoGrammarsDir = _snapshotRoot.Combine("two-grammars");
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        internal string RestoreBase(PristineProjectFixture pristine)
+        {
+            EnsureBaseBuilt(pristine);
+            RestoreDirectory(_baseDir, _workDir);
+            return _projectPath!;
+        }
+
+        internal string RestoreOneGrammarApplied(PristineProjectFixture pristine)
+        {
+            EnsureOneGrammarBuilt(pristine);
+            RestoreDirectory(_oneGrammarDir, _workDir);
+            return _projectPath!;
+        }
+
+        internal string RestoreTwoGrammarsApplied(PristineProjectFixture pristine)
+        {
+            EnsureTwoGrammarsBuilt(pristine);
+            RestoreDirectory(_twoGrammarsDir, _workDir);
+            return _projectPath!;
+        }
+
+        private void EnsureBaseBuilt(PristineProjectFixture pristine)
+        {
+            if (_baseBuilt) return;
+            try
+            {
+                var copied = pristine.CopyProjectFile();
+                var sourceDir = Path.GetDirectoryName(copied)!;
+                var fwDataName = Path.GetFileName(copied);
+                var projectDir = Path.Combine(_workDir, Path.GetFileName(sourceDir));
+                ResetWorkDir(_workDir);
+                CopyDirectory(sourceDir, projectDir);
+                var projectPath = Path.Combine(projectDir, fwDataName);
+                using (var cache = new FwDataProjectLoader().LoadPrivateCache(projectPath))
+                {
+                    AddGuideStyles(cache);
+                    SeededGdrs.Seed(cache);
+                    new FwDataProjectLoader().SavePrivate(cache);
+                }
+                Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), RootFor(projectPath)).Succeeded);
+                SnapshotDirectoryAtomic(_workDir, _baseDir);
+                _projectPath = projectPath;
+                _baseBuilt = true;
+            }
+            catch
+            {
+                QuiesceAllDatabases(_workDir);
+                TryDeleteDirectory(_workDir);
+                TryDeleteDirectory(_baseDir);
+                _projectPath = null;
+                _baseBuilt = false;
+                throw;
+            }
+        }
+
+        private void EnsureOneGrammarBuilt(PristineProjectFixture pristine)
+        {
+            if (_oneGrammarBuilt) return;
+            EnsureBaseBuilt(pristine);
+            try
+            {
+                RestoreDirectory(_baseDir, _workDir);
+                var path = _projectPath!;
+                Staged(GuideSourceCommands.Add(Grammar(path), TestActors.Person));
+                Applied(path);
+                SnapshotDirectoryAtomic(_workDir, _oneGrammarDir);
+                _oneGrammarBuilt = true;
+            }
+            catch
+            {
+                QuiesceAllDatabases(_workDir);
+                TryDeleteDirectory(_workDir);
+                TryDeleteDirectory(_oneGrammarDir);
+                _oneGrammarBuilt = false;
+                throw;
+            }
+        }
+
+        private void EnsureTwoGrammarsBuilt(PristineProjectFixture pristine)
+        {
+            if (_twoGrammarsBuilt) return;
+            EnsureBaseBuilt(pristine);
+            try
+            {
+                RestoreDirectory(_baseDir, _workDir);
+                var path = _projectPath!;
+                Staged(GuideSourceCommands.Add(Grammar(path, "A Grammar of Koro"), TestActors.Person));
+                Staged(GuideSourceCommands.Add(Grammar(path, "A Second Grammar"), TestActors.Person));
+                Applied(path);
+                SnapshotDirectoryAtomic(_workDir, _twoGrammarsDir);
+                _twoGrammarsBuilt = true;
+            }
+            catch
+            {
+                QuiesceAllDatabases(_workDir);
+                TryDeleteDirectory(_workDir);
+                TryDeleteDirectory(_twoGrammarsDir);
+                _twoGrammarsBuilt = false;
+                throw;
+            }
+        }
+
+        private static string StorePathFor(string fwDataPath)
+        {
+            var full = Path.GetFullPath(fwDataPath);
+            var project = new ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string targetDir)
+        {
+            QuiesceAndCheckpoint(sourceDir);
+            var stagingDir = targetDir + ".staging";
+            TryDeleteDirectory(stagingDir);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                if (Directory.Exists(targetDir))
+                    Directory.Delete(targetDir, recursive: true);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static void RestoreDirectory(string snapshotDir, string workDir)
+        {
+            var stores = CollectStorePaths(snapshotDir, workDir);
+            QuiesceAllDatabases(workDir, stores);
+            if (Directory.Exists(workDir))
+                Directory.Delete(workDir, recursive: true);
+            foreach (var store in stores)
+                StoreFiles.DeleteOrphanSidecars(store);
+            CopyDirectory(snapshotDir, workDir);
+        }
+
+        private static void ResetWorkDir(string workDir)
+        {
+            var stores = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            QuiesceAllDatabases(workDir, stores);
+            if (Directory.Exists(workDir))
+                Directory.Delete(workDir, recursive: true);
+            foreach (var store in stores)
+                StoreFiles.DeleteOrphanSidecars(store);
+        }
+
+        private static HashSet<string> CollectStorePaths(string snapshotDir, string workDir)
+        {
+            var stores = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var pattern in new[] { "*.fwdata", "*.motif.db", "motif.db" })
+            {
+                foreach (var file in Directory.GetFiles(snapshotDir, pattern, SearchOption.AllDirectories))
+                {
+                    var projected = Path.Combine(workDir, Path.GetRelativePath(snapshotDir, file));
+                    stores.Add(pattern == "*.fwdata" ? StorePathFor(projected) : projected);
+                }
+            }
+            return stores;
+        }
+
+        private static void QuiesceAndCheckpoint(string root)
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+            {
+                foreach (var databasePath in Directory.EnumerateFiles(root, pattern, SearchOption.AllDirectories))
+                {
+                    StoreFiles.Quiesce(databasePath);
+                    if (!File.Exists(databasePath)) continue;
+                    if (databasePath.EndsWith(".motif.db", StringComparison.OrdinalIgnoreCase))
+                    {
+                        MotifDatabase.CheckpointHeldExclusively(databasePath);
+                        StoreFiles.Quiesce(databasePath);
+                    }
+                    else
+                    {
+                        CheckpointMachineDatabase(databasePath);
+                    }
+                }
+            }
+        }
+
+        private static void CheckpointMachineDatabase(string databasePath)
+        {
+            using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+                   {
+                       DataSource = databasePath,
+                       Mode = SqliteOpenMode.ReadWrite,
+                       Pooling = false,
+                       DefaultTimeout = 30,
+                   }.ToString()))
+            {
+                connection.Open();
+                using var command = connection.CreateCommand();
+                command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                using var reader = command.ExecuteReader();
+                // Columns: busy, log frames, checkpointed frames; the last two are -1 outside WAL mode.
+                if (!reader.Read() || reader.GetInt64(0) != 0 || reader.GetInt64(1) > 0)
+                    throw new IOException($"SQLite checkpoint remained busy for {databasePath}.");
+            }
+            StoreFiles.Quiesce(databasePath);
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (IsSkippedCopyFile(file)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+                File.SetLastWriteTimeUtc(destination, File.GetLastWriteTimeUtc(file));
+            }
+        }
+
+        private static bool IsSkippedCopyFile(string file) =>
+            file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-wal", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-shm", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-journal", StringComparison.OrdinalIgnoreCase);
+
+        internal static void QuiesceAllDatabases(string root, HashSet<string>? collected = null)
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+            {
+                string[] paths;
+                try { paths = Directory.GetFiles(root, pattern, SearchOption.AllDirectories); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+                foreach (var databasePath in paths)
+                {
+                    collected?.Add(databasePath);
+                    try { StoreFiles.Quiesce(databasePath); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                }
+            }
+        }
+
+        private static void TryDeleteDirectory(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            QuiesceAllDatabases(_snapshotRoot.FullName);
+            _snapshotRoot.Dispose();
+        }
+    }
+
+    private string Project() => shared.RestoreBase(pristine);
+    private string ProjectWithGrammarApplied() => shared.RestoreOneGrammarApplied(pristine);
+    private string ProjectWithTwoGrammarsApplied() => shared.RestoreTwoGrammarsApplied(pristine);
 
     private static GuideSourceAddRequest Grammar(string path, string title = "A Grammar of Koro") =>
         new(path, "grammar", title, Citation: "Smith 1998, 2nd ed.", Edition: "2");
@@ -77,9 +372,7 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
     [Fact]
     public void AnAddAfterTheListExistsReusesTheListAndTheKindItem()
     {
-        var path = Project();
-        Staged(GuideSourceCommands.Add(Grammar(path), TestActors.Person));
-        Applied(path);
+        var path = ProjectWithGrammarApplied();
         var second = Staged(GuideSourceCommands.Add(Grammar(path, "A Second Grammar"), TestActors.Person));
         Assert.False(second.ListCreated);
         Assert.False(second.KindCreated);
@@ -143,10 +436,8 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
     [InlineData("link,edit,link")]
     public void LinksAndEditsOfOneSectionInOneDraftKeepEveryLine(string order)
     {
-        var path = Project();
+        var path = ProjectWithTwoGrammarsApplied();
         var sources = new[] { "A Grammar of Koro", "A Second Grammar" };
-        foreach (var title in sources) Staged(GuideSourceCommands.Add(Grammar(path, title), TestActors.Person));
-        Applied(path);
         var before = DiscussionOf(path, "GDR-2");
         var expected = before.ToList();
         var next = 0;
@@ -171,9 +462,7 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
     [Fact]
     public void LinkingTheSameSourceTwiceInOneDraftIsUnchangedAndKeepsTheFirstOperation()
     {
-        var path = Project();
-        Staged(GuideSourceCommands.Add(Grammar(path), TestActors.Person));
-        Applied(path);
+        var path = ProjectWithGrammarApplied();
         var before = DiscussionOf(path, "GDR-2");
         var request = new GuideSourceLinkRequest(path, "GDR-2", "A Grammar of Koro", At: "p. 214");
         var first = Staged(GuideSourceCommands.Link(request, TestActors.Person));
@@ -189,10 +478,8 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
     [Fact]
     public void ASectionTheDraftAddsTakesTwoSources()
     {
-        var path = Project();
+        var path = ProjectWithTwoGrammarsApplied();
         var sources = new[] { "A Grammar of Koro", "A Second Grammar" };
-        foreach (var title in sources) Staged(GuideSourceCommands.Add(Grammar(path, title), TestActors.Person));
-        Applied(path);
         var added = Staged(GdrAddCommands.Add(new GdrAddRequest(path, "Sandhi", Markdown: "Vowels merge."), TestActors.Person));
 
         foreach (var title in sources) Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, added.Abbreviation, title), TestActors.Person));
@@ -399,9 +686,7 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
     [Fact]
     public void NoGenericWriteRouteCreatesChangesOrDeletesASourceItsKindOrTheList()
     {
-        var path = Project();
-        Staged(GuideSourceCommands.Add(Grammar(path), TestActors.Person));
-        Applied(path);
+        var path = ProjectWithGrammarApplied();
         using var cache = OpenBaselineCopy(path);
         var list = cache.ServiceLocator.GetInstance<ICmPossibilityListRepository>().AllInstances().Single(GdrSectionSupport.IsSourcesList);
         var kind = list.PossibilitiesOS.Single();
@@ -428,9 +713,7 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
     [Fact]
     public void TheSourceCreateRefusesATitleAlreadyUnderItsKindAndAnUnknownKind()
     {
-        var path = Project();
-        Staged(GuideSourceCommands.Add(Grammar(path), TestActors.Person));
-        Applied(path);
+        var path = ProjectWithGrammarApplied();
         using var cache = OpenBaselineCopy(path);
         var langProject = CanonicalId.FromGuid(cache.LangProject.Guid);
         var block = new GuideSourceBlock("cli:person", "person", DateTimeOffset.UtcNow, new Dictionary<string, string> { ["citation"] = "c" });
@@ -540,13 +823,15 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
     [Fact]
     public void TwoCloneProjectsThatCreateTheSourcesListGiveItDifferentGuids()
     {
-        var guids = new[] { Project(), Project() }.Select(path =>
+        var guids = new Guid[2];
+        for (var i = 0; i < guids.Length; i++)
         {
+            var path = Project();
             Staged(GuideSourceCommands.Add(Grammar(path), TestActors.Person));
             Applied(path);
             using var reader = BaselineReadCache.Open(BaselineFile(path));
-            return Assert.Single(GdrSectionSupport.SourceLists(reader.Cache)).Guid;
-        }).ToArray();
+            guids[i] = Assert.Single(GdrSectionSupport.SourceLists(reader.Cache)).Guid;
+        }
         Assert.NotEqual(guids[0], guids[1]);
     }
 
@@ -616,9 +901,8 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
         if (capture) Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
     }
 
-    private string ProjectWith(Action<LcmCache> seed)
+    private static void AddGuideStyles(LcmCache cache)
     {
-        using var cache = pristine.NewScratch();
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
             foreach (var name in new[] { "Heading 3", "Bulleted List" })
@@ -630,6 +914,12 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
                 style.Type = StyleType.kstParagraph;
             }
         });
+    }
+
+    private string ProjectWith(Action<LcmCache> seed)
+    {
+        using var cache = pristine.NewScratch();
+        AddGuideStyles(cache);
         seed(cache);
         var path = cache.ProjectId.Path;
         new FwDataProjectLoader().SavePrivate(cache);

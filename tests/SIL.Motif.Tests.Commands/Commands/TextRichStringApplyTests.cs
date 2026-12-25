@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.Data.Sqlite;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Core.Text;
@@ -12,6 +13,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
+using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Generator;
@@ -34,8 +36,241 @@ namespace SIL.Motif.Tests.Commands;
 /// and applied to a project built at run time with placeholder text (ADR 0002), then read back from the Baseline.
 /// </summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
-public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
+public sealed class TextRichStringApplyTests(
+    PristineProjectFixture pristine,
+    TextRichStringApplyTests.SharedRichStringFixture shared)
+    : IClassFixture<TextRichStringApplyTests.SharedRichStringFixture>
 {
+    public sealed class SharedRichStringFixture : IDisposable
+    {
+        private readonly TestTempDirectory _snapshotRoot = TestTempDirectory.Create("motif-rich-string-snapshots-");
+        private readonly string _workDir;
+        private readonly string _snapshotDir;
+        private string? _projectPath;
+        private bool _built;
+
+        public SharedRichStringFixture()
+        {
+            try
+            {
+                _workDir = _snapshotRoot.Combine("work");
+                _snapshotDir = _snapshotRoot.Combine("base");
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        internal string RestoreProject(PristineProjectFixture pristine)
+        {
+            EnsureBuilt(pristine);
+            RestoreDirectory(_snapshotDir, _workDir);
+            return _projectPath!;
+        }
+
+        private void EnsureBuilt(PristineProjectFixture pristine)
+        {
+            if (_built) return;
+            try
+            {
+                var copied = pristine.CopyProjectFile();
+                var sourceDir = Path.GetDirectoryName(copied)!;
+                var fwDataName = Path.GetFileName(copied);
+                var projectDir = Path.Combine(_workDir, Path.GetFileName(sourceDir));
+                ResetWorkDir(_workDir);
+                CopyDirectory(sourceDir, projectDir);
+                var projectPath = Path.Combine(projectDir, fwDataName);
+                using (var cache = new FwDataProjectLoader().LoadPrivateCache(projectPath))
+                {
+                    SeededGdrs.Seed(cache);
+                    var sense = cache.ServiceLocator.GetInstance<ILexSenseRepository>().GetObject(pristine.Seed.FirstSenseId);
+                    var en = cache.WritingSystemFactory.GetWsFromStr("en");
+                    NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                    {
+                        var definition = TsStringUtils.MakeStrBldr();
+                        definition.Replace(0, 0, "x", TsStringUtils.MakeProps(null, en));
+                        definition.Replace(1, 1, "y", TsStringUtils.MakeProps("Emphasis", en));
+                        sense.Definition.set_String(en, definition.GetString());
+                    });
+                    new FwDataProjectLoader().SavePrivate(cache);
+                }
+                Recaptured(projectPath);
+                SnapshotDirectoryAtomic(_workDir, _snapshotDir);
+                _projectPath = projectPath;
+                _built = true;
+            }
+            catch
+            {
+                QuiesceAllDatabases(_workDir);
+                TryDeleteDirectory(_workDir);
+                TryDeleteDirectory(_snapshotDir);
+                _projectPath = null;
+                _built = false;
+                throw;
+            }
+        }
+
+        private static string StorePathFor(string fwDataPath)
+        {
+            var full = Path.GetFullPath(fwDataPath);
+            var project = new ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string targetDir)
+        {
+            QuiesceAndCheckpoint(sourceDir);
+            var stagingDir = targetDir + ".staging";
+            TryDeleteDirectory(stagingDir);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                if (Directory.Exists(targetDir))
+                    Directory.Delete(targetDir, recursive: true);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static void RestoreDirectory(string snapshotDir, string workDir)
+        {
+            var stores = CollectStorePaths(snapshotDir, workDir);
+            QuiesceAllDatabases(workDir, stores);
+            if (Directory.Exists(workDir))
+                Directory.Delete(workDir, recursive: true);
+            foreach (var store in stores)
+                StoreFiles.DeleteOrphanSidecars(store);
+            CopyDirectory(snapshotDir, workDir);
+        }
+
+        private static void ResetWorkDir(string workDir)
+        {
+            var stores = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            QuiesceAllDatabases(workDir, stores);
+            if (Directory.Exists(workDir))
+                Directory.Delete(workDir, recursive: true);
+            foreach (var store in stores)
+                StoreFiles.DeleteOrphanSidecars(store);
+        }
+
+        private static HashSet<string> CollectStorePaths(string snapshotDir, string workDir)
+        {
+            var stores = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var pattern in new[] { "*.fwdata", "*.motif.db", "motif.db" })
+            {
+                foreach (var file in Directory.GetFiles(snapshotDir, pattern, SearchOption.AllDirectories))
+                {
+                    var projected = Path.Combine(workDir, Path.GetRelativePath(snapshotDir, file));
+                    stores.Add(pattern == "*.fwdata" ? StorePathFor(projected) : projected);
+                }
+            }
+            return stores;
+        }
+
+        private static void QuiesceAndCheckpoint(string root)
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+            {
+                foreach (var databasePath in Directory.EnumerateFiles(root, pattern, SearchOption.AllDirectories))
+                {
+                    StoreFiles.Quiesce(databasePath);
+                    if (!File.Exists(databasePath)) continue;
+                    if (databasePath.EndsWith(".motif.db", StringComparison.OrdinalIgnoreCase))
+                    {
+                        MotifDatabase.CheckpointHeldExclusively(databasePath);
+                        StoreFiles.Quiesce(databasePath);
+                    }
+                    else
+                    {
+                        CheckpointMachineDatabase(databasePath);
+                    }
+                }
+            }
+        }
+
+        private static void CheckpointMachineDatabase(string databasePath)
+        {
+            using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+                   {
+                       DataSource = databasePath,
+                       Mode = SqliteOpenMode.ReadWrite,
+                       Pooling = false,
+                       DefaultTimeout = 30,
+                   }.ToString()))
+            {
+                connection.Open();
+                using var command = connection.CreateCommand();
+                command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                using var reader = command.ExecuteReader();
+                // Columns: busy, log frames, checkpointed frames; the last two are -1 outside WAL mode.
+                if (!reader.Read() || reader.GetInt64(0) != 0 || reader.GetInt64(1) > 0)
+                    throw new IOException($"SQLite checkpoint remained busy for {databasePath}.");
+            }
+            StoreFiles.Quiesce(databasePath);
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (IsSkippedCopyFile(file)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+                File.SetLastWriteTimeUtc(destination, File.GetLastWriteTimeUtc(file));
+            }
+        }
+
+        private static bool IsSkippedCopyFile(string file) =>
+            file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-wal", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-shm", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-journal", StringComparison.OrdinalIgnoreCase);
+
+        internal static void QuiesceAllDatabases(string root, HashSet<string>? collected = null)
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+            {
+                string[] paths;
+                try { paths = Directory.GetFiles(root, pattern, SearchOption.AllDirectories); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+                foreach (var databasePath in paths)
+                {
+                    collected?.Add(databasePath);
+                    try { StoreFiles.Quiesce(databasePath); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                }
+            }
+        }
+
+        private static void TryDeleteDirectory(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            QuiesceAllDatabases(_snapshotRoot.FullName);
+            _snapshotRoot.Dispose();
+        }
+    }
+
     private const string Definition = "LexSense.Definition";
 
     [Fact]
@@ -711,24 +946,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
     }
 
     // The first sense's English Definition is "x" then "y" in Emphasis; its Arabic one is empty.
-    private string Project()
-    {
-        using var cache = pristine.NewScratch();
-        SeededGdrs.Seed(cache);
-        var sense = cache.ServiceLocator.GetInstance<ILexSenseRepository>().GetObject(pristine.Seed.FirstSenseId);
-        var en = cache.WritingSystemFactory.GetWsFromStr("en");
-        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-        {
-            var definition = TsStringUtils.MakeStrBldr();
-            definition.Replace(0, 0, "x", TsStringUtils.MakeProps(null, en));
-            definition.Replace(1, 1, "y", TsStringUtils.MakeProps("Emphasis", en));
-            sense.Definition.set_String(en, definition.GetString());
-        });
-        var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().SavePrivate(cache);
-        Recaptured(path);
-        return path;
-    }
+    private string Project() => shared.RestoreProject(pristine);
 
     private static ComposedOperationsResponse Staged(string path, string target, TextRichStringPayload richString)
     {
