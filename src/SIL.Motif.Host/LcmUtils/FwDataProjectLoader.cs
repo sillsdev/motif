@@ -491,6 +491,7 @@ public class FwDataProjectLoader
                 manager.GetOrSet(analysisTag, out var analysis);
                 Replace(writingSystems.VernacularWritingSystems, writingSystems.CurrentVernacularWritingSystems, vernacular);
                 Replace(writingSystems.AnalysisWritingSystems, writingSystems.CurrentAnalysisWritingSystems, analysis);
+                cache.LangProject.HomographWs = vernacular.Id;
             });
             OpenedProjects.Add(cache, new OpenedProject(fullPath, OpenMode.Write, lease));
             return cache;
