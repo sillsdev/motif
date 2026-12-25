@@ -139,11 +139,19 @@ public static class AuthorEnvironmentComposer
     internal static string RenderPattern(LcmCache cache, IReadOnlyList<EnvironmentContext> left, IReadOnlyList<EnvironmentContext> right) =>
         $"/ {Render(cache, left, true)} _ {Render(cache, right, false)}".TrimEnd();
 
-    internal static Dictionary<string, string>[] ContextPayload(IReadOnlyList<EnvironmentContext> contexts) =>
-        contexts.Select(context => context.Phoneme is { } phoneme ? new Dictionary<string, string> { ["phoneme"] = phoneme.Value } :
-            context.NaturalClass is { } naturalClass ? new Dictionary<string, string> { ["naturalClass"] = naturalClass.Value } :
-            context.BoundaryMarker is { } marker ? new Dictionary<string, string> { ["boundaryMarker"] = marker.Value } :
-            new Dictionary<string, string> { ["boundary"] = context.Boundary! }).ToArray();
+    private const int MaximumEnvironmentRepetitions = 32;
+
+    internal static Dictionary<string, object>[] ContextPayload(IReadOnlyList<EnvironmentContext> contexts) =>
+        contexts.Select(context =>
+        {
+            var entry = context.Phoneme is { } phoneme ? new Dictionary<string, object> { ["phoneme"] = phoneme.Value } :
+                context.NaturalClass is { } naturalClass ? new Dictionary<string, object> { ["naturalClass"] = naturalClass.Value } :
+                context.BoundaryMarker is { } marker ? new Dictionary<string, object> { ["boundaryMarker"] = marker.Value } :
+                new Dictionary<string, object> { ["boundary"] = context.Boundary! };
+            if (context.Minimum is { } minimum) entry["minimum"] = minimum;
+            if (context.Maximum is { } maximum) entry["maximum"] = maximum;
+            return entry;
+        }).ToArray();
 
     private static string Render(LcmCache cache, IReadOnlyList<EnvironmentContext> contexts, bool left)
     {
@@ -156,12 +164,13 @@ public static class AuthorEnvironmentComposer
             if ((context.Phoneme is null ? 0 : 1) + (context.NaturalClass is null ? 0 : 1) +
                 (context.Boundary is null ? 0 : 1) + (context.BoundaryMarker is null ? 0 : 1) != 1)
                 throw new InvalidOperationException("Each context names exactly one phoneme, natural class or boundary marker.");
+            string token;
             if (context.Phoneme is { } phonemeId)
             {
                 var phoneme = SoundSystemAuthoring.RequirePhoneme(cache, phonemeId);
                 var code = phoneme.CodesOS.Select(c => c.Representation.get_String(cache.DefaultVernWs)?.Text)
                     .FirstOrDefault(c => !string.IsNullOrWhiteSpace(c));
-                tokens.Add(SoundSystemAuthoring.RequireEnvironmentLiteral(code!));
+                token = SoundSystemAuthoring.RequireEnvironmentLiteral(code!);
             }
             else if (context.NaturalClass is { } classId)
             {
@@ -180,7 +189,7 @@ public static class AuthorEnvironmentComposer
                 }
                 else if (naturalClass is IPhNCFeatures features && (features.FeaturesOA is null || features.FeaturesOA.FeatureSpecsOC.Count == 0))
                     throw new InvalidOperationException("An empty feature class cannot condition an environment.");
-                tokens.Add($"[{abbreviation}]");
+                token = $"[{abbreviation}]";
             }
             else if (context.BoundaryMarker is { } markerId)
             {
@@ -192,7 +201,7 @@ public static class AuthorEnvironmentComposer
                     .FirstOrDefault(item => !string.IsNullOrWhiteSpace(item));
                 if (code is null)
                     throw new InvalidOperationException("A context boundary marker needs a usable vernacular code.");
-                tokens.Add(SoundSystemAuthoring.RequireEnvironmentLiteral(code));
+                token = SoundSystemAuthoring.RequireEnvironmentLiteral(code);
             }
             else
             {
@@ -203,10 +212,35 @@ public static class AuthorEnvironmentComposer
                 if (context.Boundary == "morpheme" && !SoundSystemAuthoring.FirstSet(cache).BoundaryMarkersOC.Any(b =>
                     b.Guid == LangProjectTags.kguidPhRuleMorphBdry))
                     throw new InvalidOperationException("A morpheme boundary needs a '+' boundary marker in the first phoneme set.");
-                tokens.Add(context.Boundary == "word" ? "#" : "+");
+                token = context.Boundary == "word" ? "#" : "+";
             }
+            AppendRepeated(tokens, context, token);
         }
         return string.Join(" ", tokens);
+    }
+
+    // FieldWorks environment strings have '(x)' for optional items and no unbounded '*'/'+'/'{m,}' operator.
+    private static void AppendRepeated(List<string> tokens, EnvironmentContext context, string token)
+    {
+        if (context.Minimum is null && context.Maximum is null)
+        {
+            tokens.Add(token);
+            return;
+        }
+        if (context.Boundary is not null || context.BoundaryMarker is not null)
+            throw new InvalidOperationException("A boundary cannot be optional or repeated in an environment.");
+        if (context.Maximum is null or -1)
+            throw new InvalidOperationException(
+                "An allomorph environment does not support unbounded repetition (maximum -1); give a finite maximum " +
+                "or author a phonological rule (compose-author-phonological-rule).");
+        var minimum = context.Minimum ?? 0;
+        var maximum = context.Maximum.Value;
+        if (minimum < 0 || maximum < 1 || maximum < minimum)
+            throw new InvalidOperationException("'minimum' must be non-negative and 'maximum' must be at least 1 and at least 'minimum'.");
+        if (maximum > MaximumEnvironmentRepetitions)
+            throw new InvalidOperationException($"An allomorph environment supports at most {MaximumEnvironmentRepetitions} repetitions of one item.");
+        for (var repeat = 0; repeat < minimum; repeat++) tokens.Add(token);
+        for (var repeat = minimum; repeat < maximum; repeat++) tokens.Add($"({token})");
     }
 }
 

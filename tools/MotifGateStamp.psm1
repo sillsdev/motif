@@ -609,14 +609,17 @@ function Invoke-MotifStampedCompile {
             $global:LASTEXITCODE = 1
             return
         }
-        # A solution build builds a reference the solution does not list (textediting) in its default
-        # configuration, Debug, unless this is false.
-        $BuildArgument += '-p:ShouldUnsetParentConfigurationAndPlatform=false'
         $toBuild = Join-Path $RepoRoot 'bin/.cache/build-targets.slnf'
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $toBuild) | Out-Null
         # MSBuild matches a filter's entry against the solution's own spelling of the path, which uses backslashes.
         $filter = @{ solution = @{ path = '../../Motif.sln'; projects = @($gates.Keys | ForEach-Object { $_.Replace('/', '\') }) } }
         [IO.File]::WriteAllText($toBuild, ($filter | ConvertTo-Json -Depth 4))
+    }
+    if ($toBuild.EndsWith('.sln', [StringComparison]::OrdinalIgnoreCase) -or
+        $toBuild.EndsWith('.slnf', [StringComparison]::OrdinalIgnoreCase)) {
+        # A solution build builds a reference the solution does not list (textediting) in its default
+        # configuration, Debug, unless this is false.
+        $BuildArgument += '-p:ShouldUnsetParentConfigurationAndPlatform=false'
     }
     & $OnStart ($names -join ', ')
     & dotnet build $toBuild --configuration $Configuration --nologo --no-restore @BuildArgument
@@ -625,6 +628,15 @@ function Invoke-MotifStampedCompile {
         Write-Host ''
         Write-Host "Build failed: dotnet build of $($names -join ', ')." -ForegroundColor Red
         return
+    }
+    if ($Configuration -eq 'Release') {
+        $unoptimized = @(Get-MotifUnoptimizedReleaseAssemblies -RepoRoot $RepoRoot -Configuration $Configuration)
+        if ($unoptimized.Count -gt 0) {
+            Write-Host ''
+            Write-Host "Build failed: Release output holds Debug-compiled (unoptimized) assemblies: $($unoptimized -join ', ')." -ForegroundColor Red
+            $global:LASTEXITCODE = 1
+            return
+        }
     }
     Write-MotifSourceSet -RepoRoot $RepoRoot
     $state = @(Get-MotifFileState -RepoRoot $RepoRoot -RelativePath @(Get-MotifOutputFiles -RepoRoot $RepoRoot -Configuration $Configuration))
@@ -755,6 +767,60 @@ function Get-MotifSourceFiles {
     finally { Pop-Location }
 }
 
+# True when an assembly carries no DebuggableAttribute DisableOptimizations flag (0x100).
+function Test-MotifAssemblyJitOptimized {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string] $Path)
+    $stream = [IO.File]::OpenRead($Path)
+    try {
+        $pe = [System.Reflection.PortableExecutable.PEReader]::new($stream)
+        try {
+            if (-not $pe.HasMetadata) { return $true }
+            $reader = [System.Reflection.Metadata.PEReaderExtensions]::GetMetadataReader($pe)
+            foreach ($handle in $reader.GetAssemblyDefinition().GetCustomAttributes()) {
+                $attr = $reader.GetCustomAttribute($handle)
+                if ($attr.Constructor.Kind -ne [System.Reflection.Metadata.HandleKind]::MemberReference) { continue }
+                $ctor = $reader.GetMemberReference([System.Reflection.Metadata.MemberReferenceHandle]$attr.Constructor)
+                if ($ctor.Parent.Kind -ne [System.Reflection.Metadata.HandleKind]::TypeReference) { continue }
+                $parent = $reader.GetTypeReference([System.Reflection.Metadata.TypeReferenceHandle]$ctor.Parent)
+                if ($reader.GetString($parent.Namespace) -cne 'System.Diagnostics' -or
+                    $reader.GetString($parent.Name) -cne 'DebuggableAttribute') { continue }
+                $bytes = $reader.GetBlobBytes($attr.Value)
+                if ($bytes.Length -eq 8 -and $bytes[0] -eq 1 -and $bytes[1] -eq 0) {
+                    $modes = ([int]$bytes[2]) -bor ([int]$bytes[3] -shl 8) -bor ([int]$bytes[4] -shl 16) -bor ([int]$bytes[5] -shl 24)
+                    if (($modes -band 0x100) -ne 0) { return $false }
+                }
+                elseif ($bytes.Length -eq 6 -and $bytes[0] -eq 1 -and $bytes[1] -eq 0 -and $bytes[3] -ne 0) {
+                    return $false
+                }
+            }
+            return $true
+        }
+        finally { $pe.Dispose() }
+    }
+    finally { $stream.Dispose() }
+}
+
+<#
+  .SYNOPSIS
+  Lists any unoptimized (Debug-compiled) Motif or textediting DLLs found in bin/<Configuration> for a Release build.
+#>
+function Get-MotifUnoptimizedReleaseAssemblies {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string] $RepoRoot,
+        [Parameter(Mandatory)][string] $Configuration
+    )
+    if ($Configuration -ne 'Release') { return @() }
+    $output = Join-Path $RepoRoot "bin/$Configuration"
+    if (-not (Test-Path -LiteralPath $output -PathType Container)) { return @() }
+    @(Get-ChildItem -LiteralPath $output -Filter '*.dll' -File |
+        Where-Object { $_.Name -like 'SIL.TextEditing*.dll' -or $_.Name -like 'SIL.Motif*.dll' } |
+        Where-Object { -not (Test-MotifAssemblyJitOptimized -Path $_.FullName) } |
+        ForEach-Object { $_.Name } | Sort-Object)
+}
+
 Export-ModuleMember -Function Get-MotifRestoreGateKey, Test-MotifGateStampsEnabled, Get-MotifBuildGate, Get-MotifBuildState, Get-MotifSha256, Get-MotifTreeSnapshot, Get-MotifSubsetHash, Get-MotifHygieneInputs, Get-MotifHygieneGateKey, Test-MotifSnapshotCurrent,
     Get-MotifGateKey, Get-MotifFileState, Get-MotifOutputFiles, Get-MotifAssetsFiles, Start-MotifGate,
-    Complete-MotifGate, Assert-MotifBuildOutputsCurrent, Get-MotifSourceFiles, Get-MotifGrammarGuardGate, Get-MotifNewestSourceTicks, Get-MotifCompileGate, Test-MotifCompileVouched, Get-MotifAmbientInputs, Write-MotifSourceSet, Invoke-MotifStampedCompile
+    Complete-MotifGate, Assert-MotifBuildOutputsCurrent, Get-MotifSourceFiles, Get-MotifGrammarGuardGate, Get-MotifNewestSourceTicks, Get-MotifCompileGate, Test-MotifCompileVouched, Get-MotifAmbientInputs, Write-MotifSourceSet, Invoke-MotifStampedCompile,
+    Test-MotifAssemblyJitOptimized, Get-MotifUnoptimizedReleaseAssemblies

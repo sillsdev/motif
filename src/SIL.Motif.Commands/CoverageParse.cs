@@ -58,7 +58,8 @@ internal static class CoverageParse
             if (words.Count == 0)
                 return CommandOutcome<LiveParse>.Refused(new(RefusalCodes.CoverageNoCorpusSource, FailureReason.InvalidArgument,
                     "The project's Active corpus Sources hold no word to parse, so coverage has no live parse to measure each word type from."));
-            var built = RealizesParseIndexCache.GetOrBuild(cacheRoot, fwdata, words, builder(), notice, cancellationToken, fwdata);
+            var built = RealizesParseIndexCache.GetOrBuild(cacheRoot, fwdata, words, builder(), notice, cancellationToken, fwdata,
+                vernacularWritingSystem: RealizesParseIndexCache.TryReadDefaultVernacular(fwdata));
             using var projector = new LazyProjector(fwdata);
             var checks = ChecksOf(built.Index, fold, built.GrammarDigest, needReadings, projector);
             var (stopped, failed) = Marked(built.Index);

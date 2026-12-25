@@ -131,6 +131,69 @@ try {
 
     $buildText = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '../build.ps1')
     if ($buildText -notmatch 'Invoke-MotifStampedCompile[\s\S]*?if \(\$LASTEXITCODE -ne 0\) \{ Exit-Run 1 \}') { throw 'build.ps1 must compile with Invoke-MotifStampedCompile and exit non-zero when it fails.' }
+
+    $null = Invoke-Compile 'Motif.sln' -Force
+    Assert-Equal (Join-Path $root 'Motif.sln') $builds[0].Target 'The full solution builds directly.'
+    if ($builds[0].Arguments -cnotcontains $keepConfiguration) { throw 'A full solution build must pass its configuration to references outside the solution.' }
+
+    function New-TestAssembly {
+        param([Parameter(Mandatory)][string] $Path, [string] $Mode = 'none')
+        $name = [Reflection.AssemblyName]::new([IO.Path]::GetFileNameWithoutExtension($Path))
+        $builder = [Reflection.Emit.PersistedAssemblyBuilder]::new($name, [object].Assembly)
+        if ($Mode -eq 'modes-debug') {
+            $ctor = [Diagnostics.DebuggableAttribute].GetConstructor([type[]]@([Diagnostics.DebuggableAttribute+DebuggingModes]))
+            $attr = [Reflection.Emit.CustomAttributeBuilder]::new($ctor, [object[]]@([Diagnostics.DebuggableAttribute+DebuggingModes]::DisableOptimizations))
+            $builder.SetCustomAttribute($attr)
+        }
+        elseif ($Mode -eq 'modes-release') {
+            $ctor = [Diagnostics.DebuggableAttribute].GetConstructor([type[]]@([Diagnostics.DebuggableAttribute+DebuggingModes]))
+            $attr = [Reflection.Emit.CustomAttributeBuilder]::new($ctor, [object[]]@([Diagnostics.DebuggableAttribute+DebuggingModes]::IgnoreSymbolStoreSequencePoints))
+            $builder.SetCustomAttribute($attr)
+        }
+        elseif ($Mode -eq 'bool-debug') {
+            $ctor = [Diagnostics.DebuggableAttribute].GetConstructor([type[]]@([bool], [bool]))
+            $attr = [Reflection.Emit.CustomAttributeBuilder]::new($ctor, [object[]]@($false, $true))
+            $builder.SetCustomAttribute($attr)
+        }
+        $module = $builder.DefineDynamicModule($name.Name)
+        $null = $module.DefineType('Marker', [Reflection.TypeAttributes]::Public).CreateType()
+        $builder.Save($Path)
+    }
+
+    $fakeReleaseRoot = Join-Path $root 'fake-release'
+    $fakeReleaseDir = Join-Path $fakeReleaseRoot 'bin/Release'
+    New-Item -ItemType Directory -Force -Path $fakeReleaseDir | Out-Null
+    $optNone = Join-Path $fakeReleaseDir 'SIL.TextEditing.None.dll'
+    $optRel = Join-Path $fakeReleaseDir 'SIL.TextEditing.Release.dll'
+    $dbgModes = Join-Path $fakeReleaseDir 'SIL.TextEditing.DebugModes.dll'
+    $dbgBool = Join-Path $fakeReleaseDir 'SIL.Motif.DebugBool.dll'
+    New-TestAssembly -Path $optNone -Mode 'none'
+    New-TestAssembly -Path $optRel -Mode 'modes-release'
+    New-TestAssembly -Path $dbgModes -Mode 'modes-debug'
+    New-TestAssembly -Path $dbgBool -Mode 'bool-debug'
+
+    Assert-Equal $true (Test-MotifAssemblyJitOptimized -Path $optNone) 'An assembly with no DebuggableAttribute must pass.'
+    Assert-Equal $true (Test-MotifAssemblyJitOptimized -Path $optRel) 'A Release-compiled assembly must pass.'
+    Assert-Equal $false (Test-MotifAssemblyJitOptimized -Path $dbgModes) 'An assembly with DebuggingModes.DisableOptimizations must fail.'
+    Assert-Equal $false (Test-MotifAssemblyJitOptimized -Path $dbgBool) 'An assembly with Debuggable(false, true) must fail.'
+
+    $found = @(Get-MotifUnoptimizedReleaseAssemblies -RepoRoot $fakeReleaseRoot -Configuration 'Release')
+    Assert-Equal 'SIL.Motif.DebugBool.dll,SIL.TextEditing.DebugModes.dll' ($found -join ',') 'Release assembly check must flag exactly the unoptimized assemblies.'
+    $debugCheck = @(Get-MotifUnoptimizedReleaseAssemblies -RepoRoot $fakeReleaseRoot -Configuration 'Debug')
+    Assert-Equal '' ($debugCheck -join ',') 'Release assembly check must be a no-op for Debug.'
+
+    # A failing Release optimization check must refuse before stamping the compile gate.
+    $stampsDir = Join-Path $fakeReleaseRoot 'bin/.cache/gate-stamps'
+    $env:MOTIF_GATE_STAMPS = '1'
+    & git -C $fakeReleaseRoot init -q
+    Set-Content -LiteralPath (Join-Path $fakeReleaseRoot 'Motif.sln') -Value 'sln'
+    $dotnetState.Root = $fakeReleaseRoot
+    $dotnetState.ExitCode = 0
+    $null = Invoke-MotifStampedCompile -RepoRoot $fakeReleaseRoot -Configuration Release -Target (Join-Path $fakeReleaseRoot 'Motif.sln') `
+        -Snapshot (Get-MotifTreeSnapshot -RepoRoot $fakeReleaseRoot) -Force -BuildArgument '-m:1' `
+        -OnSkip { } -OnStart { } 6>&1
+    Assert-Equal 1 $LASTEXITCODE 'A Release build leaving unoptimized DLLs must exit non-zero.'
+    Assert-Equal $false (Test-Path -LiteralPath (Join-Path $stampsDir 'compile-Motif.sln-Release')) 'A failed Release optimization check must not write a compile stamp.'
 }
 finally {
     Remove-Item -LiteralPath Function:\dotnet -ErrorAction SilentlyContinue

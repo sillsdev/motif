@@ -34,8 +34,8 @@ public static class EditEnvironmentIntentParser
         SoundSystemIntentParsing.Object(authored, "EditEnvironment", "environment", "expectedText", "left", "right");
         return new(SoundSystemIntentParsing.Id(authored, "environment"),
             SoundSystemIntentParsing.Text(authored, "expectedText"),
-            authored.TryGetProperty("left", out _) ? AuthorEnvironmentIntentParser.Contexts(authored, "left") : null,
-            authored.TryGetProperty("right", out _) ? AuthorEnvironmentIntentParser.Contexts(authored, "right") : null);
+            authored.TryGetProperty("left", out _) ? AuthorEnvironmentIntentParser.Contexts(authored, "left", allowRepeat: true) : null,
+            authored.TryGetProperty("right", out _) ? AuthorEnvironmentIntentParser.Contexts(authored, "right", allowRepeat: true) : null);
     }
 }
 

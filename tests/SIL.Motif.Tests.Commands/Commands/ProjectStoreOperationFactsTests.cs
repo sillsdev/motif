@@ -207,6 +207,38 @@ public sealed class ProjectStoreOperationFactsTests : IDisposable
         Assert.Equal(lockPath, outcome.Refusal.Facts[RefusalFactNames.StoreLockMissing]);
     }
 
+    [Fact]
+    public void AZeroLengthStoreWithoutItsUseLockIsTreatedAsAbsentOnRead()
+    {
+        var projectPath = CreateProject("empty-no-lock");
+        var project = new ProjectLocator(projectPath, Path.GetFileNameWithoutExtension(projectPath));
+        var storePath = ProjectDatabaseCatalog.DatabasePathFor(project);
+        File.WriteAllBytes(storePath, []);
+
+        var outcome = ProjectStoreCommand.ReadExisting(projectPath,
+            CommandOutcome<string>.Success("absent"), (_, _) => CommandOutcome<string>.Success("read"));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Equal("absent", outcome.Value);
+        Assert.False(File.Exists(storePath + ".use.lock"));
+    }
+
+    [Fact]
+    public void ARealStoreHeldExclusivelyStillRefusesReadExisting()
+    {
+        var projectPath = CreateProject("busy-store");
+        Assert.True(ProjectStoreCommand.Run(projectPath, "1.0", (_, _) => CommandOutcome<string>.Success("created")).Succeeded);
+        var project = new ProjectLocator(projectPath, Path.GetFileNameWithoutExtension(projectPath));
+        var lockPath = ProjectDatabaseCatalog.DatabasePathFor(project) + ".use.lock";
+        using var exclusive = new FileStream(lockPath, FileMode.Open, FileAccess.Read, FileShare.None);
+
+        var outcome = ProjectStoreCommand.ReadExisting(projectPath,
+            CommandOutcome<string>.Success("absent"), (_, _) => CommandOutcome<string>.Success("read"));
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal("project.busy", outcome.Refusal!.Code);
+    }
+
     private string CreateProject(string name)
     {
         var path = Path.Combine(_root, name + ".fwdata");

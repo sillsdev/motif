@@ -325,6 +325,86 @@ public sealed class SoundSystemComposerTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void AuthorEnvironment_OptionalAndRepeatedContexts_RenderValidFieldWorksPatternsAndRoundTrip()
+    {
+        using var cache = pristine.NewScratch();
+        var all = new List<OperationEnvelope>();
+        var a = Compose(cache, all, () => AuthorPhonemeComposer.Build(cache, new("a", ["a"])));
+        var t = Compose(cache, all, () => AuthorPhonemeComposer.Build(cache, new("t", ["t"])));
+        var vowels = Compose(cache, all, () => AuthorNaturalClassComposer.Build(cache, new("vowels", "V", [a])));
+        var consonants = Compose(cache, all, () => AuthorNaturalClassComposer.Build(cache, new("consonants", "C", [t])));
+        var phonology = cache.LangProject.PhonologicalDataOA;
+        var recognizer = new SIL.LCModel.Core.Phonology.PhonEnvRecognizer(
+            phonology.AllPhonemes().Select(p => p.Replace("\u25CC", string.Empty)).ToArray(),
+            phonology.AllNaturalClassAbbrs().ToArray());
+
+        (string Name, string Json, string Expected)[] cases =
+        [
+            ("optional-class-left", $$"""{"name":"opt-left","left":[{"naturalClass":"{{vowels.Value}}"},{"naturalClass":"{{consonants.Value}}","optional":true}],"right":[]}""", "/ [V] ([C]) _"),
+            ("zero-to-two-left", $$"""{"name":"zero-two","left":[{"naturalClass":"{{vowels.Value}}"},{"naturalClass":"{{consonants.Value}}","minimum":0,"maximum":2}],"right":[]}""", "/ [V] ([C]) ([C]) _"),
+            ("one-to-two-right", $$"""{"name":"one-two","left":[],"right":[{"phoneme":"{{a.Value}}","minimum":1,"maximum":2}]}""", "/  _ a (a)"),
+            ("exact-two-right", $$"""{"name":"exact-two","left":[],"right":[{"naturalClass":"{{consonants.Value}}","minimum":2,"maximum":2}]}""", "/  _ [C] [C]"),
+            ("optional-before-edge", $$"""{"name":"opt-edge","left":[],"right":[{"phoneme":"{{a.Value}}","optional":true},{"boundary":"word"}]}""", "/  _ (a) #"),
+            ("optional-false", $$"""{"name":"opt-false","left":[],"right":[{"phoneme":"{{a.Value}}","optional":false}]}""", "/  _ a"),
+            ("one-to-one", $$"""{"name":"one-one","left":[],"right":[{"phoneme":"{{a.Value}}","minimum":1,"maximum":1}]}""", "/  _ a"),
+        ];
+
+        foreach (var (_, json, expected) in cases)
+        {
+            using var document = JsonDocument.Parse(json);
+            var intent = AuthorEnvironmentIntentParser.Parse(document.RootElement);
+            var id = Compose(cache, all, () => AuthorEnvironmentComposer.Build(cache, intent));
+            var stored = ((IPhEnvironment)cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(id.ToGuid()))
+                .StringRepresentation.Text;
+            Assert.Equal(expected, stored);
+            Assert.True(recognizer.Recognize(stored), $"PhonEnvRecognizer rejected '{stored}'.");
+        }
+    }
+
+    [Fact]
+    public void AuthorEnvironment_InvalidRepeatBoundsAndUnboundedRepetitionRefuseCleanly()
+    {
+        using var cache = pristine.NewScratch();
+        var all = new List<OperationEnvelope>();
+        var a = Compose(cache, all, () => AuthorPhonemeComposer.Build(cache, new("a", ["a"])));
+        var vowels = Compose(cache, all, () => AuthorNaturalClassComposer.Build(cache, new("vowels", "V", [a])));
+        var before = SoundSystemSnapshots.Read(cache);
+
+        string[] badSyntax =
+        [
+            $$"""{"name":"x","left":[{"naturalClass":"{{vowels.Value}}","optional":true,"minimum":0}],"right":[]}""",
+            $$"""{"name":"x","left":[{"naturalClass":"{{vowels.Value}}","optional":false,"minimum":0,"maximum":2}],"right":[]}""",
+            $$"""{"name":"x","left":[{"naturalClass":"{{vowels.Value}}","minimum":-1,"maximum":1}],"right":[]}""",
+            $$"""{"name":"x","left":[{"naturalClass":"{{vowels.Value}}","minimum":0,"maximum":0}],"right":[]}""",
+            $$"""{"name":"x","left":[{"naturalClass":"{{vowels.Value}}","minimum":2,"maximum":1}],"right":[]}""",
+            $$"""{"name":"x","left":[{"naturalClass":"{{vowels.Value}}","variables":[]}],"right":[]}""",
+        ];
+        foreach (var json in badSyntax)
+        {
+            using var document = JsonDocument.Parse(json);
+            Assert.Throws<ContractParseException>(() => AuthorEnvironmentIntentParser.Parse(document.RootElement));
+        }
+
+        string[] unsupported =
+        [
+            $$"""{"name":"x","left":[{"naturalClass":"{{vowels.Value}}","minimum":0,"maximum":-1}],"right":[]}""",
+            $$"""{"name":"x","left":[{"naturalClass":"{{vowels.Value}}","minimum":1}],"right":[]}""",
+            """{"name":"x","left":[{"boundary":"word","optional":true}],"right":[]}""",
+            $$"""{"name":"x","left":[{"naturalClass":"{{vowels.Value}}","minimum":0,"maximum":33}],"right":[]}""",
+        ];
+        foreach (var json in unsupported)
+        {
+            using var document = JsonDocument.Parse(json);
+            var intent = AuthorEnvironmentIntentParser.Parse(document.RootElement);
+            Assert.Throws<InvalidOperationException>(() => AuthorEnvironmentComposer.Build(cache, intent));
+        }
+
+        Assert.Throws<InvalidOperationException>(() => AuthorEnvironmentComposer.Build(cache,
+            new("direct-bad", [new(NaturalClass: vowels, Minimum: 2, Maximum: 1)], [])));
+        Assert.Empty(SoundSystemSnapshots.Compare(before, SoundSystemSnapshots.Read(cache)));
+    }
+
+    [Fact]
     public void LoweredDependenciesAndClosedPayloadsAreConformant()
     {
         using var cache = pristine.NewScratch();

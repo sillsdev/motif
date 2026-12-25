@@ -25,10 +25,11 @@ public sealed record AuthorNaturalClassIntent(string Name, string Abbreviation,
 /// <param name="Boundary">The word or morpheme boundary.</param>
 /// <param name="BoundaryMarker">A stored boundary marker.</param>
 /// <param name="Minimum">
-/// The fewest times a phoneme or natural class must repeat; null means the item appears exactly once. Only rule
-/// contexts accept it.
+/// The fewest times a phoneme or natural class must repeat; null means the item appears exactly once.
 /// </param>
-/// <param name="Maximum">The most times it may repeat, or -1 for no limit; set together with <paramref name="Minimum"/>.</param>
+/// <param name="Maximum">
+/// The most times it may repeat, or -1 for no limit (rule contexts only); set together with <paramref name="Minimum"/>.
+/// </param>
 /// <param name="Variables">Alpha references in rule natural-class contexts only.</param>
 public sealed record EnvironmentContext(CanonicalId? Phoneme = null, CanonicalId? NaturalClass = null,
     string? Boundary = null, CanonicalId? BoundaryMarker = null, int? Minimum = null, int? Maximum = null,
@@ -68,15 +69,21 @@ public static class AuthorEnvironmentIntentParser
     public static AuthorEnvironmentIntent Parse(JsonElement authored)
     {
         SoundSystemIntentParsing.Object(authored, "AuthorEnvironment", "name", "left", "right");
-        return new(SoundSystemIntentParsing.Text(authored, "name"), Contexts(authored, "left"), Contexts(authored, "right"));
+        return new(SoundSystemIntentParsing.Text(authored, "name"),
+            Contexts(authored, "left", allowRepeat: true),
+            Contexts(authored, "right", allowRepeat: true));
     }
 
-    internal static EnvironmentContext[] Contexts(JsonElement authored, string name, bool allowRepeat = false) =>
+    internal static EnvironmentContext[] Contexts(JsonElement authored, string name, bool allowRepeat = false,
+        bool allowVariables = false) =>
         SoundSystemIntentParsing.Array(authored, name).Select(e =>
         {
-            if (allowRepeat)
+            if (allowRepeat && allowVariables)
                 SoundSystemIntentParsing.Object(e, "environment context", "phoneme", "naturalClass", "boundary",
                     "boundaryMarker", "optional", "minimum", "maximum", "variables");
+            else if (allowRepeat)
+                SoundSystemIntentParsing.Object(e, "environment context", "phoneme", "naturalClass", "boundary",
+                    "boundaryMarker", "optional", "minimum", "maximum");
             else
                 SoundSystemIntentParsing.Object(e, "environment context", "phoneme", "naturalClass", "boundary", "boundaryMarker");
             var references = new[] { "phoneme", "naturalClass", "boundary", "boundaryMarker" }
@@ -89,19 +96,20 @@ public static class AuthorEnvironmentIntentParser
                 e.TryGetProperty("naturalClass", out _) ? SoundSystemIntentParsing.Id(e, "naturalClass") : null,
                 e.TryGetProperty("boundary", out _) ? SoundSystemIntentParsing.Text(e, "boundary") : null,
                 e.TryGetProperty("boundaryMarker", out _) ? SoundSystemIntentParsing.Id(e, "boundaryMarker") : null,
-                minimum, maximum, allowRepeat ? AuthorPhonologicalRuleIntentParser.ParseVariables(e) : null);
+                minimum, maximum, allowVariables ? AuthorPhonologicalRuleIntentParser.ParseVariables(e) : null);
         }).ToArray();
 
     /// <summary>Reads optional, or minimum and maximum (-1 is unbounded).</summary>
     private static (int? Minimum, int? Maximum) Repeat(JsonElement e)
     {
-        var optional = e.TryGetProperty("optional", out var flag)
+        var hasOptional = e.TryGetProperty("optional", out var flag);
+        var optional = hasOptional
             ? flag.ValueKind is JsonValueKind.True or JsonValueKind.False ? flag.GetBoolean()
                 : throw new ContractParseException("'optional' must be a Boolean.")
             : false;
         var hasMinimum = e.TryGetProperty("minimum", out _);
         var hasMaximum = e.TryGetProperty("maximum", out _);
-        if (optional && (hasMinimum || hasMaximum))
+        if (hasOptional && (hasMinimum || hasMaximum))
             throw new ContractParseException("Give 'optional' or 'minimum'/'maximum', not both.");
         if (optional) return (0, 1);
         if (!hasMinimum && !hasMaximum) return (null, null);

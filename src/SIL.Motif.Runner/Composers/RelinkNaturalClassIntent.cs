@@ -36,8 +36,8 @@ public static class RelinkNaturalClassIntentParser
         {
             SoundSystemIntentParsing.Object(element, "environment relink", "target", "expectedLeft", "expectedRight");
             return new EnvironmentNaturalClassRelink(SoundSystemIntentParsing.Id(element, "target"),
-                AuthorEnvironmentIntentParser.Contexts(element, "expectedLeft"),
-                AuthorEnvironmentIntentParser.Contexts(element, "expectedRight"));
+                AuthorEnvironmentIntentParser.Contexts(element, "expectedLeft", allowRepeat: true),
+                AuthorEnvironmentIntentParser.Contexts(element, "expectedRight", allowRepeat: true));
         }).ToArray();
 
     private static CanonicalId[] Ids(JsonElement authored, string name)
