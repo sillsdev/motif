@@ -117,7 +117,12 @@ public static class Readiness
             ? expectedCappedWords.Select(Nfd).ToHashSet(StringComparer.Ordinal)
             : null;
         if (excusedCapped is not null)
-            lacking = lacking.Where(word => !IsExpectedCapped(word, excusedCapped)).ToArray();
+        {
+            var beforeByWord = current?.Words.ToLookup(word => Nfd(word.Word), StringComparer.Ordinal);
+            lacking = lacking.Where(word => !IsExpectedCapped(word, excusedCapped) ||
+                (beforeByWord is not null && beforeByWord[Nfd(word.Word)].Any(before => !BeforeAllowsExpectedCapped(before))))
+                .ToArray();
+        }
         var unavailable = lacking.Length > 0;
         foreach (var cause in lacking.GroupBy(LackCause))
         {
@@ -221,9 +226,18 @@ public static class Readiness
         expectedCappedWords.Contains(Nfd(word.Word)) &&
         word.Correctness is not null &&
         word.Morphology is { InvalidShape: false, Refusal: null, TimedOut: false, Unavailable.Count: 0 } morphology &&
-        (morphology.Capped || word.Outcome == "memory-capped") &&
-        word.Outcome is not ("timed-out" or "killed" or "skipped" or "stopped") &&
+        IsCappedOutcome(word, morphology) &&
         !Orphans(word).Any();
+
+    /// <summary>True when a matching Before row is complete or budget-capped (not timed out, killed, refused or unavailable).</summary>
+    internal static bool BeforeAllowsExpectedCapped(AssessedWord before) =>
+        before.Correctness is not null &&
+        before.Morphology is { InvalidShape: false, Refusal: null, TimedOut: false, Unavailable.Count: 0 } morphology &&
+        (IsCappedOutcome(before, morphology) ||
+            (!morphology.Capped && before.Outcome is not ("timed-out" or "killed" or "skipped" or "stopped")));
+
+    private static bool IsCappedOutcome(AssessedWord word, ParseWordEvidence morphology) =>
+        word.Outcome is "capped" or "memory-capped" || (string.IsNullOrEmpty(word.Outcome) && morphology.Capped);
 
     // Names why one word lacks complete evidence, so the fix matches the cause.
     private static bool Lacks(AssessedWord word) => word.Correctness is null || word.Morphology is null ||

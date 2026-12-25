@@ -96,8 +96,10 @@ public static class RegressionChecker
         if (expectedCappedWords is { Count: > 0 })
         {
             var excused = expectedCappedWords.Select(Readiness.Nfd).ToHashSet(StringComparer.Ordinal);
+            var beforeByWord = previous.Words.ToLookup(AssessmentComparer.JoinKey, StringComparer.Ordinal);
             var capped = candidate.Words
-                .Where(word => Readiness.IsExpectedCapped(word, excused))
+                .Where(word => Readiness.IsExpectedCapped(word, excused) &&
+                    beforeByWord[AssessmentComparer.JoinKey(word)].All(Readiness.BeforeAllowsExpectedCapped))
                 .Select(AssessmentComparer.JoinKey)
                 .ToHashSet(StringComparer.Ordinal);
             shared.ExceptWith(capped);

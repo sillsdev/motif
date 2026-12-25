@@ -296,6 +296,7 @@ public sealed class ReadinessTests
     [InlineData("memory-capped", true)]
     [InlineData("capped", true)]
     [InlineData("memory-capped", false)]
+    [InlineData("", true)]
     public void AnExpectedCappedWordStoppedOnMemoryOrWorkLimitIsExcused(string outcome, bool capped)
     {
         var candidate = Build("candidate", ("alpha", true), ("beta", false));
@@ -351,6 +352,7 @@ public sealed class ReadinessTests
     [InlineData("outcome-killed")]
     [InlineData("outcome-skipped")]
     [InlineData("outcome-stopped")]
+    [InlineData("outcome-unknown")]
     public void AnExpectedCappedWordThatAlsoTimedOutOrFailedChecksStillBlocks(string defect)
     {
         var candidate = Build("candidate", ("beta", false));
@@ -374,6 +376,7 @@ public sealed class ReadinessTests
             case "outcome-killed": outcome = "killed"; break;
             case "outcome-skipped": outcome = "skipped"; break;
             case "outcome-stopped": outcome = "stopped"; break;
+            case "outcome-unknown": outcome = "future-stop"; break;
         }
         candidate = candidate with { Words = [word with { Outcome = outcome, Morphology = morphology, Correctness = correctness }] };
 
@@ -412,6 +415,63 @@ public sealed class ReadinessTests
             expectedCappedWords: new HashSet<string>(StringComparer.Ordinal) { "alpha" });
 
         Assert.True(decision.IsRegression);
+    }
+
+    [Fact]
+    public void AnUnexcusedWordStillTriggersRegressionAlongsideAnExpectedCappedWord()
+    {
+        var current = Build("current", ("alpha", true), ("beta", true));
+        var candidate = Build("candidate", ("alpha", false), ("beta", false));
+        var capped = candidate.Words[1] with
+        {
+            Outcome = "memory-capped",
+            Morphology = candidate.Words[1].Morphology! with { Capped = true, Analyses = [] },
+        };
+        candidate = candidate with { Words = [candidate.Words[0], capped] };
+
+        var decision = Readiness.Evaluate(candidate, current, "same", "same", true,
+            expectedCappedWords: new HashSet<string>(StringComparer.Ordinal) { "beta" });
+
+        Assert.True(decision.IsRegression);
+        Assert.Contains(decision.Reasons, reason => reason.Contains("would be a regression") && reason.Contains("alpha"));
+    }
+
+    [Theory]
+    [InlineData("timed-out")]
+    [InlineData("killed")]
+    [InlineData("unavailable")]
+    [InlineData("refusal")]
+    public void AWordWhoseBeforeRowDidNotCompleteOrCapIsNotExcusedAsExpectedCapped(string beforeDefect)
+    {
+        var current = Build("current", ("beta", false));
+        var beforeWord = current.Words[0];
+        var beforeMorph = beforeWord.Morphology!;
+        var beforeOutcome = "analysed";
+        switch (beforeDefect)
+        {
+            case "timed-out":
+                beforeMorph = beforeMorph with { TimedOut = true };
+                beforeOutcome = "timed-out";
+                break;
+            case "killed": beforeOutcome = "killed"; break;
+            case "unavailable": beforeMorph = beforeMorph with { Unavailable = ["missing root identity"] }; break;
+            case "refusal": beforeMorph = beforeMorph with { Refusal = new ParserRefusal("err", "parser refused") }; break;
+        }
+        current = current with { Words = [beforeWord with { Outcome = beforeOutcome, Morphology = beforeMorph }] };
+        var candidate = Build("candidate", ("beta", false));
+        candidate = candidate with
+        {
+            Words = [candidate.Words[0] with
+            {
+                Outcome = "memory-capped",
+                Morphology = candidate.Words[0].Morphology! with { Capped = true, Analyses = [] },
+            }],
+        };
+
+        var decision = Readiness.Evaluate(candidate, current, "same", "same", true,
+            expectedCappedWords: new HashSet<string>(StringComparer.Ordinal) { "beta" });
+
+        Assert.Contains(decision.Reasons, reason => reason.Contains("\"beta\"") && reason.Contains("memory limit"));
     }
 
     private static CorrectnessAssessment Build(string assessmentId, params (string Word, bool Analysed)[] words)

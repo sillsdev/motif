@@ -4,6 +4,7 @@ using System.Text.Json;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract;
+using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
@@ -322,7 +323,20 @@ internal static class ApplyAuthorization
         }
         var job = new JobRepository(database).GetWithoutDryRun(jobId);
         if (job is null || job.ProjectKey != projectKey) return null;
-        return ParseExpectedCappedWords(TrialJobInput.Parse(job.InputJson).ExpectedCapped);
+        var input = TrialJobInput.Parse(job.InputJson);
+        if (string.IsNullOrWhiteSpace(input.ProposalJson)) return null;
+        try
+        {
+            var proposal = ProposalJsonParser.Parse(input.ProposalJson);
+            if (proposal.ProposalId.Value != proposalId ||
+                (currentIntentDigest is not null && IntentDigest.Compute(proposal) != currentIntentDigest))
+                return null;
+        }
+        catch (Exception exception) when (Trials.IsUnreadableStoredProposal(exception))
+        {
+            return null;
+        }
+        return ParseExpectedCappedWords(input.ExpectedCapped);
     }
 
     private static IReadOnlySet<string>? ParseExpectedCappedWords(IReadOnlyList<string>? lines)
