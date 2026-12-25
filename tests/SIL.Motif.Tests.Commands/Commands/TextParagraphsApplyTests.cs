@@ -43,7 +43,7 @@ public sealed class TextParagraphsApplyTests(
     public sealed class ProjectTemplate : IDisposable
     {
         private readonly PristineProjectFixture _pristine;
-        private readonly string _root = MachineScope.UniqueScratch("motif-text-paragraphs-template-");
+        private readonly string? _root;
         private string? _baseWork;
         private string? _baseSnapshot;
         private string? _baseFwDataPath;
@@ -56,6 +56,7 @@ public sealed class TextParagraphsApplyTests(
             try
             {
                 _pristine = pristine;
+                _root = MachineScope.UniqueScratch("motif-text-paragraphs-template-");
             }
             catch
             {
@@ -76,7 +77,7 @@ public sealed class TextParagraphsApplyTests(
             EnsureBase();
             if (_driftSnapshot is null)
             {
-                _driftSnapshot = Path.Combine(_root, "drift-snapshot");
+                _driftSnapshot = Path.Combine(_root!, "drift-snapshot");
                 try
                 {
                     RestoreDirectory(_baseSnapshot!, _baseWork!);
@@ -116,8 +117,8 @@ public sealed class TextParagraphsApplyTests(
         private void EnsureBase()
         {
             if (_baseSnapshot is not null) return;
-            _baseWork = Path.Combine(_root, "base-work");
-            _baseSnapshot = Path.Combine(_root, "base-snapshot");
+            _baseWork = Path.Combine(_root!, "base-work");
+            _baseSnapshot = Path.Combine(_root!, "base-snapshot");
             try
             {
                 string sourceDir;
@@ -258,7 +259,10 @@ public sealed class TextParagraphsApplyTests(
                 connection.Open();
                 using var command = connection.CreateCommand();
                 command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
-                command.ExecuteNonQuery();
+                using var reader = command.ExecuteReader();
+                // Columns: busy, log frames, checkpointed frames; the last two are -1 outside WAL mode.
+                if (reader.Read() && (reader.GetInt64(0) != 0 || reader.GetInt64(1) > 0))
+                    throw new IOException($"The machine store's write-ahead log could not be fully checkpointed: {dbPath}");
             }
             StoreFiles.Quiesce(dbPath);
         }

@@ -36,7 +36,7 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
     public sealed class WorldTemplate : IDisposable
     {
         private readonly PristineProjectFixture _pristine;
-        private readonly string _root = MachineScope.UniqueScratch("motif-source-approval-template-");
+        private readonly string? _root;
         private World? _withAnalysesMeta;
         private string? _withAnalysesSnapshot;
         private string? _withAnalysesWork;
@@ -49,6 +49,7 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
             try
             {
                 _pristine = pristine;
+                _root = MachineScope.UniqueScratch("motif-source-approval-template-");
             }
             catch
             {
@@ -65,8 +66,8 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
             if (snapshot is null)
             {
                 var kind = analyses ? "with-analyses" : "without-analyses";
-                work = Path.Combine(_root, kind + "-work");
-                snapshot = Path.Combine(_root, kind + "-snapshot");
+                work = Path.Combine(_root!, kind + "-work");
+                snapshot = Path.Combine(_root!, kind + "-snapshot");
                 try
                 {
                     meta = BuildInto(work, analyses);
@@ -190,7 +191,8 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
 
         public void Dispose()
         {
-            TryDeleteDirectory(_root);
+            if (_root is not null)
+                TryDeleteDirectory(_root);
         }
     }
 
@@ -265,7 +267,10 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
             connection.Open();
             using var command = connection.CreateCommand();
             command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
-            command.ExecuteNonQuery();
+            using var reader = command.ExecuteReader();
+            // Columns: busy, log frames, checkpointed frames; the last two are -1 outside WAL mode.
+            if (reader.Read() && (reader.GetInt64(0) != 0 || reader.GetInt64(1) > 0))
+                throw new IOException($"The machine store's write-ahead log could not be fully checkpointed: {dbPath}");
         }
         StoreFiles.Quiesce(dbPath);
     }
