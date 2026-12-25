@@ -909,9 +909,10 @@ try
             break;
 
         case "open":
-            if (positionals.Count != 1)
+            var openParsed = CliOptionParser.Parse(SyntaxFor("open"), rest);
+            if (!openParsed.Ok)
                 return Usage("Usage: motif open <path-to-.fwdata> [--json]", asJson);
-            result = RenderProposal(ProposalCommands.Open(new OpenRequest(positionals[0], CliProductVersion())));
+            result = RenderProposal(ProposalCommands.Open(new OpenRequest(openParsed.Positionals[0], CliProductVersion())));
             break;
 
         case "new":
@@ -1166,31 +1167,36 @@ try
         case "list":
             if (positionals is ["hypotheses"])
             {
-                if (!flags.TryGetValue("project", out var listHypothesesProject))
+                var listHypothesesParsed = CliOptionParser.Parse(SyntaxFor("list hypotheses"), rest, commandWordCount: 1, enforceGroups: false);
+                if (!listHypothesesParsed.Ok)
                     return Usage(UsageLineFor("list hypotheses"), asJson);
                 int? hypothesesLimit = null;
-                if (flags.ContainsKey("limit"))
+                if (listHypothesesParsed.HasOption("limit"))
                 {
-                    if (!PagingFlags.TryLimit(flags, 0, out var hypothesesLimitNumber)) return PagingUsage(PagingFlags.LimitMessage);
+                    if (!PagingFlags.TryLimit(listHypothesesParsed.GetValue("limit"), 0, out var hypothesesLimitNumber))
+                        return PagingUsage(PagingFlags.LimitMessage);
                     hypothesesLimit = hypothesesLimitNumber;
                 }
-                result = RenderCommand(HypothesisCommands.List(new ListHypothesesRequest(listHypothesesProject,
-                    CliProductVersion(), flags.GetValueOrDefault("status"), flags.GetValueOrDefault("id"),
-                    flags.GetValueOrDefault("cursor"), hypothesesLimit)));
+                result = RenderCommand(HypothesisCommands.List(new ListHypothesesRequest(
+                    listHypothesesParsed.GetValue("project")!, CliProductVersion(), listHypothesesParsed.GetValue("status"),
+                    listHypothesesParsed.GetValue("id"), listHypothesesParsed.GetValue("cursor"), hypothesesLimit)));
                 break;
             }
             if (positionals is ["requests"])
             {
-                if (!flags.TryGetValue("project", out var listRequestsProject))
+                var listRequestsParsed = CliOptionParser.Parse(SyntaxFor("list requests"), rest, commandWordCount: 1);
+                if (!listRequestsParsed.Ok)
                     return Usage(UsageLineFor("list requests"), asJson);
                 int? requestsLimit = null;
-                if (flags.ContainsKey("limit"))
+                if (listRequestsParsed.HasOption("limit"))
                 {
-                    if (!PagingFlags.TryLimit(flags, 0, out var requestsLimitNumber)) return PagingUsage(PagingFlags.LimitMessage);
+                    if (!PagingFlags.TryLimit(listRequestsParsed.GetValue("limit"), 0, out var requestsLimitNumber))
+                        return PagingUsage(PagingFlags.LimitMessage);
                     requestsLimit = requestsLimitNumber;
                 }
-                result = RenderCommand(RequestCommands.List(new ListRequestsRequest(listRequestsProject,
-                    CliProductVersion(), flags.GetValueOrDefault("status"), flags.GetValueOrDefault("cursor"), requestsLimit)));
+                result = RenderCommand(RequestCommands.List(new ListRequestsRequest(
+                    listRequestsParsed.GetValue("project")!, CliProductVersion(), listRequestsParsed.GetValue("status"),
+                    listRequestsParsed.GetValue("cursor"), requestsLimit)));
                 break;
             }
             return Usage(UsageLineFor("list requests") + " OR " + UsageLineFor("list hypotheses"), asJson);
@@ -1231,10 +1237,11 @@ try
             break;
 
         case "pending-changes":
-            if (!flags.TryGetValue("project", out var pendingProject))
+            var pendingParsed = CliOptionParser.Parse(SyntaxFor("pending-changes"), rest);
+            if (!pendingParsed.Ok)
                 return Usage("Usage: motif pending-changes --project <fwdata> [--json]", asJson);
             result = RenderProposal(PendingChanges.Load(new PendingChangesRequest(
-                pendingProject, CliProductVersion())));
+                pendingParsed.GetValue("project")!, CliProductVersion())));
             break;
 
         case "remove-analysis":
@@ -2007,10 +2014,11 @@ try
             switch (positionals[0])
             {
                 case "capture":
-                    if (positionals.Count != 1 || !flags.TryGetValue("project", out var captureProject) ||
-                        string.IsNullOrWhiteSpace(captureProject))
+                    var captureParsed = CliOptionParser.Parse(SyntaxFor("baseline capture"), rest, commandWordCount: 1);
+                    if (!captureParsed.Ok || string.IsNullOrWhiteSpace(captureParsed.GetValue("project")))
                         return Usage(BaselineUsage(), asJson);
-                    var captureNoBackground = flags.ContainsKey("no-background");
+                    var captureProject = captureParsed.GetValue("project")!;
+                    var captureNoBackground = captureParsed.GetFlag("no-background");
                     var captured = CaptureBaseline(captureProject, ResolveRoot(), captureNoBackground);
                     result = RenderCommand(captured);
                     if (result.ExitCode == 0 && !captureNoBackground)
@@ -2028,10 +2036,11 @@ try
             break;
 
         case "overview":
-            if (!flags.TryGetValue("project", out var overviewProject))
+            var overviewParsed = CliOptionParser.Parse(SyntaxFor("overview"), rest);
+            if (!overviewParsed.Ok)
                 return Usage(UsageLineFor("overview"), asJson);
             result = RenderCommand(OverviewCommand.Overview(new OverviewRequest(
-                overviewProject, flags.GetValueOrDefault("proposal"))));
+                overviewParsed.GetValue("project")!, overviewParsed.GetValue("proposal"))));
             break;
 
         case "group":
@@ -2383,9 +2392,10 @@ try
             break;
 
         case "writing-systems":
-            if (!flags.TryGetValue("project", out var writingSystemsProject))
+            var writingSystemsParsed = CliOptionParser.Parse(SyntaxFor("writing-systems"), rest);
+            if (!writingSystemsParsed.Ok)
                 return Usage(UsageLineFor("writing-systems"), asJson);
-            result = RenderCommand(WritingSystemsQuery.Query(new WritingSystemsRequest(writingSystemsProject)));
+            result = RenderCommand(WritingSystemsQuery.Query(new WritingSystemsRequest(writingSystemsParsed.GetValue("project")!)));
             break;
 
         case "guide":
@@ -2755,21 +2765,32 @@ try
             break;
 
         case "current":
-            if (!flags.TryGetValue("project", out var currentProject) || positionals.Count < 1)
-                return Usage(UsageLineFor("current get") + " OR " + UsageLineFor("current set") + " OR " + UsageLineFor("current set --clear"), asJson);
+            var currentUsage = UsageLineFor("current get") + " OR " + UsageLineFor("current set") + " OR " + UsageLineFor("current set --clear");
+            if (positionals.Count < 1)
+                return Usage(currentUsage, asJson);
             switch (positionals[0])
             {
-                case "get" when positionals.Count == 1:
-                    result = RenderCommand(SourceQuery.CurrentGet(new CurrentGetRequest(currentProject, flags.GetValueOrDefault("source"))));
+                case "get":
+                    var currentGetParsed = CliOptionParser.Parse(SyntaxFor("current get"), rest, commandWordCount: 1);
+                    if (!currentGetParsed.Ok) return Usage(currentUsage, asJson);
+                    result = RenderCommand(SourceQuery.CurrentGet(new CurrentGetRequest(
+                        currentGetParsed.GetValue("project")!, currentGetParsed.GetValue("source"))));
                     break;
-                case "set" when positionals.Count == 3 && !flags.ContainsKey("clear"):
-                    result = RenderCommand(SourceLocalCommand.SetCurrent(new CurrentSetRequest(currentProject, positionals[1], positionals[2])));
-                    break;
-                case "set" when positionals.Count == 2 && flags.ContainsKey("clear"):
-                    result = RenderCommand(SourceLocalCommand.ClearCurrent(new CurrentClearRequest(currentProject, positionals[1])));
+                case "set":
+                    var currentClear = flags.ContainsKey("clear");
+                    var currentSetParsed = CliOptionParser.Parse(
+                        SyntaxFor(currentClear ? "current set --clear" : "current set"), rest, commandWordCount: 1);
+                    // Reject a token attached to --clear (such as --clear false) instead of using it as <id>.
+                    if (!currentSetParsed.Ok || currentClear && positionals.Count != 2)
+                        return Usage(currentUsage, asJson);
+                    result = currentClear
+                        ? RenderCommand(SourceLocalCommand.ClearCurrent(
+                            new CurrentClearRequest(currentSetParsed.GetValue("project")!, currentSetParsed.Positionals[0])))
+                        : RenderCommand(SourceLocalCommand.SetCurrent(
+                            new CurrentSetRequest(currentSetParsed.GetValue("project")!, currentSetParsed.Positionals[0], currentSetParsed.Positionals[1])));
                     break;
                 default:
-                    return Usage(UsageLineFor("current get") + " OR " + UsageLineFor("current set") + " OR " + UsageLineFor("current set --clear"), asJson);
+                    return Usage(currentUsage, asJson);
             }
             break;
 
@@ -3056,22 +3077,25 @@ try
         case "request":
             if (positionals.Count >= 1 && positionals[0] == "create")
             {
-                if (positionals.Count != 1 || !flags.TryGetValue("project", out var createRequestProject) ||
-                    !flags.TryGetValue("kind", out var requestKind) || !flags.TryGetValue("target", out var requestTarget) ||
-                    !flags.TryGetValue("label", out var requestLabel))
+                var reqCreateParsed = CliOptionParser.Parse(SyntaxFor("request create"), rest, commandWordCount: 1);
+                if (!reqCreateParsed.Ok)
                     return Usage(UsageLineFor("request create"), asJson);
-                result = RenderCommand(RequestCommands.Create(new CreateRequestRequest(createRequestProject,
-                    CliProductVersion(), requestKind, requestTarget, requestLabel, flags.GetValueOrDefault("note"))));
+                result = RenderCommand(RequestCommands.Create(new CreateRequestRequest(
+                    reqCreateParsed.GetValue("project")!, CliProductVersion(), reqCreateParsed.GetValue("kind")!,
+                    reqCreateParsed.GetValue("target")!, reqCreateParsed.GetValue("label")!, reqCreateParsed.GetValue("note"))));
                 break;
             }
-            if (positionals.Count == 2 && positionals[0] is "withdraw" or "ask-again" &&
-                flags.TryGetValue("project", out var requestProject))
+            if (positionals.Count >= 1 && positionals[0] is "withdraw" or "ask-again")
             {
+                var reqName = "request " + positionals[0];
+                var reqParsed = CliOptionParser.Parse(SyntaxFor(reqName), rest, commandWordCount: 1);
+                if (!reqParsed.Ok)
+                    return Usage("Usage: motif request (create | withdraw | ask-again) ... --project <fwdata>", asJson);
                 result = positionals[0] == "withdraw"
                     ? RenderCommand(RequestCommands.Withdraw(
-                        new WithdrawRequestRequest(requestProject, CliProductVersion(), positionals[1])))
+                        new WithdrawRequestRequest(reqParsed.GetValue("project")!, CliProductVersion(), reqParsed.Positionals[0])))
                     : RenderCommand(RequestCommands.AskAgain(
-                        new AskAgainRequest(requestProject, CliProductVersion(), positionals[1])));
+                        new AskAgainRequest(reqParsed.GetValue("project")!, CliProductVersion(), reqParsed.Positionals[0])));
                 break;
             }
             return Usage("Usage: motif request (create | withdraw | ask-again) ... --project <fwdata>", asJson);
@@ -3288,27 +3312,27 @@ try
         case "wordform":
         {
             var wordformCommand = positionals.Count > 0 ? positionals[0] : "";
-            if (commandPolicy.AutonomousEnabled && flags.ContainsKey("by"))
-                return Usage("--by cannot be used with --autonomous: an Autonomous call is recorded as the Motif assistant.", asJson);
-            var dispositionBy = commandPolicy.AutonomousEnabled ? SIL.Motif.Worker.Store.CorpusWordOpinionAgents.Assistant : flags.GetValueOrDefault("by");
             if (wordformCommand == "dispose" && flags.ContainsKey("from-file"))
             {
-                if (!flags.TryGetValue("project", out var bulkProject) || positionals.Count != 1 ||
-                    flags.Keys.Any(flag => flag is not ("project" or "json" or "autonomous" or "from-file" or "format" or
-                        "replace" or "dry-run" or "by")) ||
-                    flags["from-file"] == "true" || flags.TryGetValue("dry-run", out var dryRunValue) && dryRunValue != "true")
+                var bulkParsed = CliOptionParser.Parse(SyntaxFor("wordform dispose --from-file"), rest, commandWordCount: 1);
+                if (!bulkParsed.Ok)
                     return Usage(UsageLineFor("wordform dispose --from-file"), asJson);
+                if (commandPolicy.AutonomousEnabled && bulkParsed.HasOption("by"))
+                    return Usage("--by cannot be used with --autonomous: an Autonomous call is recorded as the Motif assistant.", asJson);
+                var bulkBy = commandPolicy.AutonomousEnabled
+                    ? SIL.Motif.Worker.Store.CorpusWordOpinionAgents.Assistant
+                    : bulkParsed.GetValue("by");
                 string? inputFormat = null;
                 var outputLines = false;
-                if (flags.TryGetValue("format", out var bulkFormat))
+                if (bulkParsed.TryGetValue("format", out var bulkFormat))
                 {
                     if (bulkFormat == "json") outputLines = true;
                     else if (bulkFormat is "tsv" or "jsonl" or "ledger") inputFormat = bulkFormat;
                     else return Usage("--format must be tsv, jsonl or ledger (the file's format) or json (one JSON object per row).", asJson);
                 }
-                var bulk = WordTypeDispositionCommands.RecordFromFile(new DisposeFromFileRequest(bulkProject, CliProductVersion(),
-                    flags["from-file"], inputFormat, flags.ContainsKey("replace"), flags.ContainsKey("dry-run"),
-                    outputLines, dispositionBy), actor);
+                var bulk = WordTypeDispositionCommands.RecordFromFile(new DisposeFromFileRequest(
+                    bulkParsed.GetValue("project")!, CliProductVersion(), bulkParsed.GetValue("from-file")!,
+                    inputFormat, bulkParsed.GetFlag("replace"), bulkParsed.GetFlag("dry-run"), outputLines, bulkBy), actor);
                 result = RenderCommand(bulk, successAsJson: !outputLines);
                 if (outputLines && bulk.Succeeded)
                     result = result with { Output = DispositionRenderer.RenderFromFileLines(bulk.Value!) };
@@ -3320,26 +3344,26 @@ try
                 }
                 break;
             }
-            if (wordformCommand is not ("dispose" or "undispose") || positionals.Count < 2 ||
-                !flags.TryGetValue("project", out var wordformProject))
+            if (wordformCommand is not ("dispose" or "undispose"))
                 return Usage("Usage: motif wordform (dispose | undispose) <form>... --project <fwdata>", asJson);
-            var wordformFlags = wordformCommand == "dispose"
-                ? new[] { "project", "json", "autonomous", "as", "evidence", "intended", "replace", "by" }
-                : new[] { "project", "json", "autonomous", "reason", "by" };
-            if (flags.Keys.Any(flag => !wordformFlags.Contains(flag)))
+            var wfParsed = CliOptionParser.Parse(SyntaxFor("wordform " + wordformCommand), rest, commandWordCount: 1);
+            if (!wfParsed.Ok)
                 return Usage(UsageLineFor("wordform " + wordformCommand), asJson);
-            var wordForms = positionals.Skip(1).ToArray();
+            if (commandPolicy.AutonomousEnabled && wfParsed.HasOption("by"))
+                return Usage("--by cannot be used with --autonomous: an Autonomous call is recorded as the Motif assistant.", asJson);
+            var dispositionBy = commandPolicy.AutonomousEnabled
+                ? SIL.Motif.Worker.Store.CorpusWordOpinionAgents.Assistant
+                : wfParsed.GetValue("by");
+            var wordForms = wfParsed.Positionals.ToArray();
             if (wordformCommand == "undispose")
             {
-                result = RenderCommand(WordTypeDispositionCommands.Clear(new UndisposeWordFormsRequest(wordformProject,
-                    CliProductVersion(), wordForms, flags.GetValueOrDefault("reason"), dispositionBy)));
+                result = RenderCommand(WordTypeDispositionCommands.Clear(new UndisposeWordFormsRequest(
+                    wfParsed.GetValue("project")!, CliProductVersion(), wordForms, wfParsed.GetValue("reason"), dispositionBy)));
                 break;
             }
-            if (!flags.TryGetValue("as", out var wordformCategory) || !flags.TryGetValue("evidence", out var wordformEvidence))
-                return Usage(UsageLineFor("wordform dispose"), asJson);
-            result = RenderCommand(WordTypeDispositionCommands.Record(new DisposeWordFormsRequest(wordformProject,
-                CliProductVersion(), wordForms, wordformCategory, wordformEvidence, flags.GetValueOrDefault("intended"),
-                flags.ContainsKey("replace"), dispositionBy)));
+            result = RenderCommand(WordTypeDispositionCommands.Record(new DisposeWordFormsRequest(
+                wfParsed.GetValue("project")!, CliProductVersion(), wordForms, wfParsed.GetValue("as")!,
+                wfParsed.GetValue("evidence")!, wfParsed.GetValue("intended"), wfParsed.GetFlag("replace"), dispositionBy)));
             break;
         }
 
@@ -3369,38 +3393,41 @@ try
 
         case "disposition":
         {
+            var dispositionUsage = "Usage: motif disposition (show <form> | list) --project <fwdata>";
             var dispositionCommand = positionals.Count > 0 ? positionals[0] : "";
-            if (dispositionCommand is not ("show" or "list") || !flags.TryGetValue("project", out var dispositionProject) ||
-                positionals.Count != (dispositionCommand == "show" ? 2 : 1) ||
-                flags.Keys.Any(flag => flag is not ("project" or "json" or "autonomous" or "as" or "limit" or "cursor" or "format")) ||
-                dispositionCommand == "show" && flags.Keys.Any(flag => flag is "as" or "limit" or "cursor" or "format"))
-                return Usage("Usage: motif disposition (show <form> | list) --project <fwdata>", asJson);
+            if (dispositionCommand is not ("show" or "list"))
+                return Usage(dispositionUsage, asJson);
+            var dispositionParsed = CliOptionParser.Parse(SyntaxFor("disposition " + dispositionCommand), rest, commandWordCount: 1);
+            if (!dispositionParsed.Ok)
+                return Usage(dispositionUsage, asJson);
             if (dispositionCommand == "show")
             {
-                result = RenderCommand(WordTypeDispositionCommands.Show(
-                    new ShowDispositionRequest(dispositionProject, CliProductVersion(), positionals[1])));
+                result = RenderCommand(WordTypeDispositionCommands.Show(new ShowDispositionRequest(
+                    dispositionParsed.GetValue("project")!, CliProductVersion(), dispositionParsed.Positionals[0])));
                 break;
             }
-            if (flags.TryGetValue("format", out var dispositionFormat))
+            if (dispositionParsed.TryGetValue("format", out var dispositionFormat))
             {
                 if (dispositionFormat is not ("table" or "json")) return Usage("--format must be table or json.", asJson);
                 if (dispositionFormat == "json") asJson = true;
             }
             int? dispositionLimit = null;
-            if (flags.ContainsKey("limit"))
+            if (dispositionParsed.HasOption("limit"))
             {
-                if (!PagingFlags.TryLimit(flags, 0, out var dispositionLimitNumber)) return PagingUsage(PagingFlags.LimitMessage);
+                if (!PagingFlags.TryLimit(dispositionParsed.GetValue("limit"), 0, out var dispositionLimitNumber))
+                    return PagingUsage(PagingFlags.LimitMessage);
                 dispositionLimit = dispositionLimitNumber;
             }
             string? dispositionCursor = null;
-            if (flags.TryGetValue("cursor", out var dispositionCursorText))
+            if (dispositionParsed.TryGetValue("cursor", out var dispositionCursorText))
             {
                 if (dispositionCursorText == "true" || !ResultPaging.TryOffset(dispositionCursorText, out _))
                     return PagingUsage(PagingFlags.CursorMessage);
                 dispositionCursor = dispositionCursorText;
             }
-            result = RenderCommand(WordTypeDispositionCommands.List(new ListDispositionsRequest(dispositionProject,
-                CliProductVersion(), flags.GetValueOrDefault("as"), dispositionLimit, dispositionCursor)));
+            result = RenderCommand(WordTypeDispositionCommands.List(new ListDispositionsRequest(
+                dispositionParsed.GetValue("project")!, CliProductVersion(), dispositionParsed.GetValue("as"),
+                dispositionLimit, dispositionCursor)));
             break;
         }
 
@@ -3441,45 +3468,51 @@ try
             return Usage(UsageLineFor("difference"), asJson);
 
         case "grammar":
-            if (positionals.Count == 1 && positionals[0] == "progress")
+            if (positionals.Count >= 1 && positionals[0] == "progress")
             {
-                if (flags.Keys.Any(name => name is not ("project" or "json" or "limit" or "cursor" or "out" or "force")) ||
-                    !flags.TryGetValue("project", out var grammarProgressProject))
+                var grammarProgressParsed = CliOptionParser.Parse(SyntaxFor("grammar progress"), rest, commandWordCount: 1, enforceGroups: false);
+                if (!grammarProgressParsed.Ok)
                     return Usage(UsageLineFor("grammar progress"), asJson);
                 int? grammarProgressLimit = null;
-                if (flags.ContainsKey("limit"))
+                if (grammarProgressParsed.HasOption("limit"))
                 {
-                    if (!PagingFlags.TryLimit(flags, 0, out var grammarProgressLimitNumber)) return PagingUsage(PagingFlags.LimitMessage);
+                    if (!PagingFlags.TryLimit(grammarProgressParsed.GetValue("limit"), 0, out var grammarProgressLimitNumber))
+                        return PagingUsage(PagingFlags.LimitMessage);
                     grammarProgressLimit = grammarProgressLimitNumber;
                 }
                 var progressNextFlags = flags.Where(flag => flag.Key is not ("out" or "force")).ToDictionary(flag => flag.Key, flag => flag.Value);
-                result = RenderCommand(GrammarProgressCommand.Run(new GrammarProgressRequest(grammarProgressProject, grammarProgressLimit,
-                    flags.GetValueOrDefault("cursor"), flags.GetValueOrDefault("out"), flags.ContainsKey("force"),
+                result = RenderCommand(GrammarProgressCommand.Run(new GrammarProgressRequest(
+                    grammarProgressParsed.GetValue("project")!, grammarProgressLimit,
+                    grammarProgressParsed.GetValue("cursor"), grammarProgressParsed.GetValue("out"),
+                    grammarProgressParsed.GetFlag("force"),
                     next => PagingFlags.NextCommand("grammar progress", [], progressNextFlags, next, grammarProgressLimit)), actor));
                 break;
             }
-            if (positionals.Count == 1 && positionals[0] == "duplication")
+            if (positionals.Count >= 1 && positionals[0] == "duplication")
             {
-                if (flags.Keys.Any(name => name is not ("project" or "json" or "limit" or "cursor")) ||
-                    !flags.TryGetValue("project", out var duplicationProject))
+                var duplicationParsed = CliOptionParser.Parse(SyntaxFor("grammar duplication"), rest, commandWordCount: 1);
+                if (!duplicationParsed.Ok)
                     return Usage(UsageLineFor("grammar duplication"), asJson);
                 int? duplicationLimit = null;
-                if (flags.ContainsKey("limit"))
+                if (duplicationParsed.HasOption("limit"))
                 {
-                    if (!PagingFlags.TryLimit(flags, 0, out var duplicationLimitNumber)) return PagingUsage(PagingFlags.LimitMessage);
+                    if (!PagingFlags.TryLimit(duplicationParsed.GetValue("limit"), 0, out var duplicationLimitNumber))
+                        return PagingUsage(PagingFlags.LimitMessage);
                     duplicationLimit = duplicationLimitNumber;
                 }
                 var duplicationNextFlags = flags.ToDictionary(flag => flag.Key, flag => flag.Value);
-                result = RenderCommand(GrammarDuplicationCommand.Run(new GrammarDuplicationRequest(duplicationProject, duplicationLimit,
-                    flags.GetValueOrDefault("cursor"),
+                result = RenderCommand(GrammarDuplicationCommand.Run(new GrammarDuplicationRequest(
+                    duplicationParsed.GetValue("project")!, duplicationLimit, duplicationParsed.GetValue("cursor"),
                     next => PagingFlags.NextCommand("grammar duplication", [], duplicationNextFlags, next, duplicationLimit))));
                 break;
             }
-            if (positionals.Count != 1 || positionals[0] != "check" ||
-                !flags.TryGetValue("project", out var grammarProject))
+            if (positionals.Count < 1 || positionals[0] != "check")
+                return Usage(UsageLineFor("grammar check"), asJson);
+            var grammarCheckParsed = CliOptionParser.Parse(SyntaxFor("grammar check"), rest, commandWordCount: 1, enforceGroups: false);
+            if (!grammarCheckParsed.Ok)
                 return Usage(UsageLineFor("grammar check"), asJson);
             StoredAnalysisComparison? storedAnalyses = null;
-            if (flags.TryGetValue("stored-analyses", out var storedAnalysesWord))
+            if (grammarCheckParsed.TryGetValue("stored-analyses", out var storedAnalysesWord))
             {
                 storedAnalyses = storedAnalysesWord switch
                 {
@@ -3497,16 +3530,20 @@ try
                 break;
             }
             result = RunWithConsoleCancellation(token => RenderCommand(
-                GrammarCheckQuery.Query(new GrammarCheckRequest(grammarProject, StoredAnalyses: storedAnalyses), token)
+                GrammarCheckQuery.Query(new GrammarCheckRequest(grammarCheckParsed.GetValue("project")!, StoredAnalyses: storedAnalyses), token)
                     .Then(check => PagingFlags.Paged(check, checkWindow, flags, "grammar check", actor, (all, offset, rows) => all.Window(offset, rows),
                         all => all.Findings.Count, (page, step) => page.WithNextStep(step), (page, receipt) => page with { Out = receipt }))));
             break;
 
         case "activity":
-            if (!flags.TryGetValue("log", out var activityLog))
+            var activityParsed = CliOptionParser.Parse(SyntaxFor("activity"), rest);
+            if (!activityParsed.Ok)
                 return Usage(UsageLineFor("activity"), asJson);
-            if (!PagingFlags.TryOptionalLimit(flags, out var activityLimit)) return PagingUsage(PagingFlags.LimitMessage);
-            result = RenderCommand(ActivityQuery.Read(new ActivityRequest(activityLog, activityLimit, flags.GetValueOrDefault("cursor")), SIL.Motif.Mcp.ToolProfile.Builtin.Tools.Select(selection => selection.Tool), actor));
+            if (!PagingFlags.TryOptionalLimit(activityParsed.GetValue("limit"), out var activityLimit))
+                return PagingUsage(PagingFlags.LimitMessage);
+            result = RenderCommand(ActivityQuery.Read(
+                new ActivityRequest(activityParsed.GetValue("log")!, activityLimit, activityParsed.GetValue("cursor")),
+                SIL.Motif.Mcp.ToolProfile.Builtin.Tools.Select(selection => selection.Tool), actor));
             break;
 
 
@@ -3719,11 +3756,15 @@ try
             break;
 
         case "texts":
-            if (positionals.Count != 1 || positionals[0] != "list" ||
-                !flags.TryGetValue("project", out var textsProject))
+            if (positionals is not ["list"])
                 return Usage(UsageLineFor("texts list"), asJson);
-            if (!PagingFlags.TryOptionalLimit(flags, out var textsLimit)) return PagingUsage(PagingFlags.LimitMessage);
-            result = RenderCommand(TextInventoryQuery.Query(new TextInventoryRequest(textsProject, textsLimit, flags.GetValueOrDefault("cursor"))));
+            var textsParsed = CliOptionParser.Parse(SyntaxFor("texts list"), rest, commandWordCount: 1);
+            if (!textsParsed.Ok)
+                return Usage(UsageLineFor("texts list"), asJson);
+            if (!PagingFlags.TryOptionalLimit(textsParsed.GetValue("limit"), out var textsLimit))
+                return PagingUsage(PagingFlags.LimitMessage);
+            result = RenderCommand(TextInventoryQuery.Query(new TextInventoryRequest(
+                textsParsed.GetValue("project")!, textsLimit, textsParsed.GetValue("cursor"))));
             break;
 
         case "word":
@@ -3749,10 +3790,12 @@ try
             break;
 
         case "setup":
-            if (positionals.Count != 1 || positionals[0] != "skip" ||
-                !flags.TryGetValue("project", out var setupProject))
+            if (positionals is not ["skip"])
                 return Usage(UsageLineFor("setup skip"), asJson);
-            result = RenderCommand(ProjectSetupCommands.Skip(new SkipSetupRequest(setupProject)));
+            var setupParsed = CliOptionParser.Parse(SyntaxFor("setup skip"), rest, commandWordCount: 1);
+            if (!setupParsed.Ok)
+                return Usage(UsageLineFor("setup skip"), asJson);
+            result = RenderCommand(ProjectSetupCommands.Skip(new SkipSetupRequest(setupParsed.GetValue("project")!)));
             break;
 
         case "worker":

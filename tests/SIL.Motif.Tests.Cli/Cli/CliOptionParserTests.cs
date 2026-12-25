@@ -334,4 +334,55 @@ public sealed class CliOptionParserTests : IDisposable
             [CliCommandSyntax.Opt("project", "<fwdata>"), CliCommandSyntax.Flag("proj", aliases: ["project"])]);
         Assert.Throws<InvalidOperationException>(() => CliOptionParser.Parse(duplicateSyntax, []));
     }
+
+    [Fact]
+    public void ParserHandlesVariadicPositionalsAndSlice3CommandsPreserveUsage()
+    {
+        var disposeSyntax = CommandCatalog.Find("wordform dispose")!.Cli!.Syntax!;
+        Assert.False(CliOptionParser.Parse(disposeSyntax, ["dispose", "--project", "p.fwdata", "--as", "name", "--evidence", "e"], commandWordCount: 1).Ok);
+        var disposeMany = CliOptionParser.Parse(disposeSyntax,
+            ["dispose", "--replace", "Nairobi", "Mombasa", "--project", "p.fwdata", "--as", "name", "--evidence", "e"], commandWordCount: 1);
+        Assert.True(disposeMany.Ok, disposeMany.Error);
+        Assert.Equal(["Nairobi", "Mombasa"], disposeMany.Positionals);
+        Assert.True(disposeMany.GetFlag("replace"));
+        Assert.Equal(CliPositionalArity.Unbounded, CliPositionalArity.MaxFor("wordform dispose"));
+
+        var hypSyntax = CommandCatalog.Find("list hypotheses")!.Cli!.Syntax!;
+        Assert.True(CliOptionParser.Parse(hypSyntax, ["hypotheses", "--project", "p.fwdata"], commandWordCount: 1).Ok);
+        Assert.False(CliOptionParser.Parse(hypSyntax, ["hypotheses", "--project", "p.fwdata", "--id", "H-1", "--status", "passed"], commandWordCount: 1).Ok);
+        Assert.True(CliOptionParser.Parse(hypSyntax, ["hypotheses", "--project", "p.fwdata", "--id", "H-1", "--status", "passed"],
+            commandWordCount: 1, enforceGroups: false).Ok);
+
+        var checkSyntax = CommandCatalog.Find("grammar check")!.Cli!.Syntax!;
+        Assert.False(CliOptionParser.Parse(checkSyntax, ["check", "--project", "p.fwdata", "--force"], commandWordCount: 1).Ok);
+        Assert.True(CliOptionParser.Parse(checkSyntax, ["check", "--project", "p.fwdata", "--force"],
+            commandWordCount: 1, enforceGroups: false).Ok);
+        Assert.True(CliOptionParser.Parse(checkSyntax, ["check", "--project", "p.fwdata", "--out", "g.json", "--force"], commandWordCount: 1).Ok);
+
+        var clearSyntax = CommandCatalog.Find("current set --clear")!.Cli!.Syntax!;
+        Assert.True(CliOptionParser.Parse(clearSyntax, ["set", "src-1", "--clear", "--project", "p.fwdata"], commandWordCount: 1).Ok);
+        Assert.False(CliOptionParser.Parse(clearSyntax, ["set", "src-1", "ref-1", "--clear", "--project", "p.fwdata"], commandWordCount: 1).Ok);
+        Assert.False(CliOptionParser.Parse(clearSyntax, ["set", "src-1", "--project", "p.fwdata"], commandWordCount: 1).Ok);
+
+        Assert.Equal(1, CliPositionalArity.MaxFor("open"));
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "open").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "baseline", "capture").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "setup", "skip").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "texts", "list").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "writing-systems").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "pending-changes").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "overview").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "activity").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "request", "create", "--project", "p.fwdata").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "current", "set", "src-1", "--clear").ExitCode);
+        var clearFalse = CliInProcess.Run(_root, null, true, "current", "set", "--clear", "false", "--project", "p.fwdata");
+        Assert.Equal(1, clearFalse.ExitCode);
+        Assert.Contains("current set --project <fwdata> <id> --clear", clearFalse.Error, StringComparison.Ordinal);
+        var clearTrue = CliInProcess.Run(_root, null, true, "current", "set", "--clear", "true", "--project", "p.fwdata");
+        Assert.Equal(1, clearTrue.ExitCode);
+        Assert.Contains("current set --project <fwdata> <id> --clear", clearTrue.Error, StringComparison.Ordinal);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "grammar", "duplication").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "wordform", "dispose", "--project", "p.fwdata", "--as", "name", "--evidence", "e").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "wordform", "dispose", "--from-file", "d.tsv", "--project", "p.fwdata", "--dry-run", "false").ExitCode);
+    }
 }

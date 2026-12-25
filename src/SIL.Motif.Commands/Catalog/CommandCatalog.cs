@@ -116,7 +116,11 @@ public static class CommandCatalog
             "A batch file holds one JSON object per line, keyed by the flag names (\"where\", \"select\", \"group\", \"limit\"...); the state is opened once and each line answers as one JSON line.",
         }) },
         // ProposalCommands
-        new CommandDescriptor("open", typeof(OpenRequest), typeof(ProjectSummaryProjection), CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "open", new[] { "open <fwdata> [--json]" }, "path") },
+        new CommandDescriptor("open", typeof(OpenRequest), typeof(ProjectSummaryProjection), CommandSurface.Released, AgentClass.Draft)
+        {
+            Cli = CliCommandMetadata.FromSyntax("Commands", "open", new CliCommandSyntax(
+                "open", [CliCommandSyntax.Pos("<fwdata>", required: true)]), positionalArgument: "path"),
+        },
         new CommandDescriptor("hand-analysis check", typeof(HandAnalysisCheckRequest), typeof(HandAnalysisCheckResponse),
             CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Project", "hand-analysis", new[] { "hand-analysis check --project <project> --input <file.json> [--json]" }) },
         new CommandDescriptor("progress", typeof(ProgressRequest), typeof(ProgressResponse), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Project", "progress", new[] { "progress --project <fwdata> [--texts <guid,guid> | --source <id>] [--detail summary|passages] [--limit <n>] [--cursor <cursor>] [--since-revision <revision>] [--json]" }) },
@@ -143,7 +147,11 @@ public static class CommandCatalog
                 ])),
         },
         new CommandDescriptor("pending-changes", typeof(PendingChangesRequest),
-            typeof(PendingChangesSnapshot), CommandSurface.Developer, AgentClass.Read) { Cli = new CliCommandMetadata("Commands", "pending-changes", new[] { "pending-changes --project <fwdata> [--json]" }) },
+            typeof(PendingChangesSnapshot), CommandSurface.Developer, AgentClass.Read)
+        {
+            Cli = CliCommandMetadata.FromSyntax("Commands", "pending-changes", new CliCommandSyntax(
+                "pending-changes", [CliCommandSyntax.Opt("project", "<fwdata>", required: true)])),
+        },
         new CommandDescriptor("remove-analysis", typeof(RemoveAnalysisRequest),
             typeof(PendingChangesSnapshot), CommandSurface.Developer, AgentClass.HumanOnly) { Cli = new CliCommandMetadata("Commands", "remove-analysis", new[] { "remove-analysis --project <fwdata> --expected-revision <revision> " +
                 "(--analysis-id <id> --change-id <id> --wordform-id <id> --word <word> " +
@@ -282,7 +290,12 @@ public static class CommandCatalog
                 "--confirm \"I confirm this reviewed negative should be withdrawn.\" [--json]" }) },
 
         // BaselineCaptureCommand
-        new CommandDescriptor("baseline capture", typeof(BaselineCaptureRequest), typeof(BaselineCaptureResponse), CommandSurface.Released, AgentClass.Evaluate) { Cli = new CliCommandMetadata("Baseline", "baseline", new[] { "baseline capture --project <fwdata> [--no-background] [--json]" }) },
+        new CommandDescriptor("baseline capture", typeof(BaselineCaptureRequest), typeof(BaselineCaptureResponse), CommandSurface.Released, AgentClass.Evaluate)
+        {
+            Cli = CliCommandMetadata.FromSyntax("Baseline", "baseline", new CliCommandSyntax(
+                "baseline capture",
+                [CliCommandSyntax.Opt("project", "<fwdata>", required: true), CliCommandSyntax.Flag("no-background")])),
+        },
 
         // AssessCommand
         new CommandDescriptor("assess", typeof(AssessRequest), typeof(AssessCommandResponse), CommandSurface.Released, AgentClass.Evaluate) { Cli = new CliCommandMetadata("Assess", "assess", new[]
@@ -426,7 +439,11 @@ public static class CommandCatalog
                 "selection set-limits --project <fwdata> --name <name> --expected-revision <revision> " +
                 "[--time-mode estimated|explicit] [--time-limit-ms <ms>] [--parser-work-limit <work|none>] [--json]",
             }) },
-        new CommandDescriptor("setup skip", typeof(SkipSetupRequest), typeof(ProjectSetupResponse), CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Project", "setup", new[] { "setup skip --project <fwdata> [--json]" }) },
+        new CommandDescriptor("setup skip", typeof(SkipSetupRequest), typeof(ProjectSetupResponse), CommandSurface.Released, AgentClass.Draft)
+        {
+            Cli = CliCommandMetadata.FromSyntax("Project", "setup", new CliCommandSyntax(
+                "setup skip", [CliCommandSyntax.Opt("project", "<fwdata>", required: true)])),
+        },
         new CommandDescriptor("store relocate", typeof(StoreRelocateRequest), typeof(StoreRelocateResponse), CommandSurface.Released, AgentClass.Draft)
         {
             Cli = CliCommandMetadata.FromSyntax("Project", "store", new CliCommandSyntax(
@@ -449,7 +466,12 @@ public static class CommandCatalog
                         new CliOptionSpec("plan", CliOptionKind.Value, Placeholder: "<planId>")),
                 ])),
         },
-        new CommandDescriptor("texts list", typeof(TextInventoryRequest), typeof(TextInventoryResponse), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Project", "texts", new[] { "texts list --project <fwdata> [--limit <n>] [--cursor <c>] [--json]" }) },
+        new CommandDescriptor("texts list", typeof(TextInventoryRequest), typeof(TextInventoryResponse), CommandSurface.Released, AgentClass.Read)
+        {
+            Cli = CliCommandMetadata.FromSyntax("Project", "texts", new CliCommandSyntax(
+                "texts list",
+                [CliCommandSyntax.Opt("project", "<fwdata>", required: true), CliCommandSyntax.Opt("limit", "<n>"), CliCommandSyntax.Opt("cursor", "<c>")])),
+        },
         new CommandDescriptor("word read-state", typeof(WordReadStateRequest), typeof(WordReadStateResponse), CommandSurface.Developer, AgentClass.Draft) { Cli = new CliCommandMetadata("Project", "word", new[]
             {
                 "word read-state --project <fwdata> --text <textId> [--read | --unread] " +
@@ -476,7 +498,11 @@ public static class CommandCatalog
                 "[--out <path.json>] [--json]" }) },
 
         new CommandDescriptor("writing-systems", typeof(WritingSystemsRequest),
-            typeof(WritingSystemsResponse), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Project", "writing-systems", new[] { "writing-systems --project <fwdata> [--json]" }) },
+            typeof(WritingSystemsResponse), CommandSurface.Released, AgentClass.Read)
+        {
+            Cli = CliCommandMetadata.FromSyntax("Project", "writing-systems", new CliCommandSyntax(
+                "writing-systems", [CliCommandSyntax.Opt("project", "<fwdata>", required: true)])),
+        },
 
         // GdrQuery: the Grammar Guide from the current Baseline.
         new CommandDescriptor("guide list", typeof(GdrListRequest), typeof(GdrListResponse), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Project", "guide", new[] { "guide list --project <fwdata> [--limit <n>] [--cursor <cursor>] [--out <file> [--force]] [--json]" }) },
@@ -502,7 +528,11 @@ public static class CommandCatalog
         new CommandDescriptor("source show", typeof(SourceShowRequest), typeof(SourceShowResponse), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Project", "source", new[] { "source show --project <fwdata> <id> [--limit <n>] [--cursor <c>] [--json]" }) },
         new CommandDescriptor("source passage", typeof(SourcePassageRequest), typeof(SourcePassageResponse), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Project", "source", new[] { "source passage --project <fwdata> --source <id> --ref <chapter> [--limit 100] [--cursor <opaque>] [--json]" }) },
         new CommandDescriptor("source where", typeof(SourceWhereRequest), typeof(SourceWhereResponse), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Project", "source", new[] { "source where --project <fwdata> <ref> [--source <id>] [--limit <n>] [--cursor <c>] [--json]" }) },
-        new CommandDescriptor("current get", typeof(CurrentGetRequest), typeof(CurrentGetResponse), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Project", "current", new[] { "current get --project <fwdata> [--source <id>] [--json]" }) },
+        new CommandDescriptor("current get", typeof(CurrentGetRequest), typeof(CurrentGetResponse), CommandSurface.Released, AgentClass.Read)
+        {
+            Cli = CliCommandMetadata.FromSyntax("Project", "current", new CliCommandSyntax(
+                "current get", [CliCommandSyntax.Opt("project", "<fwdata>", required: true), CliCommandSyntax.Opt("source", "<id>")])),
+        },
         new CommandDescriptor("source set-folder", typeof(SourceSetFolderRequest), typeof(SourceLocalResponse), CommandSurface.Developer, AgentClass.Draft) { Cli = new CliCommandMetadata("Project", "source", new[] { "source set-folder --project <fwdata> <id> <path> [--json]" }) },
         new CommandDescriptor("source clear-folder", typeof(SourceClearFolderRequest), typeof(SourceLocalResponse), CommandSurface.Developer, AgentClass.Draft) { Cli = new CliCommandMetadata("Project", "source", new[] { "source clear-folder --project <fwdata> <id> [--json]" }) },
         new CommandDescriptor("source add", typeof(SourceAddRequest), typeof(SourceStageResponse), CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Project", "source", new[]
@@ -512,11 +542,23 @@ public static class CommandCatalog
             }) },
         new CommandDescriptor("source approve", typeof(SourceApproveRequest), typeof(SourceApprovalStageResponse), CommandSurface.Developer, AgentClass.HumanOnly) { Cli = new CliCommandMetadata("Project", "source", new[] { "source approve --project <fwdata> <id> <anchor> (--analysis <id> | --wordform <id> --reading <json>) [--bulk] [--apply [--message <text>] [--note] [--effects]] [--json]" }) },
         new CommandDescriptor("source clear", typeof(SourceClearApprovalRequest), typeof(SourceApprovalStageResponse), CommandSurface.Developer, AgentClass.Draft) { Cli = new CliCommandMetadata("Project", "source", new[] { "source clear --project <fwdata> <id> <anchor> [--apply [--message <text>] [--note] [--effects]] [--json]" }) },
-        new CommandDescriptor("current set", typeof(CurrentSetRequest), typeof(SourceLocalResponse), CommandSurface.Developer, AgentClass.Draft) { Cli = new CliCommandMetadata("Project", "current", new[] { "current set --project <fwdata> <id> <ref> [--json]" }) },
-        new CommandDescriptor("current set --clear", typeof(CurrentClearRequest), typeof(SourceLocalResponse), CommandSurface.Developer, AgentClass.Draft) { Cli = new CliCommandMetadata("Project", "current", new[] { "current set --project <fwdata> <id> --clear [--json]" }) },
+        new CommandDescriptor("current set", typeof(CurrentSetRequest), typeof(SourceLocalResponse), CommandSurface.Developer, AgentClass.Draft)
+        {
+            Cli = CliCommandMetadata.FromSyntax("Project", "current", new CliCommandSyntax(
+                "current set", [CliCommandSyntax.Opt("project", "<fwdata>", required: true), CliCommandSyntax.Pos("<id>", required: true), CliCommandSyntax.Pos("<ref>", required: true)])),
+        },
+        new CommandDescriptor("current set --clear", typeof(CurrentClearRequest), typeof(SourceLocalResponse), CommandSurface.Developer, AgentClass.Draft)
+        {
+            Cli = CliCommandMetadata.FromSyntax("Project", "current", new CliCommandSyntax(
+                "current set", [CliCommandSyntax.Opt("project", "<fwdata>", required: true), CliCommandSyntax.Pos("<id>", required: true), CliCommandSyntax.Flag("clear", required: true)])),
+        },
 
         // Overview and Timing
-        new CommandDescriptor("overview", typeof(OverviewRequest), typeof(OverviewResponse), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Project", "overview", new[] { "overview --project <fwdata> [--proposal <id>] [--json]" }) },
+        new CommandDescriptor("overview", typeof(OverviewRequest), typeof(OverviewResponse), CommandSurface.Released, AgentClass.Read)
+        {
+            Cli = CliCommandMetadata.FromSyntax("Project", "overview", new CliCommandSyntax(
+                "overview", [CliCommandSyntax.Opt("project", "<fwdata>", required: true), CliCommandSyntax.Opt("proposal", "<id>")])),
+        },
         new CommandDescriptor("difference produce", typeof(ProposalDifferenceProduceRequest), typeof(ProposalDifferenceProduceResponse), CommandSurface.Released, AgentClass.Evaluate) { Cli = new CliCommandMetadata("Project", "difference", new[] { "difference produce --project <fwdata> --proposal <id> --text <guid> [--job <id>] [--reference human|source-validated] [--limit <n>] [--cursor <cursor>] [--word <word> | --saved] [--json]" }) },
         new CommandDescriptor("group", typeof(GroupRequest), typeof(GroupResponse), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Commands", "group", new[] { "group <suffix|prefix> --project <fwdata> (--ending <text> | --start <text> | --pattern <regex>) [--parse-state parsed|unparsed|approved|all] [--limit <1-200>] [--cursor <c>] [--min-stem <N>] [--fold <set>] [--as-of baseline|<proposalId>] [--format table|json] [--json]" }) },
         new CommandDescriptor("workset build", typeof(WorksetBuildRequest), typeof(WorksetBuildResponse), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Commands", "workset", new[] { "workset build --project <fwdata> --hypothesis <H-n> [--max <1-5000>] [--sanity <0-1000>] [--seed <n>] [--out <words.tsv>] [--json]" }) },
@@ -526,10 +568,46 @@ public static class CommandCatalog
                 "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] (--expect-retired <file> | --expect-added <file> | --max-doubled <n> | --max-doubled-frac <0-1> | --expect-gold-doubled <file>)... [--keep-case] [--write-receipt <file>] [--json]",
                 "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] --refresh-report [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-open <file>] [--expect-declared-sets <digest>] [--out <file.jsonl> [--select <report|rows|stopped,...|open>]] [--json]" }) },
         new CommandDescriptor("warnings", typeof(WarningsRequest), typeof(WarningsResponse), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Project", "warnings", new[] { "warnings --project <fwdata> [--proposal <id>] [--kind <code>] [--left-out] [--limit <1-200>] [--cursor <c>] [--out <file> [--force]] [--json]" }) },
-        new CommandDescriptor("grammar check", typeof(GrammarCheckRequest), typeof(GrammarCheckResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true, Cli = new CliCommandMetadata("Project", "grammar", new[] { "grammar check --project <fwdata> [--stored-analyses budget|all|off] [--limit <1-200>] [--cursor <c>] [--out <file> [--force]] [--json]" }) },
-        new CommandDescriptor("grammar progress", typeof(GrammarProgressRequest), typeof(GrammarProgressResponse), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Project", "grammar", new[] { "grammar progress --project <fwdata> [--limit <n>] [--cursor <cursor>] [--out <file> [--force]] [--json]" }) },
-        new CommandDescriptor("grammar duplication", typeof(GrammarDuplicationRequest), typeof(GrammarDuplicationResponse), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Project", "grammar", new[] { "grammar duplication --project <fwdata> [--limit <n>] [--cursor <cursor>] [--json]" }) },
-        new CommandDescriptor("activity", typeof(ActivityRequest), typeof(ActivitySummary), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Project", "activity", new[] { "activity --log <file.jsonl|folder> [--limit <n>] [--cursor <c>] [--json]" }) },
+        new CommandDescriptor("grammar check", typeof(GrammarCheckRequest), typeof(GrammarCheckResponse), CommandSurface.Released, AgentClass.Evaluate)
+        {
+            NeverRecapturesBaseline = true,
+            Cli = CliCommandMetadata.FromSyntax("Project", "grammar", new CliCommandSyntax(
+                "grammar check",
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Opt("stored-analyses", "budget|all|off"),
+                    CliCommandSyntax.Opt("limit", "<1-200>"),
+                    CliCommandSyntax.Opt("cursor", "<c>"),
+                    CliCommandSyntax.Nested(required: false,
+                        new CliOptionSpec("out", CliOptionKind.Value, Placeholder: "<file>"),
+                        new CliOptionSpec("force", CliOptionKind.Flag)),
+                ])),
+        },
+        new CommandDescriptor("grammar progress", typeof(GrammarProgressRequest), typeof(GrammarProgressResponse), CommandSurface.Released, AgentClass.Read)
+        {
+            Cli = CliCommandMetadata.FromSyntax("Project", "grammar", new CliCommandSyntax(
+                "grammar progress",
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Opt("limit", "<n>"),
+                    CliCommandSyntax.Opt("cursor", "<cursor>"),
+                    CliCommandSyntax.Nested(required: false,
+                        new CliOptionSpec("out", CliOptionKind.Value, Placeholder: "<file>"),
+                        new CliOptionSpec("force", CliOptionKind.Flag)),
+                ])),
+        },
+        new CommandDescriptor("grammar duplication", typeof(GrammarDuplicationRequest), typeof(GrammarDuplicationResponse), CommandSurface.Released, AgentClass.Read)
+        {
+            Cli = CliCommandMetadata.FromSyntax("Project", "grammar", new CliCommandSyntax(
+                "grammar duplication",
+                [CliCommandSyntax.Opt("project", "<fwdata>", required: true), CliCommandSyntax.Opt("limit", "<n>"), CliCommandSyntax.Opt("cursor", "<cursor>")])),
+        },
+        new CommandDescriptor("activity", typeof(ActivityRequest), typeof(ActivitySummary), CommandSurface.Released, AgentClass.Read)
+        {
+            Cli = CliCommandMetadata.FromSyntax("Project", "activity", new CliCommandSyntax(
+                "activity",
+                [CliCommandSyntax.Opt("log", "<file.jsonl|folder>", required: true), CliCommandSyntax.Opt("limit", "<n>"), CliCommandSyntax.Opt("cursor", "<c>")])),
+        },
 
 
         // ExplainQuery: why the parser did what it did for one word or morpheme, in any grammar state
@@ -705,17 +783,42 @@ public static class CommandCatalog
             CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "proposal", new[] { "proposal black <proposalId|draftName> --project <fwdata> (--rung <1-6> --section <Black section> [--tried <rung>:<why it failed>]... | --not-applicable <bug-fix|cleanup|lexicon|senses|glosses|guide> --reason <line> [--corrects <appliedProposalId>]) [--json]" }) },
         // RequestCommands
         new CommandDescriptor("list requests", typeof(ListRequestsRequest), typeof(RequestListResponse),
-            CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Commands", "list", new[] { "list requests --project <fwdata> [--status open|answered] [--cursor <c>] [--limit <n>] [--json]" }) },
+            CommandSurface.Released, AgentClass.Read)
+        {
+            Cli = CliCommandMetadata.FromSyntax("Commands", "list", new CliCommandSyntax(
+                "list requests",
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Opt("status", "open|answered"),
+                    CliCommandSyntax.Opt("cursor", "<c>"),
+                    CliCommandSyntax.Opt("limit", "<n>"),
+                ])),
+        },
         new CommandDescriptor("request create", typeof(CreateRequestRequest), typeof(RequestCreatedResponse),
-            CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "request", new[]
-            {
-                "request create --project <fwdata> --kind word|warning|matrix-cell --target <id> --label <text> " +
-                "[--note <text>] [--json]",
-            }) },
+            CommandSurface.Released, AgentClass.Draft)
+        {
+            Cli = CliCommandMetadata.FromSyntax("Commands", "request", new CliCommandSyntax(
+                "request create",
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Opt("kind", "word|warning|matrix-cell", required: true),
+                    CliCommandSyntax.Opt("target", "<id>", required: true),
+                    CliCommandSyntax.Opt("label", "<text>", required: true),
+                    CliCommandSyntax.Opt("note", "<text>"),
+                ])),
+        },
         new CommandDescriptor("request withdraw", typeof(WithdrawRequestRequest), typeof(RequestWithdrawnResponse),
-            CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "request", new[] { "request withdraw <requestId> --project <fwdata> [--json]" }) },
+            CommandSurface.Released, AgentClass.Draft)
+        {
+            Cli = CliCommandMetadata.FromSyntax("Commands", "request", new CliCommandSyntax(
+                "request withdraw", [CliCommandSyntax.Pos("<requestId>", required: true), CliCommandSyntax.Opt("project", "<fwdata>", required: true)])),
+        },
         new CommandDescriptor("request ask-again", typeof(AskAgainRequest), typeof(RequestCreatedResponse),
-            CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "request", new[] { "request ask-again <proposalId> --project <fwdata> [--json]" }) },
+            CommandSurface.Released, AgentClass.Draft)
+        {
+            Cli = CliCommandMetadata.FromSyntax("Commands", "request", new CliCommandSyntax(
+                "request ask-again", [CliCommandSyntax.Pos("<proposalId>", required: true), CliCommandSyntax.Opt("project", "<fwdata>", required: true)])),
+        },
         // HypothesisCommands: the ledger is CLI-only (ADR 0011); nothing here is an MCP tool.
         new CommandDescriptor("hypothesis add", typeof(AddHypothesisRequest), typeof(HypothesisResponse),
             CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "hypothesis", new[] { "hypothesis add --project <fwdata> --file <hypothesis.json> [--json]" }) },
@@ -750,7 +853,19 @@ public static class CommandCatalog
         new CommandDescriptor("hypothesis report", typeof(HypothesisReportRequest), typeof(HypothesisReportResponse),
             CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Commands", "hypothesis", new[] { "hypothesis report --project <fwdata> --kind decisions|questions [--out <file> [--force]] [--json]" }) },
         new CommandDescriptor("list hypotheses", typeof(ListHypothesesRequest), typeof(HypothesisListResponse),
-            CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Commands", "list", new[] { "list hypotheses --project <fwdata> [--id <H-n> | --status proposed|passed|failed|superseded] [--cursor <c>] [--limit <n>] [--json]" }) },
+            CommandSurface.Released, AgentClass.Read)
+        {
+            Cli = CliCommandMetadata.FromSyntax("Commands", "list", new CliCommandSyntax(
+                "list hypotheses",
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.OneOf(required: false,
+                        new CliOptionSpec("id", CliOptionKind.Value, Placeholder: "<H-n>"),
+                        new CliOptionSpec("status", CliOptionKind.Value, Placeholder: "proposed|passed|failed|superseded")),
+                    CliCommandSyntax.Opt("cursor", "<c>"),
+                    CliCommandSyntax.Opt("limit", "<n>"),
+                ])),
+        },
         // BacklogCommands: planned changes and questions in the project's store, never the FieldWorks project.
         new CommandDescriptor("backlog add", typeof(AddBacklogItemRequest), typeof(BacklogItemResponse),
             CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "backlog", new[] {
@@ -793,17 +908,65 @@ public static class CommandCatalog
                 "backlog import --project <fwdata> --file <items.jsonl> [--json]" }) },
         // WordTypeDispositionCommands: the three writes are agent-callable.
         new CommandDescriptor("wordform dispose", typeof(DisposeWordFormsRequest), typeof(DisposeFormsResponse),
-            CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "wordform", new[] { "wordform dispose <form>... --project <fwdata> --as name|loan|other-language|abbreviation|numeral|non-word|misspelling " +
-                "--evidence <text> [--intended <form>] [--replace] [--by <name>] [--json]" }) },
+            CommandSurface.Released, AgentClass.Draft)
+        {
+            Cli = CliCommandMetadata.FromSyntax("Commands", "wordform", new CliCommandSyntax(
+                "wordform dispose",
+                [
+                    CliCommandSyntax.Pos("<form>...", required: true, variadic: true),
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Opt("as", "name|loan|other-language|abbreviation|numeral|non-word|misspelling", required: true),
+                    CliCommandSyntax.Opt("evidence", "<text>", required: true),
+                    CliCommandSyntax.Opt("intended", "<form>"),
+                    CliCommandSyntax.Flag("replace"),
+                    CliCommandSyntax.Opt("by", "<name>"),
+                ])),
+        },
         new CommandDescriptor("wordform dispose --from-file", typeof(DisposeFromFileRequest), typeof(DisposeFromFileResponse),
-            CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "wordform", new[] { "wordform dispose --from-file <path> --project <fwdata> [--format tsv|jsonl|ledger|json] [--replace] [--dry-run] " +
-                "[--by <name>] [--json]" }) },
+            CommandSurface.Released, AgentClass.Draft)
+        {
+            Cli = CliCommandMetadata.FromSyntax("Commands", "wordform", new CliCommandSyntax(
+                "wordform dispose",
+                [
+                    CliCommandSyntax.Opt("from-file", "<path>", required: true),
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Opt("format", "tsv|jsonl|ledger|json"),
+                    CliCommandSyntax.Flag("replace"),
+                    CliCommandSyntax.Flag("dry-run"),
+                    CliCommandSyntax.Opt("by", "<name>"),
+                ])),
+        },
         new CommandDescriptor("wordform undispose", typeof(UndisposeWordFormsRequest), typeof(UndisposeFormsResponse),
-            CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "wordform", new[] { "wordform undispose <form>... --project <fwdata> [--reason <text>] [--by <name>] [--json]" }) },
+            CommandSurface.Released, AgentClass.Draft)
+        {
+            Cli = CliCommandMetadata.FromSyntax("Commands", "wordform", new CliCommandSyntax(
+                "wordform undispose",
+                [
+                    CliCommandSyntax.Pos("<form>...", required: true, variadic: true),
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Opt("reason", "<text>"),
+                    CliCommandSyntax.Opt("by", "<name>"),
+                ])),
+        },
         new CommandDescriptor("disposition show", typeof(ShowDispositionRequest), typeof(ShowDispositionResponse),
-            CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Commands", "disposition", new[] { "disposition show <form> --project <fwdata> [--json]" }) },
+            CommandSurface.Released, AgentClass.Read)
+        {
+            Cli = CliCommandMetadata.FromSyntax("Commands", "disposition", new CliCommandSyntax(
+                "disposition show", [CliCommandSyntax.Pos("<form>", required: true), CliCommandSyntax.Opt("project", "<fwdata>", required: true)])),
+        },
         new CommandDescriptor("disposition list", typeof(ListDispositionsRequest), typeof(ListDispositionsResponse),
-            CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Commands", "disposition", new[] { "disposition list --project <fwdata> [--as <category>] [--limit <1-200>] [--cursor <c>] [--format table|json] [--json]" }) },
+            CommandSurface.Released, AgentClass.Read)
+        {
+            Cli = CliCommandMetadata.FromSyntax("Commands", "disposition", new CliCommandSyntax(
+                "disposition list",
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Opt("as", "<category>"),
+                    CliCommandSyntax.Opt("limit", "<1-200>"),
+                    CliCommandSyntax.Opt("cursor", "<c>"),
+                    CliCommandSyntax.Opt("format", "table|json"),
+                ])),
+        },
         new CommandDescriptor("coverage", typeof(CoverageRequest), typeof(CoverageResponse),
             CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Reports", "coverage", new[] { "coverage --project <fwdata> --ledger <tsv> --sidecar <json> --frequency <file> [--frequency-format tsv|tsv-header|json] " +
                 "[--audit-dir <dir>] [--protected <file>] [--limit <1-200>] [--tokens] [--out <file> [--force]] [--json]" }) },
