@@ -17,6 +17,7 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Analysis;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Parser;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Runner.Composers;
 using SIL.Motif.Worker;
@@ -30,18 +31,271 @@ using SIL.Motif.Contract.Settings;
 namespace SIL.Motif.Tests.Cli;
 
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
-public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
+public sealed class PendingApplyArgvTests(
+    PristineProjectFixture pristine,
+    PendingApplyArgvTests.SharedPendingApplyFixture shared)
+    : IClassFixture<PendingApplyArgvTests.SharedPendingApplyFixture>
 {
+    public sealed class SharedPendingApplyFixture : IDisposable
+    {
+        private readonly string _root = MachineScope.UniqueScratch("motif-pending-apply-shared-");
+        private readonly string _capturedWorkDir;
+        private readonly string _capturedSnapshotDir;
+        private readonly string _applyReopenWorkDir;
+        private readonly string _applyReopenSnapshotDir;
+        private readonly string _reconciliationWorkDir;
+        private readonly string _reconciliationSnapshotDir;
+        private string? _capturedProjectPath;
+        private (string ProjectPath, string WorkerRoot, Guid SenseId, string ProposalId, string Gloss)? _applyReopen;
+        private (string ProjectPath, string WorkerRoot, string ParserPath, string DraftId)? _reconciliation;
+
+        public SharedPendingApplyFixture()
+        {
+            _capturedWorkDir = Path.Combine(_root, "captured-work");
+            _capturedSnapshotDir = Path.Combine(_root, "captured-snapshot");
+            _applyReopenWorkDir = Path.Combine(_root, "apply-reopen-work");
+            _applyReopenSnapshotDir = Path.Combine(_root, "apply-reopen-snapshot");
+            _reconciliationWorkDir = Path.Combine(_root, "reconciliation-work");
+            _reconciliationSnapshotDir = Path.Combine(_root, "reconciliation-snapshot");
+        }
+
+        internal (string ProjectPath, string WorkerRoot) RestoreCapturedBase(PristineProjectFixture pristine)
+        {
+            if (_capturedProjectPath is null)
+            {
+                var path = SeedReleasedProjectWithWord(pristine, _capturedWorkDir, "unchanged-word", out _, out _);
+                var workerRoot = Path.Combine(_capturedWorkDir, "captured-worker");
+                try
+                {
+                    var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), workerRoot);
+                    Assert.True(captured.Succeeded, captured.Refusal?.Message);
+                    SnapshotDirectoryAtomic(_capturedWorkDir, path, _capturedSnapshotDir);
+                    _capturedProjectPath = path;
+                }
+                catch
+                {
+                    TryDeleteDirectory(_capturedSnapshotDir);
+                    QuiesceAllDatabases(_capturedWorkDir);
+                    TryDeleteDirectory(_capturedWorkDir);
+                    throw;
+                }
+            }
+
+            RestoreDirectory(_capturedSnapshotDir, _capturedWorkDir);
+            return (_capturedProjectPath, Path.Combine(_capturedWorkDir, "captured-worker"));
+        }
+
+        internal async Task<(string ProjectPath, string WorkerRoot, Guid SenseId, string ProposalId, string Gloss)>
+            RestoreApplyReopenAsync(PristineProjectFixture pristine)
+        {
+            const string gloss = "Gloss saved before Source indexing";
+            var workerRoot = Path.Combine(_root, "apply-reopen-worker");
+            if (_applyReopen is null)
+            {
+                var path = SeedReleasedProjectWithWord(pristine, _applyReopenWorkDir, "apply-reopen", out _, out var senseId);
+                try
+                {
+                    var created = ProposalCommands.New(new NewDraftRequest(path, "1.0", "edit", "Edit a gloss"), TestActors.Person);
+                    Assert.True(created.Succeeded, created.Refusal?.Message);
+                    var edit = ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", "edit",
+                        CanonicalId.FromGuid(senseId).Value, "en", gloss), TestActors.Person);
+                    Assert.True(edit.Succeeded, edit.Refusal?.Message);
+                    DraftRationale.Author(path, "edit", "Edit a gloss", "Clarify the intended lexical meaning.");
+                    var finalized = DraftRationale.Finalize(new FinalizeRequest(path, "1.0", "edit"));
+                    Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+                    var dryRun = DryRunJobRunner.Run(path, "1.0", finalized.Value!.ProposalId);
+                    Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
+                    SnapshotDirectoryAtomic(_applyReopenWorkDir, path, _applyReopenSnapshotDir);
+                    _applyReopen = (path, workerRoot, senseId, finalized.Value.ProposalId, gloss);
+                }
+                catch
+                {
+                    TryDeleteDirectory(_applyReopenSnapshotDir);
+                    QuiesceAllDatabases(_applyReopenWorkDir);
+                    TryDeleteDirectory(_applyReopenWorkDir);
+                    throw;
+                }
+            }
+
+            if (Directory.Exists(workerRoot))
+            {
+                IsolatedRunner.TryWaitUntilExited(workerRoot);
+                TryDeleteDirectory(workerRoot);
+            }
+            RestoreDirectory(_applyReopenSnapshotDir, _applyReopenWorkDir);
+            return await Task.FromResult(_applyReopen.Value);
+        }
+
+        internal async Task<(string ProjectPath, string WorkerRoot, string ParserPath, string DraftId)>
+            RestoreReconciliationAsync(PristineProjectFixture pristine)
+        {
+            if (_reconciliation is null)
+            {
+                var path = SeedReleasedProjectWithWord(pristine, _reconciliationWorkDir, "reconciliation-word", out var wordformId, out _);
+                var workerRoot = Path.Combine(_reconciliationWorkDir, "reconciliation-pending-worker");
+                try
+                {
+                    var parser = FakeParser.Copy(workerRoot);
+                    FakeParser.WriteGrammarDigest(parser, new string('b', 64));
+                    var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), workerRoot);
+                    Assert.True(captured.Succeeded, captured.Refusal?.Message);
+                    var initial = PendingChanges.Load(new PendingChangesRequest(path, "1.0"));
+                    var added = PendingChanges.Put(new PutPendingChangeRequest(path, "1.0", initial.Value!.Revision,
+                        new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
+                            CanonicalId.FromGuid(wordformId).Value, "reconciliation-word", OriginPage: "Texts")), TestActors.Person);
+                    Assert.True(added.Succeeded, added.Refusal?.Message);
+                    await using (var setupRunner = NewInProcessRunner(workerRoot, parser))
+                        await DraftTrials.RunAsync(path, added.Value!.DraftId!, ["reconciliation-word"], setupRunner);
+                    SnapshotDirectoryAtomic(_reconciliationWorkDir, path, _reconciliationSnapshotDir);
+                    _reconciliation = (path, workerRoot, parser, added.Value.DraftId!);
+                }
+                catch
+                {
+                    TryDeleteDirectory(_reconciliationSnapshotDir);
+                    QuiesceAllDatabases(_reconciliationWorkDir);
+                    TryDeleteDirectory(_reconciliationWorkDir);
+                    throw;
+                }
+            }
+
+            if (Directory.Exists(_reconciliation.Value.WorkerRoot))
+                IsolatedRunner.TryWaitUntilExited(_reconciliation.Value.WorkerRoot);
+            RestoreDirectory(_reconciliationSnapshotDir, _reconciliationWorkDir);
+            return _reconciliation.Value;
+        }
+
+        private static string SeedReleasedProjectWithWord(
+            PristineProjectFixture pristine, string workDir, string word, out Guid wordformId, out Guid senseId)
+        {
+            QuiesceAllDatabases(workDir);
+            TryDeleteDirectory(workDir);
+            var copiedPath = pristine.CopyProjectFile();
+            var copiedDir = Path.GetDirectoryName(copiedPath)!;
+            try
+            {
+                CopyDirectory(copiedDir, workDir);
+            }
+            finally
+            {
+                TryDeleteDirectory(copiedDir);
+            }
+
+            var path = Path.Combine(workDir, Path.GetFileName(copiedPath));
+            using var cacheLease = ProjectApplyLease.TryAcquire(path)!;
+            using var cache = new FwDataProjectLoader().LoadCacheForWrite(path, cacheLease);
+            Guid createdWordform = Guid.Empty, createdSense = Guid.Empty;
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                createdWordform = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
+                    .Create(TsStringUtils.MakeString(word, cache.DefaultVernWs)).Guid;
+                var entry = cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
+                var lexSense = cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+                entry.SensesOS.Add(lexSense);
+                createdSense = lexSense.Guid;
+            });
+            wordformId = createdWordform;
+            senseId = createdSense;
+            SIL.Motif.Tests.Scripture.SeededSourceList.RegisterWords(cache, path, word);
+            new FwDataProjectLoader().Save(cache);
+            return path;
+        }
+
+        private static string StorePathFor(string fwDataPath)
+        {
+            var full = Path.GetFullPath(fwDataPath);
+            var project = new SIL.Motif.Contract.Projects.ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string fwDataPath, string targetDir)
+        {
+            var storePath = StorePathFor(fwDataPath);
+            StoreFiles.Quiesce(storePath);
+            if (File.Exists(storePath))
+                MotifDatabase.CheckpointHeldExclusively(storePath);
+            var stagingDir = targetDir + ".staging";
+            TryDeleteDirectory(stagingDir);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                TryDeleteDirectory(targetDir);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static void RestoreDirectory(string snapshotDir, string workDir)
+        {
+            var fwDataName = Path.GetFileName(Directory.GetFiles(snapshotDir, "*.fwdata").Single());
+            var workFwDataPath = Path.Combine(workDir, fwDataName);
+            var workStorePath = StorePathFor(workFwDataPath);
+            StoreFiles.Quiesce(workStorePath);
+            QuiesceAllDatabases(workDir);
+            if (Directory.Exists(workDir))
+            {
+                StoreFiles.DeleteOrphanSidecars(workStorePath);
+                Directory.Delete(workDir, recursive: true);
+            }
+            CopyDirectory(snapshotDir, workDir);
+            StoreFiles.DeleteOrphanSidecars(workStorePath);
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+            }
+        }
+
+        private static void QuiesceAllDatabases(string root)
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (var databasePath in Directory.EnumerateFiles(root, "*.motif.db", SearchOption.AllDirectories))
+            {
+                try { StoreFiles.Quiesce(databasePath); }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+            }
+        }
+
+        private static void TryDeleteDirectory(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            var reopenWorker = Path.Combine(_root, "apply-reopen-worker");
+            if (Directory.Exists(reopenWorker)) IsolatedRunner.TryWaitUntilExited(reopenWorker);
+            if (_reconciliation is { } reconciliation && Directory.Exists(reconciliation.WorkerRoot))
+                IsolatedRunner.TryWaitUntilExited(reconciliation.WorkerRoot);
+            QuiesceAllDatabases(_root);
+            TryDeleteDirectory(_root);
+        }
+    }
+
     private readonly IDisposable? _parser = FakeParser.WhenNonePinned();
     [Theory]
     [InlineData("dry-run", true)]
     [InlineData("dry-run", false)]
     public async Task EffectsSwitchKeepsTheProposalPositionalBeforeOrAfterIt(string verb, bool before)
     {
-        var (path, _) = ReleasedProjectWithWord("effects-switch");
-        var root = Path.Combine(Path.GetDirectoryName(path)!, "effects-switch-worker");
-        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root);
-        Assert.True(captured.Succeeded, captured.Refusal?.Message);
+        var (path, root) = shared.RestoreCapturedBase(pristine);
         var id = CanonicalId.Mint().Value;
         var arguments = new List<string> { verb };
         if (before) arguments.Add("--effects");
@@ -127,23 +381,11 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
     [InlineData(true)]
     public async Task CliApplyCanReopenWhileItsWorkerStartsIndexing(bool stallWorker)
     {
-        const string gloss = "Gloss saved before Source indexing";
-        var (path, _) = ReleasedProjectWithWord("apply-reopen", out var senseId);
-        var root = Path.Combine(Directory.GetParent(Path.GetDirectoryName(path)!)!.FullName, "apply-reopen-worker");
-        var created = ProposalCommands.New(new NewDraftRequest(path, "1.0", "edit", "Edit a gloss"), TestActors.Person);
-        Assert.True(created.Succeeded, created.Refusal?.Message);
-        var edit = ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", "edit",
-            CanonicalId.FromGuid(senseId).Value, "en", gloss), TestActors.Person);
-        Assert.True(edit.Succeeded, edit.Refusal?.Message);
-        DraftRationale.Author(path, "edit", "Edit a gloss", "Clarify the intended lexical meaning.");
-        var finalized = DraftRationale.Finalize(new FinalizeRequest(path, "1.0", "edit"));
-        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
-        var dryRun = DryRunJobRunner.Run(path, "1.0", finalized.Value!.ProposalId);
-        Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
+        var (path, root, senseId, proposalId, gloss) = await shared.RestoreApplyReopenAsync(pristine);
 
         var marker = Path.Combine(root, "source-index-reading");
         var timeout = TimeSpan.FromMinutes(2);
-        var apply = CliProcess.Start(IsolatedRunner.Options(root), "apply", "--proposal", finalized.Value.ProposalId,
+        var apply = CliProcess.Start(IsolatedRunner.Options(root), "apply", "--proposal", proposalId,
             "--project", path, "--force", "--json");
         CliProcess.RunnerUnderFaultHost(apply, "--source-index-read-marker", marker);
         // The startup gate's mutex lives under the native TMPDIR on macOS, so the child shares this process's.
@@ -228,7 +470,8 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
                 CanonicalId.FromGuid(wordformId).Value, "review-word", OriginPage: "Texts")), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
-        await DraftTrials.RunAsync(path, added.Value!.DraftId!, ["review-word"], runner);
+        await using (var setupRunner = NewInProcessRunner(root, parser))
+            await DraftTrials.RunAsync(path, added.Value!.DraftId!, ["review-word"], setupRunner);
         var later = ProposalCommands.New(new NewDraftRequest(path, "1.0", "later", "A later gloss"), TestActors.Person);
         Assert.True(later.Succeeded, later.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", "later",
@@ -236,17 +479,20 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         var laterId = later.Value!.ProposalId;
 
         // Real daemon: apply --all-pending spawns ProcessRunnerLauncher.FromEnvironment().
-        async Task<(int ExitCode, string Output, string Error)> Cli(params string[] arguments)
+        async Task<(int ExitCode, string Output, string Error)> ApplyCli(params string[] arguments)
         {
             var start = CliProcess.Start(runner.Options, arguments);
             return await CliProcess.RunAsync(start);
         }
+        Task<(int ExitCode, string Output, string Error)> Cli(params string[] arguments) =>
+            CliInProcess.RunDrainingAsync(CliProcess.Start(runner.Options, arguments));
         Task<(int ExitCode, string Output, string Error)> ReadCli(params string[] arguments) =>
             CliInProcess.RunAsync(CliProcess.CreateStartInfo(runner.Options.Root, runner.Options.ParserPath, false, arguments));
 
-        var apply = await Cli("apply", "--all-pending", "--project", path, "--revision", added.Value.Revision, "--json");
+        var apply = await ApplyCli("apply", "--all-pending", "--project", path, "--revision", added.Value.Revision, "--json");
         Assert.True(apply.ExitCode == 0, apply.Error + apply.Output);
         ApplyAllPendingContract.Match("applied", apply.ExitCode, apply.Output, apply.Error);
+        IsolatedRunner.WaitUntilExited(root);
         using (var database = ProjectMotifDatabase.Open(path))
         using (var connection = database.OpenConnection())
         using (var command = connection.CreateCommand())
@@ -342,10 +588,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
     [Fact]
     public async Task ApplyAllPendingRefusesWhileTheProjectCarriesAReconciliationWarning()
     {
-        var (path, _) = ReleasedProjectWithWord("marked-word");
-        var root = Path.Combine(Path.GetDirectoryName(path)!, "marked-pending-apply-worker");
-        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root);
-        Assert.True(captured.Succeeded, captured.Refusal?.Message);
+        var (path, root) = shared.RestoreCapturedBase(pristine);
         ProjectReconciliationMarker.Mark(path);
         var projectBytes = File.ReadAllBytes(path);
 
@@ -368,10 +611,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
     [InlineData(true)]
     public async Task ApplyAllPendingWithNothingPendingSucceedsWithoutWritingAReceipt(bool asJson)
     {
-        var (path, _) = ReleasedProjectWithWord("unchanged-word");
-        var root = Path.Combine(Path.GetDirectoryName(path)!, "empty-pending-apply-worker");
-        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root);
-        Assert.True(captured.Succeeded, captured.Refusal?.Message);
+        var (path, root) = shared.RestoreCapturedBase(pristine);
         var projectBytes = File.ReadAllBytes(path);
 
         var arguments = asJson
@@ -518,19 +758,8 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
     [InlineData(true)]
     public async Task ReleasedPendingApplyReportsReceiptBoundaryOutcome(bool failAfterReceipt)
     {
-        var (path, wordformId) = ReleasedProjectWithWord("reconciliation-word");
-        var root = Path.Combine(Path.GetDirectoryName(path)!, "reconciliation-pending-worker");
-        var parser = FakeParser.Copy(root);
-        FakeParser.WriteGrammarDigest(parser, new string('b', 64));
+        var (path, root, parser, draftId) = await shared.RestoreReconciliationAsync(pristine);
         var runner = IsolatedRunner.Process(root, parser);
-        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root);
-        Assert.True(captured.Succeeded, captured.Refusal?.Message);
-        var initial = PendingChanges.Load(new PendingChangesRequest(path, "1.0"));
-        var added = PendingChanges.Put(new PutPendingChangeRequest(path, "1.0", initial.Value!.Revision,
-            new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
-                CanonicalId.FromGuid(wordformId).Value, "reconciliation-word", OriginPage: "Texts")), TestActors.Person);
-        Assert.True(added.Succeeded, added.Refusal?.Message);
-        await DraftTrials.RunAsync(path, added.Value!.DraftId!, ["reconciliation-word"], runner);
 
         string databasePath;
         using (var database = ProjectMotifDatabase.Open(path))
@@ -545,7 +774,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
             // Started as the CLI's own kick would be, so a runner still retiring from Measure hands the job over.
             await WaitForDryRunJobAsync(path, process);
             worker = StartWorker(runner.Options with { IdleTimeout = TimeSpan.FromMinutes(5) }, path);
-            await WaitForPendingProposalAnchorAsync(path, added.Value.DraftId!, process);
+            await WaitForPendingProposalAnchorAsync(path, draftId, process);
             await Wait.Bound(process.Exited, "the pending apply CLI to exit", TimeSpan.FromMinutes(30));
             var output = await process.Output;
             var error = await process.Error;
@@ -558,7 +787,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
                 using var success = JsonDocument.Parse(output);
                 Assert.True(success.RootElement.GetProperty("ok").GetBoolean());
                 Assert.True(success.RootElement.GetProperty("applied").GetBoolean());
-                Assert.Equal(added.Value.DraftId,
+                Assert.Equal(draftId,
                     success.RootElement.GetProperty("receipt").GetProperty("proposalId").GetString());
                 Assert.Equal("Marked 1 word as incorrectly spelled.",
                     success.RootElement.GetProperty("summary").GetString());
@@ -584,13 +813,13 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
             using var connection = store.OpenConnection();
             using var command = connection.CreateCommand();
             command.CommandText = "SELECT COUNT(*) FROM Receipts WHERE ProposalId = $proposal;";
-            command.Parameters.AddWithValue("$proposal", added.Value.DraftId);
+            command.Parameters.AddWithValue("$proposal", draftId);
             Assert.Equal(failAfterReceipt ? 1L : 0L, (long)command.ExecuteScalar()!);
             Assert.Equal(!failAfterReceipt, ProjectReconciliationMarker.Exists(path));
             Assert.Empty(PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes);
             if (failAfterReceipt)
                 Assert.Equal("applied",
-                    new ProposalRepository(store).Get(CanonicalId.Parse(added.Value.DraftId!)).Status);
+                    new ProposalRepository(store).Get(CanonicalId.Parse(draftId)).Status);
             if (!failAfterReceipt) Assert.True(ProjectReconciliationMarker.Clear(path));
         }
         finally
