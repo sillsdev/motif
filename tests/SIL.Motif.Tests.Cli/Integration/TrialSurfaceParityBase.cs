@@ -69,7 +69,7 @@ public abstract partial class TrialSurfaceParityBase
         return found;
     }
 
-    protected sealed record Run(string Project, string Proposal, string Report, string Job, string Scratch);
+    protected internal sealed record Run(string Project, string Proposal, string Report, string Job, string Scratch);
 
     protected static async Task<(Run Fixture, Func<string[], Task<CliProcessResult>> Cli)> Start(string name = "plain", bool stored = true)
     {
@@ -100,17 +100,24 @@ public abstract partial class TrialSurfaceParityBase
         catch (JsonException) { return null; }
     }
 
+    private static readonly JsonSerializerOptions CompactJson = new() { WriteIndented = false };
+
     protected static string Masked(string text)
     {
         if (text.TrimStart().StartsWith('{') && text.Contains('\n') && TryParseWhole(text) is { } whole)
             return Mask(whole)!.ToJsonString() + "\n";
         var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        return string.Concat(lines.Select(line => Mask(JsonNode.Parse(line))!.ToJsonString(new JsonSerializerOptions { WriteIndented = false }) + "\n"));
+        return string.Concat(lines.Select(line => Mask(JsonNode.Parse(line))!.ToJsonString(CompactJson) + "\n"));
     }
 
     protected static async Task NewSurfacePrintsTheShapes(string name, string? only = null)
     {
         var (run, cli) = await Start(name);
+        await NewSurfacePrintsTheShapes(name, run, cli, only);
+    }
+
+    protected static async Task NewSurfacePrintsTheShapes(string name, Run run, Func<string[], Task<CliProcessResult>> cli, string? only = null)
+    {
         var empty = Path.Combine(run.Scratch, "empty.jsonl");
         File.WriteAllText(empty, "");
         var gold = Path.Combine(run.Scratch, "gold.tsv");

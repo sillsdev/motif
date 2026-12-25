@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.Data.Sqlite;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
@@ -26,34 +27,315 @@ using Xunit;
 namespace SIL.Motif.Tests.Cli;
 
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
-public sealed class PendingChangesTests
+public sealed class PendingChangesTests : IClassFixture<PendingChangesTests.SharedPendingChangesFixture>, IDisposable
 {
     private readonly IDisposable? _parser = FakeParser.WhenNonePinned();
+    private readonly PristineProjectFixture _pristine;
+    private readonly SharedPendingChangesFixture _shared;
+    private readonly MainSnapshot _main;
     private readonly string _path;
-    private readonly SeededProject _seed;
+    private readonly string _managed;
 
-    public PendingChangesTests(PristineProjectFixture pristine)
+    public PendingChangesTests(PristineProjectFixture pristine, SharedPendingChangesFixture shared)
     {
-        _seed = pristine.Seed;
-        using var scratch = pristine.NewScratch();
-        _path = scratch.ProjectId.Path;
+        _pristine = pristine;
+        _shared = shared;
+        _main = shared.RestoreMain(pristine);
+        _path = _main.ProjectPath;
+        _managed = _main.ManagedPath;
+    }
+
+    public void Dispose() => _parser?.Dispose();
+
+    public sealed record MainSnapshot(
+        string ProjectPath,
+        string ManagedPath,
+        Guid SameSaveId,
+        Guid ReviewWordId,
+        Guid ChosenWordId,
+        Guid ChosenAnalysisId,
+        Guid OpinionWordId,
+        Guid OpinionAnalysisId,
+        Guid ChangedWordId,
+        Guid PendingWordId,
+        Guid PendingReadingId,
+        Guid MisspelledId,
+        Guid StaleWordId,
+        Guid UnicodeWordId,
+        Guid PreflightSpellingId);
+
+    public sealed class SharedPendingChangesFixture : IDisposable
+    {
+        private readonly TestTempDirectory _root;
+        private readonly string _workDir;
+        private readonly string _snapshotDir;
+        private MainSnapshot? _main;
+
+        public SharedPendingChangesFixture()
+        {
+            _root = TestTempDirectory.Create("motif-pending-changes-shared-");
+            try
+            {
+                _workDir = _root.Combine("main-work");
+                _snapshotDir = _root.Combine("main-snapshot");
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        internal MainSnapshot RestoreMain(PristineProjectFixture pristine)
+        {
+            if (_main is null)
+                _main = BuildMainSnapshot(pristine);
+            RestoreDirectory(_snapshotDir, _workDir);
+            return _main;
+        }
+
+        private MainSnapshot BuildMainSnapshot(PristineProjectFixture pristine)
+        {
+            QuiesceAllDatabases(_workDir, swallowErrors: false);
+            if (Directory.Exists(_workDir))
+                Directory.Delete(_workDir, recursive: true);
+
+            var copiedPath = pristine.CopyProjectFile();
+            var copiedDir = Path.GetDirectoryName(copiedPath)!;
+            try
+            {
+                CopyDirectory(copiedDir, _workDir);
+            }
+            finally
+            {
+                TryDeleteDirectory(copiedDir);
+            }
+
+            var path = Path.Combine(_workDir, Path.GetFileName(copiedPath));
+            var managed = Path.Combine(_workDir, "managed");
+            var seed = pristine.Seed;
+            Guid sameSaveId = Guid.Empty;
+            Guid reviewWordId = Guid.Empty;
+            Guid chosenWordId = Guid.Empty;
+            Guid chosenAnalysisId = Guid.Empty;
+            Guid opinionWordId = Guid.Empty;
+            Guid opinionAnalysisId = Guid.Empty;
+            Guid changedWordId = Guid.Empty;
+            Guid pendingWordId = Guid.Empty;
+            Guid pendingReadingId = Guid.Empty;
+            Guid misspelledId = Guid.Empty;
+            Guid staleWordId = Guid.Empty;
+            Guid unicodeWordId = Guid.Empty;
+            Guid preflightSpellingId = Guid.Empty;
+
+            var loader = new FwDataProjectLoader();
+            using (var cacheLease = ProjectApplyLease.TryAcquire(path)!)
+            using (var cache = loader.LoadCacheForWrite(path, cacheLease))
+            {
+                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                {
+                    var factory = cache.ServiceLocator.GetInstance<IWfiWordformFactory>();
+                    var ws = cache.DefaultVernWs;
+                    var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(seed.FirstEntryId);
+                    var msa = entry.MorphoSyntaxAnalysesOC.First();
+                    var analyses = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>();
+                    var bundles = cache.ServiceLocator.GetInstance<IWfiMorphBundleFactory>();
+
+                    (Guid WordId, Guid AnalysisId) CreateWordWithAnalysis(string form, bool approve)
+                    {
+                        var wordform = factory.Create(TsStringUtils.MakeString(form, ws));
+                        var analysis = analyses.Create();
+                        wordform.AnalysesOC.Add(analysis);
+                        var bundle = bundles.Create();
+                        analysis.MorphBundlesOS.Add(bundle);
+                        bundle.MorphRA = entry.LexemeFormOA;
+                        bundle.MsaRA = msa;
+                        if (approve)
+                            cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, Opinions.approves);
+                        return (wordform.Guid, analysis.Guid);
+                    }
+
+                    sameSaveId = factory.Create(TsStringUtils.MakeString("same-save", ws)).Guid;
+                    reviewWordId = factory.Create(TsStringUtils.MakeString("review-word", ws)).Guid;
+                    (chosenWordId, chosenAnalysisId) = CreateWordWithAnalysis("chosen-word", approve: false);
+                    (opinionWordId, opinionAnalysisId) = CreateWordWithAnalysis("opinion-word", approve: true);
+                    changedWordId = factory.Create(TsStringUtils.MakeString("changed-word", ws)).Guid;
+                    pendingWordId = factory.Create(TsStringUtils.MakeString("pending-word", ws)).Guid;
+                    factory.Create(TsStringUtils.MakeString("same-form", ws));
+                    factory.Create(TsStringUtils.MakeString("same-form", ws));
+                    pendingReadingId = factory.Create(TsStringUtils.MakeString("pending-reading", ws)).Guid;
+                    misspelledId = factory.Create(TsStringUtils.MakeString("misspelled", ws)).Guid;
+                    staleWordId = factory.Create(TsStringUtils.MakeString("stale-word", ws)).Guid;
+                    unicodeWordId = factory.Create(TsStringUtils.MakeString("a\u0301", ws)).Guid;
+                    preflightSpellingId = factory.Create(TsStringUtils.MakeString("preflight-spelling", ws)).Guid;
+                });
+                loader.Save(cache);
+            }
+
+            try
+            {
+                var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), managed);
+                Assert.True(captured.Succeeded, captured.Refusal?.Message);
+                SnapshotDirectoryAtomic(_workDir, path, _snapshotDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(_snapshotDir);
+                QuiesceAllDatabases(_workDir, swallowErrors: true);
+                TryDeleteDirectory(_workDir);
+                throw;
+            }
+
+            return new MainSnapshot(
+                path, managed, sameSaveId, reviewWordId, chosenWordId, chosenAnalysisId,
+                opinionWordId, opinionAnalysisId, changedWordId, pendingWordId,
+                pendingReadingId, misspelledId, staleWordId, unicodeWordId, preflightSpellingId);
+        }
+
+        private static string StorePathFor(string fwDataPath)
+        {
+            var full = Path.GetFullPath(fwDataPath);
+            var project = new ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string fwDataPath, string targetDir)
+        {
+            var storePath = StorePathFor(fwDataPath);
+            CheckpointAllDatabases(sourceDir);
+            StoreFiles.Quiesce(storePath);
+            var stagingDir = targetDir + ".staging";
+            if (Directory.Exists(stagingDir))
+                Directory.Delete(stagingDir, recursive: true);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                if (Directory.Exists(targetDir))
+                    Directory.Delete(targetDir, recursive: true);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static void RestoreDirectory(string snapshotDir, string workDir)
+        {
+            var fwDataName = Path.GetFileName(Directory.GetFiles(snapshotDir, "*.fwdata").Single());
+            var workFwDataPath = Path.Combine(workDir, fwDataName);
+            var workStorePath = StorePathFor(workFwDataPath);
+            QuiesceAllDatabases(workDir, swallowErrors: false);
+            StoreFiles.Quiesce(workStorePath);
+            if (Directory.Exists(workDir))
+                Directory.Delete(workDir, recursive: true);
+            StoreFiles.DeleteOrphanSidecars(workStorePath);
+            CopyDirectory(snapshotDir, workDir);
+        }
+
+        private static void CheckpointAllDatabases(string root)
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (var dbPath in Directory.EnumerateFiles(root, "*.motif.db", SearchOption.AllDirectories))
+            {
+                StoreFiles.Quiesce(dbPath);
+                MotifDatabase.CheckpointHeldExclusively(dbPath);
+                StoreFiles.Quiesce(dbPath);
+            }
+            foreach (var dbPath in Directory.EnumerateFiles(root, "motif.db", SearchOption.AllDirectories))
+            {
+                StoreFiles.Quiesce(dbPath);
+                CheckpointMachineDb(dbPath);
+                StoreFiles.Quiesce(dbPath);
+            }
+        }
+
+        private static void CheckpointMachineDb(string path)
+        {
+            var fullPath = Path.GetFullPath(path);
+            using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = fullPath,
+                Mode = SqliteOpenMode.ReadWrite,
+                Pooling = false,
+                DefaultTimeout = 30,
+            }.ToString());
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+            using var reader = command.ExecuteReader();
+            if (!reader.Read() || reader.GetInt64(0) != 0 || reader.GetInt64(1) > 0)
+                throw new IOException("The machine store's write-ahead log could not be fully checkpointed.");
+        }
+
+        internal static void QuiesceAllDatabases(string root, bool swallowErrors)
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+            {
+                IEnumerable<string> paths;
+                try
+                {
+                    paths = Directory.EnumerateFiles(root, pattern, SearchOption.AllDirectories).ToArray();
+                }
+                catch (Exception exception) when (swallowErrors && exception is IOException or UnauthorizedAccessException)
+                {
+                    continue;
+                }
+
+                foreach (var databasePath in paths)
+                {
+                    try { StoreFiles.Quiesce(databasePath); }
+                    catch (Exception exception) when (swallowErrors && exception is IOException or UnauthorizedAccessException) { }
+                }
+            }
+        }
+
+        private static bool IsSkippedCopyFile(string file) =>
+            file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-wal", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-shm", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-journal", StringComparison.OrdinalIgnoreCase);
+
+        internal static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (IsSkippedCopyFile(file)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+                File.SetLastWriteTimeUtc(destination, File.GetLastWriteTimeUtc(file));
+            }
+        }
+
+        private static void TryDeleteDirectory(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            QuiesceAllDatabases(_workDir, swallowErrors: true);
+            QuiesceAllDatabases(_snapshotDir, swallowErrors: true);
+            _root.Dispose();
+        }
     }
 
     [Fact]
     public void RecapturingAnUnchangedProjectKeepsPendingChangeFitting()
     {
-        var loader = new FwDataProjectLoader();
-        Guid wordformId;
-        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
-        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
-        {
-            wordformId = Guid.Empty;
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-                wordformId = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                    .Create(TsStringUtils.MakeString("same-save", cache.DefaultVernWs)).Guid);
-            loader.Save(cache);
-        }
-        var managed = Path.Combine(Path.GetDirectoryName(_path)!, "same-save-managed");
+        var wordformId = _main.SameSaveId;
+        var managed = _managed;
         var first = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_path), managed);
         Assert.True(first.Succeeded, first.Refusal?.Message);
         var pending = PendingChanges.Load(new PendingChangesRequest(_path, "1.0"));
@@ -81,51 +363,62 @@ public sealed class PendingChangesTests
     [Fact]
     public void DefaultTrialQueuesTheTouchedWordAndTheCanaryFromOutsideIt()
     {
-        var loader = new FwDataProjectLoader();
-        Guid changedId = Guid.Empty;
-        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
-        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
+        // Needs a project with only these two words so the canary assertion sees no other wordform.
+        using var trialScratch = TestTempDirectory.Create("motif-pending-trial-");
+        var copiedPath = _pristine.CopyProjectFile();
+        var copiedDir = Path.GetDirectoryName(copiedPath)!;
+        var trialDir = trialScratch.Combine("work");
+        var path = Path.Combine(trialDir, Path.GetFileName(copiedPath));
+        try
         {
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            try
             {
-                var factory = cache.ServiceLocator.GetInstance<IWfiWordformFactory>();
-                changedId = factory.Create(TsStringUtils.MakeString("trial-changed", cache.DefaultVernWs)).Guid;
-                factory.Create(TsStringUtils.MakeString("trial-untouched", cache.DefaultVernWs));
-            });
-            loader.Save(cache);
+                SharedPendingChangesFixture.CopyDirectory(copiedDir, trialDir);
+            }
+            finally
+            {
+                if (Directory.Exists(copiedDir)) Directory.Delete(copiedDir, recursive: true);
+            }
+            var loader = new FwDataProjectLoader();
+            Guid changedId = Guid.Empty;
+            using (var cacheLease = ProjectApplyLease.TryAcquire(path)!)
+            using (var cache = loader.LoadCacheForWrite(path, cacheLease))
+            {
+                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                {
+                    var factory = cache.ServiceLocator.GetInstance<IWfiWordformFactory>();
+                    changedId = factory.Create(TsStringUtils.MakeString("trial-changed", cache.DefaultVernWs)).Guid;
+                    factory.Create(TsStringUtils.MakeString("trial-untouched", cache.DefaultVernWs));
+                });
+                loader.Save(cache);
+            }
+            Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path),
+                Path.Combine(Path.GetDirectoryName(path)!, "trial-managed")).Succeeded);
+            var pending = PendingChanges.Load(new PendingChangesRequest(path, "1.0"));
+            var changed = PendingChanges.Put(new PutPendingChangeRequest(path, "1.0", pending.Value!.Revision,
+                new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
+                    CanonicalId.FromGuid(changedId).Value, "trial-changed")), TestActors.Person);
+            Assert.True(changed.Succeeded, changed.Refusal?.Message);
+
+            var queued = JobCommands.EnqueueTrial(new EnqueueTrialRequest(path, "1.0", changed.Value!.DraftId!));
+
+            Assert.True(queued.Succeeded, queued.Refusal?.Message);
+            using var database = ProjectMotifDatabase.Open(path);
+            var input = TrialJobInput.Parse(new JobRepository(database).Get(queued.Value!.JobId)!.InputJson);
+            // The Affected Set is the touched word; the canary is the one word outside it.
+            Assert.Equal(["trial-changed", "trial-untouched"], input.Words!.Order(StringComparer.Ordinal));
         }
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_path),
-            Path.Combine(Path.GetDirectoryName(_path)!, "trial-managed")).Succeeded);
-        var pending = PendingChanges.Load(new PendingChangesRequest(_path, "1.0"));
-        var changed = PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0", pending.Value!.Revision,
-            new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
-                CanonicalId.FromGuid(changedId).Value, "trial-changed")), TestActors.Person);
-        Assert.True(changed.Succeeded, changed.Refusal?.Message);
-
-        var queued = JobCommands.EnqueueTrial(new EnqueueTrialRequest(_path, "1.0", changed.Value!.DraftId!));
-
-        Assert.True(queued.Succeeded, queued.Refusal?.Message);
-        using var database = ProjectMotifDatabase.Open(_path);
-        var input = TrialJobInput.Parse(new JobRepository(database).Get(queued.Value!.JobId)!.InputJson);
-        // The Affected Set is the touched word; the canary is the one word outside it.
-        Assert.Equal(["trial-changed", "trial-untouched"], input.Words!.Order(StringComparer.Ordinal));
+        finally
+        {
+            SharedPendingChangesFixture.QuiesceAllDatabases(trialDir, swallowErrors: true);
+        }
     }
 
     [Fact]
     public void ApplyingTheReviewedPendingChangeRecordsAReceiptAndClearsTheList()
     {
-        var loader = new FwDataProjectLoader();
-        Guid wordformId = Guid.Empty;
-        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
-        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
-        {
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-                wordformId = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                    .Create(TsStringUtils.MakeString("review-word", cache.DefaultVernWs)).Guid);
-            loader.Save(cache);
-        }
-        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_path),
-            Path.Combine(Path.GetDirectoryName(_path)!, "review-managed"));
+        var wordformId = _main.ReviewWordId;
+        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_path), _managed);
         Assert.True(captured.Succeeded, captured.Refusal?.Message);
         var initial = PendingChanges.Load(new PendingChangesRequest(_path, "1.0"));
         var added = PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0", initial.Value!.Revision,
@@ -182,30 +475,8 @@ public sealed class PendingChangesTests
     [Fact]
     public void LaterChoiceForSameStoredReadingReplacesEarlierChoiceAndBumpsRevision()
     {
-        var loader = new FwDataProjectLoader();
-        Guid wordformId = Guid.Empty;
-        Guid analysisId = Guid.Empty;
-        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
-        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
-        {
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-            {
-                var wordform = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                    .Create(TsStringUtils.MakeString("chosen-word", cache.DefaultVernWs));
-                var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
-                wordform.AnalysesOC.Add(analysis);
-                var bundle = cache.ServiceLocator.GetInstance<IWfiMorphBundleFactory>().Create();
-                analysis.MorphBundlesOS.Add(bundle);
-                var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(_seed.FirstEntryId);
-                bundle.MorphRA = entry.LexemeFormOA;
-                bundle.MsaRA = entry.MorphoSyntaxAnalysesOC.First();
-                wordformId = wordform.Guid;
-                analysisId = analysis.Guid;
-            });
-            loader.Save(cache);
-        }
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_path),
-            Path.Combine(Path.GetDirectoryName(_path)!, "choice-managed")).Succeeded);
+        var wordformId = _main.ChosenWordId;
+        var analysisId = _main.ChosenAnalysisId;
         var initial = PendingChanges.Load(new PendingChangesRequest(_path, "1.0"));
         var firstId = CanonicalId.Mint().Value;
         var secondId = CanonicalId.Mint().Value;
@@ -238,30 +509,8 @@ public sealed class PendingChangesTests
     public void PreflightFlagsStoredAnalysisWhoseHumanOpinionChanged()
     {
         var loader = new FwDataProjectLoader();
-        Guid wordformId = Guid.Empty;
-        Guid analysisId = Guid.Empty;
-        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
-        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
-        {
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-            {
-                var wordform = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                    .Create(TsStringUtils.MakeString("opinion-word", cache.DefaultVernWs));
-                var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
-                wordform.AnalysesOC.Add(analysis);
-                var bundle = cache.ServiceLocator.GetInstance<IWfiMorphBundleFactory>().Create();
-                analysis.MorphBundlesOS.Add(bundle);
-                var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(_seed.FirstEntryId);
-                bundle.MorphRA = entry.LexemeFormOA;
-                bundle.MsaRA = entry.MorphoSyntaxAnalysesOC.First();
-                cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, Opinions.approves);
-                wordformId = wordform.Guid;
-                analysisId = analysis.Guid;
-            });
-            loader.Save(cache);
-        }
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_path),
-            Path.Combine(Path.GetDirectoryName(_path)!, "opinion-managed")).Succeeded);
+        var wordformId = _main.OpinionWordId;
+        var analysisId = _main.OpinionAnalysisId;
         var pending = PendingChanges.Load(new PendingChangesRequest(_path, "1.0"));
         var added = PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0", pending.Value!.Revision,
             new ChangeIntent(CanonicalId.Mint().Value, "candidate",
@@ -290,18 +539,8 @@ public sealed class PendingChangesTests
     [Fact]
     public void ApplyRefusesAssessmentThatDidNotMeasureChangedWord()
     {
-        var loader = new FwDataProjectLoader();
-        Guid wordformId = Guid.Empty;
-        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
-        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
-        {
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-                wordformId = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                    .Create(TsStringUtils.MakeString("changed-word", cache.DefaultVernWs)).Guid);
-            loader.Save(cache);
-        }
-        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_path),
-            Path.Combine(Path.GetDirectoryName(_path)!, "coverage-managed"));
+        var wordformId = _main.ChangedWordId;
+        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_path), _managed);
         Assert.True(captured.Succeeded, captured.Refusal?.Message);
         var pending = PendingChanges.Load(new PendingChangesRequest(_path, "1.0"));
         var added = PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0", pending.Value!.Revision,
@@ -351,17 +590,7 @@ public sealed class PendingChangesTests
     public void ASecondChangeForTheSameSlotIsRefusedWithoutLosingTheFirst()
     {
         var loader = new FwDataProjectLoader();
-        Guid wordformId = Guid.Empty;
-        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
-        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
-        {
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-                wordformId = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                    .Create(TsStringUtils.MakeString("pending-word", cache.DefaultVernWs)).Guid);
-            loader.Save(cache);
-        }
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_path),
-            Path.Combine(Path.GetDirectoryName(_path)!, "pending-managed")).Succeeded);
+        var wordformId = _main.PendingWordId;
 
         var initial = PendingChanges.Load(new PendingChangesRequest(_path, "1.0"));
         Assert.True(initial.Succeeded, initial.Refusal?.Message);
@@ -442,20 +671,6 @@ public sealed class PendingChangesTests
     [Fact]
     public void AWordWithoutUniqueWordformIdentityIsRefusedWithFacts()
     {
-        var loader = new FwDataProjectLoader();
-        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
-        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
-        {
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-            {
-                var factory = cache.ServiceLocator.GetInstance<IWfiWordformFactory>();
-                factory.Create(TsStringUtils.MakeString("same-form", cache.DefaultVernWs));
-                factory.Create(TsStringUtils.MakeString("same-form", cache.DefaultVernWs));
-            });
-            loader.Save(cache);
-        }
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_path),
-            Path.Combine(Path.GetDirectoryName(_path)!, "ambiguous-managed")).Succeeded);
         var initial = PendingChanges.Load(new PendingChangesRequest(_path, "1.0"));
         var changeId = CanonicalId.Mint().Value;
 
@@ -487,18 +702,7 @@ public sealed class PendingChangesTests
     [InlineData("add-candidate")]
     public void AParserReadingWithoutAssessmentIsRefused(string kind)
     {
-        var loader = new FwDataProjectLoader();
-        Guid wordformId = Guid.Empty;
-        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
-        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
-        {
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-                wordformId = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                    .Create(TsStringUtils.MakeString("pending-reading", cache.DefaultVernWs)).Guid);
-            loader.Save(cache);
-        }
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_path),
-            Path.Combine(Path.GetDirectoryName(_path)!, "reading-managed")).Succeeded);
+        var wordformId = _main.PendingReadingId;
         var initial = PendingChanges.Load(new PendingChangesRequest(_path, "1.0"));
         var firstId = CanonicalId.Mint().Value;
         var wordId = CanonicalId.FromGuid(wordformId).Value;
@@ -514,18 +718,7 @@ public sealed class PendingChangesTests
     [Fact]
     public void AnIncorrectSpellingFromAParsedWordIsAcceptedWithItsAssessment()
     {
-        var loader = new FwDataProjectLoader();
-        Guid wordformId = Guid.Empty;
-        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
-        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
-        {
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-                wordformId = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                    .Create(TsStringUtils.MakeString("misspelled", cache.DefaultVernWs)).Guid);
-            loader.Save(cache);
-        }
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_path),
-            Path.Combine(Path.GetDirectoryName(_path)!, "spelling-managed")).Succeeded);
+        var wordformId = _main.MisspelledId;
         const string assessmentId = "spelling-assessment";
         RecordParseAssessment(_path, assessmentId, "misspelled");
         var initial = PendingChanges.Load(new PendingChangesRequest(_path, "1.0"));
@@ -542,16 +735,8 @@ public sealed class PendingChangesTests
     public void AnAssessmentFromAnOlderBaselineIsRefusedNamingItAndBothCaptureTimes()
     {
         var loader = new FwDataProjectLoader();
-        Guid wordformId = Guid.Empty;
-        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
-        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
-        {
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-                wordformId = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                    .Create(TsStringUtils.MakeString("stale-word", cache.DefaultVernWs)).Guid);
-            loader.Save(cache);
-        }
-        var managed = Path.Combine(Path.GetDirectoryName(_path)!, "stale-managed");
+        var wordformId = _main.StaleWordId;
+        var managed = _managed;
         var older = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_path), managed);
         Assert.True(older.Succeeded, older.Refusal?.Message);
         const string assessmentId = "stale-assessment";
@@ -615,17 +800,6 @@ public sealed class PendingChangesTests
     [Fact]
     public void WordformLookupAcceptsCanonicallyEquivalentUnicode()
     {
-        var loader = new FwDataProjectLoader();
-        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
-        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
-        {
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-                cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                    .Create(TsStringUtils.MakeString("a\u0301", cache.DefaultVernWs)));
-            loader.Save(cache);
-        }
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_path),
-            Path.Combine(Path.GetDirectoryName(_path)!, "unicode-managed")).Succeeded);
         var current = PendingChanges.Load(new PendingChangesRequest(_path, "1.0"));
 
         var put = PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0", current.Value!.Revision,
@@ -638,17 +812,8 @@ public sealed class PendingChangesTests
     public void PreflightRefusesAChangedSpellingStatus()
     {
         var loader = new FwDataProjectLoader();
-        Guid wordformId = Guid.Empty;
-        using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
-        using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
-        {
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-                wordformId = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                    .Create(TsStringUtils.MakeString("preflight-spelling", cache.DefaultVernWs)).Guid);
-            loader.Save(cache);
-        }
-        var managed = Path.Combine(Path.GetDirectoryName(_path)!, "preflight-spelling-managed");
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_path), managed).Succeeded);
+        var wordformId = _main.PreflightSpellingId;
+        var managed = _managed;
         var pending = PendingChanges.Load(new PendingChangesRequest(_path, "1.0"));
         var added = PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0", pending.Value!.Revision,
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
