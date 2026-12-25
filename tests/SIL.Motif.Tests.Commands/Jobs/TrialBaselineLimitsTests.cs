@@ -312,19 +312,14 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
         private static void RestoreDirectory(string snapshotDir, string workDir, string workFwDataPath)
         {
             var workStorePath = StorePathFor(workFwDataPath);
-            StoreFiles.Quiesce(workStorePath);
+            TryQuiesce(workStorePath);
             if (Directory.Exists(workDir))
             {
-                StoreFiles.DeleteOrphanSidecars(workStorePath);
-                foreach (var db in Directory.EnumerateFiles(workDir, "*.motif.db", SearchOption.AllDirectories))
-                {
-                    StoreFiles.Quiesce(db);
-                    StoreFiles.DeleteOrphanSidecars(db);
-                }
+                QuiesceAllDatabases(workDir);
                 Directory.Delete(workDir, recursive: true);
             }
+            TryDeleteOrphanSidecars(workStorePath);
             CopyDirectory(snapshotDir, workDir);
-            StoreFiles.DeleteOrphanSidecars(workStorePath);
         }
 
         private static void CopyDirectory(string sourceDir, string destDir)
@@ -341,20 +336,34 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
             }
         }
 
+        internal static void QuiesceAllDatabases(string directory)
+        {
+            try
+            {
+                foreach (var fwData in Directory.EnumerateFiles(directory, "*.fwdata", SearchOption.AllDirectories))
+                    TryQuiesce(StorePathFor(fwData));
+                foreach (var db in Directory.EnumerateFiles(directory, "*.motif.db", SearchOption.AllDirectories))
+                    TryQuiesce(db);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        internal static void TryQuiesce(string storePath)
+        {
+            try { StoreFiles.Quiesce(storePath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void TryDeleteOrphanSidecars(string storePath)
+        {
+            try { StoreFiles.DeleteOrphanSidecars(storePath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
         internal static void QuiesceAndTryDeleteWorkDir(string workDir)
         {
             if (!Directory.Exists(workDir)) return;
-            foreach (var fwData in Directory.EnumerateFiles(workDir, "*.fwdata", SearchOption.AllDirectories))
-            {
-                var storePath = StorePathFor(fwData);
-                StoreFiles.Quiesce(storePath);
-                StoreFiles.DeleteOrphanSidecars(storePath);
-            }
-            foreach (var db in Directory.EnumerateFiles(workDir, "*.motif.db", SearchOption.AllDirectories))
-            {
-                StoreFiles.Quiesce(db);
-                StoreFiles.DeleteOrphanSidecars(db);
-            }
+            QuiesceAllDatabases(workDir);
             TryDeleteDirectory(workDir);
         }
 
@@ -373,7 +382,7 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
         {
             foreach (var workDir in _workDirs)
                 QuiesceAndTryDeleteWorkDir(workDir);
-            TryDeleteDirectory(_root);
+            QuiesceAndTryDeleteWorkDir(_root);
             _project.Dispose();
         }
     }
@@ -416,13 +425,13 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
 
     public void Dispose()
     {
+        if (_managedRoot is not null && Directory.Exists(_managedRoot))
+            WalkthroughTemplate.QuiesceAllDatabases(_managedRoot);
         if (_fwDataPath is not null)
         {
             var full = Path.GetFullPath(_fwDataPath);
             var project = new SIL.Motif.Contract.Projects.ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
-            var storePath = ProjectDatabaseCatalog.DatabasePathFor(project);
-            StoreFiles.Quiesce(storePath);
-            StoreFiles.DeleteOrphanSidecars(storePath);
+            WalkthroughTemplate.TryQuiesce(ProjectDatabaseCatalog.DatabasePathFor(project));
         }
     }
 

@@ -122,14 +122,14 @@ public sealed class GdrDecideStagedSectionTests(
             var fwDataName = Path.GetFileName(Directory.GetFiles(snapshotDir, "*.fwdata").Single());
             var workFwDataPath = Path.Combine(workDir, fwDataName);
             var workStorePath = StorePathFor(workFwDataPath);
-            StoreFiles.Quiesce(workStorePath);
+            TryQuiesce(workStorePath);
             if (Directory.Exists(workDir))
             {
-                StoreFiles.DeleteOrphanSidecars(workStorePath);
+                QuiesceAllDatabases(workDir);
                 Directory.Delete(workDir, recursive: true);
             }
+            TryDeleteOrphanSidecars(workStorePath);
             CopyDirectory(snapshotDir, workDir);
-            StoreFiles.DeleteOrphanSidecars(workStorePath);
             return workFwDataPath;
         }
 
@@ -147,20 +147,34 @@ public sealed class GdrDecideStagedSectionTests(
             }
         }
 
+        private static void QuiesceAllDatabases(string directory)
+        {
+            try
+            {
+                foreach (var fwData in Directory.EnumerateFiles(directory, "*.fwdata", SearchOption.AllDirectories))
+                    TryQuiesce(StorePathFor(fwData));
+                foreach (var db in Directory.EnumerateFiles(directory, "*.motif.db", SearchOption.AllDirectories))
+                    TryQuiesce(db);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void TryQuiesce(string storePath)
+        {
+            try { StoreFiles.Quiesce(storePath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void TryDeleteOrphanSidecars(string storePath)
+        {
+            try { StoreFiles.DeleteOrphanSidecars(storePath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
         private static void QuiesceAndTryDeleteWorkDir(string workDir)
         {
             if (!Directory.Exists(workDir)) return;
-            foreach (var fwData in Directory.EnumerateFiles(workDir, "*.fwdata", SearchOption.TopDirectoryOnly))
-            {
-                var storePath = StorePathFor(fwData);
-                StoreFiles.Quiesce(storePath);
-                StoreFiles.DeleteOrphanSidecars(storePath);
-            }
-            foreach (var db in Directory.EnumerateFiles(workDir, "*.motif.db", SearchOption.AllDirectories))
-            {
-                StoreFiles.Quiesce(db);
-                StoreFiles.DeleteOrphanSidecars(db);
-            }
+            QuiesceAllDatabases(workDir);
             TryDeleteDirectory(workDir);
         }
 
@@ -179,7 +193,7 @@ public sealed class GdrDecideStagedSectionTests(
         {
             foreach (var workDir in _workDirs)
                 QuiesceAndTryDeleteWorkDir(workDir);
-            TryDeleteDirectory(_root);
+            QuiesceAndTryDeleteWorkDir(_root);
         }
     }
 
