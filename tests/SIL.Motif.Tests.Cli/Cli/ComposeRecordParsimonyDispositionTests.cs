@@ -247,7 +247,6 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
     public ComposeRecordParsimonyDispositionTests(ProjectFixture fixture)
     {
         _fixture = fixture;
-        _fixture.RestoreBase();
         _workerRoot = fixture.WorkerRoot;
         _projectPath = fixture.ProjectPath;
         _recordTypeId = fixture.RecordTypeId;
@@ -265,6 +264,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
     [InlineData("defer")]
     public async Task AFindingDispositionRunsDryAndSurvivesSaveAndReopen(string disposition)
     {
+        _fixture.RestoreBase();
         var reportId = SaveReport(_fixture.BaseBaselineToken);
 
         var draft = "disposition-" + disposition;
@@ -353,10 +353,10 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         var draft = "recipe-disposition-" + disposition;
         Assert.True(ProposalCommands.New(new NewDraftRequest(_projectPath, ProductVersion, draft,
             "Record a recipe disposition against its exact finding"), TestActors.Person).Succeeded);
-        var reports = new Dictionary<string, RecipeReport>(StringComparer.Ordinal);
+        var reports = SaveRecipeReports(_fixture.RecipeBaselineToken, recipes);
         foreach (var recipe in recipes)
         {
-            var report = reports[recipe.MeasureId] = SaveRecipeReport(_fixture.RecipeBaselineToken, recipe);
+            var report = reports[recipe.MeasureId];
             var reason = recipe.ReasonFor(disposition);
             var arguments = new List<string>
             {
@@ -436,13 +436,14 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
 
         var refreshed = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_projectPath), _workerRoot);
         Assert.True(refreshed.Succeeded, refreshed.Refusal?.Message);
+        var refreshedReports = SaveRecipeReports(refreshed.Value!.Token, recipes);
         using var reopened = new FwDataProjectLoader().LoadPrivateCache(_projectPath);
         var reopenedJudgments = HumanJudgmentReader.Read(reopened);
         var lineage = JudgmentLineageResolver.Resolve(reopenedJudgments);
         foreach (var recipe in recipes)
             ForMeasure(recipe.MeasureId, () =>
             {
-                var refreshedReport = SaveRecipeReport(refreshed.Value!.Token, recipe);
+                var refreshedReport = refreshedReports[recipe.MeasureId];
                 var persisted = DispositionFor(reopenedJudgments.Judgments, recipe.MeasureId);
                 var projection = SIL.Motif.Host.Parsimony.ParsimonyDispositionQuery.Project(
                     refreshedReport.BundleId, refreshedReport.ReportId, refreshed.Value.Token.BundleDigest,
@@ -478,77 +479,93 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
     }
 
     [Fact]
-    public void AFindingCutFromTheAnswerCanStillBeDisposed()
+    public void FindingValidationAndNotebookRecordTypesShareBaseState()
     {
-        var reportId = SaveReport(_fixture.BaseBaselineToken, findingCopies: 200, distinctIds: true);
+        _fixture.RestoreBase();
+
+        // NotebookRecordTypesListReadableNamesAndPortableIds
+        var recordTypes = ParsimonyCommands.ListNotebookRecordTypes(
+            new ListNotebookRecordTypesRequest(_projectPath, ProductVersion));
+        Assert.True(recordTypes.Succeeded, recordTypes.Refusal?.Message);
+        var recordType = Assert.Single(recordTypes.Value!.RecordTypes, item => item.Name == "Motif human judgment");
+        Assert.Equal(_recordTypeId.Value, recordType.Id);
+        Assert.Equal("Motif human judgment", recordType.Name);
+
+        // AFindingAbsentFromTheStoredReportIsRefused
+        var baseReportId = SaveReport(_fixture.BaseBaselineToken);
+        var missing = ParsimonyCommands.RecordDisposition(new RecordParsimonyDispositionFromFindingRequest(
+            _projectPath, ProductVersion, baseReportId, "P-allo-duplicate-form:other", "keep",
+            _recordTypeId.Value, "missing-finding"), TestActors.Person);
+        Assert.False(missing.Succeeded);
+        Assert.Equal("parsimony.finding-not-in-report", missing.Refusal!.Code);
+
+        // DisposeRefusesAFindingIdThatMatchesTwoFindings
+        var duplicateReportId = SaveReport(_fixture.BaseBaselineToken, findingCopies: 2);
+        var ambiguous = ParsimonyCommands.RecordDisposition(new RecordParsimonyDispositionFromFindingRequest(
+            _projectPath, ProductVersion, duplicateReportId, "P-allo-duplicate-form:exact-finding", "keep",
+            _recordTypeId.Value, "ambiguous-finding"), TestActors.Person);
+        Assert.False(ambiguous.Succeeded);
+        Assert.Equal("parsimony.finding-ambiguous", ambiguous.Refusal!.Code);
+        Assert.Equal(FailureReason.Refused, ambiguous.Refusal.Reason);
+
+        // AReportFromAnotherBaselineIsRefused
+        var token = _fixture.BaseBaselineToken;
+        var otherBaseline = new SIL.Motif.Contract.Baselines.BaselineToken(token.ProjectIdentity,
+            "sha256:" + new string('e', 64), token.ProjectionVersion, token.CapturedUtc, token.BundleDigest,
+            token.CapturedHostSessionId, token.CapturedEditGeneration);
+        var otherReportId = SaveReport(otherBaseline);
+        var wrongBaseline = ParsimonyCommands.RecordDisposition(new RecordParsimonyDispositionFromFindingRequest(
+            _projectPath, ProductVersion, otherReportId, "P-allo-duplicate-form:exact-finding", "keep",
+            _recordTypeId.Value, "wrong-baseline"), TestActors.Person);
+        Assert.False(wrongBaseline.Succeeded);
+        Assert.Equal("parsimony.report-baseline-mismatch", wrongBaseline.Refusal!.Code);
+
+        // AFindingCutFromTheAnswerCanStillBeDisposed
+        var cutReportId = SaveReport(_fixture.BaseBaselineToken, findingCopies: 200, distinctIds: true);
         const string cut = "P-allo-duplicate-form:exact-finding-200";
         Assert.True(ProposalCommands.New(new NewDraftRequest(_projectPath, ProductVersion, "cut-finding",
             "Rule a cut finding"), TestActors.Person).Succeeded);
-
-        var result = ParsimonyCommands.RecordDisposition(new RecordParsimonyDispositionFromFindingRequest(
-            _projectPath, ProductVersion, reportId, cut, "keep", _recordTypeId.Value,
+        var cutResult = ParsimonyCommands.RecordDisposition(new RecordParsimonyDispositionFromFindingRequest(
+            _projectPath, ProductVersion, cutReportId, cut, "keep", _recordTypeId.Value,
             "cut-finding", "Intentional."), TestActors.Person);
-
-        Assert.True(result.Succeeded, result.Refusal?.Message);
+        Assert.True(cutResult.Succeeded, cutResult.Refusal?.Message);
     }
 
     [Fact]
-    public void NotebookRecordTypesListReadableNamesAndPortableIds()
+    public void StagedDispositionRefusesDuplicatesAcrossReportsAndStagesChangedDecisions()
     {
-        var result = ParsimonyCommands.ListNotebookRecordTypes(
-            new ListNotebookRecordTypesRequest(_projectPath, ProductVersion));
+        _fixture.RestoreBase();
+        var earlierReportId = StageReportAndDraft("staged-earlier");
+        Assert.True(ParsimonyCommands.RecordDisposition(DispositionRequest(earlierReportId, "staged-earlier", "keep"), TestActors.Person).Succeeded);
 
-        Assert.True(result.Succeeded, result.Refusal?.Message);
-        var recordType = Assert.Single(result.Value!.RecordTypes, item => item.Name == "Motif human judgment");
-        Assert.Equal(_recordTypeId.Value, recordType.Id);
-        Assert.Equal("Motif human judgment", recordType.Name);
+        // AnIdenticalDecisionAlreadyStagedIsRefused
+        var duplicate = ParsimonyCommands.RecordDisposition(DispositionRequest(earlierReportId, "staged-earlier", "keep"), TestActors.Person);
+        Assert.False(duplicate.Succeeded);
+        Assert.Equal("parsimony.decision-already-staged", duplicate.Refusal!.Code);
+        Assert.Equal(FailureReason.Refused, duplicate.Refusal.Reason);
+
+        // AnIdenticalDecisionFromALaterReportIsAlreadyStaged
+        var refreshed = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_projectPath), _workerRoot);
+        Assert.True(refreshed.Succeeded, refreshed.Refusal?.Message);
+        var laterReportId = SaveReport(refreshed.Value!.Token);
+        Assert.NotEqual(earlierReportId, laterReportId);
+        var laterDuplicate = ParsimonyCommands.RecordDisposition(DispositionRequest(laterReportId, "staged-earlier", "keep"), TestActors.Person);
+        Assert.False(laterDuplicate.Succeeded);
+        Assert.Equal("parsimony.decision-already-staged", laterDuplicate.Refusal!.Code);
+
+        // AChangedDecisionIsStagedAsANewDecision
+        var changed = ParsimonyCommands.RecordDisposition(DispositionRequest(earlierReportId, "staged-earlier", "fix"), TestActors.Person);
+        Assert.True(changed.Succeeded, changed.Refusal?.Message);
+        Assert.Equal(7 + 2 * HumanJudgmentCodec.ReasonParagraphs("This choice is intentional.").Count, changed.Value!.Operations.Count);
+        Assert.Null(changed.Value.Outcome);
     }
 
     [Fact]
-    public void AFindingAbsentFromTheStoredReportIsRefused()
+    public void AppliedDispositionIsAlreadyRecordedAcrossReportsAndRejectsStaleChanges()
     {
-        var reportId = SaveReport(_fixture.BaseBaselineToken);
-
-        var result = ParsimonyCommands.RecordDisposition(new RecordParsimonyDispositionFromFindingRequest(
-            _projectPath, ProductVersion, reportId, "P-allo-duplicate-form:other", "keep",
-            _recordTypeId.Value, "missing-finding"), TestActors.Person);
-
-        Assert.False(result.Succeeded);
-        Assert.Equal("parsimony.finding-not-in-report", result.Refusal!.Code);
-    }
-
-    [Fact]
-    public void DisposeRefusesAFindingIdThatMatchesTwoFindings()
-    {
-        var reportId = SaveReport(_fixture.BaseBaselineToken, findingCopies: 2);
-
-        var result = ParsimonyCommands.RecordDisposition(new RecordParsimonyDispositionFromFindingRequest(
-            _projectPath, ProductVersion, reportId, "P-allo-duplicate-form:exact-finding", "keep",
-            _recordTypeId.Value, "ambiguous-finding"), TestActors.Person);
-
-        Assert.False(result.Succeeded);
-        Assert.Equal("parsimony.finding-ambiguous", result.Refusal!.Code);
-        Assert.Equal(FailureReason.Refused, result.Refusal.Reason);
-    }
-
-    [Fact]
-    public void AnIdenticalDecisionAlreadyStagedIsRefused()
-    {
-        var reportId = StageReportAndDraft("staged-twice");
-        Assert.True(ParsimonyCommands.RecordDisposition(DispositionRequest(reportId, "staged-twice", "keep"), TestActors.Person).Succeeded);
-
-        var result = ParsimonyCommands.RecordDisposition(DispositionRequest(reportId, "staged-twice", "keep"), TestActors.Person);
-
-        Assert.False(result.Succeeded);
-        Assert.Equal("parsimony.decision-already-staged", result.Refusal!.Code);
-        Assert.Equal(FailureReason.Refused, result.Refusal.Reason);
-    }
-
-    [Fact]
-    public void AnIdenticalDecisionAlreadyAppliedReturnsAlreadyRecorded()
-    {
-        var reportId = StageReportAndDraft("applied-first");
-        Assert.True(ParsimonyCommands.RecordDisposition(DispositionRequest(reportId, "applied-first", "keep"), TestActors.Person).Succeeded);
+        _fixture.RestoreBase();
+        var earlierReportId = StageReportAndDraft("applied-first");
+        Assert.True(ParsimonyCommands.RecordDisposition(DispositionRequest(earlierReportId, "applied-first", "keep"), TestActors.Person).Succeeded);
         Assert.True(DraftRationale.Write(_projectPath, ProductVersion, "applied-first",
             "Record the exact Parsimony finding.").Succeeded);
         var finalized = DraftRationale.Finalize(new FinalizeRequest(_projectPath, ProductVersion, "applied-first"));
@@ -558,95 +575,35 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
             finalized.Value.ProposalId, TestActors.Person));
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
 
+        // AnIdenticalDecisionAlreadyAppliedReturnsAlreadyRecorded
         Assert.True(ProposalCommands.New(new NewDraftRequest(_projectPath, ProductVersion, "applied-again",
             "Record the same decision again"), TestActors.Person).Succeeded);
+        var alreadyRecorded = ParsimonyCommands.RecordDisposition(DispositionRequest(earlierReportId, "applied-again", "keep"), TestActors.Person);
+        Assert.True(alreadyRecorded.Succeeded, alreadyRecorded.Refusal?.Message);
+        Assert.Equal("already-recorded", alreadyRecorded.Value!.Outcome);
+        Assert.Empty(alreadyRecorded.Value.Operations);
+        Assert.Equal(0, alreadyRecorded.Value.OperationCount);
+        using (var json = JsonDocument.Parse(ProjectionJson.Serialize(alreadyRecorded.Value)))
+            Assert.Equal("already-recorded", json.RootElement.GetProperty("outcome").GetString());
 
-        var result = ParsimonyCommands.RecordDisposition(DispositionRequest(reportId, "applied-again", "keep"), TestActors.Person);
-
-        Assert.True(result.Succeeded, result.Refusal?.Message);
-        Assert.Equal("already-recorded", result.Value!.Outcome);
-        Assert.Empty(result.Value.Operations);
-        Assert.Equal(0, result.Value.OperationCount);
-        using var json = JsonDocument.Parse(ProjectionJson.Serialize(result.Value));
-        Assert.Equal("already-recorded", json.RootElement.GetProperty("outcome").GetString());
-    }
-
-    [Fact]
-    public void AChangedDecisionFromAReportMeasuredBeforeAnApplyIsRefusedAsStale()
-    {
-        var reportId = StageReportAndDraft("applied-stale");
-        Assert.True(ParsimonyCommands.RecordDisposition(DispositionRequest(reportId, "applied-stale", "keep"), TestActors.Person).Succeeded);
-        Assert.True(DraftRationale.Write(_projectPath, ProductVersion, "applied-stale",
-            "Record the exact Parsimony finding.").Succeeded);
-        var finalized = DraftRationale.Finalize(new FinalizeRequest(_projectPath, ProductVersion, "applied-stale"));
-        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
-        Assert.True(DryRunJobRunner.Run(_projectPath, ProductVersion, finalized.Value!.ProposalId).Succeeded);
-        Assert.True(ProposalCommands.Apply(new ApplyRequest(_projectPath, ProductVersion,
-            finalized.Value.ProposalId, TestActors.Person)).Succeeded);
+        // AChangedDecisionFromAReportMeasuredBeforeAnApplyIsRefusedAsStale
         Assert.True(ProposalCommands.New(new NewDraftRequest(_projectPath, ProductVersion, "stale-change",
             "Change the decision from the old Report"), TestActors.Person).Succeeded);
+        var staleChange = ParsimonyCommands.RecordDisposition(DispositionRequest(earlierReportId, "stale-change", "fix"), TestActors.Person);
+        Assert.False(staleChange.Succeeded);
+        Assert.Equal("parsimony.report-baseline-mismatch", staleChange.Refusal!.Code);
 
-        var result = ParsimonyCommands.RecordDisposition(DispositionRequest(reportId, "stale-change", "fix"), TestActors.Person);
-
-        Assert.False(result.Succeeded);
-        Assert.Equal("parsimony.report-baseline-mismatch", result.Refusal!.Code);
-    }
-
-    [Fact]
-    public void AChangedDecisionIsStagedAsANewDecision()
-    {
-        var reportId = StageReportAndDraft("changed");
-        Assert.True(ParsimonyCommands.RecordDisposition(DispositionRequest(reportId, "changed", "keep"), TestActors.Person).Succeeded);
-
-        var changed = ParsimonyCommands.RecordDisposition(DispositionRequest(reportId, "changed", "fix"), TestActors.Person);
-
-        Assert.True(changed.Succeeded, changed.Refusal?.Message);
-        Assert.Equal(7 + 2 * HumanJudgmentCodec.ReasonParagraphs("This choice is intentional.").Count, changed.Value!.Operations.Count);
-        Assert.Null(changed.Value.Outcome);
-    }
-
-    [Fact]
-    public void AnIdenticalDecisionFromALaterReportIsAlreadyRecorded()
-    {
-        var earlierReportId = StageReportAndDraft("earlier-report");
-        Assert.True(ParsimonyCommands.RecordDisposition(DispositionRequest(earlierReportId, "earlier-report", "keep"), TestActors.Person).Succeeded);
-        Assert.True(DraftRationale.Write(_projectPath, ProductVersion, "earlier-report",
-            "Record the exact Parsimony finding.").Succeeded);
-        var finalized = DraftRationale.Finalize(new FinalizeRequest(_projectPath, ProductVersion, "earlier-report"));
-        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
-        Assert.True(DryRunJobRunner.Run(_projectPath, ProductVersion, finalized.Value!.ProposalId).Succeeded);
-        var applied = ProposalCommands.Apply(new ApplyRequest(_projectPath, ProductVersion,
-            finalized.Value.ProposalId, TestActors.Person));
-        Assert.True(applied.Succeeded, applied.Refusal?.Message);
-
+        // AnIdenticalDecisionFromALaterReportIsAlreadyRecorded
         var refreshed = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_projectPath), _workerRoot);
         Assert.True(refreshed.Succeeded, refreshed.Refusal?.Message);
         var laterReportId = SaveReport(refreshed.Value!.Token);
         Assert.NotEqual(earlierReportId, laterReportId);
         Assert.True(ProposalCommands.New(new NewDraftRequest(_projectPath, ProductVersion, "later-report",
             "Record the same decision from a later Report"), TestActors.Person).Succeeded);
-
-        var result = ParsimonyCommands.RecordDisposition(DispositionRequest(laterReportId, "later-report", "keep"), TestActors.Person);
-
-        Assert.True(result.Succeeded, result.Refusal?.Message);
-        Assert.Equal("already-recorded", result.Value!.Outcome);
-        Assert.Empty(result.Value.Operations);
-    }
-
-    [Fact]
-    public void AnIdenticalDecisionFromALaterReportIsAlreadyStaged()
-    {
-        var earlierReportId = StageReportAndDraft("staged-earlier");
-        Assert.True(ParsimonyCommands.RecordDisposition(DispositionRequest(earlierReportId, "staged-earlier", "keep"), TestActors.Person).Succeeded);
-        var refreshed = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_projectPath), _workerRoot);
-        Assert.True(refreshed.Succeeded, refreshed.Refusal?.Message);
-        var laterReportId = SaveReport(refreshed.Value!.Token);
-        Assert.NotEqual(earlierReportId, laterReportId);
-
-        var result = ParsimonyCommands.RecordDisposition(DispositionRequest(laterReportId, "staged-earlier", "keep"), TestActors.Person);
-
-        Assert.False(result.Succeeded);
-        Assert.Equal("parsimony.decision-already-staged", result.Refusal!.Code);
+        var laterRecorded = ParsimonyCommands.RecordDisposition(DispositionRequest(laterReportId, "later-report", "keep"), TestActors.Person);
+        Assert.True(laterRecorded.Succeeded, laterRecorded.Refusal?.Message);
+        Assert.Equal("already-recorded", laterRecorded.Value!.Outcome);
+        Assert.Empty(laterRecorded.Value.Operations);
     }
 
     private string StageReportAndDraft(string draft)
@@ -662,59 +619,54 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
             disposition, _recordTypeId.Value, draft, "This choice is intentional.");
 
     [Fact]
-    public void AReportFromAnotherBaselineIsRefused()
+    public void FailureAfterEachDispositionWriteRollsBackTheWholeNotebookRevision()
     {
-        var token = _fixture.BaseBaselineToken;
-        var otherBaseline = new SIL.Motif.Contract.Baselines.BaselineToken(token.ProjectIdentity,
-            "sha256:" + new string('e', 64), token.ProjectionVersion, token.CapturedUtc, token.BundleDigest,
-            token.CapturedHostSessionId, token.CapturedEditGeneration);
-        var reportId = SaveReport(otherBaseline);
+        _fixture.RestoreBase();
+        var proposal = CreateFinalizedDispositionProposal("rollback-all");
+        SIL.Motif.Model.DryRun.BoundDryRunAnchor anchor;
+        using (var dryRunCache = new FwDataProjectLoader().LoadPrivateCache(_projectPath))
+            anchor = ScratchDryRun.Of(dryRunCache, proposal).Anchor;
 
-        var result = ParsimonyCommands.RecordDisposition(new RecordParsimonyDispositionFromFindingRequest(
-            _projectPath, ProductVersion, reportId, "P-allo-duplicate-form:exact-finding", "keep",
-            _recordTypeId.Value, "wrong-baseline"), TestActors.Person);
-
-        Assert.False(result.Succeeded);
-        Assert.Equal("parsimony.report-baseline-mismatch", result.Refusal!.Code);
-    }
-
-    [Theory]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(3)]
-    [InlineData(4)]
-    [InlineData(5)]
-    [InlineData(6)]
-    [InlineData(7)]
-    public void FailureAfterEachDispositionWriteRollsBackTheWholeNotebookRevision(int failAfter)
-    {
-        var proposal = CreateFinalizedDispositionProposal("rollback-" + failAfter);
-        using (var cache = new FwDataProjectLoader().LoadPrivateCache(_projectPath))
+        for (var failAfter = 1; failAfter <= 7; failAfter++)
         {
-            var dryRun = ScratchDryRun.Of(cache, proposal);
-            var appliedOperations = 0;
+            ForMeasure($"failAfter={failAfter}", () =>
+            {
+                using var cache = new FwDataProjectLoader().LoadPrivateCache(_projectPath);
+                // Opening a fresh cache also confirms the previous iteration wrote nothing to disk.
+                Assert.Empty(cache.LangProject.ResearchNotebookOA!.RecordsOC);
+                Assert.Empty(HumanJudgmentReader.Read(cache).Judgments);
+                Assert.Empty(ProjectAppliedLog.ReadAll(cache));
 
-            var failure = Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(
-                cache, proposal, dryRun.Anchor, "reviewer", "", ApplyModes.Person,
-                afterOperation: (index, _) =>
-                {
-                    appliedOperations = index;
-                    if (index == failAfter) throw new InvalidOperationException("injected operation failure");
-                }));
+                var appliedOperations = 0;
+                var failure = Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(
+                    cache, proposal, anchor, "reviewer", "", ApplyModes.Person,
+                    afterOperation: (index, _) =>
+                    {
+                        appliedOperations = index;
+                        if (index == failAfter) throw new InvalidOperationException("injected operation failure");
+                    }));
 
-            Assert.Equal("injected operation failure", failure.Message);
-            Assert.Equal(failAfter, appliedOperations);
+                Assert.Equal("injected operation failure", failure.Message);
+                Assert.Equal(failAfter, appliedOperations);
+                Assert.Empty(cache.LangProject.ResearchNotebookOA!.RecordsOC);
+                Assert.Empty(HumanJudgmentReader.Read(cache).Judgments);
+                Assert.Empty(ProjectAppliedLog.ReadAll(cache));
+            });
         }
 
-        using var reopened = new FwDataProjectLoader().LoadPrivateCache(_projectPath);
-        Assert.Empty(reopened.LangProject.ResearchNotebookOA!.RecordsOC);
-        Assert.Empty(HumanJudgmentReader.Read(reopened).Judgments);
-        Assert.Empty(ProjectAppliedLog.ReadAll(reopened));
+        ForMeasure("failAfter=7 reopen", () =>
+        {
+            using var reopened = new FwDataProjectLoader().LoadPrivateCache(_projectPath);
+            Assert.Empty(reopened.LangProject.ResearchNotebookOA!.RecordsOC);
+            Assert.Empty(HumanJudgmentReader.Read(reopened).Judgments);
+            Assert.Empty(ProjectAppliedLog.ReadAll(reopened));
+        });
     }
 
     [Fact]
     public void ApplyRefusesWhenTheReservedJudgmentFieldSchemaChangesAfterDryRun()
     {
+        _fixture.RestoreBase();
         var proposal = CreateFinalizedDispositionProposal("schema-drift");
         SIL.Motif.Model.DryRun.BoundDryRunAnchor anchor;
         using (var cache = new FwDataProjectLoader().LoadPrivateCache(_projectPath))
@@ -739,20 +691,17 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
     }
 
     [Fact]
-    public void PreflightRefusesWhenTheJudgmentFieldWasRenamed()
+    public void PreflightRefusesWhenTheJudgmentFieldWasRenamedOrDeleted()
     {
-        var proposal = CreateFinalizedDispositionProposal("preflight-renamed");
-        EditReservedJudgmentField("MotifJudgmentDataRenamed");
+        _fixture.RestoreBase();
+        var proposal = CreateFinalizedDispositionProposal("preflight-drift");
 
+        // PreflightRefusesWhenTheJudgmentFieldWasRenamed
+        EditReservedJudgmentField("MotifJudgmentData", "MotifJudgmentDataRenamed");
         AssertPreflightRefusesDrift(proposal);
-    }
 
-    [Fact]
-    public void PreflightRefusesWhenTheJudgmentFieldWasDeleted()
-    {
-        var proposal = CreateFinalizedDispositionProposal("preflight-deleted");
-        EditReservedJudgmentField(replacementName: null);
-
+        // PreflightRefusesWhenTheJudgmentFieldWasDeleted
+        EditReservedJudgmentField("MotifJudgmentDataRenamed", replacementName: null);
         AssertPreflightRefusesDrift(proposal);
     }
 
@@ -769,13 +718,13 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         Assert.Equal(bytesBefore, File.ReadAllBytes(_projectPath));
     }
 
-    private void EditReservedJudgmentField(string? replacementName)
+    private void EditReservedJudgmentField(string currentName, string? replacementName)
     {
         new FieldWorksSimulator(_projectPath).SaveEdit(cache =>
         {
             var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
             var field = metadata.GetFieldIds().Single(flid =>
-                string.Equals(metadata.GetFieldName(flid), "MotifJudgmentData", StringComparison.Ordinal));
+                string.Equals(metadata.GetFieldName(flid), currentName, StringComparison.Ordinal));
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
                 metadata.DeleteCustomField(field);
@@ -787,9 +736,17 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
     }
 
     [Fact]
-    public void JudgmentOnlyProposalAppliesWithoutCorrectnessAssessmentAndExplainsReadiness()
+    public async Task JudgmentOnlyProposalReadinessAndDryRunGuardsWorkOnOneBoundDryRun()
     {
+        _fixture.RestoreBase();
         var proposal = CreateFinalizedDispositionProposal("judgment-readiness");
+
+        // MissingDryRunDoesNotReceiveJudgmentExemption
+        var missingDryRun = ProposalCommands.Apply(new ApplyRequest(
+            _projectPath, ProductVersion, proposal.ProposalId.Value, TestActors.Person));
+        Assert.False(missingDryRun.Succeeded);
+        Assert.Equal("apply.dry-run-missing", missingDryRun.Refusal!.Code);
+
         var baselineBeforeDryRun = CurrentBaselineToken();
         var dryRun = DryRunJobRunner.Run(_projectPath, ProductVersion, proposal.ProposalId.Value);
         Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
@@ -816,9 +773,53 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         Assert.Equal(JudgmentOnlyProposalReadiness.ExemptionReason,
             JudgmentOnlyProposalReadiness.ExemptionFor(proposal, publishedDryRun.ExpectedEffects));
 
+        // UnexpectedGrammarEffectInBoundDryRunDisablesJudgmentExemption
+        var originalDryRunJson = job.DryRunJson!;
+        var originalResultJson = job.ResultJson!;
+        var originalAnchorJson = JsonSerializer.Serialize(boundAnchor);
+        var injectedEffect = new ExpectedEffect(CanonicalId.Parse(_entryGuid), "grammar/moStemMsa/msFeatures",
+            new Dictionary<string, string>(), new Dictionary<string, string> { ["ref"] = _msaId });
+        var effects = ReadExpectedEffects(originalDryRunJson).Append(injectedEffect).ToArray();
+        var effectDigest = ExpectedEffectSetDigest.Compute(effects);
+        var published = JsonNode.Parse(originalDryRunJson)!;
+        var anchor = JsonSerializer.Deserialize<BoundDryRunAnchor>(
+            published["anchor"]!.ToJsonString(), MotifJson.CreateOptions())!;
+        published["expectedEffects"] = JsonNode.Parse(ExpectedEffectSetJsonWriter.WritePublishedJson(effects));
+        published["effectDigest"] = effectDigest;
+        published["anchor"]!["effectDigest"] = effectDigest;
+        UpdateDryRunPayload(job.JobId, published.ToJsonString(), proposal.ProposalId,
+            JsonSerializer.Serialize(anchor with { EffectDigest = effectDigest }));
+        var unexpectedGrammar = ProposalCommands.Apply(new ApplyRequest(
+            _projectPath, ProductVersion, proposal.ProposalId.Value, TestActors.Person));
+        Assert.False(unexpectedGrammar.Succeeded);
+        Assert.Equal("apply.not-ready", unexpectedGrammar.Refusal!.Code);
+        Assert.Contains("Apply requires a Correctness Assessment", unexpectedGrammar.Refusal.Message, StringComparison.Ordinal);
+        UpdateDryRunPayload(job.JobId, originalDryRunJson, proposal.ProposalId, originalAnchorJson);
+
+        // ChangedDryRunSourceBindingDoesNotReceiveJudgmentExemption
+        var tamperedCompletion = JsonNode.Parse(originalResultJson)!;
+        tamperedCompletion["sourceBaseline"]!["SourceSha256"] = "sha256:" + new string('0', 64);
+        UpdateJobResultJson(job.JobId, tamperedCompletion.ToJsonString());
+        var changedSource = ProposalCommands.Apply(new ApplyRequest(
+            _projectPath, ProductVersion, proposal.ProposalId.Value, TestActors.Person));
+        Assert.False(changedSource.Succeeded);
+        Assert.Equal("apply.not-ready", changedSource.Refusal!.Code);
+        Assert.Contains("Apply requires a Correctness Assessment", changedSource.Refusal.Message, StringComparison.Ordinal);
+        UpdateJobResultJson(job.JobId, originalResultJson);
+
+        // ApplyThroughCliRefusesWhileFieldWorksHoldsTheProject
+        using (new FieldWorksSimulator(_projectPath).Hold())
+        {
+            var cli = await CliInProcess.RunAsync(CliProcess.CreateStartInfo(
+                _workerRoot, null, developerCommands: true,
+                "apply", "--proposal", proposal.ProposalId.Value, "--project", _projectPath, "--force", "--json"));
+            Assert.NotEqual(0, cli.ExitCode);
+            Assert.Contains("\"project.in-use\"", cli.Output + cli.Error, StringComparison.Ordinal);
+        }
+
+        // JudgmentOnlyProposalAppliesWithoutCorrectnessAssessmentAndExplainsReadiness
         var result = ProposalCommands.Apply(new ApplyRequest(
             _projectPath, ProductVersion, proposal.ProposalId.Value, TestActors.Person));
-
         Assert.True(result.Succeeded, result.Refusal?.Message);
         var readiness = Assert.IsType<ReadinessProjection>(result.Value!.Readiness);
         Assert.False(readiness.CorrectnessAssessmentRequired);
@@ -828,9 +829,33 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         Assert.Contains("Correctness Assessment not required", SIL.Motif.Projection.Rendering.CommandTextRenderer.Render(result.Value), StringComparison.Ordinal);
     }
 
+    private void UpdateDryRunPayload(string jobId, string dryRunJson, CanonicalId proposalId, string anchorJson)
+    {
+        using var database = ProjectMotifDatabase.Open(_projectPath);
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE JobPayloads SET DryRunJson = $json WHERE JobId = $job;";
+        command.Parameters.AddWithValue("$json", dryRunJson);
+        command.Parameters.AddWithValue("$job", jobId);
+        Assert.Equal(1, command.ExecuteNonQuery());
+        new ProposalRepository(database).SetAnchor(proposalId, anchorJson);
+    }
+
+    private void UpdateJobResultJson(string jobId, string resultJson)
+    {
+        using var database = ProjectMotifDatabase.Open(_projectPath);
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE Jobs SET ResultJson = $json WHERE JobId = $job;";
+        command.Parameters.AddWithValue("$json", resultJson);
+        command.Parameters.AddWithValue("$job", jobId);
+        Assert.Equal(1, command.ExecuteNonQuery());
+    }
+
     [Fact]
     public void JudgmentAndGrammarProposalStillRequiresCorrectnessAssessment()
     {
+        _fixture.RestoreBase();
         var proposal = CreateFinalizedDispositionProposal("mixed-judgment-grammar", includeGrammar: true);
         var dryRun = DryRunJobRunner.Run(_projectPath, ProductVersion, proposal.ProposalId.Value);
         Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
@@ -845,73 +870,9 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
     }
 
     [Fact]
-    public void UnexpectedGrammarEffectInBoundDryRunDisablesJudgmentExemption()
-    {
-        var proposal = CreateFinalizedDispositionProposal("unexpected-grammar-effect");
-        var dryRun = DryRunJobRunner.Run(_projectPath, ProductVersion, proposal.ProposalId.Value);
-        Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
-        var injectedEffect = new ExpectedEffect(CanonicalId.Parse(_entryGuid), "grammar/moStemMsa/msFeatures",
-            new Dictionary<string, string>(), new Dictionary<string, string> { ["ref"] = _msaId });
-        var jobs = ReadDryRunJobs(proposal.ProposalId.Value);
-        var job = Assert.Single(jobs);
-        var effects = ReadExpectedEffects(job.DryRunJson!).Append(injectedEffect).ToArray();
-        var effectDigest = ExpectedEffectSetDigest.Compute(effects);
-        var published = JsonNode.Parse(job.DryRunJson!)!;
-        var anchor = JsonSerializer.Deserialize<BoundDryRunAnchor>(
-            published["anchor"]!.ToJsonString(), MotifJson.CreateOptions())!;
-        published["expectedEffects"] = JsonNode.Parse(ExpectedEffectSetJsonWriter.WritePublishedJson(effects));
-        published["effectDigest"] = effectDigest;
-        published["anchor"]!["effectDigest"] = effectDigest;
-        using (var database = ProjectMotifDatabase.Open(_projectPath))
-        {
-            using var connection = database.OpenConnection();
-            using var command = connection.CreateCommand();
-            command.CommandText = "UPDATE JobPayloads SET DryRunJson = $json WHERE JobId = $job;";
-            command.Parameters.AddWithValue("$json", published.ToJsonString());
-            command.Parameters.AddWithValue("$job", job.JobId);
-            Assert.Equal(1, command.ExecuteNonQuery());
-            new ProposalRepository(database).SetAnchor(proposal.ProposalId,
-                JsonSerializer.Serialize(anchor with { EffectDigest = effectDigest }));
-        }
-
-        var result = ProposalCommands.Apply(new ApplyRequest(
-            _projectPath, ProductVersion, proposal.ProposalId.Value, TestActors.Person));
-
-        Assert.False(result.Succeeded);
-        Assert.Equal("apply.not-ready", result.Refusal!.Code);
-        Assert.Contains("Apply requires a Correctness Assessment", result.Refusal.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void ChangedDryRunSourceBindingDoesNotReceiveJudgmentExemption()
-    {
-        var proposal = CreateFinalizedDispositionProposal("changed-judgment-dry-run-source");
-        var dryRun = DryRunJobRunner.Run(_projectPath, ProductVersion, proposal.ProposalId.Value);
-        Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
-        var job = Assert.Single(ReadDryRunJobs(proposal.ProposalId.Value));
-        var completion = JsonNode.Parse(job.ResultJson!)!;
-        completion["sourceBaseline"]!["SourceSha256"] = "sha256:" + new string('0', 64);
-        using (var database = ProjectMotifDatabase.Open(_projectPath))
-        {
-            using var connection = database.OpenConnection();
-            using var command = connection.CreateCommand();
-            command.CommandText = "UPDATE Jobs SET ResultJson = $json WHERE JobId = $job;";
-            command.Parameters.AddWithValue("$json", completion.ToJsonString());
-            command.Parameters.AddWithValue("$job", job.JobId);
-            Assert.Equal(1, command.ExecuteNonQuery());
-        }
-
-        var result = ProposalCommands.Apply(new ApplyRequest(
-            _projectPath, ProductVersion, proposal.ProposalId.Value, TestActors.Person));
-
-        Assert.False(result.Succeeded);
-        Assert.Equal("apply.not-ready", result.Refusal!.Code);
-        Assert.Contains("Apply requires a Correctness Assessment", result.Refusal.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void JudgmentProposalWithStaleDryRunRequiresCorrectnessAssessment()
     {
+        _fixture.RestoreBase();
         var proposal = CreateFinalizedDispositionProposal("stale-judgment-dry-run");
         var dryRun = DryRunJobRunner.Run(_projectPath, ProductVersion, proposal.ProposalId.Value);
         Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
@@ -932,38 +893,6 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         Assert.False(result.Succeeded);
         Assert.Equal("apply.not-ready", result.Refusal!.Code);
         Assert.Contains("Apply requires a Correctness Assessment", result.Refusal.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void MissingDryRunDoesNotReceiveJudgmentExemption()
-    {
-        var proposal = CreateFinalizedDispositionProposal("missing-judgment-dry-run");
-
-        var result = ProposalCommands.Apply(new ApplyRequest(
-            _projectPath, ProductVersion, proposal.ProposalId.Value, TestActors.Person));
-
-        Assert.False(result.Succeeded);
-        Assert.Equal("apply.dry-run-missing", result.Refusal!.Code);
-    }
-
-    [Fact]
-    public async Task ApplyThroughCliRefusesWhileFieldWorksHoldsTheProject()
-    {
-        var proposal = CreateFinalizedDispositionProposal("fieldworks-lock");
-        using (var cache = new FwDataProjectLoader().LoadPrivateCache(_projectPath))
-        {
-            var anchor = ScratchDryRun.Of(cache, proposal).Anchor;
-            using var database = ProjectMotifDatabase.Open(_projectPath);
-            new ProposalRepository(database).SetAnchor(proposal.ProposalId, JsonSerializer.Serialize(anchor));
-        }
-
-        using var owner = new FieldWorksSimulator(_projectPath).Hold();
-        var cli = await CliInProcess.RunAsync(CliProcess.CreateStartInfo(
-            _workerRoot, null, developerCommands: true,
-            "apply", "--proposal", proposal.ProposalId.Value, "--project", _projectPath, "--force", "--json"));
-
-        Assert.NotEqual(0, cli.ExitCode);
-        Assert.Contains("\"project.in-use\"", cli.Output + cli.Error, StringComparison.Ordinal);
     }
 
     private Proposal CreateFinalizedDispositionProposal(string draft, bool includeGrammar = false)
@@ -1049,107 +978,117 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         values.EnumerateObject().ToDictionary(property => property.Name,
             property => property.Value.GetString() ?? "", StringComparer.Ordinal);
 
-    private RecipeReport SaveRecipeReport(SIL.Motif.Contract.Baselines.BaselineToken baseline,
-        RecipeRoute recipe)
+    private Dictionary<string, RecipeReport> SaveRecipeReports(
+        SIL.Motif.Contract.Baselines.BaselineToken baseline, IReadOnlyList<RecipeRoute> recipes)
     {
         const string bundleId = "bundle/recipe-disposition-test";
-        var measure = MeasureCatalog.Find(recipe.MeasureId)!;
-        var (attachment, groupKey, findingId, references) = recipe.MeasureId switch
+        var webJson = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var entries = new List<(RecipeRoute Recipe, RecipeReport Report, string Json)>(recipes.Count);
+        foreach (var recipe in recipes)
         {
-            "P-adhoc-duplicate" => Authored(ParsimonyAuthoredObjectKind.AdhocProhibition,
-                _recipeObjects.AdhocProhibitionIds[0], "adhoc-context"),
-            "R-word-negative-accepted" => WordCase(_negativeCaseId,
-                "reviewed-negative/" + _negativeCaseId, recipe.MeasureId + ":" + _negativeCaseId + ":revision",
-                "parser-cases", new { caseKey = "negative/" + _negativeCaseId }),
-            "R-word-disapproved-produced" => WordCase(_recipeObjects.CaseWordformId,
-                "wordform/" + _recipeObjects.CaseWordformId,
-                recipe.MeasureId + ":" + _recipeObjects.CaseWordformId + ":disapproved-signature",
-                "parser-cases", new { caseKey = "disapproved/" + _recipeObjects.CaseWordformId }),
-            "B-affix-unslotted" => Authored(ParsimonyAuthoredObjectKind.InflectionalMsa,
-                _recipeObjects.InflectionalMsaId, "unslotted-affixes"),
-            "R-tmpl-precedence" => Authored(ParsimonyAuthoredObjectKind.AffixTemplate,
-                _recipeObjects.TemplateId, "template-order"),
-            "R-slot-blocking" => Authored(ParsimonyAuthoredObjectKind.AffixSlot,
-                _recipeObjects.SlotId, "slot-context"),
-            "R-allo-unconditioned" => Authored(ParsimonyAuthoredObjectKind.Allomorph,
-                _recipeObjects.FirstAllomorphId, "allomorph-context"),
-            "R-env-broad" => Authored(ParsimonyAuthoredObjectKind.Allomorph,
-                _recipeObjects.FirstAllomorphId, "environment-excess"),
-            "R-nc-excess" => Authored(ParsimonyAuthoredObjectKind.NaturalClass,
-                _recipeObjects.NaturalClassId, "natural-class-excess"),
-            "P-allo-alternation-family" => AlternationFamily(),
-            "B-adhoc-is-slot-order" => AdhocSlotOrder(),
-            "B-affix-null-vs-optional" => Authored(ParsimonyAuthoredObjectKind.InflectionalMsa,
-                _recipeObjects.InflectionalMsaId, "null-optional"),
-            _ => throw new ArgumentOutOfRangeException(nameof(recipe), recipe.MeasureId,
-                "The recipe fixture has no registered finding shape."),
-        };
-        var finding = new ParsimonyFinding(findingId, measure.Id, measure.Axis, measure.Tier, attachment,
-            groupKey, new ParsimonyMeasureNumber(1, 2, measure.Unit), measure.Threshold!,
-            new string('a', 64), references, measure.RecipeLink,
-            ["The finding carries the recipe-specific evidence references and its stated limitation."],
-            ParsimonyVerification.NotRun);
-        var reportId = CanonicalId.Mint("report/").Value;
-        var inputs = new ParsimonyReportInputs(bundleId, baseline, "baseline", null,
-            "sha256:" + new string('b', 64), new ParsimonyArtifactDigest(6, new string('c', 64)),
-            new ParsimonyArtifactDigest(1, new string('d', 64)), null, null, []);
-        var response = new ParsimonyReportResponse(reportId, inputs, [finding],
-            "A recipe finding with its current evidence.")
-        {
-            Notes = [],
-            JoinQuality = new ParsimonyJoinQuality("project-approved", true, 0, 0, 0, 0, 0, 0, 0,
-                null, null, null, null, null),
-        };
+            var measure = MeasureCatalog.Find(recipe.MeasureId)!;
+            var (attachment, groupKey, findingId, references) = recipe.MeasureId switch
+            {
+                "P-adhoc-duplicate" => Authored(ParsimonyAuthoredObjectKind.AdhocProhibition,
+                    _recipeObjects.AdhocProhibitionIds[0], "adhoc-context"),
+                "R-word-negative-accepted" => WordCase(_negativeCaseId,
+                    "reviewed-negative/" + _negativeCaseId, recipe.MeasureId + ":" + _negativeCaseId + ":revision",
+                    "parser-cases", new { caseKey = "negative/" + _negativeCaseId }),
+                "R-word-disapproved-produced" => WordCase(_recipeObjects.CaseWordformId,
+                    "wordform/" + _recipeObjects.CaseWordformId,
+                    recipe.MeasureId + ":" + _recipeObjects.CaseWordformId + ":disapproved-signature",
+                    "parser-cases", new { caseKey = "disapproved/" + _recipeObjects.CaseWordformId }),
+                "B-affix-unslotted" => Authored(ParsimonyAuthoredObjectKind.InflectionalMsa,
+                    _recipeObjects.InflectionalMsaId, "unslotted-affixes"),
+                "R-tmpl-precedence" => Authored(ParsimonyAuthoredObjectKind.AffixTemplate,
+                    _recipeObjects.TemplateId, "template-order"),
+                "R-slot-blocking" => Authored(ParsimonyAuthoredObjectKind.AffixSlot,
+                    _recipeObjects.SlotId, "slot-context"),
+                "R-allo-unconditioned" => Authored(ParsimonyAuthoredObjectKind.Allomorph,
+                    _recipeObjects.FirstAllomorphId, "allomorph-context"),
+                "R-env-broad" => Authored(ParsimonyAuthoredObjectKind.Allomorph,
+                    _recipeObjects.FirstAllomorphId, "environment-excess"),
+                "R-nc-excess" => Authored(ParsimonyAuthoredObjectKind.NaturalClass,
+                    _recipeObjects.NaturalClassId, "natural-class-excess"),
+                "P-allo-alternation-family" => AlternationFamily(),
+                "B-adhoc-is-slot-order" => AdhocSlotOrder(),
+                "B-affix-null-vs-optional" => Authored(ParsimonyAuthoredObjectKind.InflectionalMsa,
+                    _recipeObjects.InflectionalMsaId, "null-optional"),
+                _ => throw new ArgumentOutOfRangeException(nameof(recipes), recipe.MeasureId,
+                    "The recipe fixture has no registered finding shape."),
+            };
+            var finding = new ParsimonyFinding(findingId, measure.Id, measure.Axis, measure.Tier, attachment,
+                groupKey, new ParsimonyMeasureNumber(1, 2, measure.Unit), measure.Threshold!,
+                new string('a', 64), references, measure.RecipeLink,
+                ["The finding carries the recipe-specific evidence references and its stated limitation."],
+                ParsimonyVerification.NotRun);
+            var reportId = CanonicalId.Mint("report/").Value;
+            var inputs = new ParsimonyReportInputs(bundleId, baseline, "baseline", null,
+                "sha256:" + new string('b', 64), new ParsimonyArtifactDigest(6, new string('c', 64)),
+                new ParsimonyArtifactDigest(1, new string('d', 64)), null, null, []);
+            var response = new ParsimonyReportResponse(reportId, inputs, [finding],
+                "A recipe finding with its current evidence.")
+            {
+                Notes = [],
+                JoinQuality = new ParsimonyJoinQuality("project-approved", true, 0, 0, 0, 0, 0, 0, 0,
+                    null, null, null, null, null),
+            };
+            entries.Add((recipe, new RecipeReport(reportId, bundleId, finding),
+                JsonSerializer.Serialize(response, webJson)));
+
+            (ParsimonyFindingAttachment Attachment, string? GroupKey, string FindingId,
+                IReadOnlyList<ParsimonyEvidenceReference> References) Authored(
+                ParsimonyAuthoredObjectKind kind, string identity, string view)
+            {
+                var evidence = Evidence(bundleId, view, new { objectGuid = identity });
+                return (new ParsimonyFindingAttachment(ParsimonyAttachmentKind.AuthoredObject, identity,
+                    AuthoredObjectKind: kind), null, recipe.MeasureId + ":" + identity, [evidence]);
+            }
+
+            (ParsimonyFindingAttachment Attachment, string? GroupKey, string FindingId,
+                IReadOnlyList<ParsimonyEvidenceReference> References) WordCase(
+                string identity, string caseGroup, string finding, string view, object arguments) =>
+                (new ParsimonyFindingAttachment(ParsimonyAttachmentKind.WordCase, identity), caseGroup, finding,
+                    [Evidence(bundleId, view, arguments)]);
+
+            (ParsimonyFindingAttachment Attachment, string? GroupKey, string FindingId,
+                IReadOnlyList<ParsimonyEvidenceReference> References) AlternationFamily()
+            {
+                const string key = "change/n-m/context/bilabial/stem";
+                var references = _recipeObjects.AlternationMemberIds.Select(identity =>
+                    Evidence(bundleId, "allomorph-context", new { objectGuid = identity })).ToArray();
+                return (new ParsimonyFindingAttachment(ParsimonyAttachmentKind.Group, key,
+                        GroupKind: ParsimonyGroupKind.AlternationFamily), key,
+                    recipe.MeasureId + ":family/n-m/context/bilabial", references);
+            }
+
+            (ParsimonyFindingAttachment Attachment, string? GroupKey, string FindingId,
+                IReadOnlyList<ParsimonyEvidenceReference> References) AdhocSlotOrder()
+            {
+                const string key = "category/suffix/A-before-B";
+                var references = _recipeObjects.AdhocProhibitionIds.Select(identity =>
+                        Evidence(bundleId, "adhoc-context", new { objectGuid = identity }))
+                    .Append(Evidence(bundleId, "template-order", new { objectGuid = _recipeObjects.TemplateId }))
+                    .Append(Evidence(bundleId, "approved-morph-sequences",
+                        new { objectGuid = _recipeObjects.InflectionalMsaId }))
+                    .ToArray();
+                return (new ParsimonyFindingAttachment(ParsimonyAttachmentKind.Group,
+                        "adhoc-slot-order/" + key, GroupKind: ParsimonyGroupKind.AdhocSlotOrder), key,
+                    recipe.MeasureId + ":theme/suffix/A-before-B", references);
+            }
+        }
+
         var saved = ProjectStoreCommand.Run(_projectPath, ProductVersion, (database, _) =>
         {
-            new ReportRepository(database).Save(new ReportRecord(reportId, null, null,
-                JsonSerializer.Serialize(response, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
-                null, "parsimony", response.Text));
-            return CommandOutcome<ParsimonyReportResponse>.Success(response);
+            var repository = new ReportRepository(database);
+            foreach (var (_, report, json) in entries)
+                repository.Save(new ReportRecord(report.ReportId, null, null, json, null, "parsimony",
+                    "A recipe finding with its current evidence."));
+            return CommandOutcome<Dictionary<string, RecipeReport>>.Success(
+                entries.ToDictionary(item => item.Recipe.MeasureId, item => item.Report, StringComparer.Ordinal));
         });
         Assert.True(saved.Succeeded, saved.Refusal?.Message);
-        return new RecipeReport(reportId, bundleId, finding);
-
-        (ParsimonyFindingAttachment Attachment, string? GroupKey, string FindingId,
-            IReadOnlyList<ParsimonyEvidenceReference> References) Authored(
-            ParsimonyAuthoredObjectKind kind, string identity, string view)
-        {
-            var evidence = Evidence(bundleId, view, new { objectGuid = identity });
-            return (new ParsimonyFindingAttachment(ParsimonyAttachmentKind.AuthoredObject, identity,
-                AuthoredObjectKind: kind), null, recipe.MeasureId + ":" + identity, [evidence]);
-        }
-
-        (ParsimonyFindingAttachment Attachment, string? GroupKey, string FindingId,
-            IReadOnlyList<ParsimonyEvidenceReference> References) WordCase(
-            string identity, string caseGroup, string finding, string view, object arguments) =>
-            (new ParsimonyFindingAttachment(ParsimonyAttachmentKind.WordCase, identity), caseGroup, finding,
-                [Evidence(bundleId, view, arguments)]);
-
-        (ParsimonyFindingAttachment Attachment, string? GroupKey, string FindingId,
-            IReadOnlyList<ParsimonyEvidenceReference> References) AlternationFamily()
-        {
-            const string key = "change/n-m/context/bilabial/stem";
-            var references = _recipeObjects.AlternationMemberIds.Select(identity =>
-                Evidence(bundleId, "allomorph-context", new { objectGuid = identity })).ToArray();
-            return (new ParsimonyFindingAttachment(ParsimonyAttachmentKind.Group, key,
-                    GroupKind: ParsimonyGroupKind.AlternationFamily), key,
-                recipe.MeasureId + ":family/n-m/context/bilabial", references);
-        }
-
-        (ParsimonyFindingAttachment Attachment, string? GroupKey, string FindingId,
-            IReadOnlyList<ParsimonyEvidenceReference> References) AdhocSlotOrder()
-        {
-            const string key = "category/suffix/A-before-B";
-            var references = _recipeObjects.AdhocProhibitionIds.Select(identity =>
-                    Evidence(bundleId, "adhoc-context", new { objectGuid = identity }))
-                .Append(Evidence(bundleId, "template-order", new { objectGuid = _recipeObjects.TemplateId }))
-                .Append(Evidence(bundleId, "approved-morph-sequences",
-                    new { objectGuid = _recipeObjects.InflectionalMsaId }))
-                .ToArray();
-            return (new ParsimonyFindingAttachment(ParsimonyAttachmentKind.Group,
-                    "adhoc-slot-order/" + key, GroupKind: ParsimonyGroupKind.AdhocSlotOrder), key,
-                recipe.MeasureId + ":theme/suffix/A-before-B", references);
-        }
+        return saved.Value!;
     }
 
     private static ParsimonyEvidenceReference Evidence(string bundleId, string view, object arguments) =>

@@ -62,16 +62,21 @@ internal static class ParsimonyMeasureDispositionAcceptance
 
     public static async Task AssertKeepRouteAsync(string projectPath, string workerRoot,
         string measureId, string keepReason, IReadOnlyList<string>? assessmentWords = null,
-        string? findingIdentity = null, string? findingIdPrefix = null)
+        string? findingIdentity = null, string? findingIdPrefix = null,
+        ParsimonyReportResponse? precomputedBeforeReport = null, bool skipInitialize = false)
     {
         Directory.CreateDirectory(workerRoot);
-        var initialized = ProjectInitializationCommand.Initialize(
-            new ProjectInitializationRequest(projectPath, ProjectInitializationCommand.ConfirmationPhrase), workerRoot);
-        Assert.True(initialized.Succeeded, initialized.Refusal?.Message);
-        EnsureNotebookRecordType(projectPath);
+        if (!skipInitialize)
+        {
+            var initialized = ProjectInitializationCommand.Initialize(
+                new ProjectInitializationRequest(projectPath, ProjectInitializationCommand.ConfirmationPhrase), workerRoot);
+            Assert.True(initialized.Succeeded, initialized.Refusal?.Message);
+            EnsureNotebookRecordType(projectPath);
+        }
         var parser = PanGlossExecutable.TryLocate();
         await using var runner = new InProcessRunnerLauncher(new JobRunnerLaunchOptions(workerRoot, parser));
-        var report = await RefreshReportAsync(projectPath, workerRoot, measureId, assessmentWords, runner);
+        var report = precomputedBeforeReport ??
+            await RefreshReportAsync(projectPath, workerRoot, measureId, assessmentWords, runner);
         Assert.Equal([measureId], report.MeasureRuns.Select(item => item.MeasureId));
         var findings = report.Findings.Where(item => item.MeasureId == measureId).ToArray();
         Assert.True(findings.Length > 0, report.MeasureRuns.Single().Detail);

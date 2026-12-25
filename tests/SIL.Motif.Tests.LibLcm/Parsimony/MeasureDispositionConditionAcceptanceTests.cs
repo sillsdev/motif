@@ -10,31 +10,20 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests
     [RealParserFact]
     public async Task DisapprovedReadingKeptDispositionUsesTheActualMeasureFinding()
     {
-        string projectPath;
-        IReadOnlyList<string> words;
-        using (var cache = pristine.NewScratch())
-        {
-            var fixture = MakeUnconditionedAllomorph(cache, broadFirst: true, includeSeparateFallback: true);
-            projectPath = cache.ProjectId.Path;
-            words = fixture.Words;
-            new FwDataProjectLoader().SavePrivate(cache);
-        }
+        var (fixture, projectPath) = shared.CopyUnconditionedFallback(pristine,
+            Path.Combine(_root, "disapproved-reading-project"));
 
         await ParsimonyMeasureDispositionAcceptance.AssertKeepRouteAsync(projectPath,
             Path.Combine(_root, "disapproved-reading-dispositions"), "R-word-disapproved-produced",
-            "The Disapproved label concerns sense rather than this morphology, so both readings remain available.", words);
+            "The Disapproved label concerns sense rather than this morphology, so both readings remain available.",
+            fixture.Words);
     }
 
     [ParsimonyFactsFact]
     public async Task UnconditionedAllomorphKeptDispositionUsesTheActualMeasureFinding()
     {
-        string projectPath;
-        using (var cache = pristine.NewScratch())
-        {
-            _ = MakeUnconditionedAllomorph(cache, broadFirst: true, includeSeparateFallback: false);
-            projectPath = cache.ProjectId.Path;
-            new FwDataProjectLoader().SavePrivate(cache);
-        }
+        var (_, projectPath) = shared.CopyUnconditionedNoFallback(pristine,
+            Path.Combine(_root, "unconditioned-allomorph-project"));
 
         await ParsimonyMeasureDispositionAcceptance.AssertKeepRouteAsync(projectPath,
             Path.Combine(_root, "unconditioned-allomorph-dispositions"), "R-allo-unconditioned",
@@ -65,20 +54,12 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests
     [ParsimonyFactsFact]
     public async Task NaturalClassKeptDispositionUsesTheActualMeasureFinding()
     {
-        string projectPath;
-        string targetAllomorph;
-        using (var cache = pristine.NewScratch())
-        {
-            var fixture = MakeBroadEnvironment(cache, includeWrongContextNegative: true);
-            targetAllomorph = fixture.WideClass;
-            projectPath = cache.ProjectId.Path;
-            new FwDataProjectLoader().SavePrivate(cache);
-        }
+        var (fixture, _, _, report) = await shared.EnsureBroadEnvironmentReportedAsync(pristine);
 
-        await ParsimonyMeasureDispositionAcceptance.AssertKeepRouteAsync(projectPath,
-            Path.Combine(_root, "natural-class-dispositions"), "R-nc-excess",
+        await ParsimonyMeasureDispositionAcceptance.AssertKeepRouteAsync(shared.BroadProjectPath,
+            shared.BroadWorkerRoot, "R-nc-excess",
             "The additional class members remain productive in held-out forms.",
-            findingIdentity: targetAllomorph);
+            findingIdentity: fixture.WideClass, precomputedBeforeReport: report, skipInitialize: true);
     }
 
 }

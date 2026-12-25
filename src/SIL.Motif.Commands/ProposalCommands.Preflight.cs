@@ -34,7 +34,7 @@ public static partial class ProposalCommands
                 return ProjectReadCache.ReadCurrent(project, currentBaseline,
                     File.GetLastWriteTimeUtc(project.FullFwDataPath).Ticks, (cache, _) =>
                     {
-                        // Same drift code as Apply, pinned by `PreflightRefusesWhenTheJudgmentFieldWasRenamed`.
+                        // Same drift code as Apply, pinned by `PreflightRefusesWhenTheJudgmentFieldWasRenamedOrDeleted`.
                         if (proposal.Operations.Any(operation => operation.Kind == HumanJudgmentCustomFieldOperationKinds.Set))
                         {
                             try { HumanJudgmentCustomFieldOperationKinds.RequireCompatibleField(cache); }
