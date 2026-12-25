@@ -1,4 +1,5 @@
 using SIL.Motif.Host;
+using SIL.Motif.Host.Store;
 using System.Diagnostics;
 using System.Text;
 using SIL.LCModel;
@@ -40,6 +41,11 @@ public abstract class GdrScriptsRoundTripBase(PristineProjectFixture pristine) :
     protected static void SeedScripts(LcmCache cache)
     {
         SeededGdrs.Seed(cache);
+        SeedScriptsWithoutGdrs(cache);
+    }
+
+    protected static void SeedScriptsWithoutGdrs(LcmCache cache)
+    {
         SeededGdrs.SeedTableStyles(cache);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
@@ -54,6 +60,26 @@ public abstract class GdrScriptsRoundTripBase(PristineProjectFixture pristine) :
                 cache.LangProject.StylesOC.Add(style);
                 style.Name = name;
                 style.Type = StyleType.kstParagraph;
+            }
+        });
+    }
+
+    protected static void AddQueryBlock(LcmCache cache, string expect)
+    {
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var record = SeededGdrs.Records(cache).PossibilitiesOS
+                .Single(item => item.Abbreviation.get_String(cache.DefaultAnalWs).Text == "GDR-2");
+            record.DiscussionOA = cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
+            foreach (var line in new[]
+                     {
+                         "```motif-query", "id: all", "title: All", "run: motif query forms",
+                         "expect: " + expect, "```",
+                     })
+            {
+                var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+                record.DiscussionOA.ParagraphsOS.Add(paragraph);
+                paragraph.Contents = TsStringUtils.MakeString(line, cache.DefaultAnalWs);
             }
         });
     }
@@ -83,20 +109,27 @@ public abstract class GdrScriptsRoundTripBase(PristineProjectFixture pristine) :
         Assert.True(expected == actual, "expected " + System.Text.Json.JsonSerializer.Serialize(expected) +
             " but was " + System.Text.Json.JsonSerializer.Serialize(actual));
 
-    protected async Task<string> ShowAsync(string path, string id, string? asOf = null)
+    protected async Task<string> ShowAsync(string path, string id, string? asOf = null) =>
+        await ShowInAsync(_root, path, id, asOf);
+
+    protected static async Task<string> ShowInAsync(string workerRoot, string path, string id, string? asOf = null)
     {
         var arguments = new List<string> { "guide", "show", "--project", path, id, "--format", "fw-md" };
         if (asOf is not null) arguments.AddRange(["--as-of", asOf]);
-        var run = await CliInProcess.RunAsync(CliProcess.CreateStartInfo(_root, null, true, arguments.ToArray()));
+        var run = await CliInProcess.RunAsync(CliProcess.CreateStartInfo(workerRoot, null, true, arguments.ToArray()));
         Assert.True(run.ExitCode == 0, run.Error);
         return run.Output;
     }
 
-    protected async Task<GdrEditResponse> EditAsync(string path, string id, string markdown)
+    protected async Task<GdrEditResponse> EditAsync(string path, string id, string markdown) =>
+        await EditInAsync(_root, path, id, markdown);
+
+    protected static async Task<GdrEditResponse> EditInAsync(string workerRoot, string path, string id, string markdown)
     {
-        var file = Path.Combine(_root, "edit-" + Guid.NewGuid().ToString("N") + ".md");
+        Directory.CreateDirectory(workerRoot);
+        var file = Path.Combine(workerRoot, "edit-" + Guid.NewGuid().ToString("N") + ".md");
         File.WriteAllBytes(file, new UTF8Encoding(false).GetBytes(markdown));
-        var edit = await CliInProcess.RunAsync(_root, null, true, "guide", "edit", "--project", path, id, "--from-file", file, "--json");
+        var edit = await CliInProcess.RunAsync(workerRoot, null, true, "guide", "edit", "--project", path, id, "--from-file", file, "--json");
         Assert.True(edit.ExitCode == 0, edit.Error + edit.Output);
         return ProjectionJson.Deserialize<GdrEditResponse>(edit.Output)!;
     }
@@ -110,9 +143,11 @@ public abstract class GdrScriptsRoundTripBase(PristineProjectFixture pristine) :
         return text[..start] + "::: {field=discussion}\n" + body + "\n:::\n";
     }
 
-    protected void Apply(string path)
+    protected void Apply(string path) => ApplyIn(_root, path);
+
+    protected static void ApplyIn(string workerRoot, string path)
     {
-        var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(_root));
+        var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(workerRoot));
         try
         {
             var applied = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person),
@@ -124,11 +159,18 @@ public abstract class GdrScriptsRoundTripBase(PristineProjectFixture pristine) :
         {
             runner.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), _root).Succeeded);
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), workerRoot).Succeeded);
     }
 
     /// <summary>What LibLCM holds: the title, and each paragraph's runs as text|tag.</summary>
     protected static (string Title, string[][] Paragraphs, string[] Styles) FromLcm(string path, string abbreviation)
+    {
+        var (title, paragraphs, styles, _) = FromLcmWithDefaultVernacular(path, abbreviation);
+        return (title, paragraphs, styles);
+    }
+
+    protected static (string Title, string[][] Paragraphs, string[] Styles, string DefaultVernacular)
+        FromLcmWithDefaultVernacular(string path, string abbreviation)
     {
         using var cache = new FwDataProjectLoader().LoadPrivateCache(path);
         var record = cache.ServiceLocator.GetInstance<ICmPossibilityRepository>().AllInstances()
@@ -145,7 +187,9 @@ public abstract class GdrScriptsRoundTripBase(PristineProjectFixture pristine) :
                 return run + "|" + wsm.Get(ws).Id;
             }).ToArray();
         }).ToArray();
-        return (title, paragraphs, record.DiscussionOA.ParagraphsOS.Cast<IStTxtPara>().Select(p => p.StyleName).ToArray());
+        var defaultVernacular = wsm.Get(cache.DefaultVernWs).Id;
+        return (title, paragraphs, record.DiscussionOA.ParagraphsOS.Cast<IStTxtPara>().Select(p => p.StyleName).ToArray(),
+            defaultVernacular);
     }
 
     protected string ProjectWithQueryBlock(string expect)
@@ -155,17 +199,7 @@ public abstract class GdrScriptsRoundTripBase(PristineProjectFixture pristine) :
         using (var cache = pristine.NewScratch())
         {
             SeededGdrs.Seed(cache);
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-            {
-                var record = SeededGdrs.Records(cache).PossibilitiesOS.Single(item => item.Abbreviation.get_String(cache.DefaultAnalWs).Text == "GDR-2");
-                record.DiscussionOA = cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
-                foreach (var line in new[] { "```motif-query", "id: all", "title: All", "run: motif query forms", "expect: " + expect, "```" })
-                {
-                    var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
-                    record.DiscussionOA.ParagraphsOS.Add(paragraph);
-                    paragraph.Contents = TsStringUtils.MakeString(line, cache.DefaultAnalWs);
-                }
-            });
+            AddQueryBlock(cache, expect);
             new FwDataProjectLoader().SavePrivate(cache);
             path = cache.ProjectId.Path;
         }
@@ -174,8 +208,36 @@ public abstract class GdrScriptsRoundTripBase(PristineProjectFixture pristine) :
         return path;
     }
 
+    protected static void QuiesceAllDatabases(string root, HashSet<string>? collected = null)
+    {
+        if (!Directory.Exists(root)) return;
+        foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+        {
+            string[] paths;
+            try { paths = Directory.GetFiles(root, pattern, SearchOption.AllDirectories); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+            foreach (var databasePath in paths)
+            {
+                collected?.Add(databasePath);
+                try { StoreFiles.Quiesce(databasePath); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+        }
+    }
+
+    protected static void TryDeleteDirectory(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path))
+                Directory.Delete(path, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
     public void Dispose()
     {
-        if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
+        QuiesceAllDatabases(_root);
+        TryDeleteDirectory(_root);
     }
 }
