@@ -80,7 +80,7 @@ public static class AuthorAffixProcessAllomorphComposer
             var inflectionalCategories = LexicalFormAuthoring.InflectionalAffixCategories(entry, ConstructName);
             classes = LexicalFormAuthoring.RequireInflectionClasses(cache, classIds, inflectionalCategories, ConstructName);
         }
-        AuthorAlternateFormComposer.RequirePlacement(entry, placement, ConstructName);
+        placement = AuthorAlternateFormComposer.ResolvePlacement(entry, placement, ConstructName);
         var signature = Signature(intent);
         foreach (var existing in entry.AlternateFormsOS.Prepend(entry.LexemeFormOA).OfType<IMoAffixProcess>())
             if (Signature(existing) == signature)

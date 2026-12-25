@@ -135,8 +135,8 @@ public static class AuthorAlternateFormComposer
         var recognizer = AllomorphBlockWarnings.Recognizer(cache);
         var restricted = NewFormIsConditioned(cache, entry, formClass, environments, classes, intent.StemName, recognizer);
         if (intent.Placement is null) intent = intent with { Placement = DefaultPlacement(entry, restricted, recognizer) };
-        RequirePlacement(entry, intent.Placement);
-        RequireOrderThatCanBeSelected(entry, intent.Placement, restricted, recognizer);
+        var placement = ResolvePlacement(entry, intent.Placement);
+        RequireOrderThatCanBeSelected(entry, placement, restricted, recognizer);
 
         var source = mintId ?? (() => CanonicalId.Mint());
         CanonicalId Mint() => LexicalFormAuthoring.Normalize(source());
@@ -144,7 +144,7 @@ public static class AuthorAlternateFormComposer
         var formId = Mint();
         var createId = Mint();
         operations.Add(new OperationEnvelope(createId, LexEntryAlternateFormsCreateOperationKinds.CreateAlternateForms,
-            entityId: formId, target: intent.Entry, placement: intent.Placement,
+            entityId: formId, target: intent.Entry, placement: placement,
             after: JsonSerializer.SerializeToElement(new
                 { morphType = intent.MorphType.Value, ws = intent.FormWritingSystem, text }),
             rationale: Rationale));
@@ -170,7 +170,7 @@ public static class AuthorAlternateFormComposer
             gap < forms.Count ? CanonicalId.FromGuid(forms[gap].Guid) : null);
     }
 
-    internal static void RequirePlacement(ILexEntry entry, Placement? placement, string constructName = ConstructName)
+    internal static Placement? ResolvePlacement(ILexEntry entry, Placement? placement, string constructName = ConstructName)
     {
         var named = $" Entry '{CanonicalId.FromGuid(entry.Guid).Value}'.";
         var forms = entry.AlternateFormsOS.Select(form => form.Guid).ToArray();
@@ -178,15 +178,24 @@ public static class AuthorAlternateFormComposer
         {
             if (placement is not null)
                 throw new InvalidOperationException($"'{constructName}': the first alternate form cannot name a neighbour." + named);
-            return;
+            return null;
         }
         if (placement is null)
             throw new InvalidOperationException(
                 $"'{constructName}': an entry with alternate forms requires placement beside an existing one." + named);
+        if (placement.After is null && placement.Before is null)
+            throw new InvalidOperationException($"'{constructName}': placement must name a neighbouring alternate form." + named);
         var left = placement.After is { } after ? Array.IndexOf(forms, after.ToGuid()) : -1;
         var right = placement.Before is { } before ? Array.IndexOf(forms, before.ToGuid()) : forms.Length;
-        if ((placement.After is not null && left < 0) || (placement.Before is not null && right < 0) || right != left + 1)
+        if ((placement.After is not null && left < 0) || (placement.Before is not null && right < 0))
             throw new InvalidOperationException(PlacementRefusal(entry, placement, constructName, left, right) + named);
+        if (placement.After is null) left = right - 1;
+        else if (placement.Before is null) right = left + 1;
+        if (right != left + 1)
+            throw new InvalidOperationException(PlacementRefusal(entry, placement, constructName, left, right) + named);
+        CanonicalId? derivedAfter = left >= 0 ? CanonicalId.FromGuid(forms[left]) : null;
+        CanonicalId? derivedBefore = right < forms.Length ? CanonicalId.FromGuid(forms[right]) : null;
+        return new Placement(derivedAfter, derivedBefore);
     }
 
     private static string PlacementRefusal(ILexEntry entry, Placement placement, string constructName, int left, int right)
