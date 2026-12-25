@@ -62,6 +62,14 @@ public sealed class MergeAndRetirePhonemeUsersTests(MergeAndRetirePhonemeUsersTe
                 _scriptWs = _cache.DefaultVernWs;
                 _latinWs = _cache.WritingSystemFactory.GetWsFromStr("ta-Latn");
 
+                // Seed canonical PhonemeSetsOS[0] boundary markers once so Reset() is order-independent.
+                SoundSystemComposerTests.ExecuteHandlers(_cache, AuthorPhonemeComposer.Build(_cache, new("seed", ["seed"])));
+                NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+                {
+                    foreach (var phoneme in _cache.LangProject.PhonologicalDataOA.PhonemeSetsOS[0].PhonemesOC.ToArray())
+                        phoneme.Delete();
+                });
+
                 var data = _cache.LangProject.PhonologicalDataOA;
                 var allPos = AllPartsOfSpeech(_cache).ToArray();
                 _initialEntries = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances()
@@ -374,7 +382,7 @@ public sealed class MergeAndRetirePhonemeUsersTests(MergeAndRetirePhonemeUsersTe
         Assert.Contains(operations, op => op.Kind == "grammar/phEnvironment/setStringRepresentation" && op.Target == Id(f.SignEnvironment));
         Assert.Contains(operations, op => op.Kind == "grammar/phSegmentRule/deleteContexts");
         Assert.Equal("grammar/phPhonemeSet/deletePhonemes", operations[^1].Kind);
-        SoundSystemComposerTests.ExecuteHandlers(cache, operations);
+        SoundSystemComposerTests.Execute(cache, operations);
 
         Assert.False(cache.ServiceLocator.ObjectRepository.TryGetObject(signId, out _));
         Assert.Equal(f.K, Assert.Single(f.Class.SegmentsRC));
@@ -414,7 +422,7 @@ public sealed class MergeAndRetirePhonemeUsersTests(MergeAndRetirePhonemeUsersTe
         Assert.Equal(Id(f.Rule).Value, change.Id);
         Assert.Contains("sign becomes k", change.Name);
         Assert.Equal([$"{SignScript} -> க / க _ க"], change.Where);
-        SoundSystemComposerTests.ExecuteHandlers(cache, operations);
+        SoundSystemComposerTests.Execute(cache, operations);
         Assert.False(cache.ServiceLocator.ObjectRepository.TryGetObject(ruleId, out _));
     }
 
