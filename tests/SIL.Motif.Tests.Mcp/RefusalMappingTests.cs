@@ -46,6 +46,23 @@ public sealed class RefusalMappingTests
         Assert.Contains("job set to job/abc", RefusalMapper.NextFor(refusal, MotifMcpServer.Expose(ToolProfile.Load("full"))));
     }
 
+    [Fact]
+    public void AWaitTimeoutThatCancelledTheJobDoesNotSuggestRepeatingIt()
+    {
+        var profile = MotifMcpServer.Expose(ToolProfile.Load("full"));
+        var cancelled = new Refusal("job.wait-timeout", FailureReason.Busy, "Timed out.",
+            new Dictionary<string, string> { ["jobId"] = "job/abc", ["status"] = "queued", ["jobStatus"] = "cancelled", ["jobCancelled"] = "true" });
+        var cancelling = new Refusal("job.wait-timeout", FailureReason.Busy, "Timed out.",
+            new Dictionary<string, string> { ["jobId"] = "job/abc", ["status"] = "running", ["jobStatus"] = "running", ["jobCancelled"] = "true" });
+
+        foreach (var refusal in new[] { cancelled, cancelling })
+        {
+            var next = RefusalMapper.NextFor(refusal, profile);
+            Assert.Contains("start a new job", next, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("repeat this", next, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
     [Theory]
     [InlineData("job.wait-timeout", FailureReason.Busy, "true", "cancelled", "complete", "start a new job")]
     [InlineData("job.wait-cancelled", FailureReason.Cancelled, "true", "cancelled", "incomplete", "check its cleanup")]

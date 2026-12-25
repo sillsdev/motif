@@ -505,14 +505,18 @@ public static class JobWait
                 return CommandOutcome<JobStatusResponse>.Success(finished);
             facts["jobCancelled"] = cancellation.Succeeded ? "true" : "false";
             var cancelledStatus = cancellation.Succeeded ? cancellation.Value!.Status : null;
-            if (cancelledStatus is { } known) facts["jobStatus"] = JobStatusJson.ToWire(known);
+            if (cancelledStatus is { } known)
+            {
+                facts["jobStatus"] = JobStatusJson.ToWire(known);
+                if (known == JobStatus.Cancelled) facts["status"] = JobStatusJson.ToWire(known);
+            }
             // Only a Queued job cancels straight to Cancelled; a job a runner just claimed stays Running.
             unclaimed = status.Status == JobStatus.Queued && cancelledStatus == JobStatus.Cancelled;
             message += !cancellation.Succeeded
                 ? "cancellation was refused, so the job keeps running. " + checkAgain + " " + resume
                 : cancelledStatus == JobStatus.Cancelled
-                    ? "Motif cancelled the job."
-                    : "Motif requested cancellation of the job.";
+                    ? "Motif cancelled the job. Start a new run with a longer --wait-timeout-ms if the work is still wanted."
+                    : "Motif requested cancellation of the job. Start a new run with a longer --wait-timeout-ms if the work is still wanted.";
         }
         QueueBlocker? blocker = null;
         if (unclaimed)

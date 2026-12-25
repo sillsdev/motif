@@ -4,6 +4,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
+using SIL.Motif.Runner.Execution;
 
 namespace SIL.Motif.Worker.Jobs;
 
@@ -32,6 +33,7 @@ internal static class JobFailureDetail
         AssessorUnavailableException { MemoryKill: not null } => JobFailureCategory.OutOfMemory,
         AssessorUnavailableException { ParserRefusal.FailureCategory: JobFailureCategory.ParserKilled } => JobFailureCategory.ParserKilled,
         AssessorUnavailableException { ParserRefusal.FailureCategory: JobFailureCategory.OutOfMemory } => JobFailureCategory.OutOfMemory,
+        ProposalRefusalException => JobFailureCategory.Semantic,
         _ => null,
     };
 
