@@ -1696,6 +1696,53 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void GivingAnInfixWithNoPositionItsPositionMarksTheObligatorySlotTemplate()
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        var sGuid = Guid.NewGuid();
+        var tGuid = Guid.NewGuid();
+        var eGuid = Guid.NewGuid();
+        var fGuid = Guid.NewGuid();
+        var mGuid = Guid.NewGuid();
+        var pGuid = Guid.NewGuid();
+        foreach (var (cache, withPosition) in new[] { (before, false), (after, true) })
+        {
+            Edit(cache, () =>
+            {
+                var pos = cache.ServiceLocator.GetInstance<IPartOfSpeechRepository>().GetObject(pristine.Seed.PartOfSpeechId);
+                var slot = cache.ServiceLocator.GetInstance<IMoInflAffixSlotFactory>().Create(sGuid);
+                pos.AffixSlotsOC.Add(slot);
+                slot.Optional = false;
+                var template = cache.ServiceLocator.GetInstance<IMoInflAffixTemplateFactory>().Create(tGuid);
+                pos.AffixTemplatesOS.Add(template);
+                template.SuffixSlotsRS.Add(slot);
+
+                var entry = cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create(eGuid);
+                var form = cache.ServiceLocator.GetInstance<IMoAffixAllomorphFactory>().Create(fGuid);
+                entry.LexemeFormOA = form;
+                form.MorphTypeRA = cache.ServiceLocator.GetInstance<IMoMorphTypeRepository>()
+                    .GetObject(MoMorphTypeTags.kguidMorphInfix);
+                form.Form.set_String(cache.DefaultVernWs, "in");
+                var msa = cache.ServiceLocator.GetInstance<IMoInflAffMsaFactory>().Create(mGuid);
+                entry.MorphoSyntaxAnalysesOC.Add(msa);
+                msa.SlotsRC.Add(slot);
+
+                if (withPosition)
+                {
+                    var env = cache.ServiceLocator.GetInstance<IPhEnvironmentFactory>().Create(pGuid);
+                    cache.LangProject.PhonologicalDataOA.EnvironmentsOS.Add(env);
+                    env.StringRepresentation = TsStringUtils.MakeString("/ # _", cache.DefaultVernWs);
+                    form.PositionRS.Add(env);
+                }
+            });
+        }
+
+        var templates = ObjectMarks.TemplatesOfSlotsStartingOrStoppingToLoad([fGuid], before, after);
+        Assert.Equal([tGuid], templates);
+    }
+
+    [Fact]
     public void APhonologicalRuleMarksTheRuleAndTheDefaultCompoundingSettingIsUnmarkable()
     {
         using var cache = pristine.NewScratch();

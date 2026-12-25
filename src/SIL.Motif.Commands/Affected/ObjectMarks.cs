@@ -274,9 +274,18 @@ internal static class ObjectMarks
     // As HCLoader.IsValidRuleForm without the environment text: a parsed entry with a usable form.
     private static bool HasLoadedAffix(IMoInflAffixSlot slot) => slot.ReferringObjects.OfType<IMoInflAffMsa>().Any(msa =>
         msa.Owner is ILexEntry { DoNotUseForParsing: false } entry &&
-        entry.AlternateFormsOS.Append(entry.LexemeFormOA).Any(form => form is IMoAffixProcess ||
-            form is { IsAbstract: false, MorphTypeRA: not null } &&
-            !string.IsNullOrEmpty(form.Form.VernacularDefaultWritingSystem?.Text?.Replace("\u25CC", string.Empty))));
+        entry.AlternateFormsOS.Append(entry.LexemeFormOA).Any(IsLoadableAffixForm));
+
+    private static bool IsLoadableAffixForm(IMoForm? form)
+    {
+        if (form is IMoAffixProcess process) return process.InputOS.Count > 1 || process.OutputOS.Count > 1;
+        if (form is not { IsAbstract: false, MorphTypeRA: { } type }) return false;
+        if (string.IsNullOrEmpty(form.Form.VernacularDefaultWritingSystem?.Text?.Replace("\u25CC", string.Empty)))
+            return false;
+        if (type.Guid == MoMorphTypeTags.kguidMorphInfix || type.Guid == MoMorphTypeTags.kguidMorphInfixingInterfix)
+            return form is IMoAffixAllomorph { PositionRS.Count: > 0 };
+        return true;
+    }
 
     // An object with no rule of its own stands for its owner.
     private static void Climb(LcmCache cache, ICmObject obj, Collector found, WalkMode mode, HashSet<Guid> seen)
@@ -318,7 +327,8 @@ internal static class ObjectMarks
                 found.Add(MarkKind.Root, owner.Guid, absent);
                 return;
             case IMoInflAffMsa or IMoDerivAffMsa or IMoUnclassifiedAffixMsa:
-                found.Add(MarkKind.Affix, msa.Guid, absent);
+                // PanGloss skips an affix entry whose only forms are unpositioned infixes.
+                found.Add(MarkKind.Affix, msa.Guid, absent || IsUnpositionedInfixEntry(owner));
                 return;
             case IMoStemMsa:
                 // A stem analysis a compound rule owns is covered by the rule.
@@ -422,6 +432,15 @@ internal static class ObjectMarks
             found.Add(MarkKind.Template, template.Guid, mayBeAbsent: true);
         else
             found.Inert.Add("a disabled or empty affix template is read by no parse");
+    }
+
+    private static bool IsUnpositionedInfixEntry(ILexEntry? entry)
+    {
+        if (entry is null) return false;
+        var forms = entry.AlternateFormsOS.Append(entry.LexemeFormOA).ToArray();
+        return !forms.Any(IsLoadableAffixForm) && forms.Any(form =>
+            form?.MorphTypeRA?.Guid is { } type &&
+            (type == MoMorphTypeTags.kguidMorphInfix || type == MoMorphTypeTags.kguidMorphInfixingInterfix));
     }
 
     // An unreferenced environment is dropped from the grammar; a class keeps the owners marked.
