@@ -387,9 +387,11 @@ public sealed class AssessRoundTripArgvTests : IDisposable
         {
             pending = Task.Run(() => CliInProcess.Run(_workerRoot, parser, false,
                 "assess", project, "--words", wordsPath, "--max-seconds", "60", "--json"));
-            await Wait.ForAsync(() => (File.Exists(heartbeat) && TryReadProcessId(parserIdPath) is not null) || pending.IsCompleted,
+            var ready = await Wait.ForAsync(() => (File.Exists(heartbeat) && TryReadProcessId(parserIdPath) is not null) || pending.IsCompleted,
                 TimeSpan.FromSeconds(30));
-            Assert.False(pending.IsCompleted, "The CLI exited before the fake parser started.");
+            if (pending.IsCompleted)
+                Assert.Fail($"The CLI exited before the fake parser started.{Environment.NewLine}{(await pending).FailureDetails}");
+            Assert.True(ready, "Timed out waiting for the fake parser to start its held batch.");
             lane.Advance(TimeSpan.FromSeconds(8));
             var result = await Wait.Bound(pending,
                 "the budget-limited assess CLI run to finish", TimeSpan.FromMinutes(30));
