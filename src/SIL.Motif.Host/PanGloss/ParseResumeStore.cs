@@ -1,0 +1,309 @@
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using SIL.Motif.Contract.Assess;
+using SIL.Motif.Host.Parser;
+
+namespace SIL.Motif.Host.PanGloss;
+
+/// <summary>One word a stopped parse finished with: what the parser wrote, and which limit stopped it, if one did.</summary>
+internal sealed record KeptParse(string Word, string? StoppedBy, int ElapsedMs, JsonElement Analysis);
+
+/// <summary>
+/// Keeps the words a stopped parse had finished, one file per grammar, parser and work limit, beside the project
+/// store. The files are not Assessments: no store row names them and no result is read from them.
+/// </summary>
+internal static class ParseResumeStore
+{
+    internal const string Kind = "motif-parse-resume";
+    internal static readonly TimeSpan MaxAge = TimeSpan.FromDays(7);
+    internal const long MaxBytes = 200L * 1024 * 1024;
+    internal const string Extension = ".jsonl.gz";
+    private static readonly object[] PathLocks = Enumerable.Range(0, 64).Select(_ => new object()).ToArray();
+
+    private sealed record Header(string Kind, string Note, string Key);
+
+    /// <summary>Names the inputs that can change an answer; time limits are left out.</summary>
+    internal static string Key(string grammarSha256, string executableSha256, PanGlossRequest.Batch batch) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', grammarSha256,
+            executableSha256, (batch.PerWordParserWorkLimit ?? ParserWorkLimit.Default).ToArgument(),
+            batch.CollectMorphSpans ? "spans" : "plain"))));
+
+    internal static string PathFor(string folder, string key)
+    {
+        if (key.Length == 0 || !key.All(Uri.IsHexDigit))
+            throw new ArgumentException("A parse-resume key must be hexadecimal.", nameof(key));
+        return Path.Combine(folder, key + Extension);
+    }
+
+    /// <summary>
+    /// Merges the finished rows in <paramref name="runDirectory"/> into the file for <paramref name="key"/>.
+    /// Best effort: a failure leaves the run's own outcome as it was.
+    /// </summary>
+    internal static void Keep(string folder, string key, string runDirectory, IReadOnlyList<string> words,
+        bool preferExisting = false)
+    {
+        string? temporary = null;
+        var moved = false;
+        var createdFolder = false;
+        try
+        {
+            var results = Path.Combine(runDirectory, "out.tsv");
+            var analyses = Path.Combine(runDirectory, "analyses.jsonl");
+            if (!File.Exists(results) || !File.Exists(analyses)) return;
+
+            var path = PathFor(folder, key);
+            var gate = PathLocks[(StringComparer.Ordinal.GetHashCode(path) & int.MaxValue) % PathLocks.Length];
+            lock (gate)
+            {
+                var rows = ReadTsvRows(results);
+                if (rows.Count == 0) return;
+
+                var writtenWords = new HashSet<string>(StringComparer.Ordinal);
+                var wroteAnyNew = false;
+                FileStream? file = null;
+                GZipStream? zip = null;
+                StreamWriter? writer = null;
+                void EnsureWriter()
+                {
+                    if (writer is not null) return;
+                    createdFolder = !Directory.Exists(folder);
+                    Directory.CreateDirectory(folder);
+                    temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                    file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write);
+                    zip = new GZipStream(file, CompressionLevel.Fastest);
+                    writer = new StreamWriter(zip, new UTF8Encoding(false));
+                    writer.WriteLine(JsonSerializer.Serialize(new Header(Kind,
+                        "Words kept from a parse that stopped. This is not an Assessment.", key)));
+                }
+                void CopyExisting()
+                {
+                    // Copy earlier kept words without buffering the whole file.
+                    foreach (var existing in EnumerateKept(folder, key))
+                    {
+                        if (!writtenWords.Add(existing.Word)) continue;
+                        EnsureWriter();
+                        writer!.WriteLine(JsonSerializer.Serialize(existing));
+                    }
+                }
+                try
+                {
+                    if (preferExisting) CopyExisting();
+                    foreach (var line in TerminatedLines(analyses))
+                    {
+                        var trimmed = line.TrimStart('\uFEFF');
+                        if (BatchNotParsed.TryReadNotParsedLine(trimmed, out _)) return;
+                        KeptParse? kept = null;
+                        try
+                        {
+                            using var document = JsonDocument.Parse(trimmed);
+                            var root = document.RootElement;
+                            if (root.ValueKind != JsonValueKind.Object) continue;
+                            var index = root.GetProperty("index").GetInt32();
+                            if (rows.TryGetValue(index, out var row) && index >= 0 && index < words.Count &&
+                                row.Word == words[index] && root.GetProperty("word").GetString() == row.Word)
+                                kept = new KeptParse(row.Word, StoppedBy(row.Outcome, root), row.ElapsedMs, root.Clone());
+                        }
+                        catch (Exception exception) when (exception is JsonException or KeyNotFoundException
+                            or InvalidOperationException) { }
+                        if (kept is null || !writtenWords.Add(kept.Word)) continue;
+
+                        EnsureWriter();
+                        writer!.WriteLine(JsonSerializer.Serialize(kept));
+                        wroteAnyNew = true;
+                    }
+
+                    if (!wroteAnyNew) return;
+                    if (!preferExisting) CopyExisting();
+                }
+                finally
+                {
+                    writer?.Dispose();
+                    zip?.Dispose();
+                    file?.Dispose();
+                }
+
+                MoveWithRetry(temporary!, path);
+                moved = true;
+                DeleteExpired(folder, DateTime.UtcNow);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException
+            or InvalidDataException or InvalidOperationException or ArgumentException or OutOfMemoryException) { }
+        finally
+        {
+            if (!moved && temporary is not null)
+                try { File.Delete(temporary); }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+            if (!moved && createdFolder)
+                try { Directory.Delete(folder, recursive: false); }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    /// <summary>The rows kept under <paramref name="key"/>; a missing, foreign or damaged file has none.</summary>
+    internal static IReadOnlyList<KeptParse> Read(string folder, string key) => EnumerateKept(folder, key).ToArray();
+
+    private static IEnumerable<KeptParse> EnumerateKept(string folder, string key)
+    {
+        string path;
+        try { path = PathFor(folder, key); }
+        catch (ArgumentException) { yield break; }
+        if (!File.Exists(path)) yield break;
+        FileStream? stream = null;
+        GZipStream? zip = null;
+        StreamReader? reader = null;
+        try
+        {
+            try
+            {
+                stream = File.OpenRead(path);
+                zip = new GZipStream(stream, CompressionMode.Decompress);
+                reader = new StreamReader(zip, Encoding.UTF8);
+                var first = reader.ReadLine();
+                if (first is null) yield break;
+                var header = JsonSerializer.Deserialize<Header>(first);
+                if (header is null || header.Kind != Kind || header.Key != key) yield break;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException
+                or InvalidDataException or OutOfMemoryException)
+            {
+                yield break;
+            }
+            while (true)
+            {
+                KeptParse? item = null;
+                string? line;
+                try { line = reader.ReadLine(); }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+                    or InvalidDataException or OutOfMemoryException) { yield break; }
+                if (line is null) yield break;
+                try
+                {
+                    var parsed = JsonSerializer.Deserialize<KeptParse>(line);
+                    if (parsed is not null && !string.IsNullOrEmpty(parsed.Word)) item = parsed;
+                }
+                catch (Exception exception) when (exception is JsonException or InvalidDataException
+                    or OutOfMemoryException) { }
+                if (item is not null) yield return item;
+            }
+        }
+        finally
+        {
+            reader?.Dispose();
+            zip?.Dispose();
+            stream?.Dispose();
+        }
+    }
+
+    /// <summary>The <c>*.jsonl.gz</c> files past their age, and then the oldest ones over the folder's size cap.</summary>
+    internal static IReadOnlyList<string> Expired(string folder, DateTime utcNow)
+    {
+        try
+        {
+            if (!Directory.Exists(folder)) return [];
+            var entries = new List<(string FullName, DateTime LastWriteUtc, long Length)>();
+            foreach (var filePath in Directory.EnumerateFiles(folder, "*" + Extension))
+            {
+                try
+                {
+                    var info = new FileInfo(filePath);
+                    if (!info.Exists) continue;
+                    entries.Add((info.FullName, info.LastWriteTimeUtc, info.Length));
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+            }
+            entries.Sort((a, b) => b.LastWriteUtc.CompareTo(a.LastWriteUtc));
+            var expired = new List<string>();
+            long bytes = 0;
+            var keptNewest = false;
+            foreach (var entry in entries)
+            {
+                if (utcNow - entry.LastWriteUtc > MaxAge)
+                {
+                    expired.Add(entry.FullName);
+                    continue;
+                }
+                bytes += entry.Length;
+                // Keep the single newest in-age file even if it alone exceeds MaxBytes.
+                if (keptNewest && bytes > MaxBytes) expired.Add(entry.FullName);
+                else keptNewest = true;
+            }
+            return expired;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return []; }
+    }
+
+    private static void DeleteExpired(string folder, DateTime utcNow)
+    {
+        foreach (var old in Expired(folder, utcNow))
+        {
+            try { File.Delete(old); }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    private static Dictionary<int, (string Word, WordOutcome Outcome, int ElapsedMs)> ReadTsvRows(string path)
+    {
+        var rows = new Dictionary<int, (string Word, WordOutcome Outcome, int ElapsedMs)>();
+        foreach (var line in TerminatedLines(path))
+        {
+            try
+            {
+                foreach (var row in BatchTsvParser.Parse(line))
+                    rows[row.Index] = (row.Word, row.Outcome, row.ElapsedMs);
+            }
+            catch (InvalidOperationException) { }
+        }
+        return rows;
+    }
+
+    // The batch's result row alone says that memory, not work, stopped a word.
+    private static string? StoppedBy(WordOutcome outcome, JsonElement analysis) => outcome switch
+    {
+        WordOutcome.MemoryCapped => "memory-limit",
+        _ when analysis.GetProperty("capped").GetBoolean() && analysis.GetProperty("timedOut").GetBoolean() =>
+            "work-and-time-limit",
+        WordOutcome.Capped => "work-limit",
+        WordOutcome.TimedOut => "time-limit",
+        _ => null,
+    };
+
+    private static void MoveWithRetry(string source, string destination)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                File.Move(source, destination, overwrite: true);
+                return;
+            }
+            catch (Exception exception) when (attempt < 3 && exception is IOException or UnauthorizedAccessException)
+            {
+                Thread.Yield();
+            }
+        }
+    }
+
+    // A killed parser can leave its last line half written; stream so large runs do not spike memory.
+    private static IEnumerable<string> TerminatedLines(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        var line = new StringBuilder();
+        while (true)
+        {
+            var ch = reader.Read();
+            if (ch < 0) yield break;
+            if (ch == '\n')
+            {
+                if (line.Length > 0 && line[^1] == '\r') line.Length--;
+                if (line.Length > 0) yield return line.ToString();
+                line.Clear();
+                continue;
+            }
+            line.Append((char)ch);
+        }
+    }
+}

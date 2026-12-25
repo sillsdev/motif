@@ -30,6 +30,10 @@ public sealed class AssessmentRunStore : IAssessorCachePathResolver
     }
 
     /// <inheritdoc />
+    public string? ParseResumeDirectory =>
+        _projectStorePath is null ? null : MotifDataPaths.ParseResume(_projectStorePath);
+
+    /// <inheritdoc />
     public string SharedArtifactDirectory
     {
         get

@@ -28,6 +28,9 @@ public interface IAssessorCachePathResolver
     /// <summary>Directory for shared immutable inputs, or null to retain inputs with each invocation.</summary>
     string? SharedArtifactDirectory => null;
 
+    /// <summary>Where a stopped parse keeps its finished words, or null to keep none.</summary>
+    string? ParseResumeDirectory => null;
+
     /// <summary>
     /// Releases the shared source folder with this sha256 when no live store names it; the caller holds no source lease.
     /// </summary>
@@ -305,6 +308,7 @@ public sealed class PanGlossAssessor : IAssessor
                 { CollectAnalyses = true, StreamOutputs = true, Discarded = !_retainArtifacts, OnProgress = onProgress, OnPartial = onPartial, OnDispatched = onDispatched,
                     OnAdmissionWait = onAdmissionWait,
                     ImportedSnapshot = importedSnapshot,
+                    KeepStoppedRowsIn = _paths.ParseResumeDirectory,
                     SharedArtifactDirectory = _retainArtifacts ? _paths.SharedArtifactDirectory : null,
                     OnSourcePublished = digest => publishedSource = digest,
                     OnSharedArtifactPublished = key => _paths.RecordSharedSourceOwner(key) };

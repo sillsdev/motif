@@ -1717,6 +1717,24 @@ public sealed class PanGlossInvokerTests : IDisposable
     }
 
     [Fact]
+    public void PublishPartialWithKeepStoppedRowsInDropsNotParsedBatch()
+    {
+        var scratch = Path.Combine(_root, "partial-not-parsed-keep");
+        var keep = Path.Combine(_root, "partial-not-parsed-keep-store");
+        Directory.CreateDirectory(scratch);
+        File.WriteAllText(Path.Combine(scratch, "out.tsv"), "0\tmotifa\t1\tok\t-\n1\tmotifb\t0\tNOTPARSED\t-\n");
+        File.WriteAllText(Path.Combine(scratch, "analyses.jsonl"),
+            "{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"index\":0,\"word\":\"motifa\",\"elapsedMs\":1,\"capped\":false,\"timedOut\":false,\"invalidShape\":false,\"analyses\":[],\"unavailable\":[]}\n" +
+            "{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"index\":1,\"word\":\"motifb\",\"elapsedMs\":0,\"capped\":false,\"timedOut\":false,\"invalidShape\":false,\"analyses\":[],\"unavailable\":[],\"notParsed\":true}\n");
+        var batch = new PanGlossRequest.Batch(Project("partial-not-parsed-keep"), ["motifa", "motifb"], null)
+            { CollectAnalyses = true, KeepStoppedRowsIn = keep, ResumeKey = new string('a', 64) };
+
+        PanGlossInvoker.PublishPartial(batch, scratch);
+
+        Assert.False(Directory.Exists(keep));
+    }
+
+    [Fact]
     public async Task ABatchOnAParserOlderThanTheOldestAcceptedIsRefusedBeforeItRuns()
     {
         var parser = FakeParser.CopyReportingVersion(Path.Combine(_root, "old-batch"), "0.40.0");

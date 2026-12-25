@@ -114,6 +114,12 @@ public abstract record PanGlossRequest
 
         internal string? SharedArtifactDirectory { get; init; }
 
+        /// <summary>Where an interrupted batch's finished words are kept; needs <see cref="ArtifactDirectory"/>.</summary>
+        internal string? KeepStoppedRowsIn { get; init; }
+
+        /// <summary>The key those words are kept under, set when the batch's inputs are staged.</summary>
+        internal string? ResumeKey { get; init; }
+
         /// <summary>Receives the folder name (the source's sha256) when this batch published a shared source folder.</summary>
         internal Action<string>? OnSourcePublished { get; init; }
 

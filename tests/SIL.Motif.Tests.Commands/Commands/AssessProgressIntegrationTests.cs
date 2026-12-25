@@ -1,3 +1,5 @@
+using SIL.Motif.Host;
+using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Assess;
@@ -58,6 +60,12 @@ public sealed class AssessProgressIntegrationTests(PristineProjectFixture pristi
             var job = new JobRepository(database).Get(outcome.Refusal.Facts["jobId"]);
             Assert.Equal(JobStatus.StoppedByBudget, job!.Status);
             Assert.Empty(new AssessmentRepository(database).ListByKind("Coverage"));
+            var folder = MotifDataPaths.ParseResume(Path.ChangeExtension(project.FwDataPath, ".motif.db"));
+            var file = Assert.Single(Directory.GetFiles(folder));
+            var key = Path.GetFileName(file)[..^".jsonl.gz".Length];
+            var kept = Assert.Single(ParseResumeStore.Read(folder, key));
+            Assert.Equal("a-fast", kept.Word);
+            Assert.Null(kept.StoppedBy);
         }
         finally
         {

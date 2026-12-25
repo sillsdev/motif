@@ -3,6 +3,7 @@ using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Config;
 using SIL.Motif.Host.Platform;
@@ -236,6 +237,7 @@ public static class StorePruneCommand
         paths.AddRange(holderFiles.Dead);
         paths.AddRange(ReviewInputArtifacts.Unretained(connection, transaction, database.FullPath));
         paths.AddRange(ClosedProposalEvidence.LegacyDirectories(database.FullPath));
+        paths.AddRange(ParseResumeStore.Expired(MotifDataPaths.ParseResume(database.FullPath), DateTime.UtcNow));
         paths.AddRange(JobWordLists.Unretained(connection, transaction, database.FullPath, DateTime.UtcNow));
         paths.AddRange(StoreBackupRetention.SchemaBackupsToRemove(database.FullPath,
             StoreBackups.BackupsRoot(database.FullPath, project), StoreBackups.PreUpgrade, MotifSchema.CurrentSchema));

@@ -69,6 +69,9 @@ public static class MotifDataPaths
     /// <summary>Suffix of the store sidecar folder holding partial before-evidence observations.</summary>
     public const string ReviewBeforeSuffix = ".review-before";
 
+    /// <summary>Suffix of the store sidecar folder holding the finished words of stopped parses.</summary>
+    public const string ParseResumeSuffix = ".parse-resume";
+
     /// <summary>Suffix of the store sidecar folder holding Trial review evidence ledgers.</summary>
     public const string ReviewEvidenceSuffix = ".review-evidence";
 
@@ -210,6 +213,9 @@ public static class MotifDataPaths
 
     /// <summary>The partial before-evidence sidecar folder for <paramref name="storePath"/>.</summary>
     public static string ReviewBefore(string storePath) => MachineScope.FullPath(storePath) + ReviewBeforeSuffix;
+
+    /// <summary>The stopped-parse sidecar folder for <paramref name="storePath"/>.</summary>
+    public static string ParseResume(string storePath) => MachineScope.FullPath(storePath) + ParseResumeSuffix;
 
     /// <summary>The review evidence ledger sidecar folder for <paramref name="storePath"/>.</summary>
     public static string ReviewEvidence(string storePath) => MachineScope.FullPath(storePath) + ReviewEvidenceSuffix;
