@@ -51,9 +51,21 @@ internal static class CliPositionalArity
 
     private static readonly Lazy<IReadOnlyDictionary<string, int>> ByCommandLazy = new(() =>
         CommandCatalog.CliCommands
-            .ToDictionary(descriptor => descriptor.Name,
-                descriptor => descriptor.Cli!.UsageLines.Where(line => IsUsageOf(descriptor, line)).Select(MaxOfLine).DefaultIfEmpty(0).Max(),
-                StringComparer.Ordinal));
+            .ToDictionary(descriptor => descriptor.Name, MaxForDescriptor, StringComparer.Ordinal));
+
+    /// <summary>The largest positional count a descriptor accepts, reading <see cref="CliCommandMetadata.Syntax"/> when present.</summary>
+    internal static int MaxForDescriptor(CommandDescriptor descriptor)
+    {
+        if (descriptor.Cli?.Syntax is { } syntax)
+        {
+            var positionals = syntax.Positionals.ToList();
+            if (positionals.Any(positional => positional.Variadic)) return Unbounded;
+            // StrayMessage passes args[0] as the verb, so every command word after the first counts as a positional.
+            var commandWords = syntax.Command.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+            return Math.Max(0, commandWords - 1) + positionals.Count;
+        }
+        return descriptor.Cli!.UsageLines.Where(line => IsUsageOf(descriptor, line)).Select(MaxOfLine).DefaultIfEmpty(0).Max();
+    }
 
     private static IReadOnlyDictionary<string, int> ByCommand => ByCommandLazy.Value;
 

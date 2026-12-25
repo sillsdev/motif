@@ -179,7 +179,13 @@ public static class CommandCatalog
 
 
         // ConfigCommands
-        new CommandDescriptor("config show", typeof(ShowConfigRequest), typeof(ProjectConfigurationProjection), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Configuration", "config", new[] { "Usage: motif config show --project <fwdata> [--json]" }) },
+        new CommandDescriptor("config show", typeof(ShowConfigRequest), typeof(ProjectConfigurationProjection), CommandSurface.Released, AgentClass.Read)
+        {
+            Cli = CliCommandMetadata.FromSyntax("Configuration", "config", new CliCommandSyntax(
+                "config show",
+                [CliCommandSyntax.Opt("project", "<fwdata>", required: true)],
+                UsagePrefix: "Usage: motif ")),
+        },
 
         // IdConvertCommand
         new CommandDescriptor("id convert", typeof(IdConvertRequest), typeof(IdConvertResponse), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Commands", "id", new[] { "id convert <id>... [--json]" }) },
@@ -256,11 +262,35 @@ public static class CommandCatalog
                 "[--word-forming <characters>] [--analysis <bcp47>] [--json]",
             }) },
         new CommandDescriptor("store backup", typeof(StoreBackupRequest),
-            typeof(StoreBackupResponse), CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Project", "store", new[] { "store backup --project <fwdata> [--to <dir>] [--json]" }) },
+            typeof(StoreBackupResponse), CommandSurface.Released, AgentClass.Draft)
+        {
+            Cli = CliCommandMetadata.FromSyntax("Project", "store", new CliCommandSyntax(
+                "store backup",
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Opt("to", "<dir>"),
+                ])),
+        },
         new CommandDescriptor("store restore", typeof(StoreRestoreRequest),
-            typeof(StoreRestoreResponse), CommandSurface.Released, AgentClass.HumanOnly) { ExposeAsAgentTool = false, Cli = new CliCommandMetadata("Project", "store", new[] { "store restore <backup-dir> --project <fwdata> [--force] [--json]" }) },
+            typeof(StoreRestoreResponse), CommandSurface.Released, AgentClass.HumanOnly)
+        {
+            ExposeAsAgentTool = false,
+            Cli = CliCommandMetadata.FromSyntax("Project", "store", new CliCommandSyntax(
+                "store restore",
+                [
+                    CliCommandSyntax.Pos("<backup-dir>", required: true),
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Flag("force", acceptsExplicitBool: true),
+                ])),
+        },
         new CommandDescriptor("store restore-point", typeof(StoreRestorePointRequest),
-            typeof(StoreRestorePointResponse), CommandSurface.Released, AgentClass.HumanOnly) { ExposeAsAgentTool = false, Cli = new CliCommandMetadata("Project", "store", new[] { "store restore-point --project <fwdata> [--json]" }) },
+            typeof(StoreRestorePointResponse), CommandSurface.Released, AgentClass.HumanOnly)
+        {
+            ExposeAsAgentTool = false,
+            Cli = CliCommandMetadata.FromSyntax("Project", "store", new CliCommandSyntax(
+                "store restore-point",
+                [CliCommandSyntax.Opt("project", "<fwdata>", required: true)])),
+        },
         new CommandDescriptor("project word-forming", typeof(ProjectWordFormingRequest),
             typeof(ProjectWordFormingResponse), CommandSurface.Developer, AgentClass.Draft) { Cli = new CliCommandMetadata("Project", "project word-forming", new[] { "project word-forming --project <fwdata> --add <characters> [--json]" }) },
         new CommandDescriptor("project tag", typeof(ReadProjectTagRequest),
@@ -299,8 +329,28 @@ public static class CommandCatalog
                 "[--time-mode estimated|explicit] [--time-limit-ms <ms>] [--parser-work-limit <work|none>] [--json]",
             }) },
         new CommandDescriptor("setup skip", typeof(SkipSetupRequest), typeof(ProjectSetupResponse), CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Project", "setup", new[] { "setup skip --project <fwdata> [--json]" }) },
-        new CommandDescriptor("store relocate", typeof(StoreRelocateRequest), typeof(StoreRelocateResponse), CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Project", "store", new[] { "store relocate --project <fwdata> --confirm \"" + StoreRelocateCommand.ConfirmationPhrase + "\" [--match-by-name] [--json]" }) },
-        new CommandDescriptor("store prune", typeof(StorePruneRequest), typeof(StorePruneResponse), CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Project", "store", new[] { "store prune --project <fwdata> [--forget-missing [<fwdata>]] [--apply --plan <planId>] [--json]" }) },
+        new CommandDescriptor("store relocate", typeof(StoreRelocateRequest), typeof(StoreRelocateResponse), CommandSurface.Released, AgentClass.Draft)
+        {
+            Cli = CliCommandMetadata.FromSyntax("Project", "store", new CliCommandSyntax(
+                "store relocate",
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Opt("confirm", "\"" + StoreRelocateCommand.ConfirmationPhrase + "\"", required: true),
+                    CliCommandSyntax.Flag("match-by-name"),
+                ])),
+        },
+        new CommandDescriptor("store prune", typeof(StorePruneRequest), typeof(StorePruneResponse), CommandSurface.Released, AgentClass.Draft)
+        {
+            Cli = CliCommandMetadata.FromSyntax("Project", "store", new CliCommandSyntax(
+                "store prune",
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.OptValue("forget-missing", "<fwdata>"),
+                    CliCommandSyntax.Group(required: false, allOrNone: true,
+                        new CliOptionSpec("apply", CliOptionKind.Flag),
+                        new CliOptionSpec("plan", CliOptionKind.Value, Placeholder: "<planId>")),
+                ])),
+        },
         new CommandDescriptor("texts list", typeof(TextInventoryRequest), typeof(TextInventoryResponse), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Project", "texts", new[] { "texts list --project <fwdata> [--limit <n>] [--cursor <c>] [--json]" }) },
         new CommandDescriptor("word read-state", typeof(WordReadStateRequest), typeof(WordReadStateResponse), CommandSurface.Developer, AgentClass.Draft) { Cli = new CliCommandMetadata("Project", "word", new[]
             {

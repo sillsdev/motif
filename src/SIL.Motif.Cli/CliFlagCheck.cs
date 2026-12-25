@@ -9,7 +9,8 @@ using SIL.Motif.Contract.Query;
 namespace SIL.Motif.Cli;
 
 /// <summary>
-/// The flag check for a CLI command: a flag it does not declare is unknown. A command's flags are the <c>--x</c> words in its
+/// The flag check for a CLI command: a flag it does not declare is unknown. Migrated commands declare typed options in
+/// <see cref="CliCommandMetadata.Syntax"/>; unmigrated commands fall back to scanning <c>--x</c> words in
 /// <see cref="CliCommandMetadata.UsageLines"/>.
 /// </summary>
 internal static class CliFlagCheck
@@ -24,9 +25,11 @@ internal static class CliFlagCheck
     private static string Family(string commandName) =>
         string.Join(' ', commandName.Split(' ').TakeWhile(word => !word.StartsWith("--", StringComparison.Ordinal)));
 
-    private static IEnumerable<string> FlagsIn(CommandDescriptor descriptor) =>
-        descriptor.Cli!.UsageLines.Append(descriptor.Name)
-            .SelectMany(line => FlagWord.Matches(line).Select(match => match.Groups[1].Value));
+    internal static IEnumerable<string> FlagsIn(CommandDescriptor descriptor) =>
+        descriptor.Cli!.Syntax is { } syntax
+            ? syntax.FlagNames.Distinct(StringComparer.Ordinal)
+            : descriptor.Cli.UsageLines.Append(descriptor.Name)
+                .SelectMany(line => FlagWord.Matches(line).Select(match => match.Groups[1].Value));
 
     private static readonly Lazy<IReadOnlyDictionary<string, string[]>> ByFamilyLazy = new(() =>
         CommandCatalog.CliCommands.GroupBy(descriptor => Family(descriptor.Name), StringComparer.Ordinal).ToDictionary(
