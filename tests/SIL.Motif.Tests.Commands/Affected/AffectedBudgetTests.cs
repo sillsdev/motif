@@ -36,13 +36,14 @@ public sealed class AffectedBudgetTests(PristineProjectFixture pristine)
             target: CanonicalId.FromGuid(pristine.Seed.FirstLexemeFormId), after: JsonSerializer.SerializeToElement(new { ws = "x", text = "y" }))], cache, cache);
     }
 
-    private static MarkedScreenRun Screen(IPanGlossInvoker invoker, AffectedMarks marks, AffectedBudget budget, CancellationToken token = default)
+    private static MarkedScreenRun Screen(IPanGlossInvoker invoker, AffectedMarks marks, AffectedBudget budget,
+        CancellationToken token = default, Action<string>? notice = null)
     {
         using var temp = TestTempDirectory.Create("motif-affected-budget-");
         var grammar = temp.Combine("grammar.fwdata");
         File.WriteAllBytes(grammar, []);
         return new MarkedScreenSource(invoker).Screen(
-            new MarkedScreenInput(grammar, grammar, marks, Words, "project.fwdata") { Budget = budget }, _ => { }, token);
+            new MarkedScreenInput(grammar, grammar, marks, Words, "project.fwdata") { Budget = budget }, notice ?? (_ => { }), token);
     }
 
     private static PanGlossOutcome Done(PanGlossRequest.Screen screen, string name, string[] rows)
@@ -374,5 +375,113 @@ public sealed class AffectedBudgetTests(PristineProjectFixture pristine)
 
         Assert.ThrowsAny<OperationCanceledException>(() => Screen(invoker, marks, budget, cancel.Token));
         Assert.False(budget.Exceeded);
+    }
+
+    [Fact]
+    public void ATrialBudgetCountsOnlyActiveTimeAndNeverCapsTheSlotWait()
+    {
+        var clock = new SteppedClock(DateTimeOffset.UnixEpoch);
+        using var budget = new AffectedBudget(TimeSpan.FromMinutes(30), clock, boundSlotWait: false);
+        Assert.Null(budget.SlotWaitAllowance);
+        Assert.False(budget.BoundSlotWait);
+
+        clock.Advance(TimeSpan.FromMinutes(5));
+        budget.BeginSlotWait();
+        clock.Advance(TimeSpan.FromMinutes(45));
+        Assert.False(budget.Token.IsCancellationRequested);
+        Assert.False(budget.Exhausted);
+        Assert.Equal(TimeSpan.FromMinutes(25), budget.Remaining);
+        Assert.Equal(TimeSpan.FromMinutes(45), budget.SlotWait);
+
+        budget.EndSlotWait();
+        clock.Advance(TimeSpan.FromMinutes(24));
+        Assert.False(budget.Token.IsCancellationRequested);
+        Assert.Equal(TimeSpan.FromMinutes(1), budget.Remaining);
+        clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.True(budget.Token.IsCancellationRequested);
+        Assert.True(budget.Exhausted);
+    }
+
+    [Fact]
+    public void ATrialSlotWaitLongerThanAThirdOrTotalBudgetStillProducesANarrowedRunAndReportsProgress()
+    {
+        var marks = Marks();
+        var name = marks.Queries.Single().Name;
+        var clock = new SteppedClock(DateTimeOffset.UnixEpoch);
+        var notices = new List<string>();
+        var first = true;
+        var invoker = new Fake((screen, _, _, _) =>
+        {
+            if (first)
+            {
+                first = false;
+                screen.OnAdmissionWait?.Invoke(true);
+                clock.Advance(TimeSpan.FromMinutes(45));
+                screen.OnAdmissionWait?.Invoke(false);
+            }
+            clock.Advance(TimeSpan.FromMinutes(1));
+            return Task.FromResult(Done(screen, name, NoRows()));
+        });
+        using var budget = new AffectedBudget(TimeSpan.FromMinutes(30), clock, boundSlotWait: false);
+
+        var run = Screen(invoker, marks, budget, notice: notices.Add);
+
+        Assert.Null(run.WholeCorpusReason);
+        Assert.False(budget.Exceeded);
+        Assert.Equal(2, invoker.Calls.Count);
+        Assert.All(invoker.Calls, call => Assert.Null(call.SlotWait));
+        Assert.Equal(TimeSpan.FromMinutes(45), budget.SlotWait);
+        Assert.Equal(TimeSpan.FromMinutes(28), budget.Remaining);
+        Assert.Contains(notices, line => line.Contains("Waiting for a PanGloss parser slot", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ATrialCancelledWhileWaitingForASlotStopsCleanly()
+    {
+        var marks = Marks();
+        var clock = new SteppedClock(DateTimeOffset.UnixEpoch);
+        using var cancel = new CancellationTokenSource();
+        var invoker = new Fake(async (screen, _, _, token) =>
+        {
+            screen.OnAdmissionWait?.Invoke(true);
+            clock.Advance(TimeSpan.FromMinutes(20));
+            cancel.Cancel();
+            try { await Task.Delay(Timeout.Infinite, token); }
+            finally { screen.OnAdmissionWait?.Invoke(false); }
+            return null!;
+        });
+        using var budget = new AffectedBudget(TimeSpan.FromMinutes(30), clock, boundSlotWait: false);
+
+        Assert.ThrowsAny<OperationCanceledException>(() => Screen(invoker, marks, budget, cancel.Token));
+        Assert.True(invoker.SawCancellation);
+        Assert.False(budget.Exceeded);
+        Assert.Equal(TimeSpan.FromMinutes(20), budget.SlotWait);
+        Assert.Equal(TimeSpan.FromMinutes(30), budget.Remaining);
+    }
+
+    [Fact]
+    public void ATrialScreenDeadlineStillEndsASlowScreenOnceTheSlotIsGranted()
+    {
+        var marks = Marks();
+        var clock = new SteppedClock(DateTimeOffset.UnixEpoch);
+        var invoker = new Fake(async (screen, _, _, token) =>
+        {
+            screen.OnAdmissionWait?.Invoke(true);
+            clock.Advance(TimeSpan.FromMinutes(45));
+            Assert.False(token.IsCancellationRequested);
+            screen.OnAdmissionWait?.Invoke(false);
+            clock.Advance(TimeSpan.FromMinutes(30));
+            await Task.Delay(Timeout.Infinite, token);
+            return null!;
+        });
+        using var budget = new AffectedBudget(TimeSpan.FromMinutes(30), clock, boundSlotWait: false);
+
+        var run = Screen(invoker, marks, budget);
+
+        Assert.Equal(AffectedBudget.TotalReason, run.WholeCorpusReason);
+        Assert.True(invoker.SawCancellation);
+        Assert.Equal("before", budget.ExceededDuring);
+        Assert.Equal(TimeSpan.FromMinutes(45), budget.SlotWait);
+        Assert.Single(invoker.Calls);
     }
 }

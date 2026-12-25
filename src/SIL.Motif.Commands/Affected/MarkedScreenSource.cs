@@ -93,8 +93,8 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
         if (input.Words.Count == 0) return new MarkedScreenRun([], [], null, "none needed", 0);
         var ownedBudget = input.Budget is null ? new AffectedBudget(AffectedBudget.DefaultTotal) : null;
         var budget = input.Budget ?? ownedBudget!;
-        var (startedAt, waitedBefore) = (budget.Elapsed, budget.SlotWait);
-        double Took() => Math.Max(0, (budget.Elapsed - startedAt - (budget.SlotWait - waitedBefore)).TotalSeconds);
+        var startedAt = budget.ActiveElapsed;
+        double Took() => Math.Max(0, (budget.ActiveElapsed - startedAt).TotalSeconds);
         var scratch = MakeScratch();
         var keep = keepScratch ?? KeepScratch();
         if (keep)
@@ -111,7 +111,7 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
                 notice($"Screening the {side} grammar for {input.Words.Count} words.");
                 var left = input.CostCap - spent;
                 if (left <= TimeSpan.Zero) return Whole(AffectedFallbacks.ScreenStoppedCost, Took(), null);
-                var run = RunSide(side, grammar, after, input, wordsPath, scratch, keep, budget, cancellationToken, left);
+                var run = RunSide(side, grammar, after, input, wordsPath, scratch, keep, budget, notice, cancellationToken, left);
                 spent += run.Elapsed;
                 if (run.Whole is not null) return Whole(run.Whole, Took(), run.Detail);
                 fallbacks.AddRange(run.Fallbacks);
@@ -140,7 +140,7 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
     }
 
     private Side RunSide(string side, string grammar, bool after, MarkedScreenInput input, string wordsPath, string scratch, bool keep,
-        AffectedBudget budget, CancellationToken cancellationToken, TimeSpan? costCap)
+        AffectedBudget budget, Action<string> notice, CancellationToken cancellationToken, TimeSpan? costCap)
     {
         budget.Phase = side;
         if (budget.Exhausted)
@@ -159,22 +159,37 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Token);
         using var admissions = PanGlossSlotWait.Collect();
         using var slotWait = PanGlossSlotWait.Begin("affected screen", input.Project ?? "", budget.SlotWaitAllowance);
+        Action<bool>? onAdmissionWait = budget.BoundSlotWait
+            ? null
+            : waiting =>
+            {
+                if (waiting)
+                {
+                    budget.BeginSlotWait();
+                    notice($"Waiting for a PanGloss parser slot for the {side} screen.");
+                }
+                else
+                {
+                    budget.EndSlotWait();
+                }
+            };
         PanGlossOutcome outcome;
-        var startedAt = budget.Elapsed;
+        var startedAt = budget.ActiveElapsed;
         var elapsed = TimeSpan.Zero;
         try
         {
             // PanGloss stops itself a grace before the kill and reports its rows.
             var request = new PanGlossRequest.Screen(grammar, wordsPath, queriesPath, rowsPath, summaryPath,
                 DeadlineMs(cap == Timeout.InfiniteTimeSpan ? budget.Remaining : cap), after ? null : ResolveCacheDir())
-            { KeptScratch = keep ? scratch : null };
+            { KeptScratch = keep ? scratch : null, OnAdmissionWait = onAdmissionWait };
             outcome = invoker.RunAsync(request, "affected-" + side, linked.Token, cap).GetAwaiter().GetResult();
         }
         finally
         {
-            var waited = admissions.Entries.Aggregate(TimeSpan.Zero, (sum, entry) => sum + entry.Waited);
-            budget.AddSlotWait(waited);
-            elapsed = budget.Elapsed - startedAt - waited;
+            if (budget.BoundSlotWait)
+                budget.AddSlotWait(admissions.Entries.Aggregate(TimeSpan.Zero, (sum, entry) => sum + entry.Waited));
+            budget.EndSlotWait();
+            elapsed = budget.ActiveElapsed - startedAt;
             if (elapsed < TimeSpan.Zero) elapsed = TimeSpan.Zero;
         }
         if (outcome is not PanGlossOutcome.Completed)

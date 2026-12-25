@@ -46,7 +46,7 @@ internal static class TrialAffectedFreeze
     /// A request that names its own words is returned as it is.
     /// </summary>
     internal static CommandOutcome<EnqueueTrialRequest> Freeze(EnqueueTrialRequest request, ProjectParseLease? admission,
-        string? parserPath, CancellationToken cancellationToken, BaselineRowRepair? repair = null)
+        string? parserPath, CancellationToken cancellationToken, BaselineRowRepair? repair = null, Action<string>? onProgress = null)
     {
         if (request.Words is not null || request.AllWords) return CommandOutcome<EnqueueTrialRequest>.Success(request);
         var scope = ScopeOf(request);
@@ -72,14 +72,14 @@ internal static class TrialAffectedFreeze
                 // An unreadable Proposal fails closed to the whole corpus.
                 (intent, failure) = (request.ProposalId, scope.Value != TrialUniverse.ScopeAll ? "intent" : null);
             }
-            // The Trial is bounded as query affected is: one budget for the slot wait, both screen sides and their rows.
-            using var budget = AffectedBudget.Resolve(null, new ProjectConfigurationReader().Read(project).AffectedBudgetMs);
+            // A Trial waits for a parser slot; its screen budget counts only active time once a slot is held.
+            using var budget = AffectedBudget.Resolve(null, new ProjectConfigurationReader().Read(project).AffectedBudgetMs, boundSlotWait: false);
             AffectedRun? run = null;
             if (scope.Value != TrialUniverse.ScopeAll && failure is null)
             {
                 var computed = AffectedRunner.Compute(database, project, baseline, request.ProposalId, corpus.Value!, limits, budget,
                     parseLeaseHeld: admission is not null, requireBaselineRows: true, cancellationToken,
-                    scope: scope.Value!);
+                    scope: scope.Value!, onProgress: onProgress);
                 if (computed.Succeeded) run = computed.Value;
                 else if (computed.Refusal!.Code == RefusalCodes.ParseAlreadyRunning) return CommandOutcome<EnqueueTrialRequest>.Refused(computed.Refusal);
                 else failure = computed.Refusal.Code;

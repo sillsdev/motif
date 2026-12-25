@@ -94,9 +94,10 @@ internal static class AffectedRunner
     /// <param name="parseLeaseHeld">True when the caller already holds the project's parse admission, as a queued Trial does.</param>
     /// <param name="scope">One of <see cref="TrialUniverse.Scopes"/>: <c>auto</c> screens only when it pays, <c>all</c> never.</param>
     /// <param name="requireBaselineRows">True makes a project with no saved Baseline parse at all the whole corpus, since no word's budget can then be vouched for.</param>
+    /// <param name="onProgress">Optional progress callback that receives screen and slot-wait notices.</param>
     internal static CommandOutcome<AffectedRun> Compute(MotifDatabase database, ProjectLocator project, BaselineRecord baseline,
         string proposalId, IReadOnlyList<SourceWords> corpus, TrialLimits? limits, AffectedBudget budget, bool parseLeaseHeld, bool requireBaselineRows,
-        CancellationToken cancellationToken, string scope = TrialUniverse.ScopeAuto)
+        CancellationToken cancellationToken, string scope = TrialUniverse.ScopeAuto, Action<string>? onProgress = null)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Token);
         CommandOutcome<ProposalAfterGrammar> resolved;
@@ -158,8 +159,8 @@ internal static class AffectedRunner
                     var input = new MarkedScreenInput(baseline.FwDataPath, after.FwDataPath, marks,
                         [.. universe.Select(word => word.Form)], project.FullFwDataPath) { Budget = budget };
                     screen = scope == TrialUniverse.ScopeAuto && backend is ICostedScreenSource costed
-                        ? ScreenCostRule.Run(costed, input, database, limits, cancellationToken)
-                        : backend.Screen(input, _ => { }, cancellationToken);
+                        ? ScreenCostRule.Run(costed, input, database, limits, cancellationToken, onProgress)
+                        : backend.Screen(input, onProgress ?? (_ => { }), cancellationToken);
                     if (screen.WholeCorpusReason != AffectedFallbacks.ScreenSkippedCost) marksSent = marks.Queries.Count() * 2;
                 }
             }

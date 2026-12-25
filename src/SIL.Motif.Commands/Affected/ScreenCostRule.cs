@@ -44,17 +44,17 @@ internal static class ScreenCostRule
 
     /// <summary>Screens when the project's records say it pays, and otherwise says in one line why not.</summary>
     internal static MarkedScreenRun Run(ICostedScreenSource source, MarkedScreenInput input, MotifDatabase database,
-        TrialLimits? limits, CancellationToken cancellationToken)
+        TrialLimits? limits, CancellationToken cancellationToken, Action<string>? notice = null)
     {
         var parse = source.ParserSha256 is { } sha
             ? StoredParse(new AssessmentRepository(database), input.Words, limits, sha)
             : null;
-        return Run(source, input, parse, LastScreen(database, source.ParserVersion), cancellationToken);
+        return Run(source, input, parse, LastScreen(database, source.ParserVersion), cancellationToken, notice);
     }
 
     /// <summary>As the overload that reads the store, with the full parse time and the last screen it gives.</summary>
     internal static MarkedScreenRun Run(IMarkedScreenSource source, MarkedScreenInput input, TimeSpan? parse, RecordedScreen? last,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Action<string>? notice = null)
     {
         double? parseSeconds = parse is { } time ? Math.Round(time.TotalSeconds, 1) : null;
         TrialScreenCost Cost(string decision, string line) => new(decision, line, parseSeconds, last?.Seconds);
@@ -76,7 +76,7 @@ internal static class ScreenCostRule
         if (!paid && full < LongParse)
             return Skip($"No screen: none has paid yet, and {parsing}, under the {Seconds(LongParse.TotalSeconds)} a first try needs.");
 
-        var screen = source.Screen(input with { CostCap = cap }, _ => { }, cancellationToken);
+        var screen = source.Screen(input with { CostCap = cap }, notice ?? (_ => { }), cancellationToken);
         return screen with
         {
             Cost = screen.WholeCorpusReason == AffectedFallbacks.ScreenStoppedCost

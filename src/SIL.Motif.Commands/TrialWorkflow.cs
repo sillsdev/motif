@@ -77,7 +77,7 @@ public static class TrialWorkflow
             TrialAffectedFreeze.BaselineRowRepair? repair = request.BaselineAssessmentIds is not null ? null
                 : (words, limits, screened) => TrialBaselines.MeasureMissingRows(request, words, managedRoot, parserPath, limits,
                     admission, screened, requireExplicitRefresh, cancellationToken);
-            var frozen = TrialAffectedFreeze.Freeze(request, admission, parserPath, cancellationToken, repair);
+            var frozen = TrialAffectedFreeze.Freeze(request, admission, parserPath, cancellationToken, repair, onProgress);
             if (!frozen.Succeeded) return CommandOutcome<TrialEnqueued>.Refused(frozen.Refusal!);
             request = frozen.Value!;
             var resolved = JobCommands.ResolveTrialWords(request);
