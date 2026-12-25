@@ -1901,7 +1901,7 @@ try
                 var queuedCandidate = ParsimonyCommands.EnqueueCandidate(new EnqueueParsimonyCandidateRequest(
                     candidateProject, CliProductVersion(), candidateDryRunJobId,
                     candidateParsed.GetValue("measure") ?? "P-adhoc-duplicate", candidateScope.Value,
-                    candidateParsed.GetValues("assessment")), SIL.Motif.Host.Parser.PanGlossExecutable.TryLocate());
+                    CleanRepeatedValues(candidateParsed.GetValues("assessment"))), SIL.Motif.Host.Parser.PanGlossExecutable.TryLocate());
                 result = RenderCommand(queuedCandidate);
                 if (queuedCandidate.Succeeded)
                 {
@@ -1960,7 +1960,7 @@ try
                 var groupProject = groupParsed.GetValue("project")!;
                 var parsimonyGroup = groupParsed.GetValue("group")!;
                 var groupTimeout = JobCommands.DefaultWaitTimeout;
-                if (ParsimonyOutRefusal(flags, groupProject, actor) is { } groupOutRefusal)
+                if (ParsimonyOutRefusal(groupParsed.GetValue("out"), groupParsed.GetFlag("force"), groupProject, actor) is { } groupOutRefusal)
                 {
                     result = RenderCommand(CommandOutcome<ParsimonyReportSetResponse>.Refused(groupOutRefusal));
                     break;
@@ -1970,7 +1970,7 @@ try
                     return groupWaitUsage;
                 var enqueuedGroup = ParsimonyCommands.EnqueueGroup(new EnqueueParsimonyGroupRequest(groupProject,
                     CliProductVersion(), parsimonyGroup, groupParsed.GetValue("measure"),
-                    groupParsed.GetValues("assessment")), SIL.Motif.Host.Parser.PanGlossExecutable.TryLocate());
+                    CleanRepeatedValues(groupParsed.GetValues("assessment"))), SIL.Motif.Host.Parser.PanGlossExecutable.TryLocate());
                 result = RenderCommand(enqueuedGroup);
                 if (enqueuedGroup.Succeeded)
                 {
@@ -2009,7 +2009,7 @@ try
                 return Usage("--evidence-scope must be 'default-selection' or 'project-approved'.", asJson);
             if ((parsimonyParsed.HasOption("out") || parsimonyParsed.HasOption("force")) && !parsimonyHasWait)
                 return Usage("--out writes a finished Report, so it needs --wait or --group.", asJson);
-            if (ParsimonyOutRefusal(flags, parsimonyProject, actor) is { } outRefusal)
+            if (ParsimonyOutRefusal(parsimonyParsed.GetValue("out"), parsimonyParsed.GetFlag("force"), parsimonyProject, actor) is { } outRefusal)
             {
                 result = RenderCommand(CommandOutcome<ParsimonyReportResponse>.Refused(outRefusal));
                 break;
@@ -2022,7 +2022,7 @@ try
                 return parsimonyUsage;
             var enqueuedParsimony = ParsimonyCommands.Enqueue(new EnqueueParsimonyReportRequest(
                 parsimonyProject, CliProductVersion(), parsimonyParsed.GetValue("measure") ?? "P-adhoc-duplicate",
-                evidenceScope.Value, parsimonyParsed.GetValues("assessment")), SIL.Motif.Host.Parser.PanGlossExecutable.TryLocate());
+                evidenceScope.Value, CleanRepeatedValues(parsimonyParsed.GetValues("assessment"))), SIL.Motif.Host.Parser.PanGlossExecutable.TryLocate());
             result = RenderCommand(enqueuedParsimony);
             if (enqueuedParsimony.Succeeded)
             {
@@ -2722,7 +2722,7 @@ try
                 return Usage(UsageLineFor("guide " + positionals[0]), asJson);
             var gdrProject = gdrParsed.GetValue("project")!;
             if (positionals[0] == "check" && (
-                    gdrParsed.GetFlag("wording") && gdrParsed.Values.Keys.Any(key => key is not ("project" or "json" or "autonomous" or "wording" or "file" or "allow")) ||
+                    gdrParsed.GetFlag("wording") && gdrParsed.Values.Keys.Any(key => key is not ("project" or "json" or "autonomous" or "pick" or "wording" or "file" or "allow")) ||
                     !gdrParsed.GetFlag("wording") && (gdrParsed.HasOption("file") || gdrParsed.HasOption("allow")) ||
                     gdrParsed.GetValue("file") == "true" || gdrParsed.GetValue("allow") == "true" ||
                     !gdrParsed.GetFlag("claims") && (gdrParsed.HasOption("limit") || gdrParsed.HasOption("cursor") || gdrParsed.HasOption("out") || gdrParsed.HasOption("force")) ||
@@ -2909,7 +2909,7 @@ try
             if (!queryParsed.Ok) return Usage(queryUsage, asJson);
             if (queryParsed.GetFlag("schema"))
             {
-                if (positionals.Count != 0 || queryParsed.Values.Keys.Any(key => key is not ("schema" or "json"))) return Usage(queryUsage, asJson);
+                if (positionals.Count != 0 || queryParsed.Values.Keys.Any(key => key is not ("schema" or "json" or "pick"))) return Usage(queryUsage, asJson);
                 result = new CommandResult(0, QuerySchema.Generate());
                 break;
             }
@@ -2919,7 +2919,7 @@ try
             if (queryProject.Length == 0 && QueryState.FilePathOf(queryParsed.GetValue("at")) is null && !queryParsed.HasOption("query-json")) return Usage(queryUsage, asJson);
             if (queryParsed.TryGetValue("query-json", out var queryJsonSource))
             {
-                if (positionals.Count != 0 || queryParsed.Values.Keys.Any(key => key is not ("project" or "query-json" or "json" or "cursor" or "out" or "force")))
+                if (positionals.Count != 0 || queryParsed.Values.Keys.Any(key => key is not ("project" or "query-json" or "json" or "pick" or "cursor" or "out" or "force")))
                     return Usage(queryUsage, asJson);
                 if (GuardInputRead(queryJsonSource, queryProject, "query-json", allowStdin: true) is { } queryJsonRefused)
                 {
@@ -3779,7 +3779,9 @@ try
             var transduceParsed = CliOptionParser.Parse(SyntaxFor("forms transduce"), rest, commandWordCount: 1, enforceGroups: false);
             if (transduceParsed.TryGetValue("print-example", out var exampleName))
             {
-                var example = transduceParsed.Ok && transduceParsed.Values.Count == 1 && transduceParsed.Positionals.Count == 0 && exampleName != "true"
+                var example = transduceParsed.Ok &&
+                    transduceParsed.Values.Keys.All(key => key is "print-example" or "pick") &&
+                    transduceParsed.Positionals.Count == 0 && exampleName != "true"
                     ? HelpCatalog.ReadExample(exampleName) : null;
                 if (example is not null) { result = new CommandResult(0, example); break; }
                 return Usage("Usage: motif " + UsageLineFor("forms transduce") + " Examples: " + string.Join(", ", HelpCatalog.ExampleNames()) + ".", asJson);
@@ -3811,12 +3813,12 @@ try
             string? Text(string name) => explainParsed.TryGetValue(name, out var value) && value != "true" ? value : null;
             long? Number(string name) => long.TryParse(Text(name), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var n) ? n : null;
             if (!explainParsed.Ok ||
-                explainParsed.Values.Keys.All(flag => flag is "json" or "format" or "autonomous") ||
+                explainParsed.Values.Keys.All(flag => flag is "json" or "format" or "autonomous" or "pick") ||
                 new[] { "max-paths", "max-work", "timeout-ms", "limit" }.Any(name => explainParsed.HasOption(name) && Number(name) is null) ||
                 explainParsed.GetValue("format") is { } explainFormat && (explainFormat != "md" || asJson))
                 return Usage("Usage: motif " + UsageLineFor("explain"), asJson);
             var explainRequest = new ExplainRequest(Text("project"), Text("word"), Text("morpheme"),
-                explainParsed.GetValues("with"), explainParsed.GetValues("expect"), Text("batch"), Text("load"),
+                CleanRepeatedValues(explainParsed.GetValues("with")), CleanRepeatedValues(explainParsed.GetValues("expect")), Text("batch"), Text("load"),
                 Text("at"), Text("vs"), Text("show"), (int?)Number("max-paths"), Number("max-work"), (int?)Number("timeout-ms"),
                 Text("out"), explainParsed.GetFlag("force"), Text("cursor"), (int?)Number("limit"));
             if ((explainRequest.Cursor is not null || explainRequest.Limit is not null) && !asJson)
@@ -4683,9 +4685,12 @@ static CommandOutcome<IReadOnlyList<string>> CheckWords(IReadOnlyDictionary<stri
 // The version this CLI negotiates with; the worker decides compatibility from the protocol range, not this.
 static string CliProductVersion() => MotifProductVersion.CurrentText;
 
+static IReadOnlyList<string> CleanRepeatedValues(IReadOnlyList<string> values) =>
+    values.SelectMany(value => value.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).ToArray();
+
 // Checked before the run, so a file that cannot be written is refused without measuring anything.
-static Refusal? ParsimonyOutRefusal(IReadOnlyDictionary<string, string> flags, string project, Actor actor) =>
-    flags.TryGetValue("out", out var path) ? OutFileGuard.Check(path, flags.ContainsKey("force"), project, actor) : null;
+static Refusal? ParsimonyOutRefusal(string? path, bool force, string project, Actor actor) =>
+    path is not null ? OutFileGuard.Check(path, force, project, actor) : null;
 
 static string ParsimonyWholeReportStep(IReadOnlyDictionary<string, string> flags) =>
     "To write every finding to a file, which runs the measures again: " + PagingFlags.OutCommand("parsimony", flags);

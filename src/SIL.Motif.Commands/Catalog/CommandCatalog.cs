@@ -288,7 +288,6 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("draft", "<name>"),
                     CliCommandSyntax.Opt("cursor", "<c>"),
                     CliCommandSyntax.Opt("limit", "<n>"),
-                    CliCommandSyntax.Opt("guide", "<section-id>[,<section-id>...]"),
                 ]),
             },
         },

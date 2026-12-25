@@ -754,7 +754,7 @@ public sealed class CliOptionParserTests : IDisposable
     }
 
     [Fact]
-    public void Slice8CommandsPreserveRepeatableOptionsExplicitBoolsAndUsageMessages()
+    public void MigratedCommandsPreserveRepeatableOptionsExplicitBoolsAndUsageMessages()
     {
         var queryForms = CliOptionParser.Parse(CommandCatalog.Find("query forms")!.Cli!.Syntax!,
             ["forms", "--project", "p.fwdata", "--where", "kind=alternate", "--where", "change=d>r", "--force", "false"],
@@ -800,6 +800,12 @@ public sealed class CliOptionParserTests : IDisposable
         Assert.True(transduceExample.Ok, transduceExample.Error);
         Assert.Equal("tamil-words", transduceExample.GetValue("print-example"));
 
+        var trialForceFalse = TrialCli.Request("p.fwdata", "P1",
+            new Dictionary<string, string> { ["project"] = "p.fwdata", ["force"] = "false" }, out var trialProblem);
+        Assert.NotNull(trialForceFalse);
+        Assert.Equal(string.Empty, trialProblem);
+        Assert.False(trialForceFalse!.Force);
+
         var parsimonyOutMissing = CliInProcess.Run(_root, null, true,
             "parsimony", "--project", "p.fwdata", "--wait", "--out", "--json");
         Assert.NotEqual(0, parsimonyOutMissing.ExitCode);
@@ -824,5 +830,31 @@ public sealed class CliOptionParserTests : IDisposable
             "guide", "check", "--project", "p.fwdata", "--format", "fw-md");
         Assert.NotEqual(0, guideCheckFormat.ExitCode);
         Assert.Contains("Use --format fw-md with guide show", guideCheckFormat.Error, StringComparison.Ordinal);
+
+        var querySchemaWhole = CliInProcess.Run(_root, null, true, "query", "--schema", "--json");
+        Assert.Equal(0, querySchemaWhole.ExitCode);
+        using var querySchemaDoc = System.Text.Json.JsonDocument.Parse(querySchemaWhole.Output);
+        var querySchemaFirst = querySchemaDoc.RootElement.EnumerateObject().First().Name;
+        var querySchemaPick = CliInProcess.Run(_root, null, true,
+            "query", "--schema", "--json", "--pick", querySchemaFirst);
+        Assert.Equal(0, querySchemaPick.ExitCode);
+
+        var guideWordingPick = CliInProcess.Run(_root, null, true,
+            "guide", "check", "--project", "p.fwdata", "--wording", "--json", "--pick", "code");
+        Assert.DoesNotContain("Usage:", guideWordingPick.Error, StringComparison.Ordinal);
+
+        var transducePick = CliInProcess.Run(_root, null, true,
+            "forms", "transduce", "--print-example", "tamil-words", "--pick", "x");
+        Assert.DoesNotContain("Usage:", transducePick.Error, StringComparison.Ordinal);
+
+        var explainPickOnly = CliInProcess.Run(_root, null, true,
+            "explain", "--pick", "x", "--json");
+        Assert.NotEqual(0, explainPickOnly.ExitCode);
+        Assert.Contains("Usage: motif explain", explainPickOnly.Error, StringComparison.Ordinal);
+
+        var lexiconGuideUnknown = CliInProcess.Run(_root, null, true,
+            "import", "lexicon-document", "--project", "p.fwdata", "--file", "f.xml", "--guide", "GDR-1", "--json");
+        Assert.NotEqual(0, lexiconGuideUnknown.ExitCode);
+        Assert.Contains(HostRefusalCodes.CliUnknownFlag, lexiconGuideUnknown.Error, StringComparison.Ordinal);
     }
 }
