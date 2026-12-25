@@ -14,40 +14,147 @@ namespace SIL.Motif.Tests.Composers;
 /// another class, the same entries a phoneme merge produces.
 /// </summary>
 [Collection(LcmCacheParallelCollections.Group1)]
-public sealed class FeatureClassMembershipChangesTests(PristineProjectFixture pristine) : IDisposable
+public sealed class FeatureClassMembershipChangesTests(
+    FeatureClassMembershipChangesTests.SharedFeatureClassCache shared)
+    : IClassFixture<FeatureClassMembershipChangesTests.SharedFeatureClassCache>
 {
-    private readonly List<LcmCache> _caches = [];
-
-    public void Dispose()
-    {
-        foreach (var cache in _caches.Where(cache => !cache.IsDisposed)) cache.Dispose();
-    }
-
-    private sealed record Fixture(LcmCache Cache, PhonologicalFeatureValue[] Voice, CanonicalId B, CanonicalId P, CanonicalId A,
+    /// <summary>Seeded cache, feature values, phonemes, classes and rule shared across tests.</summary>
+    internal sealed record Fixture(LcmCache Cache, PhonologicalFeatureValue[] Voice, CanonicalId B, CanonicalId P, CanonicalId A,
         CanonicalId VoicedClass, CanonicalId StopsClass, CanonicalId Rule);
 
-    private Fixture Project()
+    /// <summary>One initialized project cache with the voice feature, phonemes, classes and rule seeded once.</summary>
+    public sealed class SharedFeatureClassCache : IDisposable
     {
-        var cache = pristine.NewScratch();
-        _caches.Add(cache);
-        var operations = AuthorPhonologicalFeatureComposer.Build(cache, new("voice", [new("plus", "+"), new("minus", "-")]));
-        SoundSystemComposerTests.Execute(cache, operations);
-        var feature = operations[0].EntityId!.Value;
-        var voice = operations.Where(o => o.Kind == FsClosedFeatureValuesOperationKinds.Create)
-            .Select(o => new PhonologicalFeatureValue(feature, o.EntityId!.Value)).ToArray();
-        var all = new List<OperationEnvelope>();
-        var b = SoundSystemComposerTests.Compose(cache, all, () => AuthorPhonemeComposer.Build(cache, new("b", ["b"], [voice[0]])));
-        var p = SoundSystemComposerTests.Compose(cache, all, () => AuthorPhonemeComposer.Build(cache, new("p", ["p"], [voice[1]])));
-        var a = SoundSystemComposerTests.Compose(cache, all, () => AuthorPhonemeComposer.Build(cache, new("a", ["a"])));
-        var voiced = SoundSystemComposerTests.Compose(cache, all,
-            () => AuthorNaturalClassComposer.Build(cache, new("voiced", "VCD", Features: [voice[0]])));
-        var stops = SoundSystemComposerTests.Compose(cache, all,
-            () => AuthorNaturalClassComposer.Build(cache, new("stops", "STP", Members: [p])));
-        SoundSystemComposerTests.Execute(cache, AuthorPhonologicalRuleComposer.Build(cache, new AuthorPhonologicalRuleIntent("after voiced",
-            PhonologicalRuleDirection.Simultaneous, [new(Phoneme: b)], [new(Phoneme: p)], [new EnvironmentContext(NaturalClass: voiced)], [])));
-        var rule = cache.LangProject.PhonologicalDataOA.PhonRulesOS.Single(r => r.Name.BestAnalysisAlternative.Text == "after voiced");
-        return new(cache, voice, b, p, a, voiced, stops, CanonicalId.FromGuid(rule.Guid));
+        private readonly LcmCache _cache;
+        private readonly Fixture _fixture;
+        private readonly HashSet<Guid> _initialRules;
+        private readonly HashSet<Guid> _initialEnvironments;
+        private readonly HashSet<Guid> _initialContexts;
+        private readonly HashSet<Guid> _initialNaturalClasses;
+        private readonly HashSet<Guid> _initialPhonemeSets;
+        private readonly HashSet<Guid> _initialPhonemes;
+        private readonly HashSet<Guid> _initialBoundaryMarkers;
+        private readonly HashSet<Guid> _initialPhFeatures;
+        private readonly HashSet<Guid> _initialResources;
+
+        public SharedFeatureClassCache(PristineProjectFixture pristine)
+        {
+            _cache = pristine.NewScratch();
+            try
+            {
+                var operations = AuthorPhonologicalFeatureComposer.Build(
+                    _cache, new("voice", [new("plus", "+"), new("minus", "-")]));
+                SoundSystemComposerTests.ExecuteHandlers(_cache, operations);
+                var feature = operations[0].EntityId!.Value;
+                var voice = operations.Where(o => o.Kind == FsClosedFeatureValuesOperationKinds.Create)
+                    .Select(o => new PhonologicalFeatureValue(feature, o.EntityId!.Value)).ToArray();
+                var b = ComposeDirect(_cache, () => AuthorPhonemeComposer.Build(_cache, new("b", ["b"], [voice[0]])));
+                var p = ComposeDirect(_cache, () => AuthorPhonemeComposer.Build(_cache, new("p", ["p"], [voice[1]])));
+                var a = ComposeDirect(_cache, () => AuthorPhonemeComposer.Build(_cache, new("a", ["a"])));
+                var voiced = ComposeDirect(_cache,
+                    () => AuthorNaturalClassComposer.Build(_cache, new("voiced", "VCD", Features: [voice[0]])));
+                var stops = ComposeDirect(_cache,
+                    () => AuthorNaturalClassComposer.Build(_cache, new("stops", "STP", Members: [p])));
+                SoundSystemComposerTests.ExecuteHandlers(_cache, AuthorPhonologicalRuleComposer.Build(_cache,
+                    new AuthorPhonologicalRuleIntent("after voiced", PhonologicalRuleDirection.Simultaneous,
+                        [new(Phoneme: b)], [new(Phoneme: p)], [new EnvironmentContext(NaturalClass: voiced)], [])));
+                var data = _cache.LangProject.PhonologicalDataOA;
+                var rule = data.PhonRulesOS.Single(r => r.Name.BestAnalysisAlternative.Text == "after voiced");
+                _fixture = new(_cache, voice, b, p, a, voiced, stops, CanonicalId.FromGuid(rule.Guid));
+
+                _initialRules = data.PhonRulesOS.Select(item => item.Guid).ToHashSet();
+                _initialEnvironments = data.EnvironmentsOS.Select(item => item.Guid).ToHashSet();
+                _initialContexts = data.ContextsOS.Select(item => item.Guid).ToHashSet();
+                _initialNaturalClasses = data.NaturalClassesOS.Select(item => item.Guid).ToHashSet();
+                _initialPhonemeSets = data.PhonemeSetsOS.Select(item => item.Guid).ToHashSet();
+                _initialPhonemes = data.PhonemeSetsOS.SelectMany(set => set.PhonemesOC)
+                    .Select(item => item.Guid).ToHashSet();
+                _initialBoundaryMarkers = data.PhonemeSetsOS.SelectMany(set => set.BoundaryMarkersOC)
+                    .Select(item => item.Guid).ToHashSet();
+                _initialPhFeatures = _cache.LangProject.PhFeatureSystemOA.FeaturesOC
+                    .Select(item => item.Guid).ToHashSet();
+                _initialResources = _cache.LangProject.LexDbOA.ResourcesOC
+                    .Select(item => item.Guid).ToHashSet();
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        internal Fixture AcquireClean()
+        {
+            Reset();
+            return _fixture;
+        }
+
+        private void Reset()
+        {
+            var data = _cache.LangProject.PhonologicalDataOA;
+            var rules = data.PhonRulesOS.Where(item => !_initialRules.Contains(item.Guid)).ToArray();
+            var environments = data.EnvironmentsOS
+                .Where(item => !_initialEnvironments.Contains(item.Guid)).ToArray();
+            var contexts = data.ContextsOS.Where(item => !_initialContexts.Contains(item.Guid)).ToArray();
+            var naturalClasses = data.NaturalClassesOS
+                .Where(item => !_initialNaturalClasses.Contains(item.Guid)).ToArray();
+            var phonemes = data.PhonemeSetsOS.SelectMany(set => set.PhonemesOC)
+                .Where(item => !_initialPhonemes.Contains(item.Guid)).ToArray();
+            var markers = data.PhonemeSetsOS
+                .SelectMany(set => set.BoundaryMarkersOC
+                    .Where(marker => _initialPhonemeSets.Contains(set.Guid)
+                        ? !_initialBoundaryMarkers.Contains(marker.Guid)
+                        : marker.Guid != LangProjectTags.kguidPhRuleWordBdry &&
+                          marker.Guid != LangProjectTags.kguidPhRuleMorphBdry))
+                .ToArray();
+            var phFeatures = _cache.LangProject.PhFeatureSystemOA.FeaturesOC
+                .Where(item => !_initialPhFeatures.Contains(item.Guid)).ToArray();
+            var resources = _cache.LangProject.LexDbOA.ResourcesOC
+                .Where(item => !_initialResources.Contains(item.Guid)).ToArray();
+
+            if (rules.Length == 0 && environments.Length == 0 && contexts.Length == 0 &&
+                naturalClasses.Length == 0 && phonemes.Length == 0 && markers.Length == 0 &&
+                phFeatures.Length == 0 && resources.Length == 0)
+                return;
+
+            SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+            {
+                foreach (var item in rules)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in environments)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in contexts)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in naturalClasses)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in phonemes)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in markers)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in phFeatures)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in resources)
+                    if (item.IsValidObject) item.Delete();
+            });
+        }
+
+        private static CanonicalId ComposeDirect(LcmCache cache, Func<IReadOnlyList<OperationEnvelope>> build)
+        {
+            var operations = build();
+            SoundSystemComposerTests.ExecuteHandlers(cache, operations);
+            var created = operations.First(o => o.EntityId is not null && o.Kind is not
+                (PhPhonDataPhonemeSetsOperationKinds.Create or PhPhonemeSetBoundaryMarkersOperationKinds.Create or
+                    PhTerminalUnitCodesOperationKinds.Create));
+            return created.EntityId!.Value;
+        }
+
+        public void Dispose()
+        {
+            if (!_cache.IsDisposed) _cache.Dispose();
+        }
     }
+
+    private Fixture Project() => shared.AcquireClean();
 
     [Fact]
     public void ADevoicedPhonemeGivenTheClassValueJoinsItAndTheRuleListingNamesTheBeforeAndAfterMembers()
@@ -84,7 +191,7 @@ public sealed class FeatureClassMembershipChangesTests(PristineProjectFixture pr
     {
         var f = Project();
         var ops = AuthorPhonologicalFeatureComposer.Build(f.Cache, new("nasal", [new("plus", "+"), new("minus", "-")]));
-        SoundSystemComposerTests.Execute(f.Cache, ops);
+        SoundSystemComposerTests.ExecuteHandlers(f.Cache, ops);
         var nasalFeature = ops[0].EntityId!.Value;
         var nasalPlus = ops.First(o => o.Kind == FsClosedFeatureValuesOperationKinds.Create).EntityId!.Value;
 
@@ -120,11 +227,10 @@ public sealed class FeatureClassMembershipChangesTests(PristineProjectFixture pr
     public void AReportOverManyPhonemesAndRulesStaysBoundedAndSaysHowManyRulesWereLeftOut()
     {
         var f = Project();
-        var all = new List<OperationEnvelope>();
         for (var i = 0; i < 12; i++)
-            SoundSystemComposerTests.Compose(f.Cache, all, () => AuthorPhonemeComposer.Build(f.Cache, new($"v{i}", [$"v{i}"], [f.Voice[0]])));
+            SoundSystemComposerTests.ExecuteHandlers(f.Cache, AuthorPhonemeComposer.Build(f.Cache, new($"v{i}", [$"v{i}"], [f.Voice[0]])));
         for (var i = 0; i < 20; i++)
-            SoundSystemComposerTests.Execute(f.Cache, AuthorPhonologicalRuleComposer.Build(f.Cache, new AuthorPhonologicalRuleIntent($"rule {i}",
+            SoundSystemComposerTests.ExecuteHandlers(f.Cache, AuthorPhonologicalRuleComposer.Build(f.Cache, new AuthorPhonologicalRuleIntent($"rule {i}",
                 PhonologicalRuleDirection.Simultaneous, [new(Phoneme: f.B)], [new(Phoneme: f.P)], [new EnvironmentContext(NaturalClass: f.VoicedClass)], [], new Placement(f.Rule, null))));
 
         var related = NaturalClassMembershipChanges.ReportFeatureEdit(f.Cache, new(f.VoicedClass, [f.Voice[1]], []), targetIsClass: true);

@@ -17,18 +17,158 @@ namespace SIL.Motif.Tests.Composers;
 
 /// <summary>Retargeting a compound member or an affix's part of speech, and deleting a compound rule, each list what they change.</summary>
 [Collection(LcmCacheParallelCollections.Group3)]
-public sealed class CompoundAndMsaRetargetTests : IDisposable
+public sealed class CompoundAndMsaRetargetTests : IClassFixture<CompoundAndMsaRetargetTests.SharedCompoundAndMsaCache>
 {
     private readonly LcmCache _cache;
-    public CompoundAndMsaRetargetTests(PristineProjectFixture pristine) => _cache = pristine.NewScratch();
-    public void Dispose() { if (!_cache.IsDisposed) _cache.Dispose(); }
+
+    /// <summary>One initialized project cache reset between tests so setup and edits avoid recreating it.</summary>
+    public sealed class SharedCompoundAndMsaCache : IDisposable
+    {
+        private readonly LcmCache _cache;
+        private readonly HashSet<Guid> _initialProhibitions;
+        private readonly HashSet<Guid> _initialCompoundRules;
+        private readonly HashSet<Guid> _initialEntries;
+        private readonly HashSet<Guid> _initialWordforms;
+        private readonly HashSet<Guid> _initialPartsOfSpeech;
+        private readonly HashSet<Guid> _initialInflectionClasses;
+        private readonly HashSet<Guid> _initialResources;
+
+        public SharedCompoundAndMsaCache(PristineProjectFixture pristine)
+        {
+            _cache = pristine.NewScratch();
+            try
+            {
+                var allPos = AllPartsOfSpeech(_cache).ToArray();
+                _initialProhibitions = _cache.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC
+                    .Select(item => item.Guid).ToHashSet();
+                _initialCompoundRules = _cache.LangProject.MorphologicalDataOA.CompoundRulesOS
+                    .Select(item => item.Guid).ToHashSet();
+                _initialEntries = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances()
+                    .Select(item => item.Guid).ToHashSet();
+                _initialWordforms = _cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances()
+                    .Select(item => item.Guid).ToHashSet();
+                _initialPartsOfSpeech = allPos.Select(item => item.Guid).ToHashSet();
+                _initialInflectionClasses = allPos.SelectMany(pos => pos.InflectionClassesOC)
+                    .Select(item => item.Guid).ToHashSet();
+                _initialResources = _cache.LangProject.LexDbOA.ResourcesOC
+                    .Select(item => item.Guid).ToHashSet();
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        internal LcmCache AcquireClean()
+        {
+            Reset();
+            return _cache;
+        }
+
+        private static IEnumerable<IPartOfSpeech> AllPartsOfSpeech(LcmCache cache)
+        {
+            static IEnumerable<IPartOfSpeech> Walk(IEnumerable<ICmPossibility> items)
+            {
+                foreach (var pos in items.OfType<IPartOfSpeech>())
+                {
+                    foreach (var child in Walk(pos.SubPossibilitiesOS))
+                        yield return child;
+                    yield return pos;
+                }
+            }
+            return Walk(cache.LangProject.PartsOfSpeechOA.PossibilitiesOS);
+        }
+
+        private void Reset()
+        {
+            var prohibitions = _cache.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC
+                .Where(item => !_initialProhibitions.Contains(item.Guid)).ToArray();
+            var compoundRules = _cache.LangProject.MorphologicalDataOA.CompoundRulesOS
+                .Where(item => !_initialCompoundRules.Contains(item.Guid)).ToArray();
+            var entries = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances()
+                .Where(item => !_initialEntries.Contains(item.Guid)).ToArray();
+            var wordforms = _cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances()
+                .Where(item => !_initialWordforms.Contains(item.Guid)).ToArray();
+            var allPos = AllPartsOfSpeech(_cache).ToArray();
+            var inflClasses = allPos.SelectMany(pos => pos.InflectionClassesOC)
+                .Where(item => !_initialInflectionClasses.Contains(item.Guid)).ToArray();
+            var partsOfSpeech = allPos.Where(item => !_initialPartsOfSpeech.Contains(item.Guid)).ToArray();
+            var resources = _cache.LangProject.LexDbOA.ResourcesOC
+                .Where(item => !_initialResources.Contains(item.Guid)).ToArray();
+
+            if (prohibitions.Length == 0 && compoundRules.Length == 0 && entries.Length == 0 &&
+                wordforms.Length == 0 && inflClasses.Length == 0 && partsOfSpeech.Length == 0 &&
+                resources.Length == 0)
+                return;
+
+            // Delete referrers (prohibitions, compound rules, entries) before inflection classes and categories.
+            NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+            {
+                foreach (var item in prohibitions)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in compoundRules)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in entries)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in wordforms)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in inflClasses)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in partsOfSpeech)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in resources)
+                    if (item.IsValidObject) item.Delete();
+            });
+        }
+
+        public void Dispose()
+        {
+            if (!_cache.IsDisposed) _cache.Dispose();
+        }
+    }
+
+    public CompoundAndMsaRetargetTests(SharedCompoundAndMsaCache shared) => _cache = shared.AcquireClean();
 
     private static IReadOnlyList<string> Warnings(IEnumerable<ExpectedEffect> effects) => effects
         .Where(effect => effect.Field == ExpectedEffect.WarningField).Select(effect => effect.After["warning"]).ToArray();
 
+    private static CanonicalId ExecuteSetup(LcmCache cache, IReadOnlyList<OperationEnvelope> operations, string kind)
+    {
+        SoundSystemComposerTests.ExecuteHandlers(cache, operations);
+        return Assert.Single(operations, operation => operation.Kind == kind).EntityId!.Value;
+    }
+
+    private CanonicalId AddSeededInflectionClass(CanonicalId category, string name) =>
+        ExecuteSetup(_cache, AuthorInflectionClassComposer.Build(_cache, new(category, name, Anal(_cache))),
+            PartOfSpeechInflectionClassesOperationKinds.Create);
+
+    private (CanonicalId Entry, CanonicalId Msa, CanonicalId Form) AddSeededInflectionalPrefix(string form, CanonicalId category)
+    {
+        var operations = AuthorLexicalEntryComposer.Build(_cache, new AuthorLexicalEntryIntent(form,
+            Vern(_cache), MorphType(MoMorphTypeTags.kguidMorphPrefix), form, Anal(_cache),
+            new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, category)));
+        SoundSystemComposerTests.ExecuteHandlers(_cache, operations);
+        return (Assert.Single(operations, op => op.Kind == LexDbEntriesOperationKinds.Create).EntityId!.Value,
+            Assert.Single(operations, op => op.Kind == LexEntryMorphoSyntaxAnalysesOperationKinds.Create).EntityId!.Value,
+            Assert.Single(operations, op => op.Kind == LexEntryLexemeFormOperationKinds.CreateLexemeForm).EntityId!.Value);
+    }
+
+    private (CanonicalId Entry, CanonicalId Msa, CanonicalId Form) AddSeededStem(
+        string form, CanonicalId category, CanonicalId? inflectionClass = null)
+    {
+        var operations = AuthorLexicalEntryComposer.Build(_cache, new AuthorLexicalEntryIntent(form,
+            Vern(_cache), MorphType(MoMorphTypeTags.kguidMorphStem), form, Anal(_cache),
+            new LexicalEntryMsa(LexicalEntryMsaKind.Stem, category, InflectionClass: inflectionClass)));
+        SoundSystemComposerTests.ExecuteHandlers(_cache, operations);
+        return (Assert.Single(operations, op => op.Kind == LexDbEntriesOperationKinds.Create).EntityId!.Value,
+            Assert.Single(operations, op => op.Kind == LexEntryMorphoSyntaxAnalysesOperationKinds.Create).EntityId!.Value,
+            Assert.Single(operations, op => op.Kind == LexEntryLexemeFormOperationKinds.CreateLexemeForm).EntityId!.Value);
+    }
+
     private IMoEndoCompound NewRule(CanonicalId left, CanonicalId right, bool headLast = true, CanonicalId? resultClass = null)
     {
-        ApplyOps(_cache, AuthorCompoundRuleComposer.Build(_cache,
+        SoundSystemComposerTests.ExecuteHandlers(_cache, AuthorCompoundRuleComposer.Build(_cache,
             new(CompoundRulePayload.Endocentric, null, left, right, headLast, null, ResultInflectionClass: resultClass)));
         return (IMoEndoCompound)_cache.LangProject.MorphologicalDataOA.CompoundRulesOS.Last();
     }
@@ -38,7 +178,7 @@ public sealed class CompoundAndMsaRetargetTests : IDisposable
     {
         var noun = AddCategory(_cache, "Noun");
         var verb = AddCategory(_cache, "Verb");
-        var nounClass = AddInflectionClass(_cache, noun, "N1");
+        var nounClass = AddSeededInflectionClass(noun, "N1");
         var rule = NewRule(noun, noun, resultClass: nounClass);
         var operations = EditCompoundRuleComposer.Build(_cache,
             new EditCompoundRuleIntent(Id(rule), null, null, RightPartOfSpeech: verb));
@@ -100,7 +240,7 @@ public sealed class CompoundAndMsaRetargetTests : IDisposable
     {
         var noun = AddCategory(_cache, "Noun");
         var verb = AddCategory(_cache, "Verb");
-        var (entry, msa, _) = AddInflectionalPrefix(_cache, "ni", noun);
+        var (entry, msa, _) = AddSeededInflectionalPrefix("ni", noun);
         var operations = EditAffixPartOfSpeechComposer.Build(_cache, new(msa, noun, verb));
         var write = Assert.Single(operations);
         Assert.Equal(MoInflAffMsaPartOfSpeechOperationKinds.SetPartOfSpeech, write.Kind);
@@ -121,7 +261,7 @@ public sealed class CompoundAndMsaRetargetTests : IDisposable
     {
         var noun = AddCategory(_cache, "Noun");
         var verb = AddCategory(_cache, "Verb");
-        var (entry, _, _) = AddInflectionalPrefix(_cache, "ka", noun);
+        var (entry, _, _) = AddSeededInflectionalPrefix("ka", noun);
         IMoDerivAffMsa derivational = null!;
         IMoUnclassifiedAffixMsa unclassified = null!;
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
@@ -154,8 +294,8 @@ public sealed class CompoundAndMsaRetargetTests : IDisposable
     {
         var noun = AddCategory(_cache, "Noun");
         var verb = AddCategory(_cache, "Verb");
-        var (_, stem, _) = AddStem(_cache, "baba", noun);
-        var (entry, affix, _) = AddInflectionalPrefix(_cache, "ni", noun);
+        var (_, stem, _) = AddSeededStem("baba", noun);
+        var (entry, affix, _) = AddSeededInflectionalPrefix("ni", noun);
         IMoDerivAffMsa derivational = null!;
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
         {
@@ -191,8 +331,8 @@ public sealed class CompoundAndMsaRetargetTests : IDisposable
     {
         var noun = AddCategory(_cache, "Noun");
         var verb = AddCategory(_cache, "Verb");
-        var nounClass = AddInflectionClass(_cache, noun, "G1/2");
-        var (_, stem, _) = AddStem(_cache, "baba", noun, nounClass);
+        var nounClass = AddSeededInflectionClass(noun, "G1/2");
+        var (_, stem, _) = AddSeededStem("baba", noun, nounClass);
         var operations = SetStemPartOfSpeechComposer.Build(_cache, new(stem, noun, verb));
 
         var effect = Assert.Single(ScratchDryRun.Of(_cache, Proposal(operations)).ExpectedEffects,
