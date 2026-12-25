@@ -5,6 +5,14 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Worker;
 
+/// <summary>Serializes tests that mutate process-wide <c>GCHeapHardLimit</c> so concurrent callers cannot overwrite or observe each other's cap.</summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class GcHeapHardLimitCollection
+{
+    public const string Name = "GC heap hard limit (serialized: its tests mutate process-wide GCHeapHardLimit)";
+}
+
+[Collection(GcHeapHardLimitCollection.Name)]
 public sealed class PanGlossMemoryLimitSettingTests
 {
     private const ulong GiB = 1024UL * 1024 * 1024;

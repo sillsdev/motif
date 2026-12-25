@@ -31,6 +31,7 @@ using Xunit.Abstractions;
 
 namespace SIL.Motif.Tests.Worker.Review;
 
+[Collection(GcHeapHardLimitCollection.Name)]
 public sealed class Blocker1And2RegressionTests : IDisposable
 {
     private readonly ITestOutputHelper _output;
@@ -246,6 +247,7 @@ public sealed class Blocker1And2RegressionTests : IDisposable
         var ledger = new TrialReviewLedger("job/oom-check", reference, beforeObs, afterObs, []);
 
         var previousLimit = AppContext.GetData("GCHeapHardLimit");
+        var beforeStart = (ulong)Math.Max(1, MemoryBudget.HostAvailableMemoryBytes ?? GC.GetGCMemoryInfo().TotalAvailableMemoryBytes);
         try
         {
             MemoryBudget.SetHardLimitForTest(1167L << 20);
@@ -256,7 +258,9 @@ public sealed class Blocker1And2RegressionTests : IDisposable
         }
         finally
         {
-            if (previousLimit is ulong prev) AppContext.SetData("GCHeapHardLimit", prev);
+            GC.Collect();
+            AppContext.SetData("GCHeapHardLimit", previousLimit ?? beforeStart);
+            GC.RefreshMemoryLimit();
         }
     }
 
