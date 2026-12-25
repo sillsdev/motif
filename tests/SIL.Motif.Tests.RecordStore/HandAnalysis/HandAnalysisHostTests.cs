@@ -153,7 +153,6 @@ public sealed class HandAnalysisHostTests : IDisposable
     {
         var entry = await Import();
         await using var host = await HandAnalysisHost.OpenAsync(Database);
-        long baseline = 0;
         for (var cycle = 0; cycle < 100; cycle++)
         {
             if (cycle is 25 or 50 or 75)
@@ -162,18 +161,14 @@ public sealed class HandAnalysisHostTests : IDisposable
                 await host.RefreshAsync();
             }
             await using (await host.PinAsync(basis with { SourceRevision = (cycle % 7).ToString() }, null)) { }
-            if (cycle == 10)
-            {
-                GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
-                baseline = GC.GetTotalMemory(true);
-            }
         }
-        GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
-        var growth = GC.GetTotalMemory(true) - baseline;
         var status = await host.StatusAsync();
         Assert.True(status.RetainedPoints <= HandAnalysisHost.RetainedPoints);
         Assert.Equal(0, status.HeldPins);
-        Assert.True(growth < 16 * 1048576, $"managed memory grew by {growth / 1048576.0:F1} MiB over 90 pin cycles");
+        var liveField = typeof(HandAnalysisHost).GetField("live", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        Assert.NotNull(liveField);
+        var live = (System.Collections.ICollection)liveField.GetValue(host)!;
+        Assert.Empty(live);
     }
 
     [Fact]

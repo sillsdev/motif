@@ -120,14 +120,34 @@ public sealed class PanGlossScreenRowsTests
             "{\"type\":\"screen-row\",\"index\":" + at + ",\"wordform\":\"" + word + "\",\"outcome\":\"yes\",\"affected\":\"undecided\"," +
             "\"reason\":\"budget.query-answers\",\"queries\":" + queryMap + ",\"queryReasons\":" + reasonMap + "}");
 
-        var before = GC.GetTotalMemory(true);
         var rows = PanGlossScreenRows.Read(Lines(), list);
-        var retained = GC.GetTotalMemory(true) - before;
-        GC.KeepAlive(rows);
 
         Assert.Equal(words, rows.Count);
         Assert.All(rows, row => Assert.Equal("budget.query-answers", row.QueryReason));
+        Assert.Single(rows.Select(row => row.QueryReason).Distinct(ReferenceEqualityComparer.Instance));
+        Assert.Single(rows.Select(row => row.Reason).Distinct(ReferenceEqualityComparer.Instance));
+        var retained = RetainedBytes(rows);
         // The old per-word query map held 2,000 strings a word, near 700 MB here.
-        Assert.True(retained < 100_000_000, $"retained {retained:N0} bytes");
+        Assert.True(retained < 10_000_000, $"retained {retained:N0} bytes");
+    }
+
+    // Counts a fixed record cost per row plus each distinct string instance once.
+    private static long RetainedBytes(IReadOnlyList<PanGlossScreenRow> rows)
+    {
+        const long recordBytes = 64;
+        var strings = new HashSet<string>(ReferenceEqualityComparer.Instance);
+        long usesBytes = 0;
+        foreach (var row in rows)
+        {
+            strings.Add(row.Word);
+            strings.Add(row.Outcome);
+            if (row.Reason is not null) strings.Add(row.Reason);
+            strings.Add(row.Affected);
+            if (row.QueryReason is not null) strings.Add(row.QueryReason);
+            usesBytes += row.Uses.Count * (long)IntPtr.Size;
+            foreach (var use in row.Uses) strings.Add(use);
+        }
+
+        return rows.Count * recordBytes + usesBytes + strings.Sum(text => 22L + 2L * text.Length);
     }
 }

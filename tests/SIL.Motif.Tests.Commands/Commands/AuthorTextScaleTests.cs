@@ -78,11 +78,11 @@ public sealed class AuthorTextScaleTests(PristineProjectFixture pristine, ITestO
         var receipt = Measure("Apply", () =>
         {
             var watch = Stopwatch.StartNew();
-            long lastMilliseconds = 0, lastAllocated = GC.GetTotalAllocatedBytes(false);
+            long lastMilliseconds = 0, lastAllocated = GC.GetAllocatedBytesForCurrentThread();
             return ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "tester", string.Empty, SIL.Motif.Contract.Requests.ApplyModes.Person, (_, operation) =>
             {
                 var elapsed = watch.ElapsedMilliseconds;
-                var allocated = GC.GetTotalAllocatedBytes(false);
+                var allocated = GC.GetAllocatedBytesForCurrentThread();
                 if (operation.Kind == LangProjectTextsOperationKinds.Create)
                     Log($"TEXT_SCALE textOperationMs={elapsed - lastMilliseconds} textOperationAllocatedBytes={allocated - lastAllocated}");
                 lastMilliseconds = elapsed;
@@ -111,8 +111,7 @@ public sealed class AuthorTextScaleTests(PristineProjectFixture pristine, ITestO
 
     private T Measure<T>(string stage, Func<T> work)
     {
-        var heldBefore = GC.GetTotalMemory(true);
-        var allocatedBefore = GC.GetTotalAllocatedBytes(true);
+        var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
         using var process = Process.GetCurrentProcess();
         process.Refresh();
         var workingBefore = process.WorkingSet64;
@@ -120,9 +119,9 @@ public sealed class AuthorTextScaleTests(PristineProjectFixture pristine, ITestO
         var watch = Stopwatch.StartNew();
         var result = work();
         watch.Stop();
-        var heldAfter = GC.GetTotalMemory(true);
+        var allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
         process.Refresh();
-        Log($"TEXT_SCALE stage={stage} elapsedMs={watch.ElapsedMilliseconds} allocatedBytes={GC.GetTotalAllocatedBytes(true) - allocatedBefore} heldBefore={heldBefore} heldAfter={heldAfter} workingBefore={workingBefore} workingAfter={process.WorkingSet64} processPeakWorking={process.PeakWorkingSet64}");
+        Log($"TEXT_SCALE stage={stage} elapsedMs={watch.ElapsedMilliseconds} allocatedBytes={allocatedBytes} workingBefore={workingBefore} workingAfter={process.WorkingSet64} processPeakWorking={process.PeakWorkingSet64}");
         return result;
     }
 }

@@ -311,6 +311,15 @@ public sealed class HelpCommandTests : HelpTestBase
             var help = Run("help", "project", "create");
             Assert.Equal(0, help.ExitCode);
             Assert.Contains("MOTIF_AUTONOMOUS=1", help.Output, StringComparison.Ordinal);
+            var full = Run("help", "project", "create", "--full");
+            Assert.Equal(0, full.ExitCode);
+            Assert.Contains("motif project create --into", full.Output, StringComparison.Ordinal);
+            Assert.Contains("no phonemes, parts of speech, features", full.Output, StringComparison.Ordinal);
+            Assert.Contains("subfolder named after `--name` inside `--into`", full.Output, StringComparison.Ordinal);
+            Assert.Contains("Ordinary Unicode letters remain word-forming", full.Output, StringComparison.Ordinal);
+            Assert.Contains("Initialize a project", full.Output, StringComparison.Ordinal);
+            Assert.Contains("Capture a Baseline", full.Output, StringComparison.Ordinal);
+            Assert.Contains("Add a Source", full.Output, StringComparison.Ordinal);
         }
     }
 

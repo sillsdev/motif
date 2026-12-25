@@ -33,21 +33,21 @@ internal static class HandAnalysisMeasurement
         var entries = cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances().Take(100).Select(e => e.Guid).ToArray();
         project.ReleaseCache();
         var basis = new ExternalBasis("source", "parser", "settings");
-        GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
         var start = Stopwatch.GetTimestamp();
         double Lap() { var now = Stopwatch.GetTimestamp(); var ms = Stopwatch.GetElapsedTime(start, now).TotalMilliseconds; start = now; return ms; }
         await using var host = await HandAnalysisHost.OpenAsync(project.Store);
         Say($"open={Lap():F1} ms");
         await host.CheckPointAsync();
         Say($"first pin, verification (store acquisition)={Lap():F1} ms");
-        GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
-        var before = GC.GetTotalMemory(true);
+        var threadBefore = Environment.CurrentManagedThreadId;
+        var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
         start = Stopwatch.GetTimestamp();
         await using var pin = await host.PinAsync(basis, null);
         Say($"first pin, state read + projection build={Lap():F1} ms");
-        GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
-        var after = GC.GetTotalMemory(true);
-        Say($"managed memory before projection={before / 1048576.0:F1} MiB; after={after / 1048576.0:F1} MiB; projection delta={(after - before) / 1024.0:F0} KiB");
+        if (Environment.CurrentManagedThreadId == threadBefore)
+            Say($"thread allocated during first pin={(GC.GetAllocatedBytesForCurrentThread() - allocatedBefore) / 1024.0:F0} KiB");
+        else
+            Say("thread allocated during first pin=n/a (continuation changed thread)");
         start = Stopwatch.GetTimestamp();
         await using var warm = await host.PinAsync(basis, null);
         Say($"warm pin (retained point)={Lap():F1} ms");

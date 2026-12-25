@@ -8,7 +8,7 @@
 motif source list --project Koro.fwdata --json
 ```
 
-Removed Sources are hidden; `--all` shows them. The list does not open the live FieldWorks project, so `isStale` says whether FieldWorks has saved since the Baseline. A project with no such list has no Sources. A list named "Motif Sources" or that name followed by digits counts as the Sources list.
+Removed Sources are hidden; `--all` shows them. The list does not open the live FieldWorks project, so `isStale` says whether FieldWorks has saved since the Baseline. A project with no Baseline yet or no such list has no Sources. A list named "Motif Sources" or that name followed by digits counts as the Sources list.
 
 ## Warnings
 

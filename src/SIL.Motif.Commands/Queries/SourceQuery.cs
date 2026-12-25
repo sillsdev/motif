@@ -21,17 +21,34 @@ namespace SIL.Motif.Commands.Queries;
 /// </summary>
 public static class SourceQuery
 {
-    /// <summary>Lists the Sources; Removed ones only when asked.</summary>
+    /// <summary>Lists the Sources; Removed ones only when asked. A project with no Baseline yet has an empty list.</summary>
     public static CommandOutcome<SourceListResponse> List(SourceListRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return Read(request.ProjectPath, request.ExpectedBaseline, (context, baseline, stale) =>
-        {
-            var rows = context.Entries.Where(entry => request.All || entry.Status == SourceStatus.Active)
-                .Select(entry => context.Summarize(entry, null)).ToArray();
-            return ReadPaging.Fit(request.Limit, request.Cursor, new SourceListResponse(rows) { Baseline = baseline, IsStale = stale, Warnings = context.Warnings }.Window,
-                page => ReadBudget.CutRow(page, ReadBudget.EnvelopeReserve, cut => page.Cut(cut, WholeStep("source list", null, request.Cursor))));
-        });
+        if (request.ExpectedBaseline is not null)
+            return Read(request.ProjectPath, request.ExpectedBaseline, (context, baseline, stale) => FormatList(request, context, baseline, stale));
+        return ProjectStoreCommand.ReadExisting(request.ProjectPath,
+            EmptyList(request),
+            (database, project) =>
+            {
+                var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project));
+                if (baseline is null) return EmptyList(request);
+                return ReadFromBaseline(request.ProjectPath, project, baseline, (context, token, stale) =>
+                    FormatList(request, context, token, stale));
+            });
+    }
+
+    private static CommandOutcome<SourceListResponse> EmptyList(SourceListRequest request) =>
+        ReadPaging.Fit(request.Limit, request.Cursor, new SourceListResponse([]).Window,
+            page => ReadBudget.CutRow(page, ReadBudget.EnvelopeReserve, cut => page.Cut(cut, WholeStep("source list", null, request.Cursor))));
+
+    private static CommandOutcome<SourceListResponse> FormatList(SourceListRequest request, SourceReadContext context,
+        SIL.Motif.Contract.Baselines.BaselineToken baseline, bool stale)
+    {
+        var rows = context.Entries.Where(entry => request.All || entry.Status == SourceStatus.Active)
+            .Select(entry => context.Summarize(entry, null)).ToArray();
+        return ReadPaging.Fit(request.Limit, request.Cursor, new SourceListResponse(rows) { Baseline = baseline, IsStale = stale, Warnings = context.Warnings }.Window,
+            page => ReadBudget.CutRow(page, ReadBudget.EnvelopeReserve, cut => page.Cut(cut, WholeStep("source list", null, request.Cursor))));
     }
 
     private static string WholeStep(string verb, string? id, string? cursor) =>
@@ -122,17 +139,24 @@ public static class SourceQuery
             if (baseline is null)
                 return CommandOutcome<T>.Refused(new Refusal(RefusalCodes.BaselineMissing, FailureReason.NotFound,
                     BaselineAdvice.Missing("This project has no Baseline yet, so its Sources cannot be read.", projectPath)));
-            if (!File.Exists(baseline.FwDataPath))
-                return CommandOutcome<T>.Refused(new Refusal(RefusalCodes.GdrBaselineUnavailable, FailureReason.StoreInconsistent,
-                    "The exact Baseline file is unavailable. Capture a new Baseline to read its Sources."));
-            using var reader = BaselineReadScope.Open(baseline.FwDataPath);
-            var context = new SourceReadContext(
-                SourceList.Read(reader.Cache), ScriptureLocalStore.ForInstallation(), ProjectWorkspaceKey.Compute(project),
-                ScriptureSourceLookup.ListWarnings(reader.Cache));
-            var stale = File.Exists(project.FullFwDataPath) &&
-                new DateTimeOffset(File.GetLastWriteTimeUtc(project.FullFwDataPath), TimeSpan.Zero) > baseline.SourceLastWriteUtc;
-            return body(context, baseline.Token, stale);
+            return ReadFromBaseline(projectPath, project, baseline, body);
         });
+
+    private static CommandOutcome<T> ReadFromBaseline<T>(string projectPath, ProjectLocator project,
+        BaselineRecord baseline,
+        Func<SourceReadContext, SIL.Motif.Contract.Baselines.BaselineToken, bool, CommandOutcome<T>> body) where T : class
+    {
+        if (!File.Exists(baseline.FwDataPath))
+            return CommandOutcome<T>.Refused(new Refusal(RefusalCodes.GdrBaselineUnavailable, FailureReason.StoreInconsistent,
+                "The exact Baseline file is unavailable. Capture a new Baseline to read its Sources."));
+        using var reader = BaselineReadScope.Open(baseline.FwDataPath);
+        var context = new SourceReadContext(
+            SourceList.Read(reader.Cache), ScriptureLocalStore.ForInstallation(), ProjectWorkspaceKey.Compute(project),
+            ScriptureSourceLookup.ListWarnings(reader.Cache));
+        var stale = File.Exists(project.FullFwDataPath) &&
+            new DateTimeOffset(File.GetLastWriteTimeUtc(project.FullFwDataPath), TimeSpan.Zero) > baseline.SourceLastWriteUtc;
+        return body(context, baseline.Token, stale);
+    }
 
     private static CommandOutcome<T> NoStoredBaseline<T>(string projectPath, SIL.Motif.Contract.Baselines.BaselineToken? expected)
         where T : class
