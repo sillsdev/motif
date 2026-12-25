@@ -16,7 +16,7 @@ When the pending changes (or the named `--draft`) change objects of the project 
 
 The generated `motif_guide_decide` MCP tool takes `id`, `choosing`, `over`, `because`, `project` and an optional `draft`; it records one call per call (the `--from` batch is CLI only). Like every MCP write it runs as an agent, so the same check that guards `compose` refuses an approval, and a decision is only text in the Guide. A value flag left without a value is refused. The section must be in the Baseline or added earlier in the same Draft with `guide add` (a first Guide is one Proposal), and the project's styles must include Heading 3 and Bulleted List, which a FieldWorks project has.
 
-Any section takes a decision by its section number, including the required section "Spelling variants and non-standard forms" under Orthography and segments, where the call about each deliberately unparsed attested form is recorded:
+Any section takes a decision by its section number, including the required section "Spelling variants and non-standard forms" under Sounds and spelling, where the call about each deliberately unparsed attested form is recorded:
 
 ```text
 motif guide decide --project Koro.fwdata GDR-3 --choosing "nitakuitika is incorrect" --over "nitakuitika parses" --because "a non-standard form of nitakuitikia"
