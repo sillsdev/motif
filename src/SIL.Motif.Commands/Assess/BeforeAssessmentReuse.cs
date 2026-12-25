@@ -42,6 +42,13 @@ internal static class BeforeAssessmentReuse
     /// <param name="Detail">The earlier measurement whose time limit was kept, or null when the policy's own limit stands.</param>
     internal sealed record AdoptedSafetyNet(TrialLimits Limits, string? Detail);
 
+    internal static string PrimaryKind(IReadOnlyList<AssessmentKind> collect) =>
+        collect.Count == 0 || collect.Contains(AssessmentKind.Coverage)
+            ? AssessmentKind.Coverage.ToStoredKind()
+            : collect.Contains(AssessmentKind.Correctness)
+                ? AssessmentKind.Correctness.ToStoredKind()
+                : collect[0].ToStoredKind();
+
     /// <summary>
     /// The limits a Trial measures under, with the wall-clock safety net an earlier measurement of this Baseline used when
     /// that net is at least as long as the one the project's parse rate sizes now. The net is re-sized from the latest
@@ -53,18 +60,19 @@ internal static class BeforeAssessmentReuse
     /// <param name="baseline">The Baseline the Trial measures.</param>
     /// <param name="limits">The limits resolved from the project's policy.</param>
     /// <param name="parserPath">The parser the Trial measures with; only a measurement by the same bytes is followed.</param>
+    /// <param name="kind">The primary stored Assessment kind to look up; defaults to Coverage.</param>
     internal static AdoptedSafetyNet AdoptEarlierSafetyNet(MotifDatabase database, BaselineToken baseline, TrialLimits limits,
-        string? parserPath)
+        string? parserPath, string? kind = null)
     {
         var kept = new AdoptedSafetyNet(limits, null);
         if (limits.PerWordLimit is not { } current || parserPath is null) return kept;
         try
         {
+            var storedKind = kind ?? AssessmentKind.Coverage.ToStoredKind();
             var parserHash = BatchInvocationEvidence.DigestFile(parserPath);
             var assessments = new AssessmentRepository(database);
-            var bound = new BeforeAssessmentBindingRepository(database).Find(baseline.SemanticIdentity,
-                AssessmentKind.Coverage.ToStoredKind());
-            var candidates = assessments.ListRecentBaselineHeaders(AssessmentKind.Coverage.ToStoredKind(), 50).ToList();
+            var bound = new BeforeAssessmentBindingRepository(database).Find(baseline.SemanticIdentity, storedKind);
+            var candidates = assessments.ListRecentBaselineHeaders(storedKind, 50).ToList();
             // Apply-bound evidence leads: reuse needs the limit of the evidence it will take.
             if (bound is not null && assessments.GetHeader(bound) is { } promoted)
             {
@@ -128,9 +136,9 @@ internal static class BeforeAssessmentReuse
                 ? ParserExecutableIdentity.ReuseOff(why, "Assessment") : "the parser version is unavailable");
             var expected = ApprovedExpectationsDigest.Compute(ApprovedMorphologyReader.Read(cache,
                 ApprovedMorphologyReader.FormsOf(scope.ParsedWords)));
-            var bound = new BeforeAssessmentBindingRepository(database).Find(baseline.SemanticIdentity,
-                AssessmentKind.Coverage.ToStoredKind());
-            var candidates = assessments.ListRecentBaselineHeaders(AssessmentKind.Coverage.ToStoredKind(), 50).ToList();
+            var primaryKind = PrimaryKind(scope.Collect);
+            var bound = new BeforeAssessmentBindingRepository(database).Find(baseline.SemanticIdentity, primaryKind);
+            var candidates = assessments.ListRecentBaselineHeaders(primaryKind, 50).ToList();
             if (bound is not null && assessments.GetHeader(bound) is { } promoted)
             {
                 candidates.RemoveAll(item => item.AssessmentId == bound);
@@ -190,17 +198,24 @@ internal static class BeforeAssessmentReuse
                 string? separateCorrectness = null;
                 if (scope.Collect.Contains(AssessmentKind.Correctness))
                 {
-                    var sibling = assessments.ListByInvocationAndKind(invocation.InvocationId, AssessmentKinds.Correctness)
-                        .FirstOrDefault(item => item.Selection.Sha256 == selection.Sha256 &&
-                            item.Selection.Words.SequenceEqual(selection.Words, StringComparer.Ordinal));
-                    if (sibling is null) continue;
-                    var correctness = assessments.ReadWordReuseFacts(sibling.AssessmentId);
-                    if (correctness is null || correctness.Count != scope.ParsedWords.Count ||
-                        correctness.AnyMissingCorrectness || correctness.AnyIncomplete ||
-                        !correctness.Words.SetEquals(scope.ParsedWords))
-                        continue;
-                    if (assessments.WordSetOwnerOf(sibling.AssessmentId) != assessments.WordSetOwnerOf(record.AssessmentId))
-                        separateCorrectness = sibling.AssessmentId;
+                    if (record.Kind == AssessmentKinds.Correctness)
+                    {
+                        if (detail.AnyMissingCorrectness) continue;
+                    }
+                    else
+                    {
+                        var sibling = assessments.ListByInvocationAndKind(invocation.InvocationId, AssessmentKinds.Correctness)
+                            .FirstOrDefault(item => item.Selection.Sha256 == selection.Sha256 &&
+                                item.Selection.Words.SequenceEqual(selection.Words, StringComparer.Ordinal));
+                        if (sibling is null) continue;
+                        var correctness = assessments.ReadWordReuseFacts(sibling.AssessmentId);
+                        if (correctness is null || correctness.Count != scope.ParsedWords.Count ||
+                            correctness.AnyMissingCorrectness || correctness.AnyIncomplete ||
+                            !correctness.Words.SetEquals(scope.ParsedWords))
+                            continue;
+                        if (assessments.WordSetOwnerOf(sibling.AssessmentId) != assessments.WordSetOwnerOf(record.AssessmentId))
+                            separateCorrectness = sibling.AssessmentId;
+                    }
                 }
                 if (otherSave && (!earlierSave!.SameOpinions(assessments, record.AssessmentId, baseline, cache) ||
                     separateCorrectness is not null && !earlierSave.SameOpinions(assessments, separateCorrectness, baseline, cache)))
@@ -246,9 +261,9 @@ internal static class BeforeAssessmentReuse
             var parserHash = BatchInvocationEvidence.DigestFile(parserPath);
             var version = ParserExecutableIdentity.CheckVersion(parserPath, fresh: true).Version;
             if (version == "unavailable") return null;
-            var bound = new BeforeAssessmentBindingRepository(database).Find(baseline.SemanticIdentity,
-                AssessmentKind.Coverage.ToStoredKind());
-            var candidates = assessments.ListRecentBaselineHeaders(AssessmentKind.Coverage.ToStoredKind(), 50).ToList();
+            var primaryKind = PrimaryKind(scope.Collect);
+            var bound = new BeforeAssessmentBindingRepository(database).Find(baseline.SemanticIdentity, primaryKind);
+            var candidates = assessments.ListRecentBaselineHeaders(primaryKind, 50).ToList();
             if (bound is not null && assessments.GetHeader(bound) is { } promoted)
             {
                 candidates.RemoveAll(item => item.AssessmentId == bound);
@@ -256,7 +271,7 @@ internal static class BeforeAssessmentReuse
             }
             var wanted = scope.ParsedWords.ToHashSet(StringComparer.Ordinal);
             if (wanted.Count == 0) return null;
-            var qualified = new List<(IReadOnlyList<string> Ids, HashSet<string> Served)>();
+            var qualified = new List<(IReadOnlyList<string> Ids, HashSet<string> Served, bool IsBound)>();
             foreach (var record in candidates)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -286,27 +301,34 @@ internal static class BeforeAssessmentReuse
                 string? separateCorrectness = null;
                 if (scope.Collect.Contains(AssessmentKind.Correctness))
                 {
-                    var sibling = assessments.ListByInvocationAndKind(invocation.InvocationId, AssessmentKinds.Correctness)
-                        .FirstOrDefault(item => item.Selection.Sha256 == record.Selection.Sha256);
-                    if (sibling is null) continue;
-                    if (assessments.WordSetOwnerOf(sibling.AssessmentId) == assessments.WordSetOwnerOf(record.AssessmentId))
+                    if (record.Kind == AssessmentKinds.Correctness)
                     {
                         served.IntersectWith(detail.CompleteWithCorrectnessWords!);
                     }
                     else
                     {
-                        var correct = assessments.ReadWordReuseFacts(sibling.AssessmentId, wanted);
-                        if (correct is null) continue;
-                        served.IntersectWith(correct.CompleteWithCorrectnessWords!);
-                        separateCorrectness = sibling.AssessmentId;
+                        var sibling = assessments.ListByInvocationAndKind(invocation.InvocationId, AssessmentKinds.Correctness)
+                            .FirstOrDefault(item => item.Selection.Sha256 == record.Selection.Sha256);
+                        if (sibling is null) continue;
+                        if (assessments.WordSetOwnerOf(sibling.AssessmentId) == assessments.WordSetOwnerOf(record.AssessmentId))
+                        {
+                            served.IntersectWith(detail.CompleteWithCorrectnessWords!);
+                        }
+                        else
+                        {
+                            var correct = assessments.ReadWordReuseFacts(sibling.AssessmentId, wanted);
+                            if (correct is null) continue;
+                            served.IntersectWith(correct.CompleteWithCorrectnessWords!);
+                            separateCorrectness = sibling.AssessmentId;
+                        }
+                        ids.Add(sibling.AssessmentId);
                     }
-                    ids.Add(sibling.AssessmentId);
                 }
                 if (served.Count == 0 ||
                     otherSave && (!earlierSave!.SameOpinions(assessments, record.AssessmentId, baseline, cache) ||
                         separateCorrectness is not null && !earlierSave.SameOpinions(assessments, separateCorrectness, baseline, cache))) continue;
                 if (served.Count == wanted.Count) return new PartialReuse(ids, served);
-                qualified.Add((ids, served));
+                qualified.Add((ids, served, record.AssessmentId == bound));
             }
             if (qualified.Count == 0) return null;
             var uncovered = new HashSet<string>(wanted, StringComparer.Ordinal);
@@ -314,6 +336,25 @@ internal static class BeforeAssessmentReuse
             var chosenIds = new List<string>();
             var seenIds = new HashSet<string>(StringComparer.Ordinal);
             var used = new bool[qualified.Count];
+            // Apply-bound rows take precedence over any older run for the words they cover.
+            for (var i = 0; i < qualified.Count && uncovered.Count > 0; i++)
+            {
+                if (!qualified[i].IsBound) continue;
+                used[i] = true;
+                var picked = qualified[i];
+                var gained = false;
+                foreach (var word in picked.Served)
+                {
+                    if (uncovered.Remove(word))
+                    {
+                        unionServed.Add(word);
+                        gained = true;
+                    }
+                }
+                if (gained)
+                    foreach (var id in picked.Ids)
+                        if (seenIds.Add(id)) chosenIds.Add(id);
+            }
             while (uncovered.Count > 0)
             {
                 var bestIndex = -1;

@@ -318,19 +318,30 @@ internal static class ApplyAuthorization
         var parseIds = WritingSystemEvidence.BeforeRunIds(TrialJobInput.Parse(job.InputJson), writingSystemId);
         var queued = parseIds.Count > 0;
         var parts = new List<AssessmentRecord>();
+        var seenInvocations = new HashSet<string>(StringComparer.Ordinal);
         string? lost = null;
         var runs = 0;
         foreach (var parseId in parseIds)
         {
             var parse = assessments.GetHeader(parseId);
             if (parse is null) { lost = "a before run the Trial used is no longer stored"; continue; }
-            if (parse.Kind != AssessmentKinds.Coverage || parse.Invocation is null ||
+            if (parse.Invocation is null ||
                 !Assess.BeforeAssessmentReuse.MatchesBaseline(database, parse, candidate)) continue;
-            runs++;
-            var sibling = assessments.ListByInvocationAndKind(parse.Invocation.InvocationId, AssessmentKinds.Correctness)
-                .FirstOrDefault(item => item.Selection.Sha256 == parse.Selection.Sha256);
-            if (sibling is null) { lost ??= "a before run the Trial used has no correctness measurement"; continue; }
-            parts.Add(assessments.Get(sibling.AssessmentId));
+            if (parse.Kind == AssessmentKinds.Coverage)
+            {
+                if (!seenInvocations.Add(parse.Invocation.InvocationId)) continue;
+                runs++;
+                var sibling = assessments.ListByInvocationAndKind(parse.Invocation.InvocationId, AssessmentKinds.Correctness)
+                    .FirstOrDefault(item => item.Selection.Sha256 == parse.Selection.Sha256);
+                if (sibling is null) { lost ??= "a before run the Trial used has no correctness measurement"; continue; }
+                parts.Add(assessments.Get(sibling.AssessmentId));
+            }
+            else if (parse.Kind == AssessmentKinds.Correctness)
+            {
+                if (!seenInvocations.Add(parse.Invocation.InvocationId)) continue;
+                runs++;
+                parts.Add(assessments.Get(parse.AssessmentId));
+            }
         }
         if (runs == 0) return (null, lost, queued);
         if (runs == 1 && lost is null && parts.Count == 1 &&

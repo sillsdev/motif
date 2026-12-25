@@ -48,7 +48,7 @@ public static class TrialBaselines
             managedRoot, parserPath ?? PanGlossExecutable.TryLocate(), null, cancellationToken, limits, recordBudgetStop: false,
             admission: admission, reuseBefore: true, writingSystemId: writingSystemId, onPartial: onPartial,
             alsoProtect: alsoProtect, onDispatched: onDispatched, requireExplicitRefresh: requireExplicitRefresh,
-            includeWordRows: includeWordRows);
+            includeWordRows: includeWordRows, followScopeCollect: true);
 
     /// <summary>
     /// Parses words that have no saved Baseline parse under a Trial's limits and saves them as a standalone Assessment.
