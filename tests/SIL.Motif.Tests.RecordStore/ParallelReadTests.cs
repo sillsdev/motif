@@ -62,9 +62,8 @@ public sealed class ParallelReadTests(ParallelReadTests.StoreTemplates templates
             // Keep 12 separate list commits so replay and bad-commit tests scan a multi-commit history.
             var path = await BuildSnapshotAsync("four-hundred", 400, batchListEdits: false);
             await using var store = new Store(path) { Workers = 1 };
-            var revision = (await store.ReferencesAsync()).Revision;
             var expected = await store.ScanHistoryAsync();
-            return new FourHundredTemplate(path, expected, revision);
+            return new FourHundredTemplate(path, expected);
         }
 
         private async Task<(string Path, Guid[] Ids)> BuildSingleAsync()
@@ -79,12 +78,12 @@ public sealed class ParallelReadTests(ParallelReadTests.StoreTemplates templates
         {
             var finalDir = Path.Combine(root, name);
             var stagingDir = finalDir + ".staging";
-            TryDeleteDirectory(stagingDir);
+            QuiesceAndDelete(stagingDir);
             try
             {
                 var stagedPath = await BuildAt(stagingDir, name, count, batchListEdits);
                 CheckpointSqlite(stagedPath);
-                TryDeleteDirectory(finalDir);
+                QuiesceAndDelete(finalDir);
                 Directory.Move(stagingDir, finalDir);
                 return Path.Combine(finalDir, Path.GetFileName(stagedPath));
             }
@@ -107,8 +106,7 @@ public sealed class ParallelReadTests(ParallelReadTests.StoreTemplates templates
 
     internal sealed record FourHundredTemplate(
         string Path,
-        ReplayState ExpectedScan,
-        string Revision);
+        ReplayState ExpectedScan);
 
     private const int ListField = 1000;
     private readonly string root = MachineScope.UniqueScratch("motif-parallel-read-");
@@ -167,6 +165,12 @@ public sealed class ParallelReadTests(ParallelReadTests.StoreTemplates templates
                     TryQuiesce(db);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    private static void QuiesceAndDelete(string path)
+    {
+        QuiesceDatabasesUnder(path);
+        if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
     }
 
     private static void TryDeleteDirectory(string path)

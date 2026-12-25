@@ -92,7 +92,7 @@ public sealed class PhonologicalRuleAlphaImportTests(PhonologicalRuleAlphaImport
             if (_baseBuilt) return;
             try
             {
-                TryDeleteDirectory(_workDir);
+                QuiesceAndDelete(_workDir);
                 Directory.CreateDirectory(_workDir);
                 string sourceDir;
                 using (var cache = _pristine.NewScratch())
@@ -216,11 +216,11 @@ public sealed class PhonologicalRuleAlphaImportTests(PhonologicalRuleAlphaImport
             if (File.Exists(storePath))
                 MotifDatabase.CheckpointHeldExclusively(storePath);
             var stagingDir = targetDir + ".staging";
-            TryDeleteDirectory(stagingDir);
+            QuiesceAndDelete(stagingDir);
             try
             {
                 CopyDirectory(sourceDir, stagingDir);
-                TryDeleteDirectory(targetDir);
+                QuiesceAndDelete(targetDir);
                 Directory.Move(stagingDir, targetDir);
             }
             catch
@@ -273,6 +273,12 @@ public sealed class PhonologicalRuleAlphaImportTests(PhonologicalRuleAlphaImport
                         TryQuiesceStore(db);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void QuiesceAndDelete(string path)
+        {
+            QuiesceDatabasesUnder(path);
+            if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
         }
 
         private static void TryDeleteDirectory(string path)
