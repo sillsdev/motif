@@ -19,16 +19,29 @@ internal static class AffixProcessSemanticValidator
         "This affix process has one input and one output. FieldWorks and PanGloss skip such a process when they load " +
         "the grammar, so it will not parse; add another part to the process.";
 
-    /// <summary>Adds one Dry Run warning per touched affix process with exactly one input and one output (HCLoader.IsValidRuleForm).</summary>
+    /// <summary>The fact shown in a Dry Run for an affix process that names the word boundary '#' in its input; it is allowed, never refused.</summary>
+    internal const string WordBoundaryInputWarning =
+        "This affix process uses the word boundary '#' in its input. FieldWorks and PanGloss drop such a process " +
+        "when they load the grammar, so it will not parse; remove '#' from the input or use a morpheme boundary '+'.";
+
+    /// <summary>Adds Dry Run warnings for touched affix processes that FieldWorks and PanGloss skip or drop when loading.</summary>
     internal static void AppendUnparsedShapeWarnings(LcmCache cache,
         IReadOnlyList<OperationEnvelope> operations, List<SIL.Motif.Model.Effects.ExpectedEffect> effects)
     {
-        var preview = System.Text.Json.JsonSerializer.SerializeToElement(new { warning = OneInputOneOutputWarning });
+        var shapePreview = System.Text.Json.JsonSerializer.SerializeToElement(new { warning = OneInputOneOutputWarning });
+        var wordBoundaryPreview = System.Text.Json.JsonSerializer.SerializeToElement(new { warning = WordBoundaryInputWarning });
         foreach (var process in FindAffectedProcesses(cache, operations))
+        {
             if (process.InputOS.Count == 1 && process.OutputOS.Count == 1)
                 effects.Add(new(CanonicalId.FromGuid(process.Guid), SIL.Motif.Model.Effects.ExpectedEffect.WarningField,
                     new Dictionary<string, string>(),
-                    new Dictionary<string, string> { ["warning"] = OneInputOneOutputWarning }, preview));
+                    new Dictionary<string, string> { ["warning"] = OneInputOneOutputWarning }, shapePreview));
+            if (process.InputOS.Any(input => input is IPhSimpleContextBdry
+                    { FeatureStructureRA.Guid: var markerGuid } && markerGuid == LangProjectTags.kguidPhRuleWordBdry))
+                effects.Add(new(CanonicalId.FromGuid(process.Guid), SIL.Motif.Model.Effects.ExpectedEffect.WarningField,
+                    new Dictionary<string, string>(),
+                    new Dictionary<string, string> { ["warning"] = WordBoundaryInputWarning }, wordBoundaryPreview));
+        }
     }
 
     internal static IReadOnlyList<IMoAffixProcess> FindAffectedProcesses(LcmCache cache,

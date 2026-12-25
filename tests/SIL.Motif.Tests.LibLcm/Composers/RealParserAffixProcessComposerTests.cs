@@ -127,7 +127,7 @@ public sealed class RealParserAffixProcessComposerTests(PristineProjectFixture p
     public async Task InputAndInsertedMorphemeBoundaryCompilesAndParsesWithRealPanGloss()
     {
         using var cache = pristine.NewScratch();
-        RealParserProject.PrepareForParsing(cache, "k", "a", "t", "e");
+        RealParserProject.PrepareForParsing(cache, "k", "a", "t", "e", "o");
         SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             OwnedBoundaryMarkerFixture.EnsureReservedMarkers(cache, cache.LangProject.PhonologicalDataOA.PhonemeSetsOS.Single()));
         var category = Created(ApplyOps(cache, AuthorPartOfSpeechComposer.Build(cache,
@@ -140,6 +140,12 @@ public sealed class RealParserAffixProcessComposerTests(PristineProjectFixture p
             [Form(cache, ApplyOps(cache, AuthorLexicalEntryComposer.Build(cache, new AuthorLexicalEntryIntent("ka",
                 Vern(cache), CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem), "ka", Anal(cache),
                 new LexicalEntryMsa(LexicalEntryMsaKind.Stem, category)))))] = "ka",
+            [Form(cache, ApplyOps(cache, AuthorLexicalEntryComposer.Build(cache, new AuthorLexicalEntryIntent("ko",
+                Vern(cache), CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem), "ko", Anal(cache),
+                new LexicalEntryMsa(LexicalEntryMsaKind.Stem, category)))))] = "ko",
+            [Process(cache, MoMorphTypeTags.kguidMorphSuffix, category,
+                [new("rest", Remaining: true), new("a", Phoneme: phonemes["a"])],
+                [new(Copy: "rest"), new(Insert: [phonemes["a"], morphBoundary])])] = "MARK",
             [Process(cache, MoMorphTypeTags.kguidMorphSuffix, category,
                 [new("rest", Remaining: true), new("b", BoundaryMarker: morphBoundary)],
                 [new(Copy: "rest"), new(Insert: [morphBoundary, phonemes["t"], phonemes["e"]])])] = "TE",
@@ -150,12 +156,9 @@ public sealed class RealParserAffixProcessComposerTests(PristineProjectFixture p
         var tracer = new PanGlossTracer(invoker);
         var panel = new Panel(names);
 
-        var outcome = Assert.IsType<PanGlossTraceOutcome.Completed>(
-            await tracer.TraceAsync(path, "kate", CancellationToken.None));
-        Assert.True(outcome.Details!.SearchCompleted);
-        Assert.False(outcome.Details.Capped || outcome.Details.TimedOut || outcome.Details.InvalidShape);
-        // Also verify plain stem still parses cleanly without breaking grammar compilation.
-        Assert.Equal(["ka"], await Readings(tracer, path, "ka", panel));
+        Assert.Equal(["ka+MARK+TE"], await Readings(tracer, path, "kate", panel));
+        Assert.Equal(["ka", "ka+MARK"], (await Readings(tracer, path, "ka", panel)).Order(StringComparer.Ordinal));
+        Assert.Empty(await Readings(tracer, path, "kote", panel));
     }
 
     [RealParserFact]

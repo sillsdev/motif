@@ -502,6 +502,32 @@ public sealed class AuthorAffixProcessComposerTests : IDisposable
         }));
     }
 
+    [Fact]
+    public void AWordBoundaryInputWarnsInDryRunWhileAMorphemeBoundaryDoesNot()
+    {
+        Setup(() => OwnedBoundaryMarkerFixture.EnsureReservedMarkers(
+            _cache, _cache.LangProject.PhonologicalDataOA.PhonemeSetsOS[0]));
+        var wordBoundary = CanonicalId.FromGuid(LangProjectTags.kguidPhRuleWordBdry);
+        var morphBoundary = CanonicalId.FromGuid(LangProjectTags.kguidPhRuleMorphBdry);
+
+        var wordDryRun = ScratchDryRun.Of(_cache, Proposal(AuthorAffixProcessComposer.Build(_cache, Intent() with
+        {
+            Input = [new("rest", Remaining: true), new("b", BoundaryMarker: wordBoundary)],
+            Output = [new(Copy: "rest"), new(Insert: [Id(_insert)])],
+        })));
+        var warning = Assert.Single(wordDryRun.ExpectedEffects,
+            effect => effect.Field == SIL.Motif.Model.Effects.ExpectedEffect.WarningField);
+        Assert.Contains("word boundary '#'", warning.After["warning"], StringComparison.Ordinal);
+
+        var morphDryRun = ScratchDryRun.Of(_cache, Proposal(AuthorAffixProcessComposer.Build(_cache, Intent() with
+        {
+            Input = [new("rest", Remaining: true), new("b", BoundaryMarker: morphBoundary)],
+            Output = [new(Copy: "rest"), new(Insert: [Id(_insert)])],
+        })));
+        Assert.DoesNotContain(morphDryRun.ExpectedEffects,
+            effect => effect.Field == SIL.Motif.Model.Effects.ExpectedEffect.WarningField);
+    }
+
     [Theory]
     [InlineData(17, 2, 1)]
     [InlineData(1, 65, 1)]
