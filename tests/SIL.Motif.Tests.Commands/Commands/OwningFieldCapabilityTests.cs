@@ -194,7 +194,8 @@ public sealed class OwningFieldCapabilityTests(PristineProjectFixture pristine)
 
         private (ICmObject Target, object Payload) DeleteArguments(ICmObject owner, ICmObject child) => kind switch
         {
-            LexEntryLexemeFormOperationKinds.DeleteLexemeForm or MoStemMsaMsFeaturesOperationKinds.DeleteMsFeatures =>
+            LexEntryLexemeFormOperationKinds.DeleteLexemeForm or MoStemMsaMsFeaturesOperationKinds.DeleteMsFeatures
+                or LexEntryInflTypeOperationKinds.DeleteInflFeats =>
                 (owner, new { }),
             AlternateFormRemoveOperationKinds.Remove => (owner, new { form = Id(child).Value }),
             PhonologicalRuleDeleteOperationKinds.DeleteRightHandSides =>
@@ -324,6 +325,7 @@ public sealed class OwningFieldCapabilityTests(PristineProjectFixture pristine)
         "FsClosedFeature" => Attach(cache, MakeOwner(cache, "FsFeatureSystem"), "Features", name),
         "FsFeatStruc" => Attach(cache, MakeOwner(cache, "MoStemMsa"), "MsFeatures", name),
         "LexEntry" => cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create(),
+        "LexEntryInflType" => Attach(cache, cache.LangProject.LexDbOA.VariantEntryTypesOA, "Possibilities", name),
         "LexSense" => Attach(cache, MakeOwner(cache, "LexEntry"), "Senses", name),
         "MoAffixAllomorph" or "MoAffixProcess" => Attach(cache, MakeOwner(cache, "LexEntry"), "LexemeForm", name),
         "MoDerivAffMsa" or "MoInflAffMsa" or "MoStemMsa" =>

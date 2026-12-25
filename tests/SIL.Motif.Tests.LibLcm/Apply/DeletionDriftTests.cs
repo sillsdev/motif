@@ -32,7 +32,8 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
         ["guide/pattern/retire"] = "marks the pattern retired and keeps it",
     };
 
-    private sealed record Probe(ILexEntry Entry, ILexEntry Other, IMoMorphSynAnalysis Msa, IFsFeatStruc Features);
+    private sealed record Probe(ILexEntry Entry, ILexEntry Other, IMoMorphSynAnalysis Msa, IFsFeatStruc Features,
+        ILexEntryInflType InflType, IFsFeatStruc InflFeats);
 
     private sealed record Case(Func<Probe, ICmObject> Target, Func<Probe, object> After, Func<Probe, ICmObject> Deleted);
 
@@ -61,6 +62,7 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
         [BoundaryMarkerDeleteOperationKinds.DeleteBoundaryMarkers] = Named(),
         [CompoundRuleDeleteOperationKinds.Delete] = Named(),
         [FsFeatStrucFeatureSpecsOperationKinds.DeleteFeatureSpecs] = Named(),
+        [LexEntryInflTypeOperationKinds.DeleteInflFeats] = new(p => p.InflType, _ => new { }, p => p.InflFeats),
         [LexEntryLexemeFormOperationKinds.DeleteLexemeForm] = new(p => p.Entry, _ => new { }, p => p.Entry.LexemeFormOA),
         [LexEntryMergeOperationKinds.Merge] = Named(p => new { lexicon = Id(p.Other), into = Id(p.Other) }),
         [LexEntryRemoveOperationKinds.Remove] = Named(p => new { lexicon = Id(p.Other) }),
@@ -835,7 +837,11 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
             var msa = services.GetInstance<IMoStemMsaFactory>().Create();
             entry.MorphoSyntaxAnalysesOC.Add(msa);
             msa.MsFeaturesOA = services.GetInstance<IFsFeatStrucFactory>().Create();
-            probe = new Probe(entry, services.GetInstance<ILexEntryFactory>().Create(), msa, msa.MsFeaturesOA);
+            var inflType = services.GetInstance<ILexEntryInflTypeFactory>().Create();
+            _cache.LangProject.LexDbOA.VariantEntryTypesOA.PossibilitiesOS.Add(inflType);
+            inflType.InflFeatsOA = services.GetInstance<IFsFeatStrucFactory>().Create();
+            probe = new Probe(entry, services.GetInstance<ILexEntryFactory>().Create(), msa, msa.MsFeaturesOA,
+                inflType, inflType.InflFeatsOA);
         });
         return probe;
     }

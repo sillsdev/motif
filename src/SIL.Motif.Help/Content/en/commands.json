@@ -765,7 +765,7 @@
   },
   "compose-author-variant-type": {
     "title": "Add a variant type",
-    "description": "Creates an irregularly inflected variant type (LexEntryInflType) in the Variant Entry Types list or under a parent variant type, with optional abbreviation, gloss affixes, inflectional slots and closed inflection features. Existing or new variants can point at the returned type id.",
+    "description": "Creates an irregularly inflected variant type (LexEntryInflType) in the Variant Entry Types list or under a parent variant type, with optional abbreviation, prepend/append labels, inflectional slots and closed inflection features. Existing or new variants can point at the returned type id.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "Draft name.",
@@ -779,8 +779,8 @@
       "features": "Optional array of {feature, value} closed inflection feature choices."
     },
     "goals": [
-      "Create an irregularly inflected variant type with case, person or tense features",
-      "Define a variant type for suppletive pronoun or copula forms"
+      "Create an irregularly inflected variant type with case, number or person features",
+      "Author a variant type for suppletive pronoun or copula forms"
     ],
     "redirect": "Use only when defining a reusable irregularly inflected variant type; otherwise attach a variant with compose-author-variant-entry or relink an existing variant with compose-link-variant."
   },
@@ -1355,7 +1355,7 @@
   },
   "compose-edit-exception-feature": {
     "title": "Edit an exception feature",
-    "description": "Renames an exception feature or changes its abbreviation and description in place, keeping its id and every stem, affix and rule that uses it. Pass an empty string to clear the abbreviation or description.",
+    "description": "Renames an exception feature or changes its abbreviation and description in place, keeping its id and all existing references intact. Pass an empty string to clear the abbreviation or description.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "Draft name.",
@@ -1367,8 +1367,8 @@
       "description": "New plain-text description, or an empty string to clear it. Leave out to keep it."
     },
     "goals": [
-      "Rename an exception feature when its use expands",
-      "Update an exception feature's abbreviation or description without re-tagging stems and rules"
+      "Rename an exception feature when its scope expands",
+      "Update an exception feature's abbreviation or description in place"
     ],
     "guides": [
       "suffix-prefix-slots",
@@ -1718,7 +1718,7 @@
   },
   "compose-edit-variant-type": {
     "title": "Edit a variant type",
-    "description": "Edits an existing irregularly inflected variant type's name, abbreviation, gloss affixes, slots and closed inflection features in place while keeping its id and linked variants intact. Empty strings clear optional text fields; empty arrays clear slots or feature specifications.",
+    "description": "Edits an existing irregularly inflected variant type's name, abbreviation, prepend/append labels, slots and closed inflection features in place while keeping its id and linked variants intact. Empty strings clear optional text fields; empty arrays clear slots or feature specifications.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "Draft name.",
@@ -1734,7 +1734,7 @@
     },
     "goals": [
       "Add or change inflection features on an existing irregularly inflected variant type",
-      "Update slots or gloss labels on a variant type without relinking its variants"
+      "Update slots or prepend/append labels on a variant type without relinking its variants"
     ],
     "redirect": "Use only when editing an existing irregularly inflected variant type in place; otherwise create one with compose-author-variant-type or relink a variant with compose-link-variant."
   },
@@ -2001,7 +2001,7 @@
   },
   "compose-reorder-senses": {
     "title": "Reorder an entry's senses",
-    "description": "Reorders the top-level senses of an entry without changing any sense id, gloss, analysis, example or sub-sense, so approved analyses keep pointing at the same sense. Refuses a list that is not exactly the entry's current top-level senses.",
+    "description": "Reorders the top-level senses of an entry in place, keeping every sense id and linked analysis intact. Refuses a list that is not exactly the entry's current top-level senses.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "Draft name.",
@@ -2010,7 +2010,7 @@
       "expectedSenses": "Optional current sense ids in their expected order, guarding against stale edits."
     },
     "goals": [
-      "Put the usual sense of a word first without swapping glosses",
+      "Put an entry's usual sense first without re-entering its meanings",
       "Reorder an entry's senses while keeping approved analyses attached to the same sense ids"
     ],
     "redirect": "Use only when the senses already exist and only their order changes; otherwise pass before or after to compose-add-sense to add a sense in a specific position."

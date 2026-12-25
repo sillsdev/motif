@@ -38,8 +38,10 @@ public sealed class RecordWritableFieldsTests : IDisposable
             fields.Resolve("LexEntryRef", "component-lexemes", RecordWriteVerb.InsertReference, placement: BeforeNeighbor));
         Assert.Equal(new WritableFieldResolution.Covered("grammar/moAffixAllomorph/addRefPosition"),
             fields.Resolve("MoAffixAllomorph", "position", RecordWriteVerb.InsertReference, placement: BeforeNeighbor));
-        Assert.Equal(new WritableFieldResolution.Uncovered(UncoveredFieldReason.NoOperationKind),
+        Assert.Equal(new WritableFieldResolution.Covered("lexical/lexEntry/moveSenses"),
             fields.Resolve("LexEntry", "senses", RecordWriteVerb.MoveObject, "LexSense", BeforeNeighbor));
+        Assert.Equal(new WritableFieldResolution.Uncovered(UncoveredFieldReason.NoOperationKind),
+            fields.Resolve("LexSense", "senses", RecordWriteVerb.MoveObject, "LexSense", BeforeNeighbor));
         Assert.Equal(new WritableFieldResolution.Uncovered(UncoveredFieldReason.ComputedField),
             fields.Resolve("LexEntry", "head-word", RecordWriteVerb.SetRich));
         Assert.Equal(new WritableFieldResolution.Uncovered(UncoveredFieldReason.UnknownField),
