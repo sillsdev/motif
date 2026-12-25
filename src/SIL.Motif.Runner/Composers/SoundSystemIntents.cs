@@ -102,13 +102,14 @@ public static class AuthorEnvironmentIntentParser
     /// <summary>Reads optional, or minimum and maximum (-1 is unbounded).</summary>
     private static (int? Minimum, int? Maximum) Repeat(JsonElement e)
     {
-        var optional = e.TryGetProperty("optional", out var flag)
+        var hasOptional = e.TryGetProperty("optional", out var flag);
+        var optional = hasOptional
             ? flag.ValueKind is JsonValueKind.True or JsonValueKind.False ? flag.GetBoolean()
                 : throw new ContractParseException("'optional' must be a Boolean.")
             : false;
         var hasMinimum = e.TryGetProperty("minimum", out _);
         var hasMaximum = e.TryGetProperty("maximum", out _);
-        if (optional && (hasMinimum || hasMaximum))
+        if (hasOptional && (hasMinimum || hasMaximum))
             throw new ContractParseException("Give 'optional' or 'minimum'/'maximum', not both.");
         if (optional) return (0, 1);
         if (!hasMinimum && !hasMaximum) return (null, null);

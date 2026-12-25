@@ -373,6 +373,7 @@ public sealed class SoundSystemComposerTests(PristineProjectFixture pristine)
         string[] badSyntax =
         [
             $$"""{"name":"x","left":[{"naturalClass":"{{vowels.Value}}","optional":true,"minimum":0}],"right":[]}""",
+            $$"""{"name":"x","left":[{"naturalClass":"{{vowels.Value}}","optional":false,"minimum":0,"maximum":2}],"right":[]}""",
             $$"""{"name":"x","left":[{"naturalClass":"{{vowels.Value}}","minimum":-1,"maximum":1}],"right":[]}""",
             $$"""{"name":"x","left":[{"naturalClass":"{{vowels.Value}}","minimum":0,"maximum":0}],"right":[]}""",
             $$"""{"name":"x","left":[{"naturalClass":"{{vowels.Value}}","minimum":2,"maximum":1}],"right":[]}""",
