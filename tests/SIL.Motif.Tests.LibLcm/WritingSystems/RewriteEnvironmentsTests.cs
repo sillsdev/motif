@@ -18,10 +18,123 @@ namespace SIL.Motif.Tests.WritingSystems;
 
 /// <summary>Environments hold one string, so the rewrite is phoneme-driven: literals change, notation stays, nothing is guessed.</summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
-public sealed class RewriteEnvironmentsTests(PristineProjectFixture pristine) : IDisposable
+public sealed class RewriteEnvironmentsTests(
+    PristineProjectFixture pristine,
+    RewriteEnvironmentsTests.SharedRewriteEnvironmentsCache shared)
+    : IDisposable, IClassFixture<RewriteEnvironmentsTests.SharedRewriteEnvironmentsCache>
 {
     private const string Script = "க"; // old code for k, in the first vernacular writing system
     private readonly List<LcmCache> _caches = [];
+
+    /// <summary>One initialized project cache with ta-Latn added once and reset between tests.</summary>
+    public sealed class SharedRewriteEnvironmentsCache : IDisposable
+    {
+        private readonly LcmCache _cache;
+        private readonly string _from;
+        private readonly int _fromWs;
+        private readonly int _toWs;
+        private readonly HashSet<Guid> _initialNaturalClasses;
+        private readonly HashSet<Guid> _initialEnvironments;
+        private readonly HashSet<Guid> _initialPhonemeSets;
+        private readonly HashSet<Guid> _initialPhonemes;
+        private readonly HashSet<Guid> _initialBoundaryMarkers;
+        private readonly HashSet<Guid> _initialResources;
+
+        public SharedRewriteEnvironmentsCache(PristineProjectFixture pristine)
+        {
+            _cache = pristine.NewScratch();
+            try
+            {
+                _from = _cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
+                var add = new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null,
+                    AddVernacularWritingSystemComposer.Build(_cache, new("ta-Latn", null)));
+                ProposalApplier.Apply(_cache, add, ScratchDryRun.Of(_cache, add).Anchor, "motif-tests", "", ApplyModes.Person);
+                _fromWs = _cache.WritingSystemFactory.GetWsFromStr(_from);
+                _toWs = _cache.WritingSystemFactory.GetWsFromStr("ta-Latn");
+
+                var data = _cache.LangProject.PhonologicalDataOA;
+                if (data.PhonemeSetsOS.Count == 0)
+                {
+                    NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+                        data.PhonemeSetsOS.Add(_cache.ServiceLocator.GetInstance<IPhPhonemeSetFactory>().Create()));
+                }
+
+                _initialNaturalClasses = data.NaturalClassesOS.Select(item => item.Guid).ToHashSet();
+                _initialEnvironments = data.EnvironmentsOS.Select(item => item.Guid).ToHashSet();
+                _initialPhonemeSets = data.PhonemeSetsOS.Select(item => item.Guid).ToHashSet();
+                _initialPhonemes = data.PhonemeSetsOS.SelectMany(set => set.PhonemesOC)
+                    .Select(item => item.Guid).ToHashSet();
+                _initialBoundaryMarkers = data.PhonemeSetsOS.SelectMany(set => set.BoundaryMarkersOC)
+                    .Select(item => item.Guid).ToHashSet();
+                _initialResources = _cache.LangProject.LexDbOA.ResourcesOC
+                    .Select(item => item.Guid).ToHashSet();
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        internal (LcmCache Cache, string From, int FromWs, int ToWs) AcquireClean()
+        {
+            Reset();
+            return (_cache, _from, _fromWs, _toWs);
+        }
+
+        private void Reset()
+        {
+            var data = _cache.LangProject.PhonologicalDataOA;
+            var environments = data.EnvironmentsOS
+                .Where(item => !_initialEnvironments.Contains(item.Guid)).ToArray();
+            var naturalClasses = data.NaturalClassesOS
+                .Where(item => !_initialNaturalClasses.Contains(item.Guid)).ToArray();
+            var phonemes = data.PhonemeSetsOS.SelectMany(set => set.PhonemesOC)
+                .Where(item => !_initialPhonemes.Contains(item.Guid)).ToArray();
+            var markers = data.PhonemeSetsOS
+                .SelectMany(set => set.BoundaryMarkersOC
+                    .Where(marker => _initialPhonemeSets.Contains(set.Guid)
+                        ? !_initialBoundaryMarkers.Contains(marker.Guid)
+                        : marker.Guid != LangProjectTags.kguidPhRuleWordBdry &&
+                          marker.Guid != LangProjectTags.kguidPhRuleMorphBdry))
+                .ToArray();
+            var resources = _cache.LangProject.LexDbOA.ResourcesOC
+                .Where(item => !_initialResources.Contains(item.Guid)).ToArray();
+            var currentDefault = _cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
+            var resetDefault = currentDefault != _from;
+
+            if (environments.Length == 0 && naturalClasses.Length == 0 &&
+                phonemes.Length == 0 && markers.Length == 0 &&
+                resources.Length == 0 && !resetDefault)
+                return;
+
+            NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+            {
+                foreach (var item in environments)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in naturalClasses)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in phonemes)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in markers)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in resources)
+                    if (item.IsValidObject) item.Delete();
+                if (resetDefault)
+                {
+                    var original = _cache.ServiceLocator.WritingSystems.VernacularWritingSystems
+                        .Single(system => system.Id == _from);
+                    _cache.ServiceLocator.WritingSystems.CurrentVernacularWritingSystems.Remove(original);
+                    _cache.ServiceLocator.WritingSystems.CurrentVernacularWritingSystems.Insert(0, original);
+                }
+            });
+        }
+
+        public void Dispose()
+        {
+            if (!_cache.IsDisposed) _cache.Dispose();
+        }
+    }
 
     public void Dispose()
     {
@@ -311,14 +424,7 @@ public sealed class RewriteEnvironmentsTests(PristineProjectFixture pristine) : 
     // Seeds phonemes a, k and pulli (pulli has no new code), class V and one environment.
     private (LcmCache Cache, string From, IPhPhoneme K, IPhPhoneme Pulli, IPhEnvironment Environment) Project(string text, bool makeDefault = true, string? pulliNew = null)
     {
-        var cache = pristine.NewScratch();
-        _caches.Add(cache);
-        var from = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
-        var add = new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null,
-            AddVernacularWritingSystemComposer.Build(cache, new("ta-Latn", null)));
-        ProposalApplier.Apply(cache, add, ScratchDryRun.Of(cache, add).Anchor, "motif-tests", "", ApplyModes.Person);
-        var fromWs = cache.WritingSystemFactory.GetWsFromStr(from);
-        var toWs = cache.WritingSystemFactory.GetWsFromStr("ta-Latn");
+        var (cache, from, fromWs, toWs) = shared.AcquireClean();
         var services = cache.ServiceLocator;
         IPhPhoneme Make(IPhPhonemeSet set, string old, string? @new)
         {
@@ -335,7 +441,6 @@ public sealed class RewriteEnvironmentsTests(PristineProjectFixture pristine) : 
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
             var data = cache.LangProject.PhonologicalDataOA;
-            if (data.PhonemeSetsOS.Count == 0) data.PhonemeSetsOS.Add(services.GetInstance<IPhPhonemeSetFactory>().Create());
             var set = data.PhonemeSetsOS[0];
             var a = Make(set, "அ", "a");
             k = Make(set, Script, "k");
