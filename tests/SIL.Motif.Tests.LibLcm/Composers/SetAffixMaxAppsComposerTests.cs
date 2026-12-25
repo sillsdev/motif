@@ -20,26 +20,104 @@ namespace SIL.Motif.Tests.Composers;
 
 /// <summary>The per-affix repeat count stored as HC/AffixRules/AffixRule in ParserParameters.</summary>
 [Collection(LcmCacheParallelCollections.Group0)]
-public sealed class SetAffixMaxAppsComposerTests : IDisposable
+public sealed class SetAffixMaxAppsComposerTests : IClassFixture<SetAffixMaxAppsComposerTests.SharedAffixCache>
 {
+    private readonly PristineProjectFixture _pristine;
     private readonly LcmCache _cache;
     private readonly CanonicalId _category;
     private readonly CanonicalId _msa;
     private readonly CanonicalId _stemMsa;
     private readonly Guid _guid;
 
-    public SetAffixMaxAppsComposerTests(PristineProjectFixture pristine)
+    /// <summary>One initialized project cache with an inflectional prefix and stem, reset in memory before each test.</summary>
+    public sealed class SharedAffixCache : IDisposable
     {
-        _cache = pristine.NewScratch();
-        _category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
-        _msa = AddInflectionalPrefix(_cache, "mi", _category).Msa;
-        _stemMsa = AddStem(_cache, "kata", _category).Msa;
-        _guid = _msa.ToGuid();
+        private readonly LcmCache _cache;
+        private readonly string _initialParameters;
+        private readonly HashSet<Guid> _initialEntries;
+
+        internal LcmCache Cache => _cache;
+        internal CanonicalId Category { get; }
+        internal CanonicalId Msa { get; }
+        internal CanonicalId StemMsa { get; }
+        internal Guid MsaGuid { get; }
+
+        public SharedAffixCache(PristineProjectFixture pristine)
+        {
+            _cache = pristine.NewScratch();
+            try
+            {
+                Category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
+                Msa = AddInflectionalPrefixDirect(_cache, "mi", Category).Msa;
+                StemMsa = AddStemDirect(_cache, "kata", Category).Msa;
+                MsaGuid = Msa.ToGuid();
+                _initialParameters = _cache.LangProject.MorphologicalDataOA.ParserParameters;
+                _initialEntries = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances()
+                    .Select(entry => entry.Guid).ToHashSet();
+            }
+            catch
+            {
+                if (!_cache.IsDisposed) _cache.Dispose();
+                throw;
+            }
+        }
+
+        internal void Reset()
+        {
+            var parametersChanged = _cache.LangProject.MorphologicalDataOA.ParserParameters != _initialParameters;
+            var extraEntries = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances()
+                .Where(entry => !_initialEntries.Contains(entry.Guid))
+                .ToArray();
+            if (!parametersChanged && extraEntries.Length == 0) return;
+
+            NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+            {
+                if (parametersChanged)
+                    _cache.LangProject.MorphologicalDataOA.ParserParameters = _initialParameters;
+                foreach (var entry in extraEntries)
+                    entry.Delete();
+            });
+        }
+
+        public void Dispose()
+        {
+            if (!_cache.IsDisposed) _cache.Dispose();
+        }
     }
 
-    public void Dispose()
+    public SetAffixMaxAppsComposerTests(PristineProjectFixture pristine, SharedAffixCache shared)
     {
-        if (!_cache.IsDisposed) _cache.Dispose();
+        shared.Reset();
+        _pristine = pristine;
+        _cache = shared.Cache;
+        _category = shared.Category;
+        _msa = shared.Msa;
+        _stemMsa = shared.StemMsa;
+        _guid = shared.MsaGuid;
+    }
+
+    private static (CanonicalId Entry, CanonicalId Msa, CanonicalId Form) AddInflectionalPrefixDirect(
+        LcmCache cache, string form, CanonicalId category)
+    {
+        var proposal = Proposal(AuthorLexicalEntryComposer.Build(cache, new AuthorLexicalEntryIntent(form,
+            Vern(cache), MorphType(MoMorphTypeTags.kguidMorphPrefix), form, Anal(cache),
+            new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, category))));
+        SoundSystemComposerTests.ExecuteHandlers(cache, proposal.Operations);
+        return (Created(proposal, LexDbEntriesOperationKinds.Create),
+            Created(proposal, LexEntryMorphoSyntaxAnalysesOperationKinds.Create),
+            Created(proposal, LexEntryLexemeFormOperationKinds.CreateLexemeForm));
+    }
+
+    private static (CanonicalId Entry, CanonicalId Msa, CanonicalId Form) AddStemDirect(
+        LcmCache cache, string form, CanonicalId category)
+    {
+        var proposal = Proposal(AuthorLexicalEntryComposer.Build(cache, new AuthorLexicalEntryIntent(form,
+            Vern(cache), MorphType(MoMorphTypeTags.kguidMorphStem), form, Anal(cache),
+            new LexicalEntryMsa(LexicalEntryMsaKind.Stem, category))));
+        SoundSystemComposerTests.ExecuteHandlers(cache, proposal.Operations);
+        return (Created(proposal, LexDbEntriesOperationKinds.Create),
+            Created(proposal, LexEntryMorphoSyntaxAnalysesOperationKinds.Create),
+            Created(proposal, LexEntryLexemeFormOperationKinds.CreateLexemeForm));
     }
 
     private string Parameters => _cache.LangProject.MorphologicalDataOA.ParserParameters;
@@ -50,7 +128,7 @@ public sealed class SetAffixMaxAppsComposerTests : IDisposable
 
     private string Apply(int expected, int count)
     {
-        ApplyOps(_cache, SetAffixMaxAppsComposer.Build(_cache, new(_msa, expected, count)));
+        SoundSystemComposerTests.ExecuteHandlers(_cache, SetAffixMaxAppsComposer.Build(_cache, new(_msa, expected, count)));
         return Parameters;
     }
 
@@ -211,7 +289,7 @@ public sealed class SetAffixMaxAppsComposerTests : IDisposable
         var related = SetAffixMaxAppsReport.Related(_cache, intent);
         Assert.Contains(related, item => item.Kind == "representative-affix-analysis" && item.Id == used.Value);
         Assert.Contains(related, item => item.Kind == "equal-affix-analysis" && item.Id == unused.Value);
-        ApplyOps(_cache, [operation]);
+        SoundSystemComposerTests.ExecuteHandlers(_cache, [operation]);
         Assert.Equal(2, AffixMaxApps.Read(Parameters, used.ToGuid()));
         Assert.Equal(1, AffixMaxApps.Read(Parameters, unused.ToGuid()));
         Assert.Equal(2, AffixMaxApps.ReadFor(Get<ICmObject>(_cache, unused)));
@@ -309,7 +387,7 @@ public sealed class SetAffixMaxAppsComposerTests : IDisposable
 
         Assert.Equal((merged ? used : unused).Value, operation.After!.Value.GetProperty("msa").GetString());
         Assert.Equal(merged, SetAffixMaxAppsReport.Related(_cache, intent).Count > 0);
-        ApplyOps(_cache, [operation]);
+        SoundSystemComposerTests.ExecuteHandlers(_cache, [operation]);
         Assert.Equal(2, AffixMaxApps.ReadFor(Get<ICmObject>(_cache, unused)));
     }
 
@@ -320,7 +398,7 @@ public sealed class SetAffixMaxAppsComposerTests : IDisposable
             target: CanonicalId.FromGuid(_cache.LangProject.MorphologicalDataOA.Guid),
             after: JsonSerializer.SerializeToElement(new { msa = _msa.Value, maxApps = 99 }), rationale: "test");
 
-        var refusal = Assert.Throws<AffixMaxAppsRefusal>(() => ApplyOps(_cache, [operation]));
+        var refusal = Assert.Throws<AffixMaxAppsRefusal>(() => SoundSystemComposerTests.ExecuteHandlers(_cache, [operation]));
 
         Assert.Equal(RefusalCodes.AffixMaxAppsInvalidCount, refusal.Code);
     }
@@ -328,7 +406,7 @@ public sealed class SetAffixMaxAppsComposerTests : IDisposable
     [Fact]
     public void TwoAffixesInOneDraftDoNotShareASlotButTheSameAffixTwiceDoes()
     {
-        var other = AddInflectionalPrefix(_cache, "wa", _category).Msa;
+        var other = AddInflectionalPrefixDirect(_cache, "wa", _category).Msa;
         var a = SetAffixMaxAppsComposer.Build(_cache, new(_msa, 1, 2)).Single();
         var b = SetAffixMaxAppsComposer.Build(_cache, new(other, 1, 2)).Single();
         var c = SetAffixMaxAppsComposer.Build(_cache, new(_msa, 1, 3)).Single();
@@ -339,7 +417,7 @@ public sealed class SetAffixMaxAppsComposerTests : IDisposable
 
         Assert.NotEqual(slotA.Key, slotB.Key);
         Assert.Equal(slotA.Key, slotC.Key);
-        ApplyOps(_cache, [a, b]);
+        SoundSystemComposerTests.ExecuteHandlers(_cache, [a, b]);
         Assert.Equal(2, AffixMaxApps.Read(Parameters, _guid));
         Assert.Equal(2, AffixMaxApps.Read(Parameters, other.ToGuid()));
     }
@@ -362,22 +440,23 @@ public sealed class SetAffixMaxAppsComposerTests : IDisposable
     [Fact]
     public void AnAffixCreatedInTheSameDraftPassesDryRunAndApply()
     {
-        var createOps = AuthorLexicalEntryComposer.Build(_cache, new AuthorLexicalEntryIntent("ka",
-            Vern(_cache), MorphType(MoMorphTypeTags.kguidMorphPrefix), "ka", Anal(_cache),
+        using var cache = _pristine.NewScratch();
+        var createOps = AuthorLexicalEntryComposer.Build(cache, new AuthorLexicalEntryIntent("ka",
+            Vern(cache), MorphType(MoMorphTypeTags.kguidMorphPrefix), "ka", Anal(cache),
             new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, _category)));
         var newMsa = Assert.Single(createOps, op => op.Kind == LexEntryMorphoSyntaxAnalysesOperationKinds.Create).EntityId!.Value;
         var setMaxApps = new OperationEnvelope(
             operationId: CanonicalId.Mint(),
             kind: MoMorphDataAffixMaxAppsOperationKinds.Set,
-            target: CanonicalId.FromGuid(_cache.LangProject.MorphologicalDataOA.Guid),
+            target: CanonicalId.FromGuid(cache.LangProject.MorphologicalDataOA.Guid),
             after: JsonSerializer.SerializeToElement(new { msa = newMsa.Value, maxApps = 2 }),
             rationale: "test");
         var proposal = Proposal([.. createOps, setMaxApps]);
 
-        var dryRun = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "affix-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
+        var dryRun = ScratchDryRun.Of(cache, proposal);
+        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "affix-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
-        Assert.Equal(2, AffixMaxApps.Read(Parameters, newMsa.ToGuid()));
+        Assert.Equal(2, AffixMaxApps.Read(cache.LangProject.MorphologicalDataOA.ParserParameters, newMsa.ToGuid()));
     }
 
     [Fact]
@@ -425,7 +504,7 @@ public sealed class SetAffixMaxAppsComposerTests : IDisposable
     {
         var parsed = SetAffixMaxAppsIntentParser.Parse(JsonDocument.Parse($"{{\"msa\":\"{_msa.Value}\",\"maxApps\":2}}").RootElement);
         Assert.Null(parsed.ExpectedMaxApps);
-        ApplyOps(_cache, SetAffixMaxAppsComposer.Build(_cache, parsed));
+        SoundSystemComposerTests.ExecuteHandlers(_cache, SetAffixMaxAppsComposer.Build(_cache, parsed));
         Assert.Contains("maxApps=\"2\"", Parameters, StringComparison.Ordinal);
         Refusal(() => SetAffixMaxAppsComposer.Build(_cache, parsed with { ExpectedMaxApps = 3 }));
     }

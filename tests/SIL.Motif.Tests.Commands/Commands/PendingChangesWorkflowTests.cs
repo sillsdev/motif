@@ -50,46 +50,104 @@ public sealed class PendingChangesWorkflowTests(
         {
             if (_snapshotDir is null)
             {
-                _workDir = Path.Combine(_root, "work");
-                _snapshotDir = Path.Combine(_root, "snapshot");
-                Directory.CreateDirectory(_workDir);
+                var workDir = Path.Combine(_root, "work");
+                var snapshotDir = Path.Combine(_root, "snapshot");
+                if (Directory.Exists(workDir))
+                {
+                    var existingStorePath = StorePathFor(Path.Combine(workDir, NewLangProjFixture.ProjectName + ".fwdata"));
+                    StoreFiles.Quiesce(existingStorePath);
+                    StoreFiles.DeleteOrphanSidecars(existingStorePath);
+                    Directory.Delete(workDir, recursive: true);
+                }
+                string scratchDir;
+                Guid wordformId = Guid.Empty;
                 using (var scratch = pristine.NewScratch())
                 {
+                    scratchDir = Path.GetDirectoryName(scratch.ProjectId.Path)!;
                     NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
-                        _wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
+                        wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
                             .Create(TsStringUtils.MakeString("template-word", scratch.DefaultVernWs)).Guid);
                     new FwDataProjectLoader().SavePrivate(scratch);
-                    PristineProjectFixture.CopyFieldWorksProjectFiles(Path.GetDirectoryName(scratch.ProjectId.Path)!, _workDir);
                 }
-                var path = Path.Combine(_workDir, NewLangProjFixture.ProjectName + ".fwdata");
+                CopyDirectory(scratchDir, workDir);
+                var path = Path.Combine(workDir, NewLangProjFixture.ProjectName + ".fwdata");
                 Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), NewManagedRoot(path)).Succeeded);
-                using (var database = ProjectMotifDatabase.Open(path))
-                using (var connection = database.OpenConnection())
-                using (var command = connection.CreateCommand())
-                {
-                    command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
-                    command.ExecuteNonQuery();
-                }
-                CopyDirectory(_workDir, _snapshotDir);
+                SnapshotDirectoryAtomic(workDir, path, snapshotDir);
+                _wordformId = wordformId;
+                _workDir = workDir;
+                _snapshotDir = snapshotDir;
                 return (path, _wordformId);
             }
-            if (Directory.Exists(_workDir!)) Directory.Delete(_workDir!, true);
-            CopyDirectory(_snapshotDir, _workDir!);
-            return (Path.Combine(_workDir!, NewLangProjFixture.ProjectName + ".fwdata"), _wordformId);
+            var restoredPath = RestoreDirectory(_snapshotDir, _workDir!);
+            return (restoredPath, _wordformId);
+        }
+
+        private static string StorePathFor(string fwDataPath)
+        {
+            var full = Path.GetFullPath(fwDataPath);
+            var project = new SIL.Motif.Contract.Projects.ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string fwDataPath, string targetDir)
+        {
+            var storePath = StorePathFor(fwDataPath);
+            StoreFiles.Quiesce(storePath);
+            if (File.Exists(storePath))
+                MotifDatabase.CheckpointHeldExclusively(storePath);
+            var stagingDir = targetDir + ".staging";
+            try
+            {
+                if (Directory.Exists(stagingDir)) Directory.Delete(stagingDir, recursive: true);
+                CopyDirectory(sourceDir, stagingDir);
+                if (Directory.Exists(targetDir)) Directory.Delete(targetDir, recursive: true);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                try { if (Directory.Exists(stagingDir)) Directory.Delete(stagingDir, recursive: true); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+                throw;
+            }
+        }
+
+        private static string RestoreDirectory(string snapshotDir, string workDir)
+        {
+            var workFwDataPath = Path.Combine(workDir, NewLangProjFixture.ProjectName + ".fwdata");
+            var workStorePath = StorePathFor(workFwDataPath);
+            StoreFiles.Quiesce(workStorePath);
+            if (Directory.Exists(workDir))
+            {
+                StoreFiles.DeleteOrphanSidecars(workStorePath);
+                Directory.Delete(workDir, recursive: true);
+            }
+            CopyDirectory(snapshotDir, workDir);
+            StoreFiles.DeleteOrphanSidecars(workStorePath);
+            return workFwDataPath;
         }
 
         private static void CopyDirectory(string source, string destination)
         {
             Directory.CreateDirectory(destination);
             foreach (var file in Directory.EnumerateFiles(source))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
                 File.Copy(file, Path.Combine(destination, Path.GetFileName(file)), overwrite: true);
+            }
             foreach (var dir in Directory.EnumerateDirectories(source))
                 CopyDirectory(dir, Path.Combine(destination, Path.GetFileName(dir)));
         }
 
         public void Dispose()
         {
-            try { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); }
+            try
+            {
+                var workDir = _workDir ?? Path.Combine(_root, "work");
+                if (Directory.Exists(workDir))
+                    StoreFiles.Quiesce(StorePathFor(Path.Combine(workDir, NewLangProjFixture.ProjectName + ".fwdata")));
+                if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
+            }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
@@ -241,17 +299,10 @@ public sealed class PendingChangesWorkflowTests(
     [Fact]
     public async Task ARefusalAfterFinalizeReopensTheDraft()
     {
-        using var scratch = pristine.NewScratch();
-        var path = scratch.ProjectId.Path;
-        Guid wordformId = Guid.Empty;
-        NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
-            wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                .Create(TsStringUtils.MakeString("unmeasured-word", scratch.DefaultVernWs)).Guid);
-        new FwDataProjectLoader().Save(scratch);
+        var (path, wordformId) = template.Restore();
         var root = NewManagedRoot(path);
         await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(root));
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
-        var pending = PutChange(path, LoadPending(path).Revision, wordformId, "unmeasured-word");
+        var pending = PutChange(path, LoadPending(path).Revision, wordformId, TemplateWord);
 
         var outcome = await ApplyStepAsync("the Apply without a Trial", new ApplyPendingRequest(path,
             pending.DraftId!, pending.Revision, TestActors.Person), runner);
@@ -265,22 +316,15 @@ public sealed class PendingChangesWorkflowTests(
     [Fact]
     public async Task AnApplyThatStartsWhileAnotherIsUnderWayIsBusyAndTheFirstAppliesOnce()
     {
-        using var scratch = pristine.NewScratch();
-        var path = scratch.ProjectId.Path;
-        Guid wordformId = Guid.Empty;
-        NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
-            wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                .Create(TsStringUtils.MakeString("overlap-word", scratch.DefaultVernWs)).Guid);
-        new FwDataProjectLoader().Save(scratch);
+        var (path, wordformId) = template.Restore();
         var root = NewManagedRoot(path);
         await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(root));
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
-        var pending = PutChange(path, LoadPending(path).Revision, wordformId, "overlap-word");
+        var pending = PutChange(path, LoadPending(path).Revision, wordformId, TemplateWord);
         Assert.True(ProposalCommands.Label(new LabelRequest(path, ProductVersion, PendingChanges.DraftName,
             "Correct word spelling")).Succeeded);
         Assert.True(DraftRationale.Write(path, ProductVersion, PendingChanges.DraftName,
             "Correct the spelling status of the selected word.").Succeeded);
-        await DraftTrials.RunAsync(path, pending.DraftId!, ["overlap-word"], runner);
+        await DraftTrials.RunAsync(path, pending.DraftId!, [TemplateWord], runner);
 
         CommandOutcome<ApplyPendingResult>? overlapping = null;
         PendingChangesWorkflow.BeforeFinalizeForTests.Value = () =>
@@ -302,19 +346,9 @@ public sealed class PendingChangesWorkflowTests(
     [Fact]
     public async Task AnApplyKilledWhileItHoldsTheLeaseLeavesNoLockForTheNextApply()
     {
-        string path;
-        Guid wordformId = Guid.Empty;
-        using (var scratch = pristine.NewScratch())
-        {
-            NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
-                wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                    .Create(TsStringUtils.MakeString("killed-apply", scratch.DefaultVernWs)).Guid);
-            new FwDataProjectLoader().Save(scratch);
-            path = scratch.ProjectId.Path;
-        }
+        var (path, wordformId) = template.Restore();
         var root = NewManagedRoot(path);
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
-        PutChange(path, LoadPending(path).Revision, wordformId, "killed-apply");
+        PutChange(path, LoadPending(path).Revision, wordformId, TemplateWord);
         var held = ProjectApplyLease.PathFor(path) + ".held";
         var start = CliProcess.Start(IsolatedRunner.Options(root), "apply", "--all-pending", "--project", path, "--json");
         CliProcess.UnderFaultHost(start, "--hold-apply-lease", path);
@@ -341,26 +375,16 @@ public sealed class PendingChangesWorkflowTests(
             return lease is not null;
         }, "The killed Apply releases its lease");
         var next = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person),
-            dryRunTimeout: TimeSpan.FromSeconds(5), runnerLauncher: IsolatedRunner.None(root));
+            dryRunTimeout: TimeSpan.FromMilliseconds(50), runnerLauncher: IsolatedRunner.None(root));
         Assert.NotEqual("apply.in-progress", next.Refusal?.Code);
     }
 
     [Fact]
     public async Task ALockWaitRefusesNamingTheHolderThenTakesTheLeaseOnceTheHolderProcessIsGone()
     {
-        string path;
-        Guid wordformId = Guid.Empty;
-        using (var scratch = pristine.NewScratch())
-        {
-            NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
-                wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                    .Create(TsStringUtils.MakeString("lock-wait", scratch.DefaultVernWs)).Guid);
-            new FwDataProjectLoader().Save(scratch);
-            path = scratch.ProjectId.Path;
-        }
+        var (path, wordformId) = template.Restore();
         var root = NewManagedRoot(path);
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
-        PutChange(path, LoadPending(path).Revision, wordformId, "lock-wait");
+        PutChange(path, LoadPending(path).Revision, wordformId, TemplateWord);
         var held = ProjectApplyLease.PathFor(path) + ".held";
         var start = CliProcess.Start(IsolatedRunner.Options(root), "apply", "--all-pending", "--project", path, "--json");
         CliProcess.UnderFaultHost(start, "--hold-apply-lease", path);
@@ -551,12 +575,9 @@ public sealed class PendingChangesWorkflowTests(
     [Fact]
     public void ApplyNeverReportsNothingPendingWhileThePendingDraftHoldsAnOperation()
     {
-        using var scratch = pristine.NewScratch();
-        var path = scratch.ProjectId.Path;
-        scratch.Dispose();
+        var (path, _) = template.Restore();
         var root = NewManagedRoot(path);
         var runner = IsolatedRunner.None(root);
-        SeedSqliteBaseline(path);
         Assert.True(ProposalCommands.New(new NewDraftRequest(path, ProductVersion, PendingChanges.DraftName,
             "a label"), TestActors.Person).Succeeded);
         var added = ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, ProductVersion,
