@@ -397,7 +397,8 @@ public static class CorpusQueryCommand
                 {
                     built = RealizesParseIndexCache.GetOrBuild(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, request.GrammarPath!, atWords,
                         indexBuilder ?? RealizesQuery.BatchBuilder(parserPath, readLimits.Value), notice ?? (_ => { }), cancellationToken, request.ProjectPath,
-                        waiting: Waiting(request), covering: approvedOnly ? [.. corpus.Words.Select(word => word.Form)] : null);
+                        waiting: Waiting(request), covering: approvedOnly ? [.. corpus.Words.Select(word => word.Form)] : null,
+                        vernacularWritingSystem: catalogUsed?.VernacularWritingSystem);
                 }
                 catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed(failed.Message); }
                 Phase(built.Built ? "index-build" : "index-load", indexStart);
@@ -446,7 +447,7 @@ public static class CorpusQueryCommand
                         before = RealizesParseIndexCache.GetOrBuild(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, request.BaselineGrammarPath!,
                             pairing is null ? words : [.. words.Select(pairing.VsForm).Distinct(StringComparer.Ordinal)],
                             indexBuilder ?? RealizesQuery.BatchBuilder(parserPath, readLimits.Value), notice ?? (_ => { }), cancellationToken, request.ProjectPath,
-                            waiting: Waiting(request));
+                            waiting: Waiting(request), vernacularWritingSystem: catalogUsed?.VernacularWritingSystem);
                     }
                     catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed("The baseline grammar: " + failed.Message); }
                     using var baselineIdentity = ReadingIdentities.OpenOrRefuse(request.BaselineGrammarPath!);
@@ -658,7 +659,8 @@ public static class CorpusQueryCommand
                 // Their own folder, so a run of twin batches never evicts the corpus index.
                 var built = RealizesParseIndexCache.GetOrBuild(Path.Combine(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, RealizesParseIndexCache.TwinsFolder), grammarPath, absent,
                     indexBuilder ?? RealizesQuery.BatchBuilder(parserPath, limits), notice ?? (_ => { }), cancellationToken,
-                    waiting: noWait ? BuildWaiting.Default with { NoWait = true } : null);
+                    waiting: noWait ? BuildWaiting.Default with { NoWait = true } : null,
+                    vernacularWritingSystem: catalog?.VernacularWritingSystem);
                 extra = new ParsedReadings(built.Index, catalog, foldCase: foldCase) { Note = built.Note };
             }
             catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed(failed.Message); }

@@ -3,6 +3,7 @@ using System.Buffers;
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
@@ -263,23 +264,38 @@ internal sealed class RealizesParseIndex
     /// <see cref="IndexedStatus.Failed"/>. A word the second pass answered (<see cref="PanGlossIndexBuilder.SecondPassAnalyses"/>) takes that
     /// answer, and its first-pass line is passed over.
     /// </summary>
-    public static RealizesParseIndex FromBatch(string analysesPath, IEnumerable<string> words, string? parserVersion = null)
+    public static RealizesParseIndex FromBatch(string analysesPath, IEnumerable<string> words, string? parserVersion = null,
+        string? vernacularWritingSystem = null)
     {
         var all = new Dictionary<string, IndexedWord>(StringComparer.Ordinal);
         foreach (var word in words) all[WordTypeKey.Of(word)] = EmptyFailed;
         var answered = new HashSet<string>(StringComparer.Ordinal);
         var unparsed = new HashSet<string>(StringComparer.Ordinal);
         var again = PanGlossIndexBuilder.SecondPassAnalyses(analysesPath);
+        var culture = ResolveCulture(vernacularWritingSystem);
         var pool = new IndexPool();
-        if (File.Exists(again)) Read(again, all, pool, answered, passOver: null, unparsed);
-        Read(analysesPath, all, pool, answered: null, passOver: answered, unparsed);
+        if (File.Exists(again)) Read(again, all, pool, answered, passOver: null, unparsed, culture);
+        Read(analysesPath, all, pool, answered: null, passOver: answered, unparsed, culture);
         if (unparsed.Count > 0)
             throw new RealizesIndexException(PanGlossInterfaceVersions.BatchNotParsedRefusal(unparsed.Count, parserVersion));
         return new RealizesParseIndex(all);
     }
 
+    internal static string LowercaseNfd(string word, CultureInfo culture) =>
+        word.Normalize(NormalizationForm.FormC).ToLower(culture).Normalize(NormalizationForm.FormD);
+
+    internal static CultureInfo ResolveCulture(string? writingSystemTag)
+    {
+        if (string.IsNullOrWhiteSpace(writingSystemTag)) return CultureInfo.InvariantCulture;
+        var tag = writingSystemTag.Trim();
+        var privateUse = tag.IndexOf("-x-", StringComparison.OrdinalIgnoreCase);
+        if (privateUse > 0) tag = tag[..privateUse];
+        try { return CultureInfo.GetCultureInfo(tag); }
+        catch (CultureNotFoundException) { return CultureInfo.InvariantCulture; }
+    }
+
     private static void Read(string analysesPath, Dictionary<string, IndexedWord> all, IndexPool pool, HashSet<string>? answered,
-        HashSet<string>? passOver, HashSet<string> unparsed)
+        HashSet<string>? passOver, HashSet<string> unparsed, CultureInfo culture)
     {
         var number = 0;
         foreach (var line in Utf8Lines.Of(analysesPath))
@@ -312,7 +328,7 @@ internal sealed class RealizesParseIndex
                     while (listed.Read() && listed.TokenType != JsonTokenType.EndArray)
                     {
                         using var one = JsonDocument.ParseValue(ref listed);
-                        if (!ParseMorphEvidence.IsOnSuppliedRoot(one.RootElement)) (analyses ??= []).Add(ReadAnalysis(word, one.RootElement, pool));
+                        if (!ParseMorphEvidence.IsOnSuppliedRoot(one.RootElement)) (analyses ??= []).Add(ReadAnalysis(word, one.RootElement, pool, culture));
                     }
                 }
                 all[word] = analyses is null ? EmptyWord(status) : new IndexedWord(status, analyses.ToArray());
@@ -325,7 +341,7 @@ internal sealed class RealizesParseIndex
     }
 
 
-    private static IndexedAnalysis ReadAnalysis(string word, JsonElement analysis, IndexPool pool)
+    private static IndexedAnalysis ReadAnalysis(string word, JsonElement analysis, IndexPool pool, CultureInfo culture)
     {
         var morphs = analysis.GetProperty("morphs").EnumerateArray().ToList();
         if (!analysis.TryGetProperty("morphSpans", out var spans) || spans.ValueKind != JsonValueKind.Object)
@@ -378,7 +394,7 @@ internal sealed class RealizesParseIndex
                 }
                 else unattributedNull = true;
         var problem = Tiles(covered, bytes, surface, unattributedNull) ? null : RealizesReasons.TilingBroken;
-        if (problem is null && !string.Equals(surface, word.Normalize(NormalizationForm.FormD).ToLowerInvariant(), StringComparison.Ordinal))
+        if (problem is null && !string.Equals(surface, LowercaseNfd(word, culture), StringComparison.Ordinal))
             problem = RealizesReasons.SurfaceDiffers;
         return new IndexedAnalysis([.. morphs.Select((morph, at) =>
         {
@@ -1334,9 +1350,9 @@ internal static class RealizesParseIndexCache
     /// </summary>
     public static ParseIndexAt GetOrBuild(string root, string grammarPath, IReadOnlyList<string> words,
         IRealizesIndexBuilder builder, Action<string> notice, CancellationToken cancellationToken, string? project = null, BuildWaiting? waiting = null,
-        IReadOnlyList<string>? covering = null)
+        IReadOnlyList<string>? covering = null, string? vernacularWritingSystem = null)
     {
-        ParseIndexAt Once() => GetOrBuildOnce(root, grammarPath, words, builder, notice, cancellationToken, project, waiting, covering);
+        ParseIndexAt Once() => GetOrBuildOnce(root, grammarPath, words, builder, notice, cancellationToken, project, waiting, covering, vernacularWritingSystem);
         try { return Once(); }
         catch (GrammarChangedException changed)
         {
@@ -1346,7 +1362,8 @@ internal static class RealizesParseIndexCache
     }
 
     private static ParseIndexAt GetOrBuildOnce(string root, string grammarPath, IReadOnlyList<string> words, IRealizesIndexBuilder builder,
-        Action<string> notice, CancellationToken cancellationToken, string? project, BuildWaiting? waiting, IReadOnlyList<string>? covering)
+        Action<string> notice, CancellationToken cancellationToken, string? project, BuildWaiting? waiting, IReadOnlyList<string>? covering,
+        string? vernacularWritingSystem)
     {
         words = Keys(words);
         var clock = Stopwatch.StartNew();
@@ -1365,7 +1382,7 @@ internal static class RealizesParseIndexCache
             try
             {
                 using var memoryScope = SIL.Motif.Host.MemoryBudget.Doing($"reading the parse of {words.Count} word types");
-                return At(RealizesParseIndex.FromBatch(parsed, words), true) with { Note = grammar.Note };
+                return At(RealizesParseIndex.FromBatch(parsed, words, vernacularWritingSystem: vernacularWritingSystem), true) with { Note = grammar.Note };
             }
             finally { PanGlossIndexBuilder.DiscardBatch(parsed); }
         }
@@ -1392,11 +1409,11 @@ internal static class RealizesParseIndexCache
         if (stored is { } hit0)
         {
             // Only a grammar already taken is parsed again, so nothing is stored under a key it was not read for.
-            var hit = due ? WidenTimeouts(root, path, hit0, grammar, grammarPath, project, builder, notice, waiting, cancellationToken) : hit0;
+            var hit = due ? WidenTimeouts(root, path, hit0, grammar, grammarPath, project, builder, notice, waiting, cancellationToken, vernacularWritingSystem) : hit0;
             // Widening has just parsed the timed-out words again; this load does not parse them twice.
             var timedOut = ReferenceEquals(hit, hit0);
             return At(due && TransientWords(hit, timedOut, !Retried(path)).Count > 0
-                ? Reparse(root, path, hit, grammar, grammarPath, project, builder, notice, waiting, cancellationToken, timedOut)
+                ? Reparse(root, path, hit, grammar, grammarPath, project, builder, notice, waiting, cancellationToken, timedOut, vernacularWritingSystem)
                 : hit, false);
         }
         if (!builder.CanBuild) throw new SIL.Motif.Contract.Query.QueryRefusalException(ColdRefusal(path));
@@ -1423,7 +1440,7 @@ internal static class RealizesParseIndexCache
             {
                 grammar.RequireUnchanged();
                 using var memoryScope = SIL.Motif.Host.MemoryBudget.Doing($"reading the parse of {words.Count} word types");
-                var index = RealizesParseIndex.FromBatch(analyses, words);
+                var index = RealizesParseIndex.FromBatch(analyses, words, vernacularWritingSystem: vernacularWritingSystem);
                 Store(root, path, index);
                 WriteNet(path, builder);
                 return At(index, true);
@@ -1483,7 +1500,8 @@ internal static class RealizesParseIndexCache
 
     // A word that timed out under a shorter net than this query's is parsed again.
     private static RealizesParseIndex WidenTimeouts(string root, string path, RealizesParseIndex hit, PreparedGrammar grammar, string grammarPath,
-        string? project, IRealizesIndexBuilder builder, Action<string> notice, BuildWaiting? waiting, CancellationToken cancellationToken)
+        string? project, IRealizesIndexBuilder builder, Action<string> notice, BuildWaiting? waiting, CancellationToken cancellationToken,
+        string? vernacularWritingSystem)
     {
         if (TimedOutUnderShorterNet(path, hit, builder).Count == 0) return hit;
         try
@@ -1498,7 +1516,7 @@ internal static class RealizesParseIndexCache
             {
                 grammar.RequireUnchanged();
                 var merged = new Dictionary<string, IndexedWord>(current.Words, StringComparer.Ordinal);
-                foreach (var (word, answer) in RealizesParseIndex.FromBatch(analyses, again).Words.Where(answer => answer.Value.Status != IndexedStatus.Failed))
+                foreach (var (word, answer) in RealizesParseIndex.FromBatch(analyses, again, vernacularWritingSystem: vernacularWritingSystem).Words.Where(answer => answer.Value.Status != IndexedStatus.Failed))
                     merged[word] = answer;
                 current = new RealizesParseIndex(merged);
                 Store(root, path, current);
@@ -1517,7 +1535,8 @@ internal static class RealizesParseIndexCache
 
     // Parses the unanswered words once per index; a busy lock or failed parse serves the hit as it is.
     private static RealizesParseIndex Reparse(string root, string path, RealizesParseIndex hit, PreparedGrammar grammar, string grammarPath,
-        string? project, IRealizesIndexBuilder builder, Action<string> notice, BuildWaiting? waiting, CancellationToken cancellationToken, bool timedOut = true)
+        string? project, IRealizesIndexBuilder builder, Action<string> notice, BuildWaiting? waiting, CancellationToken cancellationToken, bool timedOut = true,
+        string? vernacularWritingSystem = null)
     {
         try
         {
@@ -1531,7 +1550,7 @@ internal static class RealizesParseIndexCache
             try
             {
                 grammar.RequireUnchanged();
-                var changed = RealizesParseIndex.FromBatch(analyses, again).Words.Where(answer => answer.Value.Status != IndexedStatus.Failed).ToList();
+                var changed = RealizesParseIndex.FromBatch(analyses, again, vernacularWritingSystem: vernacularWritingSystem).Words.Where(answer => answer.Value.Status != IndexedStatus.Failed).ToList();
                 // Words that timed out again are parsed once more next load anyway, so they do not rewrite the file.
                 if (changed.Any(answer => answer.Value.Status != IndexedStatus.TimedOut || current.Words[answer.Key].Status != IndexedStatus.TimedOut))
                 {

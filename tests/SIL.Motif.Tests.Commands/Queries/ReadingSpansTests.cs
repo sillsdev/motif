@@ -16,7 +16,10 @@ public sealed class ReadingSpansTests : IDisposable
     // Runs are UTF-16 [start,end) over the surface; null runs mean unplaced, with a reason.
     private sealed record Item(string Form, (int Start, int End)[]? Runs, string? Reason = null);
 
-    private WordReadings Read(string word, string surface, Item[] items, params (int Start, int End, string Reason)[] unowned)
+    private WordReadings Read(string word, string surface, Item[] items, params (int Start, int End, string Reason)[] unowned) =>
+        ReadIn(null, word, surface, items, unowned);
+
+    private WordReadings ReadIn(string? writingSystem, string word, string surface, Item[] items, params (int Start, int End, string Reason)[] unowned)
     {
         string Run(int start, int end, string? reason = null)
         {
@@ -35,7 +38,7 @@ public sealed class ReadingSpansTests : IDisposable
             + $",\"segmentCount\":{surface.Length},\"morphemes\":[" + spans + "],\"unattributed\":[" + unattributed + "]}}]}";
         var path = Path.Combine(_folder, Guid.NewGuid().ToString("N") + ".jsonl");
         File.WriteAllText(path, line + "\n");
-        return new ParsedReadings(RealizesParseIndex.FromBatch(path, [word]), null).Get(word)!;
+        return new ParsedReadings(RealizesParseIndex.FromBatch(path, [word], vernacularWritingSystem: writingSystem), null).Get(word)!;
     }
 
     private static WordReading Only(WordReadings readings) => Assert.Single(readings.Readings);
@@ -159,5 +162,41 @@ public sealed class ReadingSpansTests : IDisposable
         var reading = Only(Read("kata", "kota", [new("root", [(0, 4)])]));
         Assert.Null(reading.Morphs[0].Spans);
         Assert.Equal(RealizesReasons.SurfaceDiffers, reading.Morphs[0].SpanReason);
+    }
+
+    [Theory]
+    [InlineData("tr")]
+    [InlineData("tr-x-custom")]
+    [InlineData("az")]
+    public void DottedAndDotlessILowerCaseInTheVernacularWritingSystemsLocale(string writingSystem)
+    {
+        var dotlessSurface = "ışık".Normalize(NormalizationForm.FormD);
+        var dotlessReading = Only(ReadIn(writingSystem, "IŞIK", dotlessSurface,
+            [new("root", [(0, dotlessSurface.Length)])]));
+        Assert.Equal([new MorphSpan(0, dotlessSurface.Length)], dotlessReading.Morphs[0].Spans);
+        Assert.Null(dotlessReading.Morphs[0].SpanReason);
+        Assert.Equal(dotlessSurface, dotlessReading.Morphs[0].Text);
+
+        var dottedReading = Only(ReadIn(writingSystem, "İsa", "isa",
+            [new("root", [(0, 3)])]));
+        Assert.Equal([new MorphSpan(0, 3)], dottedReading.Morphs[0].Spans);
+        Assert.Null(dottedReading.Morphs[0].SpanReason);
+        Assert.Equal("isa", dottedReading.Morphs[0].Text);
+
+        // NFD input (I + U+0307) also folds cleanly to 'i' without leaving a stray combining dot.
+        var nfdDottedReading = Only(ReadIn(writingSystem, "I\u0307sa", "isa",
+            [new("root", [(0, 3)])]));
+        Assert.Equal([new MorphSpan(0, 3)], nfdDottedReading.Morphs[0].Spans);
+        Assert.Null(nfdDottedReading.Morphs[0].SpanReason);
+    }
+
+    [Theory]
+    [InlineData("x-private")]
+    [InlineData("invalid_tag!!!")]
+    public void AnUnknownOrPrivateUseWritingSystemFallsBackToInvariantLowerCasing(string writingSystem)
+    {
+        var reading = Only(ReadIn(writingSystem, "Kata", "kata", [new("root", [(0, 4)])]));
+        Assert.Equal([new MorphSpan(0, 4)], reading.Morphs[0].Spans);
+        Assert.Null(reading.Morphs[0].SpanReason);
     }
 }
