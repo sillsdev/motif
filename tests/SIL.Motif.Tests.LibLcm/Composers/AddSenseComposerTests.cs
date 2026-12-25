@@ -15,25 +15,113 @@ namespace SIL.Motif.Tests.Composers;
 
 /// <summary>A second meaning goes onto the entry under an analysis it has, and the refusals name the next command.</summary>
 [Collection(LcmCacheParallelCollections.Group3)]
-public sealed class AddSenseComposerTests : IDisposable
+public sealed class AddSenseComposerTests : IClassFixture<AddSenseComposerTests.SharedCache>
 {
+    /// <summary>One initialized project cache with Particle added once and reset in memory between tests.</summary>
+    public sealed class SharedCache : IDisposable
+    {
+        private readonly LcmCache _cache;
+        private readonly HashSet<Guid> _initialPos;
+        private readonly HashSet<Guid> _initialEntries;
+        private readonly HashSet<Guid> _initialWordforms;
+        private readonly HashSet<Guid> _initialResources;
+
+        internal CanonicalId VerbId { get; }
+        internal CanonicalId ParticleId { get; }
+
+        public SharedCache(PristineProjectFixture pristine)
+        {
+            _cache = pristine.NewScratch();
+            try
+            {
+                VerbId = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
+                ParticleId = AddCategory(_cache, "Particle");
+                _initialPos = _cache.LangProject.PartsOfSpeechOA.PossibilitiesOS
+                    .Select(item => item.Guid).ToHashSet();
+                _initialEntries = _cache.LangProject.LexDbOA.Entries
+                    .Select(item => item.Guid).ToHashSet();
+                _initialWordforms = _cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances()
+                    .Select(item => item.Guid).ToHashSet();
+                _initialResources = _cache.LangProject.LexDbOA.ResourcesOC
+                    .Select(item => item.Guid).ToHashSet();
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        internal (LcmCache Cache, CanonicalId Stem, CanonicalId VerbMsa) AcquireClean()
+        {
+            Reset();
+            var (stem, verbMsa, _) = AddStemDirect(_cache, "mao", VerbId);
+            return (_cache, stem, verbMsa);
+        }
+
+        private void Reset()
+        {
+            var wordforms = _cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances()
+                .Where(item => !_initialWordforms.Contains(item.Guid)).ToArray();
+            var entries = _cache.LangProject.LexDbOA.Entries
+                .Where(item => !_initialEntries.Contains(item.Guid)).ToArray();
+            var extraPos = _cache.LangProject.PartsOfSpeechOA.PossibilitiesOS
+                .Where(item => !_initialPos.Contains(item.Guid)).ToArray();
+            var extraResources = _cache.LangProject.LexDbOA.ResourcesOC
+                .Where(item => !_initialResources.Contains(item.Guid)).ToArray();
+
+            if (wordforms.Length == 0 && entries.Length == 0 &&
+                extraPos.Length == 0 && extraResources.Length == 0)
+                return;
+
+            NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+            {
+                foreach (var item in wordforms)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in entries)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in extraPos)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in extraResources)
+                    if (item.IsValidObject) item.Delete();
+            });
+        }
+
+        public void Dispose()
+        {
+            if (!_cache.IsDisposed) _cache.Dispose();
+        }
+    }
+
     private readonly LcmCache _cache;
     private readonly CanonicalId _verb;
     private readonly CanonicalId _particle;
     private readonly CanonicalId _stem;
     private readonly CanonicalId _verbMsa;
 
-    public AddSenseComposerTests(PristineProjectFixture pristine)
+    public AddSenseComposerTests(SharedCache shared)
     {
-        _cache = pristine.NewScratch();
-        _verb = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
-        _particle = AddCategory(_cache, "Particle");
-        (_stem, _verbMsa, _) = AddStem(_cache, "mao", _verb);
+        (_cache, _stem, _verbMsa) = shared.AcquireClean();
+        _verb = shared.VerbId;
+        _particle = shared.ParticleId;
     }
 
-    public void Dispose()
+    // Execute composer operations directly in memory except on the representative dry-run/apply checks.
+    private static Proposal ApplyDirect(LcmCache cache, IReadOnlyList<OperationEnvelope> operations)
     {
-        if (!_cache.IsDisposed) _cache.Dispose();
+        SoundSystemComposerTests.ExecuteHandlers(cache, operations);
+        return Proposal(operations);
+    }
+
+    private static (CanonicalId Entry, CanonicalId Msa, CanonicalId Form) AddStemDirect(
+        LcmCache cache, string form, CanonicalId category)
+    {
+        var proposal = ApplyDirect(cache, AuthorLexicalEntryComposer.Build(cache, new AuthorLexicalEntryIntent(form,
+            Vern(cache), MorphType(MoMorphTypeTags.kguidMorphStem), form, Anal(cache),
+            new LexicalEntryMsa(LexicalEntryMsaKind.Stem, category))));
+        return (Created(proposal, LexDbEntriesOperationKinds.Create),
+            Created(proposal, LexEntryMorphoSyntaxAnalysesOperationKinds.Create),
+            Created(proposal, LexEntryLexemeFormOperationKinds.CreateLexemeForm));
     }
 
     [Fact]
@@ -56,7 +144,7 @@ public sealed class AddSenseComposerTests : IDisposable
     [Fact]
     public void AnEntryWithSeveralAnalysesRefusesAndGivesTheIntentToRunWithEachAnalysisId()
     {
-        var second = Created(ApplyOps(_cache, AddMorphoSyntaxAnalysisComposer.Build(_cache, new(_stem,
+        var second = Created(ApplyDirect(_cache, AddMorphoSyntaxAnalysisComposer.Build(_cache, new(_stem,
             new LexicalEntryMsa(LexicalEntryMsaKind.Stem, _particle), Gloss: "so", AnalysisWritingSystem: Anal(_cache)))),
             LexEntryMorphoSyntaxAnalysesOperationKinds.Create);
 
@@ -68,14 +156,14 @@ public sealed class AddSenseComposerTests : IDisposable
         Assert.Contains("(stem, Particle)", refused.Message, StringComparison.Ordinal);
         JsonAssert.HasMember(JsonAssert.ParseAfter(refused.Message, "compose-add-sense with "), "entry", _stem.Value);
 
-        ApplyOps(_cache, AddSenseComposer.Build(_cache, new(_stem, "thus", Anal(_cache), Analysis: second)));
+        ApplyDirect(_cache, AddSenseComposer.Build(_cache, new(_stem, "thus", Anal(_cache), Analysis: second)));
         Assert.Equal(second.ToGuid(), Get<ILexEntry>(_cache, _stem).SensesOS.Last().MorphoSyntaxAnalysisRA.Guid);
     }
 
     [Fact]
     public void AForeignAnalysisASameAnalysisDuplicateGlossAndAnUnknownWritingSystemAreRefusedWithTheNextStep()
     {
-        var other = AddStem(_cache, "kaun", _verb);
+        var other = AddStemDirect(_cache, "kaun", _verb);
         var foreign = Assert.Throws<InvalidOperationException>(() =>
             AddSenseComposer.Build(_cache, new(_stem, "x", Anal(_cache), Analysis: other.Msa)));
         Assert.Contains("is not an analysis of entry", foreign.Message, StringComparison.Ordinal);
@@ -96,13 +184,13 @@ public sealed class AddSenseComposerTests : IDisposable
     [Fact]
     public void ASameGlossUnderAnotherAnalysisIsAllowedAndUnderTheSameOneIsRefused()
     {
-        var particle = Created(ApplyOps(_cache, AddMorphoSyntaxAnalysisComposer.Build(_cache, new(_stem,
+        var particle = Created(ApplyDirect(_cache, AddMorphoSyntaxAnalysisComposer.Build(_cache, new(_stem,
             new LexicalEntryMsa(LexicalEntryMsaKind.Stem, _particle), Gloss: "so", AnalysisWritingSystem: Anal(_cache)))),
             LexEntryMorphoSyntaxAnalysesOperationKinds.Create);
 
         Assert.Throws<InvalidOperationException>(() =>
             AddSenseComposer.Build(_cache, new(_stem, "mao", Anal(_cache), Analysis: _verbMsa)));
-        ApplyOps(_cache, AddSenseComposer.Build(_cache, new(_stem, "mao", Anal(_cache), Analysis: particle)));
+        ApplyDirect(_cache, AddSenseComposer.Build(_cache, new(_stem, "mao", Anal(_cache), Analysis: particle)));
 
         var entry = Get<ILexEntry>(_cache, _stem);
         Assert.Equal(particle.ToGuid(), entry.SensesOS.Last().MorphoSyntaxAnalysisRA.Guid);
@@ -121,7 +209,7 @@ public sealed class AddSenseComposerTests : IDisposable
     [Fact]
     public void ASenseCanBePointedAtAnotherAnalysisOfItsEntryAndTheOrphanedAnalysisIsNamedInTheRationale()
     {
-        var particle = Created(ApplyOps(_cache, AddMorphoSyntaxAnalysisComposer.Build(_cache, new(_stem,
+        var particle = Created(ApplyDirect(_cache, AddMorphoSyntaxAnalysisComposer.Build(_cache, new(_stem,
             new LexicalEntryMsa(LexicalEntryMsaKind.Stem, _particle), Gloss: "so", AnalysisWritingSystem: Anal(_cache)))),
             LexEntryMorphoSyntaxAnalysesOperationKinds.Create);
         var entry = Get<ILexEntry>(_cache, _stem);
@@ -139,7 +227,7 @@ public sealed class AddSenseComposerTests : IDisposable
     [Fact]
     public void ARepointingRefusesForeignAnalysesSameAnalysisAndNonSensesAndNamesTheNextCommand()
     {
-        var other = AddStem(_cache, "kaun", _verb);
+        var other = AddStemDirect(_cache, "kaun", _verb);
         var sense = Id(Get<ILexEntry>(_cache, _stem).SensesOS[0]);
 
         var foreign = Assert.Throws<InvalidOperationException>(() =>
@@ -180,23 +268,23 @@ public sealed class AddSenseComposerTests : IDisposable
     [Fact]
     public void ARepointingKeepsAnAffixSenseOnAnAffixAnalysis()
     {
-        var suffix = ApplyOps(_cache, AuthorLexicalEntryComposer.Build(_cache, new AuthorLexicalEntryIntent("ig",
+        var suffix = ApplyDirect(_cache, AuthorLexicalEntryComposer.Build(_cache, new AuthorLexicalEntryIntent("ig",
             Vern(_cache), MorphType(MoMorphTypeTags.kguidMorphSuffix), "not", Anal(_cache),
             new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, _verb))));
         var entryId = Created(suffix, LexDbEntriesOperationKinds.Create);
-        var second = Created(ApplyOps(_cache, AddMorphoSyntaxAnalysisComposer.Build(_cache, new(entryId,
+        var second = Created(ApplyDirect(_cache, AddMorphoSyntaxAnalysisComposer.Build(_cache, new(entryId,
             new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, _particle), Gloss: "no", AnalysisWritingSystem: Anal(_cache)))),
             LexEntryMorphoSyntaxAnalysesOperationKinds.Create);
         var entry = Get<ILexEntry>(_cache, entryId);
 
-        ApplyOps(_cache, SetSenseMsaComposer.Build(_cache, new(Id(entry.SensesOS[0]), second)));
+        ApplyDirect(_cache, SetSenseMsaComposer.Build(_cache, new(Id(entry.SensesOS[0]), second)));
         Assert.Equal(second.ToGuid(), entry.SensesOS[0].MorphoSyntaxAnalysisRA.Guid);
     }
 
     [Fact]
     public void ARepointingRefusesAnAffixAnalysisForAStemSenseAndAStemAnalysisForAnAffixSense()
     {
-        var suffix = ApplyOps(_cache, AuthorLexicalEntryComposer.Build(_cache, new AuthorLexicalEntryIntent("ig",
+        var suffix = ApplyDirect(_cache, AuthorLexicalEntryComposer.Build(_cache, new AuthorLexicalEntryIntent("ig",
             Vern(_cache), MorphType(MoMorphTypeTags.kguidMorphSuffix), "not", Anal(_cache),
             new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, _verb))));
         var affix = Get<ILexEntry>(_cache, Created(suffix, LexDbEntriesOperationKinds.Create));
