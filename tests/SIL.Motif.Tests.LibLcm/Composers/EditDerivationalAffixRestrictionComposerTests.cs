@@ -2,6 +2,7 @@ using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Runner.Apply;
 using SIL.Motif.Runner.Composers;
@@ -16,26 +17,162 @@ namespace SIL.Motif.Tests.Composers;
 
 /// <summary>Restricting the input of a derivational affix through its grammatical info.</summary>
 [Collection(LcmCacheParallelCollections.Group3)]
-public sealed class EditDerivationalAffixRestrictionComposerTests : IDisposable
+public sealed class EditDerivationalAffixRestrictionComposerTests(
+    PristineProjectFixture pristine,
+    EditDerivationalAffixRestrictionComposerTests.SharedDerivationalRestrictionCache shared)
+    : IClassFixture<EditDerivationalAffixRestrictionComposerTests.SharedDerivationalRestrictionCache>
 {
-    private readonly LcmCache _cache;
-    private readonly CanonicalId _category;
+    private readonly LcmCache _cache = shared.AcquireClean();
+    private readonly CanonicalId _category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
 
-    public EditDerivationalAffixRestrictionComposerTests(PristineProjectFixture pristine)
+    /// <summary>One initialized project cache reset between tests so setup and refusals skip reopening.</summary>
+    public sealed class SharedDerivationalRestrictionCache : IDisposable
     {
-        _cache = pristine.NewScratch();
-        _category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
+        private readonly LcmCache _cache;
+        private readonly HashSet<Guid> _initialEntries;
+        private readonly HashSet<Guid> _initialPartsOfSpeech;
+        private readonly HashSet<Guid> _initialSlots;
+        private readonly HashSet<Guid> _initialInflectionClasses;
+        private readonly bool _initialProdRestrictWasNull;
+        private readonly HashSet<Guid> _initialProdRestrictFeatures;
+        private readonly HashSet<Guid> _initialResources;
+
+        public SharedDerivationalRestrictionCache(PristineProjectFixture pristine)
+        {
+            _cache = pristine.NewScratch();
+            try
+            {
+                var allPos = AllPartsOfSpeech(_cache).ToArray();
+                _initialEntries = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances()
+                    .Select(item => item.Guid).ToHashSet();
+                _initialPartsOfSpeech = allPos.Select(item => item.Guid).ToHashSet();
+                _initialSlots = allPos.SelectMany(pos => pos.AffixSlotsOC).Select(item => item.Guid).ToHashSet();
+                _initialInflectionClasses = allPos.SelectMany(pos => pos.InflectionClassesOC)
+                    .Select(item => item.Guid).ToHashSet();
+                var prodRestrict = _cache.LangProject.MorphologicalDataOA.ProdRestrictOA;
+                _initialProdRestrictWasNull = prodRestrict is null;
+                _initialProdRestrictFeatures = prodRestrict?.PossibilitiesOS
+                    .Select(item => item.Guid).ToHashSet() ?? [];
+                _initialResources = _cache.LangProject.LexDbOA.ResourcesOC
+                    .Select(item => item.Guid).ToHashSet();
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        internal LcmCache AcquireClean()
+        {
+            Reset();
+            return _cache;
+        }
+
+        private static IEnumerable<IPartOfSpeech> AllPartsOfSpeech(LcmCache cache)
+        {
+            static IEnumerable<IPartOfSpeech> Walk(IEnumerable<ICmPossibility> items)
+            {
+                foreach (var pos in items.OfType<IPartOfSpeech>())
+                {
+                    foreach (var child in Walk(pos.SubPossibilitiesOS))
+                        yield return child;
+                    yield return pos;
+                }
+            }
+            return Walk(cache.LangProject.PartsOfSpeechOA.PossibilitiesOS);
+        }
+
+        private void Reset()
+        {
+            var allPos = AllPartsOfSpeech(_cache).ToArray();
+            var entries = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances()
+                .Where(item => !_initialEntries.Contains(item.Guid)).ToArray();
+            var morphology = _cache.LangProject.MorphologicalDataOA;
+            var prodRestrict = morphology.ProdRestrictOA;
+            var extraProdRestrict = prodRestrict?.PossibilitiesOS
+                .Where(item => !_initialProdRestrictFeatures.Contains(item.Guid)).ToArray() ?? [];
+            var dropProdRestrict = _initialProdRestrictWasNull && prodRestrict is not null;
+            var slots = allPos.SelectMany(pos => pos.AffixSlotsOC)
+                .Where(item => !_initialSlots.Contains(item.Guid)).ToArray();
+            var classes = allPos.SelectMany(pos => pos.InflectionClassesOC)
+                .Where(item => !_initialInflectionClasses.Contains(item.Guid)).ToArray();
+            var partsOfSpeech = allPos.Where(item => !_initialPartsOfSpeech.Contains(item.Guid)).ToArray();
+            var resources = _cache.LangProject.LexDbOA.ResourcesOC
+                .Where(item => !_initialResources.Contains(item.Guid)).ToArray();
+
+            if (entries.Length == 0 && extraProdRestrict.Length == 0 && !dropProdRestrict &&
+                slots.Length == 0 && classes.Length == 0 && partsOfSpeech.Length == 0 &&
+                resources.Length == 0)
+                return;
+
+            NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+            {
+                foreach (var item in entries)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in extraProdRestrict)
+                    if (item.IsValidObject) item.Delete();
+                if (dropProdRestrict && morphology.ProdRestrictOA is { IsValidObject: true })
+                    morphology.ProdRestrictOA = null;
+                foreach (var item in slots)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in classes)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in partsOfSpeech)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in resources)
+                    if (item.IsValidObject) item.Delete();
+            });
+        }
+
+        public void Dispose()
+        {
+            if (!_cache.IsDisposed) _cache.Dispose();
+        }
     }
 
-    public void Dispose()
+    private static Proposal ApplyDirect(LcmCache cache, IReadOnlyList<OperationEnvelope> operations)
     {
-        if (!_cache.IsDisposed) _cache.Dispose();
+        var proposal = Proposal(operations);
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            foreach (var operation in operations)
+                OperationHandlerRegistry.Resolve(operation.Kind, "deriv-restriction-tests")
+                    .ApplyAndCaptureEffect(cache, operation, []);
+        });
+        return proposal;
+    }
+
+    private static CanonicalId AddClassDirect(LcmCache cache, CanonicalId category, string name) =>
+        Created(ApplyDirect(cache, AuthorInflectionClassComposer.Build(cache, new(category, name, Anal(cache)))),
+            PartOfSpeechInflectionClassesOperationKinds.Create);
+
+    private static (CanonicalId Entry, CanonicalId Msa, CanonicalId Form) AddInflectionalPrefixDirect(
+        LcmCache cache, string form, CanonicalId category)
+    {
+        var proposal = ApplyDirect(cache, AuthorLexicalEntryComposer.Build(cache, new AuthorLexicalEntryIntent(
+            form, Vern(cache), MorphType(MoMorphTypeTags.kguidMorphPrefix), form, Anal(cache),
+            new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, category))));
+        return (Created(proposal, LexDbEntriesOperationKinds.Create),
+            Created(proposal, LexEntryMorphoSyntaxAnalysesOperationKinds.Create),
+            Created(proposal, LexEntryLexemeFormOperationKinds.CreateLexemeForm));
+    }
+
+    private static (CanonicalId Entry, CanonicalId Msa, CanonicalId Form) AddStemDirect(
+        LcmCache cache, string form, CanonicalId category)
+    {
+        var proposal = ApplyDirect(cache, AuthorLexicalEntryComposer.Build(cache, new AuthorLexicalEntryIntent(
+            form, Vern(cache), MorphType(MoMorphTypeTags.kguidMorphStem), form, Anal(cache),
+            new LexicalEntryMsa(LexicalEntryMsaKind.Stem, category))));
+        return (Created(proposal, LexDbEntriesOperationKinds.Create),
+            Created(proposal, LexEntryMorphoSyntaxAnalysesOperationKinds.Create),
+            Created(proposal, LexEntryLexemeFormOperationKinds.CreateLexemeForm));
     }
 
     [Fact]
     public void TheClassIsSetOnTheDerivationalInfoAndNothingElseChanges()
     {
-        var inflectionClass = AddInflectionClass(_cache, _category, "Class 1");
+        var inflectionClass = AddClassDirect(_cache, _category, "Class 1");
         var (entry, msa) = DerivationalPrefix("mi");
         var before = SoundSystemSnapshots.Read(_cache);
 
@@ -58,11 +195,11 @@ public sealed class EditDerivationalAffixRestrictionComposerTests : IDisposable
     [Fact]
     public void TheClassCanBeReplacedAndExplicitlyClearedWhileOmissionLeavesItUnchanged()
     {
-        var firstClass = AddInflectionClass(_cache, _category, "Class 1");
-        var secondClass = AddInflectionClass(_cache, _category, "Class 2");
+        var firstClass = AddClassDirect(_cache, _category, "Class 1");
+        var secondClass = AddClassDirect(_cache, _category, "Class 2");
         var (_, msa) = DerivationalPrefix("mi");
 
-        ApplyOps(_cache, EditDerivationalAffixRestrictionComposer.Build(_cache,
+        ApplyDirect(_cache, EditDerivationalAffixRestrictionComposer.Build(_cache,
             new(msa, FromInflectionClass: firstClass)));
         Assert.Equal(firstClass.ToGuid(), Get<IMoDerivAffMsa>(_cache, msa).FromInflectionClassRA!.Guid);
 
@@ -74,7 +211,7 @@ public sealed class EditDerivationalAffixRestrictionComposerTests : IDisposable
             new(msa, FromInflectionClass: secondClass));
         Assert.Equal(MoDerivAffMsaFromInflectionClassOperationKinds.SetFromInflectionClass,
             Assert.Single(replace).Kind);
-        ApplyOps(_cache, replace);
+        ApplyDirect(_cache, replace);
         Assert.Equal(secondClass.ToGuid(), Get<IMoDerivAffMsa>(_cache, msa).FromInflectionClassRA!.Guid);
 
         var clear = EditDerivationalAffixRestrictionComposer.Build(_cache,
@@ -82,7 +219,7 @@ public sealed class EditDerivationalAffixRestrictionComposerTests : IDisposable
         var clearOperation = Assert.Single(clear);
         Assert.Equal(MoDerivAffMsaFromInflectionClassOperationKinds.ClearFromInflectionClass, clearOperation.Kind);
         Assert.Empty(clearOperation.After!.Value.EnumerateObject());
-        ApplyOps(_cache, clear);
+        ApplyDirect(_cache, clear);
         Assert.Null(Get<IMoDerivAffMsa>(_cache, msa).FromInflectionClassRA);
     }
 
@@ -91,7 +228,7 @@ public sealed class EditDerivationalAffixRestrictionComposerTests : IDisposable
     {
         var features = ExceptionFeatures("Irregular", "Loan", "Travel");
         var (_, msa) = DerivationalPrefix("mi");
-        ApplyOps(_cache, EditDerivationalAffixRestrictionComposer.Build(_cache,
+        ApplyDirect(_cache, EditDerivationalAffixRestrictionComposer.Build(_cache,
             new(msa, FromExceptionFeatures: [features[0], features[1]])));
 
         var operations = EditDerivationalAffixRestrictionComposer.Build(_cache,
@@ -104,7 +241,7 @@ public sealed class EditDerivationalAffixRestrictionComposerTests : IDisposable
         Assert.Equal(features[1].Value, remove.After!.Value.GetProperty("member").GetString());
         Assert.Equal(features[2].Value, add.After!.Value.GetProperty("member").GetString());
         Assert.Equal(msa, remove.Target);
-        ApplyOps(_cache, operations);
+        ApplyDirect(_cache, operations);
         Assert.Equal(new[] { features[0], features[2] }.OrderBy(id => id.Value, StringComparer.Ordinal),
             Get<IMoDerivAffMsa>(_cache, msa).FromProdRestrictRC.Select(item => Id(item)).OrderBy(id => id.Value, StringComparer.Ordinal));
         Assert.Empty(EditDerivationalAffixRestrictionComposer.Build(_cache,
@@ -114,7 +251,7 @@ public sealed class EditDerivationalAffixRestrictionComposerTests : IDisposable
     [Fact]
     public void ClassAndFeaturesTogetherLowerToOneSetAndOneAddPerFeature()
     {
-        var inflectionClass = AddInflectionClass(_cache, _category, "Class 1");
+        var inflectionClass = AddClassDirect(_cache, _category, "Class 1");
         var features = ExceptionFeatures("Irregular", "Loan");
         var (_, msa) = DerivationalPrefix("mi");
 
@@ -130,23 +267,23 @@ public sealed class EditDerivationalAffixRestrictionComposerTests : IDisposable
     {
         var feature = Assert.Single(ExceptionFeatures("Irregular"));
         var (_, msa) = DerivationalPrefix("mi");
-        ApplyOps(_cache, EditDerivationalAffixRestrictionComposer.Build(_cache, new(msa, FromExceptionFeatures: [feature])));
+        ApplyDirect(_cache, EditDerivationalAffixRestrictionComposer.Build(_cache, new(msa, FromExceptionFeatures: [feature])));
 
         var operations = EditDerivationalAffixRestrictionComposer.Build(_cache, new(msa, FromExceptionFeatures: []));
 
         var remove = Assert.Single(operations);
         Assert.Equal(MoDerivAffMsaFromProdRestrictOperationKinds.RemoveRefFromProdRestrict, remove.Kind);
         Assert.Equal(feature.Value, remove.After!.Value.GetProperty("member").GetString());
-        ApplyOps(_cache, operations);
+        ApplyDirect(_cache, operations);
         Assert.Empty(Get<IMoDerivAffMsa>(_cache, msa).FromProdRestrictRC);
     }
 
     [Fact]
     public void ARepeatOfTheCurrentRestrictionIsANoOp()
     {
-        var inflectionClass = AddInflectionClass(_cache, _category, "Class 1");
+        var inflectionClass = AddClassDirect(_cache, _category, "Class 1");
         var (_, msa) = DerivationalPrefix("mi");
-        ApplyOps(_cache, EditDerivationalAffixRestrictionComposer.Build(_cache, new(msa, FromInflectionClass: inflectionClass)));
+        ApplyDirect(_cache, EditDerivationalAffixRestrictionComposer.Build(_cache, new(msa, FromInflectionClass: inflectionClass)));
 
         Assert.Empty(EditDerivationalAffixRestrictionComposer.Build(_cache,
             new(msa, FromInflectionClass: inflectionClass)));
@@ -155,8 +292,8 @@ public sealed class EditDerivationalAffixRestrictionComposerTests : IDisposable
     [Fact]
     public void AnInflectionalInfoIsRefusedAndTheMessageNamesTheInflectionalEditor()
     {
-        var (_, inflectionalMsa, _) = AddInflectionalPrefix(_cache, "ku", _category);
-        var inflectionClass = AddInflectionClass(_cache, _category, "Class 1");
+        var (_, inflectionalMsa, _) = AddInflectionalPrefixDirect(_cache, "ku", _category);
+        var inflectionClass = AddClassDirect(_cache, _category, "Class 1");
 
         var failure = Assert.Throws<InvalidOperationException>(() =>
             EditDerivationalAffixRestrictionComposer.Build(_cache, new(inflectionalMsa, FromInflectionClass: inflectionClass)));
@@ -203,7 +340,7 @@ public sealed class EditDerivationalAffixRestrictionComposerTests : IDisposable
     public void AClassOfAnotherCategoryIsRefused()
     {
         var other = AddCategory(_cache, "Adjective");
-        var foreign = AddInflectionClass(_cache, other, "Adjective class");
+        var foreign = AddClassDirect(_cache, other, "Adjective class");
         var (_, msa) = DerivationalPrefix("mi");
 
         var failure = Assert.Throws<InvalidOperationException>(() =>
@@ -237,7 +374,7 @@ public sealed class EditDerivationalAffixRestrictionComposerTests : IDisposable
     public void ClearMustBeTrueAndCannotBeCombinedWithAReplacementClass()
     {
         var (_, msa) = DerivationalPrefix("mi");
-        var inflectionClass = AddInflectionClass(_cache, _category, "Class 1");
+        var inflectionClass = AddClassDirect(_cache, _category, "Class 1");
         Assert.Throws<InvalidOperationException>(() => EditDerivationalAffixRestrictionComposer.Build(_cache,
             new(msa, inflectionClass, ClearFromInflectionClass: true)));
         Assert.Throws<InvalidOperationException>(() => EditDerivationalAffixRestrictionComposer.Build(_cache,
@@ -269,13 +406,13 @@ public sealed class EditDerivationalAffixRestrictionComposerTests : IDisposable
     public void TheToClassIsSetAndClearedOnTheDerivationalInfoAndOmissionLeavesItUnchanged()
     {
         var (_, msa) = DerivationalPrefix("mi");
-        var derivedClass = AddInflectionClass(_cache, _derivedCategory, "Derived class");
+        var derivedClass = AddClassDirect(_cache, _derivedCategory, "Derived class");
 
         var set = EditDerivationalAffixRestrictionComposer.Build(_cache, new(msa, ToInflectionClass: derivedClass));
 
         var setOperation = Assert.Single(set);
         Assert.Equal(MoDerivAffMsaToInflectionClassOperationKinds.SetToInflectionClass, setOperation.Kind);
-        ApplyOps(_cache, set);
+        ApplyDirect(_cache, set);
         Assert.Equal(derivedClass.ToGuid(), Get<IMoDerivAffMsa>(_cache, msa).ToInflectionClassRA!.Guid);
         Assert.Empty(EditDerivationalAffixRestrictionComposer.Build(_cache, new(msa, ToInflectionClass: derivedClass)));
         Assert.Empty(EditDerivationalAffixRestrictionComposer.Build(_cache, new(msa, FromExceptionFeatures: [])));
@@ -284,7 +421,7 @@ public sealed class EditDerivationalAffixRestrictionComposerTests : IDisposable
         var clear = EditDerivationalAffixRestrictionComposer.Build(_cache, new(msa, ClearToInflectionClass: true));
         var clearOperation = Assert.Single(clear);
         Assert.Equal(MoDerivAffMsaToInflectionClassOperationKinds.ClearToInflectionClass, clearOperation.Kind);
-        ApplyOps(_cache, clear);
+        ApplyDirect(_cache, clear);
         Assert.Null(Get<IMoDerivAffMsa>(_cache, msa).ToInflectionClassRA);
         Assert.Empty(EditDerivationalAffixRestrictionComposer.Build(_cache, new(msa, ClearToInflectionClass: true)));
     }
@@ -292,7 +429,7 @@ public sealed class EditDerivationalAffixRestrictionComposerTests : IDisposable
     [Fact]
     public void AToClassOfAnotherCategoryOrAnUnknownIdIsRefused()
     {
-        var foreign = AddInflectionClass(_cache, _category, "Source category class");
+        var foreign = AddClassDirect(_cache, _category, "Source category class");
         var (_, msa) = DerivationalPrefix("mi");
 
         var failure = Assert.Throws<InvalidOperationException>(() =>
@@ -306,7 +443,7 @@ public sealed class EditDerivationalAffixRestrictionComposerTests : IDisposable
     public void ToClassSetAndClearCannotBeCombinedAndParseAsClosedFields()
     {
         var (_, msa) = DerivationalPrefix("mi");
-        var any = AddInflectionClass(_cache, _derivedCategory, "Derived class");
+        var any = AddClassDirect(_cache, _derivedCategory, "Derived class");
         Assert.Throws<InvalidOperationException>(() => EditDerivationalAffixRestrictionComposer.Build(_cache,
             new(msa, ToInflectionClass: any, ClearToInflectionClass: true)));
         using var json = JsonDocument.Parse($$"""{"msa":"{{msa.Value}}","toInflectionClass":"{{any.Value}}"}""");
@@ -323,7 +460,7 @@ public sealed class EditDerivationalAffixRestrictionComposerTests : IDisposable
         var second = DerivationalPrefix("ma").Msa;
         var third = DerivationalPrefix("mu").Msa;
         var features = ExceptionFeatures("Irregular", "Loan");
-        ApplyOps(_cache, EditDerivationalAffixRestrictionComposer.Build(_cache,
+        ApplyDirect(_cache, EditDerivationalAffixRestrictionComposer.Build(_cache,
             new(third, ToExceptionFeatures: [features[1]])));
 
         var operations = EditDerivationalAffixRestrictionComposer.Build(_cache,
@@ -332,7 +469,7 @@ public sealed class EditDerivationalAffixRestrictionComposerTests : IDisposable
         Assert.Equal(4, operations.Count);
         Assert.Single(operations, op => op.Kind == MoDerivAffMsaToProdRestrictOperationKinds.RemoveRefToProdRestrict);
         Assert.Equal(3, operations.Count(op => op.Kind == MoDerivAffMsaToProdRestrictOperationKinds.AddRefToProdRestrict));
-        ApplyOps(_cache, operations);
+        ApplyDirect(_cache, operations);
         foreach (var msa in new[] { first, second, third })
         {
             var reloaded = Get<IMoDerivAffMsa>(_cache, msa);
@@ -349,9 +486,9 @@ public sealed class EditDerivationalAffixRestrictionComposerTests : IDisposable
         var first = DerivationalPrefix("mi").Msa;
         var second = DerivationalPrefix("ma").Msa;
         var features = ExceptionFeatures("Irregular");
-        var stem = AddStem(_cache, "kaun", _category);
+        var stem = AddStemDirect(_cache, "kaun", _category);
 
-        ApplyOps(_cache, EditDerivationalAffixRestrictionComposer.Build(_cache,
+        ApplyDirect(_cache, EditDerivationalAffixRestrictionComposer.Build(_cache,
             new(first, FromExceptionFeatures: [features[0]], AlsoMsas: [second])));
         Assert.Equal(features[0].ToGuid(), Assert.Single(Get<IMoDerivAffMsa>(_cache, second).FromProdRestrictRC).Guid);
 
@@ -373,7 +510,7 @@ public sealed class EditDerivationalAffixRestrictionComposerTests : IDisposable
     private (CanonicalId Entry, CanonicalId Msa) DerivationalPrefix(string form)
     {
         var derived = _derivedCategory = AddCategory(_cache, "Adjective");
-        var proposal = ApplyOps(_cache, AuthorLexicalEntryComposer.Build(_cache, new AuthorLexicalEntryIntent(form, Vern(_cache),
+        var proposal = ApplyDirect(_cache, AuthorLexicalEntryComposer.Build(_cache, new AuthorLexicalEntryIntent(form, Vern(_cache),
             MorphType(MoMorphTypeTags.kguidMorphPrefix), form, Anal(_cache),
             new LexicalEntryMsa(LexicalEntryMsaKind.Derivational, _category, derived))));
         return (Created(proposal, LexDbEntriesOperationKinds.Create),
