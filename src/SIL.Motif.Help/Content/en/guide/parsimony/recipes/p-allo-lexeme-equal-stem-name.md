@@ -1,6 +1,6 @@
 # Lexeme-equal stem alternates
 
-This check finds a stem-named alternate (`MoStemAllomorph`) whose form equals the entry's untagged lexeme form across all vernacular writing systems, only when four safety guards all hold: (a) phone environments, abstractness, morph type, and inflection classes match the lexeme form; (b) the lexeme form carries no stem name; (c) no sibling stem-named alternate on the same entry has an overlapping `MoStemName.Regions` feature structure; and (d) the alternate has zero external referrers (no ad hoc prohibitions, statement references, or `WfiMorphBundle` text analyses).
+This check finds a stem-named alternate (`MoStemAllomorph`) whose form equals the entry's untagged lexeme form across all vernacular writing systems, only when four safety guards all hold: (a) phone environments, abstractness, morph type, and inflection classes match the lexeme form; (b) the lexeme form carries no stem name; (c) no sibling stem-named alternate on the same entry has an overlapping `MoStemName.Regions` feature structure; and (d) the alternate has zero external referrers (no ad hoc prohibitions, statement references, `WfiMorphBundle` text analyses, or derivational affix `from_stem_name` restrictions naming the alternate's stem name).
 
 ## Analyse
 

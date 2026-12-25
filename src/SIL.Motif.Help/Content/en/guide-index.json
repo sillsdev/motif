@@ -205,7 +205,7 @@
   },
   "parsimony/recipes/p-allo-lexeme-equal-stem-name": {
     "title": "Lexeme-equal stem alternates",
-    "description": "This check finds a stem-named alternate (MoStemAllomorph) whose form equals the entry's untagged lexeme form across all vernacular writing systems, only when four safety guards all hold: (a) phone environments, abstractness, morph type, and inflection classes match the lexeme form; (b) the lexeme form carries no stem name; (c) no sibling stem-named alternate on the same entry has an overlapping MoStemName.Regions feature structure; and (d) the alternate has zero external referrers (no ad hoc prohibitions, statement references, or WfiMorphBundle text analyses)."
+    "description": "This check finds a stem-named alternate (MoStemAllomorph) whose form equals the entry's untagged lexeme form across all vernacular writing systems, only when four safety guards all hold: (a) phone environments, abstractness, morph type, and inflection classes match the lexeme form; (b) the lexeme form carries no stem name; (c) no sibling stem-named alternate on the same entry has an overlapping MoStemName.Regions feature structure; and (d) the alternate has zero external referrers (no ad hoc prohibitions, statement references, WfiMorphBundle text analyses, or derivational affix fromstemname restrictions naming the alternate's stem name)."
   },
   "parsimony/recipes/p-allo-repeated-form": {
     "title": "Subsumed allomorph forms",

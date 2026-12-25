@@ -7,8 +7,11 @@ internal sealed record StemAlternatesInput(
     IReadOnlyList<StemAlternateEntryFact> Entries,
     IReadOnlyDictionary<string, StemNameFact> StemNames,
     IReadOnlySet<string> ExternalAllomorphReferrers,
+    IReadOnlySet<string> StemNamesRequiredByAffixes,
     bool HasAnalysisEvidence,
-    bool HasStatementReferenceTable);
+    bool HasStatementReferenceTable,
+    bool HasMsaStemNameTable,
+    bool HasCompleteRegionTables);
 
 /// <summary>One lexical entry and all of its authored allomorphs (including abstract and empty-form rows).</summary>
 internal sealed record StemAlternateEntryFact(
@@ -59,22 +62,36 @@ public sealed partial class ParsimonyQuerySession
         var entries = ReadStemAlternateEntries();
         var stemNames = ReadStemNameLabelsOnly();
         return new StemAlternatesInput(entries, stemNames,
-            new HashSet<string>(StringComparer.OrdinalIgnoreCase), HasAnalysisEvidence: false,
-            HasStatementReferenceTable: false);
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            HasAnalysisEvidence: false,
+            HasStatementReferenceTable: false,
+            HasMsaStemNameTable: false,
+            HasCompleteRegionTables: false);
     }
 
     /// <summary>
     /// Reads all authored allomorphs, full <c>MoStemName.Regions</c> feature-structure trees, and all external
-    /// allomorph referrers from grammar facts and (when attached) analysis evidence.
+    /// allomorph and stem-name referrers from grammar facts and (when attached) analysis evidence.
     /// </summary>
     internal StemAlternatesInput ReadLexemeEqualStemNameInput()
     {
-        RequireSections("allomorphs", "environments", "features", "adhoc_prohibitions");
+        RequireSections([.. StatementReferenceSections, "features"]);
         var entries = ReadStemAlternateEntries();
-        var stemNames = ReadStemNamesWithRegions();
+        var hasCompleteRegionTables = HasTable("facts", "stem_name") &&
+            HasTable("facts", "stem_name_region") &&
+            HasTable("facts", "feature_assignment");
+        var stemNames = hasCompleteRegionTables
+            ? ReadStemNamesWithRegions()
+            : new Dictionary<string, StemNameFact>(StringComparer.Ordinal);
         var hasStatementRef = HasTable("facts", "statement_reference");
+        var hasMsaStemName = HasTable("facts", "msa_stem_name");
         var referrers = ReadExternalAllomorphReferrers(hasStatementRef);
-        return new StemAlternatesInput(entries, stemNames, referrers, HasEvidence, hasStatementRef);
+        var affixStemNames = hasMsaStemName
+            ? ReadStemNamesRequiredByAffixes()
+            : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        return new StemAlternatesInput(entries, stemNames, referrers, affixStemNames,
+            HasEvidence, hasStatementRef, hasMsaStemName, hasCompleteRegionTables);
     }
 
     private IReadOnlyList<StemAlternateEntryFact> ReadStemAlternateEntries()
@@ -241,8 +258,11 @@ public sealed partial class ParsimonyQuerySession
                 if (row.Kind == "closed" && row.ValueGuid is not null)
                     items.Add(new StemFeatureAssignmentFact(row.Feature, "closed", row.ValueGuid, null));
                 else if (row.Kind == "complex" && row.ChildFsId is { } childId)
-                    items.Add(new StemFeatureAssignmentFact(row.Feature, "complex", null,
-                        BuildFeatureNode(childId, assignments, visiting)));
+                {
+                    var child = BuildFeatureNode(childId, assignments, visiting);
+                    if (!child.IsComplete) return new StemFeatureNodeFact([], IsComplete: false);
+                    items.Add(new StemFeatureAssignmentFact(row.Feature, "complex", null, child));
+                }
                 else
                     return new StemFeatureNodeFact([], IsComplete: false);
             }
@@ -282,6 +302,16 @@ public sealed partial class ParsimonyQuerySession
             while (reader.Read()) referrers.Add(reader.GetString(0));
         }
         return referrers;
+    }
+
+    private HashSet<string> ReadStemNamesRequiredByAffixes()
+    {
+        var stemNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using var command = NewCommand();
+        command.CommandText = "SELECT DISTINCT stem_name_guid FROM facts.msa_stem_name WHERE role='from_stem_name';";
+        using var reader = command.ExecuteReader();
+        while (reader.Read()) stemNames.Add(reader.GetString(0));
+        return stemNames;
     }
 
     private bool HasTable(string schema, string table)

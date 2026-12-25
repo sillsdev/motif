@@ -17,7 +17,7 @@ public sealed class StemAlternatesMeasureTests(PristineProjectFixture pristine) 
     private const string SameShapeMeasure = "P-allo-same-shape-stem-name";
     private const string LexemeEqualMeasure = "P-allo-lexeme-equal-stem-name";
     private static readonly string[] SameShapeSections = ["allomorphs", "environments"];
-    private static readonly string[] LexemeEqualSections = ["allomorphs", "environments", "features", "adhoc_prohibitions"];
+    private static readonly string[] LexemeEqualSections = [.. ParsimonyQuerySession.StatementReferenceSections, "features"];
     private readonly ParsimonyFactsSessionHarness _harness = new(pristine);
 
     public void Dispose() => _harness.Dispose();
@@ -189,6 +189,17 @@ public sealed class StemAlternatesMeasureTests(PristineProjectFixture pristine) 
                 "INSERT INTO adhoc_other(prohibition_guid, ordinal, target_guid, target_kind) " +
                 "VALUES ($p0, 0, $p1, 'allomorph');",
                 Id(997), Id(61));
+
+            // Entry 7: blocked by Guard (d) (derivational affix requires the alternate's stem name).
+            StemNameWithClosedRegion(connection, Id(704), "deriv-sn", 23, (Id(601), Id(504)));
+            Entry(connection, Id(7), 7, "stem");
+            StemAllomorphRow(connection, Id(71), Id(7), 0, "kora", stemName: Id(704));
+            StemAllomorphRow(connection, Id(72), Id(7), 1, "kora", stemName: null);
+            Entry(connection, Id(8), 8, "suffix");
+            Msa(connection, Id(80), Id(8), "derivational");
+            Insert(connection,
+                "INSERT INTO msa_stem_name(msa_guid, role, stem_name_guid) VALUES ($p0, 'from_stem_name', $p1);",
+                Id(80), Id(704));
         });
 
         Assert.Equal(ParsimonyMeasureStatus.Computed, result.Run.Status);
@@ -324,21 +335,29 @@ public sealed class StemAlternatesMeasureTests(PristineProjectFixture pristine) 
             MeasureCatalog.Find(SameShapeMeasure)!,
             new StemAlternatesInput([new StemAlternateEntryFact("entry-1", allomorphs)],
                 stemNames ?? new Dictionary<string, StemNameFact>(StringComparer.Ordinal),
-                new HashSet<string>(StringComparer.OrdinalIgnoreCase), false, false),
+                new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+                new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+                false, false, false, false),
             Context());
 
     private static ParsimonyMeasureResult RunLexemeEqual(IReadOnlyList<StemAllomorphFact> allomorphs,
         IReadOnlyDictionary<string, StemNameFact> stemNames,
         IReadOnlySet<string>? referrers = null,
+        IReadOnlySet<string>? affixStemNames = null,
         bool hasAnalysisEvidence = true,
-        bool hasStatementReferenceTable = true) =>
+        bool hasStatementReferenceTable = true,
+        bool hasMsaStemNameTable = true,
+        bool hasCompleteRegionTables = true) =>
         MeasureRunner.DecideLexemeEqualStemNameAlternates(
             MeasureCatalog.Find(LexemeEqualMeasure)!,
             new StemAlternatesInput([new StemAlternateEntryFact("entry-1", allomorphs)],
                 stemNames,
                 referrers ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+                affixStemNames ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase),
                 hasAnalysisEvidence,
-                hasStatementReferenceTable),
+                hasStatementReferenceTable,
+                hasMsaStemNameTable,
+                hasCompleteRegionTables),
             Context());
 
     [Fact]
@@ -510,6 +529,28 @@ public sealed class StemAlternatesMeasureTests(PristineProjectFixture pristine) 
         Assert.Empty(RunLexemeEqual(
             [Stem("alt", 0, "kato", "sn-no-regions"), Stem("lex", 1, "kato")],
             stemNames).Findings);
+
+        // Negative: empty region does not satisfy NonEmptyRegionCount = 1.
+        Assert.Empty(RunLexemeEqual(
+            [Stem("alt", 0, "kato", "sn-empty-region"), Stem("lex", 1, "kato")],
+            stemNames).Findings);
+
+        // Negative: nested incomplete child blocks safe drop even beside a conflicting closed feature.
+        var nestedIncomplete = new Dictionary<string, StemNameFact>(stemNames)
+        {
+            ["sn-nested-incomplete"] = new("sn-nested-incomplete", "nested-inc", 1,
+            [
+                new StemFeatureNodeFact(
+                [
+                    new StemFeatureAssignmentFact("num", "closed", "sg", null),
+                    new StemFeatureAssignmentFact("agr", "complex", null,
+                        new StemFeatureNodeFact([], IsComplete: false)),
+                ]),
+            ]),
+        };
+        Assert.Empty(RunLexemeEqual(
+            [Stem("alt", 0, "kato", "sn-nested-incomplete"), Stem("sib", 1, "katu", "sn-sg-acc"), Stem("lex", 2, "kato")],
+            nestedIncomplete).Findings);
     }
 
     [Fact]
@@ -524,12 +565,27 @@ public sealed class StemAlternatesMeasureTests(PristineProjectFixture pristine) 
         Assert.Empty(RunLexemeEqual(allomorphs, stemNames,
             referrers: new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "ALT" }).Findings);
 
+        Assert.Empty(RunLexemeEqual(allomorphs, stemNames,
+            affixStemNames: new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "SN-1" }).Findings);
+
         var noEvidence = RunLexemeEqual(allomorphs, stemNames, hasAnalysisEvidence: false);
         Assert.Equal(ParsimonyMeasureStatus.Inconclusive, noEvidence.Run.Status);
         Assert.Empty(noEvidence.Findings);
+        Assert.DoesNotContain("_", noEvidence.NoteReason ?? string.Empty, StringComparison.Ordinal);
 
         var noStmtRef = RunLexemeEqual(allomorphs, stemNames, hasStatementReferenceTable: false);
         Assert.Equal(ParsimonyMeasureStatus.Inconclusive, noStmtRef.Run.Status);
         Assert.Empty(noStmtRef.Findings);
+        Assert.DoesNotContain("_", noStmtRef.NoteReason ?? string.Empty, StringComparison.Ordinal);
+
+        var noMsaStemName = RunLexemeEqual(allomorphs, stemNames, hasMsaStemNameTable: false);
+        Assert.Equal(ParsimonyMeasureStatus.Inconclusive, noMsaStemName.Run.Status);
+        Assert.Empty(noMsaStemName.Findings);
+        Assert.DoesNotContain("_", noMsaStemName.NoteReason ?? string.Empty, StringComparison.Ordinal);
+
+        var noRegionTables = RunLexemeEqual(allomorphs, stemNames, hasCompleteRegionTables: false);
+        Assert.Equal(ParsimonyMeasureStatus.Inconclusive, noRegionTables.Run.Status);
+        Assert.Empty(noRegionTables.Findings);
+        Assert.DoesNotContain("_", noRegionTables.NoteReason ?? string.Empty, StringComparison.Ordinal);
     }
 }

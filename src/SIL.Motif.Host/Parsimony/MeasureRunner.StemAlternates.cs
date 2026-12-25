@@ -22,6 +22,7 @@ public static partial class MeasureRunner
         long redundant = 0;
         foreach (var entry in input.Entries.OrderBy(item => item.EntryGuid, StringComparer.Ordinal))
         {
+            context.Cancellation.ThrowIfCancellationRequested();
             if (entry.Allomorphs.Count < 2) continue;
             var maxOrdinal = entry.Allomorphs.Max(item => item.Ordinal);
             var stemNamedAlternates = entry.Allomorphs
@@ -33,6 +34,7 @@ public static partial class MeasureRunner
 
             foreach (var group in stemNamedAlternates.GroupBy(ShapeKeyOf)
                          .OrderBy(item => item.Key.MorphType, StringComparer.Ordinal)
+                         .ThenBy(item => item.Key.IsAbstract)
                          .ThenBy(item => item.Key.Forms, StringComparer.Ordinal)
                          .ThenBy(item => item.Key.PhoneEnvironments, StringComparer.Ordinal)
                          .ThenBy(item => item.Key.InflectionClasses, StringComparer.Ordinal))
@@ -94,14 +96,25 @@ public static partial class MeasureRunner
                 "analysis evidence is not attached, so external referrers to stem-named alternates cannot be checked.");
         if (!input.HasStatementReferenceTable)
             return Result(measure, ParsimonyMeasureStatus.Inconclusive, 0, 0, [],
-                "The facts.statement_reference table is unavailable, so zero external rule referrers cannot be " +
-                "verified for safe-drop detection.",
-                "the grammar facts do not include statement_reference, so external referrers cannot be checked.");
+                "Statement references are unavailable in the grammar facts, so zero external rule referrers cannot " +
+                "be verified for safe-drop detection.",
+                "the grammar facts do not include statement references, so external referrers cannot be checked.");
+        if (!input.HasMsaStemNameTable)
+            return Result(measure, ParsimonyMeasureStatus.Inconclusive, 0, 0, [],
+                "Derivational affix stem-name restrictions are unavailable in the grammar facts, so safe-drop " +
+                "detection cannot verify that no affix requires this stem name.",
+                "the grammar facts do not include derivational affix stem-name restrictions, so safe drops cannot be verified.");
+        if (!input.HasCompleteRegionTables)
+            return Result(measure, ParsimonyMeasureStatus.Inconclusive, 0, 0, [],
+                "Stem-name region feature tables are incomplete in the grammar facts, so sibling region overlap " +
+                "cannot be verified for safe-drop detection.",
+                "the grammar facts do not include complete stem-name region tables, so region overlap cannot be checked.");
 
         var findings = new List<ParsimonyFinding>();
         long eligible = 0;
         foreach (var entry in input.Entries.OrderBy(item => item.EntryGuid, StringComparer.Ordinal))
         {
+            context.Cancellation.ThrowIfCancellationRequested();
             if (entry.Allomorphs.Count < 2) continue;
             var orderedAllomorphs = entry.Allomorphs.OrderBy(item => item.Ordinal).ToArray();
             var lexeme = orderedAllomorphs[^1];
@@ -129,8 +142,9 @@ public static partial class MeasureRunner
                     sibling.Guid != alt.Guid &&
                     StemNamesCanOverlap(alt.StemNameGuid!, sibling.StemNameGuid!, input.StemNames));
                 if (overlapsSibling) continue;
-                // Guard (d): zero external referrers (ad hoc prohibitions, statement references, analysis morph bundles).
+                // Guard (d): zero external referrers or derivational affix stem-name restrictions.
                 if (input.ExternalAllomorphReferrers.Contains(alt.Guid)) continue;
+                if (input.StemNamesRequiredByAffixes.Contains(alt.StemNameGuid!)) continue;
 
                 var identity = ParsimonyFindingIdentity.LexemeEqualStemNameIdentity(entry.EntryGuid, alt.Guid);
                 var digest = JsonSerializer.Serialize(new
@@ -153,7 +167,7 @@ public static partial class MeasureRunner
                     "and inflection classes.",
                     "All four safety guards hold: matching shape, untagged lexeme form, no overlapping sibling " +
                     "stem-name regions, and zero external referrers (ad hoc prohibitions, statement references, " +
-                    "and WfiMorphBundle analyses).",
+                    "WfiMorphBundle analyses, and derivational affix stem-name restrictions).",
                     "Candidate to drop via compose-batch; verify with a Trial/parser check that all approved " +
                     "readings remain unchanged.",
                 };
@@ -199,8 +213,18 @@ public static partial class MeasureRunner
         IReadOnlyDictionary<string, StemNameFact> stemNames) =>
         stemNames.TryGetValue(stemNameGuid, out var fact) &&
         fact.Regions.Count > 0 &&
-        fact.Regions.Count >= fact.NonEmptyRegionCount &&
-        fact.Regions.All(region => region.IsComplete);
+        fact.Regions.All(region => IsNodeComplete(region, 0)) &&
+        fact.Regions.Count(region => region.Assignments.Count > 0) >= fact.NonEmptyRegionCount;
+
+    private static bool IsNodeComplete(StemFeatureNodeFact node, int depth)
+    {
+        if (!node.IsComplete || depth > MaxUnificationDepth) return false;
+        foreach (var assignment in node.Assignments)
+            if (assignment.Kind == "complex" &&
+                (assignment.Child is null || !IsNodeComplete(assignment.Child, depth + 1)))
+                return false;
+        return true;
+    }
 
     /// <summary>
     /// Returns true if any region of <paramref name="leftGuid"/> can unify/overlap with any region of
