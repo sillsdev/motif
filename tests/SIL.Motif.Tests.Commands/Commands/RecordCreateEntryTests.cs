@@ -2026,4 +2026,258 @@ public sealed class RecordCreateEntryTests(PristineProjectFixture pristine) : ID
         Assert.Equal(Normalized(File.ReadAllText(createdFile), schemaAfter, exporter), Normalized(exporter.Export(created).Text!, schemaAfter, exporter));
         Assert.Equal(Normalized(File.ReadAllText(existingFile), schemaAfter, exporter), Normalized(exporter.Export(seed.Main).Text!, schemaAfter, exporter));
     }
+
+    private static Guid AddEntryWithSubsenses(Seed seed)
+    {
+        Guid donor = default;
+        using var lease = ProjectApplyLease.TryAcquire(seed.Project)!;
+        using var cache = new FwDataProjectLoader().LoadCacheForWrite(seed.Project, lease);
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var services = cache.ServiceLocator;
+            var pos = services.GetInstance<IPartOfSpeechRepository>().AllInstances()
+                .First(item => item.Name.get_String(cache.DefaultAnalWs).Text == "zznoun");
+            var entry = services.GetInstance<ILexEntryFactory>().Create();
+            donor = entry.Guid;
+            var form = services.GetInstance<IMoStemAllomorphFactory>().Create();
+            entry.LexemeFormOA = form;
+            form.MorphTypeRA = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphStem);
+            form.Form.set_String(cache.DefaultVernWs, "zzsubbase");
+            var msa = services.GetInstance<IMoStemMsaFactory>().Create();
+            entry.MorphoSyntaxAnalysesOC.Add(msa);
+            msa.PartOfSpeechRA = pos;
+            var sense = services.GetInstance<ILexSenseFactory>().Create();
+            entry.SensesOS.Add(sense);
+            sense.MorphoSyntaxAnalysisRA = msa;
+            sense.Gloss.set_String(cache.DefaultAnalWs, "zzparent");
+            var first = services.GetInstance<ILexSenseFactory>().Create();
+            sense.SensesOS.Add(first);
+            first.MorphoSyntaxAnalysisRA = msa;
+            first.Gloss.set_String(cache.DefaultAnalWs, "zzsubone");
+            first.Definition.set_String(cache.DefaultAnalWs, "zzdefone");
+            var example = services.GetInstance<ILexExampleSentenceFactory>().Create();
+            first.ExamplesOS.Add(example);
+            example.Example.set_String(cache.DefaultVernWs, "zzsubex");
+            var nested = services.GetInstance<ILexSenseFactory>().Create();
+            first.SensesOS.Add(nested);
+            nested.MorphoSyntaxAnalysisRA = msa;
+            nested.Gloss.set_String(cache.DefaultAnalWs, "zzsubnested");
+            var second = services.GetInstance<ILexSenseFactory>().Create();
+            sense.SensesOS.Add(second);
+            second.MorphoSyntaxAnalysisRA = msa;
+            second.Gloss.set_String(cache.DefaultAnalWs, "zzsubtwo");
+        });
+        new FwDataProjectLoader().Save(cache);
+        return donor;
+    }
+
+    [Fact]
+    public void ANewEntryWithSubsensesAndNestedSubsenseRoundTrips()
+    {
+        var seed = Seeded();
+        var donor = AddEntryWithSubsenses(seed);
+        var file = NewFile(seed, donor, document =>
+        {
+            var form = (RecordAlternatives)Form(document)["form"]!;
+            form[form.Items[0].Key] = new RecordScalar("zznewsub");
+        });
+        Guid created;
+        using (var readCache = new FwDataProjectLoader().LoadCache(seed.Project))
+            created = RecordFileReader.Read(File.ReadAllText(file), Exported(readCache, seed.Main).Schema.Schema, default)
+                .Document!.Data.Guid!.Value;
+
+        var dry = RecordImportCommand.Run(new(seed.Project, file, Limit: 50), TestActors.Person);
+        Assert.True(dry.Succeeded, dry.Refusal?.Message);
+        Assert.True(dry.Value!.RefusalCount == 0,
+            string.Join("; ", dry.Value.Refusals?.Select(r => $"{r.Code} {r.Field} {r.Reason}") ?? []));
+
+        StageFinalizeApply(seed.Project, file);
+
+        using var reopened = new FwDataProjectLoader().LoadCache(seed.Project);
+        var entry = reopened.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(created);
+        var top = Assert.Single(entry.SensesOS);
+        Assert.Equal(["zzsubone", "zzsubtwo"], top.SensesOS.Select(s => s.Gloss.get_String(reopened.DefaultAnalWs).Text));
+        Assert.Equal("zzdefone", top.SensesOS[0].Definition.get_String(reopened.DefaultAnalWs).Text);
+        Assert.Equal(entry.MorphoSyntaxAnalysesOC.First().Guid, top.SensesOS[0].MorphoSyntaxAnalysisRA.Guid);
+        Assert.Equal("zzsubex", Assert.Single(top.SensesOS[0].ExamplesOS).Example.get_String(reopened.DefaultVernWs).Text);
+        var nested = Assert.Single(top.SensesOS[0].SensesOS);
+        Assert.Equal("zzsubnested", nested.Gloss.get_String(reopened.DefaultAnalWs).Text);
+        Assert.Equal(entry.MorphoSyntaxAnalysesOC.First().Guid, nested.MorphoSyntaxAnalysisRA.Guid);
+        var schemaAfter = ProjectRecordSchema.Generate(reopened, ProjectRecordSchema.LexiconEntryOverlay);
+        var exporter = new ProjectRecordExporter(reopened, schemaAfter);
+        Assert.Equal(Normalized(File.ReadAllText(file), schemaAfter, exporter), Normalized(exporter.Export(created).Text!, schemaAfter, exporter));
+    }
+
+    [Fact]
+    public void AnExistingSenseGainsOrderedSubsensesAndNestedSubsenseAndRoundTrips()
+    {
+        var seed = Seeded();
+        var donor = AddEntryWithSubsenses(seed);
+        Guid existingSub = default;
+        using (var lease = ProjectApplyLease.TryAcquire(seed.Project)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(seed.Project, lease))
+        {
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(seed.Main);
+                var sub = cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+                entry.SensesOS[0].SensesOS.Add(sub);
+                sub.MorphoSyntaxAnalysisRA = entry.SensesOS[0].MorphoSyntaxAnalysisRA;
+                sub.Gloss.set_String(cache.DefaultAnalWs, "zzkept");
+                existingSub = sub.Guid;
+            });
+            new FwDataProjectLoader().Save(cache);
+        }
+
+        var firstAdded = Guid.NewGuid();
+        var nestedAdded = Guid.NewGuid();
+        var secondAdded = Guid.NewGuid();
+        string file;
+        using (var cache = new FwDataProjectLoader().LoadCache(seed.Project))
+        {
+            var (schema, document) = Exported(cache, seed.Main);
+            foreach (var ws in Exported(cache, donor).Document.WritingSystems)
+                if (document.WritingSystems.All(item => item.Key != ws.Key))
+                    document.WritingSystems.Add(ws);
+            var top = Sense(document);
+            var msaRef = top["morpho-syntax-analysis"];
+            var subs = (RecordList)top["senses"]!;
+
+            var first = new RecordObject { Guid = firstAdded };
+            first["gloss"] = new RecordAlternatives().Add("en", new RecordScalar("zzaddedone"));
+            first["definition"] = new RecordAlternatives().Add("en", new RecordScalar("zzaddeddef"));
+            first["morpho-syntax-analysis"] = msaRef;
+            var ex = new RecordObject { Guid = Guid.NewGuid() };
+            ex["example"] = new RecordAlternatives().Add(cache.DefaultVernWs == 0 ? "en" : cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs),
+                new RecordScalar("zzaddedex"));
+            first["examples"] = new RecordList().Add(ex);
+            var nested = new RecordObject { Guid = nestedAdded };
+            nested["gloss"] = new RecordAlternatives().Add("en", new RecordScalar("zzaddednested"));
+            nested["morpho-syntax-analysis"] = msaRef;
+            first["senses"] = new RecordList().Add(nested);
+
+            var second = new RecordObject { Guid = secondAdded };
+            second["gloss"] = new RecordAlternatives().Add("en", new RecordScalar("zzaddedtwo"));
+            second["morpho-syntax-analysis"] = msaRef;
+
+            subs.Add(first);
+            subs.Add(second);
+            file = Path.Combine(_folder, "add-subsenses.md");
+            File.WriteAllText(file, RecordFileWriter.Write(document, schema.Schema));
+        }
+
+        var dry = RecordImportCommand.Run(new(seed.Project, file, Limit: 50), TestActors.Person);
+        Assert.True(dry.Succeeded, dry.Refusal?.Message);
+        Assert.True(dry.Value!.RefusalCount == 0,
+            string.Join("; ", dry.Value.Refusals?.Select(r => $"{r.Code} {r.Field} {r.Reason}") ?? []));
+
+        StageFinalizeApply(seed.Project, file);
+
+        using var reopened = new FwDataProjectLoader().LoadCache(seed.Project);
+        var topAfter = reopened.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(seed.Main).SensesOS[0];
+        Assert.Equal([existingSub, firstAdded, secondAdded], topAfter.SensesOS.Select(s => s.Guid));
+        Assert.Equal(["zzkept", "zzaddedone", "zzaddedtwo"], topAfter.SensesOS.Select(s => s.Gloss.get_String(reopened.DefaultAnalWs).Text));
+        Assert.Equal("zzaddeddef", topAfter.SensesOS[1].Definition.get_String(reopened.DefaultAnalWs).Text);
+        Assert.Equal("zzaddedex", Assert.Single(topAfter.SensesOS[1].ExamplesOS).Example.get_String(reopened.DefaultVernWs).Text);
+        var nestedAfter = Assert.Single(topAfter.SensesOS[1].SensesOS);
+        Assert.Equal(nestedAdded, nestedAfter.Guid);
+        Assert.Equal("zzaddednested", nestedAfter.Gloss.get_String(reopened.DefaultAnalWs).Text);
+        var schemaAfter = ProjectRecordSchema.Generate(reopened, ProjectRecordSchema.LexiconEntryOverlay);
+        var exporter = new ProjectRecordExporter(reopened, schemaAfter);
+        Assert.Equal(Normalized(File.ReadAllText(file), schemaAfter, exporter), Normalized(exporter.Export(seed.Main).Text!, schemaAfter, exporter));
+    }
+
+    [Fact]
+    public void AnExistingSubsenseCanBeEditedAndRemovedByRecordImport()
+    {
+        var seed = Seeded();
+        var donor = AddEntryWithSubsenses(seed);
+        Guid keep = default, drop = default;
+        using (var lease = ProjectApplyLease.TryAcquire(seed.Project)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(seed.Project, lease))
+        {
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(seed.Main);
+                var top = entry.SensesOS[0];
+                var first = cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+                top.SensesOS.Add(first);
+                first.MorphoSyntaxAnalysisRA = top.MorphoSyntaxAnalysisRA;
+                first.Gloss.set_String(cache.DefaultAnalWs, "zzold");
+                keep = first.Guid;
+                var second = cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+                top.SensesOS.Add(second);
+                second.MorphoSyntaxAnalysisRA = top.MorphoSyntaxAnalysisRA;
+                second.Gloss.set_String(cache.DefaultAnalWs, "zzremove");
+                drop = second.Guid;
+            });
+            new FwDataProjectLoader().Save(cache);
+        }
+
+        string file;
+        using (var cache = new FwDataProjectLoader().LoadCache(seed.Project))
+        {
+            var (schema, document) = Exported(cache, seed.Main);
+            foreach (var ws in Exported(cache, donor).Document.WritingSystems)
+                if (document.WritingSystems.All(item => item.Key != ws.Key))
+                    document.WritingSystems.Add(ws);
+            var subs = (RecordList)Sense(document)["senses"]!;
+            var kept = (RecordObject)subs.Items[0];
+            ((RecordAlternatives)kept["gloss"]!)["en"] = new RecordScalar("zzedited");
+            kept["definition"] = new RecordAlternatives().Add("en", new RecordScalar("zzediteddef"));
+            var remaining = new RecordList().Add(kept);
+            Sense(document)["senses"] = remaining;
+            file = Path.Combine(_folder, "edit-remove-subsense.md");
+            File.WriteAllText(file, RecordFileWriter.Write(document, schema.Schema));
+        }
+
+        var dry = RecordImportCommand.Run(new(seed.Project, file, Limit: 50), TestActors.Person);
+        Assert.True(dry.Succeeded, dry.Refusal?.Message);
+        Assert.True(dry.Value!.RefusalCount == 0,
+            string.Join("; ", dry.Value.Refusals?.Select(r => $"{r.Code} {r.Field} {r.Reason}") ?? []));
+
+        StageFinalizeApply(seed.Project, file);
+
+        using var reopened = new FwDataProjectLoader().LoadCache(seed.Project);
+        var topAfter = reopened.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(seed.Main).SensesOS[0];
+        var only = Assert.Single(topAfter.SensesOS);
+        Assert.Equal(keep, only.Guid);
+        Assert.Equal("zzedited", only.Gloss.get_String(reopened.DefaultAnalWs).Text);
+        Assert.Equal("zzediteddef", only.Definition.get_String(reopened.DefaultAnalWs).Text);
+        Assert.False(reopened.ServiceLocator.ObjectRepository.TryGetObject(drop, out _));
+        var schemaAfter = ProjectRecordSchema.Generate(reopened, ProjectRecordSchema.LexiconEntryOverlay);
+        var exporter = new ProjectRecordExporter(reopened, schemaAfter);
+        Assert.Equal(Normalized(File.ReadAllText(file), schemaAfter, exporter), Normalized(exporter.Export(seed.Main).Text!, schemaAfter, exporter));
+    }
+
+    [Fact]
+    public void ANewComplexFormRefusesItsOwnSubsenseAsAComponent()
+    {
+        var seed = Seeded();
+        var file = NewFile(seed, seed.Complex, document =>
+        {
+            var form = (RecordAlternatives)Form(document)["form"]!;
+            form[form.Items[0].Key] = new RecordScalar("zzselfsub");
+            var top = Sense(document);
+            var sub = Copy(top);
+            var subGuid = Guid.NewGuid();
+            sub.Guid = subGuid;
+            sub["senses"] = null;
+            ((RecordAlternatives)sub["gloss"]!)["en"] = new RecordScalar("zzsub");
+            top["senses"] = new RecordList().Add(sub);
+            var oldRef = ((RecordScalar)((RecordList)Ref(document)["component-lexemes"]!).Items[0]).Text;
+            var guidStart = oldRef.IndexOf("guid=", StringComparison.Ordinal) + 5;
+            var oldGuid = oldRef.Substring(guidStart, 36);
+            Ref(document)["component-lexemes"] = new RecordList()
+                .Add(new RecordScalar(oldRef.Replace(oldGuid, subGuid.ToString("D"), StringComparison.Ordinal)));
+            Ref(document)["primary-lexemes"] = null;
+        });
+
+        var outcome = RecordImportCommand.Run(new(seed.Project, file, DraftName), TestActors.Person);
+
+        Assert.False(outcome.Succeeded);
+        Assert.True(outcome.Refusal!.Code == RefusalCodes.RecordImportCreateShape,
+            $"{outcome.Refusal.Code}: {outcome.Refusal.Message}");
+        Assert.Contains("not the entry itself or one of its own senses", outcome.Refusal.Message, StringComparison.Ordinal);
+    }
 }

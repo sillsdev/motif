@@ -305,6 +305,7 @@ Covered	LexSense	semantics-note	LexSense.SemanticsNote	SetRich	text/setRichStrin
 Covered	LexSense	semantics-note	LexSense.SemanticsNote	ClearRich	text/setRichString	-	-
 Covered	LexSense	sense-type	LexSense.SenseType	Set	lexical/lexSense/setSenseType	-	-
 Covered	LexSense	sense-type	LexSense.SenseType	Clear	lexical/lexSense/clearSenseType	-	-
+Covered	LexSense	senses	LexSense.Senses	AddObject	lexical/lexSense/createSenses	-	-
 Covered	LexSense	senses	LexSense.Senses	RemoveObject	lexical/lexSense/remove	-	-
 Covered	LexSense	socio-linguistics-note	LexSense.SocioLinguisticsNote	SetPlainRich	lexical/lexSense/setSocioLinguisticsNote	-	-
 Covered	LexSense	socio-linguistics-note	LexSense.SocioLinguisticsNote	SetRich	text/setRichString	-	-
@@ -1059,7 +1060,6 @@ OtherFields	LexSense	extended-note	LexSense.ExtendedNote	MoveObject	none	NoOpera
 OtherFields	LexSense	pictures	LexSense.Pictures	AddObject	none	NoOperationKind	-
 OtherFields	LexSense	pictures	LexSense.Pictures	RemoveObject	none	NoOperationKind	-
 OtherFields	LexSense	pictures	LexSense.Pictures	MoveObject	none	NoOperationKind	-
-OtherFields	LexSense	senses	LexSense.Senses	AddObject	none	NoOperationKind	-
 OtherFields	LexSense	senses	LexSense.Senses	MoveObject	none	NoOperationKind	-
 OtherFields	LexSense	thesaurus-items	LexSense.ThesaurusItems	AddReference	none	NoOperationKind	-
 OtherFields	LexSense	thesaurus-items	LexSense.ThesaurusItems	RemoveReference	none	NoOperationKind	-
@@ -1824,6 +1824,7 @@ ComputedFields	LexEntry	head-word	LexEntry.HeadWord	ClearRich	none	ComputedField
 # Handler	lexical/lexSense/clearSocioLinguisticsNote	LexSense	SocioLinguisticsNote	ClearRich	Forbidden	-		Unspecified	True
 # Handler	lexical/lexSense/clearStatus	LexSense	Status	Clear	Forbidden	-		Unspecified	False
 # Handler	lexical/lexSense/createExamples	LexSense	Examples	AddObject	RequiredWhenNonempty	-	LexExampleSentence	Unspecified	False
+# Handler	lexical/lexSense/createSenses	LexSense	Senses	AddObject	RequiredWhenNonempty	-	LexSense	Unspecified	False
 # Handler	lexical/lexSense/delete	(no direct field edit)
 # Handler	lexical/lexSense/merge	(no direct field edit)
 # Handler	lexical/lexSense/moveToEntry	(no direct field edit)
