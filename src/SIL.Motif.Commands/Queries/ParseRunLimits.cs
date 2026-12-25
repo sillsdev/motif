@@ -46,12 +46,14 @@ public static class ParseRunLimits
     /// <param name="policy">The limit policy the run is held to.</param>
     /// <param name="parserPath">The parser the run measures with; only a measurement by the same bytes is followed.</param>
     /// <param name="assessmentKind">The primary stored Assessment kind whose earlier safety net is consulted.</param>
+    /// <param name="collect">When supplied, only earlier measurements with the exact same collect set qualify.</param>
     internal static Assess.BeforeAssessmentReuse.AdoptedSafetyNet ForRun(MotifDatabase database, ParserAttemptRate rate,
-        BaselineToken? baseline, SelectionParsingLimits policy, string? parserPath, string? assessmentKind = null)
+        BaselineToken? baseline, SelectionParsingLimits policy, string? parserPath, string? assessmentKind = null,
+        IReadOnlyList<AssessmentKind>? collect = null)
     {
         var limits = Resolve(policy, rate);
         return policy.TimeMode != SelectionTimeLimitMode.Explicit && baseline is not null
-            ? Assess.BeforeAssessmentReuse.AdoptEarlierSafetyNet(database, baseline, limits, parserPath, assessmentKind)
+            ? Assess.BeforeAssessmentReuse.AdoptEarlierSafetyNet(database, baseline, limits, parserPath, assessmentKind, collect)
             : new Assess.BeforeAssessmentReuse.AdoptedSafetyNet(limits, null);
     }
 

@@ -407,7 +407,7 @@ public static class AssessCommand
                 var limits = frozenLimits ?? (request.PerWordLimitMs is { } ms
                     ? new TrialLimits(TimeSpan.FromMilliseconds(ms), parserWorkLimit)
                     : ParseRunLimits.ForRun(database, ParseRunLimits.ReadRate(assessments), baseline.Token, policy,
-                        limitParserPath, BeforeAssessmentReuse.PrimaryKind(collected)).Limits);
+                        limitParserPath, BeforeAssessmentReuse.PrimaryKind(collected), collected).Limits);
                 scope = new AssessmentScope.Words(composition.Selection.Words, collected,
                     limits.PerWordLimit, limits.PerWordParserWorkLimit)
                 { Casing = LowercasePass.ForCache(baselineReader.Cache, writingSystemId, baseline.FwDataPath), SecondPass = limits.SecondPass };

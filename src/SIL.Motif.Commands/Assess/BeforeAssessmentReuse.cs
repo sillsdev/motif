@@ -42,12 +42,22 @@ internal static class BeforeAssessmentReuse
     /// <param name="Detail">The earlier measurement whose time limit was kept, or null when the policy's own limit stands.</param>
     internal sealed record AdoptedSafetyNet(TrialLimits Limits, string? Detail);
 
+    private static readonly AssessmentKind[] DefaultWordCollect = [AssessmentKind.Coverage, AssessmentKind.Correctness];
+
     internal static string PrimaryKind(IReadOnlyList<AssessmentKind> collect) =>
         collect.Count == 0 || collect.Contains(AssessmentKind.Coverage)
             ? AssessmentKind.Coverage.ToStoredKind()
             : collect.Contains(AssessmentKind.Correctness)
                 ? AssessmentKind.Correctness.ToStoredKind()
                 : collect[0].ToStoredKind();
+
+    private static bool CollectMatches(string scopeJson, IReadOnlyList<AssessmentKind> requested)
+    {
+        var stored = ScopeCodec.ReadTrial(scopeJson, "reuse");
+        var collected = stored.Collect.Count == 0 ? DefaultWordCollect : stored.Collect;
+        var expected = requested.Count == 0 ? DefaultWordCollect : requested;
+        return collected.ToHashSet().SetEquals(expected);
+    }
 
     /// <summary>
     /// The limits a Trial measures under, with the wall-clock safety net an earlier measurement of this Baseline used when
@@ -61,14 +71,15 @@ internal static class BeforeAssessmentReuse
     /// <param name="limits">The limits resolved from the project's policy.</param>
     /// <param name="parserPath">The parser the Trial measures with; only a measurement by the same bytes is followed.</param>
     /// <param name="kind">The primary stored Assessment kind to look up; defaults to Coverage.</param>
+    /// <param name="collect">When supplied, only earlier measurements with the exact same collect set qualify.</param>
     internal static AdoptedSafetyNet AdoptEarlierSafetyNet(MotifDatabase database, BaselineToken baseline, TrialLimits limits,
-        string? parserPath, string? kind = null)
+        string? parserPath, string? kind = null, IReadOnlyList<AssessmentKind>? collect = null)
     {
         var kept = new AdoptedSafetyNet(limits, null);
         if (limits.PerWordLimit is not { } current || parserPath is null) return kept;
         try
         {
-            var storedKind = kind ?? AssessmentKind.Coverage.ToStoredKind();
+            var storedKind = kind ?? (collect is not null ? PrimaryKind(collect) : AssessmentKind.Coverage.ToStoredKind());
             var parserHash = BatchInvocationEvidence.DigestFile(parserPath);
             var assessments = new AssessmentRepository(database);
             var bound = new BeforeAssessmentBindingRepository(database).Find(baseline.SemanticIdentity, storedKind);
@@ -84,6 +95,7 @@ internal static class BeforeAssessmentReuse
                 if (record.Assessor != PanGlossAssessor.AssessorName) continue;
                 var token = JsonSerializer.Deserialize<BaselineToken>(record.BaselineToken, MotifJson.CreateOptions());
                 if (record.AssessmentId != bound && !baseline.HasSameSemanticIdentity(token)) continue;
+                if (collect is not null && !CollectMatches(record.ScopeJson, collect)) continue;
                 var invocation = record.Invocation;
                 if (invocation is null || invocation.StoppedWordRetry is { SecondPassWorkLimit: null } ||
                     invocation.ExecutableBytesSha256 != parserHash ||
@@ -96,7 +108,7 @@ internal static class BeforeAssessmentReuse
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
-            InvalidDataException or JsonException or ArgumentException or KeyNotFoundException)
+            InvalidDataException or JsonException or ArgumentException or KeyNotFoundException or ReportRefusalException)
         {
             return kept;
         }
@@ -327,7 +339,8 @@ internal static class BeforeAssessmentReuse
                 if (served.Count == 0 ||
                     otherSave && (!earlierSave!.SameOpinions(assessments, record.AssessmentId, baseline, cache) ||
                         separateCorrectness is not null && !earlierSave.SameOpinions(assessments, separateCorrectness, baseline, cache))) continue;
-                if (served.Count == wanted.Count) return new PartialReuse(ids, served);
+                if (served.Count == wanted.Count && (record.AssessmentId == bound || !qualified.Any(item => item.IsBound)))
+                    return new PartialReuse(ids, served);
                 qualified.Add((ids, served, record.AssessmentId == bound));
             }
             if (qualified.Count == 0) return null;

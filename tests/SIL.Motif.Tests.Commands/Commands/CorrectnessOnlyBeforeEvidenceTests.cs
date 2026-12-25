@@ -182,7 +182,7 @@ public sealed class CorrectnessOnlyBeforeEvidenceTests(PristineProjectFixture pr
     }
 
     [Fact]
-    public async Task MissingCorrectnessWordsReportsCorrectnessReasonRatherThanCoverage()
+    public async Task UnsupportedScopeCollectReportsNeitherCoverageNorCorrectness()
     {
         const string word = "missing-correctness-words";
         var parser = NewParser();
@@ -247,6 +247,186 @@ public sealed class CorrectnessOnlyBeforeEvidenceTests(PristineProjectFixture pr
         var report = applied.Value!.BeforeEvidence!;
         Assert.False(report.Bound);
         Assert.Contains("coverage assessment was not found", report.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CorrectnessOnlyTrialWithNoStoredCorrectnessRecordReportsAccurateReason()
+    {
+        const string word = "missing-correctness-record";
+        var parser = NewParser();
+        var (path, pending, _) = await RunTriedProposalAsync(word, parser, ["Correctness"]);
+        Assert.True(DraftRationale.Finalize(new FinalizeRequest(path, ProductVersion,
+            PendingChanges.DraftName, pending.Revision)).Succeeded);
+        Assert.True(DryRunJobRunner.Run(path, ProductVersion, pending.DraftId!).Succeeded);
+        using (var database = ProjectMotifDatabase.Open(path))
+        {
+            var trialCorrectness = Assert.Single(
+                new AssessmentRepository(database).ListByProposal(CanonicalId.Parse(pending.DraftId!)),
+                record => record.Kind == AssessmentKinds.Correctness);
+            using var conn = database.OpenConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "DELETE FROM BeforeAssessmentBinding WHERE AssessmentId = $id; " +
+                              "DELETE FROM Assessments WHERE AssessmentId = $id;";
+            cmd.Parameters.AddWithValue("$id", trialCorrectness.AssessmentId);
+            cmd.ExecuteNonQuery();
+        }
+
+        var applied = await Wait.Bound(Task.Run(() => ProposalCommands.Apply(
+            new ApplyRequest(path, ProductVersion, pending.DraftId!, TestActors.Person, Force: true))),
+            "Apply with missing Correctness record", StepBound);
+
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+        var report = applied.Value!.BeforeEvidence!;
+        Assert.False(report.Bound);
+        Assert.Contains("no Trial after-evidence to bind", report.Reason, StringComparison.Ordinal);
+        Assert.DoesNotContain("coverage assessment", report.Reason, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task ResolveTrialLimitsAdoptsBoundCorrectnessOnlySafetyNetAndIgnoresOtherCollectSets()
+    {
+        const string word = "adopt-safety-net-word";
+        const int boundTimeoutMs = 123_456;
+        const int incompatibleTimeoutMs = 999_999;
+        var parser = NewParser();
+        var (path, pending, _) = await RunTriedProposalAsync(word, parser, ["Correctness"]);
+        string trialCorrectnessId;
+        using (var database = ProjectMotifDatabase.Open(path))
+        {
+            var trialCorrectness = Assert.Single(
+                new AssessmentRepository(database).ListByProposal(CanonicalId.Parse(pending.DraftId!)),
+                record => record.Kind == AssessmentKinds.Correctness);
+            trialCorrectnessId = trialCorrectness.AssessmentId;
+        }
+
+        var applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
+            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: parser)),
+            "Apply to bind Correctness-only Trial evidence", StepBound);
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+        Assert.True(applied.Value!.Receipt!.BeforeEvidence?.Bound, applied.Value.Receipt.BeforeEvidence?.Reason);
+
+        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path));
+        Assert.True(captured.Succeeded, captured.Refusal?.Message);
+
+        // Save a standalone Coverage+Correctness run on the same Baseline with a much longer timeout.
+        var combined = AssessCommand.AssessWithLimits(
+            new AssessRequest(path, new SelectionRequest(false, [], [word], false, null),
+                Collect: ["Coverage", "Correctness"]),
+            RootFor(path), parser, null, CancellationToken.None,
+            new TrialLimits(TimeSpan.FromMilliseconds(incompatibleTimeoutMs), ParserWorkLimit.Default),
+            reuseBefore: false);
+        Assert.True(combined.Succeeded, combined.Refusal?.Message);
+
+        using (var database = ProjectMotifDatabase.Open(path))
+        {
+            var assessments = new AssessmentRepository(database);
+            var bound = assessments.Get(trialCorrectnessId);
+            var updatedEvidence = JsonSerializer.Serialize(bound.Invocation! with { PerWordTimeoutMs = boundTimeoutMs });
+            using var conn = database.OpenConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "UPDATE AssessmentInvocations SET EvidenceJson = $json WHERE InvocationId = $id;";
+            cmd.Parameters.AddWithValue("$json", updatedEvidence);
+            cmd.Parameters.AddWithValue("$id", bound.Invocation.InvocationId);
+            cmd.ExecuteNonQuery();
+
+            // ResolveTrialLimits adopts the bound Correctness-only safety net, not the shorter fresh estimate.
+            var resolved = JobCommands.ResolveTrialLimits(database, database.Project, scopeName: null, parserPath: parser);
+            Assert.NotNull(resolved);
+            Assert.Equal(TimeSpan.FromMilliseconds(boundTimeoutMs), resolved!.Limits.PerWordLimit);
+            Assert.Contains("Apply-bound", resolved.Detail, StringComparison.Ordinal);
+            Assert.Contains(trialCorrectnessId, resolved.Detail, StringComparison.Ordinal);
+
+            // Without the bound Correctness-only record, an incompatible Coverage+Correctness record is ignored.
+            using var drop = conn.CreateCommand();
+            drop.CommandText = "DELETE FROM BeforeAssessmentBinding WHERE AssessmentId = $id;";
+            drop.Parameters.AddWithValue("$id", trialCorrectnessId);
+            drop.ExecuteNonQuery();
+            var baselineLimits = new TrialLimits(TimeSpan.FromMilliseconds(1_000), ParserWorkLimit.Default);
+            var skipped = BeforeAssessmentReuse.AdoptEarlierSafetyNet(
+                database, captured.Value!.Token, baselineLimits, parser,
+                AssessmentKinds.Correctness, [AssessmentKind.Correctness]);
+            Assert.Equal(TimeSpan.FromMilliseconds(1_000), skipped.Limits.PerWordLimit);
+            Assert.Null(skipped.Detail);
+        }
+    }
+
+    [Fact]
+    public async Task FindPartialPrefersPartialApplyBoundRecordOverFullNonBoundRun()
+    {
+        const string wordA = "partial-bound-a";
+        const string wordB = "partial-bound-b";
+        var parser = NewParser();
+        var (path, pending, _) = await RunTriedProposalAsync(wordA, parser, ["Correctness"]);
+        var applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
+            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: parser)),
+            "Apply to bind partial Correctness-only evidence", StepBound);
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+        Assert.True(applied.Value!.Receipt!.BeforeEvidence?.Bound, applied.Value.Receipt.BeforeEvidence?.Reason);
+
+        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path));
+        Assert.True(captured.Succeeded, captured.Refusal?.Message);
+        var token = captured.Value!.Token;
+        TrialLimits limits;
+        string boundId;
+        using (var database = ProjectMotifDatabase.Open(path))
+        {
+            boundId = new BeforeAssessmentBindingRepository(database).Find(token.SemanticIdentity, AssessmentKinds.Correctness)!;
+            Assert.NotNull(boundId);
+            var boundScope = ScopeCodec.ReadTrial(new AssessmentRepository(database).Get(boundId).ScopeJson, "test");
+            limits = new TrialLimits(boundScope.PerWordLimit, boundScope.PerWordParserWorkLimit);
+        }
+
+        // Produce a full non-bound Correctness-only run covering both words on the same Baseline.
+        var fullNonBound = AssessCommand.AssessWithLimits(
+            new AssessRequest(path, new SelectionRequest(false, [], [wordA, wordB], false, null)),
+            RootFor(path), parser, null, CancellationToken.None, limits,
+            reuseBefore: false, followScopeCollect: true);
+        Assert.True(fullNonBound.Succeeded, fullNonBound.Refusal?.Message);
+        var fullNonBoundId = Assert.Single(fullNonBound.Value!.Measurements, m => m.Kind == AssessmentKinds.Correctness).AssessmentId;
+
+        using (var database = ProjectMotifDatabase.Open(path))
+        using (var readScope = BaselineReadScope.Open(captured.Value.FwDataPath))
+        {
+            var assessments = new AssessmentRepository(database);
+            var scope = new AssessmentScope.Words([wordA, wordB], [AssessmentKind.Correctness],
+                limits.PerWordLimit, limits.PerWordParserWorkLimit);
+            var partial = BeforeAssessmentReuse.FindPartial(
+                database, assessments, token, scope, readScope.Cache, parser, CancellationToken.None);
+            Assert.NotNull(partial);
+            Assert.Equal(boundId, partial!.AssessmentIds[0]);
+            Assert.Contains(fullNonBoundId, partial.AssessmentIds);
+            Assert.True(partial.ServedWords.SetEquals([wordA, wordB]));
+        }
+    }
+
+    [Fact]
+    public void StandaloneAssessCollectsCoverageEvenWhenScopeConfigListsOnlyCorrectness()
+    {
+        const string word = "standalone-collect-word";
+        var parser = NewParser();
+        using var scratch = pristine.NewScratch();
+        var path = scratch.ProjectId.Path;
+        new FwDataProjectLoader().SavePrivate(scratch);
+
+        var locator = new ProjectLocator(path, Path.GetFileNameWithoutExtension(path));
+        var config = new ProjectConfiguration(
+            [new AssessmentScopeConfiguration(
+                AssessmentScopeConfiguration.DefaultName,
+                AssessmentScopeConfiguration.DefaultQueryText,
+                AssessmentScopeConfiguration.DefaultAssessorName,
+                ["Correctness"],
+                TimeSpan.FromSeconds(5),
+                ParserWorkLimit.Default)],
+            gateOnRegression: true);
+        File.WriteAllText(ProjectConfigurationReader.PathFor(locator), ProjectConfigurationFile.Render(config));
+
+        var run = AssessCommand.Assess(
+            new AssessRequest(path, new SelectionRequest(false, [], [word], false, null)),
+            RootFor(path), parser, null, CancellationToken.None);
+
+        Assert.True(run.Succeeded, run.Refusal?.Message);
+        Assert.Contains(run.Value!.Measurements, item => item.Kind == AssessmentKinds.Coverage);
+        Assert.Contains(run.Value.Measurements, item => item.Kind == AssessmentKinds.Correctness);
     }
 
     [Fact]

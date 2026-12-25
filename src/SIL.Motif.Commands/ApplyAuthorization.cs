@@ -318,7 +318,7 @@ internal static class ApplyAuthorization
         var parseIds = WritingSystemEvidence.BeforeRunIds(TrialJobInput.Parse(job.InputJson), writingSystemId);
         var queued = parseIds.Count > 0;
         var parts = new List<AssessmentRecord>();
-        var seenInvocations = new HashSet<string>(StringComparer.Ordinal);
+        var seenInvocations = new HashSet<(string InvocationId, string SelectionSha256)>();
         string? lost = null;
         var runs = 0;
         foreach (var parseId in parseIds)
@@ -329,7 +329,7 @@ internal static class ApplyAuthorization
                 !Assess.BeforeAssessmentReuse.MatchesBaseline(database, parse, candidate)) continue;
             if (parse.Kind == AssessmentKinds.Coverage)
             {
-                if (!seenInvocations.Add(parse.Invocation.InvocationId)) continue;
+                if (!seenInvocations.Add((parse.Invocation.InvocationId, parse.Selection.Sha256))) continue;
                 runs++;
                 var sibling = assessments.ListByInvocationAndKind(parse.Invocation.InvocationId, AssessmentKinds.Correctness)
                     .FirstOrDefault(item => item.Selection.Sha256 == parse.Selection.Sha256);
@@ -338,7 +338,7 @@ internal static class ApplyAuthorization
             }
             else if (parse.Kind == AssessmentKinds.Correctness)
             {
-                if (!seenInvocations.Add(parse.Invocation.InvocationId)) continue;
+                if (!seenInvocations.Add((parse.Invocation.InvocationId, parse.Selection.Sha256))) continue;
                 runs++;
                 parts.Add(assessments.Get(parse.AssessmentId));
             }
