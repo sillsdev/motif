@@ -116,10 +116,11 @@ internal sealed class LexEntryCitationFormSetHandler : IOperationHandler
         touchedTargets.Add(id);
 
         var before = ReadField(cache, lexEntry);
+        var homographs = HomographNumbering.Before(lexEntry, text);
         LexEntryCitationFormSetLowering.Apply(cache, lexEntry, writingSystemTag, text);
         var afterValue = ReadField(cache, lexEntry);
 
-        return new ExpectedEffect(id, SnapshotFields.LexEntryCitationForm, before, afterValue);
+        return new ExpectedEffect(id, SnapshotFields.LexEntryCitationForm, before, afterValue, homographs.After());
     }
 
     public ExpectedEffect ReadCurrentFootprint(LcmCache cache, OperationEnvelope operation)
@@ -163,10 +164,11 @@ internal sealed class LexEntryCitationFormClearHandler : IOperationHandler
         touchedTargets.Add(id);
 
         var before = ReadField(cache, lexEntry);
+        var homographs = HomographNumbering.Before(lexEntry, null);
         LexEntryCitationFormClearLowering.Apply(cache, lexEntry, writingSystemTag);
         var afterValue = ReadField(cache, lexEntry);
 
-        return new ExpectedEffect(id, SnapshotFields.LexEntryCitationForm, before, afterValue);
+        return new ExpectedEffect(id, SnapshotFields.LexEntryCitationForm, before, afterValue, homographs.After());
     }
 
     public ExpectedEffect ReadCurrentFootprint(LcmCache cache, OperationEnvelope operation)
