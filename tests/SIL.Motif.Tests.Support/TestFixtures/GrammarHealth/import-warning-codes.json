@@ -1,6 +1,6 @@
 {
-  "tag": "v0.51.0",
-  "source": "PanGloss tag v0.51.0, commit 26881e99daf3a9dbf107a09c18ec7b01150c32e0, rust/crates/pg-snapshot/src/warning.rs import_warning_codes! and docs/diagnostics/",
+  "tag": "v0.52.0",
+  "source": "PanGloss tag v0.52.0, commit 63601fd3fdfafb7314b54c897819b44d85e20443, rust/crates/pg-snapshot/src/warning.rs import_warning_codes! and docs/diagnostics/",
   "codes": [
     "conversion.source-provenance-unknown",
     "conversion.unsegmentable-form",
@@ -70,6 +70,8 @@
     "grammar.rule.feature-constraint-unresolved",
     "grammar.rule.node-dropped",
     "grammar.rule.rule-feature-unresolved",
+    "grammar.rule.unsupported-change-many-overlap",
+    "grammar.rule.unsupported-multi-segment-insertion",
     "grammar.stem-name.build-failed",
     "grammar.stem-name.empty-regions",
     "grammar.strata.unknown-rule",
