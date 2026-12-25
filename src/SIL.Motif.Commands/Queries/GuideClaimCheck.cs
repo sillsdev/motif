@@ -205,28 +205,24 @@ public static partial class GuideClaimCheck
         var neverForms = claim.Never.Select(Nfc).Where(form => form.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
         if (forms.Length > 0)
         {
-            var folder = Directory.CreateTempSubdirectory("guide-claim").FullName;
-            try
+            using var folder = ScratchCopies.Lend("guide-claim");
+            var listFile = Path.Combine(folder.Path, "forms.tsv");
+            File.WriteAllText(listFile, string.Concat(forms.Select(form => form + "\t1\n")), new UTF8Encoding(false));
+            var tried = Run(request with { CorpusPath = listFile, Where = claim.Expect, Sum = null, Limit = FormLimit }, timeout, actor, parserPath, buildIndex, seams,
+                "the Examples, Exceptions and never forms", out var triedFailure);
+            if (tried is null && triedFailure!.Code != RefusalCodes.QuerySeqItemUnknown) return Failed(triedFailure.Status, triedFailure.Code, triedFailure.Message);
+            // A positive predicate over a morph no listed form has means none fits; under not or or that cannot be told.
+            if (tried is null && !Positive(claim.Expect)) unverifiable = "the Examples, Exceptions and never forms could not be tested: a morph the expect names is absent from their readings.";
+            else if (tried is null && !ListedParseComplete(request with { CorpusPath = listFile }, timeout, actor, parserPath, buildIndex, seams, claim.Expect))
+                unverifiable = "the Examples, Exceptions and never forms could not be tested: their parse is incomplete.";
+            else if (tried is not null && !ParseComplete(tried)) unverifiable = "the Examples, Exceptions and never forms could not be tested: their parse is incomplete.";
+            else
             {
-                var listFile = Path.Combine(folder, "forms.tsv");
-                File.WriteAllText(listFile, string.Concat(forms.Select(form => form + "\t1\n")), new UTF8Encoding(false));
-                var tried = Run(request with { CorpusPath = listFile, Where = claim.Expect, Sum = null, Limit = FormLimit }, timeout, actor, parserPath, buildIndex, seams,
-                    "the Examples, Exceptions and never forms", out var triedFailure);
-                if (tried is null && triedFailure!.Code != RefusalCodes.QuerySeqItemUnknown) return Failed(triedFailure.Status, triedFailure.Code, triedFailure.Message);
-                // A positive predicate over a morph no listed form has means none fits; under not or or that cannot be told.
-                if (tried is null && !Positive(claim.Expect)) unverifiable = "the Examples, Exceptions and never forms could not be tested: a morph the expect names is absent from their readings.";
-                else if (tried is null && !ListedParseComplete(request with { CorpusPath = listFile }, timeout, actor, parserPath, buildIndex, seams, claim.Expect))
-                    unverifiable = "the Examples, Exceptions and never forms could not be tested: their parse is incomplete.";
-                else if (tried is not null && !ParseComplete(tried)) unverifiable = "the Examples, Exceptions and never forms could not be tested: their parse is incomplete.";
-                else
-                {
-                    var triedFit = (tried?.Rows ?? []).Select(row => Nfc(row.Form)).ToHashSet(StringComparer.Ordinal);
-                    examplesNot.AddRange(source.Examples.Where(form => !triedFit.Contains(Nfc(form))));
-                    exceptionsFit.AddRange(source.Exceptions.Where(form => triedFit.Contains(Nfc(form))));
-                    neverAccepted.AddRange(neverForms.Where(triedFit.Contains));
-                }
+                var triedFit = (tried?.Rows ?? []).Select(row => Nfc(row.Form)).ToHashSet(StringComparer.Ordinal);
+                examplesNot.AddRange(source.Examples.Where(form => !triedFit.Contains(Nfc(form))));
+                exceptionsFit.AddRange(source.Exceptions.Where(form => triedFit.Contains(Nfc(form))));
+                neverAccepted.AddRange(neverForms.Where(triedFit.Contains));
             }
-            finally { try { Directory.Delete(folder, true); } catch (IOException) { } }
         }
         var outsideFound = OutsideCheck(request, claim, all, approved, held, timeout, actor, parserPath, buildIndex, seams, complete);
         return new Evaluated(null, new Counts(all.Rows.Count, fit, unverified, doesNot, predicted, unknown, complete, all.Totals?.Tokens ?? all.Rows.Sum(row => row.Tokens)), unlisted, examplesNot.Distinct().ToArray(), exceptionsFit.Distinct().ToArray(),
@@ -249,22 +245,18 @@ public static partial class GuideClaimCheck
         var outsideWords = approvedWords.Select(Nfc).Where(word => word.Length > 0 && !inWords.Contains(word)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
         if (outsideWords.Length == 0) return new Outside(0, [], wordsComplete);
         var tried = outsideWords.Take(OutsideLimit).ToArray();
-        var folder = Directory.CreateTempSubdirectory("guide-claim-outside").FullName;
-        try
-        {
-            var listFile = Path.Combine(folder, "outside.tsv");
-            File.WriteAllText(listFile, string.Concat(tried.Select(form => form + "\t1\n")), new UTF8Encoding(false));
-            var response = Run(request with { CorpusPath = listFile, Where = claim.Expect, Sum = null, Limit = OutsideLimit, Approved = approvedFile, ApprovedAnalyses = held },
-                timeout, actor, parserPath, buildIndex, seams, "the approved words outside " + claim.Words, out var failure);
-            var truncated = outsideWords.Length > tried.Length;
-            if (response is null)
-                return failure!.Code == RefusalCodes.QuerySeqItemUnknown && Positive(claim.Expect) ? new Outside(0, [], wordsComplete && !truncated) : new Outside(0, [], false, failure.Message);
-            var settled = (response.Approved?.Words ?? []).GroupBy(word => Nfc(word.Word), StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
-            var fitting = response.Rows.Select(row => row.Form).Where(form => settled.TryGetValue(Nfc(form), out var judged) && judged is { Kept.Count: > 0, AllApprovedKept: true, NoExtras: true })
-                .Order(StringComparer.Ordinal).ToArray();
-            return new Outside(fitting.Length, [.. fitting.Take(Listed)], wordsComplete && !truncated && ParseComplete(response) && response.Approved?.Complete != false);
-        }
-        finally { try { Directory.Delete(folder, true); } catch (IOException) { } }
+        using var folder = ScratchCopies.Lend("guide-claim-outside");
+        var listFile = Path.Combine(folder.Path, "outside.tsv");
+        File.WriteAllText(listFile, string.Concat(tried.Select(form => form + "\t1\n")), new UTF8Encoding(false));
+        var response = Run(request with { CorpusPath = listFile, Where = claim.Expect, Sum = null, Limit = OutsideLimit, Approved = approvedFile, ApprovedAnalyses = held },
+            timeout, actor, parserPath, buildIndex, seams, "the approved words outside " + claim.Words, out var failure);
+        var truncated = outsideWords.Length > tried.Length;
+        if (response is null)
+            return failure!.Code == RefusalCodes.QuerySeqItemUnknown && Positive(claim.Expect) ? new Outside(0, [], wordsComplete && !truncated) : new Outside(0, [], false, failure.Message);
+        var settled = (response.Approved?.Words ?? []).GroupBy(word => Nfc(word.Word), StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+        var fitting = response.Rows.Select(row => row.Form).Where(form => settled.TryGetValue(Nfc(form), out var judged) && judged is { Kept.Count: > 0, AllApprovedKept: true, NoExtras: true })
+            .Order(StringComparer.Ordinal).ToArray();
+        return new Outside(fitting.Length, [.. fitting.Take(Listed)], wordsComplete && !truncated && ParseComplete(response) && response.Approved?.Complete != false);
     }
 
     internal static CorpusFormsResponse? Run(CorpusFormsRequest request, TimeSpan timeout, Actor actor, string? parserPath, bool buildIndex, Seams? seams, string what, out Failure? failure)

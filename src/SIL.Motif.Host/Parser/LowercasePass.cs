@@ -108,19 +108,10 @@ public sealed class LowercasePass
             var loader = new FwDataProjectLoader();
             if (ownCopy)
             {
-                var scratchRoot = MachineScope.UniqueScratch("lowercase-pass");
-                try
-                {
-                    using var baselineLease = PanGloss.AssessmentRunLock.AcquireForBaseline(fwDataPath);
-                    using var cache = new ScratchCacheFactory(loader).CreateFromFileCopy(fwDataPath, scratchRoot);
-                    pass = new LowercasePass(cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem);
-                }
-                finally
-                {
-                    try { if (Directory.Exists(scratchRoot)) Directory.Delete(scratchRoot, recursive: true); }
-                    catch (IOException) { }
-                    catch (UnauthorizedAccessException) { }
-                }
+                using var scratch = ScratchCopies.Lend("lowercase-pass", fwDataPath);
+                using var baselineLease = PanGloss.AssessmentRunLock.AcquireForBaseline(fwDataPath);
+                using var cache = new ScratchCacheFactory(loader).CreateFromFileCopy(fwDataPath, scratch.Path);
+                pass = new LowercasePass(cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem);
             }
             else
             {

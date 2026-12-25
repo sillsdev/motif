@@ -683,22 +683,18 @@ public sealed partial class RecordStore : IAsyncDisposable
         var state = await PublishedStateAsync();
         if (state.ReplayDigest != await ReplayIntegrity.DigestAsync(database, Workers))
             throw new InvalidDataException("History is corrupt; the existing snapshot projection has been preserved.");
-        var temporary = Directory.CreateTempSubdirectory("motif-record-replay-");
-        try
+        using var temporary = ScratchCopies.Lend("record-replay");
+        var originalPath = database.Database.GetDbConnection().DataSource;
+        var stagedPath = Path.Combine(temporary.Path, "records.sqlite");
+        await CopyDatabaseAsync(originalPath, stagedPath);
+        await using (var candidate = new RecordStore(stagedPath))
         {
-            var originalPath = database.Database.GetDbConnection().DataSource;
-            var stagedPath = Path.Combine(temporary.FullName, "records.sqlite");
-            await CopyDatabaseAsync(originalPath, stagedPath);
-            await using (var candidate = new RecordStore(stagedPath))
-            {
-                await candidate.RegenerateVerifiedAsync();
-                if ((await candidate.PublishedStateAsync()).ContentDigest != state.ContentDigest)
-                    throw new InvalidDataException("Replay changed immutable content; the original store has been preserved.");
-            }
-            await CopyDatabaseAsync(stagedPath, originalPath);
-            database.ChangeTracker.Clear();
+            await candidate.RegenerateVerifiedAsync();
+            if ((await candidate.PublishedStateAsync()).ContentDigest != state.ContentDigest)
+                throw new InvalidDataException("Replay changed immutable content; the original store has been preserved.");
         }
-        finally { temporary.Delete(true); }
+        await CopyDatabaseAsync(stagedPath, originalPath);
+        database.ChangeTracker.Clear();
     }
 
     private async Task RegenerateVerifiedAsync()

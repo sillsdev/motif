@@ -40,6 +40,33 @@ public sealed class StoreCoreTests : IDisposable
     }
 
     [Fact]
+    public async Task RegenerateAndBootstrapLendAndCleanUpScratchFolders()
+    {
+        var tempRoot = Path.Combine(root, "scoped-temp");
+        Directory.CreateDirectory(tempRoot);
+        using var scope = MachineScope.UseTempRoot(tempRoot);
+
+        var sourcePath = Path.Combine(root, "source.sqlite");
+        var peerPath = Path.Combine(root, "peer.sqlite");
+        RecordHistoryJson history;
+        await using (var source = new Store(sourcePath))
+        {
+            var record = new GenericRecord { Id = Guid.NewGuid() };
+            record.Values["name"] = JsonSerializer.SerializeToElement("alpha");
+            await source.ImportAsync([new(record, new Dictionary<int, int>())], Guid.NewGuid());
+            await source.RegenerateAsync();
+            history = await source.ExportHistoryJsonAsync(1);
+        }
+        await using (var peer = new Store(peerPath))
+            await peer.BootstrapHistoryJsonAsync(history);
+
+        var scratchRoot = Assert.Single(Directory.GetDirectories(tempRoot, "SIL.Motif.Scratch*"));
+        Assert.Empty(Directory.GetFileSystemEntries(scratchRoot));
+        Assert.DoesNotContain(Directory.GetDirectories(tempRoot),
+            dir => Path.GetFileName(dir).StartsWith("motif-record-", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task DeferredListMaterializationPreservesSemanticsAndScalesLinearly()
     {
         const int sequenceField = 1000;

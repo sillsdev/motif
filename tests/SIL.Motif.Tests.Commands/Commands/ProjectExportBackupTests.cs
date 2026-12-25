@@ -166,4 +166,19 @@ public sealed class ProjectExportBackupTests(PristineProjectFixture pristine)
         Assert.Equal(RefusalCodes.ProjectInUse, result.Refusal?.Code);
         Assert.False(File.Exists(backup));
     }
+
+    [Fact]
+    public void ExportBackupLendsAndCleansUpAStampedScratchFolder()
+    {
+        var project = NewProject();
+        var tempRoot = NewOutFolder();
+        var backup = Path.Combine(NewOutFolder(), "stamped.fwbackup");
+        using var scope = MachineScope.UseTempRoot(tempRoot);
+
+        var result = ProjectExportCommand.ExportBackup(new ProjectExportRequest(project, backup), TestActors.Person);
+
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        var scratchRoot = Assert.Single(Directory.GetDirectories(tempRoot, "SIL.Motif.Scratch*"));
+        Assert.Empty(Directory.GetFileSystemEntries(scratchRoot));
+    }
 }
