@@ -129,17 +129,20 @@ public abstract class PanGlossContainmentJob : IDisposable
                 {
                     step = "post-kill-stop-monitoring";
                     await process.StopContainmentMonitoringAsync().WaitAsync(grace.Token).ConfigureAwait(false);
-                    if (outputDrained is not null)
-                    {
-                        step = "post-kill-drain-output";
-                        await outputDrained.WaitAsync(grace.Token).ConfigureAwait(false);
-                    }
                 }
                 catch (Exception graceException)
                 {
                     graceException.Data[TerminationStepDataKey] = step;
                     scope?.MarkUnconfirmed();
                     throw;
+                }
+                // The root and every descendant are already gone; a stalled stream drain must not unconfirm termination.
+                if (outputDrained is not null)
+                {
+                    try { await outputDrained.WaitAsync(grace.Token).ConfigureAwait(false); }
+                    catch (Exception drainException) when (drainException is OperationCanceledException or IOException or ObjectDisposedException)
+                    {
+                    }
                 }
                 return;
             }
