@@ -190,7 +190,8 @@ internal static class WordsSubject
 
     /// <summary>Reads the subject; <paramref name="engine"/> replaces the corpus forms engine in a test.</summary>
     internal static CommandOutcome<JsonObject> Run(SubjectQueryRequest request, SubjectOut? output, Actor actor, CancellationToken cancellationToken,
-        Func<CorpusFormsRequest, CommandOutcome<CorpusFormsResponse>>? engine = null, WordsStore? store = null)
+        Func<CorpusFormsRequest, CommandOutcome<CorpusFormsResponse>>? engine = null, WordsStore? store = null,
+        Action<string>? notice = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
         store ??= WordsStore.Project;
@@ -358,7 +359,7 @@ internal static class WordsSubject
             };
             if (request.At is not null || request.Vs is not null) BaselineReadScope.ReleaseActiveCache();
             var outcome = engine is null
-                ? CorpusQueryCommand.Forms(forms, actor, JobRunnerLaunchOptions.ResolveParserPath(), cancellationToken, (Action<string>?)null)
+                ? CorpusQueryCommand.Forms(forms, actor, JobRunnerLaunchOptions.ResolveParserPath(), cancellationToken, notice)
                 : engine(forms);
             if (!outcome.Succeeded) return CommandOutcome<JsonObject>.Refused(outcome.Refusal!);
             if (output is not null)

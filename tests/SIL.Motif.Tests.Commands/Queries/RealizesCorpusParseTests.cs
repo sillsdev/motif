@@ -1061,4 +1061,25 @@ public sealed class RealizesCorpusParseTests : IDisposable
         Assert.Equal(RefusalCodes.QueryRealizesNeedsProject, outcome.Refusal!.Code);
         Assert.Equal("--project", outcome.Refusal.Facts!["flag"]);
     }
+
+    [Fact]
+    public void AParseFileWhoseLastLineHasNoNewlineIsReadAndACutOffJsonLineFailsLoudly()
+    {
+        var lines = RecordedParse.BatchAnalyses.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        var withoutTrailingNewline = Path.Combine(_folder, "no-newline.jsonl");
+        File.WriteAllText(withoutTrailingNewline, string.Join("\n", lines));
+
+        var index = RealizesParseIndex.FromBatch(withoutTrailingNewline, ["tikas", "tika", "itkas", "zzz"]);
+        Assert.Equal(IndexedStatus.Ok, index.Words["tikas"].Status);
+        Assert.Equal(IndexedStatus.Unsegmentable, index.Words["zzz"].Status);
+
+        var cutOff = Path.Combine(_folder, "cut-off.jsonl");
+        var truncated = lines[^1][..(lines[^1].Length / 2)];
+        File.WriteAllText(cutOff, string.Join("\n", lines[..^1]) + "\n" + truncated);
+
+        var error = Assert.Throws<RealizesIndexException>(() =>
+            RealizesParseIndex.FromBatch(cutOff, ["tikas", "tika", "itkas", "zzz"]));
+        Assert.Contains($"line {lines.Length}", error.Message, StringComparison.Ordinal);
+        Assert.Contains("malformed", error.Message, StringComparison.Ordinal);
+    }
 }
