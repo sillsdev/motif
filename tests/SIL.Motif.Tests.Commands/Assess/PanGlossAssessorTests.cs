@@ -1183,6 +1183,63 @@ public sealed class PanGlossAssessorTests : IDisposable
     }
 
     [Fact]
+    public async Task FullResumeWithUnavailableVersionFallsBackToRunningPanGloss()
+    {
+        var storePath = Path.Combine(_root, "unavailable-version-resume.motif.db");
+        var paths = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(Path.Combine(_root, "worker-unavailable-version-resume")), storePath);
+        var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "unavailable-version-resume-parser"));
+        FakeParser.BehaveBesideExecutable(parser, new
+        {
+            words = new object[] { new { word = "alpha", outcome = "no-analysis", elapsedMs = 7 } },
+        });
+        var grammarPath = Path.Combine(_candidate, "project.fwdata");
+        var workLimit = new ParserWorkLimit(500);
+        SeedResumeRow(storePath, parser, grammarPath, workLimit, [("alpha", "ok", 4, false, false)],
+            warningsKnown: true, executableVersion: "1.2.3");
+
+        using var inner = RealFakeInvoker(parser);
+        var invoker = new UnavailableVersionInvoker(inner);
+        var assessor = new PanGlossAssessor(paths, invoker);
+
+        var produced = await assessor.ProduceAsync(
+            new AssessmentScope.Words(["alpha"], [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(900), workLimit),
+            _candidate, CancellationToken.None);
+
+        Assert.Equal(["alpha"], Assert.Single(invoker.Batches).Words);
+        Assert.Equal(0, Assert.IsType<BatchInvocationEvidence>(produced[0].Invocation).ResumedWords);
+        Assert.Equal(7, Assert.IsType<AssessmentRaw.Batch>(produced[0].Raw).Analysis.Words[0].ElapsedMs);
+
+        // Also reject when ReadExecutableVersion() returns null and saved metadata says "unavailable".
+        SeedResumeRow(storePath, parser, grammarPath, workLimit, [("alpha", "ok", 4, false, false)],
+            warningsKnown: true, executableVersion: "unavailable");
+        var nullVersionInvoker = new UnavailableVersionInvoker(inner, reportedVersion: null);
+        var secondAssessor = new PanGlossAssessor(paths, nullVersionInvoker);
+
+        var second = await secondAssessor.ProduceAsync(
+            new AssessmentScope.Words(["alpha"], [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(900), workLimit),
+            _candidate, CancellationToken.None);
+
+        Assert.Equal(["alpha"], Assert.Single(nullVersionInvoker.Batches).Words);
+        Assert.Equal(0, Assert.IsType<BatchInvocationEvidence>(second[0].Invocation).ResumedWords);
+    }
+
+    private sealed class UnavailableVersionInvoker(IPanGlossInvoker inner, string? reportedVersion = "unavailable") : IPanGlossInvoker
+    {
+        public List<(string Label, string[] Words)> Batches { get; } = [];
+        public string? ExecutableSha256 => inner.ExecutableSha256;
+        public string? ExecutablePath => inner.ExecutablePath;
+        public string? ReadExecutableVersion() => reportedVersion;
+
+        public Task<PanGlossOutcome> RunAsync(PanGlossRequest request, string label,
+            CancellationToken cancellationToken, TimeSpan? wallClockCap = null)
+        {
+            if (request is PanGlossRequest.Batch batch)
+                Batches.Add((label, batch.Words.ToArray()));
+            return inner.RunAsync(request, label, cancellationToken, wallClockCap);
+        }
+    }
+
+    [Fact]
     public async Task FullResumeWithUnknownWarningsFallsBackToRunningPanGloss()
     {
         var storePath = Path.Combine(_root, "unknown-warn-resume.motif.db");

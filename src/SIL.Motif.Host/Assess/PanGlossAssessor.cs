@@ -330,7 +330,9 @@ public sealed class PanGlossAssessor : IAssessor
             var canFullResume = remaining.Length == 0 && resumedCount > 0 &&
                 executableDigest is not null && resumeKey is not null &&
                 expectedFwDataDigest is not null &&
-                loaded.WarningsKnown && !string.IsNullOrEmpty(resolvedVersion);
+                loaded.WarningsKnown &&
+                !string.IsNullOrEmpty(resolvedVersion) &&
+                !string.Equals(resolvedVersion, "unavailable", StringComparison.OrdinalIgnoreCase);
             if (remaining.Length == 0 && resumedCount > 0 && !canFullResume)
             {
                 // Cannot prove grammar warnings or parser version without running PanGloss: parse all words.

@@ -263,32 +263,55 @@ internal static class ParseResumeStore
             {
                 if (!File.Exists(path)) return;
                 var consumed = consumedWords as HashSet<string> ?? new HashSet<string>(consumedWords, StringComparer.Ordinal);
-                var header = ReadHeader(folder, key);
                 var keptAny = false;
                 var removedAny = false;
                 FileStream? file = null;
                 GZipStream? zip = null;
                 StreamWriter? writer = null;
-                void EnsureWriter()
+                void EnsureWriter(Header header)
                 {
                     if (writer is not null) return;
                     temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
                     file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write);
                     zip = new GZipStream(file, CompressionLevel.Fastest);
                     writer = new StreamWriter(zip, new UTF8Encoding(false));
-                    writer.WriteLine(JsonSerializer.Serialize(header ?? new Header(Kind,
-                        "Words kept from a parse that stopped. This is not an Assessment.", key)));
+                    writer.WriteLine(JsonSerializer.Serialize(header));
                 }
                 try
                 {
-                    foreach (var existing in EnumerateKept(folder, key))
+                    if (DateTime.UtcNow - File.GetLastWriteTimeUtc(path) > MaxAge) return;
+                    using var input = new FileStream(path, FileMode.Open, FileAccess.Read,
+                        FileShare.ReadWrite | FileShare.Delete);
+                    using var inputZip = new GZipStream(input, CompressionMode.Decompress);
+                    using var reader = new StreamReader(inputZip, Encoding.UTF8);
+                    var first = reader.ReadLine();
+                    if (first is null) return;
+                    var header = JsonSerializer.Deserialize<Header>(first);
+                    if (header is null || header.Kind != Kind || header.Key != key) return;
+
+                    while (reader.ReadLine() is { } line)
                     {
+                        KeptParse? existing = null;
+                        try
+                        {
+                            var parsed = JsonSerializer.Deserialize<KeptParse>(line);
+                            if (parsed is not null && !string.IsNullOrEmpty(parsed.Word)) existing = parsed;
+                        }
+                        catch (Exception exception) when (exception is JsonException or OutOfMemoryException)
+                        {
+                            // Preserve unreadable lines rather than silently dropping potentially unconsumed rows.
+                            EnsureWriter(header);
+                            writer!.WriteLine(line);
+                            keptAny = true;
+                            continue;
+                        }
+                        if (existing is null) continue;
                         if (consumed.Contains(existing.Word))
                         {
                             removedAny = true;
                             continue;
                         }
-                        EnsureWriter();
+                        EnsureWriter(header);
                         writer!.WriteLine(JsonSerializer.Serialize(existing));
                         keptAny = true;
                     }
@@ -300,6 +323,7 @@ internal static class ParseResumeStore
                     file?.Dispose();
                 }
 
+                if (!removedAny) return;
                 if (!keptAny)
                 {
                     if (File.Exists(path)) File.Delete(path);
@@ -307,7 +331,7 @@ internal static class ParseResumeStore
                         Directory.Delete(folder, recursive: false);
                     return;
                 }
-                if (removedAny && temporary is not null)
+                if (temporary is not null)
                 {
                     MoveWithRetry(temporary, path);
                     moved = true;
