@@ -660,7 +660,7 @@ public sealed class SampleProjectSpikeTests(ITestOutputHelper output)
                 outcomes.Add(normalized, outcome);
             if (outcome == "analysed") parsed += occurrenceCount;
 
-            if (tracer is null || !traceWords!.Contains(form) || !tracedWords!.Add(form)) continue;
+            if (tracer is null || !traceWords!.Contains(normalized) || !tracedWords!.Add(normalized)) continue;
             var trace = await tracer.TraceAsync(projectPath, form,
                 CancellationToken.None, TimeSpan.FromSeconds(30));
             var completed = Assert.IsType<PanGlossTraceOutcome.Completed>(trace);

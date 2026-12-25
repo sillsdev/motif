@@ -238,7 +238,23 @@ public sealed class StorePruneCommandTests : IClassFixture<StorePruneCommandTest
             {
                 Directory.CreateDirectory(stagingDir);
                 MachineDatabase.Open(stagingDir).Dispose();
-                StoreFiles.Quiesce(Path.Combine(stagingDir, "motif.db"));
+                var machinePath = Path.Combine(stagingDir, "motif.db");
+                StoreFiles.Quiesce(machinePath);
+                // Checkpoint motif.db into the main file so restore never copies WAL sidecars.
+                using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+                       {
+                           DataSource = machinePath,
+                           Mode = SqliteOpenMode.ReadWrite,
+                           Pooling = false,
+                           DefaultTimeout = 30,
+                       }.ToString()))
+                {
+                    connection.Open();
+                    using var checkpoint = connection.CreateCommand();
+                    checkpoint.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                    checkpoint.ExecuteNonQuery();
+                }
+                StoreFiles.Quiesce(machinePath);
                 if (Directory.Exists(targetDir))
                     Directory.Delete(targetDir, recursive: true);
                 Directory.Move(stagingDir, targetDir);
@@ -257,8 +273,15 @@ public sealed class StorePruneCommandTests : IClassFixture<StorePruneCommandTest
             var machinePath = Path.Combine(dataDir, "motif.db");
             StoreFiles.Quiesce(machinePath);
             StoreFiles.DeleteWithSidecars(machinePath);
-            // Copy sidecars too because motif.db is not checkpointed with CheckpointHeldExclusively.
-            CopyDirectory(snapshotDir, dataDir);
+            foreach (var file in Directory.GetFiles(snapshotDir, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith("-wal", StringComparison.OrdinalIgnoreCase) ||
+                    file.EndsWith("-shm", StringComparison.OrdinalIgnoreCase) ||
+                    file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                var destination = Path.Combine(dataDir, Path.GetRelativePath(snapshotDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+            }
         }
 
         internal static void QuiesceAllDatabases(string root)
