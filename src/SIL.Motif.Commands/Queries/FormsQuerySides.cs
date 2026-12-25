@@ -20,7 +20,7 @@ internal static class FormsQuerySides
 {
     private sealed record Condition(bool Vs, QueryCondition Inner);
 
-    private sealed record ReadSide(QuerySideState State, IReadOnlyList<QuerySideRow> Rows, IReadOnlyList<string> Graphemes);
+    private sealed record ReadSide(QuerySideState State, IReadOnlyList<QuerySideRow> Rows, IReadOnlyList<string> Graphemes, string? UnreadNote);
 
     private const string FormsNext = "motif query forms --at <proposalId> --vs baseline --project <fwdata>";
 
@@ -142,7 +142,7 @@ internal static class FormsQuerySides
         var note = states.Notes.First(item => item.Flag == name);
         states.TrialIds.TryGetValue(name, out var trialId);
         var cost = "its parse columns are this grammar's own parse of the project's words" + Cost(spent) + (unread is null ? "" : "; " + unread);
-        return new ReadSide(new QuerySideState(name, QuerySideNames.Ready, note.State, trialId, note.Label, note.Note is null ? cost : note.Note + "; " + cost), rows, read.Graphemes);
+        return new ReadSide(new QuerySideState(name, QuerySideNames.Ready, note.State, trialId, note.Label, note.Note is null ? cost : note.Note + "; " + cost), rows, read.Graphemes, unread);
     }
 
     private static RowParse ParseOf(SideCacheReader.SideForm row, ParsedReadings? parsed, IReadOnlyList<ReadingTarget> retire)
@@ -195,8 +195,15 @@ internal static class FormsQuerySides
             : sort.Apply([.. ids.Select(id => new QueryPairedRow(id, atRows.GetValueOrDefault(id), vsRows.GetValueOrDefault(id)))]);
         var states = vs is null ? new[] { at.State } : [at.State, vs.State];
         var trialId = states.Select(state => state.TrialId).FirstOrDefault(id => id is not null) ?? "";
+        var notMeasured = new[] { at, vs }.OfType<ReadSide>()
+            .Where(side => !string.IsNullOrWhiteSpace(side.UnreadNote))
+            .Select(side => $"{side.State.Side}: {side.UnreadNote}")
+            .ToArray();
         var response = new FormsQueryResponse(trialId, "", "", false, 0, result)
-            { Sides = new QuerySidesResult(QuerySidesResult.CurrentVersion, vs is null ? QuerySideNames.At : QuerySideNames.Vs, states, paired) };
+        {
+            Sides = new QuerySidesResult(QuerySidesResult.CurrentVersion, vs is null ? QuerySideNames.At : QuerySideNames.Vs, states, paired),
+            NotMeasured = notMeasured,
+        };
         return CommandOutcome<FormsQueryResponse>.Success(response);
     }
 

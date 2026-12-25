@@ -1,6 +1,7 @@
 using SIL.Motif.Host.Platform;
 using System.Buffers;
 using System.Collections.Concurrent;
+using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Diagnostics;
 using System.Globalization;
@@ -957,7 +958,7 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
         CancellationToken cancellationToken)
     {
         RequireBatchVersion();
-        SweepStaleFolders();
+        SweepAbandoned(MachineScope.TempRoot);
         if (TryMemoryFolder(words.Count) is { } memory)
         {
             try { return BuildIn(memory, grammarPath, words, progress, cancellationToken); }
@@ -1084,10 +1085,18 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
     {
         try
         {
-            if (PanGlossMemoryLimit.FromEnvironment(PanGlossJobClass.Small) is { } ceiling && ceiling < CeilingForMemoryFiles) return null;
+            if (PanGlossMemoryLimit.FromEnvironment(PanGlossJobClass.Small) is { } ceiling && ceiling < CeilingForMemoryFiles)
+            {
+                RamScratch.SweepDead();
+                return null;
+            }
         }
         // An unreadable setting keeps the files on disk.
-        catch (PanGlossMemoryLimitSettingException) { return null; }
+        catch (PanGlossMemoryLimitSettingException)
+        {
+            RamScratch.SweepDead();
+            return null;
+        }
         if (RamScratch.TryLendForBatch(words) is not { } lent) return null;
         InMemory[lent.Path] = lent;
         return lent.Path;
@@ -1777,6 +1786,7 @@ internal sealed class BuildLock : IDisposable
         }
         catch (ArgumentException) { return false; }
         catch (InvalidOperationException) { return false; }
+        catch (Win32Exception) { return true; }
     }
 
     /// <summary>

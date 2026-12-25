@@ -41,8 +41,12 @@ internal static class RamScratch
     }
 
     /// <summary>A new folder in memory for a batch of <paramref name="words"/> words, or null when its files belong on disk.</summary>
-    internal static ScratchFolder? TryLendForBatch(int words) =>
-        words <= CapBytes / BatchBytesPerWord ? TryLend("discarded-batch") : null;
+    internal static ScratchFolder? TryLendForBatch(int words)
+    {
+        if (words <= CapBytes / BatchBytesPerWord) return TryLend("discarded-batch");
+        SweepDead();
+        return null;
+    }
 
     /// <summary>
     /// A new folder for a copy of <paramref name="projectPath"/>: on disk when the copy can share the project's blocks there,

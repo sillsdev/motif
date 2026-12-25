@@ -951,8 +951,9 @@ public sealed class RealizesCorpusParseTests : IDisposable
     [Fact]
     public void SweepStaleFoldersRemovesDeadOwnerFoldersFromTempAndMemory()
     {
+        var temp = Directory.CreateDirectory(Path.Combine(_folder, "temp-sweep")).FullName;
         var tempGone = Directory.CreateDirectory(
-            Path.Combine(MachineScope.TempRoot, $"{PanGlossIndexBuilder.WorkFolderPrefix}{DeadPid()}-cccc")).FullName;
+            Path.Combine(temp, $"{PanGlossIndexBuilder.WorkFolderPrefix}{DeadPid()}-cccc")).FullName;
         var memory = Directory.CreateDirectory(Path.Combine(_folder, "ram-sweep")).FullName;
         var memoryGone = Directory.CreateDirectory(Path.Combine(memory, Guid.NewGuid().ToString("N"))).FullName;
         File.WriteAllText(memoryGone + ScratchCopies.OwnerSuffix,
@@ -960,6 +961,7 @@ public sealed class RealizesCorpusParseTests : IDisposable
         if (!HostPlatform.IsWindows)
             File.SetUnixFileMode(memory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
+        using (MachineScope.UseTempRoot(temp))
         using (RamScratch.Use(memory, capBytes: 1))
             PanGlossIndexBuilder.SweepStaleFolders();
 
