@@ -132,8 +132,6 @@ public sealed class ReviewAcceptanceFixture : IDisposable
                 { Code = "new-warning", Origin = GrammarFindingOrigin.Check };
             var ledger = new TrialReviewLedger(job, inputRef, before, after, []) { BeforeWarnings = [], AfterWarnings = [warning] };
             var publisher = new TrialReviewPublisher(database);
-            var firstId = publisher.PublishAsync(new ReviewPublishRequest(job), ledger).GetAwaiter().GetResult();
-            var first = new ReviewReportRepository(database).ReadManifest(firstId)!.Summary;
             var parsimony = new TrialParsimony(null, ParsimonyAdmission.MeasureIdsFor(ParsimonyGroupRequest.Grammar).Select(measure =>
                 new TrialParsimonyCheck(measure, "items", "Static", ParsimonyMeasureStatus.Computed, 0, 1, 3, false,
                     null, [new TrialParsimonyFinding("finding/one", "sha256:" + new string('4', 64))], [], [], []))

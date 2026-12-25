@@ -10,18 +10,40 @@ using SIL.Motif.Tests.TestFixtures;
 namespace SIL.Motif.Tests.RecordStore;
 
 /// <summary>Parallel decoding and digesting return and refuse exactly what the sequential read did.</summary>
-public sealed class ParallelReadTests : IDisposable
+public sealed class ParallelReadTests(ParallelReadTests.CorruptTemplate template) : IClassFixture<ParallelReadTests.CorruptTemplate>, IDisposable
 {
+    public sealed class CorruptTemplate : IDisposable
+    {
+        private readonly string root = MachineScope.UniqueScratch("motif-parallel-template-");
+        private readonly Lazy<Task<(string Path, Guid[] Ids)>> built;
+
+        public CorruptTemplate() => built = new(BuildTemplateAsync);
+
+        public Task<(string Path, Guid[] Ids)> GetAsync() => built.Value;
+
+        private async Task<(string Path, Guid[] Ids)> BuildTemplateAsync()
+        {
+            var path = await BuildAt(root, "corrupt-template", 80);
+            await using var reader = new Store(path);
+            var ids = (await reader.ReadAsync()).Select(r => r.Id).ToArray();
+            return (path, ids);
+        }
+
+        public void Dispose() { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
     private const int ListField = 1000;
     private readonly string root = MachineScope.UniqueScratch("motif-parallel-read-");
 
     public void Dispose() { if (Directory.Exists(root)) Directory.Delete(root, true); }
 
     /// <summary>Plain, nested, text-shaped and list records; some lists are edited.</summary>
-    private async Task<string> Build(string name, int count = 300)
+    private Task<string> Build(string name, int count = 300) => BuildAt(root, name, count);
+
+    private static async Task<string> BuildAt(string directory, string name, int count)
     {
-        Directory.CreateDirectory(root);
-        var path = Path.Combine(root, name + ".sqlite");
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, name + ".sqlite");
         var random = new Random(7);
         var imports = new List<RecordImport>();
         for (var i = 0; i < count; i++)
@@ -117,38 +139,39 @@ public sealed class ParallelReadTests : IDisposable
     [InlineData("two-snapshots", "Truncated record payload.")]
     public async Task ACorruptedTableIsRefusedWithTheErrorTheSequentialReadGave(string kind, string message)
     {
+        var (templatePath, ids) = await template.GetAsync();
+        Directory.CreateDirectory(root);
+        var path = Path.Combine(root, $"corrupt-{kind}.sqlite");
+        File.Copy(templatePath, path, overwrite: true);
+        Tamper(path, command =>
+        {
+            switch (kind)
+            {
+                case "snapshot-version":
+                    command.CommandText = "UPDATE Snapshots SET Entity = x'04' || substr(Entity, 2) WHERE rowid = (SELECT max(rowid) FROM Snapshots)";
+                    break;
+                case "snapshot-digest":
+                    command.CommandText = "UPDATE RecordStoreState SET SnapshotDigest='" + new string('0', 64) + "'";
+                    break;
+                case "replay-digest":
+                    command.CommandText = "UPDATE RecordStoreState SET ReplayDigest='" + new string('0', 64) + "'";
+                    break;
+                case "change-row":
+                    command.CommandText = "UPDATE ChangeEntities SET Change = x'ff' WHERE rowid = (SELECT max(rowid) FROM ChangeEntities)";
+                    break;
+                default:
+                    // An early truncation and a later bad version: the sequential read meets the truncation first.
+                    command.CommandText = $"""
+                        UPDATE Snapshots SET Entity = substr(Entity, 1, 3) WHERE EntityId = x'{ids[2].ToString("N")}';
+                        UPDATE Snapshots SET Entity = x'04' || substr(Entity, 2) WHERE EntityId = x'{ids[^3].ToString("N")}'
+                        """;
+                    break;
+            }
+            command.ExecuteNonQuery();
+        });
         var results = new List<(Type, string)>();
         foreach (var workers in new[] { 1, 4, 8 })
         {
-            var path = await Build($"corrupt-{kind}-{workers}", 80);
-            Guid[] ids;
-            await using (var reader = new Store(path)) ids = (await reader.ReadAsync()).Select(r => r.Id).ToArray();
-            Tamper(path, command =>
-            {
-                switch (kind)
-                {
-                    case "snapshot-version":
-                        command.CommandText = "UPDATE Snapshots SET Entity = x'04' || substr(Entity, 2) WHERE rowid = (SELECT max(rowid) FROM Snapshots)";
-                        break;
-                    case "snapshot-digest":
-                        command.CommandText = "UPDATE RecordStoreState SET SnapshotDigest='" + new string('0', 64) + "'";
-                        break;
-                    case "replay-digest":
-                        command.CommandText = "UPDATE RecordStoreState SET ReplayDigest='" + new string('0', 64) + "'";
-                        break;
-                    case "change-row":
-                        command.CommandText = "UPDATE ChangeEntities SET Change = x'ff' WHERE rowid = (SELECT max(rowid) FROM ChangeEntities)";
-                        break;
-                    default:
-                        // An early truncation and a later bad version: the sequential read meets the truncation first.
-                        command.CommandText = $"""
-                            UPDATE Snapshots SET Entity = substr(Entity, 1, 3) WHERE EntityId = x'{ids[2].ToString("N")}';
-                            UPDATE Snapshots SET Entity = x'04' || substr(Entity, 2) WHERE EntityId = x'{ids[^3].ToString("N")}'
-                            """;
-                        break;
-                }
-                command.ExecuteNonQuery();
-            });
             await using var store = new Store(path) { Workers = workers, DecodeChunkSize = 3 };
             results.Add(await Refusal(kind is "replay-digest" or "change-row" ? () => store.RegenerateAsync() : () => store.ReadAsync()));
         }

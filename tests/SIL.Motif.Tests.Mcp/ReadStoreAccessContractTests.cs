@@ -150,7 +150,7 @@ public sealed class ReadStoreAccessContractTests
                 var move = asyncState.StateMachineType.GetMethod("MoveNext", BindingFlags.Instance | BindingFlags.NonPublic)!;
                 queue.Enqueue((move, current.Path + " -> " + Label(move)));
             }
-            foreach (var called in References(method).Where(IsMotifCode))
+            foreach (var called in MotifReferences(method))
                 queue.Enqueue((called, current.Path + " -> " + Label(called)));
         }
     }
@@ -169,6 +169,21 @@ public sealed class ReadStoreAccessContractTests
         method.DeclaringType?.Assembly.GetName().Name?.StartsWith("SIL.Motif.", StringComparison.Ordinal) == true;
 
     private static string Label(MethodBase method) => method.DeclaringType?.Name + "." + method.Name;
+
+    private static readonly object CacheLock = new();
+    private static readonly Dictionary<MethodBase, MethodBase[]> ReferenceCache = new();
+    private static readonly Dictionary<Assembly, Type[]> ConcreteTypesCache = new();
+    private static readonly Dictionary<MethodBase, MethodBase[]> ImplementationCache = new();
+
+    private static MethodBase[] MotifReferences(MethodBase method)
+    {
+        lock (CacheLock)
+        {
+            if (ReferenceCache.TryGetValue(method, out var cached)) return cached;
+            var found = References(method).Where(IsMotifCode).Distinct().ToArray();
+            return ReferenceCache[method] = found;
+        }
+    }
 
     private static IEnumerable<MethodBase> References(MethodBase method)
     {
@@ -198,8 +213,6 @@ public sealed class ReadStoreAccessContractTests
         }
     }
 
-    private static readonly Dictionary<MethodBase, MethodBase[]> ImplementationCache = new();
-
     /// <summary>Motif implementations a call through an interface or virtual member can dispatch to.</summary>
     private static MethodBase[] Implementations(MethodBase declared)
     {
@@ -212,19 +225,25 @@ public sealed class ReadStoreAccessContractTests
             var found = new List<MethodBase>();
             foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies()
                 .Where(candidate => candidate.GetName().Name?.StartsWith("SIL.Motif.", StringComparison.Ordinal) == true))
-            foreach (var type in Types(assembly).Where(type => !type.IsAbstract && !type.IsInterface && owner.IsAssignableFrom(type)))
             {
-                if (owner.IsInterface)
+                if (!ConcreteTypesCache.TryGetValue(assembly, out var concrete))
+                    ConcreteTypesCache[assembly] = concrete = Types(assembly)
+                        .Where(type => !type.IsAbstract && !type.IsInterface).ToArray();
+                foreach (var type in concrete)
                 {
-                    var map = type.GetInterfaceMap(owner);
-                    var index = Array.IndexOf(map.InterfaceMethods, method);
-                    if (index >= 0 && map.TargetMethods[index].DeclaringType?.Assembly == assembly)
-                        found.Add(map.TargetMethods[index]);
+                    if (!owner.IsAssignableFrom(type)) continue;
+                    if (owner.IsInterface)
+                    {
+                        var map = type.GetInterfaceMap(owner);
+                        var index = Array.IndexOf(map.InterfaceMethods, method);
+                        if (index >= 0 && map.TargetMethods[index].DeclaringType?.Assembly == assembly)
+                            found.Add(map.TargetMethods[index]);
+                    }
+                    else if (type.GetMethod(method.Name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic |
+                        BindingFlags.DeclaredOnly, null, method.GetParameters().Select(p => p.ParameterType).ToArray(), null)
+                        is { } overriding && overriding.GetBaseDefinition() == method.GetBaseDefinition())
+                        found.Add(overriding);
                 }
-                else if (type.GetMethod(method.Name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic |
-                    BindingFlags.DeclaredOnly, null, method.GetParameters().Select(p => p.ParameterType).ToArray(), null)
-                    is { } overriding && overriding.GetBaseDefinition() == method.GetBaseDefinition())
-                    found.Add(overriding);
             }
             return ImplementationCache[declared] = found.Distinct().ToArray();
         }
