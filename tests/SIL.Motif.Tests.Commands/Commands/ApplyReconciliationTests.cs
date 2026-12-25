@@ -9,6 +9,7 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Tests.TestFixtures;
@@ -19,8 +20,123 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
-public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
+public sealed class ApplyReconciliationTests(
+    PristineProjectFixture pristine,
+    ApplyReconciliationTests.SharedApplyFixture shared)
+    : IClassFixture<ApplyReconciliationTests.SharedApplyFixture>
 {
+    public sealed class SharedApplyFixture : IDisposable
+    {
+        private readonly string _root = MachineScope.UniqueScratch("motif-apply-reconciliation-shared-");
+        private readonly string _singleWorkDir;
+        private readonly string _singleSnapshotDir;
+        private readonly string _twoWorkDir;
+        private readonly string _twoSnapshotDir;
+        private (string ProposalId, string Gloss)? _single;
+        private (string First, string Second)? _two;
+
+        public SharedApplyFixture()
+        {
+            _singleWorkDir = Path.Combine(_root, "single-work");
+            _singleSnapshotDir = Path.Combine(_root, "single-snapshot");
+            _twoWorkDir = Path.Combine(_root, "two-work");
+            _twoSnapshotDir = Path.Combine(_root, "two-snapshot");
+        }
+
+        internal (string ProjectPath, string ProposalId, string Gloss) RestoreSingleMeasured(PristineProjectFixture pristine)
+        {
+            if (_single is null)
+            {
+                var projectPath = SeedWorkDirectory(pristine, _singleWorkDir);
+                var gloss = SeededProject.FirstGloss + " proposed";
+                var proposalId = CreateMeasuredProposal(projectPath, "single-measured",
+                    CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, gloss);
+                SnapshotDirectoryAtomic(_singleWorkDir, projectPath, _singleSnapshotDir);
+                _single = (proposalId, gloss);
+            }
+            var restored = RestoreDirectory(_singleSnapshotDir, _singleWorkDir);
+            return (restored, _single.Value.ProposalId, _single.Value.Gloss);
+        }
+
+        internal (string ProjectPath, string First, string Second) RestoreTwoAppliedButUnrecorded(PristineProjectFixture pristine)
+        {
+            if (_two is null)
+            {
+                var projectPath = SeedWorkDirectory(pristine, _twoWorkDir);
+                var (first, second) = BuildTwoAppliedButUnrecorded(pristine, projectPath);
+                SnapshotDirectoryAtomic(_twoWorkDir, projectPath, _twoSnapshotDir);
+                _two = (first, second);
+            }
+            var restored = RestoreDirectory(_twoSnapshotDir, _twoWorkDir);
+            return (restored, _two.Value.First, _two.Value.Second);
+        }
+
+        private static string SeedWorkDirectory(PristineProjectFixture pristine, string workDir)
+        {
+            if (Directory.Exists(workDir)) Directory.Delete(workDir, recursive: true);
+            var copiedPath = pristine.CopyProjectFile();
+            var copiedDir = Path.GetDirectoryName(copiedPath)!;
+            CopyDirectory(copiedDir, workDir);
+            return Path.Combine(workDir, Path.GetFileName(copiedPath));
+        }
+
+        private static string StorePathFor(string fwDataPath)
+        {
+            var full = Path.GetFullPath(fwDataPath);
+            var project = new SIL.Motif.Contract.Projects.ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string fwDataPath, string targetDir)
+        {
+            var storePath = StorePathFor(fwDataPath);
+            StoreFiles.Quiesce(storePath);
+            if (File.Exists(storePath))
+                MotifDatabase.CheckpointHeldExclusively(storePath);
+            var stagingDir = targetDir + ".staging";
+            if (Directory.Exists(stagingDir)) Directory.Delete(stagingDir, recursive: true);
+            CopyDirectory(sourceDir, stagingDir);
+            if (Directory.Exists(targetDir)) Directory.Delete(targetDir, recursive: true);
+            Directory.Move(stagingDir, targetDir);
+        }
+
+        private static string RestoreDirectory(string snapshotDir, string workDir)
+        {
+            var fwDataName = Path.GetFileName(Directory.GetFiles(snapshotDir, "*.fwdata").Single());
+            var workFwDataPath = Path.Combine(workDir, fwDataName);
+            var workStorePath = StorePathFor(workFwDataPath);
+            StoreFiles.Quiesce(workStorePath);
+            if (Directory.Exists(workDir))
+            {
+                StoreFiles.DeleteOrphanSidecars(workStorePath);
+                Directory.Delete(workDir, recursive: true);
+            }
+            CopyDirectory(snapshotDir, workDir);
+            StoreFiles.DeleteOrphanSidecars(workStorePath);
+            return workFwDataPath;
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+            }
+        }
+
+        public void Dispose()
+        {
+            try { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); }
+            catch { /* best effort cleanup of test scratch */ }
+        }
+    }
+
     [Theory]
     [InlineData("declined", "Declined")]
     [InlineData("withdrawn", "Withdrawn")]
@@ -28,12 +144,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
     public void ApplyRefusesAClosedProposalWithoutChangingTheProject(string status, string statusWord)
     {
         var seed = pristine.Seed;
-        string projectPath;
-        using (var scratch = pristine.NewScratch())
-            projectPath = scratch.ProjectId.Path;
-
-        var proposalId = CreateMeasuredProposal(projectPath, "closed-" + status,
-            CanonicalId.FromGuid(seed.FirstSenseId).Value, SeededProject.FirstGloss + " proposed");
+        var (projectPath, proposalId, _) = shared.RestoreSingleMeasured(pristine);
         string? replacementId = null;
         switch (status)
         {
@@ -71,13 +182,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
     public void ADeferredProposalCanStillBeApplied()
     {
         var seed = pristine.Seed;
-        string projectPath;
-        using (var scratch = pristine.NewScratch())
-            projectPath = scratch.ProjectId.Path;
-
-        var gloss = SeededProject.FirstGloss + " deferred";
-        var proposalId = CreateMeasuredProposal(projectPath, "deferred-apply",
-            CanonicalId.FromGuid(seed.FirstSenseId).Value, gloss);
+        var (projectPath, proposalId, gloss) = shared.RestoreSingleMeasured(pristine);
         Assert.True(ProposalCommands.Defer(new DeferRequest(projectPath, "1.0", proposalId), TestActors.Person).Succeeded);
 
         var outcome = ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", proposalId, TestActors.Person, Force: true));
@@ -90,10 +195,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
     [Fact]
     public void PendingDraftCannotBeStagedBetweenAuthorizationAndMutation()
     {
-        string path;
-        using (var scratch = pristine.NewScratch()) path = scratch.ProjectId.Path;
-        var proposalId = CreateMeasuredProposal(path, "race-target",
-            CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, SeededProject.FirstGloss + " applied");
+        var (path, proposalId, _) = shared.RestoreSingleMeasured(pristine);
         Assert.True(ProposalCommands.New(new NewDraftRequest(path, "1.0", PendingChanges.DraftName, "Pending"), TestActors.Person).Succeeded);
         CommandOutcome<SetGlossAddedResponse>? staged = null;
         var reachedSave = false;
@@ -122,8 +224,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
     [Fact]
     public void ReopeningThePendingProposalCannotRaceAnApply()
     {
-        string path;
-        using (var scratch = pristine.NewScratch()) path = scratch.ProjectId.Path;
+        var path = pristine.CopyProjectFile();
         using (var database = ProjectMotifDatabase.Open(path))
             PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database), TestActors.Person);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", PendingChanges.DraftName,
@@ -147,10 +248,8 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
     [Fact]
     public void CoreApplyRechecksThePendingDraftBeforeMutation()
     {
-        string path;
-        using (var scratch = pristine.NewScratch()) path = scratch.ProjectId.Path;
+        var (path, proposalId, _) = shared.RestoreSingleMeasured(pristine);
         var target = CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value;
-        var proposalId = CreateMeasuredProposal(path, "recheck-target", target, SeededProject.FirstGloss + " applied");
         Assert.True(ProposalCommands.New(new NewDraftRequest(path, "1.0", PendingChanges.DraftName, "Pending"), TestActors.Person).Succeeded);
         string emptyJson;
         using (var database = ProjectMotifDatabase.Open(path))
@@ -184,10 +283,8 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
     [InlineData(true)]
     public void CoreApplyRefusesAFinalizedProposalWhilePendingChangesExist(bool force)
     {
-        string path;
-        using (var scratch = pristine.NewScratch()) path = scratch.ProjectId.Path;
+        var (path, proposalId, _) = shared.RestoreSingleMeasured(pristine);
         var target = CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value;
-        var proposalId = CreateMeasuredProposal(path, "other-proposal", target, SeededProject.FirstGloss + " applied");
         Assert.True(ProposalCommands.New(new NewDraftRequest(path, "1.0", PendingChanges.DraftName, "Pending"), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", PendingChanges.DraftName,
             target, NewLangProjFixture.AnalysisTag, "pending"), TestActors.Person).Succeeded);
@@ -199,11 +296,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
     [Fact]
     public void CoreApplyAllowsAFinalizedProposalWhenThePendingDraftIsEmpty()
     {
-        string path;
-        using (var scratch = pristine.NewScratch()) path = scratch.ProjectId.Path;
-        var gloss = SeededProject.FirstGloss + " after empty";
-        var proposalId = CreateMeasuredProposal(path, "empty-pending-target",
-            CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, gloss);
+        var (path, proposalId, gloss) = shared.RestoreSingleMeasured(pristine);
         Assert.True(ProposalCommands.New(new NewDraftRequest(path, "1.0", PendingChanges.DraftName, "Pending"), TestActors.Person).Succeeded);
         var outcome = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposalId, TestActors.Person, Force: true));
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
@@ -214,13 +307,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
     [Fact]
     public void ADisposedObjectInTheApplyBodyIsNotLabelledDrift()
     {
-        var seed = pristine.Seed;
-        string projectPath;
-        using (var scratch = pristine.NewScratch())
-            projectPath = scratch.ProjectId.Path;
-
-        var proposalId = CreateMeasuredProposal(projectPath, "disposed-demo",
-            CanonicalId.FromGuid(seed.FirstSenseId).Value, SeededProject.FirstGloss + " disposed");
+        var (projectPath, proposalId, _) = shared.RestoreSingleMeasured(pristine);
         ProposalCommands.DisposedInApplyForTest.Value = projectPath;
         try
         {
@@ -234,12 +321,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
     [Fact]
     public async Task ADisposedFaultSetForAnotherProjectBetweenTheSetAndTheApplyDoesNotDisturbThisOne()
     {
-        var seed = pristine.Seed;
-        string projectPath;
-        using (var scratch = pristine.NewScratch())
-            projectPath = scratch.ProjectId.Path;
-        var proposalId = CreateMeasuredProposal(projectPath, "disposed-isolated",
-            CanonicalId.FromGuid(seed.FirstSenseId).Value, SeededProject.FirstGloss + " isolated");
+        var (projectPath, proposalId, _) = shared.RestoreSingleMeasured(pristine);
         ProposalCommands.DisposedInApplyForTest.Value = projectPath;
         try
         {
@@ -255,14 +337,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
     public void ReceiptWriteFailureAfterSavedApplyIsStoreInconsistent()
     {
         var seed = pristine.Seed;
-        var gloss = SeededProject.FirstGloss + " receipt boundary";
-        string projectPath;
-        using (var scratch = pristine.NewScratch())
-            projectPath = scratch.ProjectId.Path;
-
-        const string draftName = "receipt-boundary-demo";
-        var proposalId = CreateMeasuredProposal(projectPath, draftName,
-            CanonicalId.FromGuid(seed.FirstSenseId).Value, gloss);
+        var (projectPath, proposalId, gloss) = shared.RestoreSingleMeasured(pristine);
         using (TestPoints.FailReceiptWriteFor.Set(projectPath))
         {
             var outcome = ProposalCommands.Apply(new ApplyRequest(
@@ -289,13 +364,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
     public void ASaveThatDoesNotLandIsRefusedAndNothingIsRecordedAsApplied()
     {
         var seed = pristine.Seed;
-        var gloss = SeededProject.FirstGloss + " unsaved";
-        string projectPath;
-        using (var scratch = pristine.NewScratch())
-            projectPath = scratch.ProjectId.Path;
-
-        var proposalId = CreateMeasuredProposal(projectPath, "unsaved-demo",
-            CanonicalId.FromGuid(seed.FirstSenseId).Value, gloss);
+        var (projectPath, proposalId, _) = shared.RestoreSingleMeasured(pristine);
         try
         {
             using var _hook1 = ApplySaveCheck.Pause.Set(TimeSpan.FromMilliseconds(10));
@@ -355,13 +424,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
     public void ABusyStoreAfterApplySavedTheProjectNeedsReconciliationNotARetry()
     {
         var seed = pristine.Seed;
-        var gloss = SeededProject.FirstGloss + " busy receipt";
-        string projectPath;
-        using (var scratch = pristine.NewScratch())
-            projectPath = scratch.ProjectId.Path;
-
-        var proposalId = CreateMeasuredProposal(projectPath, "busy-receipt-demo",
-            CanonicalId.FromGuid(seed.FirstSenseId).Value, gloss);
+        var (projectPath, proposalId, gloss) = shared.RestoreSingleMeasured(pristine);
         using (TestPoints.BusyReceiptWriteFor.Set(projectPath))
         {
             var outcome = ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", proposalId, TestActors.Person, Force: true));
@@ -399,13 +462,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
     [Fact]
     public void ApplyingAgainRecordsAnApplyTheStoreNeverHeardOfEvenWithoutAMarker()
     {
-        var seed = pristine.Seed;
-        var gloss = SeededProject.FirstGloss + " unrecorded no marker";
-        string projectPath;
-        using (var scratch = pristine.NewScratch())
-            projectPath = scratch.ProjectId.Path;
-        var proposalId = CreateMeasuredProposal(projectPath, "unrecorded-no-marker",
-            CanonicalId.FromGuid(seed.FirstSenseId).Value, gloss);
+        var (projectPath, proposalId, _) = shared.RestoreSingleMeasured(pristine);
         Assert.True(ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", proposalId, TestActors.Person, Force: true)).Succeeded);
         using (var database = ProjectMotifDatabase.Open(projectPath))
         using (var connection = database.OpenConnection())
@@ -431,11 +488,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
     public void AProposalTheLogDoesNotHoldIsRefusedWhileTheWarningStands()
     {
         var seed = pristine.Seed;
-        string projectPath;
-        using (var scratch = pristine.NewScratch())
-            projectPath = scratch.ProjectId.Path;
-        var proposalId = CreateMeasuredProposal(projectPath, "not-in-log",
-            CanonicalId.FromGuid(seed.FirstSenseId).Value, SeededProject.FirstGloss + " not in log");
+        var (projectPath, proposalId, _) = shared.RestoreSingleMeasured(pristine);
         ProjectReconciliationMarker.Mark(projectPath, ReconciliationBoundary.Save, proposalId);
 
         var outcome = ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", proposalId, TestActors.Person, Force: true));
@@ -450,10 +503,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
     [Fact]
     public void RecoveringOneProposalAlsoRecordsTheOtherSavedApplyAndThenClearsTheWarning()
     {
-        string projectPath;
-        using (var scratch = pristine.NewScratch())
-            projectPath = scratch.ProjectId.Path;
-        var (first, second) = TwoAppliedButUnrecorded(projectPath);
+        var (projectPath, first, second) = shared.RestoreTwoAppliedButUnrecorded(pristine);
         ProjectReconciliationMarker.Mark(projectPath, ReconciliationBoundary.ReceiptRecording, first);
         ProjectReconciliationMarker.Mark(projectPath, ReconciliationBoundary.ReceiptRecording, second);
 
@@ -466,10 +516,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
     [Fact]
     public void RecoveringOneProposalKeepsTheWarningWhileAnotherSavedApplyCannotBeRecorded()
     {
-        string projectPath;
-        using (var scratch = pristine.NewScratch())
-            projectPath = scratch.ProjectId.Path;
-        var (first, second) = TwoAppliedButUnrecorded(projectPath);
+        var (projectPath, first, second) = shared.RestoreTwoAppliedButUnrecorded(pristine);
         var digest = LoggedDigest(projectPath, second);
         File.WriteAllText(projectPath, File.ReadAllText(projectPath).Replace(digest, new string('0', digest.Length)));
         ProjectReconciliationMarker.Mark(projectPath, ReconciliationBoundary.ReceiptRecording, first);
@@ -486,10 +533,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
     [InlineData(false)]
     public void ACommandNeverClearsAWarningThatNeedsAPersonToLook(bool oldTextOnlyMarker)
     {
-        string projectPath;
-        using (var scratch = pristine.NewScratch())
-            projectPath = scratch.ProjectId.Path;
-        var (first, _) = TwoAppliedButUnrecorded(projectPath);
+        var (projectPath, first, _) = shared.RestoreTwoAppliedButUnrecorded(pristine);
         if (oldTextOnlyMarker) ProjectReconciliationMarker.Mark(projectPath);
         else ProjectReconciliationMarker.Mark(projectPath, ReconciliationBoundary.Save, first);
 
@@ -503,10 +547,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
     [Fact]
     public void RecordUnrecordedAppliesRecordsMatchesAndKeepsTheWarningForAMismatch()
     {
-        string projectPath;
-        using (var scratch = pristine.NewScratch())
-            projectPath = scratch.ProjectId.Path;
-        var (first, second) = TwoAppliedButUnrecorded(projectPath);
+        var (projectPath, first, second) = shared.RestoreTwoAppliedButUnrecorded(pristine);
         var digest = LoggedDigest(projectPath, second);
         File.WriteAllText(projectPath, File.ReadAllText(projectPath).Replace(digest, new string('0', digest.Length)));
         ProjectReconciliationMarker.Mark(projectPath);
@@ -527,10 +568,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
     [Fact]
     public void RecordUnrecordedAppliesClearsTheWarningOnceNothingIsOutstanding()
     {
-        string projectPath;
-        using (var scratch = pristine.NewScratch())
-            projectPath = scratch.ProjectId.Path;
-        var (first, second) = TwoAppliedButUnrecorded(projectPath);
+        var (projectPath, first, second) = shared.RestoreTwoAppliedButUnrecorded(pristine);
         ProjectReconciliationMarker.Mark(projectPath, ReconciliationBoundary.Save, first);
 
         var outcome = ProposalCommands.RecordUnrecordedApplies(projectPath, "1.0");
@@ -546,10 +584,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
     [Fact]
     public void AFailureRecordingAnotherProposalLeavesTheFirstAppliedAndTheWarningNamingTheOther()
     {
-        string projectPath;
-        using (var scratch = pristine.NewScratch())
-            projectPath = scratch.ProjectId.Path;
-        var (first, second) = TwoAppliedButUnrecorded(projectPath);
+        var (projectPath, first, second) = shared.RestoreTwoAppliedButUnrecorded(pristine);
         ProjectReconciliationMarker.Mark(projectPath, ReconciliationBoundary.ReceiptRecording, first);
         using (var database = ProjectMotifDatabase.Open(projectPath))
         using (var connection = database.OpenConnection())
@@ -585,7 +620,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
         finally { ProjectReconciliationMarker.Clear(path); }
     }
 
-    private (string First, string Second) TwoAppliedButUnrecorded(string projectPath)
+    private static (string First, string Second) BuildTwoAppliedButUnrecorded(PristineProjectFixture pristine, string projectPath)
     {
         var first = CreateMeasuredProposal(projectPath, "unrecorded-one",
             CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, SeededProject.FirstGloss + " one");
@@ -628,13 +663,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
     public void FailureAfterReceiptRecordingStillReturnsAppliedSuccess()
     {
         var seed = pristine.Seed;
-        var gloss = SeededProject.FirstGloss + " post-receipt failure";
-        string projectPath;
-        using (var scratch = pristine.NewScratch())
-            projectPath = scratch.ProjectId.Path;
-
-        var proposalId = CreateMeasuredProposal(projectPath, "post-receipt-demo",
-            CanonicalId.FromGuid(seed.FirstSenseId).Value, gloss);
+        var (projectPath, proposalId, gloss) = shared.RestoreSingleMeasured(pristine);
         using (TestPoints.FailAfterReceiptFor.Set(projectPath))
         {
             var outcome = ProposalCommands.Apply(new ApplyRequest(
@@ -664,13 +693,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
     public void ACacheThatFailsToCloseAfterApplyStillReturnsAppliedSuccessWithANote()
     {
         var seed = pristine.Seed;
-        var gloss = SeededProject.FirstGloss + " dispose failure";
-        string projectPath;
-        using (var scratch = pristine.NewScratch())
-            projectPath = scratch.ProjectId.Path;
-
-        var proposalId = CreateMeasuredProposal(projectPath, "dispose-failure-demo",
-            CanonicalId.FromGuid(seed.FirstSenseId).Value, gloss);
+        var (projectPath, proposalId, gloss) = shared.RestoreSingleMeasured(pristine);
         using (TestPoints.FailCacheDisposeFor.Set(projectPath))
         {
             var outcome = ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", proposalId, TestActors.Person, Force: true));
