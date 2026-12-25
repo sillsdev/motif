@@ -7,7 +7,7 @@ namespace SIL.Motif.Tests.Samples;
 internal static class SampleParserWorkPins
 {
     // The parser the numbers below were measured on; a new pin fails here until they are measured again.
-    private const string MeasuredOn = "v0.51.0";
+    private const string MeasuredOn = "v0.52.0";
 
     internal static void ApplyBantu(JsonNode pinned)
     {
