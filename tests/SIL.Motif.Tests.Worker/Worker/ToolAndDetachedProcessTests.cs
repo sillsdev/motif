@@ -1,6 +1,7 @@
 using SIL.Motif.Host.Platform;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Processes;
+using SIL.Motif.Host.Timing;
 using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using System.Diagnostics;
@@ -56,22 +57,48 @@ public sealed class ToolAndDetachedProcessTests
     }
 
     [RequiresUnixFact]
-    public void AToolPastItsDeadlineIsStoppedWithItsGrandchildAndReportedAsTimedOut()
+    public async Task AToolPastItsDeadlineIsStoppedWithItsGrandchildAndReportedAsTimedOut()
     {
         var pidPath = MachineScope.UniqueScratch("motif-tool-");
+        using var lane = new SteppedLane(DateTimeOffset.UtcNow);
+        using var installed = TimingLanes.Use(lane);
+        Task<ProcessOutcome>? run = null;
         try
         {
             var spec = new ProcessSpec("/bin/sh", ["-c", "sleep 120 & printf '%s' $! > \"$1\"; wait", "tool", pidPath])
             {
                 Deadline = TimeSpan.FromSeconds(2),
             };
-            var outcome = ToolRun.Run(spec);
+            run = Task.Run(() => ToolRun.Run(spec));
+            var ready = await Wait.ForAsync(() => (TryReadPid(pidPath) is not null && lane.ArmedTimers > 0) || run.IsCompleted,
+                TimeSpan.FromSeconds(30));
+            Assert.False(run.IsCompleted, "the tool exited before its grandchild started");
+            Assert.True(ready, "timed out waiting for the grandchild pid and tool deadline");
+            lane.Advance(TimeSpan.FromSeconds(2));
+            var outcome = await Wait.Bound(run, "the timed-out tool run to stop", TimeSpan.FromSeconds(30));
             Assert.True(outcome is ProcessOutcome.TimedOut, $"expected TimedOut, got {outcome}");
-            var grandchild = int.Parse(File.ReadAllText(pidPath));
+            var grandchild = TryReadPid(pidPath)!.Value;
             Assert.False(UnixProcessIdentity.ProcessExists(grandchild) && !IsZombie(grandchild),
                 "the grandchild outlived the timed-out tool");
         }
-        finally { File.Delete(pidPath); }
+        finally
+        {
+            if (run is { IsCompleted: false })
+            {
+                for (var step = 0; step < 4 && !run.IsCompleted; step++)
+                {
+                    lane.Advance(TimeSpan.FromSeconds(5));
+                    await Wait.ForAsync(() => run.IsCompleted, TimeSpan.FromSeconds(5));
+                }
+            }
+            File.Delete(pidPath);
+        }
+    }
+
+    private static int? TryReadPid(string path)
+    {
+        try { return int.TryParse(File.ReadAllText(path).Trim(), out var pid) ? pid : null; }
+        catch (IOException) { return null; }
     }
 
     [RequiresUnixFact]

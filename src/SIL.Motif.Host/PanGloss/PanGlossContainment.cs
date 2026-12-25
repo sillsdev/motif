@@ -109,15 +109,15 @@ public abstract class PanGlossContainmentJob : IDisposable
                 .WaitAsync(deadline.Token).ConfigureAwait(false);
             step = "stop-monitoring";
             await process.StopContainmentMonitoringAsync().WaitAsync(deadline.Token).ConfigureAwait(false);
-            if (outputDrained is not null)
-            {
-                step = "drain-output";
-                await outputDrained.WaitAsync(deadline.Token).ConfigureAwait(false);
-            }
             step = "confirm-exited";
             // A wait that returned is not proof: the caller reports Cancelled or TimedOut only for a process that is gone.
             if (!process.HasExited)
                 throw new IOException($"The parser (pid {process.Id}) was still running after termination was requested.");
+            if (outputDrained is not null)
+            {
+                step = "drain-output";
+                await DrainBestEffortAsync(outputDrained, deadline.Token).ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException exception) when (deadline.IsCancellationRequested)
         {
@@ -132,7 +132,7 @@ public abstract class PanGlossContainmentJob : IDisposable
                     if (outputDrained is not null)
                     {
                         step = "post-kill-drain-output";
-                        await outputDrained.WaitAsync(grace.Token).ConfigureAwait(false);
+                        await DrainBestEffortAsync(outputDrained, grace.Token).ConfigureAwait(false);
                     }
                 }
                 catch (Exception graceException)
@@ -153,6 +153,25 @@ public abstract class PanGlossContainmentJob : IDisposable
             scope?.MarkUnconfirmed();
             throw;
         }
+    }
+
+    // The root and every descendant are already gone; a stalled or faulted drain must not unconfirm termination.
+    private static async Task DrainBestEffortAsync(Task outputDrained, CancellationToken cancellationToken)
+    {
+        try { await outputDrained.WaitAsync(cancellationToken).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested && !outputDrained.IsCompleted)
+        {
+            _ = ObserveFaultsAsync(outputDrained);
+        }
+        catch (Exception drainException) when (drainException is OperationCanceledException or IOException or ObjectDisposedException)
+        {
+        }
+    }
+
+    private static async Task ObserveFaultsAsync(Task task)
+    {
+        try { await task.ConfigureAwait(false); }
+        catch (Exception) { }
     }
 
     internal virtual Task WaitForTerminatedDescendantsAsync(int processId, CancellationToken cancellationToken) =>

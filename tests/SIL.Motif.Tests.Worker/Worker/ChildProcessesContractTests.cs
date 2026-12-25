@@ -431,6 +431,44 @@ public sealed class ChildProcessesContractTests : IDisposable
     }
 
     [Fact]
+    public async Task AGoneProcessWhoseOutputDrainStallsIsStillConfirmedStopped()
+    {
+        var child = new StalledDrainChild();
+        using var job = new StalledDrainJob(child) { KillConfirmBudget = TimeSpan.FromMilliseconds(200) };
+        var scope = new PanGlossCleanupScope();
+        using var cleanup = PanGlossCleanupScope.Use(scope);
+
+        var outcome = await Wait.Bound(
+            new ChildProcesses(job).RunAsync(new ProcessSpec("stalled-drain", []) { Deadline = TimeSpan.FromMilliseconds(50) },
+                CancellationToken.None),
+            "the timed-out run with a stalled stream drain ended", BoundedWait);
+
+        var timedOut = Assert.IsType<ProcessOutcome.TimedOut>(outcome);
+        Assert.Equal(string.Empty, timedOut.StandardOutput);
+        Assert.False(scope.Unconfirmed);
+        await Wait.Bound(job.ConfirmNoneRunningAsync(), "confirming no running children completed", BoundedWait);
+    }
+
+    [Fact]
+    public async Task AGoneProcessWhoseOutputDrainFaultsWithIoExceptionIsStillConfirmedStopped()
+    {
+        var child = new StalledDrainChild(immediateFault: new IOException("pipe broken"));
+        using var job = new StalledDrainJob(child) { KillConfirmBudget = TimeSpan.FromMilliseconds(200) };
+        var scope = new PanGlossCleanupScope();
+        using var cleanup = PanGlossCleanupScope.Use(scope);
+
+        var outcome = await Wait.Bound(
+            new ChildProcesses(job).RunAsync(new ProcessSpec("faulted-drain", []) { Deadline = TimeSpan.FromMilliseconds(50) },
+                CancellationToken.None),
+            "the timed-out run with a faulted stream drain ended", BoundedWait);
+
+        var timedOut = Assert.IsType<ProcessOutcome.TimedOut>(outcome);
+        Assert.Equal(string.Empty, timedOut.StandardOutput);
+        Assert.False(scope.Unconfirmed);
+        await Wait.Bound(job.ConfirmNoneRunningAsync(), "confirming no running children completed", BoundedWait);
+    }
+
+    [Fact]
     public async Task AChildThatIgnoresTerminationIsStillUnconfirmed()
     {
         var child = new LaggingChild(exitsOnTerminate: false);
@@ -800,6 +838,34 @@ public sealed class ChildProcessesContractTests : IDisposable
         public Task<string> ReadStandardErrorAsync() => Task.FromResult("");
         public void KillProcessTree() { }
         public void Dispose() { }
+    }
+
+    private sealed class StalledDrainJob(StalledDrainChild child) : PanGlossContainmentJob(new(null, null, false, "", "", "", []))
+    {
+        public override PanGlossChildProcess Start(ProcessStartInfo startInfo) => new(child);
+        public override void Terminate(PanGlossChildProcess process) => child.KillProcessTree();
+        public override void Dispose() { }
+    }
+
+    // Exits on termination, while its output stream stalls and later faults on dispose.
+    private sealed class StalledDrainChild(Exception? immediateFault = null) : IPanGlossChildProcess
+    {
+        private readonly TaskCompletionSource _exit = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource<string> _stdout = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public int Id => 4248;
+        public int ExitCode => 0;
+        public bool HasExited => _exit.Task.IsCompleted;
+        public PanGlossMemoryKill? MemoryKill => null;
+        public Task WaitForExitAsync(CancellationToken cancellationToken) => _exit.Task.WaitAsync(cancellationToken);
+        public Task<string> ReadStandardOutputAsync() => _stdout.Task;
+        public Task<string> ReadStandardErrorAsync() => Task.FromResult("");
+        public void KillProcessTree()
+        {
+            if (immediateFault is not null) _stdout.TrySetException(immediateFault);
+            _exit.TrySetResult();
+        }
+        public void Dispose() => _stdout.TrySetException(new ObjectDisposedException("stdout"));
     }
 
     // Reads like a Windows Process whose handle was disposed before its exit was observed.
