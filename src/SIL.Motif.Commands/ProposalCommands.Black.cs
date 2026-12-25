@@ -87,8 +87,8 @@ public static partial class ProposalCommands
     private static Refusal? BlackExemptionRefusal(MotifDatabase database, ProjectLocator project, BlackRecordView record,
         DraftDocument draft, string proposalId, string draftName)
     {
-        var (lists, environments) = ExemptionLookups(database, project, record, draft);
-        if (BlackRecords.FirstViolation(record, draft, lists, environments) is not { } violation) return null;
+        var (lists, environments, stems, morphTypes) = ExemptionLookups(database, project, record, draft);
+        if (BlackRecords.FirstViolation(record, draft, lists, environments, stems, morphTypes) is not { } violation) return null;
         var message =
             $"Draft '{draftName}' states that the mechanism ladder does not apply ({record.Category}), but operation " +
             $"{violation.OperationId} ({violation.Title}, {violation.Kind}) breaks that: {violation.Rule}. State the Mechanism record " +
@@ -102,27 +102,81 @@ public static partial class ProposalCommands
             : new Refusal(RefusalCodes.ProposalBlackExemptionViolated, FailureReason.Refused, message, facts);
     }
 
-    // Reads list ownership and environment patterns in one cache open when an exemption check needs either.
-    private static (BlackRecords.GrammarListLookup? Lists, BlackRecords.EnvironmentTextLookup? Environments) ExemptionLookups(
+    // Reads list ownership, environment patterns, and stem form/morph-type ownership in one cache open.
+    private static (BlackRecords.GrammarListLookup? Lists, BlackRecords.EnvironmentTextLookup? Environments,
+        BlackRecords.StemLookup? Stems, BlackRecords.StemLookup? MorphTypes) ExemptionLookups(
         MotifDatabase database, ProjectLocator project, BlackRecordView record, DraftDocument draft)
     {
         var needLists = BlackRecords.NeedsListOwnership(draft);
         var needEnvs = record.Kind == BlackRecords.NotApplicable && record.Category == BlackRecords.Cleanup &&
             BlackRecords.NeedsEnvironmentLookup(draft);
-        if (!needLists && !needEnvs) return (null, null);
+        var needStems = record.Kind == BlackRecords.NotApplicable &&
+            record.Category != BlackRecords.BugFix && record.Category != BlackRecords.Cleanup &&
+            BlackRecords.NeedsStemLookup(draft);
+        if (!needLists && !needEnvs && !needStems) return (null, null, null, null);
         try
         {
             // The saved project answers when no Baseline has been captured or the project changed since.
             var baseline = new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
             return ProjectReadCache.ReadCurrent(project, baseline, File.GetLastWriteTimeUtc(project.FullFwDataPath).Ticks,
-                (cache, _) => (
-                    needLists ? ListOwnership(cache, draft) : null,
-                    needEnvs ? EnvironmentTexts(cache, draft) : null));
+                (cache, _) =>
+                {
+                    var (forms, types) = needStems ? StemOwnership(cache, draft) : ((BlackRecords.StemLookup?)null, (BlackRecords.StemLookup?)null);
+                    return (
+                        needLists ? ListOwnership(cache, draft) : null,
+                        needEnvs ? EnvironmentTexts(cache, draft) : null,
+                        forms,
+                        types);
+                });
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or LcmInitializationException)
         {
-            return (needLists ? _ => null : null, needEnvs ? _ => null : null);
+            return (needLists ? _ => null : null, needEnvs ? _ => null : null,
+                needStems ? _ => null : null, needStems ? _ => null : null);
         }
+    }
+
+    private static (BlackRecords.StemLookup Forms, BlackRecords.StemLookup MorphTypes) StemOwnership(LcmCache cache, DraftDocument draft)
+    {
+        var objects = cache.ServiceLocator.ObjectRepository;
+        var resolvedForms = new Dictionary<Guid, bool?>();
+        var resolvedTypes = new Dictionary<Guid, bool?>();
+        void ResolveForm(string? id)
+        {
+            if (id is null || !CanonicalId.TryParse(id, out var canonical)) return;
+            var guid = canonical.ToGuid();
+            if (resolvedForms.ContainsKey(guid) || !objects.TryGetObject(guid, out var item)) return;
+            resolvedForms[guid] = item switch
+            {
+                IMoStemAllomorph => true,
+                IMoForm => false,
+                _ => null,
+            };
+        }
+        void ResolveMorphType(string? id)
+        {
+            if (id is null || !CanonicalId.TryParse(id, out var canonical)) return;
+            var guid = canonical.ToGuid();
+            if (resolvedTypes.ContainsKey(guid) || !objects.TryGetObject(guid, out var item)) return;
+            resolvedTypes[guid] = item is IMoMorphType morphType
+                ? SIL.Motif.Runner.Operations.MorphTypeEditSafety.IsStemType(morphType)
+                : null;
+        }
+        foreach (var operation in draft.Operations)
+        {
+            if (operation.Kind.StartsWith("grammar/moForm/", StringComparison.Ordinal))
+            {
+                ResolveForm(operation.Target);
+                ResolveMorphType(BlackRecords.MorphTypeId(operation));
+            }
+            else if (operation.Kind is "lexical/lexEntry/createLexemeForm" or "lexical/lexEntry/createAlternateForms")
+            {
+                ResolveMorphType(BlackRecords.MorphTypeId(operation));
+            }
+        }
+        return (
+            id => CanonicalId.TryParse(id, out var canonical) && resolvedForms.TryGetValue(canonical.ToGuid(), out var isStem) ? isStem : null,
+            id => CanonicalId.TryParse(id, out var canonical) && resolvedTypes.TryGetValue(canonical.ToGuid(), out var isStem) ? isStem : null);
     }
 
     private static BlackRecords.EnvironmentTextLookup EnvironmentTexts(LcmCache cache, DraftDocument draft)

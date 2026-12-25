@@ -362,4 +362,108 @@ public sealed class BlackRecordComposerOutputTests(PristineProjectFixture pristi
         }
         AssertRefused(project, "env-diff", BlackRecords.Cleanup);
     }
+
+    [Fact]
+    public void LexiconReadsRealStemAndAffixFormsFromTheProjectCache()
+    {
+        using var cache = pristine.NewScratch();
+        var path = cache.ProjectId.Path;
+        Guid stemForm = default, affixForm = default, stemType = default, affixType = default;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId);
+            stemForm = entry.LexemeFormOA.Guid;
+            var morphTypes = cache.ServiceLocator.GetInstance<IMoMorphTypeRepository>();
+            stemType = morphTypes.GetObject(MoMorphTypeTags.kguidMorphStem).Guid;
+            affixType = morphTypes.GetObject(MoMorphTypeTags.kguidMorphSuffix).Guid;
+            var affix = cache.ServiceLocator.GetInstance<IMoAffixAllomorphFactory>().Create();
+            entry.AlternateFormsOS.Add(affix);
+            affix.MorphTypeRA = morphTypes.GetObject(affixType);
+            affixForm = affix.Guid;
+        });
+        new FwDataProjectLoader().Save(cache);
+        cache.Dispose();
+
+        static SIL.Motif.Commands.Store.DraftOperation FormOp(string kind, Guid target, string? key = null, Guid? value = null,
+            Guid? entityId = null) => new()
+        {
+            OperationId = CanonicalId.Mint().Value,
+            Kind = kind,
+            Target = CanonicalId.FromGuid(target).Value,
+            EntityId = entityId is { } id ? CanonicalId.FromGuid(id).Value : null,
+            After = key is null || value is null
+                ? new Dictionary<string, JsonElement>()
+                : new Dictionary<string, JsonElement>
+                {
+                    [key] = JsonSerializer.SerializeToElement(CanonicalId.FromGuid(value.Value).Value),
+                },
+        };
+
+        void SaveOps(Project project, string draftName, params SIL.Motif.Commands.Store.DraftOperation[] ops)
+        {
+            Draft(project, draftName);
+            using var database = ProjectMotifDatabase.Open(path);
+            var repository = new ProposalRepository(database);
+            var document = ProposalCommands.DeserializeDraft(repository.GetDraft(draftName).ProposalJson!);
+            foreach (var op in ops) document.Operations.Add(op);
+            repository.SaveDraft(draftName, ProposalCommands.SerializeDraft(document));
+        }
+
+        var project = new Project(path, "", "", "", "", "", "");
+        var unknownId = Guid.NewGuid();
+        SaveOps(project, "stem-respell", FormOp("grammar/moForm/setForm", stemForm));
+        Assert.True(Black(project, "stem-respell", BlackRecords.Lexicon).Succeeded);
+
+        SaveOps(project, "affix-respell", FormOp("grammar/moForm/setForm", affixForm));
+        AssertRefused(project, "affix-respell", BlackRecords.Lexicon);
+        AssertRefused(project, "affix-respell", BlackRecords.Senses);
+        AssertRefused(project, "affix-respell", BlackRecords.Glosses);
+        AssertRefused(project, "affix-respell", BlackRecords.Guide);
+
+        SaveOps(project, "stem-type-as-form", FormOp("grammar/moForm/setForm", stemType));
+        AssertRefused(project, "stem-type-as-form", BlackRecords.Lexicon);
+
+        SaveOps(project, "unknown-form", FormOp("grammar/moForm/setForm", unknownId));
+        AssertRefused(project, "unknown-form", BlackRecords.Lexicon);
+
+        SaveOps(project, "stem-to-stem-type", FormOp("grammar/moForm/editMorphType", stemForm, "morphType", stemType));
+        Assert.True(Black(project, "stem-to-stem-type", BlackRecords.Lexicon).Succeeded);
+
+        SaveOps(project, "stem-to-affix-type", FormOp("grammar/moForm/editMorphType", stemForm, "morphType", affixType));
+        AssertRefused(project, "stem-to-affix-type", BlackRecords.Lexicon);
+
+        SaveOps(project, "stem-to-unknown-type", FormOp("grammar/moForm/editMorphType", stemForm, "morphType", unknownId));
+        AssertRefused(project, "stem-to-unknown-type", BlackRecords.Lexicon);
+
+        SaveOps(project, "affix-to-affix-type", FormOp("grammar/moForm/editMorphType", affixForm, "morphType", affixType));
+        AssertRefused(project, "affix-to-affix-type", BlackRecords.Lexicon);
+
+        SaveOps(project, "stem-set-stem-type", FormOp("grammar/moForm/setMorphType", stemForm, "ref", stemType));
+        Assert.True(Black(project, "stem-set-stem-type", BlackRecords.Lexicon).Succeeded);
+
+        SaveOps(project, "stem-set-affix-type", FormOp("grammar/moForm/setMorphType", stemForm, "ref", affixType));
+        AssertRefused(project, "stem-set-affix-type", BlackRecords.Lexicon);
+
+        SaveOps(project, "stem-clear-type", FormOp("grammar/moForm/clearMorphType", stemForm));
+        Assert.True(Black(project, "stem-clear-type", BlackRecords.Lexicon).Succeeded);
+
+        SaveOps(project, "affix-clear-type", FormOp("grammar/moForm/clearMorphType", affixForm));
+        AssertRefused(project, "affix-clear-type", BlackRecords.Lexicon);
+
+        var newEntry = Guid.NewGuid();
+        var newStemForm = Guid.NewGuid();
+        SaveOps(project, "created-stem",
+            FormOp(BlackRecords.CreateEntryKind, Guid.NewGuid(), entityId: newEntry),
+            FormOp("lexical/lexEntry/createLexemeForm", newEntry, "morphType", stemType, entityId: newStemForm),
+            FormOp("grammar/moForm/setForm", newStemForm));
+        Assert.True(Black(project, "created-stem", BlackRecords.Lexicon).Succeeded);
+
+        var newAffixEntry = Guid.NewGuid();
+        var newAffixForm = Guid.NewGuid();
+        SaveOps(project, "created-affix",
+            FormOp(BlackRecords.CreateEntryKind, Guid.NewGuid(), entityId: newAffixEntry),
+            FormOp("lexical/lexEntry/createLexemeForm", newAffixEntry, "morphType", affixType, entityId: newAffixForm),
+            FormOp("grammar/moForm/setForm", newAffixForm));
+        AssertRefused(project, "created-affix", BlackRecords.Lexicon);
+    }
 }

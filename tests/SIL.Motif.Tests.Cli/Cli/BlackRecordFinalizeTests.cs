@@ -421,4 +421,71 @@ public sealed class BlackRecordFinalizeTests : IDisposable
         var blankTexts = new Dictionary<string, string?> { [keep] = "   ", [duplicate] = "   " };
         Assert.NotNull(BlackRecords.FirstViolation(cleanup, mergeDraft, environments: id => blankTexts.GetValueOrDefault(id)));
     }
+
+    [Fact]
+    public void ALexiconExemptionAcceptsStemFormsAndRefusesAffixOrUnknownFormsAndMorphTypes()
+    {
+        var stemForm = CanonicalId.Mint().Value;
+        var affixForm = CanonicalId.Mint().Value;
+        var unknownForm = CanonicalId.Mint().Value;
+        var stemType = CanonicalId.Mint().Value;
+        var affixType = CanonicalId.Mint().Value;
+        var lexicon = new BlackRecordView(BlackRecords.NotApplicable, null, null, [], BlackRecords.Lexicon, "Stems only", null);
+        BlackRecords.StemLookup stems = id =>
+            id == stemForm ? true : id == affixForm ? false : null;
+        BlackRecords.StemLookup morphTypes = id =>
+            id == stemType ? true : id == affixType ? false : null;
+
+        static DraftOperation Op(string kind, string target, string? key = null, string? value = null, string? entityId = null) => new()
+        {
+            OperationId = CanonicalId.Mint().Value,
+            Kind = kind,
+            Target = target,
+            EntityId = entityId,
+            After = key is null || value is null
+                ? new Dictionary<string, System.Text.Json.JsonElement>()
+                : new Dictionary<string, System.Text.Json.JsonElement>
+                {
+                    [key] = System.Text.Json.JsonSerializer.SerializeToElement(value),
+                },
+        };
+
+        Assert.Null(BlackRecords.FirstViolation(lexicon, new DraftDocument { Operations = [Op("grammar/moForm/setForm", stemForm)] }, stems: stems, morphTypes: morphTypes));
+        Assert.NotNull(BlackRecords.FirstViolation(lexicon, new DraftDocument { Operations = [Op("grammar/moForm/setForm", affixForm)] }, stems: stems, morphTypes: morphTypes));
+        Assert.NotNull(BlackRecords.FirstViolation(lexicon, new DraftDocument { Operations = [Op("grammar/moForm/setForm", unknownForm)] }, stems: stems, morphTypes: morphTypes));
+        Assert.NotNull(BlackRecords.FirstViolation(lexicon, new DraftDocument { Operations = [Op("grammar/moForm/setForm", stemType)] }, stems: stems, morphTypes: morphTypes));
+        Assert.NotNull(BlackRecords.FirstViolation(lexicon, new DraftDocument { Operations = [Op("grammar/moForm/setForm", stemForm)] }));
+
+        Assert.Null(BlackRecords.FirstViolation(lexicon, new DraftDocument { Operations = [Op("grammar/moForm/editMorphType", stemForm, "morphType", stemType)] }, stems: stems, morphTypes: morphTypes));
+        Assert.NotNull(BlackRecords.FirstViolation(lexicon, new DraftDocument { Operations = [Op("grammar/moForm/editMorphType", stemForm, "morphType", affixType)] }, stems: stems, morphTypes: morphTypes));
+        Assert.NotNull(BlackRecords.FirstViolation(lexicon, new DraftDocument { Operations = [Op("grammar/moForm/editMorphType", affixForm, "morphType", stemType)] }, stems: stems, morphTypes: morphTypes));
+        Assert.NotNull(BlackRecords.FirstViolation(lexicon, new DraftDocument { Operations = [Op("grammar/moForm/editMorphType", stemForm)] }, stems: stems, morphTypes: morphTypes));
+
+        Assert.Null(BlackRecords.FirstViolation(lexicon, new DraftDocument { Operations = [Op("grammar/moForm/setMorphType", stemForm, "ref", stemType)] }, stems: stems, morphTypes: morphTypes));
+        Assert.NotNull(BlackRecords.FirstViolation(lexicon, new DraftDocument { Operations = [Op("grammar/moForm/setMorphType", stemForm, "ref", affixType)] }, stems: stems, morphTypes: morphTypes));
+
+        var entry = CanonicalId.Mint().Value;
+        var createdGuid = CanonicalId.Mint().ToGuid();
+        var createdStemBare = createdGuid.ToString("D");
+        var createdStemPrefixed = "form:" + createdGuid.ToString("D");
+        Assert.Null(BlackRecords.FirstViolation(lexicon, new DraftDocument
+        {
+            Operations =
+            [
+                Op(BlackRecords.CreateEntryKind, CanonicalId.Mint().Value, entityId: entry),
+                Op("lexical/lexEntry/createLexemeForm", entry, "morphType", stemType, entityId: createdStemBare),
+                Op("grammar/moForm/setForm", createdStemPrefixed),
+            ],
+        }, stems: stems, morphTypes: morphTypes));
+        var createdAffix = CanonicalId.Mint().Value;
+        Assert.NotNull(BlackRecords.FirstViolation(lexicon, new DraftDocument
+        {
+            Operations =
+            [
+                Op(BlackRecords.CreateEntryKind, CanonicalId.Mint().Value, entityId: entry),
+                Op("lexical/lexEntry/createLexemeForm", entry, "morphType", affixType, entityId: createdAffix),
+                Op("grammar/moForm/setForm", createdAffix),
+            ],
+        }, stems: stems, morphTypes: morphTypes));
+    }
 }
