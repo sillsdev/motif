@@ -526,7 +526,7 @@ string? namedProject = null;
 
 try
 {
-    var (flags, parsedPositionals, _, repeated) = ParseArgs(rest, verb == "query");
+    var (flags, parsedPositionals, _, repeated) = usageArguments;
     if (repeated is { } twice)
         return Usage(RepeatedFlags.Message(resolvedUsageCommand, parsedPositionals, twice.Name, twice.Values),
             flags.ContainsKey("json") || asJson);

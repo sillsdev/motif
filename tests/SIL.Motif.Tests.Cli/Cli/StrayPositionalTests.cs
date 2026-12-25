@@ -70,15 +70,15 @@ public sealed class StrayPositionalTests : IDisposable
         {
             var usageLines = command.Cli!.UsageLines.Where(line => CliPositionalArity.IsUsageOf(command, line)).ToArray();
             return usageLines.SelectMany(Forms).Where(form => form.Argv.Length > 0 && form.Argv[0] == command.Cli.Verb.Split(' ')[0])
-                .Select(form => new object[]
-                {
-                    command.Name,
+                .Select(form => (
+                    Command: command.Name,
                     form.Argv,
-                    command.Cli.Syntax is not null && usageLines.Length == 1 && !usageLines[0].Contains(" OR ", StringComparison.Ordinal)
+                    FormMax: command.Cli.Syntax is not null && usageLines.Length == 1 && !usageLines[0].Contains(" OR ", StringComparison.Ordinal)
                         ? CliPositionalArity.MaxForDescriptor(command)
-                        : CliPositionalArity.MaxOfAlternative(form.Alternative),
-                });
-        });
+                        : CliPositionalArity.MaxOfAlternative(form.Alternative)));
+        })
+        .DistinctBy(entry => (entry.Command, string.Join('\0', entry.Argv), entry.FormMax))
+        .Select(entry => new object[] { entry.Command, entry.Argv, entry.FormMax });
 
     private int Run(string[] argv, out string error)
     {

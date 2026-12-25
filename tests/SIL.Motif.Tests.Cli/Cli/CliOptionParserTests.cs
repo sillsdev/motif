@@ -746,8 +746,12 @@ public sealed class CliOptionParserTests : IDisposable
         var composerVerbs = ComposerCatalog.Descriptors
             .Select(descriptor => descriptor.Verb)
             .ToHashSet(StringComparer.Ordinal);
-        var missing = CommandCatalog.CliCommands
-            .Where(command => !composerVerbs.Contains(command.Name) && command.Cli?.Syntax is null)
+        var staticCommands = CommandCatalog.CliCommands
+            .Where(command => !composerVerbs.Contains(command.Name))
+            .ToArray();
+        Assert.NotEmpty(staticCommands);
+        var missing = staticCommands
+            .Where(command => command.Cli?.Syntax is null)
             .Select(command => command.Name)
             .ToArray();
         Assert.Empty(missing);

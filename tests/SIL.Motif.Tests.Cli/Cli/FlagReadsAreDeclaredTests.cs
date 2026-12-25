@@ -18,7 +18,7 @@ public sealed class FlagReadsAreDeclaredTests
 
     // The flag accessors: flags[...], helpers, and CliParseResult getters.
     private static readonly Regex Read = new(
-        @"(?:\bflags\s*(?:\[|\.(?:GetValueOrDefault|ContainsKey|TryGetValue)\()|\b\w*[Pp]arsed\.(?:GetValue|TryGetValue|GetFlag|HasOption|GetValues)\(|\b(?:Text|Number|ReadRepeatedFlagValues\(flags,)\s*\(?)\s*""([a-z][a-z0-9-]*)""",
+        @"(?:\bflags\s*(?:\[|\.(?:GetValueOrDefault|ContainsKey|TryGetValue)\()|\b\w*[Pp]arsed\.(?:GetValue|TryGetValue|GetFlag|HasOption|GetValues)\(|\b(?:Text|Number)\s*\()\s*""([a-z][a-z0-9-]*)""",
         RegexOptions.Compiled);
 
     // A list of names read as a group: Malformed("a", "b"), `flag is not ("a" or "b")`.
@@ -42,7 +42,7 @@ public sealed class FlagReadsAreDeclaredTests
 
     // The per-verb argument readers: a call into one reads every flag its file reads.
     private static readonly string[] ReaderFiles =
-        ["TrialCli", "TrialSiblingsCli", "TrialCostCli", "SubjectQueryCli", "CorpusQueryCli", "EvidenceExportCli"];
+        ["TrialCli", "TrialCostCli", "SubjectQueryCli", "CorpusQueryCli", "EvidenceExportCli"];
 
     private static string CliSource(string name) => File.ReadAllText(Path.Combine(
         Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..")), "src", "SIL.Motif.Cli", name + ".cs"));

@@ -9,8 +9,8 @@ using SIL.Motif.Contract.Query;
 namespace SIL.Motif.Cli;
 
 /// <summary>
-/// The flag check for a CLI command: a flag it does not declare is unknown. Migrated commands declare typed options in
-/// <see cref="CliCommandMetadata.Syntax"/>; unmigrated commands fall back to scanning <c>--x</c> words in
+/// The flag check for a CLI command: a flag it does not declare is unknown. Static commands declare typed options in
+/// <see cref="CliCommandMetadata.Syntax"/>; dynamic composer verbs fall back to scanning <c>--x</c> words in
 /// <see cref="CliCommandMetadata.UsageLines"/>.
 /// </summary>
 internal static class CliFlagCheck
