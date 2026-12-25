@@ -629,32 +629,38 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
 
         for (var failAfter = 1; failAfter <= 7; failAfter++)
         {
-            using var cache = new FwDataProjectLoader().LoadPrivateCache(_projectPath);
-            // Opening a fresh cache also confirms the previous iteration wrote nothing to disk.
-            Assert.Empty(cache.LangProject.ResearchNotebookOA!.RecordsOC);
-            Assert.Empty(HumanJudgmentReader.Read(cache).Judgments);
-            Assert.Empty(ProjectAppliedLog.ReadAll(cache));
+            ForMeasure($"failAfter={failAfter}", () =>
+            {
+                using var cache = new FwDataProjectLoader().LoadPrivateCache(_projectPath);
+                // Opening a fresh cache also confirms the previous iteration wrote nothing to disk.
+                Assert.Empty(cache.LangProject.ResearchNotebookOA!.RecordsOC);
+                Assert.Empty(HumanJudgmentReader.Read(cache).Judgments);
+                Assert.Empty(ProjectAppliedLog.ReadAll(cache));
 
-            var appliedOperations = 0;
-            var failure = Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(
-                cache, proposal, anchor, "reviewer", "", ApplyModes.Person,
-                afterOperation: (index, _) =>
-                {
-                    appliedOperations = index;
-                    if (index == failAfter) throw new InvalidOperationException("injected operation failure");
-                }));
+                var appliedOperations = 0;
+                var failure = Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(
+                    cache, proposal, anchor, "reviewer", "", ApplyModes.Person,
+                    afterOperation: (index, _) =>
+                    {
+                        appliedOperations = index;
+                        if (index == failAfter) throw new InvalidOperationException("injected operation failure");
+                    }));
 
-            Assert.Equal("injected operation failure", failure.Message);
-            Assert.Equal(failAfter, appliedOperations);
-            Assert.Empty(cache.LangProject.ResearchNotebookOA!.RecordsOC);
-            Assert.Empty(HumanJudgmentReader.Read(cache).Judgments);
-            Assert.Empty(ProjectAppliedLog.ReadAll(cache));
+                Assert.Equal("injected operation failure", failure.Message);
+                Assert.Equal(failAfter, appliedOperations);
+                Assert.Empty(cache.LangProject.ResearchNotebookOA!.RecordsOC);
+                Assert.Empty(HumanJudgmentReader.Read(cache).Judgments);
+                Assert.Empty(ProjectAppliedLog.ReadAll(cache));
+            });
         }
 
-        using var reopened = new FwDataProjectLoader().LoadPrivateCache(_projectPath);
-        Assert.Empty(reopened.LangProject.ResearchNotebookOA!.RecordsOC);
-        Assert.Empty(HumanJudgmentReader.Read(reopened).Judgments);
-        Assert.Empty(ProjectAppliedLog.ReadAll(reopened));
+        ForMeasure("failAfter=7 reopen", () =>
+        {
+            using var reopened = new FwDataProjectLoader().LoadPrivateCache(_projectPath);
+            Assert.Empty(reopened.LangProject.ResearchNotebookOA!.RecordsOC);
+            Assert.Empty(HumanJudgmentReader.Read(reopened).Judgments);
+            Assert.Empty(ProjectAppliedLog.ReadAll(reopened));
+        });
     }
 
     [Fact]

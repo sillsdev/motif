@@ -93,20 +93,24 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
             {
                 var projectDir = Path.Combine(_broadTemplateDir, "project");
                 Directory.CreateDirectory(projectDir);
+                BroadEnvironmentFixture fixture;
+                string recordTypeId;
+                string sourceDir;
                 using (var cache = pristine.NewScratch())
                 {
-                    _broadFixture = MakeBroadEnvironment(cache, includeWrongContextNegative: true);
+                    fixture = MakeBroadEnvironment(cache, includeWrongContextNegative: true);
                     NotebookJudgmentFixture.InitializeReservedField(cache);
-                    _broadRecordTypeId = AddNotebookRecordType(cache);
+                    recordTypeId = AddNotebookRecordType(cache);
                     new FwDataProjectLoader().SavePrivate(cache);
-                    CopyDirectory(Path.GetDirectoryName(cache.ProjectId.Path)!, projectDir);
-                    var fwdata = Directory.GetFiles(projectDir, "*.fwdata").Single();
-                    if (!string.Equals(Path.GetFileName(fwdata), "project.fwdata", StringComparison.Ordinal))
-                    {
-                        var renamed = Path.Combine(projectDir, "project.fwdata");
-                        File.Move(fwdata, renamed, overwrite: true);
-                    }
-                    _broadBaselineToken = Token(cache);
+                    sourceDir = Path.GetDirectoryName(cache.ProjectId.Path)!;
+                }
+
+                CopyDirectory(sourceDir, projectDir);
+                var fwdata = Directory.GetFiles(projectDir, "*.fwdata").Single();
+                if (!string.Equals(Path.GetFileName(fwdata), "project.fwdata", StringComparison.Ordinal))
+                {
+                    var renamed = Path.Combine(projectDir, "project.fwdata");
+                    File.Move(fwdata, renamed, overwrite: true);
                 }
 
                 CopyDirectory(_broadTemplateDir, _broadWorkRoot);
@@ -115,7 +119,14 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
                     new ProjectInitializationRequest(BroadProjectPath, ProjectInitializationCommand.ConfirmationPhrase),
                     _broadWorkerRoot);
                 Assert.True(initialized.Succeeded, initialized.Refusal?.Message);
-                CopyDirectory(_broadWorkRoot, _broadInitializedSnapshotDir);
+                BaselineToken token;
+                using (var initializedCache = new FwDataProjectLoader().LoadPrivateCache(BroadProjectPath))
+                    token = Token(initializedCache);
+
+                RestoreDirectoryAtomic(_broadWorkRoot, _broadInitializedSnapshotDir);
+                _broadFixture = fixture;
+                _broadRecordTypeId = recordTypeId;
+                _broadBaselineToken = token;
             }
             return (_broadFixture, _broadRecordTypeId!, _broadBaselineToken!);
         }
@@ -123,8 +134,7 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
         internal void RestoreBroadEnvironmentInitialized(PristineProjectFixture pristine)
         {
             _ = EnsureBroadEnvironmentInitialized(pristine);
-            RestoreDirectory(Directory.Exists(_broadReportedSnapshotDir)
-                ? _broadReportedSnapshotDir : _broadInitializedSnapshotDir, _broadWorkRoot);
+            RestoreDirectory(_broadInitializedSnapshotDir, _broadWorkRoot);
         }
 
         internal async Task<(BroadEnvironmentFixture Fixture, string RecordTypeId, BaselineToken Token,
@@ -134,9 +144,10 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
             if (_broadNcExcessReport is null)
             {
                 RestoreDirectory(_broadInitializedSnapshotDir, _broadWorkRoot);
-                _broadNcExcessReport = await ParsimonyMeasureDispositionAcceptance.RefreshReportAsync(
+                var report = await ParsimonyMeasureDispositionAcceptance.RefreshReportAsync(
                     BroadProjectPath, _broadWorkerRoot, "R-nc-excess", null);
-                CopyDirectory(_broadWorkRoot, _broadReportedSnapshotDir);
+                RestoreDirectoryAtomic(_broadWorkRoot, _broadReportedSnapshotDir);
+                _broadNcExcessReport = report;
             }
             else
             {
@@ -150,7 +161,7 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
             var (fixture, _, token) = EnsureBroadEnvironmentInitialized(pristine);
             if (_broadBeforeRun is null)
             {
-                var sourceProject = Path.Combine(_broadTemplateDir, "project", "project.fwdata");
+                var sourceProject = Path.Combine(_broadInitializedSnapshotDir, "project", "project.fwdata");
                 _broadBeforeRun = await AssessAsync(sourceProject, GetInvoker(), fixture.Words,
                     Path.Combine(_root, "broad-before-assessment"), token);
             }
@@ -162,12 +173,17 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
         {
             if (_uncondFallbackFixture is null)
             {
-                Directory.CreateDirectory(_uncondFallbackTemplateDir);
-                using var cache = pristine.NewScratch();
-                _uncondFallbackFixture = MakeUnconditionedAllomorph(cache, broadFirst: true, includeSeparateFallback: true);
-                NotebookJudgmentFixture.InitializeReservedField(cache);
-                new FwDataProjectLoader().SavePrivate(cache);
-                CopyDirectory(Path.GetDirectoryName(cache.ProjectId.Path)!, _uncondFallbackTemplateDir);
+                UnconditionedAllomorphFixture fixture;
+                string sourceDir;
+                using (var cache = pristine.NewScratch())
+                {
+                    fixture = MakeUnconditionedAllomorph(cache, broadFirst: true, includeSeparateFallback: true);
+                    NotebookJudgmentFixture.InitializeReservedField(cache);
+                    new FwDataProjectLoader().SavePrivate(cache);
+                    sourceDir = Path.GetDirectoryName(cache.ProjectId.Path)!;
+                }
+                RestoreDirectoryAtomic(sourceDir, _uncondFallbackTemplateDir);
+                _uncondFallbackFixture = fixture;
             }
             CopyDirectory(_uncondFallbackTemplateDir, destinationDir);
             return (_uncondFallbackFixture, Directory.GetFiles(destinationDir, "*.fwdata").Single());
@@ -178,12 +194,17 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
         {
             if (_uncondNoFallbackFixture is null)
             {
-                Directory.CreateDirectory(_uncondNoFallbackTemplateDir);
-                using var cache = pristine.NewScratch();
-                _uncondNoFallbackFixture = MakeUnconditionedAllomorph(cache, broadFirst: true, includeSeparateFallback: false);
-                NotebookJudgmentFixture.InitializeReservedField(cache);
-                new FwDataProjectLoader().SavePrivate(cache);
-                CopyDirectory(Path.GetDirectoryName(cache.ProjectId.Path)!, _uncondNoFallbackTemplateDir);
+                UnconditionedAllomorphFixture fixture;
+                string sourceDir;
+                using (var cache = pristine.NewScratch())
+                {
+                    fixture = MakeUnconditionedAllomorph(cache, broadFirst: true, includeSeparateFallback: false);
+                    NotebookJudgmentFixture.InitializeReservedField(cache);
+                    new FwDataProjectLoader().SavePrivate(cache);
+                    sourceDir = Path.GetDirectoryName(cache.ProjectId.Path)!;
+                }
+                RestoreDirectoryAtomic(sourceDir, _uncondNoFallbackTemplateDir);
+                _uncondNoFallbackFixture = fixture;
             }
             CopyDirectory(_uncondNoFallbackTemplateDir, destinationDir);
             return (_uncondNoFallbackFixture, Directory.GetFiles(destinationDir, "*.fwdata").Single());
@@ -195,13 +216,25 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
             CopyDirectory(source, destination);
         }
 
+        private static void RestoreDirectoryAtomic(string source, string destination)
+        {
+            var staging = destination + ".staging";
+            if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+            CopyDirectory(source, staging);
+            if (Directory.Exists(destination)) Directory.Delete(destination, recursive: true);
+            Directory.Move(staging, destination);
+        }
+
         private static void CopyDirectory(string source, string destination)
         {
             Directory.CreateDirectory(destination);
             foreach (var directory in Directory.GetDirectories(source, "*", SearchOption.AllDirectories))
                 Directory.CreateDirectory(Path.Combine(destination, Path.GetRelativePath(source, directory)));
             foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
                 File.Copy(file, Path.Combine(destination, Path.GetRelativePath(source, file)), overwrite: true);
+            }
         }
 
         public void Dispose()
