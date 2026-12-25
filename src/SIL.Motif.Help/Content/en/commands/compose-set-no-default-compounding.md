@@ -9,6 +9,6 @@ The parser joins any two stems into a word by default, even when the project has
 
 Only the one setting changes. Every other parser setting in the project is kept. Setting the value the project already holds changes nothing.
 
-The command stages one write in the Draft. It does not change the FieldWorks project. Finish the Draft, inspect its Dry Run, and compare bounded before and after Trials with the same words, real compounds included. Review the after Report; only a person can Apply a Proposal.
+The command stages one write in the Draft. It does not change the FieldWorks project. Finish the Draft, inspect its Dry Run, and compare bounded before and after Trials with the same words, real compounds included. Review the after Report; nothing touches the live project until Apply.
 
 Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to record the source on the operation this command produces.

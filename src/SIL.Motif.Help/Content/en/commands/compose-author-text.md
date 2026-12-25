@@ -19,7 +19,7 @@ Every id the command creates is derived from the intent: the Text's from its tit
 
 When the project or an earlier operation in the Draft already holds the Text, and it still matches the intent exactly (title, baseline, translations and notes), nothing is staged and the result's related objects say `already authored: <title> <id>`. When it is there but differs, for example edited in FieldWorks since, the command is refused, naming the Text and the first difference. Two open Drafts that author the same Text or the same new word clash at Apply: the second is refused because the object then exists. Texts authored before ids were derived have random ids, so their intents author a second Text.
 
-The result lists created wordforms and the Text by identity. Inspect the Draft's Dry Run, revise it, then Finalize for review. Only a person can Apply the Proposal.
+The result lists created wordforms and the Text by identity. Inspect the Draft's Dry Run, revise it, then Finalize for review. Nothing touches the live project until Apply.
 
 Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to record the source on every operation this command produces.
 

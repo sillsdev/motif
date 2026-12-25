@@ -13,7 +13,7 @@ The command refuses with `inflection.stem-name-in-use` while a stem allomorph ca
 
 The Dry Run lists the stem name and how many regions go with it. A stem name no allomorph carries restricts nothing, so deleting it changes no parse; run a Trial on a few inflected words anyway. To keep the stem name and change where it applies, use `compose-edit-stem-name`.
 
-Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to cite the operation. Finalize the Draft and review the Dry Run; only a person can Apply the Proposal.
+Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to cite the operation. Finalize the Draft and review the Dry Run; nothing touches the live project until Apply.
 
 ## When not to use this
 

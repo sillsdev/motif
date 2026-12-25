@@ -15,6 +15,6 @@ The wordform's identity, and the creation's operation id, are derived from the w
 
 Two open Drafts that both author the same new wordform clash at Apply: the second is refused because the wordform then exists.
 
-Different spelling or case is a different wordform. It works inside `compose-batch`. Only a person can Apply the Proposal.
+Different spelling or case is a different wordform. It works inside `compose-batch`. Nothing touches the live project until Apply.
 
 Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to cite the operation.

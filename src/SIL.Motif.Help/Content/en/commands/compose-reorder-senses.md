@@ -15,4 +15,4 @@ The intent takes `entry` and `senses` (the full list of the entry's current top-
 
 To add a missing usual sense directly before an existing sense, pass `before` (or `after`) to `compose-add-sense`.
 
-The command stages operations in a Draft and does not change the saved FieldWorks project. Review the Dry Run effects before Finalize; only a person can Apply the Proposal.
+The command stages operations in a Draft and does not change the saved FieldWorks project. Review the Dry Run effects before Finalize; nothing touches the live project until Apply.

@@ -470,6 +470,100 @@ internal static class WordLayers
         return (decimal.Parse(reader.GetString(0), CultureInfo.InvariantCulture), reader.GetInt64(1));
     }
 
+    /// <summary>
+    /// The mean elapsed milliseconds per word for the whole chain, matching <c>AffectedSubject.Estimate</c>:
+    /// when a delta inherits any base word (whose time is not kept), divides the layer's complete run total
+    /// by the chain's distinct word count (or null when any word was untimed); otherwise averages every word
+    /// whose elapsed time is above zero, whether or not it has parser work.
+    /// </summary>
+    public static decimal? MeanElapsedMs(SqliteConnection connection, SqliteTransaction? transaction, long layerId)
+    {
+        var chain = Chain(connection, transaction, layerId);
+        var anyInherited = false;
+        if (chain.Count > 1)
+        {
+            using var check = Command(connection, transaction, """
+                SELECT EXISTS (
+                    SELECT 1 FROM WordResults b
+                    WHERE b.LayerId IN (SELECT value FROM json_each($bases))
+                      AND NOT EXISTS (
+                          SELECT 1 FROM WordResults o
+                          WHERE o.LayerId = $layer AND o.Word = b.Word
+                      )
+                );
+                """);
+            check.Parameters.AddWithValue("$bases", JsonSerializer.Serialize(chain.GetRange(0, chain.Count - 1)));
+            check.Parameters.AddWithValue("$layer", layerId);
+            anyInherited = (long)check.ExecuteScalar()! != 0;
+        }
+
+        if (anyInherited)
+        {
+            long? runElapsedMs;
+            using (var total = Command(connection, transaction,
+                "SELECT ElapsedMs FROM ResultLayers WHERE LayerId = $layer AND UntimedWords = 0;"))
+            {
+                total.Parameters.AddWithValue("$layer", layerId);
+                runElapsedMs = total.ExecuteScalar() is long value ? value : null;
+            }
+            if (runElapsedMs is null) return null;
+            var wordCount = Count(connection, transaction, layerId);
+            return wordCount > 0 ? (decimal)runElapsedMs.Value / wordCount : null;
+        }
+
+        using var command = Command(connection, transaction,
+            "SELECT COUNT(*), COALESCE(SUM(ElapsedMs), 0) FROM WordResults WHERE LayerId = $layer AND ElapsedMs > 0;");
+        command.Parameters.AddWithValue("$layer", layerId);
+        using var reader = command.ExecuteReader();
+        if (!reader.Read()) return null;
+        var count = reader.GetInt64(0);
+        return count > 0 ? (decimal)reader.GetInt64(1) / count : null;
+    }
+
+    /// <summary>
+    /// Counts Complete (analysed, no-analysis), Incomplete (timed-out, capped, memory-capped), and Skipped words
+    /// across the winning rows of a chain, without reading readings, extras, morphs, or judgements.
+    /// </summary>
+    public static (int Complete, int Incomplete, int Skipped) OutcomeCounts(SqliteConnection connection,
+        SqliteTransaction? transaction, long layerId)
+    {
+        var chain = Chain(connection, transaction, layerId);
+        using var command = chain.Count == 1
+            ? Command(connection, transaction, $"""
+                SELECT
+                    COALESCE(SUM(CASE WHEN (Ending & {OutcomeMask}) IN (0, 1) THEN 1 ELSE 0 END), 0),
+                    COALESCE(SUM(CASE WHEN (Ending & {OutcomeMask}) IN (2, 3, 4) THEN 1 ELSE 0 END), 0),
+                    COALESCE(SUM(CASE WHEN (Ending & {OutcomeMask}) = 5 THEN 1 ELSE 0 END), 0),
+                    COALESCE(MAX(Ending & {OutcomeMask}), 0)
+                FROM WordResults
+                WHERE LayerId = $layer;
+                """)
+            : Command(connection, transaction, $"""
+                SELECT
+                    COALESCE(SUM(CASE WHEN (Ending & {OutcomeMask}) IN (0, 1) THEN 1 ELSE 0 END), 0),
+                    COALESCE(SUM(CASE WHEN (Ending & {OutcomeMask}) IN (2, 3, 4) THEN 1 ELSE 0 END), 0),
+                    COALESCE(SUM(CASE WHEN (Ending & {OutcomeMask}) = 5 THEN 1 ELSE 0 END), 0),
+                    COALESCE(MAX(Ending & {OutcomeMask}), 0)
+                FROM (
+                    SELECT Ending,
+                           ROW_NUMBER() OVER (PARTITION BY Word ORDER BY LayerId DESC) AS rn
+                    FROM WordResults
+                    WHERE LayerId IN (SELECT value FROM json_each($chain))
+                )
+                WHERE rn = 1;
+                """);
+        if (chain.Count == 1)
+            command.Parameters.AddWithValue("$layer", layerId);
+        else
+            command.Parameters.AddWithValue("$chain", JsonSerializer.Serialize(chain));
+
+        using var reader = command.ExecuteReader();
+        if (!reader.Read()) return (0, 0, 0);
+        var maxOutcome = (int)reader.GetInt64(3);
+        if (maxOutcome >= Outcomes.Length) throw new InvalidDataException($"Unknown stored outcome {maxOutcome}.");
+        return ((int)reader.GetInt64(0), (int)reader.GetInt64(1), (int)reader.GetInt64(2));
+    }
+
     /// <summary>Deletes a layer no other layer stands on. Dictionary rows it used are kept.</summary>
     /// <exception cref="InvalidOperationException">Another layer has this one as its base.</exception>
     public static void DeleteLeaf(SqliteConnection connection, SqliteTransaction transaction, long layerId)

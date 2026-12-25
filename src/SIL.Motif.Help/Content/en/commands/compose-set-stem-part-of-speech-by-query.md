@@ -15,4 +15,4 @@ Every stem that changes is one operation of the Draft, guarded by the category i
 
 Refusals, each with a code and a next step: `set-stem-part-of-speech-by-query.needs-condition` (no condition would select every stem), `set-stem-part-of-speech-by-query.matches-nothing`, `set-stem-part-of-speech-by-query.already-there` (every selected stem already has the category) and `set-stem-part-of-speech-by-query.count-differs` (the message gives the number found).
 
-Use this editor through the CLI. Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to cite every operation this command produces. Review the Dry Run effects before Finalize; only a person can Apply the Proposal.
+Use this editor through the CLI. Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to cite every operation this command produces. Review the Dry Run effects before Finalize; nothing touches the live project until Apply.

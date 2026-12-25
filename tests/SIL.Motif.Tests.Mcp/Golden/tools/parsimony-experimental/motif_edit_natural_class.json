@@ -1,6 +1,6 @@
 {
   "name": "motif_edit_natural_class",
-  "description": "Edit a natural class. Research first: motif_guide topic nasal-assimilation or conditioned-allomorphs; check best practice. Use only if the class lacks a sound its pattern needs or has one it must not; otherwise author a separate class. Every listed user changes with it (guide nasal-assimilation). Adds or removes phonemes from one existing segment natural class after checking its exact current members. The response lists rules, environments and insertions that still use the class. Only a person can Apply.\nCommand: compose-edit-natural-class. Agent class: Draft.\nDraftName: The name of the Draft being authored.\nIntentJson: The closed semantic intent JSON accepted by this composer.",
+  "description": "Edit a natural class. Research first: motif_guide topic nasal-assimilation or conditioned-allomorphs; check best practice. Use only if the class lacks a sound its pattern needs or has one it must not; otherwise author a separate class. Every listed user changes with it (guide nasal-assimilation). Adds or removes phonemes from one existing segment natural class after checking its exact current members. The response lists rules, environments and insertions that still use the class. Nothing touches the live project until Apply.\nCommand: compose-edit-natural-class. Agent class: Draft.\nDraftName: The name of the Draft being authored.\nIntentJson: The closed semantic intent JSON accepted by this composer.",
   "inputSchema": {
     "type": "object",
     "properties": {

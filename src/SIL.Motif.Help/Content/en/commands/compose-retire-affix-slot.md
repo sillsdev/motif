@@ -11,4 +11,4 @@ motif compose-retire-affix-slot --project language.fwdata --draft slot-cleanup \
 
 A template that loses its last slot is allowed in a Draft, but the grammar check then warns that the template has no slots and Apply refuses the Proposal; delete the emptied template with `compose-retire-affix-template`. Use `compose-edit-affix-slot` to rename a slot or change whether it is optional instead of retiring it.
 
-Use this editor through the CLI. Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to cite the operation. Only a person can Apply the Proposal.
+Use this editor through the CLI. Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to cite the operation. Nothing touches the live project until Apply.

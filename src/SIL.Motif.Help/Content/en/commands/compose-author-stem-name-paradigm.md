@@ -17,7 +17,7 @@ Each affix's existing Inflection Features are kept. A feature it already require
 
 The check is structural. Dry Run does not parse words, so run a Trial with declared words: the stem plus each suffix must parse, and the plain stem plus a suffix and the bare oblique stem must not.
 
-Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to cite every operation this command produces. Only a person can Apply the Proposal.
+Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to cite every operation this command produces. Nothing touches the live project until Apply.
 
 ## When not to use this
 

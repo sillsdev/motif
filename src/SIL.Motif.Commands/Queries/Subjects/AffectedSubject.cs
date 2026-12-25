@@ -188,19 +188,13 @@ internal static class AffectedSubject
     }
 
     // Without a stored Coverage Assessment it says so and guesses nothing.
-    private static JsonObject Estimate(MotifDatabase database, int affected)
+    internal static JsonObject Estimate(MotifDatabase database, int affected)
     {
         decimal? perWord = null;
         try
         {
             var repository = new AssessmentRepository(database);
-            var latest = repository.ListByKind(AssessmentKind.Coverage.ToStoredKind()).LastOrDefault();
-            var run = latest is null ? null : repository.Get(latest.AssessmentId);
-            var timed = run?.Words?.Where(word => word.ElapsedMs is > 0).ToArray();
-            // A Trial that kept only some words' times answers from its run total.
-            if (run?.Words is { } all && all.Any(word => word.TimeNotKept))
-                perWord = run.RunElapsedMs is { } total ? (decimal)total / all.Count : null;
-            else if (timed is { Length: > 0 }) perWord = timed.Average(word => (decimal)word.ElapsedMs!.Value);
+            perWord = repository.ReadNewestWordElapsedMean(AssessmentKind.Coverage.ToStoredKind());
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException) { }
         var estimate = new JsonObject { ["affectedWords"] = affected, ["basis"] = perWord is null ? "no stored parse time" : "baseline parse time" };

@@ -10,6 +10,6 @@ Stages one write for every lexeme form, allomorph, phoneme code and wordform tha
 
 Environments are not covered, because an environment is one string; in the same Draft after the default is switched, rewrite them with `compose-rewrite-environments`.
 
-The writes are staged in the Draft. They do not change the FieldWorks project; only a person can Apply.
+The writes are staged in the Draft. They do not change the FieldWorks project; nothing touches the live project until Apply.
 
 The whole switch, in order, is in [writing systems](cmd:writing-systems).

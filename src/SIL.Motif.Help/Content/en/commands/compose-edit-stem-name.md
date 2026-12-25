@@ -19,7 +19,7 @@ A region to remove is named by its exact choices, the closed feature and value i
 
 The Dry Run lists every stem allomorph, derivational affix and stem name that uses the stem name, because a region change reaches each of them. It does not parse words: run a Trial with a word that must keep parsing and one the removed region used to allow.
 
-Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to cite every operation this command produces. Only a person can Apply the Proposal.
+Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to cite every operation this command produces. Nothing touches the live project until Apply.
 
 ## When not to use this
 

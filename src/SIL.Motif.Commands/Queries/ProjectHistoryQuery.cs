@@ -37,7 +37,7 @@ public static class ProjectHistoryQuery
                 entries.Add(new ProjectHistoryEntry(baseline.PublishedUtc, ProjectHistoryKind.Baseline, "Baseline captured."));
 
             var assessments = new AssessmentRepository(database);
-            foreach (var run in assessments.ListBaselineAssessments(AssessmentKind.Coverage.ToStoredKind()))
+            foreach (var run in assessments.ListBaselineOutcomeSummaries(AssessmentKind.Coverage.ToStoredKind()))
                 entries.Add(BuildAssessmentEntry(run));
 
             return CommandOutcome<ProjectHistoryResponse>.Success(
@@ -45,27 +45,11 @@ public static class ProjectHistoryQuery
         });
 
     // One assess run always records exactly one Coverage row, so this never double-counts its other kinds.
-    private static ProjectHistoryEntry BuildAssessmentEntry(AssessmentRecord run)
+    private static ProjectHistoryEntry BuildAssessmentEntry(AssessmentRepository.BaselineOutcomeSummary run)
     {
         var at = DateTimeOffset.ParseExact(run.SavedUtc, "O", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
-        var (complete, incomplete, skipped) = Classify(run.Words ?? Array.Empty<AssessedWord>());
         return new ProjectHistoryEntry(
-            at, ProjectHistoryKind.Assessment, AssessmentWordRows.CompletionSummary(complete, incomplete, skipped));
-    }
-
-    private static (int Complete, int Incomplete, int Skipped) Classify(IReadOnlyList<AssessedWord> words)
-    {
-        var complete = 0;
-        var incomplete = 0;
-        var skipped = 0;
-        foreach (var word in words)
-        {
-            if (!word.Outcome.TryParseStoredOutcome(out var outcome)) continue;
-            if (outcome is WordOutcome.Capped or WordOutcome.MemoryCapped or WordOutcome.TimedOut) incomplete++;
-            else if (outcome == WordOutcome.Skipped) skipped++;
-            else complete++;
-        }
-        return (complete, incomplete, skipped);
+            at, ProjectHistoryKind.Assessment, AssessmentWordRows.CompletionSummary(run.Complete, run.Incomplete, run.Skipped));
     }
 
     private static string ResolveProductVersion() => MotifProductVersion.CurrentText;

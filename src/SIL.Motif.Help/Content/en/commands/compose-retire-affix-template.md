@@ -15,4 +15,4 @@ The command refuses, changing nothing, while anything other than the part of spe
 
 A template with no slots makes Apply refuse (`apply.dropped-grammar`, `grammar.template.no-slots`), so retire the template you emptied in the same Draft. To keep a template and only turn it off, FieldWorks has a Disabled box; Motif has no composer for it.
 
-Use this editor through the CLI. Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to cite the operation. Only a person can Apply the Proposal.
+Use this editor through the CLI. Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to cite the operation. Nothing touches the live project until Apply.

@@ -25,6 +25,6 @@ Refusal messages begin with a stable name:
 
 In FieldWorks: Grammar, Phonology, Environments, select the environment, edit its pattern.
 
-Use this editor through the CLI. Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to cite the operation. Only a person can Apply the Proposal.
+Use this editor through the CLI. Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to cite the operation. Nothing touches the live project until Apply.
 
 The Dry Run lists a note for the environment that prints the letters of every phoneme in its contexts beside the phoneme's label. A label is a romanised name, so a dependent vowel sign and an independent vowel can share one; check the letters before you Apply. `motif query objects --where "class is phoneme"` shows the same letters in its `graphemes` column.

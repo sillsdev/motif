@@ -30,6 +30,6 @@ It rewrites only the lexeme form (the `MoForm` of the entry) in the one writing 
 
 Refusals, each with a code and a next step: `rewrite-lexeme-form.choose-one` (both or neither of `entries` and `where`), `rewrite-lexeme-form.pattern-invalid` (not a regular expression), `rewrite-lexeme-form.pattern-timeout` (names the form; nothing is staged), `rewrite-lexeme-form.where-invalid`, `rewrite-lexeme-form.pattern-matches-nothing` (no selected form changes) and `rewrite-lexeme-form.empty-form` (forms would be left empty; the message gives the count and the first ten).
 
-The command stages writes in the Draft. Finish the Draft, inspect its Dry Run and Trial the actual written words; only a person can Apply a Proposal. A spelling-only result cannot prove quantity or stress erased before output.
+The command stages writes in the Draft. Finish the Draft, inspect its Dry Run and Trial the actual written words; nothing touches the live project until Apply. A spelling-only result cannot prove quantity or stress erased before output.
 
 Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to record the source on the operations this command produces.

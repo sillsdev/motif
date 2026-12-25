@@ -1,6 +1,6 @@
 # Apply to FieldWorks
 
-Only a person can Apply. Read the Proposal's changes, Rationale and evidence first ([Review a Proposal](guide:review-a-proposal)), back up the project in FieldWorks, because Motif does not back it up, and close the project in FieldWorks.
+A person or an agent (`--autonomous`) can Apply. An agent needs a green Trial, declared expectations, and a cited Grammar Guide section; Proposals holding a person's approvals are refused with `apply.person-approvals-need-person`. Read the Proposal's changes, Rationale and evidence first ([Review a Proposal](guide:review-a-proposal)), back up the project in FieldWorks, because Motif does not back it up, and close the project in FieldWorks.
 
 ```powershell
 motif apply --proposal <id> --project <fwdata>

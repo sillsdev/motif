@@ -13,6 +13,6 @@ What it does not change: Motif's own parsing. Trials, Screens and queries always
 
 Only the one setting changes. Every other parser setting in the project is kept. Setting the value the project already holds changes nothing.
 
-The command stages one write in the Draft. It does not change the FieldWorks project. Finish the Draft and inspect its Dry Run. Review the change; only a person can Apply a Proposal.
+The command stages one write in the Draft. It does not change the FieldWorks project. Finish the Draft and inspect its Dry Run. Review the change; nothing touches the live project until Apply.
 
 Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to record the source on the operation this command produces.

@@ -13,7 +13,7 @@ A stem takes one shape in some grammatical contexts and another in the rest, and
 
 ## The workflow in Motif today
 
-The steps are Black's figure 38 (lines 3703-3742), each mapped to the Motif verb that does it. Each verb stages operations in a Draft; Dry Run and Trial before Finalize; only a person can Apply.
+The steps are Black's figure 38 (lines 3703-3742), each mapped to the Motif verb that does it. Each verb stages operations in a Draft; Dry Run and Trial before Finalize; nothing touches the live project until Apply.
 
 1. **Find what exists.** `motif query entries --where "stem-name exists" --select +forms` lists entries whose stem allomorph already carries a name, and each form shows its stem name (see [read the grammar](cmd:query%20subject)). `motif find-composer --subject stem-alternation` lists the verbs for this work and the pitfalls are in that subject's page.
 2. **Make sure the features exist** (figure 38 step 1). Features and their values: `compose-author-inflection-feature`, then `compose-author-feature-value`; put them on the affixes that bear them with `compose-author-feature-structure` (see [feature-conditioned slots](guide:encoding/feature-conditioned-slots)). Without an affix in a template that supplies the tested feature, the name never matches.

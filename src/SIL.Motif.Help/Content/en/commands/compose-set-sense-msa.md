@@ -19,4 +19,4 @@ The command refuses, and changes nothing, when:
 
 When no other sense uses the old analysis, LibLCM removes it, and the operation's rationale says so, naming any slot membership that goes with it. The Dry Run shows the sense and its entry; run a Trial to see which parses change.
 
-Use this editor through the CLI or the MCP tool `motif_set_sense_msa`. Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to cite the operation. Review the Dry Run effects before Finalize; only a person can Apply the Proposal.
+Use this editor through the CLI or the MCP tool `motif_set_sense_msa`. Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to cite the operation. Review the Dry Run effects before Finalize; nothing touches the live project until Apply.

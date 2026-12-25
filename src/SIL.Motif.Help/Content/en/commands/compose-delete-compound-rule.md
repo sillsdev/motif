@@ -13,7 +13,7 @@ The command does not refuse because something refers to the rule. The Dry Run sh
 
 Deleting a rule removes every word it builds, real compounds included. To keep the rule but stop it applying, turn it off with `compose-edit-compound-rule`; to change which categories it joins, retarget its members there. Run a Trial on known compounds before and after.
 
-Use this editor through the CLI, or over MCP as a step of `motif_compose_batch`; it has no tool of its own. Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to cite the operation. Finalize the Draft and review the Dry Run; only a person can Apply the Proposal.
+Use this editor through the CLI, or over MCP as a step of `motif_compose_batch`; it has no tool of its own. Add `--cite-source <text>` and optionally `--cite-locator <text>` (at most 300 characters) to cite the operation. Finalize the Draft and review the Dry Run; nothing touches the live project until Apply.
 
 ## When not to use this
 
