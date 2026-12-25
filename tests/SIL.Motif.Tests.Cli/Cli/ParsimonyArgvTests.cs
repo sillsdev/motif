@@ -9,7 +9,9 @@ using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Parsimony;
+using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker;
 using SIL.Motif.Worker.Store;
@@ -18,16 +20,222 @@ using Xunit;
 namespace SIL.Motif.Tests.Cli;
 
 [Collection(LcmCacheParallelCollections.Group1)]
-public sealed class ParsimonyArgvTests : IDisposable
+public sealed class ParsimonyArgvTests : IDisposable, IClassFixture<ParsimonyArgvTests.SharedFixture>
 {
+    public sealed class SharedFixture : IDisposable
+    {
+        private readonly PristineProjectFixture _pristine;
+        private readonly string _root = MachineScope.UniqueScratch("motif-cli-parsimony-fixture-");
+        private readonly string _parserDir;
+        private readonly string _parserPath;
+        private readonly string _workDir;
+        private readonly string _workerRoot;
+        private readonly string _baselineSnapshotDir;
+        private readonly string _baselineWorkerSnapshotDir;
+        private string? _baselineFwDataName;
+        private bool _baselineBuilt;
+
+        public SharedFixture(PristineProjectFixture pristine)
+        {
+            _pristine = pristine;
+            Directory.CreateDirectory(_root);
+            _parserDir = Path.Combine(_root, "parser");
+            _parserPath = FakeParser.CopyRecordingInvocations(_parserDir);
+            _workDir = Path.Combine(_root, "work");
+            _workerRoot = Path.Combine(_root, "worker");
+            _baselineSnapshotDir = Path.Combine(_root, "baseline-snapshot");
+            _baselineWorkerSnapshotDir = Path.Combine(_root, "baseline-worker-snapshot");
+        }
+
+        internal SeededProject Seed => _pristine.Seed;
+
+        internal string PrepareFactsParser(object fixture)
+        {
+            // Clear invocation logs so each test observes only its own parser calls.
+            foreach (var name in new[] { "_pangloss-invocations.log", "_pangloss-stored-analyses.log" })
+            {
+                var log = Path.Combine(_parserDir, name);
+                if (File.Exists(log)) File.Delete(log);
+            }
+            FakeParser.WriteFactsFixture(_parserPath, fixture);
+            return _parserPath;
+        }
+
+        internal (string Project, string WorkerRoot) RestoreBaselineProject()
+        {
+            if (!_baselineBuilt)
+            {
+                BuildBaselineSnapshot();
+                _baselineBuilt = true;
+            }
+            RestoreDirectory(_baselineSnapshotDir, _workDir);
+            RestoreDirectory(_baselineWorkerSnapshotDir, _workerRoot);
+            return (Path.Combine(_workDir, _baselineFwDataName!), _workerRoot);
+        }
+
+        private void BuildBaselineSnapshot()
+        {
+            ResetTargetDirectory(_workDir);
+            ResetTargetDirectory(_workerRoot);
+            var copiedPath = _pristine.CopyProjectFile();
+            var copiedDir = Path.GetDirectoryName(copiedPath)!;
+            try
+            {
+                CopyDirectory(copiedDir, _workDir);
+            }
+            finally
+            {
+                TryDeleteDirectory(copiedDir);
+            }
+            _baselineFwDataName = Path.GetFileName(copiedPath);
+            var workProject = Path.Combine(_workDir, _baselineFwDataName);
+            try
+            {
+                Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(workProject), _workerRoot).Succeeded);
+                SnapshotDirectoryAtomic(_workDir, _baselineSnapshotDir);
+                SnapshotDirectoryAtomic(_workerRoot, _baselineWorkerSnapshotDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(_baselineSnapshotDir);
+                TryDeleteDirectory(_baselineWorkerSnapshotDir);
+                QuiesceAllDatabases(_workDir);
+                QuiesceAllDatabases(_workerRoot);
+                TryDeleteDirectory(_workDir);
+                TryDeleteDirectory(_workerRoot);
+                throw;
+            }
+        }
+
+        private static string StorePathFor(string fwDataPath)
+        {
+            var full = Path.GetFullPath(fwDataPath);
+            var project = new ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string targetDir)
+        {
+            QuiesceAndCheckpoint(sourceDir);
+            var stagingDir = targetDir + ".staging";
+            QuiesceAllDatabases(stagingDir);
+            if (Directory.Exists(stagingDir)) Directory.Delete(stagingDir, recursive: true);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                QuiesceAllDatabases(targetDir);
+                if (Directory.Exists(targetDir)) Directory.Delete(targetDir, recursive: true);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static void RestoreDirectory(string snapshotDir, string targetDir)
+        {
+            var stores = CollectMotifStores(targetDir);
+            QuiesceAllDatabases(targetDir);
+            if (Directory.Exists(targetDir))
+                Directory.Delete(targetDir, recursive: true);
+            foreach (var store in stores)
+                StoreFiles.DeleteOrphanSidecars(store);
+            CopyDirectory(snapshotDir, targetDir);
+        }
+
+        private static void ResetTargetDirectory(string targetDir)
+        {
+            var stores = CollectMotifStores(targetDir);
+            QuiesceAllDatabases(targetDir);
+            if (Directory.Exists(targetDir))
+                Directory.Delete(targetDir, recursive: true);
+            foreach (var store in stores)
+                StoreFiles.DeleteOrphanSidecars(store);
+        }
+
+        private static HashSet<string> CollectMotifStores(params string[] roots)
+        {
+            var stores = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var root in roots)
+            {
+                if (!Directory.Exists(root)) continue;
+                foreach (var fwData in Directory.EnumerateFiles(root, "*.fwdata", SearchOption.TopDirectoryOnly))
+                    stores.Add(StorePathFor(fwData));
+                foreach (var db in Directory.EnumerateFiles(root, "*.motif.db", SearchOption.AllDirectories))
+                    stores.Add(db);
+            }
+            return stores;
+        }
+
+        private static void QuiesceAndCheckpoint(string root)
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+                foreach (var databasePath in Directory.EnumerateFiles(root, pattern, SearchOption.AllDirectories))
+                {
+                    StoreFiles.Quiesce(databasePath);
+                    // Only *.motif.db uses the exclusive checkpoint helper; motif.db is quiesced only.
+                    if (databasePath.EndsWith(".motif.db", StringComparison.OrdinalIgnoreCase) && File.Exists(databasePath))
+                        MotifDatabase.CheckpointHeldExclusively(databasePath);
+                }
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+            }
+        }
+
+        internal static void QuiesceAllDatabases(string root)
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+                foreach (var databasePath in Directory.EnumerateFiles(root, pattern, SearchOption.AllDirectories))
+                {
+                    try { StoreFiles.Quiesce(databasePath); }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+                }
+        }
+
+        private static void TryDeleteDirectory(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            QuiesceAllDatabases(_workDir);
+            QuiesceAllDatabases(_workerRoot);
+            QuiesceAllDatabases(_root);
+            TryDeleteDirectory(_root);
+        }
+    }
+
     private readonly PristineProjectFixture _pristine;
+    private readonly SharedFixture _shared;
     private readonly string _root = MachineScope.Scratch(nameof(ParsimonyArgvTests), Guid.NewGuid().ToString("N"));
     private readonly string _workerRoot;
     private readonly string _project;
 
-    public ParsimonyArgvTests(PristineProjectFixture pristine)
+    public ParsimonyArgvTests(PristineProjectFixture pristine, SharedFixture shared)
     {
         _pristine = pristine;
+        _shared = shared;
         Directory.CreateDirectory(_root);
         _workerRoot = Path.Combine(_root, "worker");
         _project = Path.Combine(_root, "sample.fwdata");
@@ -36,6 +244,7 @@ public sealed class ParsimonyArgvTests : IDisposable
 
     public void Dispose()
     {
+        SharedFixture.QuiesceAllDatabases(_root);
         try { Directory.Delete(_root, recursive: true); }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
@@ -104,12 +313,10 @@ public sealed class ParsimonyArgvTests : IDisposable
     [Fact]
     public async Task MeasureAllWaitStoresOneReportPerMeasureOnOneBundleAndReturnsThemAsJson()
     {
-        var project = _pristine.CopyProjectFile();
-        // Captured below the front end: the CLI verb also queues the Baseline prebuild, which these tests do not want.
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project), _workerRoot).Succeeded);
+        var (project, workerRoot) = _shared.RestoreBaselineProject();
         var parserPath = FactsParser();
 
-        var result = await CliInProcess.RunDrainingAsync(StartWithParser(parserPath,
+        var result = await CliInProcess.RunDrainingAsync(StartInWorker(workerRoot, parserPath,
             "parsimony", "--project", project, "--measure", "all", "--evidence-scope", "project-approved",
             "--wait", "--json"));
 
@@ -163,18 +370,16 @@ public sealed class ParsimonyArgvTests : IDisposable
     [Fact]
     public async Task WaitCutsABaselineReportOverTheReadBudgetAndNamesTheRest()
     {
-        var project = _pristine.CopyProjectFile();
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project), _workerRoot).Succeeded);
-        var parserPath = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "parser-for-big-wait"));
-        var primary = _pristine.Seed.FirstLexemeFormId.ToString("D").ToLowerInvariant();
-        var other = _pristine.Seed.SecondLexemeFormId.ToString("D").ToLowerInvariant();
-        FakeParser.WriteFactsFixture(parserPath, new
+        var (project, workerRoot) = _shared.RestoreBaselineProject();
+        var primary = _shared.Seed.FirstLexemeFormId.ToString("D").ToLowerInvariant();
+        var other = _shared.Seed.SecondLexemeFormId.ToString("D").ToLowerInvariant();
+        var parserPath = _shared.PrepareFactsParser(new
         {
             prohibitions = Enumerable.Range(1, 250).Select(number => Prohibition(
                 $"00000000-0000-0000-0000-{number:D12}", primary, other, "somewhereToLeft")).ToArray(),
         });
 
-        var result = await CliInProcess.RunDrainingAsync(StartWithParser(parserPath,
+        var result = await CliInProcess.RunDrainingAsync(StartInWorker(workerRoot, parserPath,
             "parsimony", "--project", project, "--measure", "P-adhoc-duplicate", "--evidence-scope",
             "project-approved", "--wait", "--json"));
 
@@ -191,7 +396,7 @@ public sealed class ParsimonyArgvTests : IDisposable
         Assert.Contains("--wait --out <file>", response.NextStep);
 
         var outFile = Path.Combine(_root, "whole-report.json");
-        var written = await CliInProcess.RunDrainingAsync(StartWithParser(parserPath,
+        var written = await CliInProcess.RunDrainingAsync(StartInWorker(workerRoot, parserPath,
             "parsimony", "--project", project, "--measure", "P-adhoc-duplicate", "--evidence-scope",
             "project-approved", "--wait", "--out", outFile, "--json"));
 
@@ -211,11 +416,10 @@ public sealed class ParsimonyArgvTests : IDisposable
     [Fact]
     public async Task WaitStoresAndReturnsTheBaselineReportAsJson()
     {
-        var project = _pristine.CopyProjectFile();
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project), _workerRoot).Succeeded);
+        var (project, workerRoot) = _shared.RestoreBaselineProject();
 
         var parserPath = FactsParser();
-        var start = StartWithParser(parserPath,
+        var start = StartInWorker(workerRoot, parserPath,
             "parsimony", "--project", project, "--measure", "P-adhoc-duplicate", "--evidence-scope",
             "project-approved", "--wait", "--json");
         var result = await CliInProcess.RunDrainingAsync(start);
@@ -259,10 +463,9 @@ public sealed class ParsimonyArgvTests : IDisposable
 
     private string FactsParser()
     {
-        var parserPath = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "parser-for-wait"));
-        var primary = _pristine.Seed.FirstLexemeFormId.ToString("D").ToLowerInvariant();
-        var other = _pristine.Seed.SecondLexemeFormId.ToString("D").ToLowerInvariant();
-        FakeParser.WriteFactsFixture(parserPath, new
+        var primary = _shared.Seed.FirstLexemeFormId.ToString("D").ToLowerInvariant();
+        var other = _shared.Seed.SecondLexemeFormId.ToString("D").ToLowerInvariant();
+        return _shared.PrepareFactsParser(new
         {
             prohibitions = new[]
             {
@@ -276,7 +479,6 @@ public sealed class ParsimonyArgvTests : IDisposable
                     loaded: null),
             },
         });
-        return parserPath;
     }
 
     private static object Prohibition(string id, string primary, string other, string adjacency,
@@ -293,5 +495,8 @@ public sealed class ParsimonyArgvTests : IDisposable
     };
 
     private ProcessStartInfo StartWithParser(string? parserPath, params string[] args) =>
-        CliProcess.CreateStartInfo(_workerRoot, parserPath, false, args);
+        StartInWorker(_workerRoot, parserPath, args);
+
+    private static ProcessStartInfo StartInWorker(string workerRoot, string? parserPath, params string[] args) =>
+        CliProcess.CreateStartInfo(workerRoot, parserPath, false, args);
 }
