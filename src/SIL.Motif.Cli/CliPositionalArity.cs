@@ -7,8 +7,8 @@ using SIL.Motif.Commands.Catalog;
 namespace SIL.Motif.Cli;
 
 /// <summary>
-/// How many positional words a CLI invocation path takes, read from its <see cref="CliCommandMetadata.UsageLines"/>:
-/// the leading command words after the verb, then each bare placeholder that is not a flag's value.
+/// How many positional words a CLI invocation path takes: static commands declare them in
+/// <see cref="CliCommandMetadata.Syntax"/>, and dynamic composer verbs fall back to <see cref="CliCommandMetadata.UsageLines"/>.
 /// <see cref="Unbounded"/> marks a trailing <c>...</c> list.
 /// </summary>
 internal static class CliPositionalArity

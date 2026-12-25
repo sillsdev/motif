@@ -64,8 +64,8 @@ public sealed record CliCommandMetadata(
     string? PositionalArgument = null)
 {
     /// <summary>
-    /// Typed option and positional declaration for this command, or <see langword="null"/> when the command
-    /// has not yet been migrated from raw usage lines.
+    /// Typed option and positional declaration for this command, or <see langword="null"/> for dynamic composer
+    /// commands whose usage lines are generated from <c>ComposerIndex</c>.
     /// </summary>
     public CliCommandSyntax? Syntax { get; init; }
 
