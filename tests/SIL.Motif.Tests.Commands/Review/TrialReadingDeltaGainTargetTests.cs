@@ -27,7 +27,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void EachDeclaredGainTargetIsGainedNotGainedOrAlreadyParsedByTheGainedClassRule()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = PublishWithGain(fixture.Project, ["won", "stuck", "had", "missing"], Form("won", [], [2]), Form("stuck", [], []),
             Form("had", [5], [5, 6]), Form("other", [], [9]));
 
@@ -44,7 +44,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void ATrialThatDeclaredNoTargetsReportsNoGainTargets()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = Publish(fixture.Project, Form("won", [], [2]));
 
         Assert.Null(TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal)).Value!.GainTargets);

@@ -87,7 +87,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void AnEntryMergeRemapPairsIntoNoChangeAndRaisesNoAlert()
     {
-        using var fixture = new SqliteProjectFixture();
+        var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = PublishMerge(fixture.Project, [Merge(11, 12)], AbsorbAll(),
             Swap("a", StemAffix(21, 11, 900002, 111, 211, Plural), StemAffix(21, 12, 900002, 112, 212, Plural)));
         var job = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal)).Value!.JobId;
@@ -248,32 +248,40 @@ public sealed partial class TrialReadingDeltaTests
             ReadingAlertKinds.All.Where(kind => kind.Regression).Select(kind => kind.Name).Order());
     }
 
-    private static ReadingSignature AddAnalysis(string project, string word, Func<LcmCache, IWfiAnalysis, IWfiWordform, Action>? mark, params int[] formIndexes)
+    private static ReadingSignature[] AddAnalyses(string project, params (string Word, Func<LcmCache, IWfiAnalysis, IWfiWordform, Action>? Mark, int[] FormIndexes)[] specs)
     {
         using var cacheLease = ProjectApplyLease.TryAcquire(project)!;
         using var cache = new FwDataProjectLoader().LoadCacheForWrite(project, cacheLease);
         var forms = cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances()
             .Where(entry => entry.LexemeFormOA is not null && entry.MorphoSyntaxAnalysesOC.Any())
             .Select(entry => (Form: entry.LexemeFormOA, Msa: entry.MorphoSyntaxAnalysesOC.First())).ToArray();
-        IWfiAnalysis? made = null;
+        var created = new IWfiAnalysis[specs.Length];
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
-            var wordform = cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create(
-                SIL.LCModel.Core.Text.TsStringUtils.MakeString(word, cache.DefaultVernWs));
-            made = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
-            wordform.AnalysesOC.Add(made);
-            foreach (var index in formIndexes)
+            for (var i = 0; i < specs.Length; i++)
             {
-                var bundle = cache.ServiceLocator.GetInstance<IWfiMorphBundleFactory>().Create();
-                made.MorphBundlesOS.Add(bundle);
-                bundle.MorphRA = forms[index].Form;
-                bundle.MsaRA = forms[index].Msa;
+                var (word, mark, formIndexes) = specs[i];
+                var wordform = cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create(
+                    SIL.LCModel.Core.Text.TsStringUtils.MakeString(word, cache.DefaultVernWs));
+                var made = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
+                wordform.AnalysesOC.Add(made);
+                foreach (var index in formIndexes)
+                {
+                    var bundle = cache.ServiceLocator.GetInstance<IWfiMorphBundleFactory>().Create();
+                    made.MorphBundlesOS.Add(bundle);
+                    bundle.MorphRA = forms[index].Form;
+                    bundle.MsaRA = forms[index].Msa;
+                }
+                mark?.Invoke(cache, made, wordform)();
+                created[i] = made;
             }
-            mark?.Invoke(cache, made, wordform)();
         });
         new FwDataProjectLoader().Save(cache);
-        return ReadingSignatureReader.Read(made!)!;
+        return [.. created.Select(analysis => ReadingSignatureReader.Read(analysis)!)];
     }
+
+    private static ReadingSignature AddAnalysis(string project, string word, Func<LcmCache, IWfiAnalysis, IWfiWordform, Action>? mark, params int[] formIndexes) =>
+        AddAnalyses(project, (word, mark, formIndexes))[0];
 
     private static string PublishAndJob(string project, params ProposalCompareExports.FormSpec[] forms) =>
         TrialReadingDelta.Read(new ReadTrialDeltaRequest(project, ProposalId: Publish(project, forms))).Value!.JobId;
@@ -288,10 +296,12 @@ public sealed partial class TrialReadingDeltaTests
     public void EachApprovalAndSpellingKindIsReadFromTheProjectOnAFixture()
     {
         var project = pristine.CopyProjectFile();
-        var approved = AddAnalysis(project, "approved", (_, analysis, _) => () => analysis.Cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, SIL.LCModel.Opinions.approves), 0, 1);
-        var disapproved = AddAnalysis(project, "bad", (_, analysis, _) => () => analysis.Cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, Opinions_Disapproves), 1, 0);
-        var typo = AddAnalysis(project, "typo", (_, _, wordform) => () => wordform.SpellingStatus = 2, 0, 0);
-        var other = AddAnalysis(project, "other", null, 1, 1);
+        var added = AddAnalyses(project,
+            ("approved", (_, analysis, _) => () => analysis.Cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, SIL.LCModel.Opinions.approves), [0, 1]),
+            ("bad", (_, analysis, _) => () => analysis.Cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, Opinions_Disapproves), [1, 0]),
+            ("typo", (_, _, wordform) => () => wordform.SpellingStatus = 2, [0, 0]),
+            ("other", null, [1, 1]));
+        var (approved, disapproved, typo, other) = (added[0], added[1], added[2], added[3]);
         var job = PublishAndJob(project,
             Change("approved", [approved, other], [other]), Change("bad", [], [disapproved]), Change("typo", [], [typo]),
             Change("plainlost", [other], []));
@@ -394,7 +404,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void ThePublishedSummaryListsAlertsFirstAndNeverCutsThemAtTheBudget()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        var fixture = sharedAcceptance.Restore();
         var forms = Enumerable.Range(0, 900).Select(item => Change("wordnumber" + item, [Sig(item + 1)], [])).ToArray();
         var published = ProjectStoreCommand.Run<string>(fixture.Project, MotifProductVersion.CurrentText, (database, _) =>
         {
@@ -428,7 +438,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void UnreadableConfigurationMakesTheAlertsUnavailableInTheSummaryAndTheRead()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        var fixture = sharedAcceptance.Restore();
         var plain = AddAnalysis(fixture.Project, "plain", null, 0, 1);
         var job = PublishAndJob(fixture.Project, Change("plain", [plain], []));
         File.WriteAllText(Path.ChangeExtension(fixture.Project, ".motif.toml"), "[alerts]\ndoubled-slop = 9\n");
@@ -447,7 +457,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void ATrialWhoseReadingChangesCannotBeReadStillCarriesAnUnavailableAlertsBlock()
     {
-        var fixture = sharedAcceptance.Inner;
+        var fixture = sharedAcceptance.Restore();
 
         var answer = ProposalTrialReads.Run(new ProposalTrialRequest(fixture.Project, fixture.Proposal, ReportId: fixture.Report), TestActors.Person);
 

@@ -32,7 +32,7 @@ public sealed partial class TrialReadingDeltaTests
     [InlineData(false)]
     public void WordsWithoutAWritingSystemReadTheSameWhetherOrNotTheirUnchangedCasesAreStored(bool anyChange)
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        var fixture = sharedAcceptance.Restore();
         var parserSha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("fake-pangloss"u8));
         var invocation = new BatchInvocationEvidence("inv/b", null, "sha256:src", parserSha,
             null, "sha256:w", null, "sha256:t", null, "sha256:e", 500, 5000, 1);

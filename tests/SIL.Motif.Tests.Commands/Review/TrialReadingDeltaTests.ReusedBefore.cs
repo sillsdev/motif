@@ -39,7 +39,7 @@ public sealed partial class TrialReadingDeltaTests
     [InlineData("never-parsed", 0, ReadingExpectationStates.GateFailed)]
     public void ADeclaredWordIsMeasuredByItsOwnWritingSystemsRowsAlone(string variant, int unmeasured, string state)
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        var fixture = sharedAcceptance.Restore();
         DeclareGate(fixture.Project, ("gate", variant == "never-parsed" ? "negative" : "regression", ["decl"]));
         // The declared word's row on one side, or none when that side is missing it.
         AssessedWord[] Declared(string side) =>
@@ -69,7 +69,7 @@ public sealed partial class TrialReadingDeltaTests
     [InlineData("capped", 0, 1)]
     public void ACapitalisedDeclaredWordsLowercaseTwinIsJudgedInItsOwnWritingSystem(string after, int lost, int unmeasured)
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        var fixture = sharedAcceptance.Restore();
         DeclareGate(fixture.Project, ("gate", "regression", ["Decl"]));
         AssessedWord[] Twin(string how) => [Row("Decl", "complete"), Row("decl", how) with { LowercaseOf = "Decl" }];
 
@@ -86,7 +86,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void ACapturedLowercaseFormWithNoRecordedOriginIsStillAskedOfItsOwnWritingSystem()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        var fixture = sharedAcceptance.Restore();
         DeclareGate(fixture.Project, ("gate", "regression", ["Decl"]));
 
         var (_, check) = CheckReusedBefore(fixture,
