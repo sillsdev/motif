@@ -2178,7 +2178,8 @@ public static partial class ProposalCommands
                 candidate, current, appliedFwDataPath, parserPath);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
-            JsonException or ArgumentException or InvalidDataException or InvalidOperationException)
+            JsonException or ArgumentException or InvalidDataException or InvalidOperationException or
+            ReportRefusalException)
         {
             return (null, BeforeEvidenceReport.Unbound("binding failed: " + exception.Message));
         }
@@ -2217,12 +2218,44 @@ public static partial class ProposalCommands
         var baseline = JsonSerializer.Deserialize<BaselineToken>(candidate.BaselineToken, MotifJson.CreateOptions());
         if (baseline is null || baseline.ProjectionVersion != BaselineSemanticDigest.ProjectionVersion)
             return Unbound("the evidence's baseline projection version is not current");
-        var before = assessments.ListByProposal(proposalId).LastOrDefault(record =>
-            record.Kind == AssessmentKinds.Coverage && record.Invocation?.InvocationId == invocation.InvocationId);
-        if (before is null) return Unbound("the Trial's coverage assessment was not found");
-        if (before.Selection.Sha256 != candidate.Selection.Sha256 ||
-            !before.Selection.Words.SequenceEqual(candidate.Selection.Words, StringComparer.Ordinal))
-            return Unbound("the Trial's coverage and correctness assessments cover different words");
+        var storedScope = ScopeCodec.ReadTrial(candidate.ScopeJson, "apply");
+        var collectedCoverage = storedScope.Collect.Count == 0 || storedScope.Collect.Contains(AssessmentKind.Coverage);
+        var collectedCorrectness = storedScope.Collect.Count == 0 || storedScope.Collect.Contains(AssessmentKind.Correctness);
+        AssessmentRecord before;
+        string[] assessmentIds;
+        string missingWordsReason;
+        if (collectedCoverage)
+        {
+            var coverage = assessments.ListByProposal(proposalId).LastOrDefault(record =>
+                record.Kind == AssessmentKinds.Coverage && record.Invocation?.InvocationId == invocation.InvocationId);
+            if (coverage is null) return Unbound("the Trial's coverage assessment was not found");
+            if (coverage.Selection.Sha256 != candidate.Selection.Sha256 ||
+                !coverage.Selection.Words.SequenceEqual(candidate.Selection.Words, StringComparer.Ordinal))
+                return Unbound("the Trial's coverage and correctness assessments cover different words");
+            before = coverage;
+            assessmentIds = [candidate.AssessmentId, coverage.AssessmentId];
+            missingWordsReason = "the Trial's coverage words could not be read";
+        }
+        else if (collectedCorrectness)
+        {
+            var correctness = candidate.Kind == AssessmentKinds.Correctness
+                ? candidate
+                : assessments.ListByProposal(proposalId).LastOrDefault(record =>
+                    record.Kind == AssessmentKinds.Correctness && record.Invocation?.InvocationId == invocation.InvocationId);
+            if (correctness is null) return Unbound("the Trial's correctness assessment was not found");
+            if (correctness.Selection.Sha256 != candidate.Selection.Sha256 ||
+                !correctness.Selection.Words.SequenceEqual(candidate.Selection.Words, StringComparer.Ordinal))
+                return Unbound("the Trial's correctness assessments cover different words");
+            before = correctness;
+            assessmentIds = correctness.AssessmentId == candidate.AssessmentId
+                ? [candidate.AssessmentId]
+                : [candidate.AssessmentId, correctness.AssessmentId];
+            missingWordsReason = "the Trial's correctness words could not be read";
+        }
+        else
+        {
+            return Unbound("the Trial's scope collected neither coverage nor correctness");
+        }
         if (parserPath is null)
             return Unbound("no parser is available to confirm the applied project matches the Trial");
         if (!File.Exists(parserPath) ||
@@ -2245,14 +2278,14 @@ public static partial class ProposalCommands
             return Unbound("the applied project's grammar differs from the Trial's after-state");
         var beforeFacts = assessments.ReadWordReuseFacts(before.AssessmentId);
         if (beforeFacts?.Words is not { } parsedWords)
-            return Unbound("the Trial's coverage words could not be read");
+            return Unbound(missingWordsReason);
         var expectations = ApprovedExpectationsDigest.Compute(ApprovedMorphologyReader.Read(current,
             ApprovedMorphologyReader.FormsOf(parsedWords)));
         if (!string.Equals(expectations, invocation.ApprovedExpectationsSha256, StringComparison.Ordinal))
             return Unbound("the applied project's approved expectations differ from the Trial's after-evidence");
         var digest = BaselineSemanticDigest.Compute(current);
         var identity = new BaselineSemanticIdentity(baseline.ProjectIdentity, digest, baseline.ProjectionVersion);
-        return (new VerifiedBeforeBinding(identity, [candidate.AssessmentId, before.AssessmentId],
+        return (new VerifiedBeforeBinding(identity, assessmentIds,
             before.Selection.Words.Count, invocation.PerWordTimeoutMs, before.AssessmentId),
             BeforeEvidenceReport.Unbound("binding did not complete"));
     }

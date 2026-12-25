@@ -104,7 +104,8 @@ public static class AssessCommand
         ProjectParseLease? admission = null, bool reuseBefore = false, string? writingSystemId = null,
         Action<IReadOnlyList<ParseWordEvidence>>? onPartial = null, IReadOnlyCollection<string>? alsoProtect = null,
         Action<IReadOnlyList<string>, string?>? onDispatched = null,
-        bool requireExplicitRefresh = false, bool includeWordRows = true, BaselineRowRepairRun? repair = null)
+        bool requireExplicitRefresh = false, bool includeWordRows = true, BaselineRowRepairRun? repair = null,
+        bool followScopeCollect = false)
     {
         var ownership = WorkspaceOwnership.Bootstrap(managedRoot);
         using var invoker = new PanGlossInvoker(parserPath);
@@ -115,7 +116,7 @@ public static class AssessCommand
             onPartial, onDispatched);
         return RunCore(request, managedRoot, assessor, invoker, onProgress, cancellationToken, admission, limits, recordBudgetStop,
             reuseBefore ? parserPath : null, writingSystemId, alsoProtect, onDispatched, requireExplicitRefresh, parserPath,
-            includeWordRows, repair);
+            includeWordRows, repair, followScopeCollect);
     }
 
     /// <summary>
@@ -145,14 +146,15 @@ public static class AssessCommand
         Action<AssessmentProgress>? onProgress, CancellationToken cancellationToken, ProjectParseLease? admission,
         TrialLimits? frozenLimits = null, bool recordBudgetStop = true, string? reuseParserPath = null, string? writingSystemId = null,
         IReadOnlyCollection<string>? alsoProtect = null, Action<IReadOnlyList<string>, string?>? onDispatched = null,
-        bool requireExplicitRefresh = false, string? limitParserPath = null, bool includeWordRows = true, BaselineRowRepairRun? repair = null)
+        bool requireExplicitRefresh = false, string? limitParserPath = null, bool includeWordRows = true, BaselineRowRepairRun? repair = null,
+        bool followScopeCollect = false)
     {
         ArgumentNullException.ThrowIfNull(request);
         try
         {
             return RunMeasured(request, managedRoot, assessor, invoker, onProgress, cancellationToken, admission,
                 frozenLimits, recordBudgetStop, reuseParserPath, writingSystemId, alsoProtect, onDispatched, requireExplicitRefresh,
-                limitParserPath, includeWordRows, repair);
+                limitParserPath, includeWordRows, repair, followScopeCollect);
         }
         // Memory pressure is no corruption: nothing was saved, and a cheaper run is the cure.
         catch (OutOfMemoryException exception)
@@ -167,7 +169,8 @@ public static class AssessCommand
         Action<AssessmentProgress>? onProgress, CancellationToken cancellationToken, ProjectParseLease? admission,
         TrialLimits? frozenLimits, bool recordBudgetStop, string? reuseParserPath, string? writingSystemId,
         IReadOnlyCollection<string>? alsoProtect, Action<IReadOnlyList<string>, string?>? onDispatched,
-        bool requireExplicitRefresh, string? limitParserPath, bool includeWordRows, BaselineRowRepairRun? repair)
+        bool requireExplicitRefresh, string? limitParserPath, bool includeWordRows, BaselineRowRepairRun? repair,
+        bool followScopeCollect)
     {
         ArgumentNullException.ThrowIfNull(assessor);
         ArgumentNullException.ThrowIfNull(invoker);
@@ -407,10 +410,11 @@ public static class AssessCommand
                             "assess.unsupported-kind", FailureReason.Refused,
                             $"Collect names '{unknown}', which is not an Assessment kind.",
                             new Dictionary<string, string> { ["kind"] = unknown }));
-                    // Assess always reports parse time, so the scope's list chooses what is collected beside it.
-                    collected = collectNames
-                        .Select(name => Enum.Parse<AssessmentKind>(name, ignoreCase: true))
-                        .Prepend(AssessmentKind.Coverage).Distinct().ToArray();
+                    // Follow the scope list directly when asked (a Trial's before side).
+                    var parsedKinds = collectNames
+                        .Select(name => Enum.Parse<AssessmentKind>(name, ignoreCase: true));
+                    collected = (followScopeCollect ? parsedKinds : parsedKinds.Prepend(AssessmentKind.Coverage))
+                        .Distinct().ToArray();
                 }
                 var unsupported = collected.Where(kind => !supportedKinds.Contains(kind)).ToArray();
                 if (unsupported.Length > 0)
@@ -426,7 +430,7 @@ public static class AssessCommand
                 var limits = frozenLimits ?? (request.PerWordLimitMs is { } ms
                     ? new TrialLimits(TimeSpan.FromMilliseconds(ms), parserWorkLimit)
                     : ParseRunLimits.ForRun(database, ParseRunLimits.ReadRate(assessments), baseline.Token, policy,
-                        limitParserPath).Limits);
+                        limitParserPath, BeforeAssessmentReuse.PrimaryKind(collected), collected).Limits);
                 scope = new AssessmentScope.Words(composition.Selection.Words, collected,
                     limits.PerWordLimit, limits.PerWordParserWorkLimit)
                 { Casing = LowercasePass.ForCache(baselineReader.Cache, writingSystemId, baseline.FwDataPath), SecondPass = limits.SecondPass };
@@ -760,8 +764,9 @@ public static class AssessCommand
 
                 if (cancellationToken.IsCancellationRequested)
                     return CommandOutcome<AssessCommandResponse>.Refused(Stop());
-                var parseWordCount = pendingRecords
-                    .FirstOrDefault(record => record.Kind == AssessmentKind.Coverage.ToStoredKind())?.Words.Count ?? 0;
+                var parseWordCount = (pendingRecords
+                    .FirstOrDefault(record => record.Kind == AssessmentKind.Coverage.ToStoredKind())
+                    ?? pendingRecords.FirstOrDefault())?.Words.Count ?? 0;
                 var finalizing = new FinalizingProgress(onProgress, parseWordCount);
                 finalizing.Report(0);
                 var grammarWarnings = invocation.GrammarWarningLines is { Count: > 0 } warningLines
@@ -812,7 +817,8 @@ public static class AssessCommand
                         return CommandOutcome<AssessCommandResponse>.Refused(Stop());
                     }
 
-                    var coverageRecord = pendingRecords.FirstOrDefault(record => record.Kind == AssessmentKind.Coverage.ToStoredKind());
+                    var coverageRecord = pendingRecords.FirstOrDefault(record => record.Kind == AssessmentKind.Coverage.ToStoredKind())
+                        ?? pendingRecords.FirstOrDefault();
                     var coverageWords = coverageRecord?.Words ?? [];
                     if (includeWordRows)
                     {

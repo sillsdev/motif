@@ -246,10 +246,12 @@ internal static class ApplyAuthorization
                 candidateBaselineToken, configuration.GateOnRegression, demanded, exemptionReason, dropped,
                 word => SIL.Motif.Host.Parser.LowercasePass.ForProjectIfNeeded(project.FullFwDataPath, [word]).LowercaseOf(word),
                 retargets.Value);
+            if (!decision.CorrectnessAssessmentRequired)
+                return decision;
             if (beforeIncomplete is not null)
                 return decision with { Reasons = [.. decision.Reasons,
                     "its regression check could not cover every word: " + beforeIncomplete] };
-            return !missingBefore || !decision.CorrectnessAssessmentRequired ? decision
+            return !missingBefore ? decision
                 : decision with { Reasons = [.. decision.Reasons,
                     "it has no before measurement, so a lost approved analysis could not be checked; " +
                     "run a Trial (`motif trial <id>`)"] };
@@ -318,19 +320,30 @@ internal static class ApplyAuthorization
         var parseIds = WritingSystemEvidence.BeforeRunIds(TrialJobInput.Parse(job.InputJson), writingSystemId);
         var queued = parseIds.Count > 0;
         var parts = new List<AssessmentRecord>();
+        var seenInvocations = new HashSet<(string InvocationId, string SelectionSha256)>();
         string? lost = null;
         var runs = 0;
         foreach (var parseId in parseIds)
         {
             var parse = assessments.GetHeader(parseId);
             if (parse is null) { lost = "a before run the Trial used is no longer stored"; continue; }
-            if (parse.Kind != AssessmentKinds.Coverage || parse.Invocation is null ||
+            if (parse.Invocation is null ||
                 !Assess.BeforeAssessmentReuse.MatchesBaseline(database, parse, candidate)) continue;
-            runs++;
-            var sibling = assessments.ListByInvocationAndKind(parse.Invocation.InvocationId, AssessmentKinds.Correctness)
-                .FirstOrDefault(item => item.Selection.Sha256 == parse.Selection.Sha256);
-            if (sibling is null) { lost ??= "a before run the Trial used has no correctness measurement"; continue; }
-            parts.Add(assessments.Get(sibling.AssessmentId));
+            if (parse.Kind == AssessmentKinds.Coverage)
+            {
+                if (!seenInvocations.Add((parse.Invocation.InvocationId, parse.Selection.Sha256))) continue;
+                runs++;
+                var sibling = assessments.ListByInvocationAndKind(parse.Invocation.InvocationId, AssessmentKinds.Correctness)
+                    .FirstOrDefault(item => item.Selection.Sha256 == parse.Selection.Sha256);
+                if (sibling is null) { lost ??= "a before run the Trial used has no correctness measurement"; continue; }
+                parts.Add(assessments.Get(sibling.AssessmentId));
+            }
+            else if (parse.Kind == AssessmentKinds.Correctness)
+            {
+                if (!seenInvocations.Add((parse.Invocation.InvocationId, parse.Selection.Sha256))) continue;
+                runs++;
+                parts.Add(assessments.Get(parse.AssessmentId));
+            }
         }
         if (runs == 0) return (null, lost, queued);
         if (runs == 1 && lost is null && parts.Count == 1 &&

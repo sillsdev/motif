@@ -24,6 +24,7 @@ using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
+using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Config;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Store;
@@ -456,8 +457,20 @@ public static class JobCommands
         if (policy is null) return null;
         var baseline = new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
         var rate = ParseRunLimits.ReadRate(new AssessmentRepository(database));
-        var adopted = ParseRunLimits.ForRun(database, rate, baseline?.Token, policy, parserPath);
-        var secondPass = ParseRunLimits.SecondPass(rate, new ProjectConfigurationReader().Read(project).SecondPassWorkLimit,
+        var configuration = new ProjectConfigurationReader().Read(project);
+        var scopes = configuration.Scopes;
+        var scope = scopes.FirstOrDefault(declared => declared.Name == (scopeName ?? AssessmentScopeConfiguration.DefaultName))
+            ?? scopes[0];
+        var parsedCollect = scope.Collect
+            .Select(name => Enum.TryParse<AssessmentKind>(name, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed)
+                ? (AssessmentKind?)parsed : null)
+            .ToArray();
+        var collect = parsedCollect.All(kind => kind is not null) ? parsedCollect.Select(kind => kind!.Value).ToArray() : null;
+        var adopted = collect is null
+            ? ParseRunLimits.ForRun(database, rate, baseline?.Token, policy, parserPath)
+            : ParseRunLimits.ForRun(database, rate, baseline?.Token, policy, parserPath,
+                Assess.BeforeAssessmentReuse.PrimaryKind(collect), collect);
+        var secondPass = ParseRunLimits.SecondPass(rate, configuration.SecondPassWorkLimit,
             adopted.Limits.PerWordParserWorkLimit, adopted.Limits.PerWordLimit);
         return adopted with { Limits = adopted.Limits with { SecondPass = secondPass } };
     }
