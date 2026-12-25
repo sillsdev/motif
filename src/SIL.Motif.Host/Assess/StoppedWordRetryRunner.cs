@@ -111,7 +111,8 @@ internal static class StoppedWordRetryRunner
                         : evidence.ImportedSnapshotPath is { } path ? snapshot with { Path = path, TransferOwnership = false } : first.ImportedSnapshot)
                     : null,
                 SharedArtifactDirectory = first.SharedArtifactDirectory,
-                KeepStoppedRowsIn = first.KeepStoppedRowsIn,
+                // Omit KeepStoppedRowsIn: a retry batch has its own key that commit does not remove.
+                KeepStoppedRowsIn = null,
                 OnSharedArtifactPublished = first.OnSharedArtifactPublished,
                 OnAdmissionWait = onAdmissionWait,
                 ThreadCount = secondPass is null ? 1 : first.ThreadCount,

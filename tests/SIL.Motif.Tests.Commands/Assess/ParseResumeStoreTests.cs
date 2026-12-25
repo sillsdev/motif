@@ -272,6 +272,91 @@ public sealed class ParseResumeStoreTests : IDisposable
     }
 
     [Fact]
+    public void RemoveConsumedLeavesFileUntouchedOnCorruptOrTruncatedReadError()
+    {
+        var key = HexKey('a');
+        WriteValidRun([("one", "ok", 1, false, false, false), ("two", "ok", 2, false, false, false)]);
+        ParseResumeStore.Keep(Folder, key, _root, ["one", "two"]);
+        var path = ParseResumeStore.PathFor(Folder, key);
+        var originalBytes = File.ReadAllBytes(path);
+
+        // Corrupt the gzip trailer CRC/length so GZipStream throws InvalidDataException after yielding rows.
+        var badTrailerBytes = (byte[])originalBytes.Clone();
+        badTrailerBytes[^1] ^= 0xFF;
+        File.WriteAllBytes(path, badTrailerBytes);
+
+        ParseResumeStore.RemoveConsumed(Folder, key, ["one"]);
+
+        Assert.True(File.Exists(path));
+        Assert.Equal(badTrailerBytes, File.ReadAllBytes(path));
+
+        // Append trailing corrupt bytes after a valid gzip member (simulating a mid-append crash).
+        var withGarbageBytes = originalBytes.Concat<byte>([0x1F, 0x8B, 0xDE, 0xAD]).ToArray();
+        File.WriteAllBytes(path, withGarbageBytes);
+
+        ParseResumeStore.RemoveConsumed(Folder, key, ["one"]);
+
+        Assert.True(File.Exists(path));
+        Assert.Equal(withGarbageBytes, File.ReadAllBytes(path));
+
+        // Completely corrupt header bytes must not delete the file either.
+        byte[] corruptBytes = [0xDE, 0xAD, 0xBE, 0xEF];
+        File.WriteAllBytes(path, corruptBytes);
+
+        ParseResumeStore.RemoveConsumed(Folder, key, ["one", "two"]);
+
+        Assert.True(File.Exists(path));
+        Assert.Equal(corruptBytes, File.ReadAllBytes(path));
+    }
+
+    [Fact]
+    public void RemoveConsumedLeavesFileUntouchedWhenLockedByAnotherHandle()
+    {
+        var key = HexKey('b');
+        WriteValidRun([("one", "ok", 1, false, false, false)]);
+        ParseResumeStore.Keep(Folder, key, _root, ["one"]);
+        var path = ParseResumeStore.PathFor(Folder, key);
+
+        using (var exclusive = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            ParseResumeStore.RemoveConsumed(Folder, key, ["one"]);
+        }
+
+        Assert.True(File.Exists(path));
+        Assert.Equal(["one"], ParseResumeStore.TryLoad(Folder, key, ["one"]).Rows.Keys);
+    }
+
+    [Fact]
+    public void RemoveConsumedPreservesMalformedJsonLineInsteadOfDroppingIt()
+    {
+        var key = HexKey('c');
+        Directory.CreateDirectory(Folder);
+        var path = ParseResumeStore.PathFor(Folder, key);
+        using (var file = File.Create(path))
+        using (var zip = new GZipStream(file, CompressionLevel.Fastest))
+        using (var writer = new StreamWriter(zip, new UTF8Encoding(false)))
+        {
+            writer.WriteLine(JsonSerializer.Serialize(new { Kind = ParseResumeStore.Kind, Note = "test", Key = key }));
+            writer.WriteLine("{\"Word\":\"one\",\"StoppedBy\":null,\"ElapsedMs\":1,\"Analysis\":{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"index\":0,\"word\":\"one\",\"elapsedMs\":1,\"capped\":false,\"timedOut\":false,\"invalidShape\":false,\"analyses\":[],\"unavailable\":[]}}");
+            writer.WriteLine("{not valid json");
+        }
+
+        ParseResumeStore.RemoveConsumed(Folder, key, ["one"]);
+
+        Assert.True(File.Exists(path));
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using var readerZip = new GZipStream(stream, CompressionMode.Decompress);
+        using var reader = new StreamReader(readerZip, Encoding.UTF8);
+        var lines = reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Contains("{not valid json", lines);
+        var words = lines.Skip(1)
+            .Where(line => line != "{not valid json")
+            .Select(line => JsonSerializer.Deserialize<KeptParse>(line)!.Word)
+            .ToArray();
+        Assert.Empty(words);
+    }
+
+    [Fact]
     public void KeepPreservesAndMergesHeaderWarningsAndVersionMetadata()
     {
         var key = HexKey('0');

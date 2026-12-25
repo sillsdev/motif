@@ -225,6 +225,7 @@ public sealed class MachinePanGlossQueue : IDisposable
                 job.Log?.Add(new PanGlossAdmission(job.JobId,
                     lane.RecordsHolder ? PanGlossJobClass.Batch : PanGlossJobClass.Small, job.Words, lease.Waited, overlapped));
             }
+            using var outputScope = InvocationOutput.Reinstate(job.Output);
             try { await job.ExecuteAsync(cpuJob, linked.Token, Record).ConfigureAwait(false); }
             finally { Record(); }
         }

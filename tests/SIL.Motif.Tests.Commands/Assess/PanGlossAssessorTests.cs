@@ -1100,7 +1100,7 @@ public sealed class PanGlossAssessorTests : IDisposable
 
     private sealed class RecordingBatchWordsInvoker(IPanGlossInvoker inner) : IPanGlossInvoker
     {
-        public List<(string Label, string[] Words)> Batches { get; } = [];
+        public List<(string Label, string[] Words, string? KeepStoppedRowsIn)> Batches { get; } = [];
         public string? ExecutableSha256 => inner.ExecutableSha256;
         public string? ExecutablePath => inner.ExecutablePath;
         public string? ReadExecutableVersion() => inner.ReadExecutableVersion();
@@ -1109,7 +1109,7 @@ public sealed class PanGlossAssessorTests : IDisposable
             CancellationToken cancellationToken, TimeSpan? wallClockCap = null)
         {
             if (request is PanGlossRequest.Batch batch)
-                Batches.Add((label, batch.Words.ToArray()));
+                Batches.Add((label, batch.Words.ToArray(), batch.KeepStoppedRowsIn));
             return inner.RunAsync(request, label, cancellationToken, wallClockCap);
         }
     }
@@ -1150,6 +1150,103 @@ public sealed class PanGlossAssessorTests : IDisposable
         {
             Directory.Delete(runDir, recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task CheckpointedRowsSurviveHardCrashWithoutStopHandlerAndResumeOnlyRemainingWords()
+    {
+        var storePath = Path.Combine(_root, "crash-resume.motif.db");
+        var paths = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(Path.Combine(_root, "worker-crash-resume")), storePath);
+        var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "crash-resume-parser"));
+        FakeParser.BehaveBesideExecutable(parser, new
+        {
+            words = new object[]
+            {
+                new { word = "alpha", outcome = "no-analysis", elapsedMs = 4 },
+                new { word = "beta", outcome = "no-analysis", elapsedMs = 9 },
+                new { word = "gamma", outcome = "no-analysis", elapsedMs = 6 },
+            },
+        });
+        var grammarPath = Path.Combine(_candidate, "project.fwdata");
+        var workLimit = new ParserWorkLimit(500);
+        var resumeFolder = MotifDataPaths.ParseResume(storePath);
+        var probe = new PanGlossRequest.Batch(grammarPath, ["alpha", "beta", "gamma"], null, workLimit);
+        var key = ParseResumeStore.Key(
+            BatchInvocationEvidence.DigestSource(grammarPath),
+            BatchInvocationEvidence.DigestFile(parser),
+            probe);
+
+        // Simulate a crashed live run with "alpha", "gamma", and a truncated "beta" line.
+        var crashedRunDir = Path.Combine(_root, "crashed-run");
+        Directory.CreateDirectory(crashedRunDir);
+        File.WriteAllText(Path.Combine(crashedRunDir, "out.tsv"),
+            "0\talpha\t4\tok\t-\n1\tbeta\t9\tok\t-\n2\tgamma\t6\tok\t-\n");
+        var betaJson = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            schema = "pangloss.parse-analysis",
+            schemaVersion = 1,
+            index = 1,
+            word = "beta",
+            elapsedMs = 9,
+            capped = false,
+            timedOut = false,
+            invalidShape = false,
+            analyses = Array.Empty<object>(),
+            unavailable = Array.Empty<string>(),
+        });
+        File.WriteAllText(Path.Combine(crashedRunDir, "analyses.jsonl"),
+            System.Text.Json.JsonSerializer.Serialize(new
+            {
+                schema = "pangloss.parse-analysis",
+                schemaVersion = 1,
+                index = 0,
+                word = "alpha",
+                elapsedMs = 4,
+                capped = false,
+                timedOut = false,
+                invalidShape = false,
+                analyses = Array.Empty<object>(),
+                unavailable = Array.Empty<string>(),
+            }) + "\n" +
+            System.Text.Json.JsonSerializer.Serialize(new
+            {
+                schema = "pangloss.parse-analysis",
+                schemaVersion = 1,
+                index = 2,
+                word = "gamma",
+                elapsedMs = 6,
+                capped = false,
+                timedOut = false,
+                invalidShape = false,
+                analyses = Array.Empty<object>(),
+                unavailable = Array.Empty<string>(),
+            }) + "\n" +
+            betaJson[..24]);
+        var checkpointer = new BatchResumeCheckpointer(
+            TimeProvider.System, resumeFolder, key, crashedRunDir, ["alpha", "beta", "gamma"],
+            executableVersion: "fake-version", executablePath: MachineScope.FullPath(parser),
+            minNewRows: 1, interval: TimeSpan.FromSeconds(30));
+        Assert.True(checkpointer.Check());
+
+        using var inner = RealFakeInvoker(parser);
+        var invoker = new RecordingBatchWordsInvoker(inner);
+        var assessor = new PanGlossAssessor(paths, invoker);
+        var produced = await assessor.ProduceAsync(
+            new AssessmentScope.Words(["alpha", "beta", "gamma"], [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(700), workLimit),
+            _candidate, CancellationToken.None);
+
+        var batchCall = Assert.Single(invoker.Batches);
+        Assert.Equal(["beta"], batchCall.Words);
+        var evidence = Assert.IsType<BatchInvocationEvidence>(produced[0].Invocation);
+        Assert.Equal(2, evidence.ResumedWords);
+        var raw = Assert.IsType<AssessmentRaw.Batch>(produced[0].Raw);
+        Assert.Equal(["alpha", "beta", "gamma"], raw.Analysis.Words.Select(w => w.Word));
+        Assert.Equal([4, 9, 6], raw.Analysis.Words.Select(w => w.ElapsedMs));
+
+        // Normal Assessment commit removes the consumed checkpoint file.
+        ParseResumeStore.RemoveConsumed(produced[0].ParseResumeDirectory!, produced[0].ParseResumeKey!, produced[0].ParseResumeWords!);
+        Assert.False(File.Exists(ParseResumeStore.PathFor(resumeFolder, key)));
+        Assert.False(Directory.Exists(resumeFolder));
     }
 
     [Fact]
@@ -1252,6 +1349,63 @@ public sealed class PanGlossAssessorTests : IDisposable
         Assert.Equal(BatchInvocationEvidence.DigestText(Warning, includePreamble: false), evidence.StandardErrorSha256);
         var raw = Assert.IsType<AssessmentRaw.Batch>(produced[0].Raw);
         Assert.Contains(Warning, raw.Analysis.Words[0].Morphology!.Unavailable);
+    }
+
+    [Fact]
+    public async Task FullResumeWithUnavailableVersionFallsBackToRunningPanGloss()
+    {
+        var storePath = Path.Combine(_root, "unavailable-version-resume.motif.db");
+        var paths = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(Path.Combine(_root, "worker-unavailable-version-resume")), storePath);
+        var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "unavailable-version-resume-parser"));
+        FakeParser.BehaveBesideExecutable(parser, new
+        {
+            words = new object[] { new { word = "alpha", outcome = "no-analysis", elapsedMs = 7 } },
+        });
+        var grammarPath = Path.Combine(_candidate, "project.fwdata");
+        var workLimit = new ParserWorkLimit(500);
+        SeedResumeRow(storePath, parser, grammarPath, workLimit, [("alpha", "ok", 4, false, false)],
+            warningsKnown: true, executableVersion: "1.2.3");
+
+        using var inner = RealFakeInvoker(parser);
+        var invoker = new UnavailableVersionInvoker(inner);
+        var assessor = new PanGlossAssessor(paths, invoker);
+
+        var produced = await assessor.ProduceAsync(
+            new AssessmentScope.Words(["alpha"], [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(900), workLimit),
+            _candidate, CancellationToken.None);
+
+        Assert.Equal(["alpha"], Assert.Single(invoker.Batches).Words);
+        Assert.Equal(0, Assert.IsType<BatchInvocationEvidence>(produced[0].Invocation).ResumedWords);
+        Assert.Equal(7, Assert.IsType<AssessmentRaw.Batch>(produced[0].Raw).Analysis.Words[0].ElapsedMs);
+
+        // Also reject when ReadExecutableVersion() returns null and saved metadata says "unavailable".
+        SeedResumeRow(storePath, parser, grammarPath, workLimit, [("alpha", "ok", 4, false, false)],
+            warningsKnown: true, executableVersion: "unavailable");
+        var nullVersionInvoker = new UnavailableVersionInvoker(inner, reportedVersion: null);
+        var secondAssessor = new PanGlossAssessor(paths, nullVersionInvoker);
+
+        var second = await secondAssessor.ProduceAsync(
+            new AssessmentScope.Words(["alpha"], [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(900), workLimit),
+            _candidate, CancellationToken.None);
+
+        Assert.Equal(["alpha"], Assert.Single(nullVersionInvoker.Batches).Words);
+        Assert.Equal(0, Assert.IsType<BatchInvocationEvidence>(second[0].Invocation).ResumedWords);
+    }
+
+    private sealed class UnavailableVersionInvoker(IPanGlossInvoker inner, string? reportedVersion = "unavailable") : IPanGlossInvoker
+    {
+        public List<(string Label, string[] Words)> Batches { get; } = [];
+        public string? ExecutableSha256 => inner.ExecutableSha256;
+        public string? ExecutablePath => inner.ExecutablePath;
+        public string? ReadExecutableVersion() => reportedVersion;
+
+        public Task<PanGlossOutcome> RunAsync(PanGlossRequest request, string label,
+            CancellationToken cancellationToken, TimeSpan? wallClockCap = null)
+        {
+            if (request is PanGlossRequest.Batch batch)
+                Batches.Add((label, batch.Words.ToArray()));
+            return inner.RunAsync(request, label, cancellationToken, wallClockCap);
+        }
     }
 
     [Fact]
@@ -1414,6 +1568,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         var retryCall = Assert.Single(invoker.Batches);
         Assert.Equal("assess:retry-stopped", retryCall.Label);
         Assert.Equal(["slow"], retryCall.Words);
+        Assert.Null(retryCall.KeepStoppedRowsIn);
         var raw = Assert.IsType<AssessmentRaw.Batch>(produced[0].Raw);
         Assert.True(raw.Analysis.Words[0].WasRetried);
         Assert.Equal(WordOutcome.Analysed, raw.Analysis.Words[0].Outcome);

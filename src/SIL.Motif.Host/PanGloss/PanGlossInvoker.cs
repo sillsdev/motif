@@ -6,6 +6,7 @@ using System.Threading;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Contract.Jobs;
+using SIL.Motif.Host.Output;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Processes;
 using SIL.Motif.Host.Timing;
@@ -538,6 +539,13 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                     Path.Combine(scratch, "analyses.jsonl"), watched.Words, stalling)
                 : null;
             var stallTask = Task.CompletedTask;
+            var checkpointer = request is PanGlossRequest.Batch
+                { KeepStoppedRowsIn: { } resumeFolder, ResumeKey: { } resumeKey, CollectAnalyses: true } checkpointed
+                ? new BatchResumeCheckpointer(containment.Lane.Clock, resumeFolder, resumeKey, scratch,
+                    checkpointed.Words, executableVersion: note?.Version,
+                    executablePath: MachineScope.FullPath(executable))
+                : null;
+            var checkpointTask = Task.CompletedTask;
             var startInfo = new ProcessStartInfo(executable);
             request.AddArguments(startInfo, scratch);
             var spec = new ProcessSpec(executable, [.. startInfo.ArgumentList])
@@ -550,6 +558,9 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                     onStarted?.Invoke(processId);
                     if (stall is not null)
                         stallTask = containment.Lane.Watch("batchstall", BatchStallWatch.CheckEvery, stall.Check, progressStop.Token);
+                    if (checkpointer is not null)
+                        checkpointTask = containment.Lane.Watch("batchckpt", BatchResumeCheckpointer.DefaultCheckEvery,
+                            checkpointer.Check, progressStop.Token);
                     if (request is PanGlossRequest.Batch dispatched)
                         dispatched.OnDispatched?.Invoke(dispatched.Words, executableDigest);
                     if (request is PanGlossRequest.Batch { OnProgress: not null } progressing)
@@ -558,9 +569,18 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
             };
             note?.Started(spec.ToStartInfo());
 
+            async Task StopWatchesAsync()
+            {
+                progressStop.Cancel();
+                await progressTask.ConfigureAwait(false);
+                await stallTask.ConfigureAwait(false);
+                await checkpointTask.ConfigureAwait(false);
+            }
+
             try
             {
                 var run = await new ChildProcesses(containment).RunAsync(spec, stalling.Token).ConfigureAwait(false);
+                await StopWatchesAsync().ConfigureAwait(false);
                 switch (run)
                 {
                     case ProcessOutcome.FailedToStart failed:
@@ -624,6 +644,8 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                         checkedBatch.CollectAnalyses ? Path.Combine(scratch, "analyses.jsonl") : null);
                     if (unparsedCount > 0)
                     {
+                        if (checkedBatch is { KeepStoppedRowsIn: { } unparsedResumeFolder, ResumeKey: { } unparsedResumeKey })
+                            ParseResumeStore.Remove(unparsedResumeFolder, unparsedResumeKey);
                         var unparsedVersion = await ParserExecutableIdentity.ReadVersionAsync(executable, containment, cancellationToken)
                             .ConfigureAwait(false);
                         return new PanGlossOutcome.Incomplete(
@@ -732,9 +754,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
             }
             finally
             {
-                progressStop.Cancel();
-                await progressTask.ConfigureAwait(false);
-                await stallTask.ConfigureAwait(false);
+                await StopWatchesAsync().ConfigureAwait(false);
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -757,12 +777,14 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
     private static Task MonitorBatchProgressAsync(PanGlossRequest.Batch batch, string path,
         CancellationToken cancellationToken)
     {
+        var output = InvocationOutput.Capture();
         var progressReader = new BatchProgressReader(batch.Words);
         TrialWordProgress? previous = null;
         void Publish(TrialWordProgress? current)
         {
             if (current is null || previous is { } last && current.Completed == last.Completed &&
                 current.CurrentWord == last.CurrentWord && current.StoppedWords.Count == last.StoppedWords.Count) return;
+            using var scope = InvocationOutput.Reinstate(output);
             try
             {
                 batch.OnProgress!(current);
@@ -804,7 +826,8 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
         var rows = new Dictionary<int, SIL.Motif.Contract.Responses.ParseWordEvidence>();
         var duplicates = new HashSet<int>();
         var guidPool = new Dictionary<string, string>(StringComparer.Ordinal);
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete);
         using var reader = new StreamReader(stream, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         while (ReadTerminatedLine(reader) is { } raw)
         {

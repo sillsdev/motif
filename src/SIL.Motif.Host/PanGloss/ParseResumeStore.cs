@@ -186,6 +186,109 @@ internal static class ParseResumeStore
         }
     }
 
+    /// <summary>
+    /// Appends newly finished rows from a live parse into the file for <paramref name="key"/> without rewriting
+    /// earlier chunks after the first flush of a run. Creates or repairs the file atomically on the first flush,
+    /// then appends one gzip member per subsequent flush. Best effort.
+    /// </summary>
+    internal static bool AppendCheckpoint(
+        string folder, string key, IReadOnlyList<KeptParse> rows,
+        ref bool initialized,
+        string? executableVersion = null, string? executablePath = null)
+    {
+        if (rows.Count == 0) return false;
+        string? temporary = null;
+        var moved = false;
+        var createdFolder = false;
+        try
+        {
+            var path = PathFor(folder, key);
+            var gate = PathLocks[(StringComparer.Ordinal.GetHashCode(path) & int.MaxValue) % PathLocks.Length];
+            lock (gate)
+            {
+                var nowUtc = DateTime.UtcNow;
+                if (initialized && File.Exists(path) && nowUtc - File.GetLastWriteTimeUtc(path) <= MaxAge)
+                {
+                    using var append = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read);
+                    using (var zip = new GZipStream(append, CompressionLevel.Fastest, leaveOpen: true))
+                    using (var writer = new StreamWriter(zip, new UTF8Encoding(false)))
+                    {
+                        foreach (var row in rows)
+                            writer.WriteLine(JsonSerializer.Serialize(row));
+                    }
+                    append.Flush(flushToDisk: false);
+                    return true;
+                }
+
+                var existingHeader = ReadHeader(folder, key);
+                var mergedVersion = !string.IsNullOrEmpty(existingHeader?.ExecutableVersion) &&
+                    !string.Equals(existingHeader.ExecutableVersion, "unavailable", StringComparison.OrdinalIgnoreCase)
+                        ? existingHeader.ExecutableVersion
+                        : executableVersion;
+                var mergedPath = existingHeader?.ExecutablePath ?? executablePath;
+                var header = new Header(Kind,
+                    "Words kept from a parse that stopped. This is not an Assessment.", key)
+                {
+                    ExecutableVersion = mergedVersion,
+                    ExecutablePath = mergedPath,
+                    GrammarWarnings = existingHeader?.GrammarWarnings,
+                    WarningsKnown = existingHeader?.WarningsKnown == true,
+                };
+                var writtenWords = new HashSet<string>(StringComparer.Ordinal);
+                createdFolder = !Directory.Exists(folder);
+                Directory.CreateDirectory(folder);
+                temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write))
+                using (var zip = new GZipStream(file, CompressionLevel.Fastest))
+                using (var writer = new StreamWriter(zip, new UTF8Encoding(false)))
+                {
+                    writer.WriteLine(JsonSerializer.Serialize(header));
+                    foreach (var existing in EnumerateKept(folder, key))
+                    {
+                        if (!writtenWords.Add(existing.Word)) continue;
+                        writer.WriteLine(JsonSerializer.Serialize(existing));
+                    }
+                    foreach (var row in rows)
+                    {
+                        if (!writtenWords.Add(row.Word)) continue;
+                        writer.WriteLine(JsonSerializer.Serialize(row));
+                    }
+                }
+                MoveWithRetry(temporary, path);
+                moved = true;
+                initialized = true;
+                DeleteExpired(folder, nowUtc);
+                return true;
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException
+            or InvalidDataException or InvalidOperationException or ArgumentException or OutOfMemoryException)
+        {
+            initialized = false;
+            return false;
+        }
+        finally
+        {
+            if (!moved && temporary is not null)
+                try { File.Delete(temporary); }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+            if (!moved && createdFolder)
+                try { Directory.Delete(folder, recursive: false); }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    /// <summary>Names the limit that stopped a finished word, or null when it finished normally.</summary>
+    internal static string? StoppedBy(WordOutcome outcome, JsonElement analysis) => outcome switch
+    {
+        WordOutcome.MemoryCapped => "memory-limit",
+        _ when analysis.GetProperty("capped").GetBoolean() && analysis.GetProperty("timedOut").GetBoolean() =>
+            "work-and-time-limit",
+        WordOutcome.Capped => "work-limit",
+        WordOutcome.TimedOut => "time-limit",
+        _ => null,
+    };
+
     /// <summary>Whether <paramref name="folder"/> exists and contains at least one parse-resume file.</summary>
     internal static bool HasFiles(string? folder)
     {
@@ -268,32 +371,55 @@ internal static class ParseResumeStore
             {
                 if (!File.Exists(path)) return;
                 var consumed = consumedWords as HashSet<string> ?? new HashSet<string>(consumedWords, StringComparer.Ordinal);
-                var header = ReadHeader(folder, key);
                 var keptAny = false;
                 var removedAny = false;
                 FileStream? file = null;
                 GZipStream? zip = null;
                 StreamWriter? writer = null;
-                void EnsureWriter()
+                void EnsureWriter(Header header)
                 {
                     if (writer is not null) return;
                     temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
                     file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write);
                     zip = new GZipStream(file, CompressionLevel.Fastest);
                     writer = new StreamWriter(zip, new UTF8Encoding(false));
-                    writer.WriteLine(JsonSerializer.Serialize(header ?? new Header(Kind,
-                        "Words kept from a parse that stopped. This is not an Assessment.", key)));
+                    writer.WriteLine(JsonSerializer.Serialize(header));
                 }
                 try
                 {
-                    foreach (var existing in EnumerateKept(folder, key))
+                    if (DateTime.UtcNow - File.GetLastWriteTimeUtc(path) > MaxAge) return;
+                    using var input = new FileStream(path, FileMode.Open, FileAccess.Read,
+                        FileShare.ReadWrite | FileShare.Delete);
+                    using var inputZip = new GZipStream(input, CompressionMode.Decompress);
+                    using var reader = new StreamReader(inputZip, Encoding.UTF8);
+                    var first = reader.ReadLine();
+                    if (first is null) return;
+                    var header = JsonSerializer.Deserialize<Header>(first);
+                    if (header is null || header.Kind != Kind || header.Key != key) return;
+
+                    while (reader.ReadLine() is { } line)
                     {
+                        KeptParse? existing = null;
+                        try
+                        {
+                            var parsed = JsonSerializer.Deserialize<KeptParse>(line);
+                            if (parsed is not null && !string.IsNullOrEmpty(parsed.Word)) existing = parsed;
+                        }
+                        catch (Exception exception) when (exception is JsonException or OutOfMemoryException)
+                        {
+                            // Preserve unreadable lines rather than silently dropping potentially unconsumed rows.
+                            EnsureWriter(header);
+                            writer!.WriteLine(line);
+                            keptAny = true;
+                            continue;
+                        }
+                        if (existing is null) continue;
                         if (consumed.Contains(existing.Word))
                         {
                             removedAny = true;
                             continue;
                         }
-                        EnsureWriter();
+                        EnsureWriter(header);
                         writer!.WriteLine(JsonSerializer.Serialize(existing));
                         keptAny = true;
                     }
@@ -305,6 +431,7 @@ internal static class ParseResumeStore
                     file?.Dispose();
                 }
 
+                if (!removedAny) return;
                 if (!keptAny)
                 {
                     if (File.Exists(path)) File.Delete(path);
@@ -312,7 +439,7 @@ internal static class ParseResumeStore
                         Directory.Delete(folder, recursive: false);
                     return;
                 }
-                if (removedAny && temporary is not null)
+                if (temporary is not null)
                 {
                     MoveWithRetry(temporary, path);
                     moved = true;
@@ -562,17 +689,6 @@ internal static class ParseResumeStore
         return rows;
     }
 
-    // The batch's result row alone says that memory, not work, stopped a word.
-    private static string? StoppedBy(WordOutcome outcome, JsonElement analysis) => outcome switch
-    {
-        WordOutcome.MemoryCapped => "memory-limit",
-        _ when analysis.GetProperty("capped").GetBoolean() && analysis.GetProperty("timedOut").GetBoolean() =>
-            "work-and-time-limit",
-        WordOutcome.Capped => "work-limit",
-        WordOutcome.TimedOut => "time-limit",
-        _ => null,
-    };
-
     private static void MoveWithRetry(string source, string destination)
     {
         for (var attempt = 0; ; attempt++)
@@ -592,7 +708,8 @@ internal static class ParseResumeStore
     // A killed parser can leave its last line half written; stream so large runs do not spike memory.
     private static IEnumerable<string> TerminatedLines(string path)
     {
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete);
         using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         var line = new StringBuilder();
         while (true)
