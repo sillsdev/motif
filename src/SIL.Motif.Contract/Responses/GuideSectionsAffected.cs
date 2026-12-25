@@ -6,8 +6,16 @@ namespace SIL.Motif.Contract.Responses;
 /// <param name="Id">The section's canonical id.</param>
 /// <param name="Number">The section number; empty when it has none.</param>
 /// <param name="Title">The section's name.</param>
-/// <param name="Reason"><c>created</c> or <c>changed</c> when the Proposal itself adds, edits, moves or deletes the section, <c>links-changed-object</c> when it only changes an object the section links or an owner of one.</param>
-public sealed record AffectedGuideSection(string Id, string Number, string Title, string Reason);
+/// <param name="Reason"><c>created</c> or <c>changed</c> when the Proposal itself adds, edits, moves or deletes the section, <c>reaffirmed</c> when it reaffirms a pattern in the section, <c>links-changed-object</c> when it only changes an object the section links or an owner/sibling of one.</param>
+/// <param name="AddedCount">How many operations created objects affecting this section when known; omitted when zero.</param>
+/// <param name="ChangedCount">How many operations edited or deleted objects affecting this section when known; omitted when zero.</param>
+public sealed record AffectedGuideSection(
+    string Id,
+    string Number,
+    string Title,
+    string Reason,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int AddedCount = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int ChangedCount = 0);
 
 /// <summary>
 /// The Guide sections a Proposal affects (#1282): those whose Discussion links an object its operations change, or an owner of it,
@@ -38,8 +46,21 @@ public sealed record GuideSectionsAffected(
         var state = "\nguideState: " + GuideState;
         if (Unavailable is not null) return "Guide sections affected: not read (" + Unavailable + ")" + state;
         if (Total == 0) return "Guide sections affected: none" + state;
-        var names = string.Join(", ", Sections.Select(section =>
-            (section.Number.Length > 0 ? section.Number : section.Title) + (section.Reason == "links-changed-object" ? "" : $" ({section.Reason})")));
+        var names = string.Join(", ", Sections.Select(FormatSection));
         return $"Guide sections affected ({Total}): {names}" + (Next is null ? "" : $"; all: {Next}") + state;
+    }
+
+    private static string FormatSection(AffectedGuideSection section)
+    {
+        var label = section.Number.Length > 0 ? section.Number : section.Title;
+        if (section.Reason != "links-changed-object") return $"{label} ({section.Reason})";
+        var counts = (section.AddedCount, section.ChangedCount) switch
+        {
+            ( > 0, > 0) => $": {section.AddedCount} added, {section.ChangedCount} changed",
+            ( > 0, 0) => $": {section.AddedCount} added",
+            (0, > 0) => $": {section.ChangedCount} changed",
+            _ => "",
+        };
+        return $"{label} (left as it is{counts})";
     }
 }
