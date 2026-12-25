@@ -60,6 +60,7 @@ public sealed class SourceArgvTests(PristineProjectFixture pristine, SourceArgvT
             EnsureBuilt();
             if (_state != SnapshotState.Seeded)
             {
+                _state = SnapshotState.Dirty;
                 RestoreDirectory(_seededSnapshotDir, _workDir);
                 _state = SnapshotState.Seeded;
             }
@@ -70,8 +71,8 @@ public sealed class SourceArgvTests(PristineProjectFixture pristine, SourceArgvT
         internal (string Path, string WorkerRoot, string WorkspaceKey) RestoreSeededForMutation()
         {
             EnsureBuilt();
-            RestoreDirectory(_seededSnapshotDir, _workDir);
             _state = SnapshotState.Dirty;
+            RestoreDirectory(_seededSnapshotDir, _workDir);
             ClearLocalState();
             return (Path.Combine(_projectDir, _fwDataName!), _workerRoot, _workspaceKey!);
         }
@@ -282,7 +283,7 @@ public sealed class SourceArgvTests(PristineProjectFixture pristine, SourceArgvT
             }
         }
 
-        private static void TryDeleteDirectory(string path)
+        internal static void TryDeleteDirectory(string path)
         {
             try
             {
@@ -393,7 +394,7 @@ public sealed class SourceArgvTests(PristineProjectFixture pristine, SourceArgvT
     [Fact]
     public async Task SetFolderAndCurrentSetThenClearRoundTripThroughTheLocalFileInJsonAndText()
     {
-        var (path, workerRoot, key) = shared.SeededForRead();
+        var (path, workerRoot, key) = shared.RestoreSeededForMutation();
         using var tiny = TinyProject.Create();
         var store = ScriptureLocalStore.ForInstallation();
 
@@ -444,7 +445,14 @@ public sealed class SourceArgvTests(PristineProjectFixture pristine, SourceArgvT
         Directory.CreateDirectory(workerRoot);
         var copiedPath = pristine.CopyProjectFile();
         var copiedDir = Path.GetDirectoryName(copiedPath)!;
-        PristineProjectFixture.CopyFieldWorksProjectFiles(copiedDir, projectDir);
+        try
+        {
+            PristineProjectFixture.CopyFieldWorksProjectFiles(copiedDir, projectDir);
+        }
+        finally
+        {
+            SharedFixture.TryDeleteDirectory(copiedDir);
+        }
         var path = Path.Combine(projectDir, Path.GetFileName(copiedPath));
 
         var json = await CliInProcess.RunAsync(workerRoot, null, true, "source", "list", "--project", path, "--json");

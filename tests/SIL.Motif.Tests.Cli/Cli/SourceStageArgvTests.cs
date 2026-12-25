@@ -65,6 +65,7 @@ public sealed class SourceStageArgvTests(SourceStageArgvTests.SharedFixture shar
             EnsureBaseBuilt();
             if (_state != SnapshotState.Base)
             {
+                _state = SnapshotState.Dirty;
                 RestoreDirectory(_baseSnapshotDir, _workDir);
                 _state = SnapshotState.Base;
             }
@@ -74,8 +75,8 @@ public sealed class SourceStageArgvTests(SourceStageArgvTests.SharedFixture shar
         internal string RestoreBaseForMutation()
         {
             EnsureBaseBuilt();
-            RestoreDirectory(_baseSnapshotDir, _workDir);
             _state = SnapshotState.Dirty;
+            RestoreDirectory(_baseSnapshotDir, _workDir);
             return Path.Combine(_projectDir, _fwDataName!);
         }
 
@@ -84,6 +85,7 @@ public sealed class SourceStageArgvTests(SourceStageArgvTests.SharedFixture shar
             EnsureUnknownAuthorBuilt();
             if (_state != SnapshotState.UnknownAuthor)
             {
+                _state = SnapshotState.Dirty;
                 RestoreDirectory(_unknownAuthorSnapshotDir, _workDir);
                 _state = SnapshotState.UnknownAuthor;
             }
@@ -93,8 +95,8 @@ public sealed class SourceStageArgvTests(SourceStageArgvTests.SharedFixture shar
         internal (string Path, Dictionary<string, string> Ids) RestoreUnknownAuthorForMutation()
         {
             EnsureUnknownAuthorBuilt();
-            RestoreDirectory(_unknownAuthorSnapshotDir, _workDir);
             _state = SnapshotState.Dirty;
+            RestoreDirectory(_unknownAuthorSnapshotDir, _workDir);
             return (Path.Combine(_projectDir, _fwDataName!), new Dictionary<string, string> { ["UNKNOWN"] = _unknownAuthorChangeId! });
         }
 
@@ -140,8 +142,8 @@ public sealed class SourceStageArgvTests(SourceStageArgvTests.SharedFixture shar
             EnsureBaseBuilt();
             try
             {
-                RestoreDirectory(_baseSnapshotDir, _workDir);
                 _state = SnapshotState.Dirty;
+                RestoreDirectory(_baseSnapshotDir, _workDir);
                 var workProject = Path.Combine(_projectDir, _fwDataName!);
                 var ids = StageAndBlankAuthors(workProject, [("UNKNOWN", true, true)]);
                 SnapshotDirectoryAtomic(_workDir, _unknownAuthorSnapshotDir);
@@ -363,7 +365,7 @@ public sealed class SourceStageArgvTests(SourceStageArgvTests.SharedFixture shar
     [Fact]
     public async Task MissingFlagsAndArgumentsAreUsageErrorsAndABadValueIsRefusedByItsCode()
     {
-        var path = ReadOnlyProjectWithBaseline();
+        var path = ProjectWithBaseline();
 
         Assert.Equal(Invalid, (await CliInProcess.RunAsync(_root, null, true, "source", "add", "--project", path, "WEB")).ExitCode);
         Assert.Equal(Invalid, (await CliInProcess.RunAsync(_root, null, true, "source", "remove", "--project", path)).ExitCode);
@@ -379,7 +381,7 @@ public sealed class SourceStageArgvTests(SourceStageArgvTests.SharedFixture shar
     [Fact]
     public async Task ApproveAndClearNeedTheirArgumentsAndAnUnknownSourceIsRefusedByItsCode()
     {
-        var path = ReadOnlyProjectWithBaseline();
+        var path = ProjectWithBaseline();
 
         Assert.Equal(Invalid, (await CliInProcess.RunAsync(_root, null, true, "source", "approve", "--project", path, "WEB")).ExitCode);
         Assert.Equal(Invalid, (await CliInProcess.RunAsync(_root, null, true, "source", "clear", "--project", path, "WEB")).ExitCode);
