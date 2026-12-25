@@ -18,16 +18,281 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-public sealed class StorePruneCommandTests : IDisposable
+public sealed class StorePruneCommandTests : IClassFixture<StorePruneCommandTests.SharedStoreFixture>, IDisposable
 {
     private readonly string _root = MachineScope.UniqueScratch("motif-prune-command-");
+    private readonly SharedStoreFixture _shared;
 
-    public StorePruneCommandTests() => Directory.CreateDirectory(_root);
+    public StorePruneCommandTests(SharedStoreFixture shared)
+    {
+        _shared = shared;
+        Directory.CreateDirectory(_root);
+    }
+
+    public sealed class SharedStoreFixture : IDisposable
+    {
+        private readonly string _root = MachineScope.UniqueScratch("motif-prune-shared-");
+        private readonly string _workDir;
+        private readonly string _workProject;
+        private readonly string _workStore;
+        private readonly string _emptyProjectDir;
+        private readonly string _emptyMachineDir;
+        private readonly string _assessments23Dir;
+        private readonly string _bulkyLegacyDir;
+        private readonly string _words6000Dir;
+        private bool _emptyProjectBuilt;
+        private bool _emptyMachineBuilt;
+        private bool _assessments23Built;
+        private bool _bulkyLegacyBuilt;
+        private bool _words6000Built;
+
+        public SharedStoreFixture()
+        {
+            _workDir = Path.Combine(_root, "work");
+            _workProject = Path.Combine(_workDir, "project.fwdata");
+            _workStore = Path.ChangeExtension(_workProject, ".motif.db");
+            _emptyProjectDir = Path.Combine(_root, "empty-project");
+            _emptyMachineDir = Path.Combine(_root, "empty-machine");
+            _assessments23Dir = Path.Combine(_root, "assessments-23");
+            _bulkyLegacyDir = Path.Combine(_root, "bulky-legacy");
+            _words6000Dir = Path.Combine(_root, "words-6000");
+        }
+
+        internal string WorkDir => _workDir;
+
+        internal string RestoreEmptyProject()
+        {
+            if (!_emptyProjectBuilt)
+            {
+                BuildProjectTemplate(_emptyProjectDir, null);
+                _emptyProjectBuilt = true;
+            }
+            return RestoreWorkDirectory(_emptyProjectDir);
+        }
+
+        internal void RestoreMachine(string dataDir)
+        {
+            if (!_emptyMachineBuilt)
+            {
+                BuildMachineTemplate(_emptyMachineDir);
+                _emptyMachineBuilt = true;
+            }
+            RestoreMachineDatabase(_emptyMachineDir, dataDir);
+        }
+
+        internal string RestoreAssessments23()
+        {
+            if (!_assessments23Built)
+            {
+                BuildProjectTemplate(_assessments23Dir, database =>
+                {
+                    var repository = new AssessmentRepository(database);
+                    for (var i = 0; i < 23; i++)
+                        repository.Record(new NewAssessmentRecord($"assessment-{i}", null, null, "pangloss",
+                            "Coverage", "{}", "scope",
+                            new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
+                            "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
+                            new AssessmentRecordMaterial.Words([new AssessedWord("word", "analysed", [])]),
+                            DateTimeOffset.UtcNow.AddMinutes(i - 30).ToString("O")));
+                });
+                _assessments23Built = true;
+            }
+            return RestoreWorkDirectory(_assessments23Dir);
+        }
+
+        internal string RestoreBulkyLegacy()
+        {
+            if (!_bulkyLegacyBuilt)
+            {
+                BuildBulkyLegacyTemplate(_bulkyLegacyDir);
+                _bulkyLegacyBuilt = true;
+            }
+            return RestoreWorkDirectory(_bulkyLegacyDir);
+        }
+
+        internal string RestoreWords6000()
+        {
+            if (!_words6000Built)
+            {
+                var names = Enumerable.Range(0, 6_000).Select(index => "w" + index).ToArray();
+                BuildProjectTemplate(_words6000Dir, database =>
+                {
+                    var repository = new AssessmentRepository(database);
+                    foreach (var (id, age) in new[] { ("older", -2), ("newer", -1) })
+                        repository.Record(new NewAssessmentRecord(id, null, null, "pangloss", "Coverage",
+                            "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", names), "none", "1"),
+                            "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
+                            new AssessmentRecordMaterial.Words(
+                                names.Select(name => new AssessedWord(name, "analysed", [])).ToArray()),
+                            DateTimeOffset.UtcNow.AddMinutes(age).ToString("O")));
+                });
+                _words6000Built = true;
+            }
+            return RestoreWorkDirectory(_words6000Dir);
+        }
+
+        private void BuildProjectTemplate(string snapshotDir, Action<MotifDatabase>? seed)
+        {
+            // Project stores bind to their absolute .fwdata path, so templates are built at _workDir.
+            ResetWorkDirectory();
+            File.WriteAllText(_workProject, "fixture");
+            var created = ProjectStoreCommand.Run<string>(_workProject, MotifProductVersion.CurrentText,
+                (database, _) =>
+                {
+                    seed?.Invoke(database);
+                    return CommandOutcome<string>.Success("seeded");
+                });
+            Assert.True(created.Succeeded, created.Refusal?.Message);
+            SnapshotWorkDirectoryAtomic(snapshotDir);
+        }
+
+        private void BuildBulkyLegacyTemplate(string snapshotDir)
+        {
+            ResetWorkDirectory();
+            File.WriteAllText(_workProject, "fixture");
+            var created = ProjectStoreCommand.Run<string>(_workProject, MotifProductVersion.CurrentText,
+                (_, _) => CommandOutcome<string>.Success("created"));
+            Assert.True(created.Succeeded, created.Refusal?.Message);
+            using (var connection = new SqliteConnection($"Data Source={_workStore};Pooling=False"))
+            {
+                connection.Open();
+                using var command = connection.CreateCommand();
+                command.CommandText =
+                    "PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode=DELETE; " +
+                    "PRAGMA auto_vacuum=NONE; VACUUM; PRAGMA journal_mode=WAL;";
+                command.ExecuteNonQuery();
+            }
+            var seeded = ProjectStoreCommand.Run<string>(_workProject, MotifProductVersion.CurrentText,
+                (database, _) =>
+                {
+                    SeedBulkyAssessments(database);
+                    return CommandOutcome<string>.Success("seeded");
+                });
+            Assert.True(seeded.Succeeded, seeded.Refusal?.Message);
+            SnapshotWorkDirectoryAtomic(snapshotDir);
+        }
+
+        private void ResetWorkDirectory()
+        {
+            QuiesceAllDatabases(_workDir);
+            if (Directory.Exists(_workDir))
+                Directory.Delete(_workDir, recursive: true);
+            StoreFiles.DeleteOrphanSidecars(_workStore);
+            Directory.CreateDirectory(_workDir);
+        }
+
+        private void SnapshotWorkDirectoryAtomic(string targetDir)
+        {
+            QuiesceAllDatabases(_workDir);
+            StoreFiles.Quiesce(_workStore);
+            if (File.Exists(_workStore))
+                MotifDatabase.CheckpointHeldExclusively(_workStore);
+            var stagingDir = targetDir + ".staging";
+            if (Directory.Exists(stagingDir))
+                Directory.Delete(stagingDir, recursive: true);
+            try
+            {
+                CopyDirectory(_workDir, stagingDir);
+                if (Directory.Exists(targetDir))
+                    Directory.Delete(targetDir, recursive: true);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private string RestoreWorkDirectory(string snapshotDir)
+        {
+            QuiesceAllDatabases(_workDir);
+            if (Directory.Exists(_workDir))
+                Directory.Delete(_workDir, recursive: true);
+            StoreFiles.DeleteOrphanSidecars(_workStore);
+            CopyDirectory(snapshotDir, _workDir);
+            return _workProject;
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+            }
+        }
+
+        private static void BuildMachineTemplate(string targetDir)
+        {
+            var stagingDir = targetDir + ".staging";
+            QuiesceAllDatabases(stagingDir);
+            if (Directory.Exists(stagingDir))
+                Directory.Delete(stagingDir, recursive: true);
+            try
+            {
+                Directory.CreateDirectory(stagingDir);
+                MachineDatabase.Open(stagingDir).Dispose();
+                StoreFiles.Quiesce(Path.Combine(stagingDir, "motif.db"));
+                if (Directory.Exists(targetDir))
+                    Directory.Delete(targetDir, recursive: true);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                QuiesceAllDatabases(stagingDir);
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static void RestoreMachineDatabase(string snapshotDir, string dataDir)
+        {
+            Directory.CreateDirectory(dataDir);
+            var machinePath = Path.Combine(dataDir, "motif.db");
+            StoreFiles.Quiesce(machinePath);
+            StoreFiles.DeleteWithSidecars(machinePath);
+            // Copy sidecars too because motif.db is not checkpointed with CheckpointHeldExclusively.
+            CopyDirectory(snapshotDir, dataDir);
+        }
+
+        internal static void QuiesceAllDatabases(string root)
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+                foreach (var databasePath in Directory.EnumerateFiles(root, pattern, SearchOption.AllDirectories))
+                {
+                    try { StoreFiles.Quiesce(databasePath); }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+                }
+        }
+
+        internal static void TryDeleteDirectory(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            QuiesceAllDatabases(_root);
+            TryDeleteDirectory(_root);
+        }
+    }
 
     private CommandOutcome<StorePruneResponse> Apply(string project)
     {
         var data = Path.Combine(_root, "apply-" + Guid.NewGuid().ToString("N"));
-        MachineDatabase.Open(data).Dispose();
+        _shared.RestoreMachine(data);
         var plan = StorePruneCommand.RunPlan(new StorePruneRequest(project), data);
         Assert.True(plan.Succeeded, plan.Refusal?.Message);
         return ProjectStoreCommand.Run<StorePruneResponse>(project, MotifProductVersion.CurrentText, (database, locator) =>
@@ -74,20 +339,7 @@ public sealed class StorePruneCommandTests : IDisposable
     [Fact]
     public void PruneKeepsOnlyTheNewestStandalonePerKindAndReportsTheCheckpointedStore()
     {
-        var project = Path.Combine(_root, "project.fwdata");
-        File.WriteAllText(project, "fixture");
-        var seeded = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
-        {
-            var repository = new AssessmentRepository(database);
-            for (var i = 0; i < 23; i++)
-                repository.Record(new NewAssessmentRecord($"assessment-{i}", null, null, "pangloss", "Coverage",
-                    "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
-                    "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
-                    new AssessmentRecordMaterial.Words([new AssessedWord("word", "analysed", [])]),
-                    DateTimeOffset.UtcNow.AddMinutes(i - 30).ToString("O")));
-            return CommandOutcome<string>.Success("seeded");
-        });
-        Assert.True(seeded.Succeeded, seeded.Refusal?.Message);
+        var project = _shared.RestoreAssessments23();
 
         var result = Apply(project);
 
@@ -107,18 +359,23 @@ public sealed class StorePruneCommandTests : IDisposable
     [InlineData(1, false, 2L)]
     public void RemovingManyWordsUsesTemporaryFilesAndTheConnectionReturnsToMemory(int words, bool fail, long during)
     {
-        var project = Path.Combine(_root, "large.fwdata");
-        File.WriteAllText(project, "fixture");
+        var project = words == 6_000
+            ? _shared.RestoreWords6000()
+            : _shared.RestoreEmptyProject();
         var names = Enumerable.Range(0, words).Select(index => "w" + index).ToArray();
         var outcome = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, locator) =>
         {
-            var repository = new AssessmentRepository(database);
-            foreach (var (id, age) in new[] { ("older", -2), ("newer", -1) })
-                repository.Record(new NewAssessmentRecord(id, null, null, "pangloss", "Coverage",
-                    "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", names), "none", "1"),
-                    "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
-                    new AssessmentRecordMaterial.Words(names.Select(name => new AssessedWord(name, "analysed", [])).ToArray()),
-                    DateTimeOffset.UtcNow.AddMinutes(age).ToString("O")));
+            if (words != 6_000)
+            {
+                var repository = new AssessmentRepository(database);
+                foreach (var (id, age) in new[] { ("older", -2), ("newer", -1) })
+                    repository.Record(new NewAssessmentRecord(id, null, null, "pangloss", "Coverage",
+                        "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", names), "none", "1"),
+                        "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
+                        new AssessmentRecordMaterial.Words(
+                            names.Select(name => new AssessedWord(name, "analysed", [])).ToArray()),
+                        DateTimeOffset.UtcNow.AddMinutes(age).ToString("O")));
+            }
             using var lease = ProjectParseLease.TryAcquire(database)!;
             using var connection = database.OpenConnection();
             var seen = new List<long>();
@@ -152,8 +409,7 @@ public sealed class StorePruneCommandTests : IDisposable
     [Fact]
     public void AStoreIsRewrittenWhenItWasNotInIncrementalMode()
     {
-        var project = Path.Combine(_root, "legacy.fwdata");
-        var store = SeedBulkyStore(project, legacy: true);
+        var (project, store) = SeedBulkyStore(legacy: true);
         var before = new FileInfo(store).Length;
 
         var result = Apply(project);
@@ -173,8 +429,7 @@ public sealed class StorePruneCommandTests : IDisposable
     [Fact]
     public void AnIncrementalStoreGivesItsSpaceBackWithoutARewrite()
     {
-        var project = Path.Combine(_root, "current.fwdata");
-        var store = SeedBulkyStore(project, legacy: false);
+        var (project, store) = SeedBulkyStore(legacy: false);
         var before = new FileInfo(store).Length;
 
         var result = Apply(project);
@@ -187,8 +442,7 @@ public sealed class StorePruneCommandTests : IDisposable
     [Fact]
     public void ThePruneAfterAnAssessNeverRewritesTheFileAndTheWorkerCompactionDoes()
     {
-        var project = Path.Combine(_root, "afterassess.fwdata");
-        var store = SeedBulkyStore(project, legacy: true);
+        var (project, store) = SeedBulkyStore(legacy: true);
 
         var held = ProjectStoreCommand.Run<StorePruneResponse>(project, MotifProductVersion.CurrentText, (database, locator) =>
         {
@@ -211,8 +465,7 @@ public sealed class StorePruneCommandTests : IDisposable
     [Fact]
     public void AStoreFullOfPicturesLosesNone()
     {
-        var project = Path.Combine(_root, "pictures.fwdata");
-        File.WriteAllText(project, "fixture");
+        var project = _shared.RestoreEmptyProject();
         var id = SIL.Motif.Contract.Ids.CanonicalId.Mint();
         var seeded = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
         {
@@ -243,42 +496,40 @@ public sealed class StorePruneCommandTests : IDisposable
         Assert.Equal("6", remaining.Value);
     }
 
-    private static string SeedBulkyStore(string project, bool legacy)
+    private (string Project, string Store) SeedBulkyStore(bool legacy)
     {
-        File.WriteAllText(project, "fixture");
-        var store = Path.ChangeExtension(project, ".motif.db");
-        var created = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText,
-            (_, _) => CommandOutcome<string>.Success("created"));
-        Assert.True(created.Succeeded, created.Refusal?.Message);
         if (legacy)
         {
-            using var connection = new SqliteConnection($"Data Source={store};Pooling=False");
-            connection.Open();
-            using var command = connection.CreateCommand();
-            command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode=DELETE; PRAGMA auto_vacuum=NONE; VACUUM; PRAGMA journal_mode=WAL;";
-            command.ExecuteNonQuery();
+            var legacyProject = _shared.RestoreBulkyLegacy();
+            return (legacyProject, Path.ChangeExtension(legacyProject, ".motif.db"));
         }
+        var project = _shared.RestoreEmptyProject();
+        var store = Path.ChangeExtension(project, ".motif.db");
         var seeded = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
         {
-            var repository = new AssessmentRepository(database);
-            var bulky = new string('x', 1_000_000);
-            for (var i = 0; i < 50; i++)
-                repository.Record(new NewAssessmentRecord($"assessment-{i:D2}", null, null, "pangloss", "Coverage",
-                    "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
-                    "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
-                    new AssessmentRecordMaterial.Words([new AssessedWord(bulky + i, "analysed", [])]),
-                    DateTimeOffset.UtcNow.AddMinutes(i - 50).ToString("O")));
+            SeedBulkyAssessments(database);
             return CommandOutcome<string>.Success("seeded");
         });
         Assert.True(seeded.Succeeded, seeded.Refusal?.Message);
-        return store;
+        return (project, store);
+    }
+
+    private static void SeedBulkyAssessments(MotifDatabase database)
+    {
+        var repository = new AssessmentRepository(database);
+        var bulky = new string('x', 1_000_000);
+        for (var i = 0; i < 50; i++)
+            repository.Record(new NewAssessmentRecord($"assessment-{i:D2}", null, null, "pangloss", "Coverage",
+                "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
+                "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
+                new AssessmentRecordMaterial.Words([new AssessedWord(bulky + i, "analysed", [])]),
+                DateTimeOffset.UtcNow.AddMinutes(i - 50).ToString("O")));
     }
 
     [Fact]
     public void ExpiredSelectedEvidenceBecomesACataloguedRefusal()
     {
-        var project = Path.Combine(_root, "project.fwdata");
-        File.WriteAllText(project, "fixture");
+        var project = _shared.RestoreEmptyProject();
         var result = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText,
             (_, _) => throw new AssessmentExpiredException("assessment-1"));
 
@@ -290,8 +541,7 @@ public sealed class StorePruneCommandTests : IDisposable
     [Fact]
     public void PruneReleasesAClosedProposalsTrialEvidenceAndItsFiles()
     {
-        var project = Path.Combine(_root, "closed.fwdata");
-        File.WriteAllText(project, "fixture");
+        var project = _shared.RestoreEmptyProject();
         string export = "";
         var seeded = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
         {
@@ -323,19 +573,17 @@ public sealed class StorePruneCommandTests : IDisposable
     [Fact]
     public void PruneDeletesAnOldSchemaBakOnlyWhenAVerifiedBackupFolderCoversIt()
     {
-        var project = Path.Combine(_root, "baks.fwdata");
-        File.WriteAllText(project, "fixture");
-        var seeded = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText,
-            (_, _) => CommandOutcome<string>.Success("seeded"));
-        Assert.True(seeded.Succeeded, seeded.Refusal?.Message);
-        var store = Path.Combine(_root, "baks.motif.db");
+        var project = _shared.RestoreEmptyProject();
+        var store = Path.ChangeExtension(project, ".motif.db");
         var bak = store + ".schema60.bak";
         File.WriteAllBytes(bak, new byte[10]);
 
         Assert.Equal(0, Apply(project).Value!.SchemaBackupsRemoved);
         Assert.True(File.Exists(bak));
 
-        var folder = Path.Combine(_root, "baks.motif-backups", "pre-upgrade-schema60-20261101T000000000Z");
+        var folder = Path.Combine(Path.GetDirectoryName(project)!,
+            Path.GetFileNameWithoutExtension(project) + ".motif-backups",
+            "pre-upgrade-schema60-20261101T000000000Z");
         Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder, StoreBackups.ReceiptName), "{}");
 
@@ -346,9 +594,9 @@ public sealed class StorePruneCommandTests : IDisposable
     [Fact]
     public void APlanChangesNoStoreAndReportsWhatARealPruneThenRemoves()
     {
-        var project = Path.Combine(_root, "dry.fwdata");
-        File.WriteAllText(project, "fixture");
-        File.WriteAllText(Path.Combine(_root, "dry.motif.toml"), "[regression]\ngate = true\n");
+        var project = _shared.RestoreAssessments23();
+        var store = Path.ChangeExtension(project, ".motif.db");
+        File.WriteAllText(Path.ChangeExtension(project, ".motif.toml"), "[regression]\ngate = true\n");
         var data = Path.Combine(_root, "data");
         var sources = Path.Combine(data, "assessment-sources");
         Directory.CreateDirectory(sources);
@@ -363,13 +611,6 @@ public sealed class StorePruneCommandTests : IDisposable
             AgedRun(data, run, 30, 300);
         var seeded = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
         {
-            var repository = new AssessmentRepository(database);
-            for (var i = 0; i < 23; i++)
-                repository.Record(new NewAssessmentRecord($"assessment-{i}", null, null, "pangloss", "Coverage",
-                    "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
-                    "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
-                    new AssessmentRecordMaterial.Words([new AssessedWord("word", "analysed", [])]),
-                    DateTimeOffset.UtcNow.AddMinutes(i - 30).ToString("O")));
             // The oldest Assessment, which the prune removes, is the only thing naming the third source.
             Execute(database, "INSERT INTO AssessmentInvocations (InvocationId, EvidenceJson) VALUES " +
                 $"('invocation-goes-0001', '{{\"source\":\"{unpinned}\"}}'), ('invocation-stays-0002', '{{\"source\":\"{kept}\"}}');" +
@@ -378,12 +619,11 @@ public sealed class StorePruneCommandTests : IDisposable
             return CommandOutcome<string>.Success("seeded");
         });
         Assert.True(seeded.Succeeded, seeded.Refusal?.Message);
-        var store = Path.ChangeExtension(project, ".motif.db");
         string Snapshot() => string.Join("|", Directory.EnumerateFiles(sources).Order().Select(Path.GetFileName)) + "|" +
             string.Join(",", ProjectStoreCommand.Run<string[]>(project, MotifProductVersion.CurrentText, (database, _) =>
                 CommandOutcome<string[]>.Success(Query(database, "SELECT AssessmentId FROM Assessments ORDER BY 1;"))).Value!);
         var before = Snapshot();
-        MachineDatabase.Open(data).Dispose();
+        _shared.RestoreMachine(data);
         StorePruneResponse Prune(bool dryRun, string? expectedPlan = null)
         {
             if (dryRun)
@@ -431,7 +671,7 @@ public sealed class StorePruneCommandTests : IDisposable
     public void APlanLeavesTheProjectStoreAndTheMachineStoreByteAndTimestampIdenticalWhileReportingRemovals()
     {
         var (project, data) = SeedStores("untouched", assessments: 23);
-        File.WriteAllText(Path.Combine(_root, "untouched.motif.toml"), "[regression]\ngate = true\n");
+        File.WriteAllText(Path.ChangeExtension(project, ".motif.toml"), "[regression]\ngate = true\n");
         var source = Path.Combine(data, "assessment-sources", new string('e', 64) + ".json");
         Directory.CreateDirectory(Path.GetDirectoryName(source)!);
         File.WriteAllText(source, "orphan source");
@@ -441,7 +681,7 @@ public sealed class StorePruneCommandTests : IDisposable
         string Fingerprint() => string.Join("|", files.Select(file =>
             Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(file))) + "@" +
             File.GetLastWriteTimeUtc(file).Ticks)) + "|" + string.Join(",",
-            new[] { _root, data }.SelectMany(root => Directory.EnumerateFileSystemEntries(root, "*", SearchOption.AllDirectories))
+            new[] { Path.GetDirectoryName(project)!, data }.SelectMany(root => Directory.EnumerateFileSystemEntries(root, "*", SearchOption.AllDirectories))
                 .Where(entry => !entry.EndsWith("-wal") && !entry.EndsWith("-shm")).Order(StringComparer.Ordinal));
         var before = Fingerprint();
 
@@ -468,7 +708,7 @@ public sealed class StorePruneCommandTests : IDisposable
             new AssessedWord($"word-{i:000}", "analysed", [])).ToArray();
         fixture.RecordProjectAssessment("coverage-current", AssessmentKinds.Coverage, words);
         fixture.RecordProjectAssessment("coverage-old", AssessmentKinds.Coverage, words);
-        MachineDatabase.Open(data).Dispose();
+        _shared.RestoreMachine(data);
 
         using var reads = SIL.Motif.Tests.TestFixtures.ScaleCountHarness.ObserveRepositoryReads();
         var plan = StorePruneCommand.RunPlan(new StorePruneRequest(fixture.Project.FullFwDataPath), data);
@@ -666,7 +906,7 @@ public sealed class StorePruneCommandTests : IDisposable
         var project = Path.Combine(_root, "nostore.fwdata");
         File.WriteAllText(project, "fixture");
         var data = Path.Combine(_root, "data-nostore");
-        MachineDatabase.Open(data).Dispose();
+        _shared.RestoreMachine(data);
 
         var result = StorePruneCommand.RunPlan(new StorePruneRequest(project), data);
 
@@ -748,10 +988,12 @@ public sealed class StorePruneCommandTests : IDisposable
     public void APlanListsTheFilesItDeletesAndAnApplyDeletesOnlyThose()
     {
         var (project, data) = SeedStores("listed");
-        var store = Path.Combine(_root, "listed.motif.db");
+        var store = Path.ChangeExtension(project, ".motif.db");
         var bak = store + ".schema60.bak";
         File.WriteAllBytes(bak, new byte[10]);
-        var folder = Path.Combine(_root, "listed.motif-backups", "pre-upgrade-schema60-20261101T000000000Z");
+        var folder = Path.Combine(Path.GetDirectoryName(project)!,
+            Path.GetFileNameWithoutExtension(project) + ".motif-backups",
+            "pre-upgrade-schema60-20261101T000000000Z");
         Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder, StoreBackups.ReceiptName), "{}");
         var oldSource = Path.Combine(data, "assessment-sources", new string('d', 64) + ".json");
@@ -780,8 +1022,10 @@ public sealed class StorePruneCommandTests : IDisposable
     public void AFileThatAppearsBetweenPlanAndApplyIsNotDeleted()
     {
         var (project, data) = SeedStores("appears");
-        var store = Path.Combine(_root, "appears.motif.db");
-        var folder = Path.Combine(_root, "appears.motif-backups", "pre-upgrade-schema60-20261101T000000000Z");
+        var store = Path.ChangeExtension(project, ".motif.db");
+        var folder = Path.Combine(Path.GetDirectoryName(project)!,
+            Path.GetFileNameWithoutExtension(project) + ".motif-backups",
+            "pre-upgrade-schema60-20261101T000000000Z");
         Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder, StoreBackups.ReceiptName), "{}");
         var plan = StorePruneCommand.RunPlan(new StorePruneRequest(project), data).Value!;
@@ -859,18 +1103,22 @@ public sealed class StorePruneCommandTests : IDisposable
     [Fact]
     public void FiveApplyCyclesLeaveTheSourcesAndRunsOfOne()
     {
-        var project = Path.Combine(_root, "cycles.fwdata");
-        File.WriteAllText(project, "fixture");
+        var project = _shared.RestoreEmptyProject();
         var data = Path.Combine(_root, "data-cycles");
-        MachineDatabase.Open(data).Dispose();
+        _shared.RestoreMachine(data);
         var counts = new List<(int Sources, int Runs, long Bytes)>();
-        for (var cycle = 1; cycle <= 5; cycle++)
+        var cycled = ProjectStoreCommand.RunShared<string>(project, MotifProductVersion.CurrentText, (_, _) =>
         {
-            var live = SeedTrialCycle(project, data, cycle);
-            Release(project, data, live);
-            CaptureBaseline(project, data, cycle);
-            counts.Add(Measure(data));
-        }
+            for (var cycle = 1; cycle <= 5; cycle++)
+            {
+                var live = SeedTrialCycle(project, data, cycle);
+                Release(project, data, live);
+                CaptureBaseline(project, data, cycle);
+                counts.Add(Measure(data));
+            }
+            return CommandOutcome<string>.Success("cycled");
+        });
+        Assert.True(cycled.Succeeded, cycled.Refusal?.Message);
         Assert.Single(Directory.EnumerateDirectories(Path.Combine(data, "baselines")));
         Assert.True(Directory.Exists(Path.Combine(data, "baselines", BaselineDigest(5))));
 
@@ -895,14 +1143,14 @@ public sealed class StorePruneCommandTests : IDisposable
 
     private void RunApplyCyclesLeaveABoundedWorkerRoot(int cycles, string prefix)
     {
-        var project = Path.Combine(_root, $"{prefix}-cycles.fwdata");
-        File.WriteAllText(project, "fixture");
+        var project = _shared.RestoreEmptyProject();
         var data = Path.Combine(_root, $"data-{prefix}-cycles");
-        MachineDatabase.Open(data).Dispose();
-        var workspaceKey = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText,
-            (_, locator) => CommandOutcome<string>.Success(SIL.Motif.Worker.Projects.ProjectWorkspaceKey.Compute(locator))).Value!;
+        _shared.RestoreMachine(data);
         var sizes = new List<long>();
         var sidecarSizes = new List<long>();
+        var cycled = ProjectStoreCommand.RunShared<string>(project, MotifProductVersion.CurrentText, (_, locator) =>
+        {
+        var workspaceKey = SIL.Motif.Worker.Projects.ProjectWorkspaceKey.Compute(locator);
 
         var sourceStamp = new DateTimeOffset(File.GetLastWriteTimeUtc(project), TimeSpan.Zero)
             .ToString("O", System.Globalization.CultureInfo.InvariantCulture);
@@ -1006,6 +1254,9 @@ public sealed class StorePruneCommandTests : IDisposable
                     ClosedProposalEvidence.Size(database).ToString(System.Globalization.CultureInfo.InvariantCulture))).Value!,
                 System.Globalization.CultureInfo.InvariantCulture));
         }
+        return CommandOutcome<string>.Success("cycled");
+        });
+        Assert.True(cycled.Succeeded, cycled.Refusal?.Message);
 
         Assert.Single(Directory.EnumerateDirectories(Path.Combine(data, "baselines")));
         Assert.True(Directory.Exists(Path.Combine(data, "baselines", BaselineDigest(cycles))));
@@ -1024,10 +1275,11 @@ public sealed class StorePruneCommandTests : IDisposable
     [Fact]
     public void ReleaseSupersededSourcesInlineRemovesOldSourcesWhilePreservingReferencedAndHeldOnes()
     {
-        var project = Path.Combine(_root, "inline-sources.fwdata");
-        File.WriteAllText(project, "fixture");
+        var project = _shared.RestoreEmptyProject();
         var data = Path.Combine(_root, "data-inline-sources");
-        MachineDatabase.Open(data).Dispose();
+        _shared.RestoreMachine(data);
+        var sharedRun = ProjectStoreCommand.RunShared<string>(project, MotifProductVersion.CurrentText, (_, _) =>
+        {
         var oldStand = SeedStandaloneCycle(project, data, 1);
         var pinnedStand = SeedStandaloneCycle(project, data, 2);
         var lockedStand = SeedStandaloneCycle(project, data, 3);
@@ -1068,6 +1320,9 @@ public sealed class StorePruneCommandTests : IDisposable
         Assert.False(Directory.Exists(AgedSourcePath(data, Digest(3))));
         Assert.True(Directory.Exists(AgedSourcePath(data, Digest(4))));
         _ = oldStand;
+        return CommandOutcome<string>.Success("done");
+        });
+        Assert.True(sharedRun.Succeeded, sharedRun.Refusal?.Message);
     }
 
     private static string SeedStandaloneCycle(string project, string data, int cycle)
@@ -1093,10 +1348,11 @@ public sealed class StorePruneCommandTests : IDisposable
     [Fact]
     public void AnApplyReleaseRemovesWhatItSupersededAndKeepsWhatAPinOrAnOpenProposalNames()
     {
-        var project = Path.Combine(_root, "pinned.fwdata");
-        File.WriteAllText(project, "fixture");
+        var project = _shared.RestoreEmptyProject();
         var data = Path.Combine(_root, "data-pinned");
-        MachineDatabase.Open(data).Dispose();
+        _shared.RestoreMachine(data);
+        var sharedRun = ProjectStoreCommand.RunShared<string>(project, MotifProductVersion.CurrentText, (_, _) =>
+        {
         SeedTrialCycle(project, data, 1);
         var pinned = SeedTrialCycle(project, data, 2);
         ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
@@ -1126,15 +1382,19 @@ public sealed class StorePruneCommandTests : IDisposable
         Assert.True(Directory.Exists(AgedSourcePath(data, Digest(90))), "an open Proposal's Trial keeps its source");
         Assert.True(Directory.Exists(Path.Combine(data, "assessment-runs", "run-open-aaaa-0090")));
         Assert.True(Directory.Exists(AgedSourcePath(data, Digest(3))));
+        return CommandOutcome<string>.Success("done");
+        });
+        Assert.True(sharedRun.Succeeded, sharedRun.Refusal?.Message);
     }
 
     [Fact]
     public void ASupersededRunsSourceThatAKeptRunStillNamesSurvivesTheRelease()
     {
-        var project = Path.Combine(_root, "shared.fwdata");
-        File.WriteAllText(project, "fixture");
+        var project = _shared.RestoreEmptyProject();
         var data = Path.Combine(_root, "data-shared");
-        MachineDatabase.Open(data).Dispose();
+        _shared.RestoreMachine(data);
+        var sharedRun = ProjectStoreCommand.RunShared<string>(project, MotifProductVersion.CurrentText, (_, _) =>
+        {
         SeedTrialCycle(project, data, 1);
         OwnedRun(project, data, "run-open-aaaa-0091");
         ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
@@ -1151,15 +1411,19 @@ public sealed class StorePruneCommandTests : IDisposable
 
         Assert.False(Directory.Exists(Path.Combine(data, "assessment-runs", "run-cycle-0001-aaaa")), "the superseded run goes");
         Assert.True(Directory.Exists(AgedSourcePath(data, Digest(1))), "a kept run still reads the source");
+        return CommandOutcome<string>.Success("done");
+        });
+        Assert.True(sharedRun.Succeeded, sharedRun.Refusal?.Message);
     }
 
     [Fact]
     public void AReaderHoldingTheSourcesDefersTheirReleaseAndTheNextReleaseTakesThem()
     {
-        var project = Path.Combine(_root, "reader.fwdata");
-        File.WriteAllText(project, "fixture");
+        var project = _shared.RestoreEmptyProject();
         var data = Path.Combine(_root, "data-reader");
-        MachineDatabase.Open(data).Dispose();
+        _shared.RestoreMachine(data);
+        var sharedRun = ProjectStoreCommand.RunShared<string>(project, MotifProductVersion.CurrentText, (_, _) =>
+        {
         SeedTrialCycle(project, data, 1);
         var live = SeedTrialCycle(project, data, 2);
 
@@ -1171,15 +1435,19 @@ public sealed class StorePruneCommandTests : IDisposable
         Assert.True(Directory.Exists(AgedSourcePath(data, Digest(1))), "a source a parse reads stays");
         RunnerStartSweep(project, data);
         Assert.False(Directory.Exists(AgedSourcePath(data, Digest(1))));
+        return CommandOutcome<string>.Success("done");
+        });
+        Assert.True(sharedRun.Succeeded, sharedRun.Refusal?.Message);
     }
 
     [Fact]
     public void ACrashBetweenTheRowCommitAndTheFileReleaseLosesNothingLiveAndTheNextReleaseFinishes()
     {
-        var project = Path.Combine(_root, "crash.fwdata");
-        File.WriteAllText(project, "fixture");
+        var project = _shared.RestoreEmptyProject();
         var data = Path.Combine(_root, "data-crash");
-        MachineDatabase.Open(data).Dispose();
+        _shared.RestoreMachine(data);
+        var sharedRun = ProjectStoreCommand.RunShared<string>(project, MotifProductVersion.CurrentText, (_, _) =>
+        {
         var previous = SeedTrialCycle(project, data, 1);
         var live = SeedTrialCycle(project, data, 2);
 
@@ -1201,6 +1469,9 @@ public sealed class StorePruneCommandTests : IDisposable
         Assert.True(Directory.Exists(AgedSourcePath(data, Digest(2))));
         RunnerStartSweep(project, data);
         Assert.Equal((1, 1), (Measure(data).Sources, Measure(data).Runs));
+        return CommandOutcome<string>.Success("done");
+        });
+        Assert.True(sharedRun.Succeeded, sharedRun.Refusal?.Message);
     }
 
     // What the runner does at start: it removes the files a release that never ran, or ran in part, left behind.
@@ -1244,12 +1515,16 @@ public sealed class StorePruneCommandTests : IDisposable
     [Fact]
     public void FiveBaselineCapturesLeaveOneBaselineFolder()
     {
-        var project = Path.Combine(_root, "captures.fwdata");
-        File.WriteAllText(project, "fixture");
+        var project = _shared.RestoreEmptyProject();
         var data = Path.Combine(_root, "data-captures");
-        MachineDatabase.Open(data).Dispose();
+        _shared.RestoreMachine(data);
 
-        for (var cycle = 1; cycle <= 5; cycle++) CaptureBaseline(project, data, cycle);
+        var captured = ProjectStoreCommand.RunShared<string>(project, MotifProductVersion.CurrentText, (_, _) =>
+        {
+            for (var cycle = 1; cycle <= 5; cycle++) CaptureBaseline(project, data, cycle);
+            return CommandOutcome<string>.Success("captured");
+        });
+        Assert.True(captured.Succeeded, captured.Refusal?.Message);
 
         Assert.Equal([BaselineDigest(5)], Directory.EnumerateDirectories(Path.Combine(data, "baselines"))
             .Select(path => Path.GetFileName(path)));
@@ -1258,10 +1533,9 @@ public sealed class StorePruneCommandTests : IDisposable
     [Fact]
     public void ABaselineAPinOrALiveRecordStillNamesSurvivesBeingReplaced()
     {
-        var project = Path.Combine(_root, "pinned-baseline.fwdata");
-        File.WriteAllText(project, "fixture");
+        var project = _shared.RestoreEmptyProject();
         var data = Path.Combine(_root, "data-pinned-baseline");
-        MachineDatabase.Open(data).Dispose();
+        _shared.RestoreMachine(data);
         CaptureBaseline(project, data, 1);
         ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
         {
@@ -1279,10 +1553,9 @@ public sealed class StorePruneCommandTests : IDisposable
     [Fact]
     public void ABusyLeaseLeavesAMarkerTheNextAssessFinishes()
     {
-        var project = Path.Combine(_root, "busy-capture.fwdata");
-        File.WriteAllText(project, "fixture");
+        var project = _shared.RestoreEmptyProject();
         var data = Path.Combine(_root, "data-busy-capture");
-        MachineDatabase.Open(data).Dispose();
+        _shared.RestoreMachine(data);
         CaptureBaseline(project, data, 1);
         var old = Path.Combine(data, "baselines", BaselineDigest(1));
 
@@ -1307,10 +1580,9 @@ public sealed class StorePruneCommandTests : IDisposable
     [Fact]
     public void ACaptureThatReusesAPendingDigestCancelsItsReleaseSoTheFolderSurvives()
     {
-        var project = Path.Combine(_root, "reuse-capture.fwdata");
-        File.WriteAllText(project, "fixture");
+        var project = _shared.RestoreEmptyProject();
         var data = Path.Combine(_root, "data-reuse-capture");
-        MachineDatabase.Open(data).Dispose();
+        _shared.RestoreMachine(data);
         CaptureBaseline(project, data, 1);
         var reused = Path.Combine(data, "baselines", BaselineDigest(1));
 
@@ -1338,10 +1610,9 @@ public sealed class StorePruneCommandTests : IDisposable
     [Fact]
     public void StorePruneLeavesAnUnreferencedBaselineASharedReaderHolds()
     {
-        var project = Path.Combine(_root, "prune-reader.fwdata");
-        File.WriteAllText(project, "fixture");
+        var project = _shared.RestoreEmptyProject();
         var data = Path.Combine(_root, "data-prune-reader");
-        MachineDatabase.Open(data).Dispose();
+        _shared.RestoreMachine(data);
         CaptureBaseline(project, data, 1);
         var folder = Path.Combine(data, "baselines", BaselineDigest(1));
         var store = Path.ChangeExtension(project, ".motif.db");
@@ -1544,21 +1815,27 @@ public sealed class StorePruneCommandTests : IDisposable
     // A project with a saved Assessment and a machine store beside it, both closed so their files are at rest.
     private (string Project, string Data) SeedStores(string name, int assessments = 1)
     {
-        var project = Path.Combine(_root, name + ".fwdata");
-        File.WriteAllText(project, "fixture");
         var data = Path.Combine(_root, "data-" + name);
-        var seeded = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
+        string project;
+        if (assessments == 23)
+            project = _shared.RestoreAssessments23();
+        else
         {
-            for (var i = 0; i < assessments; i++)
-                new AssessmentRepository(database).Record(new NewAssessmentRecord($"assessment-{i}", null, null, "pangloss",
-                    "Coverage", "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
-                    "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
-                    new AssessmentRecordMaterial.Words([new AssessedWord("word", "analysed", [])]),
-                    DateTimeOffset.UtcNow.AddMinutes(i - assessments).ToString("O")));
-            return CommandOutcome<string>.Success("seeded");
-        });
-        Assert.True(seeded.Succeeded, seeded.Refusal?.Message);
-        MachineDatabase.Open(data).Dispose();
+            project = _shared.RestoreEmptyProject();
+            var seeded = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
+            {
+                for (var i = 0; i < assessments; i++)
+                    new AssessmentRepository(database).Record(new NewAssessmentRecord($"assessment-{i}", null, null,
+                        "pangloss", "Coverage", "{}", "scope",
+                        new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
+                        "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
+                        new AssessmentRecordMaterial.Words([new AssessedWord("word", "analysed", [])]),
+                        DateTimeOffset.UtcNow.AddMinutes(i - assessments).ToString("O")));
+                return CommandOutcome<string>.Success("seeded");
+            });
+            Assert.True(seeded.Succeeded, seeded.Refusal?.Message);
+        }
+        _shared.RestoreMachine(data);
         return (project, data);
     }
 
@@ -1595,7 +1872,8 @@ public sealed class StorePruneCommandTests : IDisposable
 
     public void Dispose()
     {
-        try { Directory.Delete(_root, recursive: true); }
-        catch (DirectoryNotFoundException) { }
+        SharedStoreFixture.QuiesceAllDatabases(_shared.WorkDir);
+        SharedStoreFixture.QuiesceAllDatabases(_root);
+        SharedStoreFixture.TryDeleteDirectory(_root);
     }
 }
