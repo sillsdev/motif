@@ -1,5 +1,6 @@
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
+using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Responses;
@@ -323,5 +324,101 @@ public sealed class BlackRecordFinalizeTests : IDisposable
         Assert.Empty(BacklogCommands.List(new ListBacklogRequest(Project, V)).Value!.Items);
         Assert.True(Finalize("stale").Succeeded);
         Assert.Single(BacklogCommands.List(new ListBacklogRequest(Project, V)).Value!.Items);
+    }
+
+    [Fact]
+    public void ACleanupAcceptsRepointingBetweenDuplicateEnvironmentsAndRefusesDifferentTexts()
+    {
+        var allomorph = CanonicalId.Mint().Value;
+        var keep = CanonicalId.Mint().Value;
+        var duplicate = CanonicalId.Mint().Value;
+        var different = CanonicalId.Mint().Value;
+        var cleanup = new BlackRecordView(BlackRecords.NotApplicable, null, null, [], BlackRecords.Cleanup, "Merge dup envs", null);
+        var texts = new Dictionary<string, string?>
+        {
+            [keep] = "/ [Vw] _",
+            [duplicate] = "/ [Vw] _",
+            [different] = "/ [Cn] _",
+        };
+        static DraftOperation EnvOp(string kind, string target, string member) => new()
+        {
+            OperationId = CanonicalId.Mint().Value,
+            Kind = kind,
+            Target = target,
+            After = new Dictionary<string, System.Text.Json.JsonElement>
+            {
+                ["member"] = System.Text.Json.JsonSerializer.SerializeToElement(member),
+            },
+        };
+
+        var mergeDraft = new DraftDocument
+        {
+            Operations =
+            [
+                EnvOp("grammar/moAffixAllomorph/removeRefPhoneEnv", allomorph, duplicate),
+                EnvOp("grammar/moAffixAllomorph/addRefPhoneEnv", allomorph, keep),
+                new DraftOperation { OperationId = CanonicalId.Mint().Value, Kind = "grammar/phPhonData/deleteEnvironments", Target = duplicate },
+            ],
+        };
+        Assert.Null(BlackRecords.FirstViolation(cleanup, mergeDraft, environments: id => texts.GetValueOrDefault(id)));
+
+        var differentDraft = new DraftDocument
+        {
+            Operations =
+            [
+                EnvOp("grammar/moAffixAllomorph/removeRefPhoneEnv", allomorph, duplicate),
+                EnvOp("grammar/moAffixAllomorph/addRefPhoneEnv", allomorph, different),
+            ],
+        };
+        var violation = BlackRecords.FirstViolation(cleanup, differentDraft, environments: id => texts.GetValueOrDefault(id));
+        Assert.NotNull(violation);
+        Assert.Equal("grammar/moAffixAllomorph/addRefPhoneEnv", violation!.Kind);
+
+        var otherTargetDraft = new DraftDocument
+        {
+            Operations =
+            [
+                EnvOp("grammar/moAffixAllomorph/removeRefPhoneEnv", CanonicalId.Mint().Value, duplicate),
+                EnvOp("grammar/moAffixAllomorph/addRefPhoneEnv", allomorph, keep),
+            ],
+        };
+        Assert.NotNull(BlackRecords.FirstViolation(cleanup, otherTargetDraft, environments: id => texts.GetValueOrDefault(id)));
+
+        // Without environment text lookup, addRefPhoneEnv is still refused as before.
+        Assert.NotNull(BlackRecords.FirstViolation(cleanup, mergeDraft));
+
+        // Optional prefixes on targets and environment ids compare by canonical GUID.
+        var allomorphGuid = CanonicalId.Mint().ToGuid();
+        var keepGuid = CanonicalId.Mint().ToGuid();
+        var dupGuid = CanonicalId.Mint().ToGuid();
+        var prefixedTargetDraft = new DraftDocument
+        {
+            Operations =
+            [
+                EnvOp("grammar/moAffixAllomorph/removeRefPhoneEnv", "allomorph:" + allomorphGuid.ToString("D"), "env:" + dupGuid.ToString("D")),
+                EnvOp("grammar/moAffixAllomorph/addRefPhoneEnv", allomorphGuid.ToString("D"), keepGuid.ToString("D")),
+            ],
+        };
+        var guidTexts = new Dictionary<string, string?>
+        {
+            ["env:" + dupGuid.ToString("D")] = "/ [Vw] _",
+            [keepGuid.ToString("D")] = "/ [Vw] _",
+            [dupGuid.ToString("D")] = "/ [Vw] _",
+        };
+        Assert.Null(BlackRecords.FirstViolation(cleanup, prefixedTargetDraft, environments: id => guidTexts.GetValueOrDefault(id)));
+
+        var sameEnvDifferentPrefixDraft = new DraftDocument
+        {
+            Operations =
+            [
+                EnvOp("grammar/moAffixAllomorph/removeRefPhoneEnv", allomorphGuid.ToString("D"), "env:" + dupGuid.ToString("D")),
+                EnvOp("grammar/moAffixAllomorph/addRefPhoneEnv", allomorphGuid.ToString("D"), dupGuid.ToString("D")),
+            ],
+        };
+        Assert.NotNull(BlackRecords.FirstViolation(cleanup, sameEnvDifferentPrefixDraft, environments: id => guidTexts.GetValueOrDefault(id)));
+
+        // Whitespace-only environment text does not qualify as identical repoint.
+        var blankTexts = new Dictionary<string, string?> { [keep] = "   ", [duplicate] = "   " };
+        Assert.NotNull(BlackRecords.FirstViolation(cleanup, mergeDraft, environments: id => blankTexts.GetValueOrDefault(id)));
     }
 }

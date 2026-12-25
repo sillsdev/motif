@@ -300,4 +300,66 @@ public sealed class BlackRecordComposerOutputTests(PristineProjectFixture pristi
         // No Baseline was captured, so the saved project answered.
         Assert.True(black.Succeeded, black.Refusal?.Message);
     }
+
+    [Fact]
+    public void CleanupReadsRealEnvironmentTextsFromTheProjectCache()
+    {
+        using var cache = pristine.NewScratch();
+        var path = cache.ProjectId.Path;
+        Guid allomorph = default, keep = default, duplicate = default, different = default;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId);
+            allomorph = entry.LexemeFormOA.Guid;
+            var factory = cache.ServiceLocator.GetInstance<IPhEnvironmentFactory>();
+            var envs = cache.LangProject.PhonologicalDataOA.EnvironmentsOS;
+            IPhEnvironment MakeEnv(string pattern)
+            {
+                var env = factory.Create();
+                envs.Add(env);
+                env.StringRepresentation = SIL.LCModel.Core.Text.TsStringUtils.MakeString(pattern, cache.DefaultVernWs);
+                return env;
+            }
+            keep = MakeEnv("/ _ [Vw]").Guid;
+            duplicate = MakeEnv("/ _ [Vw]").Guid;
+            different = MakeEnv("/ _ [Cn]").Guid;
+        });
+        new FwDataProjectLoader().Save(cache);
+        cache.Dispose();
+
+        static SIL.Motif.Commands.Store.DraftOperation EnvOp(string kind, Guid target, Guid member) => new()
+        {
+            OperationId = CanonicalId.Mint().Value,
+            Kind = kind,
+            Target = CanonicalId.FromGuid(target).Value,
+            After = new Dictionary<string, JsonElement>
+            {
+                ["member"] = JsonSerializer.SerializeToElement(CanonicalId.FromGuid(member).Value),
+            },
+        };
+
+        var project = new Project(path, "", "", "", "", "", "");
+        Draft(project, "env-dup");
+        using (var database = ProjectMotifDatabase.Open(path))
+        {
+            var repository = new ProposalRepository(database);
+            var document = ProposalCommands.DeserializeDraft(repository.GetDraft("env-dup").ProposalJson!);
+            document.Operations.Add(EnvOp("grammar/moStemAllomorph/removeRefPhoneEnv", allomorph, duplicate));
+            document.Operations.Add(EnvOp("grammar/moStemAllomorph/addRefPhoneEnv", allomorph, keep));
+            repository.SaveDraft("env-dup", ProposalCommands.SerializeDraft(document));
+        }
+        var ok = Black(project, "env-dup", BlackRecords.Cleanup);
+        Assert.True(ok.Succeeded, ok.Refusal?.Message);
+
+        Draft(project, "env-diff");
+        using (var database = ProjectMotifDatabase.Open(path))
+        {
+            var repository = new ProposalRepository(database);
+            var document = ProposalCommands.DeserializeDraft(repository.GetDraft("env-diff").ProposalJson!);
+            document.Operations.Add(EnvOp("grammar/moStemAllomorph/removeRefPhoneEnv", allomorph, duplicate));
+            document.Operations.Add(EnvOp("grammar/moStemAllomorph/addRefPhoneEnv", allomorph, different));
+            repository.SaveDraft("env-diff", ProposalCommands.SerializeDraft(document));
+        }
+        AssertRefused(project, "env-diff", BlackRecords.Cleanup);
+    }
 }

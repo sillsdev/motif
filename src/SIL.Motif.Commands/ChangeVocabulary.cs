@@ -209,7 +209,7 @@ public static class ChangeVocabulary
             ["RetireAffixSlot"] = ("Retire affix slot", "Retire an unused affix slot"),
             ["RetireAffixTemplate"] = ("Retire affix template", "Retire an affix template"),
             ["DeleteStemName"] = ("Delete stem name", "Delete a stem name nothing uses"),
-            ["EditStemName"] = ("Change stem name", "Rename a stem name or change its regions"),
+            ["EditStemName"] = ("Change stem name", "Rename a stem name, move it to another part of speech, or change its regions"),
             ["RetireRedundantZeroAffix"] = ("Retire zero affix", "Retire a zero affix"),
             ["RecordParsimonyDisposition"] = ("Record a decision on", "Record a Parsimony decision"),
             ["SetTextParagraphs"] = ("Edit text of", "Edit the paragraphs of a text field"),

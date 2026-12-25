@@ -538,7 +538,7 @@
     "source": "Hand-written for the inflection authoring references."
   },
   "inflection.stem-name-wrong-category": {
-    "why": "The stem name belongs to a category that the entry's stem analysis, or a derivational affix's From category, is not in or under. List the stem names with `motif query objects --where \"class is stem_name\"` (over MCP, motif_query with from objects and where class is stem_name; the parent column names each one's category), or author one with compose-author-stem-name, and use an id of the right category.",
+    "why": "The stem name belongs to a category that the entry's stem analysis, or a derivational affix's From category, is not in or under; or, when moving a stem name with ownerPartOfSpeech, the target is its current owner or would leave an existing stem-allomorph, derivational-affix or default-stem user outside that category subtree. List the stem names with `motif query objects --where \"class is stem_name\"` (over MCP, motif_query with from objects and where class is stem_name; the parent column names each one's category), author one with compose-author-stem-name, choose a different owner at or above all existing users, or update the incompatible users first.",
     "source": "Hand-written for the inflection authoring references."
   },
   "inflection.unknown-affix-msa": {

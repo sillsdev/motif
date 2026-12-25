@@ -1632,7 +1632,7 @@
   },
   "compose-edit-stem-name": {
     "title": "Edit a stem name",
-    "description": "Renames a stem name and adds or removes its regions after checking its expected name, naming a region to remove by its exact feature and value choices. The response lists the stem allomorphs, affixes and stem names that use it. Motif stages a Draft for a person to review and Apply.",
+    "description": "Renames a stem name, moves it to another part of speech, and adds or removes its regions after checking its expected name, naming a region to remove by its exact feature and value choices. The response lists the stem allomorphs, affixes and stem names that use it. Motif stages a Draft for a person to review and Apply.",
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
       "draft": "Draft name.",
@@ -1640,6 +1640,7 @@
       "expectedName": "A name the stem name carries now, in any writing system.",
       "name": "New name for the stem name; give with ws.",
       "ws": "Writing system tag of the new name.",
+      "ownerPartOfSpeech": "Optional id of a new owning part of speech; existing users must stay under it.",
       "addRegions": "Regions to add; each has choices, a list of feature and value ids the word must have.",
       "removeRegions": "Regions to remove; each has the exact choices, feature and value ids, of an existing region."
     },

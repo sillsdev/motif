@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Commands;
@@ -166,9 +167,16 @@ public static class BlackRecords
     /// </summary>
     public delegate bool? GrammarListLookup(string id);
 
+    /// <summary>A phonological environment's raw <c>StringRepresentation</c> text, or null when unknown.</summary>
+    public delegate string? EnvironmentTextLookup(string id);
+
     /// <summary>Whether the draft has an operation whose class depends on the list it belongs to.</summary>
     public static bool NeedsListOwnership(DraftDocument draft) =>
         draft.Operations.Any(operation => operation.Kind.StartsWith("lists/", StringComparison.Ordinal));
+
+    /// <summary>Whether the draft adds a phonological environment reference that cleanup must match against a removal.</summary>
+    public static bool NeedsEnvironmentLookup(DraftDocument draft) =>
+        draft.Operations.Any(IsAddRefPhoneEnv);
 
     /// <summary>
     /// Whether an operation kind adds to or edits what the mechanism ladder governs: a rule, template, slot, allomorph or
@@ -245,7 +253,8 @@ public static class BlackRecords
     /// The first operation that does more than the stated exemption allows, or null. A Mechanism record allows everything.
     /// A bug-fix may edit or delete what exists but not create a grammar object.
     /// </summary>
-    public static Violation? FirstViolation(BlackRecordView record, DraftDocument draft, GrammarListLookup? lists = null)
+    public static Violation? FirstViolation(BlackRecordView record, DraftDocument draft, GrammarListLookup? lists = null,
+        EnvironmentTextLookup? environments = null)
     {
         ArgumentNullException.ThrowIfNull(record);
         ArgumentNullException.ThrowIfNull(draft);
@@ -262,7 +271,8 @@ public static class BlackRecords
             }
             else if (record.Category == Cleanup)
             {
-                if (CleanupGroups.Contains(group) && !RemovesOrMerges(operation.Kind))
+                if (CleanupGroups.Contains(group) && !RemovesOrMerges(operation.Kind) &&
+                    !IsIdenticalEnvironmentRepoint(operation, draft, environments))
                     return Of(operation, "a cleanup may only remove or merge");
             }
             else if (EditsGrammarHere(operation, newStem, inGrammarList, inOtherList, lists))
@@ -271,6 +281,44 @@ public static class BlackRecords
                     "features, exception features or slots");
         }
         return null;
+    }
+
+    private static bool IsAddRefPhoneEnv(DraftOperation operation) =>
+        operation.Kind is "grammar/moAffixAllomorph/addRefPhoneEnv" or "grammar/moStemAllomorph/addRefPhoneEnv";
+
+    private static bool IsPhoneEnvRef(DraftOperation operation) =>
+        IsAddRefPhoneEnv(operation) ||
+        operation.Kind is "grammar/moAffixAllomorph/removeRefPhoneEnv" or "grammar/moStemAllomorph/removeRefPhoneEnv";
+
+    /// <summary>Reads the canonical member id of a phonological-environment reference operation.</summary>
+    public static string? EnvironmentMemberId(DraftOperation operation) =>
+        IsPhoneEnvRef(operation) && operation.After.TryGetValue("member", out var member) &&
+        member.ValueKind == System.Text.Json.JsonValueKind.String
+            ? member.GetString()
+            : null;
+
+    // Pairs addRefPhoneEnv with removeRefPhoneEnv of identical StringRepresentation.
+    private static bool IsIdenticalEnvironmentRepoint(DraftOperation addOp, DraftDocument draft,
+        EnvironmentTextLookup? environments)
+    {
+        if (environments is null || addOp.Target is not { } target || !IsAddRefPhoneEnv(addOp)) return false;
+        if (!CanonicalId.TryParse(target, out var targetId)) return false;
+        if (EnvironmentMemberId(addOp) is not { } addedId ||
+            !CanonicalId.TryParse(addedId, out var addedCanonical) ||
+            environments(addedId) is not { } addedText ||
+            string.IsNullOrWhiteSpace(addedText))
+            return false;
+        var removeKind = addOp.Kind.Replace("/addRefPhoneEnv", "/removeRefPhoneEnv", StringComparison.Ordinal);
+        return draft.Operations.Any(removeOp =>
+            removeOp.Kind == removeKind &&
+            removeOp.Target is { } removeTarget &&
+            CanonicalId.TryParse(removeTarget, out var removeTargetId) &&
+            removeTargetId.ToGuid() == targetId.ToGuid() &&
+            EnvironmentMemberId(removeOp) is { } removedId &&
+            CanonicalId.TryParse(removedId, out var removedCanonical) &&
+            removedCanonical.ToGuid() != addedCanonical.ToGuid() &&
+            environments(removedId) is { } removedText &&
+            string.Equals(removedText, addedText, StringComparison.Ordinal));
     }
 
     // A create of something EditsGrammar names, or a create in a grammar list.

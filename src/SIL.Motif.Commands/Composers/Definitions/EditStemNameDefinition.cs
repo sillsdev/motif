@@ -7,7 +7,7 @@ using SIL.Motif.Runner.Composers;
 
 namespace SIL.Motif.Commands;
 
-/// <summary>Renames a stem name and adds or removes its regions.</summary>
+/// <summary>Renames a stem name, moves it to another part of speech, and adds or removes its regions.</summary>
 internal sealed class EditStemNameDefinition : ComposerDefinition<EditStemNameIntent>
 {
     private static readonly IntentShape Region = IntentShape.Of(
@@ -30,6 +30,7 @@ internal sealed class EditStemNameDefinition : ComposerDefinition<EditStemNameIn
         Field.Text("expectedName", required: true),
         Field.Text("name"),
         Field.Text("ws"),
+        Field.Id("ownerPartOfSpeech", IdRole.Reference),
         Field.Nested("addRegions", Region, many: true),
         Field.Nested("removeRegions", Region, many: true))
         .Together("name", "ws");

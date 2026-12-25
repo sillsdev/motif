@@ -864,6 +864,31 @@ public sealed class OperationParityTests(PristineProjectFixture pristine)
                     toOwner = Id(first).Value, toIsList = false,
                 })];
             }));
+        add(MoStemNameMoveOperationKinds.MoveToOwner, new(MoStemNameMoveOperationKinds.MoveToOwner,
+            cache => InUnitOfWork(cache, () =>
+            {
+                EnsureCategories(cache);
+                var list = cache.LangProject.PartsOfSpeechOA;
+                var target = list.PossibilitiesOS.OfType<IPartOfSpeech>().First();
+                var source = list.PossibilitiesOS.OfType<IPartOfSpeech>().Skip(1).First();
+                var stemName = cache.ServiceLocator.GetInstance<IMoStemNameFactory>().Create();
+                source.StemNamesOC.Add(stemName);
+                stemName.Name.set_String(cache.DefaultAnalWs, "POSS");
+                return stemName.Guid;
+            }),
+            (cache, stemNameGuid) =>
+            {
+                var stemName = cache.ServiceLocator.GetInstance<IMoStemNameRepository>().GetObject(stemNameGuid);
+                var source = (IPartOfSpeech)stemName.Owner;
+                var target = cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.OfType<IPartOfSpeech>()
+                    .First(pos => pos.Guid != source.Guid);
+                return [Op(MoStemNameMoveOperationKinds.MoveToOwner, CanonicalId.FromGuid(stemNameGuid), after: new
+                {
+                    fromOwner = Id(source).Value,
+                    toOwner = Id(target).Value,
+                    expectedName = "POSS",
+                })];
+            }));
 
         add(MoInsertPhonesReplaceOperationKinds.ReplaceRefContent, new(MoInsertPhonesReplaceOperationKinds.ReplaceRefContent,
             cache => InUnitOfWork(cache, () =>
