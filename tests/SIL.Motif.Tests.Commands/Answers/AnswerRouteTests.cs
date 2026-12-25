@@ -12,6 +12,7 @@ using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Store;
 using Xunit;
@@ -19,12 +20,190 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Answers recorded over every compose route, kept in the Proposal and carried at Apply, against a real project and store.</summary>
-public sealed class AnswerRouteTests(PristineProjectFixture pristine) : IClassFixture<PristineProjectFixture>
+public sealed class AnswerRouteTests(
+    PristineProjectFixture pristine,
+    AnswerRouteTests.SharedAnswerRouteFixture shared)
+    : IClassFixture<PristineProjectFixture>, IClassFixture<AnswerRouteTests.SharedAnswerRouteFixture>
 {
+    public sealed class SharedAnswerRouteFixture : IDisposable
+    {
+        private readonly string _snapshotRoot = MachineScope.UniqueScratch("motif-answer-route-snapshots-");
+        private readonly string _workDir;
+        private readonly string _trialSnapshotDir;
+        private readonly string _setupSnapshotDir;
+        private string? _project;
+        private string? _proposal;
+        private bool _built;
+
+        public SharedAnswerRouteFixture()
+        {
+            try
+            {
+                _workDir = Path.Combine(_snapshotRoot, "work");
+                _trialSnapshotDir = Path.Combine(_snapshotRoot, "trial-snapshot");
+                _setupSnapshotDir = Path.Combine(_snapshotRoot, "setup-snapshot");
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        internal (string Project, string Proposal, string Draft) RestoreSetup(PristineProjectFixture pristine)
+        {
+            EnsureBuilt(pristine);
+            _ = RestoreDirectory(_setupSnapshotDir, _workDir);
+            return (_project!, _proposal!, "answers-0");
+        }
+
+        internal (string Project, string Proposal) RestoreTrial(PristineProjectFixture pristine)
+        {
+            EnsureBuilt(pristine);
+            _ = RestoreDirectory(_trialSnapshotDir, _workDir);
+            return (_project!, _proposal!);
+        }
+
+        private void EnsureBuilt(PristineProjectFixture pristine)
+        {
+            if (_built) return;
+            try
+            {
+                var copied = pristine.CopyProjectFile();
+                var sourceDir = Path.GetDirectoryName(copied)!;
+                var fwDataName = Path.GetFileName(copied);
+                QuiesceAllDatabases(_workDir);
+                if (Directory.Exists(_workDir))
+                    Directory.Delete(_workDir, recursive: true);
+                CopyDirectory(sourceDir, _workDir);
+                var project = Path.Combine(_workDir, fwDataName);
+                var proposal = "";
+                var stored = ProjectStoreCommand.Run<string>(project, Version, (database, located) =>
+                {
+                    proposal = ProposalCompareExports.AddTrial(database, located,
+                        [new ProposalCompareExports.FormSpec(Word, [], []) { BeforeSignatures = [], AfterSignatures = [Sig(2)] }]);
+                    ProposalCompareExports.RecordCurrentBaseline(database, located);
+                    return CommandOutcome<string>.Success("");
+                });
+                Assert.True(stored.Succeeded, stored.Refusal?.Message);
+                SnapshotDirectoryAtomic(_workDir, project, _trialSnapshotDir);
+                var reopened = ProposalCommands.Reopen(new ReopenRequest(project, Version, "answers-0", proposal), TestActors.Person);
+                Assert.True(reopened.Succeeded, reopened.Refusal?.Message);
+                SnapshotDirectoryAtomic(_workDir, project, _setupSnapshotDir);
+                _project = project;
+                _proposal = proposal;
+                _built = true;
+            }
+            catch
+            {
+                QuiesceAllDatabases(_workDir);
+                TryDeleteDirectory(_workDir);
+                TryDeleteDirectory(_trialSnapshotDir);
+                TryDeleteDirectory(_setupSnapshotDir);
+                _project = null;
+                _proposal = null;
+                _built = false;
+                throw;
+            }
+        }
+
+        private static string StorePathFor(string fwDataPath)
+        {
+            var full = Path.GetFullPath(fwDataPath);
+            var project = new SIL.Motif.Contract.Projects.ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string fwDataPath, string targetDir)
+        {
+            var storePath = StorePathFor(fwDataPath);
+            StoreFiles.Quiesce(storePath);
+            if (File.Exists(storePath))
+                MotifDatabase.CheckpointHeldExclusively(storePath);
+            var stagingDir = targetDir + ".staging";
+            if (Directory.Exists(stagingDir))
+                Directory.Delete(stagingDir, recursive: true);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                if (Directory.Exists(targetDir))
+                    Directory.Delete(targetDir, recursive: true);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static string RestoreDirectory(string snapshotDir, string workDir)
+        {
+            var fwDataRel = Path.GetRelativePath(snapshotDir,
+                Directory.GetFiles(snapshotDir, "*.fwdata", SearchOption.AllDirectories).Single());
+            var workFwDataPath = Path.Combine(workDir, fwDataRel);
+            var workStorePath = StorePathFor(workFwDataPath);
+            QuiesceAllDatabases(workDir);
+            if (Directory.Exists(workDir))
+                Directory.Delete(workDir, recursive: true);
+            StoreFiles.DeleteOrphanSidecars(workStorePath);
+            CopyDirectory(snapshotDir, workDir);
+            return workFwDataPath;
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase) ||
+                    file.EndsWith("-wal", StringComparison.OrdinalIgnoreCase) ||
+                    file.EndsWith("-shm", StringComparison.OrdinalIgnoreCase) ||
+                    file.EndsWith("-journal", StringComparison.OrdinalIgnoreCase)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+            }
+        }
+
+        private static void QuiesceAllDatabases(string root)
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+            {
+                string[] paths;
+                try { paths = Directory.GetFiles(root, pattern, SearchOption.AllDirectories); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+                foreach (var databasePath in paths)
+                {
+                    try { StoreFiles.Quiesce(databasePath); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                }
+            }
+        }
+
+        private static void TryDeleteDirectory(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            QuiesceAllDatabases(_snapshotRoot);
+            TryDeleteDirectory(_snapshotRoot);
+        }
+    }
+
     private const string Word = "zzkitu";
     private string? _project;
-    private string Project => _project ??= pristine.CopyProjectFile();
-    private int _drafts;
+    private string Project => _project ?? throw new InvalidOperationException("Call Setup() or RestoreTrial() first.");
 
     private static string Version => MotifProductVersion.CurrentText;
 
@@ -38,18 +217,8 @@ public sealed class AnswerRouteTests(PristineProjectFixture pristine) : IClassFi
     // A Proposal whose Trial adds a reading to a word the project lacks, reopened as a Draft.
     private (string Proposal, string Draft) Setup()
     {
-        string proposal = "";
-        var stored = ProjectStoreCommand.Run<string>(Project, Version, (database, located) =>
-        {
-            proposal = ProposalCompareExports.AddTrial(database, located,
-                [new ProposalCompareExports.FormSpec(Word, [], []) { BeforeSignatures = [], AfterSignatures = [Sig(2)] }]);
-            ProposalCompareExports.RecordCurrentBaseline(database, located);
-            return CommandOutcome<string>.Success("");
-        });
-        Assert.True(stored.Succeeded, stored.Refusal?.Message);
-        var draft = "answers-" + _drafts++;
-        var reopened = ProposalCommands.Reopen(new ReopenRequest(Project, Version, draft, proposal), TestActors.Person);
-        Assert.True(reopened.Succeeded, reopened.Refusal?.Message);
+        var (project, proposal, draft) = shared.RestoreSetup(pristine);
+        _project = project;
         return (proposal, draft);
     }
 
@@ -447,16 +616,8 @@ public sealed class AnswerRouteTests(PristineProjectFixture pristine) : IClassFi
     [Fact]
     public void AnAnswerRecordedAgainstARealFwDataProjectReopensAndVerifies()
     {
-        string proposal = "";
-        var project = Project;
-        var stored = ProjectStoreCommand.Run<string>(project, Version, (database, located) =>
-        {
-            proposal = ProposalCompareExports.AddTrial(database, located,
-                [new ProposalCompareExports.FormSpec(Word, [], []) { BeforeSignatures = [], AfterSignatures = [Sig(2)] }]);
-            ProposalCompareExports.RecordCurrentBaseline(database, located);
-            return CommandOutcome<string>.Success("");
-        });
-        Assert.True(stored.Succeeded, stored.Refusal?.Message);
+        var (project, proposal) = shared.RestoreTrial(pristine);
+        _project = project;
         const string draft = "fwdata-smoke";
         Assert.True(ProposalCommands.Reopen(new ReopenRequest(project, Version, draft, proposal), TestActors.Person).Succeeded);
         var recorded = ProposalCommands.ComposeEditAnalysisDecision(

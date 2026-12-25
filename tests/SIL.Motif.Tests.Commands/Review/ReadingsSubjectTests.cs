@@ -8,13 +8,170 @@ using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker.Store;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands.Review;
 
-public sealed class ReadingsSubjectTests
+public sealed class ReadingsSubjectTests(ReadingsSubjectTests.SharedReadingsFixture shared)
+    : IClassFixture<ReadingsSubjectTests.SharedReadingsFixture>
 {
+    public sealed class SharedReadingsFixture : IDisposable
+    {
+        private enum ProjectState { Parity, Dirty }
+
+        private readonly string _snapshotRoot = MachineScope.UniqueScratch("motif-readings-snapshots-");
+        private readonly string _baseSnapshotDir;
+        private readonly string _paritySnapshotDir;
+        private readonly ReviewAcceptanceFixture _acceptance;
+        private ProjectState _state;
+
+        public SharedReadingsFixture()
+        {
+            try
+            {
+                _baseSnapshotDir = Path.Combine(_snapshotRoot, "base-snapshot");
+                _paritySnapshotDir = Path.Combine(_snapshotRoot, "parity-snapshot");
+                _acceptance = new ReviewAcceptanceFixture();
+                SnapshotDirectoryAtomic(_acceptance.Root, _acceptance.Project, _baseSnapshotDir);
+                TrialReadingDeltaTests.PublishParityTrial(_acceptance.Project);
+                SnapshotDirectoryAtomic(_acceptance.Root, _acceptance.Project, _paritySnapshotDir);
+                _state = ProjectState.Parity;
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        // Read-only parity tests share the live parity directory when it is clean.
+        internal string ParityProject
+        {
+            get
+            {
+                if (_state != ProjectState.Parity)
+                {
+                    _ = RestoreDirectory(_paritySnapshotDir, _acceptance.Root);
+                    _state = ProjectState.Parity;
+                }
+                return _acceptance.Project;
+            }
+        }
+
+        internal string RestoreParityForMutation()
+        {
+            _state = ProjectState.Dirty;
+            return RestoreDirectory(_paritySnapshotDir, _acceptance.Root);
+        }
+
+        internal string RestoreBaseForMutation()
+        {
+            _state = ProjectState.Dirty;
+            return RestoreDirectory(_baseSnapshotDir, _acceptance.Root);
+        }
+
+        private static string StorePathFor(string fwDataPath)
+        {
+            var full = Path.GetFullPath(fwDataPath);
+            var project = new SIL.Motif.Contract.Projects.ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string fwDataPath, string targetDir)
+        {
+            var storePath = StorePathFor(fwDataPath);
+            StoreFiles.Quiesce(storePath);
+            if (File.Exists(storePath))
+                MotifDatabase.CheckpointHeldExclusively(storePath);
+            var stagingDir = targetDir + ".staging";
+            if (Directory.Exists(stagingDir))
+                Directory.Delete(stagingDir, recursive: true);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                if (Directory.Exists(targetDir))
+                    Directory.Delete(targetDir, recursive: true);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static string RestoreDirectory(string snapshotDir, string workDir)
+        {
+            var fwDataRel = Path.GetRelativePath(snapshotDir,
+                Directory.GetFiles(snapshotDir, "*.fwdata", SearchOption.AllDirectories).Single());
+            var workFwDataPath = Path.Combine(workDir, fwDataRel);
+            var workStorePath = StorePathFor(workFwDataPath);
+            QuiesceAllDatabases(workDir);
+            if (Directory.Exists(workDir))
+                Directory.Delete(workDir, recursive: true);
+            StoreFiles.DeleteOrphanSidecars(workStorePath);
+            CopyDirectory(snapshotDir, workDir);
+            return workFwDataPath;
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase) ||
+                    file.EndsWith("-wal", StringComparison.OrdinalIgnoreCase) ||
+                    file.EndsWith("-shm", StringComparison.OrdinalIgnoreCase) ||
+                    file.EndsWith("-journal", StringComparison.OrdinalIgnoreCase)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+            }
+        }
+
+        private static void QuiesceAllDatabases(string root)
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+            {
+                string[] paths;
+                try { paths = Directory.GetFiles(root, pattern, SearchOption.AllDirectories); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+                foreach (var databasePath in paths)
+                {
+                    try { StoreFiles.Quiesce(databasePath); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                }
+            }
+        }
+
+        private static void TryDeleteDirectory(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            if (_acceptance is not null)
+            {
+                QuiesceAllDatabases(_acceptance.Root);
+                try { _acceptance.Dispose(); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+            QuiesceAllDatabases(_snapshotRoot);
+            TryDeleteDirectory(_snapshotRoot);
+        }
+    }
     private static string Golden(string name)
     {
         using var stream = typeof(ReadingsSubjectTests).Assembly.GetManifestResourceStream("ReadingsParity." + name)!;
@@ -30,11 +187,10 @@ public sealed class ReadingsSubjectTests
     [Fact]
     public void ManifestsAreByteIdenticalToTheOnesTheRetiredDeltaCommandWrote()
     {
-        using var fixture = new ReviewAcceptanceFixture();
-        TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
+        var project = shared.ParityProject;
         using var directory = new TempDirectory();
 
-        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, output: directory.Path, format: "manifests"), TestActors.Person);
+        var outcome = SubjectQueryCommand.Run(Request(project, output: directory.Path, format: "manifests"), TestActors.Person);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         foreach (var name in new[] { "expect-retired.jsonl", "expect-added.jsonl", "remapped.jsonl" })
@@ -64,14 +220,13 @@ public sealed class ReadingsSubjectTests
     [Fact]
     public void SenseChangesFileMatchesTheRigScriptRows()
     {
-        using var fixture = new ReviewAcceptanceFixture();
-        TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
+        var project = shared.ParityProject;
         using var directory = new TempDirectory();
-        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, output: directory.Path, format: "manifests"), TestActors.Person);
+        var outcome = SubjectQueryCommand.Run(Request(project, output: directory.Path, format: "manifests"), TestActors.Person);
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
 
         // Rig script logic: lower-case then NFC, one row per word, first wins.
-        var rows = SubjectQueryCommand.Run(Request(fixture.Project, where: "bucket is sense"), TestActors.Person).Value!;
+        var rows = SubjectQueryCommand.Run(Request(project, where: "bucket is sense"), TestActors.Person).Value!;
         var expected = new List<(string Word, JsonNode? Before, JsonNode? After)>();
         var seen = new HashSet<string>();
         foreach (var row in rows["rows"]!.AsArray())
@@ -97,10 +252,9 @@ public sealed class ReadingsSubjectTests
     [Fact]
     public void RowsKeepTheShapesTheTrialDeltaRowsHad()
     {
-        using var fixture = new ReviewAcceptanceFixture();
-        TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
+        var project = shared.ParityProject;
 
-        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, where: "side is retired"), TestActors.Person);
+        var outcome = SubjectQueryCommand.Run(Request(project, where: "side is retired"), TestActors.Person);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         var row = outcome.Value!["rows"]!.AsArray().Single(item => item!["word"]!.ToString().Equals("lost", StringComparison.OrdinalIgnoreCase))!.AsObject();
@@ -114,17 +268,16 @@ public sealed class ReadingsSubjectTests
     [Fact]
     public void TheGuideColumnReadsTheTrialsFrozenCopyAndFiltersByASection()
     {
-        using var fixture = new ReviewAcceptanceFixture();
-        TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
+        var project = shared.ParityProject;
         var job = TrialReadingDeltaTests.ParityJob;
         var scratch = SIL.Motif.Worker.Jobs.TrialScratchPath.ForJob(job);
         try
         {
-            var entryId = SubjectQueryCommand.Run(Request(fixture.Project, select: "word,morph"), TestActors.Person).Value!["rows"]!.AsArray()
+            var entryId = SubjectQueryCommand.Run(Request(project, select: "word,morph"), TestActors.Person).Value!["rows"]!.AsArray()
                 .Select(row => row!["morph"]!.AsArray().FirstOrDefault()?.ToString()).First(id => !string.IsNullOrEmpty(id))!;
             Directory.CreateDirectory(scratch);
             var copy = Path.Combine(scratch, "copy.fwdata");
-            File.Copy(fixture.Project, copy);
+            File.Copy(project, copy);
             using (var cache = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadCache(copy))
             {
                 SeededGdrs.Seed(cache);
@@ -132,7 +285,7 @@ public sealed class ReadingsSubjectTests
                 new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().SavePrivate(cache);
             }
 
-            var outcome = SubjectQueryCommand.Run(Request(fixture.Project, where: "guide is GDR-R", select: "word,morph,guide"), TestActors.Person);
+            var outcome = SubjectQueryCommand.Run(Request(project, where: "guide is GDR-R", select: "word,morph,guide"), TestActors.Person);
 
             Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
             var rows = outcome.Value!["rows"]!.AsArray();
@@ -142,7 +295,7 @@ public sealed class ReadingsSubjectTests
                 Assert.Contains(entryId, row!["morph"]!.AsArray().Select(item => item!.ToString()));
                 Assert.Equal("GDR-R", row["guide"]!.AsArray().Single()!["name"]!.ToString());
             });
-            Assert.Equal(RefusalCodes.GdrNotFound, SubjectQueryCommand.Run(Request(fixture.Project, where: "guide is GDR-404"), TestActors.Person).Refusal!.Code);
+            Assert.Equal(RefusalCodes.GdrNotFound, SubjectQueryCommand.Run(Request(project, where: "guide is GDR-404"), TestActors.Person).Refusal!.Code);
         }
         finally { if (Directory.Exists(scratch)) Directory.Delete(scratch, true); }
     }
@@ -150,10 +303,9 @@ public sealed class ReadingsSubjectTests
     [Fact]
     public void GroupingReadingsByGuideIsRefusedBecauseASectionListIsManyValued()
     {
-        using var fixture = new ReviewAcceptanceFixture();
-        TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
+        var project = shared.ParityProject;
 
-        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, group: "guide"), TestActors.Person);
+        var outcome = SubjectQueryCommand.Run(Request(project, group: "guide"), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal("group", outcome.Refusal!.Facts["argument"]);
@@ -162,10 +314,9 @@ public sealed class ReadingsSubjectTests
     [Fact]
     public void TheGuideColumnOfATrialWithNoFrozenCopyIsRefusedNotEmpty()
     {
-        using var fixture = new ReviewAcceptanceFixture();
-        TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
+        var project = shared.ParityProject;
 
-        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, select: "word,guide"), TestActors.Person);
+        var outcome = SubjectQueryCommand.Run(Request(project, select: "word,guide"), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.QueryStateUnavailable, outcome.Refusal!.Code);
@@ -179,13 +330,12 @@ public sealed class ReadingsSubjectTests
     [InlineData("added", "expect-added.jsonl")]
     public void GroupBySignatureAndMorphCountTheRowsTheManifestsHold(string side, string golden)
     {
-        using var fixture = new ReviewAcceptanceFixture();
-        TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
+        var project = shared.ParityProject;
         var rows = GoldenEntries(golden).ToArray();
 
-        var bySignature = SubjectQueryCommand.Run(Request(fixture.Project, where: $"bucket is {side}", group: "signature"), TestActors.Person).Value!["groups"]!.AsArray()
+        var bySignature = SubjectQueryCommand.Run(Request(project, where: $"bucket is {side}", group: "signature"), TestActors.Person).Value!["groups"]!.AsArray()
             .ToDictionary(group => group!["signature"]!.ToString(), group => group!["count"]!.GetValue<int>());
-        var byMorph = SubjectQueryCommand.Run(Request(fixture.Project, where: $"bucket is {side}", group: "morph"), TestActors.Person).Value!["groups"]!.AsArray()
+        var byMorph = SubjectQueryCommand.Run(Request(project, where: $"bucket is {side}", group: "morph"), TestActors.Person).Value!["groups"]!.AsArray()
             .ToDictionary(group => group!["morph"]!.ToString(), group => group!["count"]!.GetValue<int>());
 
         Assert.Equal(rows.GroupBy(entries => string.Join(" + ", entries)).ToDictionary(group => group.Key, group => group.Count()), bySignature);
@@ -195,13 +345,12 @@ public sealed class ReadingsSubjectTests
     [Fact]
     public void BucketSenseKeepsTheSenseChangesTheManifestFileHolds()
     {
-        using var fixture = new ReviewAcceptanceFixture();
-        TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
+        var project = shared.ParityProject;
         using var directory = new TempDirectory();
-        Assert.True(SubjectQueryCommand.Run(Request(fixture.Project, output: directory.Path, format: "manifests"), TestActors.Person).Succeeded);
+        Assert.True(SubjectQueryCommand.Run(Request(project, output: directory.Path, format: "manifests"), TestActors.Person).Succeeded);
         var file = JsonNode.Parse(File.ReadAllLines(Path.Combine(directory.Path, "sense-changes.jsonl")).Single())!;
 
-        var row = SubjectQueryCommand.Run(Request(fixture.Project, where: "bucket is sense", select: "word,count,sense-before,sense-after"), TestActors.Person).Value!["rows"]!.AsArray().Single()!;
+        var row = SubjectQueryCommand.Run(Request(project, where: "bucket is sense", select: "word,count,sense-before,sense-after"), TestActors.Person).Value!["rows"]!.AsArray().Single()!;
 
         Assert.Equal(file["word"]!.ToString(), row["word"]!.ToString().ToLowerInvariant());
         Assert.Equal((long)file["count"]!, long.Parse(row["count"]!.ToString()));
@@ -230,26 +379,25 @@ public sealed class ReadingsSubjectTests
     [Fact]
     public void AMovedBaselineRefusesVsBaseline()
     {
-        using var fixture = new ReviewAcceptanceFixture();
-        TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
-        TrialReadingDeltaTests.MoveBaseline(fixture.Project);
+        var project = shared.RestoreParityForMutation();
+        TrialReadingDeltaTests.MoveBaseline(project);
 
-        var outcome = SubjectQueryCommand.Run(Request(fixture.Project), TestActors.Person);
+        var outcome = SubjectQueryCommand.Run(Request(project), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.QueryTrialBaselineMoved, outcome.Refusal!.Code);
-        Assert.True(SubjectQueryCommand.Run(Request(fixture.Project, vs: null), TestActors.Person).Succeeded);
+        Assert.True(SubjectQueryCommand.Run(Request(project, vs: null), TestActors.Person).Succeeded);
     }
 
     [Fact]
     public void WithoutASenseChangeThereIsNoSenseChangesFileAndAStaleOneIsRemoved()
     {
-        using var fixture = new ReviewAcceptanceFixture();
-        TrialReadingDeltaTests.PublishNoSenseChangeTrial(fixture.Project);
+        var project = shared.RestoreBaseForMutation();
+        TrialReadingDeltaTests.PublishNoSenseChangeTrial(project);
         using var directory = new TempDirectory();
         File.WriteAllText(Path.Combine(directory.Path, "sense-changes.jsonl"), "stale\n");
 
-        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, output: directory.Path, format: "manifests"), TestActors.Person);
+        var outcome = SubjectQueryCommand.Run(Request(project, output: directory.Path, format: "manifests"), TestActors.Person);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         var sense = outcome.Value!["senseChanges"]!;
@@ -304,14 +452,13 @@ public sealed class ReadingsSubjectTests
     [Fact]
     public void AFailedRenameRestoresTheOldSetWhole()
     {
-        using var fixture = new ReviewAcceptanceFixture();
-        TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
+        var project = shared.ParityProject;
         using var directory = new TempDirectory();
         File.WriteAllText(Path.Combine(directory.Path, "expect-retired.jsonl"), "old-retired\n");
         File.WriteAllText(Path.Combine(directory.Path, "expect-added.jsonl"), "old-added\n");
         Directory.CreateDirectory(Path.Combine(directory.Path, "remapped.jsonl"));
 
-        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, output: directory.Path, format: "manifests"), TestActors.Person);
+        var outcome = SubjectQueryCommand.Run(Request(project, output: directory.Path, format: "manifests"), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal("old-retired\n", File.ReadAllText(Path.Combine(directory.Path, "expect-retired.jsonl")));
@@ -323,12 +470,12 @@ public sealed class ReadingsSubjectTests
     public void ManifestsHoldEveryRowOfADeltaLargerThanAnyDefaultCapAndTheReceiptCountsMatchTheLines()
     {
         const int Words = 1250;
-        using var fixture = new ReviewAcceptanceFixture();
+        var project = shared.RestoreBaseForMutation();
         const string job = "job/00000000-0000-0000-0000-0000000000b7";
         var forms = Enumerable.Range(0, Words).Select(index => TrialReadingDeltaTests.Form("lost" + index.ToString("D5"), [index + 1], []))
             .Concat(Enumerable.Range(0, Words).Select(index => TrialReadingDeltaTests.Form("gain" + index.ToString("D5"), [], [Words + index + 1])))
             .ToArray();
-        var published = SIL.Motif.Commands.ProjectStoreCommand.Run<string>(fixture.Project, SIL.Motif.Host.MotifProductVersion.CurrentText, (database, located) =>
+        var published = SIL.Motif.Commands.ProjectStoreCommand.Run<string>(project, SIL.Motif.Host.MotifProductVersion.CurrentText, (database, located) =>
         {
             ProposalCompareExports.AddTrial(database, located, forms, jobId: job);
             ProposalCompareExports.RecordCurrentBaseline(database, located);
@@ -337,7 +484,7 @@ public sealed class ReadingsSubjectTests
         Assert.True(published.Succeeded, published.Refusal?.Message);
         using var directory = new TempDirectory();
 
-        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(fixture.Project, "readings", "trial:" + job,
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(project, "readings", "trial:" + job,
             Out: directory.Path, Format: "manifests", In: "trial:" + job, Vs: "baseline"), TestActors.Person);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
@@ -354,10 +501,10 @@ public sealed class ReadingsSubjectTests
     [Fact]
     public void AnotherSubjectRefusesTheManifestsFormat()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        var project = shared.ParityProject;
         using var directory = new TempDirectory();
 
-        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(fixture.Project, "entries", Out: directory.Path, Format: "manifests"), TestActors.Person);
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(project, "entries", Out: directory.Path, Format: "manifests"), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.QueryFormatSubject, outcome.Refusal!.Code);
@@ -366,11 +513,10 @@ public sealed class ReadingsSubjectTests
     [Fact]
     public void ManifestsRefuseASlicingFlagAndWriteNothing()
     {
-        using var fixture = new ReviewAcceptanceFixture();
-        TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
+        var project = shared.ParityProject;
         using var directory = new TempDirectory();
 
-        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, where: "word is 'lost'", output: directory.Path, format: "manifests"), TestActors.Person);
+        var outcome = SubjectQueryCommand.Run(Request(project, where: "word is 'lost'", output: directory.Path, format: "manifests"), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         Assert.Empty(Directory.GetFileSystemEntries(directory.Path));
@@ -379,13 +525,12 @@ public sealed class ReadingsSubjectTests
     [Fact]
     public void AnUnwritableDirectoryLeavesNoPartialFiles()
     {
-        using var fixture = new ReviewAcceptanceFixture();
-        TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
+        var project = shared.ParityProject;
         using var directory = new TempDirectory();
         var blocked = Path.Combine(directory.Path, "expect-retired.jsonl");
         Directory.CreateDirectory(blocked);
 
-        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, output: directory.Path, format: "manifests"), TestActors.Person);
+        var outcome = SubjectQueryCommand.Run(Request(project, output: directory.Path, format: "manifests"), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.TrialDeltaManifestUnwritable, outcome.Refusal!.Code);
@@ -403,10 +548,9 @@ public sealed class ReadingsSubjectTests
     [Fact]
     public void ATrialWhoseJobWasEvictedRefusesWithWhyAndHowToRunItAgain()
     {
-        using var fixture = new ReviewAcceptanceFixture();
-        TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
+        var project = shared.ParityProject;
 
-        var outcome = SubjectQueryCommand.Run(Request(fixture.Project, @in: "trial:job/evicted", at: "trial:job/evicted"), TestActors.Person);
+        var outcome = SubjectQueryCommand.Run(Request(project, @in: "trial:job/evicted", at: "trial:job/evicted"), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.TrialExportUnavailable, outcome.Refusal!.Code);
@@ -419,9 +563,8 @@ public sealed class ReadingsSubjectTests
     [Fact]
     public void ACompletedTrialWhoseExportWasSweptSaysSoAndNamesTheRerun()
     {
-        using var fixture = new ReviewAcceptanceFixture();
-        TrialReadingDeltaTests.PublishParityTrial(fixture.Project);
-        var removed = ProjectStoreCommand.Run<string>(fixture.Project, MotifProductVersion.CurrentText, (database, _) =>
+        var project = shared.RestoreParityForMutation();
+        var removed = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
         {
             using var connection = database.OpenConnection();
             using var command = connection.CreateCommand();
@@ -431,7 +574,7 @@ public sealed class ReadingsSubjectTests
         });
         Assert.True(removed.Succeeded, removed.Refusal?.Message);
 
-        var outcome = SubjectQueryCommand.Run(Request(fixture.Project), TestActors.Person);
+        var outcome = SubjectQueryCommand.Run(Request(project), TestActors.Person);
 
         Assert.Equal(RefusalCodes.TrialExportUnavailable, outcome.Refusal!.Code);
         Assert.Contains("completed at", outcome.Refusal.Message);
