@@ -4,6 +4,8 @@ using System.Text.Json.Nodes;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Queries.Subjects;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Query;
+using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
@@ -257,6 +259,46 @@ public sealed class ReadingsSubjectTests
         Assert.Equal(0, (long)sense["pairs"]!);
         Assert.False(File.Exists(Path.Combine(directory.Path, "sense-changes.jsonl")));
         Assert.True(File.Exists(Path.Combine(directory.Path, "expect-retired.jsonl")));
+    }
+
+    [Theory]
+    [InlineData("side is removed", "side", "retired", "added")]
+    [InlineData("side in retired,removed", "side", "retired", "added")]
+    [InlineData("side not removed", "side", "retired", "added")]
+    [InlineData("side is RETIRED", "side", "retired", "added")]
+    [InlineData("bucket is removed", "bucket", "retired", "added")]
+    public void InvalidFixedColumnValuesAreRefusedWithTheAllowedList(string where, string column, string first, string second)
+    {
+        var plan = SubjectEngine.Plan(ReadSubjects.Readings, new SubjectQuery("readings", Where: where));
+        Assert.False(plan.Succeeded);
+        Assert.Equal(RefusalCodes.QueryInvalid, plan.Refusal!.Code);
+        Assert.Contains(column, plan.Refusal.Message, StringComparison.Ordinal);
+        Assert.Contains(first, plan.Refusal.Message, StringComparison.Ordinal);
+        Assert.Contains(second, plan.Refusal.Message, StringComparison.Ordinal);
+        Assert.Contains(first, plan.Refusal.Facts["allowed"], StringComparison.Ordinal);
+        Assert.Contains(second, plan.Refusal.Facts["allowed"], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ValidFoldedRegexAndExistsPredicatesOnFixedColumnsAreAccepted()
+    {
+        Assert.True(SubjectEngine.Plan(ReadSubjects.Readings, new SubjectQuery("readings", Where: "side is retired")).Succeeded);
+        Assert.True(SubjectEngine.Plan(ReadSubjects.Readings, new SubjectQuery("readings", Where: "side is RETIRED", FoldCase: true)).Succeeded);
+        Assert.True(SubjectEngine.Plan(ReadSubjects.Readings, new SubjectQuery("readings", Where: "side ~ \"ret.*\"")).Succeeded);
+        Assert.True(SubjectEngine.Plan(ReadSubjects.Readings, new SubjectQuery("readings", Where: "side exists")).Succeeded);
+
+        var words = SubjectEngine.CheckValues(ReadSubjects.Words,
+            QueryExprText.TryParse("parse.state is bogus", out var expr, out _) ? expr : null);
+        Assert.NotNull(words);
+        Assert.Equal(RefusalCodes.QueryInvalid, words!.Code);
+        Assert.Contains("parsed", words.Message, StringComparison.Ordinal);
+
+        Assert.Null(SubjectEngine.CheckValues(ReadSubjects.Words,
+            QueryExprText.TryParse("parse.state is unparsed", out var unparsed, out _) ? unparsed : null));
+        Assert.Null(SubjectEngine.CheckValues(ReadSubjects.Words,
+            QueryExprText.TryParse("parse.state is approved", out var approved, out _) ? approved : null));
+        Assert.True(SubjectEngine.Plan(ReadSubjects.Msas, new SubjectQuery("msas", Where: "kind is MoUnclassifiedAffixMsa")).Succeeded);
+        Assert.True(SubjectEngine.Plan(ReadSubjects.Msas, new SubjectQuery("msas", Where: "kind is MoDerivStepMsa")).Succeeded);
     }
 
     [Fact]

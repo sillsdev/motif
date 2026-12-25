@@ -150,6 +150,8 @@ public static class SubjectEngine
             if (unknown.Length > 0)
                 return Refuse(subject, $"{string.Join(", ", unknown)} {(unknown.Length == 1 ? "is not a column" : "are not columns")} of {subject.Name}; " +
                     $"--where reads: {string.Join(", ", filterable)}.{WsHint(subject)}", "where", filterable, $"{subject.Example} --where '{filterable[0]} exists'");
+            if (CheckValues(subject, filter, query.FoldCase) is { } invalidValue)
+                return CommandOutcome<SubjectPlan>.Refused(invalidValue);
         }
 
         var group = query.Group ?? [];
@@ -333,6 +335,29 @@ public static class SubjectEngine
 
     private static CommandOutcome<SubjectPlan> Refuse(SubjectDescriptor subject, string message, string argument,
         IReadOnlyList<string> allowed, string next) => Refuse<SubjectPlan>(subject, message, argument, allowed, next);
+
+    /// <summary>Returns a refusal when a literal <c>--where</c> value is outside a fixed-set column of <paramref name="subject"/>.</summary>
+    public static Refusal? CheckValues(SubjectDescriptor subject, QueryExpr? expr, bool foldCase = false)
+    {
+        var comparer = foldCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        foreach (var leaf in QueryExprTools.Leaves(expr))
+        {
+            if (subject.FindConcrete(leaf.Field)?.Values is not { Count: > 0 } allowed) continue;
+            var known = allowed.ToHashSet(comparer);
+            var given = leaf.Op switch
+            {
+                QueryOps.Eq or QueryOps.Ne when leaf.Value is string single => [single],
+                QueryOps.In or QueryOps.Nin or QueryOps.Has when leaf.Value is IReadOnlyList<string> list => list,
+                _ => (IReadOnlyList<string>)[],
+            };
+            var bad = given.Where(value => !known.Contains(value)).Distinct(StringComparer.Ordinal).ToArray();
+            if (bad.Length == 0) continue;
+            return RefusalFor(subject,
+                $"{leaf.Field} cannot be {string.Join(", ", bad.Select(value => $"'{value}'"))}: its values are {string.Join(", ", allowed)}.",
+                "where", allowed, $"{subject.Example} --where '{leaf.Field} is {allowed[0]}'");
+        }
+        return null;
+    }
 
     /// <summary>The refusal behind <see cref="Refuse"/>.</summary>
     public static Refusal RefusalFor(SubjectDescriptor subject, string message, string argument, IReadOnlyList<string> allowed, string next)

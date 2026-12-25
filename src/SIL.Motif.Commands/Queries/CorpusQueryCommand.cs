@@ -175,6 +175,8 @@ public static class CorpusQueryCommand
             if (request.Where is null) where = null;
             else if (!QueryExprText.TryParse(request.Where, out where, out var textRefusal))
                 return CommandOutcome<CorpusFormsResponse>.Refused(textRefusal);
+            if (SubjectEngine.CheckValues(ReadSubjects.Words, where, request.FoldCase) is { } invalidValue)
+                return CommandOutcome<CorpusFormsResponse>.Refused(invalidValue);
             printed = where;
             var vsTerms = new List<QueryVs>();
             where = VsTerms.Extract(where, vsTerms);
