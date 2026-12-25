@@ -142,7 +142,7 @@ internal static class FormSegmentation
             var ipa = phoneme.BasicIPASymbol?.Text;
             if (string.IsNullOrWhiteSpace(ipa)) continue;
             if (SegmentClasses.IsIpaVowel(ipa)) vowels.UnionWith(codes);
-            else if (ipa.Trim().Trim('/', '[', ']').Trim() is { Length: > 0 } cleaned && Rune.IsLetter(Rune.GetRuneAt(cleaned, 0)))
+            else if (SegmentClasses.CleanIpa(ipa) is { Length: > 0 } cleaned && Rune.IsLetter(Rune.GetRuneAt(cleaned, 0)))
                 consonants.UnionWith(codes);
         }
     }

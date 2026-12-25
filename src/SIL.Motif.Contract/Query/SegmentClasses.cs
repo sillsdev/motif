@@ -200,13 +200,18 @@ public sealed class SegmentClasses
             .Take(count)];
     }
 
+    /// <summary>Trims whitespace, slashes, brackets and leading IPA stress marks from an IPA symbol.</summary>
+    public static string CleanIpa(string? ipaSymbol) =>
+        string.IsNullOrWhiteSpace(ipaSymbol)
+            ? ""
+            : ipaSymbol.Trim().TrimStart('/', '[', ']', 'ˈ', 'ˌ', ' ', '\t').TrimEnd('/', '[', ']', ' ', '\t');
+
     /// <summary>True when an IPA symbol's base scalar value is a canonical IPA vowel symbol.</summary>
     public static bool IsIpaVowel(string? ipaSymbol)
     {
-        if (string.IsNullOrWhiteSpace(ipaSymbol)) return false;
-        var trimmed = ipaSymbol.Trim().Trim('/', '[', ']').Trim();
-        if (trimmed.Length == 0) return false;
-        var first = Rune.GetRuneAt(trimmed.Normalize(NormalizationForm.FormD), 0);
+        var cleaned = CleanIpa(ipaSymbol);
+        if (cleaned.Length == 0) return false;
+        var first = Rune.ToLowerInvariant(Rune.GetRuneAt(cleaned.Normalize(NormalizationForm.FormD), 0));
         return IpaVowelRunes.Contains(first.Value);
     }
 

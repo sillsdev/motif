@@ -319,8 +319,12 @@ public static class FormsQueryCommand
                 .FirstOrDefault(c => c.Col == "target-kind" && c.Op is "is" or "in"))
             ?.Value.Split(',', StringSplitOptions.TrimEntries);
 
-    private static bool NeedsSegmentClasses(QueryRecord query) =>
+    internal static bool NeedsSegmentClasses(QueryRecord query) =>
         query.Change is not null ||
+        query.Evidence ||
+        query.Score?.Count > 0 ||
+        query.Exceptions?.Count > 0 ||
+        query.Context?.Count > 0 ||
         (query.From is QuerySources.Forms or QuerySources.Stems &&
          ((query.Where ?? []).Any(c => c?.Col is "shape" or "syllables") ||
           (query.Group ?? []).Any(g => g is "shape" or "syllables") ||
