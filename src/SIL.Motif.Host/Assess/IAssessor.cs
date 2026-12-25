@@ -163,6 +163,18 @@ public sealed record ProducedAssessment(
     /// <summary>Ephemeral ownership of unpublished artifacts, shared by the kinds from one invocation.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public AssessmentArtifactLease? ArtifactLease { get; init; }
+
+    /// <summary>The parse-resume folder for this invocation, cleared once the Assessment is saved.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? ParseResumeDirectory { get; init; }
+
+    /// <summary>The parse-resume key for this invocation, cleared once the Assessment is saved.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? ParseResumeKey { get; init; }
+
+    /// <summary>The words measured under <see cref="ParseResumeKey"/>, so only consumed rows are removed on save.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<string>? ParseResumeWords { get; init; }
 }
 
 /// <summary>

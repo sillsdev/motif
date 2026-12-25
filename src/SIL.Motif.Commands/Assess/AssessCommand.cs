@@ -591,6 +591,12 @@ public static class AssessCommand
                     "The Assessor returned no measurement collection."));
             }
             var artifactLeases = produced.Select(item => item.ArtifactLease).OfType<AssessmentArtifactLease>().Distinct().ToArray();
+            var resumeTargets = produced
+                .Where(item => item is { ParseResumeDirectory: not null, ParseResumeKey: not null, ParseResumeWords: not null })
+                .GroupBy(item => (item.ParseResumeDirectory!, item.ParseResumeKey!))
+                .Select(group => (group.Key.Item1, group.Key.Item2,
+                    Words: (IReadOnlyCollection<string>)group.SelectMany(item => item.ParseResumeWords!).ToHashSet(StringComparer.Ordinal)))
+                .ToArray();
             try
             {
                 var expectedKinds = (scope.Collect.Count == 0
@@ -831,6 +837,8 @@ public static class AssessCommand
                 {
                     return CommandOutcome<AssessCommandResponse>.Refused(Stop());
                 }
+                foreach (var (resumeDir, resumeKey, consumedWords) in resumeTargets)
+                    ParseResumeStore.RemoveConsumed(resumeDir, resumeKey, consumedWords);
                 // Retained before housekeeping, so a later failure keeps saved artifacts; a repair's go with its lease.
                 if (repair is null)
                     foreach (var lease in artifactLeases) lease.Retain();

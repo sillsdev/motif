@@ -67,6 +67,33 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
     /// <inheritdoc />
     public bool ExecutableMissing => _executable is null;
 
+    /// <inheritdoc />
+    public string? ExecutableSha256
+    {
+        get
+        {
+            if (_executable is null) return null;
+            try { return File.Exists(_executable) ? BatchInvocationEvidence.DigestFile(_executable) : null; }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return null; }
+        }
+    }
+
+    /// <inheritdoc />
+    public string? ExecutablePath => _executable is null ? null : MachineScope.FullPath(_executable);
+
+    /// <inheritdoc />
+    public string? ReadExecutableVersion()
+    {
+        if (_executable is null) return null;
+        try
+        {
+            if (!File.Exists(_executable)) return null;
+            var version = ParserExecutableIdentity.CheckVersion(_executable, fresh: false).Version;
+            return version == "unavailable" ? null : version;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return null; }
+    }
+
     /// <summary>The most words a Batch may name and still queue in the small lane (the small working-set size).</summary>
     internal const int SmallBatchWordLimit = 500;
 
@@ -541,20 +568,23 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                         { Cause = PanGlossIncompleteCause.Infrastructure, TerminationUnconfirmed = true };
                     case ProcessOutcome.Cancelled when stall?.Stalled is { } silence && !cancellationToken.IsCancellationRequested:
                         var hung = (PanGlossRequest.Batch)request;
-                        PublishPartial(hung, scratch);
+                        PublishPartial(hung, scratch, executablePath: MachineScope.FullPath(executable));
                         return new PanGlossOutcome.TimedOut(hung.StallWindow!.Value,
                             $"pangloss batch produced no output for {silence.Silent.TotalSeconds:0} s after {silence.Completed} of {hung.Words.Count} words, " +
                             "so it was stopped as hung and wrote no result.");
                     case ProcessOutcome.Cancelled:
-                        if (request is PanGlossRequest.Batch interrupted) PublishPartial(interrupted, scratch);
+                        if (request is PanGlossRequest.Batch interrupted)
+                            PublishPartial(interrupted, scratch, executablePath: MachineScope.FullPath(executable));
                         return new PanGlossOutcome.Cancelled();
                     case ProcessOutcome.TimedOut:
-                        if (request is PanGlossRequest.Batch timedOut) PublishPartial(timedOut, scratch);
+                        if (request is PanGlossRequest.Batch timedOut)
+                            PublishPartial(timedOut, scratch, executablePath: MachineScope.FullPath(executable));
                         return new PanGlossOutcome.TimedOut(cap,
                             $"pangloss {request.Subcommand} did not finish within {cap.TotalMinutes:0.#} minutes and was stopped.");
                     case ProcessOutcome.MemoryKilled killed:
                         if (note is not null) note.ExitCode = killed.ExitCode;
-                        if (request is PanGlossRequest.Batch killedBatch) PublishPartial(killedBatch, scratch);
+                        if (request is PanGlossRequest.Batch killedBatch)
+                            PublishPartial(killedBatch, scratch, executablePath: MachineScope.FullPath(executable));
                         return new PanGlossOutcome.MemoryLimit(killed.Kill);
                 }
                 var exited = (ProcessOutcome.Exited)run;
@@ -567,7 +597,10 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                         JobFailureCategory.ParserKilled or JobFailureCategory.OutOfMemory ||
                      !request.AcceptsNonzeroExit(standardOutput)))
                 {
-                    if (request is PanGlossRequest.Batch interrupted) PublishPartial(interrupted, scratch);
+                    if (request is PanGlossRequest.Batch interrupted)
+                        PublishPartial(interrupted, scratch, executablePath: MachineScope.FullPath(executable),
+                            grammarWarnings: BatchInvocationEvidence.ExtractWarnings(standardError),
+                            warningsKnown: true);
                     return new PanGlossOutcome.Refused(exited.ExitCode, StandardError: standardError,
                         StandardOutput: standardOutput,
                         Detail: PanGlossCompileError.TryRead(standardError)?.Describe(request.Subcommand, exited.ExitCode) ??
@@ -596,7 +629,9 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                     }
                 }
                 if (outcome is not PanGlossOutcome.Completed && request is PanGlossRequest.Batch incompleteBatch)
-                    PublishPartial(incompleteBatch, scratch);
+                    PublishPartial(incompleteBatch, scratch, executablePath: MachineScope.FullPath(executable),
+                        grammarWarnings: BatchInvocationEvidence.ExtractWarnings(standardError),
+                        warningsKnown: true);
                 if (exited.ExitCode != 0 && outcome is not PanGlossOutcome.Completed)
                     return new PanGlossOutcome.Refused(exited.ExitCode, standardError, standardOutput,
                         $"pangloss {request.Subcommand} exited {exited.ExitCode}; {outcome.Message}" +
@@ -659,7 +694,9 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                     .ConfigureAwait(false);
                 if (version.Failure is { } probeFailure)
                 {
-                    PublishPartial(capturedBatch, scratch);
+                    PublishPartial(capturedBatch, scratch, executablePath: MachineScope.FullPath(executable),
+                        grammarWarnings: BatchInvocationEvidence.ExtractWarnings(standardError),
+                        warningsKnown: true);
                     return probeFailure;
                 }
                 var evidence = new BatchInvocationEvidence(
@@ -739,7 +776,9 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
 
     private static string MissingExecutableMessage => PanGlossExecutable.NotFoundMessage;
 
-    internal static void PublishPartial(PanGlossRequest.Batch batch, string scratch)
+    internal static void PublishPartial(PanGlossRequest.Batch batch, string scratch,
+        string? executableVersion = null, string? executablePath = null,
+        string? grammarWarnings = null, bool warningsKnown = false)
     {
         if (batch.OnPartial is null && batch.KeepStoppedRowsIn is null) return;
         var path = Path.Combine(scratch, "analyses.jsonl");
@@ -749,7 +788,9 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
             // A batch whose parser ignored --max-words all must never leak partial rows before failing.
             if (BatchNotParsed.Count(Path.Combine(scratch, "out.tsv"), null) > 0) return;
             if (batch is { KeepStoppedRowsIn: { } folder, ResumeKey: { } key })
-                ParseResumeStore.Keep(folder, key, scratch, batch.Words);
+                ParseResumeStore.Keep(folder, key, scratch, batch.Words,
+                    executableVersion: executableVersion, executablePath: executablePath,
+                    grammarWarnings: grammarWarnings, warningsKnown: warningsKnown);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or OutOfMemoryException)
         {

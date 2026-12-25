@@ -171,8 +171,6 @@ public sealed class AssessRoundTripArgvTests : IDisposable
     [Fact]
     public async Task AssessReportsAKilledParserAsARefusalAndStoresNothing()
     {
-        var project = _pristine.CopyProjectFile();
-        await CaptureBaseline(project);
         var words = Path.Combine(_root, "killed-words.txt");
         File.WriteAllText(words, "motifa\n");
 
@@ -183,6 +181,8 @@ public sealed class AssessRoundTripArgvTests : IDisposable
             ("fail", "memory allocation of 4096 bytes failed", "assess.out-of-memory"),
         })
         {
+            var project = _pristine.CopyProjectFile();
+            await CaptureBaseline(project);
             var scenario = $"{mode} '{standardError}': ";
             var memory = expectedCode == "assess.out-of-memory";
             var exitCode = memory ? 1 : HostPlatform.IsWindows ? -1 : 137;

@@ -76,6 +76,91 @@ public sealed class AssessProgressIntegrationTests(PristineProjectFixture pristi
     }
 
     [Fact]
+    public async Task StoppedAssessResumesOnlyRemainingWordsSavesCombinedAssessmentAndDeletesResumeFile()
+    {
+        using var project = new WalkthroughProject(pristine);
+        var parser = FakeParser.CopyRecordingInvocations(project.ManagedRoot);
+        var release = Path.Combine(project.ManagedRoot, "resume-release");
+        var secondRelease = Path.Combine(project.ManagedRoot, "resume-release-second");
+        var folder = MotifDataPaths.ParseResume(Path.ChangeExtension(project.FwDataPath, ".motif.db"));
+        FakeParser.BehaveBesideExecutable(parser, new
+        {
+            streamProgress = true,
+            holdEachWordUntil = release,
+            words = new[]
+            {
+                new { word = "a-fast", outcome = "complete", elapsedMs = 10 },
+                new { word = "b-held", outcome = "complete", elapsedMs = 15 },
+            },
+        });
+        using var stop = new CancellationTokenSource();
+        var secondStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        AssessCommand.BudgetStopForTests.Value = stop.Token;
+        try
+        {
+            var firstRun = Task.Run(() => AssessCommand.Assess(
+                new AssessRequest(project.FwDataPath,
+                    new SelectionRequest(false, [], ["a-fast", "b-held"], false, null),
+                    PerWordLimitMs: 700, PerWordParserWorkLimit: new SIL.Motif.Contract.Assess.ParserWorkLimit(500)),
+                project.ManagedRoot, parser, progress =>
+                {
+                    if (progress is { Stage: AssessmentStage.Parsing, CurrentWord: "a-fast" })
+                        File.WriteAllText(release + ".0", string.Empty);
+                    if (progress is { Stage: AssessmentStage.Parsing, Completed: 1, CurrentWord: "b-held" })
+                        secondStarted.TrySetResult();
+                }, CancellationToken.None));
+            await Wait.Bound(secondStarted.Task, "the second word to start parsing", TimeSpan.FromSeconds(60));
+            stop.Cancel();
+            var stopped = await Wait.Bound(firstRun, "the first assessment to stop", TimeSpan.FromSeconds(60));
+            Assert.False(stopped.Succeeded);
+            Assert.Equal(RefusalCodes.AssessmentStoppedByBudget, stopped.Refusal!.Code);
+            Assert.Equal("1", stopped.Refusal.Facts["wordsDone"]);
+            Assert.True(Directory.Exists(folder));
+            var resumeFile = Assert.Single(Directory.GetFiles(folder, "*.jsonl.gz"));
+            using (var database = ProjectMotifDatabase.Open(project.FwDataPath))
+                Assert.Empty(new AssessmentRepository(database).ListByKind("Coverage"));
+
+            // Second attempt with the same grammar, parser, and work limit (and a different per-word time limit).
+            AssessCommand.BudgetStopForTests.Value = null;
+            FakeParser.BehaveBesideExecutable(parser, new
+            {
+                streamProgress = true,
+                holdEachWordUntil = secondRelease,
+                words = new[]
+                {
+                    new { word = "a-fast", outcome = "complete", elapsedMs = 999 },
+                    new { word = "b-held", outcome = "complete", elapsedMs = 15 },
+                },
+            });
+            File.WriteAllText(secondRelease + ".0", string.Empty);
+            var secondRun = AssessCommand.Assess(
+                new AssessRequest(project.FwDataPath,
+                    new SelectionRequest(false, [], ["a-fast", "b-held"], false, null),
+                    PerWordLimitMs: 1200, PerWordParserWorkLimit: new SIL.Motif.Contract.Assess.ParserWorkLimit(500)),
+                project.ManagedRoot, parser, null, CancellationToken.None);
+
+            Assert.True(secondRun.Succeeded, secondRun.Refusal?.Message);
+            Assert.False(File.Exists(resumeFile));
+            Assert.False(Directory.Exists(folder));
+
+            using var verifyDb = ProjectMotifDatabase.Open(project.FwDataPath);
+            var coverage = Assert.Single(new AssessmentRepository(verifyDb).ListBaselineAssessments("Coverage"));
+            Assert.Equal(["a-fast", "b-held"], coverage.Words!.Select(w => w.Word));
+            Assert.Equal(new int?[] { 10, 15 }, coverage.Words!.Select(w => w.ElapsedMs));
+            var invocation = Assert.IsType<BatchInvocationEvidence>(coverage.Invocation);
+            Assert.Equal(1, invocation.ResumedWords);
+        }
+        finally
+        {
+            AssessCommand.BudgetStopForTests.Value = null;
+            File.WriteAllText(release + ".0", string.Empty);
+            File.WriteAllText(release + ".1", string.Empty);
+            File.WriteAllText(secondRelease + ".0", string.Empty);
+            File.WriteAllText(secondRelease + ".1", string.Empty);
+        }
+    }
+
+    [Fact]
     public async Task ATrialStoppedOnItsBeforeSideNamesTheQueuedLimitAndTheNextOne()
     {
         using var project = new WalkthroughProject(pristine);

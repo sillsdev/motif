@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Security.Cryptography;
 using SIL.Motif.Host;
@@ -257,7 +258,13 @@ public sealed class PanGlossAssessor : IAssessor
             if (wanted.Contains(AssessmentKind.Correctness))
                 results.Add(Produced(AssessmentKind.Correctness, new AssessmentRaw.Batch(analysis), recorded));
             cancellationToken.ThrowIfCancellationRequested();
-            return results.Select(result => result with { ArtifactLease = artifactLease }).ToArray();
+            return results.Select(result => result with
+            {
+                ArtifactLease = artifactLease,
+                ParseResumeDirectory = parsed?.ResumeDirectory,
+                ParseResumeKey = parsed?.ResumeKey,
+                ParseResumeWords = parsed?.ResumeWords,
+            }).ToArray();
         }
         catch
         {
@@ -286,7 +293,8 @@ public sealed class PanGlossAssessor : IAssessor
     }
 
     private sealed record ParsedBatch(BatchInvocationEvidence Evidence, WordAnalysis[] Rows,
-        AssessmentArtifactLease? ArtifactLease, string? PublishedSource, string Directory);
+        AssessmentArtifactLease? ArtifactLease, string? PublishedSource, string Directory,
+        string? ResumeDirectory = null, string? ResumeKey = null, IReadOnlyList<string>? ResumeWords = null);
 
     // One batch over these words: its evidence, and one row for each with the parser's morphology.
     private async Task<ParsedBatch> ParseAsync(AssessmentScope.Words wordsScope, string[] requestedWords, string source,
@@ -300,15 +308,62 @@ public sealed class PanGlossAssessor : IAssessor
         string? publishedSource = null;
         try
         {
+            var resumeDir = _paths.ParseResumeDirectory;
+            string? resumeKey = null;
+            string? executableDigest = null;
+            string? expectedFwDataDigest = null;
+            var loaded = new LoadedResume(new Dictionary<string, ResumedParse>(StringComparer.Ordinal));
+            if (requestedWords.Length > 0 && ParseResumeStore.HasFiles(resumeDir))
+                (resumeKey, executableDigest, expectedFwDataDigest, loaded) = TryLoadResumed(
+                    resumeDir!, wordsScope, requestedWords, source, importedSnapshot);
+            var resumed = loaded.Rows;
+            var remaining = resumed.Count > 0
+                ? requestedWords.Where(word => !resumed.ContainsKey(word)).ToArray()
+                : requestedWords;
+            var resumedCount = requestedWords.Length - remaining.Length;
+            var resolvedVersion = remaining.Length == 0 && resumedCount > 0
+                ? (_invoker.ReadExecutableVersion() ?? loaded.ExecutableVersion)
+                : null;
+            var resolvedPath = remaining.Length == 0 && resumedCount > 0
+                ? (_invoker.ExecutablePath ?? loaded.ExecutablePath)
+                : null;
+            var canFullResume = remaining.Length == 0 && resumedCount > 0 &&
+                executableDigest is not null && resumeKey is not null &&
+                expectedFwDataDigest is not null &&
+                loaded.WarningsKnown && !string.IsNullOrEmpty(resolvedVersion);
+            if (remaining.Length == 0 && resumedCount > 0 && !canFullResume)
+            {
+                // Cannot prove grammar warnings or parser version without running PanGloss: parse all words.
+                remaining = requestedWords;
+                resumedCount = 0;
+            }
+            if (resumedCount > 0)
+                onPartial?.Invoke(requestedWords.Where(resumed.ContainsKey).Select(word => resumed[word].Morphology).ToArray());
+
             using var cacheLock = AssessmentRunLock.Create(directory);
             while (!cacheLock.TryAcquire())
                 await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+
+            if (canFullResume)
+            {
+                onDispatched?.Invoke(requestedWords, executableDigest);
+                onProgress?.Invoke(new TrialWordProgress(resumedCount, requestedWords.Length, null));
+                return await AssembleFullyResumedAsync(
+                    invocationId, directory, wordsScope, requestedWords, source, importedSnapshot,
+                    resumeDir!, resumeKey!, executableDigest!, expectedFwDataDigest!,
+                    resolvedVersion!, resolvedPath, loaded, onAdmissionWait, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
+            Action<TrialWordProgress>? batchProgress = resumedCount > 0 && onProgress is not null
+                ? wp => onProgress(wp with { Completed = resumedCount + wp.Completed, Total = requestedWords.Length })
+                : onProgress;
             var batch = new PanGlossRequest.Batch(
-                source, requestedWords, wordsScope.PerWordLimit, wordsScope.PerWordParserWorkLimit, directory)
-                { CollectAnalyses = true, StreamOutputs = true, Discarded = !_retainArtifacts, OnProgress = onProgress, OnPartial = onPartial, OnDispatched = onDispatched,
+                source, remaining, wordsScope.PerWordLimit, wordsScope.PerWordParserWorkLimit, directory)
+                { CollectAnalyses = true, StreamOutputs = true, Discarded = !_retainArtifacts, OnProgress = batchProgress, OnPartial = onPartial, OnDispatched = onDispatched,
                     OnAdmissionWait = onAdmissionWait,
                     ImportedSnapshot = importedSnapshot,
-                    KeepStoppedRowsIn = _paths.ParseResumeDirectory,
+                    KeepStoppedRowsIn = resumeDir,
                     SharedArtifactDirectory = _retainArtifacts ? _paths.SharedArtifactDirectory : null,
                     OnSourcePublished = digest => publishedSource = digest,
                     OnSharedArtifactPublished = key => _paths.RecordSharedSourceOwner(key) };
@@ -357,20 +412,43 @@ public sealed class PanGlossAssessor : IAssessor
                 if (completed.MorphologyOutput is not null && evidence.AnalysesSha256 is not null &&
                     !BatchInvocationEvidence.TextMatchesDigest(completed.MorphologyOutput, evidence.AnalysesSha256))
                     throw new InvalidDataException("The completed morphology payload does not match retained evidence.");
+                if (evidence.AnalysesPath is not null && evidence.AnalysesSha256 is not null &&
+                    BatchInvocationEvidence.DigestFile(evidence.AnalysesPath) != evidence.AnalysesSha256)
+                    throw new InvalidDataException("The retained morphology artifact changed.");
+                if (resumedCount > 0 && evidence.AnalysesPath is not null)
+                {
+                    var wordsPath = _retainArtifacts ? evidence.WordsPath : null;
+                    MergeResumedIntoFiles(evidence.TsvPath!, evidence.AnalysesPath, wordsPath, requestedWords, remaining, resumed);
+                    var wordsBytes = new UTF8Encoding(false).GetBytes(string.Concat(requestedWords.Select(word => word + Environment.NewLine)));
+                    var wordsSha = wordsPath is not null
+                        ? BatchInvocationEvidence.DigestFile(wordsPath)
+                        : "sha256:" + Convert.ToHexStringLower(SHA256.HashData(wordsBytes));
+                    evidence = evidence with
+                    {
+                        WordsSha256 = wordsSha,
+                        TsvSha256 = BatchInvocationEvidence.DigestFile(evidence.TsvPath!),
+                        AnalysesSha256 = BatchInvocationEvidence.DigestFile(evidence.AnalysesPath),
+                        ResumedWords = resumedCount,
+                    };
+                }
             }
             catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
             {
                 throw new AssessorUnavailableException(AssessorName, exception.Message);
             }
+            var extractedWarnings = BatchInvocationEvidence.ExtractWarnings(completed.StandardError);
+            var mergedWarnings = resumedCount > 0
+                ? ParseResumeStore.MergeWarnings(loaded.GrammarWarnings, extractedWarnings)
+                : extractedWarnings;
+            evidence = evidence with { GrammarWarnings = mergedWarnings };
+            var retryFirstBatch = resumedCount > 0 ? batch with { Words = requestedWords } : batch;
             StoppedWordRetryRunner.Outcome? retried = null;
             // Stopped words run again under a longer limit, or the second-pass limits; the record names each.
             if (evidence.AnalysesPath is not null && evidence.AnalysesSha256 is not null)
             {
                 try
                 {
-                    if (BatchInvocationEvidence.DigestFile(evidence.AnalysesPath) != evidence.AnalysesSha256)
-                        throw new InvalidDataException("The retained morphology artifact changed.");
-                    retried = await StoppedWordRetryRunner.RunAsync(_invoker, _paths, batch, evidence,
+                    retried = await StoppedWordRetryRunner.RunAsync(_invoker, _paths, retryFirstBatch, evidence,
                         onAdmissionWait, cancellationToken, wordsScope.SecondPass).ConfigureAwait(false);
                 }
                 catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException)
@@ -380,62 +458,8 @@ public sealed class PanGlossAssessor : IAssessor
                 if (retried is not null)
                     evidence = retried.Evidence;
             }
-            var rows = new WordAnalysis[requestedWords.Length];
-            var rowCount = 0;
-            try
-            {
-                foreach (var row in BatchTsvParser.ReadFile(evidence.TsvPath!))
-                {
-                    if (rowCount >= requestedWords.Length || row.Index != rowCount ||
-                        !string.Equals(row.Word, requestedWords[rowCount], StringComparison.Ordinal))
-                        throw new AssessorUnavailableException(AssessorName,
-                            "The batch did not return exactly one ordered result for every requested word.");
-                    rows[rowCount++] = row;
-                }
-            }
-            catch (InvalidOperationException exception)
-            {
-                throw new AssessorUnavailableException(AssessorName, exception.Message);
-            }
-            if (rowCount != requestedWords.Length)
-                throw new AssessorUnavailableException(AssessorName,
-                    "The batch did not return exactly one ordered result for every requested word.");
-            evidence = evidence with { GrammarWarnings = BatchInvocationEvidence.ExtractWarnings(completed.StandardError) };
-            var unavailableWarnings =
-                BatchInvocationEvidence.UnsupportedGrammarWarnings(evidence.FirstPassGrammarWarningLines);
-            var retryWarnings = BatchInvocationEvidence.UnsupportedGrammarWarnings(
-                evidence.StoppedWordRetry?.GrammarWarningLines ?? []);
-            var retriedWarnings = unavailableWarnings.Concat(retryWarnings).Distinct(StringComparer.Ordinal).ToArray();
-            if (evidence.AnalysesPath is null || evidence.AnalysesSha256 is null)
-                throw new AssessorUnavailableException(AssessorName, "The invocation returned no retained morphology evidence.");
-            try
-            {
-                if (BatchInvocationEvidence.DigestFile(evidence.AnalysesPath) != evidence.AnalysesSha256)
-                    throw new InvalidDataException("The retained morphology artifact changed.");
-                var rowIndex = 0;
-                foreach (var parsedItem in ParseMorphEvidence.ReadFile(evidence.AnalysesPath, requestedWords))
-                {
-                    var row = rows[rowIndex];
-                    var item = parsedItem;
-                    var expectedOutcome = item.InvalidShape ? WordOutcome.Skipped : item.TimedOut ? WordOutcome.TimedOut
-                        : item.Capped ? WordOutcome.Capped : item.Analyses.Count + item.Unavailable.Count > 0
-                            ? WordOutcome.Analysed : WordOutcome.NoAnalysis;
-                    if (row.ElapsedMs != item.ElapsedMs || row.Outcome != expectedOutcome && !(row.Outcome == WordOutcome.MemoryCapped && expectedOutcome == WordOutcome.Capped))
-                        throw new InvalidDataException("TSV and morphology evidence describe different search outcomes.");
-                    var retry = retried?.RetriedIndices.Contains(row.Index) == true ? retried : null;
-                    item = BatchInvocationEvidence.WithUnsupportedGrammar(item,
-                        retry is not null ? retriedWarnings : unavailableWarnings);
-                    rows[rowIndex] = retry is null
-                        ? row with { Morphology = item }
-                        : row with { Morphology = item, WasRetried = true };
-                    rowIndex++;
-                }
-            }
-            catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
-            {
-                throw new AssessorUnavailableException(AssessorName, exception.Message);
-            }
-            return new ParsedBatch(evidence, rows, artifactLease, publishedSource, directory);
+            var rows = ReadAndValidateRows(requestedWords, evidence, retried);
+            return new ParsedBatch(evidence, rows, artifactLease, publishedSource, directory, resumeDir, resumeKey, requestedWords);
         }
         catch
         {
@@ -443,6 +467,375 @@ public sealed class PanGlossAssessor : IAssessor
             else DiscardBestEffort(publishedSource, directory);
             throw;
         }
+    }
+
+    private (string? Key, string? ExecutableDigest, string? SourceDigest, LoadedResume Loaded) TryLoadResumed(
+        string resumeDir, AssessmentScope.Words wordsScope, string[] requestedWords, string source,
+        PanGlossImportedSnapshot? importedSnapshot)
+    {
+        var empty = new LoadedResume(new Dictionary<string, ResumedParse>(StringComparer.Ordinal));
+        string? executableDigest;
+        string fwDataDigest;
+        try
+        {
+            executableDigest = _invoker.ExecutableSha256;
+            if (executableDigest is null) return (null, null, null, empty);
+            fwDataDigest = _sourceDigest(source);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return (null, null, null, empty);
+        }
+        var keySourceDigest = importedSnapshot?.SnapshotSha256 ?? fwDataDigest;
+        var probeBatch = new PanGlossRequest.Batch(
+            source, requestedWords, wordsScope.PerWordLimit, wordsScope.PerWordParserWorkLimit);
+        var key = ParseResumeStore.Key(keySourceDigest, executableDigest, probeBatch);
+        return (key, executableDigest, fwDataDigest, ParseResumeStore.TryLoad(resumeDir, key, requestedWords));
+    }
+
+    private async Task<ParsedBatch> AssembleFullyResumedAsync(
+        string invocationId, string directory, AssessmentScope.Words wordsScope, string[] requestedWords,
+        string source, PanGlossImportedSnapshot? importedSnapshot, string resumeDir, string resumeKey,
+        string executableDigest, string expectedFwDataDigest, string executableVersion, string? executablePath,
+        LoadedResume loaded, Action<bool>? onAdmissionWait, CancellationToken cancellationToken)
+    {
+        var resumed = loaded.Rows;
+        string? publishedSource = null;
+        WorkerMutexOwner? sharedLease = null;
+        AssessmentArtifactLease? batchLease = null;
+        var createdDirectory = false;
+        try
+        {
+            Directory.CreateDirectory(directory);
+            createdDirectory = true;
+            var sourcePath = _retainArtifacts
+                ? StageSourceForResumed(source, directory, cancellationToken, out publishedSource, out sharedLease)
+                : MachineScope.FullPath(source);
+            var actualSourceDigest = _sourceDigest(sourcePath);
+            if (!string.Equals(actualSourceDigest, expectedFwDataDigest, StringComparison.Ordinal))
+                throw new AssessorUnavailableException(AssessorName,
+                    "The grammar source changed while resuming the parse.");
+            if (importedSnapshot is not null && !importedSnapshot.Matches(sourcePath))
+                throw new AssessorUnavailableException(AssessorName,
+                    "The imported snapshot or its project changed while resuming the parse.");
+            var utf8 = new UTF8Encoding(false);
+            var wordsPath = Path.Combine(directory, "words.txt");
+            var tsvPath = Path.Combine(directory, "out.tsv");
+            var analysesPath = Path.Combine(directory, "analyses.jsonl");
+            var stderrPath = Path.Combine(directory, "stderr.txt");
+            var stderrText = loaded.GrammarWarnings ?? string.Empty;
+            File.WriteAllText(wordsPath, string.Concat(requestedWords.Select(word => word + Environment.NewLine)), utf8);
+            File.WriteAllText(stderrPath, stderrText, utf8);
+            using (var tsvWriter = new StreamWriter(tsvPath, append: false, utf8) { NewLine = "\n" })
+            using (var analysesWriter = new StreamWriter(analysesPath, append: false, utf8) { NewLine = "\n" })
+            {
+                for (var i = 0; i < requestedWords.Length; i++)
+                {
+                    var item = resumed[requestedWords[i]];
+                    tsvWriter.WriteLine(ParseResumeStore.FormatTsvLine(i, item.Row));
+                    analysesWriter.WriteLine(ParseResumeStore.RewriteAnalysisIndex(item.AnalysisJson, i));
+                }
+            }
+            var evidence = new BatchInvocationEvidence(
+                invocationId,
+                sourcePath,
+                actualSourceDigest,
+                executableDigest,
+                wordsPath,
+                BatchInvocationEvidence.DigestFile(wordsPath),
+                tsvPath,
+                BatchInvocationEvidence.DigestFile(tsvPath),
+                stderrPath,
+                BatchInvocationEvidence.DigestText(stderrText, includePreamble: false),
+                wordsScope.PerWordLimit is { } timeLimit ? (int)timeLimit.TotalMilliseconds : null,
+                wordsScope.PerWordParserWorkLimit,
+                PanGlossCpuBudget.DefaultBatchThreadCount)
+            {
+                GrammarExportFormat = GrammarExportFormats.ForPath(sourcePath),
+                ExecutableVersion = executableVersion,
+                ExecutablePath = executablePath,
+                AnalysesPath = analysesPath,
+                AnalysesSha256 = BatchInvocationEvidence.DigestFile(analysesPath),
+                ImportedSnapshotPath = importedSnapshot is { Ephemeral: false } kept ? kept.Path : null,
+                ImportedSnapshotSha256 = importedSnapshot is { Ephemeral: false } keptSha ? keptSha.SnapshotSha256 : null,
+                GrammarWarnings = loaded.GrammarWarnings,
+                ResumedWords = requestedWords.Length,
+            };
+            var retryBatch = new PanGlossRequest.Batch(
+                sourcePath, requestedWords, wordsScope.PerWordLimit, wordsScope.PerWordParserWorkLimit, directory)
+            {
+                CollectAnalyses = true,
+                StreamOutputs = true,
+                Discarded = !_retainArtifacts,
+                ImportedSnapshot = importedSnapshot,
+                KeepStoppedRowsIn = resumeDir,
+                SharedArtifactDirectory = _retainArtifacts ? _paths.SharedArtifactDirectory : null,
+                OnSourcePublished = digest => publishedSource = digest,
+                OnSharedArtifactPublished = key => _paths.RecordSharedSourceOwner(key),
+                OnAdmissionWait = onAdmissionWait,
+            };
+            StoppedWordRetryRunner.Outcome? retried;
+            try
+            {
+                retried = await StoppedWordRetryRunner.RunAsync(_invoker, _paths, retryBatch, evidence,
+                    onAdmissionWait, cancellationToken, wordsScope.SecondPass).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException)
+            {
+                throw new AssessorUnavailableException(AssessorName, exception.Message);
+            }
+            if (retried is not null)
+                evidence = retried.Evidence;
+            var rows = ReadAndValidateRows(requestedWords, evidence, retried);
+            if (_retainArtifacts)
+            {
+                batchLease = new AssessmentArtifactLease(directory, sharedLease);
+                sharedLease = null;
+                var capturedPublished = publishedSource;
+                batchLease.OnDiscarded = () => DiscardBestEffort(capturedPublished, directory);
+            }
+            return new ParsedBatch(evidence, rows, batchLease, publishedSource, directory, resumeDir, resumeKey, requestedWords);
+        }
+        catch
+        {
+            if (batchLease is not null)
+            {
+                batchLease.Dispose();
+                batchLease = null;
+            }
+            else
+            {
+                sharedLease?.Dispose();
+                sharedLease = null;
+                if (createdDirectory) TryDeleteDirectory(directory);
+                DiscardBestEffort(publishedSource, directory);
+            }
+            throw;
+        }
+        finally
+        {
+            sharedLease?.Dispose();
+            if (createdDirectory && !_retainArtifacts)
+            {
+                TryDeleteDirectory(directory);
+                try { _paths.DiscardRunMarker(directory); }
+                catch (Exception exception) when (exception is not OutOfMemoryException)
+                {
+                    Trace($"could not drop the run marker of '{directory}'", exception);
+                }
+            }
+        }
+    }
+
+    private string StageSourceForResumed(string source, string directory, CancellationToken cancellationToken,
+        out string? publishedSource, out WorkerMutexOwner? sharedLease)
+    {
+        publishedSource = null;
+        sharedLease = null;
+        var stagedSource = Path.Combine(MachineScope.FullPath(directory), "source" + Path.GetExtension(source));
+        var isFwData = string.Equals(Path.GetExtension(source), ".fwdata", StringComparison.OrdinalIgnoreCase);
+        if (_paths.SharedArtifactDirectory is { } sharedDirectory)
+        {
+            Directory.CreateDirectory(sharedDirectory);
+            var lease = AssessmentRunLock.CreateSharedSourceLock(sharedDirectory, exclusive: false);
+            while (!lease.TryAcquire())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                cancellationToken.WaitHandle.WaitOne(AssessmentRunLock.RetryInterval);
+            }
+            try
+            {
+                stagedSource = isFwData
+                    ? AssessmentSourceFolders.Publish(sharedDirectory, source)
+                    : SharedAssessmentArtifacts.Publish(sharedDirectory, source);
+                var publishedKey = isFwData
+                    ? Path.GetFileName(Path.GetDirectoryName(stagedSource)!)
+                    : Path.GetFileNameWithoutExtension(stagedSource);
+                if (isFwData) publishedSource = publishedKey;
+                _paths.RecordSharedSourceOwner(publishedKey);
+                sharedLease = lease;
+                return stagedSource;
+            }
+            catch (InvalidDataException)
+            {
+                lease.Dispose();
+            }
+            catch
+            {
+                lease.Dispose();
+                throw;
+            }
+        }
+        if (isFwData) AssessmentSourceFolders.Copy(source, stagedSource);
+        else File.Copy(source, stagedSource, overwrite: false);
+        return stagedSource;
+    }
+
+    private static void MergeResumedIntoFiles(
+        string tsvPath, string analysesPath, string? wordsPath,
+        string[] requestedWords, string[] remaining, IReadOnlyDictionary<string, ResumedParse> resumed)
+    {
+        var utf8 = new UTF8Encoding(false);
+        var tsvTemp = tsvPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var analysesTemp = analysesPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var wordsTemp = wordsPath is null ? null : wordsPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            using (var freshTsvReader = new StreamReader(tsvPath, Encoding.UTF8, detectEncodingFromByteOrderMarks: true))
+            using (var freshAnalysesReader = new StreamReader(analysesPath, Encoding.UTF8, detectEncodingFromByteOrderMarks: true))
+            using (var tsvWriter = new StreamWriter(tsvTemp, append: false, utf8) { NewLine = "\n" })
+            using (var analysesWriter = new StreamWriter(analysesTemp, append: false, utf8) { NewLine = "\n" })
+            {
+                var freshCursor = 0;
+                for (var i = 0; i < requestedWords.Length; i++)
+                {
+                    var word = requestedWords[i];
+                    if (resumed.TryGetValue(word, out var kept))
+                    {
+                        tsvWriter.WriteLine(ParseResumeStore.FormatTsvLine(i, kept.Row));
+                        analysesWriter.WriteLine(ParseResumeStore.RewriteAnalysisIndex(kept.AnalysisJson, i));
+                    }
+                    else
+                    {
+                        if (freshCursor >= remaining.Length)
+                            throw new InvalidDataException("The merged batch ran out of fresh rows.");
+                        var freshTsvLine = ReadNextFreshTsvLine(freshTsvReader, freshCursor, remaining[freshCursor]);
+                        var freshAnalysisLine = ReadNextFreshAnalysisLine(freshAnalysesReader)
+                            ?? throw new InvalidDataException("The batch did not return one morphology row for every remaining word.");
+                        var columns = freshTsvLine.Split('\t');
+                        columns[0] = i.ToString(CultureInfo.InvariantCulture);
+                        tsvWriter.WriteLine(string.Join('\t', columns));
+                        analysesWriter.WriteLine(ParseResumeStore.RewriteAnalysisIndex(freshAnalysisLine, i));
+                        freshCursor++;
+                    }
+                }
+                if (freshCursor != remaining.Length)
+                    throw new InvalidDataException("The merged batch did not consume every fresh row.");
+                if (TryReadNextResultTsvLine(freshTsvReader) is not null)
+                    throw new InvalidDataException("The batch returned extra TSV rows beyond the remaining words.");
+                if (ReadNextFreshAnalysisLine(freshAnalysesReader) is not null)
+                    throw new InvalidDataException("The batch returned extra morphology rows beyond the remaining words.");
+            }
+            if (wordsTemp is not null)
+                File.WriteAllText(wordsTemp, string.Concat(requestedWords.Select(word => word + Environment.NewLine)), utf8);
+            File.Move(tsvTemp, tsvPath, overwrite: true);
+            File.Move(analysesTemp, analysesPath, overwrite: true);
+            if (wordsTemp is not null && wordsPath is not null)
+                File.Move(wordsTemp, wordsPath, overwrite: true);
+        }
+        finally
+        {
+            TryDeleteFile(tsvTemp);
+            TryDeleteFile(analysesTemp);
+            if (wordsTemp is not null) TryDeleteFile(wordsTemp);
+        }
+    }
+
+    private static string ReadNextFreshTsvLine(StreamReader reader, int expectedIndex, string expectedWord)
+    {
+        var line = TryReadNextResultTsvLine(reader)
+            ?? throw new InvalidDataException("The batch did not return one ordered result for every remaining word.");
+        var columns = line.Split('\t');
+        if (!int.TryParse(columns[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var index) ||
+            index != expectedIndex ||
+            !string.Equals(columns[1], expectedWord, StringComparison.Ordinal))
+            throw new InvalidDataException("The batch did not return one ordered result for every remaining word.");
+        return line;
+    }
+
+    private static string? TryReadNextResultTsvLine(StreamReader reader)
+    {
+        while (reader.ReadLine() is { } raw)
+        {
+            var line = raw.TrimEnd('\r');
+            if (line.Length == 0) continue;
+            var columns = line.Split('\t');
+            if (columns.Length < 5 ||
+                !int.TryParse(columns[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out _) ||
+                !int.TryParse(columns[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
+                continue;
+            return line;
+        }
+        return null;
+    }
+
+    private static string? ReadNextFreshAnalysisLine(StreamReader reader)
+    {
+        while (reader.ReadLine() is { } raw)
+            if (!string.IsNullOrWhiteSpace(raw)) return raw;
+        return null;
+    }
+
+    private WordAnalysis[] ReadAndValidateRows(
+        string[] requestedWords, BatchInvocationEvidence evidence, StoppedWordRetryRunner.Outcome? retried)
+    {
+        var rows = new WordAnalysis[requestedWords.Length];
+        var rowCount = 0;
+        try
+        {
+            foreach (var row in BatchTsvParser.ReadFile(evidence.TsvPath!))
+            {
+                if (rowCount >= requestedWords.Length || row.Index != rowCount ||
+                    !string.Equals(row.Word, requestedWords[rowCount], StringComparison.Ordinal))
+                    throw new AssessorUnavailableException(AssessorName,
+                        "The batch did not return exactly one ordered result for every requested word.");
+                rows[rowCount++] = row;
+            }
+        }
+        catch (InvalidOperationException exception)
+        {
+            throw new AssessorUnavailableException(AssessorName, exception.Message);
+        }
+        if (rowCount != requestedWords.Length)
+            throw new AssessorUnavailableException(AssessorName,
+                "The batch did not return exactly one ordered result for every requested word.");
+        var unavailableWarnings =
+            BatchInvocationEvidence.UnsupportedGrammarWarnings(evidence.FirstPassGrammarWarningLines);
+        var retryWarnings = BatchInvocationEvidence.UnsupportedGrammarWarnings(
+            evidence.StoppedWordRetry?.GrammarWarningLines ?? []);
+        var retriedWarnings = unavailableWarnings.Concat(retryWarnings).Distinct(StringComparer.Ordinal).ToArray();
+        if (evidence.AnalysesPath is null || evidence.AnalysesSha256 is null)
+            throw new AssessorUnavailableException(AssessorName, "The invocation returned no retained morphology evidence.");
+        try
+        {
+            if (BatchInvocationEvidence.DigestFile(evidence.AnalysesPath) != evidence.AnalysesSha256)
+                throw new InvalidDataException("The retained morphology artifact changed.");
+            var rowIndex = 0;
+            foreach (var parsedItem in ParseMorphEvidence.ReadFile(evidence.AnalysesPath, requestedWords))
+            {
+                var row = rows[rowIndex];
+                var item = parsedItem;
+                var expectedOutcome = item.InvalidShape ? WordOutcome.Skipped : item.TimedOut ? WordOutcome.TimedOut
+                    : item.Capped ? WordOutcome.Capped : item.Analyses.Count + item.Unavailable.Count > 0
+                        ? WordOutcome.Analysed : WordOutcome.NoAnalysis;
+                if (row.ElapsedMs != item.ElapsedMs || row.Outcome != expectedOutcome && !(row.Outcome == WordOutcome.MemoryCapped && expectedOutcome == WordOutcome.Capped))
+                    throw new InvalidDataException("TSV and morphology evidence describe different search outcomes.");
+                var retry = retried?.RetriedIndices.Contains(row.Index) == true ? retried : null;
+                item = BatchInvocationEvidence.WithUnsupportedGrammar(item,
+                    retry is not null ? retriedWarnings : unavailableWarnings);
+                rows[rowIndex] = retry is null
+                    ? row with { Morphology = item }
+                    : row with { Morphology = item, WasRetried = true };
+                rowIndex++;
+            }
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            throw new AssessorUnavailableException(AssessorName, exception.Message);
+        }
+        return rows;
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try { if (File.Exists(path)) File.Delete(path); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+    }
+
+    private static void TryDeleteDirectory(string path)
+    {
+        try { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
     }
 
     // Cleanup never replaces the failure that caused it.
