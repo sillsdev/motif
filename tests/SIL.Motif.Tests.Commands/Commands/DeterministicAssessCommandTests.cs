@@ -53,20 +53,170 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
 
     public sealed class SeededTemplate : IDisposable
     {
+        private readonly string _root =
+            MachineScope.Scratch("SIL.Motif.AssessCommandTemplate", Guid.NewGuid().ToString("N"));
+        private readonly Dictionary<string, string> _sharedParsers = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, AssessedSnapshot> _snapshots = new(StringComparer.Ordinal);
+
         public string SourceDir { get; }
+        public string OneExtraEntrySourceDir { get; }
+        public string TwoExtraEntriesSourceDir { get; }
         public string FwDataFileName { get; }
         public SeededText Seeded { get; }
 
         public SeededTemplate(PristineProjectFixture pristine)
         {
+            Directory.CreateDirectory(_root);
             using var cache = pristine.NewScratch();
             Seeded = SeededProject.SeedText(cache, pristine.Seed);
             new FwDataProjectLoader().SavePrivate(cache);
             SourceDir = Path.GetDirectoryName(cache.ProjectId.Path)!;
             FwDataFileName = Path.GetFileName(cache.ProjectId.Path);
+
+            OneExtraEntrySourceDir = Path.Combine(_root, "extra-1");
+            PristineProjectFixture.CopyFieldWorksProjectFiles(SourceDir, OneExtraEntrySourceDir);
+            using (var oneExtra = new FwDataProjectLoader().LoadScratchCopy(Path.Combine(OneExtraEntrySourceDir, FwDataFileName)))
+            {
+                NonUndoableUnitOfWorkHelper.Do(oneExtra.ActionHandlerAccessor,
+                    () => oneExtra.ServiceLocator.GetInstance<ILexEntryFactory>().Create());
+                new FwDataProjectLoader().SavePrivate(oneExtra);
+            }
+
+            TwoExtraEntriesSourceDir = Path.Combine(_root, "extra-2");
+            PristineProjectFixture.CopyFieldWorksProjectFiles(OneExtraEntrySourceDir, TwoExtraEntriesSourceDir);
+            using (var twoExtra = new FwDataProjectLoader().LoadScratchCopy(Path.Combine(TwoExtraEntriesSourceDir, FwDataFileName)))
+            {
+                NonUndoableUnitOfWorkHelper.Do(twoExtra.ActionHandlerAccessor,
+                    () => twoExtra.ServiceLocator.GetInstance<ILexEntryFactory>().Create());
+                new FwDataProjectLoader().SavePrivate(twoExtra);
+            }
         }
 
-        public void Dispose() { }
+        public string SharedParser(string key, object behaviour, string? grammarDigest = null,
+            string? grammarDigestJson = null, bool differentBytes = false)
+        {
+            var fullKey = differentBytes ? key + "-other-bytes" : key;
+            if (_sharedParsers.TryGetValue(fullKey, out var existing)) return existing;
+            var dir = Path.Combine(_root, "parsers", fullKey);
+            var parser = FakeParser.Copy(dir);
+            FakeParser.BehaveBesideExecutable(parser, behaviour);
+            if (grammarDigest is not null)
+                File.WriteAllText(Path.Combine(dir, "_fake-pangloss-grammar-digest"), grammarDigest);
+            if (grammarDigestJson is not null)
+                File.WriteAllText(Path.Combine(dir, "_fake-pangloss-grammar-digest-json"), grammarDigestJson);
+            if (differentBytes)
+                File.AppendAllText(parser, " ");
+            _sharedParsers[fullKey] = parser;
+            return parser;
+        }
+
+        public (string FwDataPath, string ManagedRoot, AssessCommandResponse First) RestoreSnapshot(
+            string key, string parser, TrialLimits limits, string[] words, bool reuseBefore = true,
+            bool saveExtraEntryAfter = false)
+        {
+            if (!_snapshots.TryGetValue(key, out var snapshot))
+            {
+                var snapRoot = Path.Combine(_root, "snaps", key);
+                var projDir = Path.Combine(snapRoot, "proj");
+                var managedRoot = Path.Combine(snapRoot, "managed");
+                var backupDir = Path.Combine(snapRoot, "backup");
+                Directory.CreateDirectory(managedRoot);
+                Directory.CreateDirectory(backupDir);
+                PristineProjectFixture.CopyFieldWorksProjectFiles(SourceDir, projDir);
+                var fwDataPath = Path.Combine(projDir, FwDataFileName);
+                var request = new AssessRequest(fwDataPath, new SelectionRequest(false, [], words, false, null));
+                var firstOutcome = AssessCommand.AssessWithLimits(request, managedRoot, parser, null,
+                    CancellationToken.None, limits, reuseBefore: reuseBefore);
+                Assert.True(firstOutcome.Succeeded, firstOutcome.Refusal?.Message);
+                var first = firstOutcome.Value!;
+                if (saveExtraEntryAfter)
+                    ReplaceProjectWithExtraEntry(fwDataPath, OneExtraEntrySourceDir, FwDataFileName);
+                var dbPath = ProjectDatabaseCatalog.DatabasePathFor(
+                    new ProjectLocator(Path.GetFullPath(fwDataPath), Path.GetFileNameWithoutExtension(fwDataPath)));
+                StoreFiles.Quiesce(dbPath);
+                MotifDatabase.CheckpointHeldExclusively(dbPath);
+                File.Copy(fwDataPath, Path.Combine(backupDir, FwDataFileName), overwrite: true);
+                File.SetLastWriteTimeUtc(Path.Combine(backupDir, FwDataFileName), File.GetLastWriteTimeUtc(fwDataPath));
+                File.Copy(dbPath, Path.Combine(backupDir, Path.GetFileName(dbPath)), overwrite: true);
+                // Later tests on the same snapshot may trigger retention cleanup of the baseline's evidence files.
+                var backupManaged = Path.Combine(backupDir, "managed");
+                CopyDirectory(managedRoot, backupManaged);
+                snapshot = new AssessedSnapshot(fwDataPath, managedRoot, dbPath, backupDir, backupManaged, first);
+                _snapshots[key] = snapshot;
+            }
+            StoreFiles.Quiesce(snapshot.DbPath);
+            StoreFiles.DeleteOrphanSidecars(snapshot.DbPath);
+            var toml = Path.ChangeExtension(snapshot.FwDataPath, ".motif.toml");
+            if (File.Exists(toml)) File.Delete(toml);
+            var backupFw = Path.Combine(snapshot.BackupDir, FwDataFileName);
+            File.Copy(backupFw, snapshot.FwDataPath, overwrite: true);
+            File.SetLastWriteTimeUtc(snapshot.FwDataPath, File.GetLastWriteTimeUtc(backupFw));
+            var backupDb = Path.Combine(snapshot.BackupDir, Path.GetFileName(snapshot.DbPath));
+            File.Copy(backupDb, snapshot.DbPath, overwrite: true);
+            if (Directory.Exists(snapshot.ManagedRoot))
+                Directory.Delete(snapshot.ManagedRoot, recursive: true);
+            CopyDirectory(snapshot.BackupManagedDir, snapshot.ManagedRoot);
+            return (snapshot.FwDataPath, snapshot.ManagedRoot, snapshot.FirstResponse);
+        }
+
+        private static void CopyDirectory(string source, string destination)
+        {
+            Directory.CreateDirectory(destination);
+            foreach (var directory in Directory.GetDirectories(source, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destination, Path.GetRelativePath(source, directory)));
+            foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+            {
+                var target = Path.Combine(destination, Path.GetRelativePath(source, file));
+                File.Copy(file, target, overwrite: true);
+                File.SetLastWriteTimeUtc(target, File.GetLastWriteTimeUtc(file));
+            }
+        }
+
+        public void Dispose()
+        {
+            foreach (var snapshot in _snapshots.Values)
+                StoreFiles.Quiesce(snapshot.DbPath);
+            try { Directory.Delete(_root, recursive: true); }
+            catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    private sealed record AssessedSnapshot(
+        string FwDataPath,
+        string ManagedRoot,
+        string DbPath,
+        string BackupDir,
+        string BackupManagedDir,
+        AssessCommandResponse FirstResponse);
+
+    private static void ReplaceProjectWithExtraEntry(string fwDataPath, string sourceDir, string fwDataFileName,
+        DateTime? targetLastWriteUtc = null)
+    {
+        var previousWrite = File.GetLastWriteTimeUtc(fwDataPath);
+        File.Copy(Path.Combine(sourceDir, fwDataFileName), fwDataPath, overwrite: true);
+        var nextWrite = targetLastWriteUtc ?? previousWrite.AddMinutes(5);
+        File.SetLastWriteTimeUtc(fwDataPath, nextWrite);
+    }
+
+    private void SaveAnotherEntry(SeededScratch seeded, int extraEntries = 1)
+    {
+        var sourceDir = extraEntries >= 2 ? _template.TwoExtraEntriesSourceDir : _template.OneExtraEntrySourceDir;
+        ReplaceProjectWithExtraEntry(seeded.FwDataPath, sourceDir, _template.FwDataFileName);
+    }
+
+    private string SharedBalayCompleteParser(bool differentBytes = false) =>
+        _template.SharedParser("balay-complete",
+            new { words = new[] { new { word = "balay", outcome = "complete" } } },
+            differentBytes: differentBytes);
+
+    private SeededScratch RestoreBalaySnapshot(string key, string parser, TrialLimits limits,
+        out string root, out AssessCommandResponse first, bool reuseBefore = true, bool saveExtraEntryAfter = false)
+    {
+        var (fwDataPath, managedRoot, response) = _template.RestoreSnapshot(
+            key, parser, limits, ["balay"], reuseBefore, saveExtraEntryAfter);
+        root = managedRoot;
+        first = response;
+        return new SeededScratch(fwDataPath, _template.Seeded);
     }
 
     public DeterministicAssessCommandTests(PristineProjectFixture pristine, SeededTemplate template)
@@ -85,24 +235,19 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
     [Fact]
     public void ARepeatedBeforeAssessmentReusesVerifiedEvidence()
     {
-        using var seeded = NewSeededScratch();
-        var parser = FakeParser.Copy(Path.Combine(_managedRootsParent, "reuse-parser"));
-        FakeParser.BehaveBesideExecutable(parser, new { words = new[] { new { word = "balay", outcome = "complete" } } });
-        var request = new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], ["balay"], false, null));
-        var root = NewManagedRoot();
+        var parser = SharedBalayCompleteParser();
         var limits = new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default);
+        using var seeded = RestoreBalaySnapshot("balay-1s", parser, limits, out var root, out var first);
+        var request = new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], ["balay"], false, null));
 
-        var first = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None, limits,
-            reuseBefore: true);
         var second = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None, limits,
             reuseBefore: true);
 
-        Assert.True(first.Succeeded, first.Refusal?.Message);
         Assert.True(second.Succeeded, second.Refusal?.Message);
         var sourceFolder = Assert.Single(Directory.GetDirectories(Path.Combine(root, "assessment-sources")));
         Assert.True(File.Exists(Path.Combine(sourceFolder, "source.fwdata")));
         Assert.NotEmpty(Directory.GetFiles(Path.Combine(sourceFolder, "WritingSystemStore"), "*.ldml"));
-        var parseId = first.Value!.Measurements.Single(item => item.Kind == "Coverage").AssessmentId;
+        var parseId = first.Measurements.Single(item => item.Kind == "Coverage").AssessmentId;
         Assert.Equal([parseId], second.Value!.AssessmentIds);
         var repository = OpenRepository(seeded.FwDataPath);
         Assert.Equal(SIL.Motif.Host.PanGloss.GrammarExportFormats.FwData,
@@ -123,8 +268,8 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
     public void AGrownWordListFromDeclaredWordsReusesTheSelectionAndParsesOnlyTheDeclaredWord()
     {
         using var seeded = NewSeededScratch();
-        var parser = FakeParser.Copy(Path.Combine(_managedRootsParent, "declared-parser"));
-        FakeParser.BehaveBesideExecutable(parser, new { words = new[] { new { word = "balay", outcome = "complete" }, new { word = "e\u0301a", outcome = "complete" } } });
+        var parser = _template.SharedParser("balay-ea-complete",
+            new { words = new[] { new { word = "balay", outcome = "complete" }, new { word = "e\u0301a", outcome = "complete" } } });
         var root = NewManagedRoot();
         var limits = new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default);
         var first = AssessCommand.AssessWithLimits(new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], ["balay"], false, null)),
@@ -143,8 +288,8 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
     public void TheBeforeReuseKeyCoversWordsLimitsAndParser()
     {
         using var seeded = NewSeededScratch();
-        var parser = FakeParser.Copy(Path.Combine(_managedRootsParent, "key-parser"));
-        FakeParser.BehaveBesideExecutable(parser, new { words = new[] { new { word = "balay", outcome = "complete" }, new { word = "ba", outcome = "complete" } } });
+        var parser = _template.SharedParser("partial-balay-ba",
+            new { words = new[] { new { word = "balay", outcome = "complete" }, new { word = "ba", outcome = "complete" } } });
         var root = NewManagedRoot();
         var limits = new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default);
         var request = new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], ["balay"], false, null));
@@ -160,9 +305,9 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
         Assert.True(longerResult.Succeeded, longerResult.Refusal?.Code + ": " + longerResult.Refusal?.Message);
         Assert.Equal(new ParseReuseReport(1, 1, null), longerResult.Value!.ParseReuse);
 
-        var other = FakeParser.Copy(Path.Combine(_managedRootsParent, "key-parser-other"));
-        FakeParser.BehaveBesideExecutable(other, new { words = new[] { new { word = "balay", outcome = "complete" } } });
-        File.AppendAllText(other, " ");
+        var other = _template.SharedParser("partial-balay-ba",
+            new { words = new[] { new { word = "balay", outcome = "complete" }, new { word = "ba", outcome = "complete" } } },
+            differentBytes: true);
         using var database = OpenDatabase(seeded.FwDataPath);
         var assessments = new AssessmentRepository(database);
         var token = CurrentBaselineToken(seeded.FwDataPath);
@@ -184,10 +329,9 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
     [Fact]
     public void AReuseKeepsALongerEarlierSafetyNetAndSaysWhereItCameFrom()
     {
-        using var seeded = NewSeededScratch();
-        var (parser, request, root) = NetFixture(seeded, "net-keep");
+        var parser = SharedBalayCompleteParser();
         var earlier = new TrialLimits(TimeSpan.FromHours(5), ParserWorkLimit.Default);
-        Assert.True(AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None, earlier, reuseBefore: true).Succeeded);
+        using var seeded = RestoreBalaySnapshot("balay-5h", parser, earlier, out _, out _);
 
         var adopted = SIL.Motif.Commands.JobCommands.FreezeTrialLimitsForReuse(
             new SIL.Motif.Commands.Requests.EnqueueTrialRequest(seeded.FwDataPath, "1.0", "x") { Limits = null }, parser);
@@ -200,10 +344,9 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
     [Fact]
     public void AShorterEarlierSafetyNetNeverPinsTheLimit()
     {
-        using var seeded = NewSeededScratch();
-        var (parser, request, root) = NetFixture(seeded, "net-max");
-        Assert.True(AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
-            new TrialLimits(TimeSpan.FromSeconds(3), ParserWorkLimit.Default), reuseBefore: true).Succeeded);
+        var parser = SharedBalayCompleteParser();
+        using var seeded = RestoreBalaySnapshot("balay-3s", parser,
+            new TrialLimits(TimeSpan.FromSeconds(3), ParserWorkLimit.Default), out _, out _);
         var current = new TrialLimits(TimeSpan.FromSeconds(20), ParserWorkLimit.Default);
 
         var result = AdoptNet(seeded, current, parser);
@@ -216,10 +359,9 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
     [Fact]
     public void TheEarlierSafetyNetIsSkippedUnlessTheMeasurementIsTheSame()
     {
-        using var seeded = NewSeededScratch();
-        var (parser, request, root) = NetFixture(seeded, "net-skip");
-        Assert.True(AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
-            new TrialLimits(TimeSpan.FromHours(5), ParserWorkLimit.Default), reuseBefore: true).Succeeded);
+        var parser = SharedBalayCompleteParser();
+        using var seeded = RestoreBalaySnapshot("balay-5h", parser,
+            new TrialLimits(TimeSpan.FromHours(5), ParserWorkLimit.Default), out _, out _);
         var asking = new TrialLimits(TimeSpan.FromSeconds(2), ParserWorkLimit.Default);
         var token = CurrentBaselineToken(seeded.FwDataPath);
         var changedBaseline = new SIL.Motif.Contract.Baselines.BaselineToken(token.ProjectIdentity,
@@ -241,9 +383,7 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
                 Assert.Null(result.Detail);
             }
 
-            var otherParser = Path.Combine(_managedRootsParent, "net-skip-other-parser");
-            File.Copy(parser, otherParser, overwrite: true);
-            File.AppendAllText(otherParser, "different executable bytes");
+            var otherParser = SharedBalayCompleteParser(differentBytes: true);
             var byBytes = SIL.Motif.Commands.Assess.BeforeAssessmentReuse.AdoptEarlierSafetyNet(database, token, asking, otherParser);
             Assert.Equal(asking, byBytes.Limits);
             Assert.Null(byBytes.Detail);
@@ -266,8 +406,8 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
     public void IncompleteBeforeWordsAreNeverReused(string outcome)
     {
         using var seeded = NewSeededScratch();
-        var parser = FakeParser.Copy(Path.Combine(_managedRootsParent, "incomplete-parser"));
-        FakeParser.BehaveBesideExecutable(parser, new { words = new[] { new { word = "balay", outcome } } });
+        var parser = _template.SharedParser("balay-" + outcome,
+            new { words = new[] { new { word = "balay", outcome } } });
         var request = new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], ["balay"], false, null));
         var root = NewManagedRoot();
         var limits = new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default);
@@ -310,11 +450,11 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
     [Fact]
     public void WordsThatCompletedUnderASmallerLimitAreReusedUnderALargerOne()
     {
-        using var seeded = NewSeededScratch();
-        var (parser, request, root) = NetFixture(seeded, "smaller-limit");
-        var first = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
-            new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default), reuseBefore: true);
-        var id = first.Value!.Measurements.Single(item => item.Kind == "Coverage").AssessmentId;
+        var parser = SharedBalayCompleteParser();
+        using var seeded = RestoreBalaySnapshot("balay-1s", parser,
+            new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default), out var root, out var first);
+        var request = new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], ["balay"], false, null));
+        var id = first.Measurements.Single(item => item.Kind == "Coverage").AssessmentId;
 
         var second = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
             new TrialLimits(TimeSpan.FromSeconds(3), ParserWorkLimit.Default), reuseBefore: true);
@@ -327,11 +467,11 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
     [Fact]
     public void WordsThatCompletedUnderALargerLimitAreNotReusedUnderASmallerOne()
     {
-        using var seeded = NewSeededScratch();
-        var (parser, request, root) = NetFixture(seeded, "larger-limit");
-        var first = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
-            new TrialLimits(TimeSpan.FromSeconds(3), ParserWorkLimit.Default), reuseBefore: true);
-        var id = first.Value!.Measurements.Single(item => item.Kind == "Coverage").AssessmentId;
+        var parser = SharedBalayCompleteParser();
+        using var seeded = RestoreBalaySnapshot("balay-3s", parser,
+            new TrialLimits(TimeSpan.FromSeconds(3), ParserWorkLimit.Default), out var root, out var first);
+        var request = new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], ["balay"], false, null));
+        var id = first.Measurements.Single(item => item.Kind == "Coverage").AssessmentId;
 
         var second = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
             new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default), reuseBefore: true);
@@ -346,8 +486,8 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
     public void ATimedOutWordUnderASmallerLimitIsParsedAgainUnderALargerOne()
     {
         using var seeded = NewSeededScratch();
-        var parser = FakeParser.Copy(Path.Combine(_managedRootsParent, "timed-out-smaller"));
-        FakeParser.BehaveBesideExecutable(parser, new { words = new[] { new { word = "balay", outcome = "timed-out" } } });
+        var parser = _template.SharedParser("balay-timed-out",
+            new { words = new[] { new { word = "balay", outcome = "timed-out" } } });
         var request = new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], ["balay"], false, null));
         var root = NewManagedRoot();
         var first = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
@@ -366,8 +506,8 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
     public void TheWorkComparisonSurvivesASmallerLimitReuse()
     {
         using var seeded = NewSeededScratch();
-        var parser = FakeParser.Copy(Path.Combine(_managedRootsParent, "work-compare"));
-        FakeParser.BehaveBesideExecutable(parser, new { words = new[] { new { word = "balay", outcome = "complete", parserWork = 100L } } });
+        var parser = _template.SharedParser("balay-work-100",
+            new { words = new[] { new { word = "balay", outcome = "complete", parserWork = 100L } } });
         var request = new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], ["balay"], false, null));
         var root = NewManagedRoot();
         var before = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
@@ -391,8 +531,8 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
     public void TheWorkComparisonStaysAtEqualLimitsWhenTheBaselineHasAWorkCappedWord()
     {
         using var seeded = NewSeededScratch();
-        var parser = FakeParser.Copy(Path.Combine(_managedRootsParent, "work-capped"));
-        FakeParser.BehaveBesideExecutable(parser, new { words = new[] { new { word = "balay", outcome = "capped", parserWork = 100L } } });
+        var parser = _template.SharedParser("balay-capped-work-100",
+            new { words = new[] { new { word = "balay", outcome = "capped", parserWork = 100L } } });
         var request = new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], ["balay"], false, null));
         var root = NewManagedRoot();
         var limits = new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default);
@@ -413,22 +553,21 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
     [Fact]
     public void ABoundBeforeRecordMatchesTheLaterBaselineOnlyThroughItsBinding()
     {
-        using var seeded = NewSeededScratch();
-        var (parser, request, root) = NetFixture(seeded, "bound-match");
-        var first = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
-            new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default), reuseBefore: true);
+        var parser = SharedBalayCompleteParser();
+        using var seeded = RestoreBalaySnapshot("balay-1s", parser,
+            new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default), out var root, out var first);
+        var request = new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], ["balay"], false, null));
         SIL.Motif.Worker.Store.AssessmentRecord record;
         using (var selectedDatabase = OpenDatabase(seeded.FwDataPath))
         {
             record = new SIL.Motif.Worker.Store.AssessmentRepository(selectedDatabase).GetSelected(
-                first.Value!.Measurements.Single(item => item.Kind == "Coverage").AssessmentId);
+                first.Measurements.Single(item => item.Kind == "Coverage").AssessmentId);
             new SIL.Motif.Worker.Store.BeforeAssessmentBindingRepository(selectedDatabase)
                 .Bind(record.AssessmentId, CurrentBaselineToken(seeded.FwDataPath).SemanticIdentity);
         }
-        NonUndoableUnitOfWorkHelper.Do(seeded.Cache.ActionHandlerAccessor,
-            () => seeded.Cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create());
-        new FwDataProjectLoader().SavePrivate(seeded.Cache);
-        File.SetLastWriteTimeUtc(seeded.FwDataPath, first.Value.Baseline.SourceLastWriteUtc.AddMinutes(5).UtcDateTime);
+        seeded.Dispose();
+        SaveAnotherEntry(seeded);
+        File.SetLastWriteTimeUtc(seeded.FwDataPath, first.Baseline.SourceLastWriteUtc.AddMinutes(5).UtcDateTime);
         AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
             new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default), reuseBefore: true);
         var later = CurrentBaselineToken(seeded.FwDataPath);
@@ -444,15 +583,14 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
     [Fact]
     public void AGrammarChangeRefusesReuseAndSaysSo()
     {
-        using var seeded = NewSeededScratch();
-        var (parser, request, root) = NetFixture(seeded, "grammar-change");
+        var parser = SharedBalayCompleteParser();
         var limits = new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default);
-        var first = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None, limits, reuseBefore: true);
-        var id = first.Value!.Measurements.Single(item => item.Kind == "Coverage").AssessmentId;
-        NonUndoableUnitOfWorkHelper.Do(seeded.Cache.ActionHandlerAccessor,
-            () => seeded.Cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create());
-        new FwDataProjectLoader().SavePrivate(seeded.Cache);
-        File.SetLastWriteTimeUtc(seeded.FwDataPath, first.Value.Baseline.SourceLastWriteUtc.AddMinutes(5).UtcDateTime);
+        using var seeded = RestoreBalaySnapshot("balay-1s", parser, limits, out var root, out var first);
+        var request = new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], ["balay"], false, null));
+        var id = first.Measurements.Single(item => item.Kind == "Coverage").AssessmentId;
+        seeded.Dispose();
+        SaveAnotherEntry(seeded);
+        File.SetLastWriteTimeUtc(seeded.FwDataPath, first.Baseline.SourceLastWriteUtc.AddMinutes(5).UtcDateTime);
 
         var second = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None, limits, reuseBefore: true);
 
@@ -460,34 +598,42 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
         Assert.Equal(new ParseReuseReport(0, 1, "no earlier before-evidence for this grammar"), second.Value.ParseReuse);
     }
 
-    private static void OneGrammarForEverySave(string parser) => File.WriteAllText(
-        Path.Combine(Path.GetDirectoryName(parser)!, "_fake-pangloss-grammar-digest"), new string('a', 64));
+    private static readonly string SameGrammarDigest = new('a', 64);
 
-    // A save that changes the project and none of the words measured.
-    private static void SaveAnotherEntry(SeededScratch seeded)
+    private string SharedOneGrammarBalayBaParser(bool differentBytes = false) =>
+        _template.SharedParser("partial-one-grammar-balay-ba",
+            new { words = new[] { new { word = "balay", outcome = "complete" }, new { word = "ba", outcome = "complete" } } },
+            grammarDigest: SameGrammarDigest,
+            differentBytes: differentBytes);
+
+    private SeededScratch RestoreOneGrammarSavedSnapshot(string parser, out string root, out AssessCommandResponse first)
     {
-        using var cache = new FwDataProjectLoader().LoadScratchCopy(seeded.FwDataPath);
-        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor,
-            () => cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create());
-        new FwDataProjectLoader().SavePrivate(cache);
+        var (fwDataPath, managedRoot, response) = _template.RestoreSnapshot(
+            "partial-one-grammar-balay-ba-saved",
+            parser,
+            new TrialLimits(TimeSpan.FromSeconds(3), ParserWorkLimit.Default),
+            ["balay"],
+            reuseBefore: true,
+            saveExtraEntryAfter: true);
+        root = managedRoot;
+        first = response;
+        return new SeededScratch(fwDataPath, _template.Seeded);
     }
 
     [Fact]
     public void ASaveThatLeavesTheGrammarAloneParsesOnlyTheNewWords()
     {
-        using var seeded = NewSeededScratch();
-        var (parser, root, limits) = PartialFixture("same-grammar", "balay", "ba");
-        OneGrammarForEverySave(parser);
-        var first = AssessWords(seeded, parser, root, limits, "balay");
+        var parser = SharedOneGrammarBalayBaParser();
+        var limits = new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default);
+        using var seeded = RestoreOneGrammarSavedSnapshot(parser, out var root, out var first);
         var parsed = first.Measurements.Single(item => item.Kind == "Coverage").AssessmentId;
 
-        SaveAnotherEntry(seeded);
-        var same = AssessWords(seeded, parser, root, limits, "balay");
+        var same = AssessWords(seeded, parser, root, limits with { PerWordLimit = TimeSpan.FromSeconds(3) }, "balay");
 
         Assert.Equal(new ParseReuseReport(1, 0, null), same.ParseReuse);
         Assert.Contains(parsed, same.AssessmentIds);
-        SaveAnotherEntry(seeded);
-        var grown = AssessWords(seeded, parser, root, limits, "balay", "ba");
+        SaveAnotherEntry(seeded, extraEntries: 2);
+        var grown = AssessWords(seeded, parser, root, limits with { PerWordLimit = TimeSpan.FromSeconds(3) }, "balay", "ba");
         Assert.Equal(new ParseReuseReport(1, 1, null), grown.ParseReuse);
         Assert.Equal(["ba"], ParsedWordsOf(seeded, grown));
         var repository = OpenRepository(seeded.FwDataPath);
@@ -504,12 +650,24 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
     [InlineData("time limit")]
     public void AnotherSaveNeverCarriesAParseMadeUnderAnotherGrammarParserOrLimit(string changed)
     {
-        using var seeded = NewSeededScratch();
-        var (parser, root, limits) = PartialFixture("other-" + changed.Replace(' ', '-'), "balay", "ba");
-        if (changed != "grammar") OneGrammarForEverySave(parser);
-        AssessWords(seeded, parser, root, limits with { PerWordLimit = TimeSpan.FromSeconds(3) }, "balay");
-        SaveAnotherEntry(seeded);
-        if (changed == "parser") File.AppendAllText(parser, " ");
+        var limits = new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default);
+        SeededScratch seeded;
+        string parser;
+        string root;
+        if (changed == "grammar")
+        {
+            seeded = NewSeededScratch();
+            (parser, root, limits) = PartialFixture("other-grammar", "balay", "ba");
+            AssessWords(seeded, parser, root, limits with { PerWordLimit = TimeSpan.FromSeconds(3) }, "balay");
+            SaveAnotherEntry(seeded);
+        }
+        else
+        {
+            parser = SharedOneGrammarBalayBaParser();
+            seeded = RestoreOneGrammarSavedSnapshot(parser, out root, out _);
+        }
+        using var scratch = seeded;
+        var nextParser = changed == "parser" ? SharedOneGrammarBalayBaParser(differentBytes: true) : parser;
         var next = changed switch
         {
             "work limit" => limits with { PerWordLimit = TimeSpan.FromSeconds(3), PerWordParserWorkLimit = 123_456 },
@@ -517,7 +675,7 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
             _ => limits with { PerWordLimit = TimeSpan.FromSeconds(3) },
         };
 
-        var second = AssessWords(seeded, parser, root, next, "balay", "ba");
+        var second = AssessWords(seeded, nextParser, root, next, "balay", "ba");
 
         Assert.Equal(0, second.ParseReuse!.ReusedWords);
         Assert.Equal(["ba", "balay"], ParsedWordsOf(seeded, second));
@@ -529,7 +687,7 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
         using var seeded = NewSeededScratch();
         var word = SeededProject.AnalysedWordForm;
         var (parser, root, limits) = PartialFixture("same-grammar-opinion", word);
-        OneGrammarForEverySave(parser);
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(parser)!, "_fake-pangloss-grammar-digest"), SameGrammarDigest);
         AssessWords(seeded, parser, root, limits, word);
         using (var cache = new FwDataProjectLoader().LoadScratchCopy(seeded.FwDataPath))
         {
@@ -553,8 +711,11 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
     public void AnotherSaveNeverCarriesWhenDigestIsIncompleteWrongSemanticsOrMalformed(string caseName, string rawJson)
     {
         using var seeded = NewSeededScratch();
-        var (parser, root, limits) = PartialFixture("bad-digest-" + caseName, "balay", "ba");
-        File.WriteAllText(Path.Combine(Path.GetDirectoryName(parser)!, "_fake-pangloss-grammar-digest-json"), rawJson);
+        var parser = _template.SharedParser("bad-digest-" + caseName,
+            new { words = new[] { new { word = "balay", outcome = "complete" }, new { word = "ba", outcome = "complete" } } },
+            grammarDigestJson: rawJson);
+        var root = NewManagedRoot();
+        var limits = new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default);
         AssessWords(seeded, parser, root, limits, "balay");
         SaveAnotherEntry(seeded);
 
@@ -607,12 +768,6 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
         Assert.Equal(7, Assert.Single(updated.Words!).OccurrenceCount);
     }
 
-    private static void ParserTakes(string parser, double elapsedMs) =>
-        FakeParser.BehaveBesideExecutable(parser, new
-        {
-            words = new[] { new { word = "balay", outcome = "complete", elapsedMs, parserWork = 1_000_000L } },
-        });
-
     private static AssessCommandResponse Ok(SIL.Motif.Contract.Commands.CommandOutcome<AssessCommandResponse> outcome)
     {
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
@@ -623,14 +778,16 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
     public void TwoAssessRunsWithDifferentLatestRatesResolveTheSameTimeLimit()
     {
         using var seeded = NewSeededScratch();
-        var (parser, request, root) = NetFixture(seeded, "rate-stable");
-        ParserTakes(parser, 50_000);
+        var (_, request, root) = NetFixture(seeded, "rate-stable");
+        var slowParser = _template.SharedParser("balay-elapsed-50000",
+            new { words = new[] { new { word = "balay", outcome = "complete", elapsedMs = 50_000d, parserWork = 1_000_000L } } });
+        var fastParser = _template.SharedParser("balay-elapsed-1",
+            new { words = new[] { new { word = "balay", outcome = "complete", elapsedMs = 1d, parserWork = 1_000_000L } } });
         // Each run sizes its net from the run before it; a run after a slow one asks for a long net.
-        var typical = Ok(AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None, null));
-        ParserTakes(parser, 1);
-        var afterSlow = Ok(AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None, null));
+        var typical = Ok(AssessCommand.AssessWithLimits(request, root, slowParser, null, CancellationToken.None, null));
+        var afterSlow = Ok(AssessCommand.AssessWithLimits(request, root, fastParser, null, CancellationToken.None, null));
         // The latest rate is now fast, which alone would size a short net; the longer one stays.
-        var afterFast = Ok(AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None, null));
+        var afterFast = Ok(AssessCommand.AssessWithLimits(request, root, fastParser, null, CancellationToken.None, null));
 
         Assert.True(afterSlow.PerWordTimeLimitMs > typical.PerWordTimeLimitMs);
         Assert.Equal(afterSlow.PerWordTimeLimitMs, afterFast.PerWordTimeLimitMs);
@@ -640,8 +797,9 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
     public void AnAssessAfterATrialResolvesTheTrialsLimitSoTheNextTrialReusesItsBeforeParse()
     {
         using var seeded = NewSeededScratch();
-        var (parser, request, root) = NetFixture(seeded, "assess-after-trial");
-        ParserTakes(parser, 1);
+        var (_, request, root) = NetFixture(seeded, "assess-after-trial");
+        var parser = _template.SharedParser("balay-elapsed-1",
+            new { words = new[] { new { word = "balay", outcome = "complete", elapsedMs = 1d, parserWork = 1_000_000L } } });
         var trialLimits = SIL.Motif.Commands.JobCommands.FreezeTrialLimitsForReuse(
             new SIL.Motif.Commands.Requests.EnqueueTrialRequest(seeded.FwDataPath, "1.0", "x") { Limits = null }, parser).Value!.Limits!;
         Ok(AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None, trialLimits, reuseBefore: true));
@@ -660,10 +818,9 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
     [Fact]
     public void AnExplicitTimeLimitOrWorkLimitOverridesTheResolvedOne()
     {
-        using var seeded = NewSeededScratch();
-        var (parser, _, root) = NetFixture(seeded, "explicit-wins");
-        Ok(AssessCommand.AssessWithLimits(new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], ["balay"], false, null)),
-            root, parser, null, CancellationToken.None, new TrialLimits(TimeSpan.FromHours(5), ParserWorkLimit.Default)));
+        var parser = SharedBalayCompleteParser();
+        using var seeded = RestoreBalaySnapshot("balay-5h", parser,
+            new TrialLimits(TimeSpan.FromHours(5), ParserWorkLimit.Default), out var root, out _);
         var typed = new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], ["balay"], false, null),
             PerWordLimitMs: 7_000, PerWordParserWorkLimit: new ParserWorkLimit(123));
 
@@ -676,10 +833,9 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
     [Fact]
     public void TheAssessJsonCarriesTheResolvedLimits()
     {
-        using var seeded = NewSeededScratch();
-        var (parser, request, root) = NetFixture(seeded, "json-limits");
-        var assessed = Ok(AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
-            new TrialLimits(TimeSpan.FromSeconds(9), new ParserWorkLimit(555))));
+        var parser = SharedBalayCompleteParser();
+        using var seeded = RestoreBalaySnapshot("balay-9s-555", parser,
+            new TrialLimits(TimeSpan.FromSeconds(9), new ParserWorkLimit(555)), out _, out var assessed);
 
         var full = SIL.Motif.Commands.Assess.AssessSummary.Full(assessed);
         var page = SIL.Motif.Commands.Assess.AssessSummary.Page(assessed, 0, 10, detailed: false);
@@ -709,10 +865,9 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
     [Fact]
     public void TheAssessJsonNamesTheMeasuredPopulation()
     {
-        using var seeded = NewSeededScratch();
-        var (parser, request, root) = NetFixture(seeded, "json-population");
-        var assessed = Ok(AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
-            new TrialLimits(TimeSpan.FromSeconds(9), new ParserWorkLimit(555))));
+        var parser = SharedBalayCompleteParser();
+        using var seeded = RestoreBalaySnapshot("balay-9s-555", parser,
+            new TrialLimits(TimeSpan.FromSeconds(9), new ParserWorkLimit(555)), out _, out var assessed);
 
         Assert.Equal(1, assessed.Population!.Count!.Value);
         foreach (var node in new[] { SIL.Motif.Commands.Assess.AssessSummary.Full(assessed),
@@ -727,8 +882,9 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
 
     private (string Parser, string Root, TrialLimits Limits) PartialFixture(string name, params string[] words)
     {
-        var parser = FakeParser.Copy(Path.Combine(_managedRootsParent, name));
-        FakeParser.BehaveBesideExecutable(parser, new { words = words.Select(word => new { word, outcome = "complete" }).ToArray() });
+        var key = "partial-" + string.Join("-", words.Order(StringComparer.Ordinal));
+        var parser = _template.SharedParser(key,
+            new { words = words.Select(word => new { word, outcome = "complete" }).ToArray() });
         return (parser, NewManagedRoot(), new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default));
     }
 
@@ -794,9 +950,11 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
         using var seeded = NewSeededScratch();
         var (parser, root, limits) = PartialFixture("partial-parser", "balay", "ba");
         AssessWords(seeded, parser, root, limits, "balay");
-        File.AppendAllText(parser, " ");
+        var otherParser = _template.SharedParser("partial-ba-balay",
+            new { words = new[] { new { word = "balay", outcome = "complete" }, new { word = "ba", outcome = "complete" } } },
+            differentBytes: true);
 
-        var second = AssessWords(seeded, parser, root, limits, "balay", "ba");
+        var second = AssessWords(seeded, otherParser, root, limits, "balay", "ba");
 
         Assert.Equal(0, second.ParseReuse!.ReusedWords);
         Assert.Equal(["ba", "balay"], ParsedWordsOf(seeded, second));
@@ -898,9 +1056,10 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
 
     private (string Parser, AssessRequest Request, string Root) NetFixture(SeededScratch seeded, string name)
     {
-        var parser = FakeParser.Copy(Path.Combine(_managedRootsParent, name));
-        FakeParser.BehaveBesideExecutable(parser, new { words = new[] { new { word = "balay", outcome = "complete" } } });
-        return (parser, new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], ["balay"], false, null)), NewManagedRoot());
+        _ = name;
+        return (SharedBalayCompleteParser(),
+            new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], ["balay"], false, null)),
+            NewManagedRoot());
     }
 
     private SIL.Motif.Commands.Assess.BeforeAssessmentReuse.AdoptedSafetyNet AdoptNet(SeededScratch seeded, TrialLimits limits, string parser)
@@ -922,8 +1081,7 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
     public void BeforeWithoutCorrectnessReusesVerifiedEvidence()
     {
         using var seeded = NewSeededScratch();
-        var parser = FakeParser.Copy(Path.Combine(_managedRootsParent, "no-correctness-parser"));
-        FakeParser.BehaveBesideExecutable(parser, new { words = new[] { new { word = "balay", outcome = "complete" } } });
+        var parser = SharedBalayCompleteParser();
         var scope = new SIL.Motif.Host.Config.AssessmentScopeConfiguration(
             "default", "all", "pangloss", ["Coverage"], TimeSpan.FromSeconds(1));
         var config = new SIL.Motif.Host.Config.ProjectConfiguration([scope], gateOnRegression: false);
@@ -943,16 +1101,11 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
     [Fact]
     public void ChangedBeforeInputsCauseANewAssessment()
     {
-        using var seeded = NewSeededScratch();
-        var parser = FakeParser.Copy(Path.Combine(_managedRootsParent, "invalidation-parser"));
-        FakeParser.BehaveBesideExecutable(parser, new { words = new[] { new { word = "balay", outcome = "complete" } } });
-        var request = new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], ["balay"], false, null));
-        var root = NewManagedRoot();
+        var parser = SharedBalayCompleteParser();
         var limits = new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default);
-        var first = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None, limits,
-            reuseBefore: true);
-        Assert.True(first.Succeeded, first.Refusal?.Message);
-        var id = first.Value!.Measurements.Single(item => item.Kind == "Coverage").AssessmentId;
+        using var seeded = RestoreBalaySnapshot("balay-1s", parser, limits, out var root, out var first);
+        var request = new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], ["balay"], false, null));
+        var id = first.Measurements.Single(item => item.Kind == "Coverage").AssessmentId;
 
         {
             using var database = OpenDatabase(seeded.FwDataPath);
@@ -990,29 +1143,45 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
             AssertNoReuse(selection, new AssessmentScope.Words(baseScope.Words, collect, baseScope.PerWordLimit, new ParserWorkLimit(100)), parser,
                 "parser work limit", "work-limit");
 
-            var otherHashParser = FakeParser.Copy(Path.Combine(_managedRootsParent, "invalidation-parser-hash"));
-            FakeParser.BehaveBesideExecutable(otherHashParser, new { words = new[] { new { word = "balay", outcome = "complete" } } });
-            File.AppendAllText(otherHashParser, "different executable bytes");
+            var otherHashParser = SharedBalayCompleteParser(differentBytes: true);
             AssertNoReuse(selection, scope, otherHashParser, "different parser", "parser-hash");
 
             var versionFile = Path.Combine(Path.GetDirectoryName(parser)!, "_fake-pangloss-version");
-            File.WriteAllText(versionFile, "pangloss 99.1.0");
-            AssertNoReuse(selection, scope, parser, "different parser", "parser-version");
-            File.Delete(versionFile);
+            try
+            {
+                File.WriteAllText(versionFile, "pangloss 99.1.0");
+                AssertNoReuse(selection, scope, parser, "different parser", "parser-version");
+            }
+            finally
+            {
+                if (File.Exists(versionFile)) File.Delete(versionFile);
+            }
             AssertReused("after deleting version override");
 
             var tsvPath = record.Invocation!.TsvPath!;
             var tsvBytes = File.ReadAllBytes(tsvPath);
-            File.AppendAllText(tsvPath, "corruption");
-            AssertNoReuse(selection, scope, parser, "missing or changed", "artifact");
-            File.WriteAllBytes(tsvPath, tsvBytes);
+            try
+            {
+                File.AppendAllText(tsvPath, "corruption");
+                AssertNoReuse(selection, scope, parser, "missing or changed", "artifact");
+            }
+            finally
+            {
+                File.WriteAllBytes(tsvPath, tsvBytes);
+            }
             AssertReused("after restoring tsv");
 
             var analysesPath = record.Invocation.AnalysesPath!;
             var analysesBytes = File.ReadAllBytes(analysesPath);
-            File.Delete(analysesPath);
-            AssertNoReuse(selection, scope, parser, "stored evidence could not be read", "missing-artifact");
-            File.WriteAllBytes(analysesPath, analysesBytes);
+            try
+            {
+                File.Delete(analysesPath);
+                AssertNoReuse(selection, scope, parser, "stored evidence could not be read", "missing-artifact");
+            }
+            finally
+            {
+                File.WriteAllBytes(analysesPath, analysesBytes);
+            }
             AssertReused("after restoring analyses");
 
             string originalEvidence;
@@ -1056,10 +1225,9 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
             RestoreEvidence("after restoring missing-grammar-format");
         }
 
-        NonUndoableUnitOfWorkHelper.Do(seeded.Cache.ActionHandlerAccessor,
-            () => seeded.Cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create());
-        new FwDataProjectLoader().SavePrivate(seeded.Cache);
-        File.SetLastWriteTimeUtc(seeded.FwDataPath, first.Value.Baseline.SourceLastWriteUtc.AddMinutes(5).UtcDateTime);
+        seeded.Dispose();
+        SaveAnotherEntry(seeded);
+        File.SetLastWriteTimeUtc(seeded.FwDataPath, first.Baseline.SourceLastWriteUtc.AddMinutes(5).UtcDateTime);
         var afterBaseline = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None, limits,
             reuseBefore: true);
         Assert.True(afterBaseline.Succeeded, afterBaseline.Refusal?.Message);
@@ -1110,8 +1278,7 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
     public void ACapitalisedSelectionWordIsAssessedWithItsLowercaseWordformAsARowOfItsOwn()
     {
         using var seeded = NewSeededScratch();
-        var parser = FakeParser.Copy(Path.Combine(_managedRootsParent, "lowercase-parser"));
-        FakeParser.BehaveBesideExecutable(parser, new { words = new[] { new { word = "balay", outcome = "complete" } } });
+        var parser = SharedBalayCompleteParser();
         using var invoker = new PanGlossInvoker(parser,
             new MachinePanGlossQueue(["Local\\MotifAssessLowercase-" + Guid.NewGuid().ToString("N")]));
         var assessor = new PanGlossAssessor(new AssessmentRunStore(WorkspaceOwnership.Bootstrap(NewManagedRoot())), invoker);
@@ -2092,11 +2259,8 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
             onProgress: null, CancellationToken.None);
         Assert.True(first.Succeeded, first.Refusal?.Message);
 
-        var cache = seeded.Cache;
-        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor,
-            () => cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create());
-        new FwDataProjectLoader().SavePrivate(cache);
-        File.SetLastWriteTimeUtc(seeded.FwDataPath, first.Value!.Baseline.SourceLastWriteUtc.AddMinutes(5).UtcDateTime);
+        ReplaceProjectWithExtraEntry(seeded.FwDataPath, _template.OneExtraEntrySourceDir, _template.FwDataFileName,
+            first.Value!.Baseline.SourceLastWriteUtc.AddMinutes(5).UtcDateTime);
 
         var second = AssessCommand.Run(
             new AssessRequest(seeded.FwDataPath, AllWordforms), managedRoot, NewAssessor(), invoker,
@@ -2121,11 +2285,8 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
             onProgress: null, CancellationToken.None);
         Assert.True(first.Succeeded, first.Refusal?.Message);
 
-        var cache = seeded.Cache;
-        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor,
-            () => cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create());
-        new FwDataProjectLoader().SavePrivate(cache);
-        File.SetLastWriteTimeUtc(seeded.FwDataPath, first.Value!.Baseline.SourceLastWriteUtc.AddMinutes(-5).UtcDateTime);
+        ReplaceProjectWithExtraEntry(seeded.FwDataPath, _template.OneExtraEntrySourceDir, _template.FwDataFileName,
+            first.Value!.Baseline.SourceLastWriteUtc.AddMinutes(-5).UtcDateTime);
 
         var second = AssessCommand.Run(
             new AssessRequest(seeded.FwDataPath, AllWordforms), managedRoot, NewAssessor(), invoker,
@@ -2745,7 +2906,11 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
         public SeededText Seeded => seeded;
         public LcmCache Cache => _cache ??= new FwDataProjectLoader().LoadScratchCopy(fwDataPath);
 
-        public void Dispose() => _cache?.Dispose();
+        public void Dispose()
+        {
+            _cache?.Dispose();
+            _cache = null;
+        }
     }
 
     internal static IAssessmentRepository OpenRepository(string fwDataPath)
