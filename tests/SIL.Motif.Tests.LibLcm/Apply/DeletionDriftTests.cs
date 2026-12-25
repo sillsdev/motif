@@ -308,6 +308,130 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
         Assert.Equal(newFormId.ToGuid(), probe.Entry.LexemeFormOA.Guid);
     }
 
+    [Fact]
+    public void RemovingAParagraphRefusesWhenABackTranslationWasAddedAfterTheDryRun()
+    {
+        ICmPossibility item = null!;
+        IStTxtPara removed = null!, kept = null!;
+        var ws = _cache.DefaultAnalWs;
+        NonUndo(() =>
+        {
+            var services = _cache.ServiceLocator;
+            var list = _cache.LangProject.LexDbOA.DomainTypesOA ??= services.GetInstance<ICmPossibilityListFactory>().Create();
+            item = services.GetInstance<ICmPossibilityFactory>().Create();
+            list.PossibilitiesOS.Add(item);
+            var text = services.GetInstance<IStTextFactory>().Create();
+            item.DiscussionOA = text;
+            removed = services.GetInstance<IStTxtParaFactory>().Create();
+            kept = services.GetInstance<IStTxtParaFactory>().Create();
+            text.ParagraphsOS.Add(removed);
+            text.ParagraphsOS.Add(kept);
+            removed.Contents = TsStringUtils.MakeString("first", ws);
+            kept.Contents = TsStringUtils.MakeString("second", ws);
+        });
+        var payload = new TextParagraphsPayload(
+            "CmPossibility.Discussion",
+            [Id(kept)],
+            [],
+            [Id(removed)],
+            new Dictionary<string, TextParagraphExpected>
+            {
+                [Id(removed)] = new("first", removed.StyleName ?? "", TextParagraphsHandler.Digest(removed)),
+            });
+        var proposal = Proposal(new OperationEnvelope(CanonicalId.Mint(), TextParagraphsOperationKinds.Set, null,
+            CanonicalId.FromGuid(item.Guid), payload.ToJson()));
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        NonUndo(() =>
+        {
+            var backType = _cache.ServiceLocator.GetInstance<ICmPossibilityRepository>().GetObject(CmPossibilityTags.kguidTranBackTranslation);
+            var translation = _cache.ServiceLocator.GetInstance<ICmTranslationFactory>().Create(removed, backType);
+            translation.Translation.set_String(ws, TsStringUtils.MakeString("translated later", ws));
+        });
+
+        var refusal = Assert.Throws<PreconditionRefusal>(() =>
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+
+        Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
+        Assert.True(removed.IsValidObject);
+    }
+
+    [Theory]
+    [InlineData("translation")]
+    [InlineData("note")]
+    [InlineData("wordAnalysis")]
+    public void SettingParagraphContentsRefusesWhenOwnedWorkChangedAfterTheDryRun(string what)
+    {
+        IStTxtPara paragraph = null!;
+        var ws = _cache.DefaultVernWs;
+        var analWs = _cache.DefaultAnalWs;
+        var tag = _cache.WritingSystemFactory.GetStrFromWs(ws);
+        NonUndo(() =>
+        {
+            var services = _cache.ServiceLocator;
+            var text = services.GetInstance<ITextFactory>().Create();
+            var contents = services.GetInstance<IStTextFactory>().Create();
+            text.ContentsOA = contents;
+            paragraph = services.GetInstance<IStTxtParaFactory>().Create();
+            contents.ParagraphsOS.Add(paragraph);
+            paragraph.Contents = TsStringUtils.MakeString("hello", ws);
+        });
+        var proposal = Proposal(Operation(StTxtParaContentsOperationKinds.Set, paragraph, new { ws = tag, text = "changed" }));
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        NonUndo(() =>
+        {
+            var services = _cache.ServiceLocator;
+            var segment = services.GetInstance<ISegmentFactory>().Create(paragraph, 0, _cache, Guid.NewGuid());
+            if (what == "translation")
+            {
+                segment.FreeTranslation.set_String(analWs, TsStringUtils.MakeString("glossed later", analWs));
+            }
+            else if (what == "note")
+            {
+                var note = services.GetInstance<INoteFactory>().Create();
+                segment.NotesOS.Add(note);
+                note.Content.set_String(analWs, TsStringUtils.MakeString("check this", analWs));
+            }
+            else
+            {
+                var wordform = services.GetInstance<IWfiWordformFactory>().Create();
+                var analysis = services.GetInstance<IWfiAnalysisFactory>().Create();
+                wordform.AnalysesOC.Add(analysis);
+                segment.AnalysesRS.Add(analysis);
+            }
+        });
+
+        var refusal = Assert.Throws<PreconditionRefusal>(() =>
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+
+        Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
+    }
+
+    [Fact]
+    public void SettingParagraphContentsAllowsAnUnrelatedEditAfterTheDryRun()
+    {
+        var probe = Seed();
+        IStTxtPara paragraph = null!;
+        var ws = _cache.DefaultVernWs;
+        var tag = _cache.WritingSystemFactory.GetStrFromWs(ws);
+        NonUndo(() =>
+        {
+            var services = _cache.ServiceLocator;
+            var text = services.GetInstance<ITextFactory>().Create();
+            var contents = services.GetInstance<IStTextFactory>().Create();
+            text.ContentsOA = contents;
+            paragraph = services.GetInstance<IStTxtParaFactory>().Create();
+            contents.ParagraphsOS.Add(paragraph);
+            paragraph.Contents = TsStringUtils.MakeString("hello", ws);
+        });
+        var proposal = Proposal(Operation(StTxtParaContentsOperationKinds.Set, paragraph, new { ws = tag, text = "changed" }));
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        NonUndo(() => Edit(probe.Other));
+
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person);
+
+        Assert.Equal("changed", paragraph.Contents.Text);
+    }
+
     private static JsonElement Json(object value)
     {
         using var document = JsonDocument.Parse(JsonSerializer.Serialize(value));

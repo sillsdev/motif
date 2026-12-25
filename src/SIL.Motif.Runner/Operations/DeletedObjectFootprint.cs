@@ -36,13 +36,18 @@ public static class DeletedObjectFootprint
                     deleted[item.Guid] = item;
                     if (!merges) losesReferences.Add(item.Guid);
                 }
+            foreach (var id in BoundGraphs(cache, operation))
+                if (!minted.Contains(id) && repository.TryGetObject(id.ToGuid(), out var item))
+                    deleted[item.Guid] = item;
         }
         if (deleted.Count == 0) return [];
 
         var roots = deleted.Values.ToArray();
         var referenced = roots.Where(root => losesReferences.Contains(root.Guid)).ToArray();
-        var references = referenced.Zip(OwnedGraphGuard.References(cache, referenced))
-            .ToDictionary(pair => pair.First.Guid, pair => OwnedGraphGuard.Digest(pair.Second));
+        var references = referenced.Length == 0
+            ? new Dictionary<Guid, string>()
+            : referenced.Zip(OwnedGraphGuard.References(cache, referenced))
+                .ToDictionary(pair => pair.First.Guid, pair => OwnedGraphGuard.Digest(pair.Second));
         return roots.Select(root =>
         {
             var graph = PhonologicalRuleOutcomeGraph.WithPooled(OwnedGraphGuard.Members(root));
@@ -66,6 +71,25 @@ public static class DeletedObjectFootprint
         }
     }
 
+    // Objects whose owned graph is bound without scanning incoming references.
+    private static IEnumerable<CanonicalId> BoundGraphs(LcmCache cache, OperationEnvelope operation)
+    {
+        try
+        {
+            return operation.Kind switch
+            {
+                StTxtParaContentsOperationKinds.Set or StTxtParaContentsOperationKinds.Clear when operation.Target is { } id => [id],
+                TextParagraphsOperationKinds.Set => TextParagraphsPayload.Parse(OperationSlotRegistry.After(operation))
+                    .Changed.Select(change => change.Key).OfType<string>().Select(CanonicalId.Parse),
+                _ => [],
+            };
+        }
+        catch (ContractParseException)
+        {
+            return [];
+        }
+    }
+
     // A target that is missing or of another class is left to the handler to refuse.
     private static IEnumerable<CanonicalId> BeyondSlots(LcmCache cache, OperationEnvelope operation)
     {
@@ -77,6 +101,8 @@ public static class DeletedObjectFootprint
                 Ids((target as ILexEntry)?.LexemeFormOA),
             MoStemMsaMsFeaturesOperationKinds.DeleteMsFeatures or MoStemMsaMsFeaturesOperationKinds.CreateMsFeatures =>
                 Ids((target as IMoStemMsa)?.MsFeaturesOA),
+            TextParagraphsOperationKinds.Set =>
+                TextParagraphsPayload.Parse(OperationSlotRegistry.After(operation)).Removed.Select(CanonicalId.Parse),
             AlternateFormRetirementOperationKinds.DeleteAlternateForm =>
                 AlternateFormDeletePayload.Parse(OperationSlotRegistry.After(operation)).Forms,
             UnusedObjectDeleteOperationKinds.DeleteExceptionFeature when target is ICmPossibility feature =>
