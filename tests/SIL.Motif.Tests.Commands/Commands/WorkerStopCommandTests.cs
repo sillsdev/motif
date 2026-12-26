@@ -182,7 +182,7 @@ public sealed class WorkerStopCommandTests : IDisposable
     }
 
     [Fact]
-    public void AProjectNamedLeavesARunnerOfThisBuildOnTheRootAloneWhenItHoldsNoStoreRecord()
+    public void AProjectNamedAlsoStopsASameBuildRunnerOnTheWorkerRootThatHoldsNoStoreRecord()
     {
         var project = Project("samebuild");
         const int pid = 9004502;
@@ -191,8 +191,58 @@ public sealed class WorkerStopCommandTests : IDisposable
 
         var stopped = WorkerStopCommand.Run(new WorkerStopRequest(project), _root, processes);
 
-        Assert.Empty(processes.Terminated);
-        Assert.Empty(stopped.Value!.Workers);
+        Assert.True(stopped.Succeeded, stopped.Refusal?.Message);
+        Assert.Equal([pid], processes.Terminated);
+        var worker = Assert.Single(stopped.Value!.Workers);
+        Assert.Equal((pid, RunnerIdentity.BuildId, _root, "stopped"),
+            (worker.Pid, worker.Build, worker.Root, worker.Outcome));
+        Assert.False(File.Exists(RunnerIdentity.PathFor(_root)));
+    }
+
+    [Fact]
+    public void WithNoProjectItRemovesHolderFilesForTheStoppedPidOnKnownProjects()
+    {
+        const int stoppedPid = 9004601;
+        const int otherPid = 9004602;
+        var p1 = Project("known1");
+        var p2 = Project("known2");
+        var store1 = Path.Combine(_root, "known1.motif.db");
+        var store2 = Path.Combine(_root, "known2.motif.db");
+        using (var machine = MachineDatabase.Open(_root))
+        {
+            var registry = new KnownProjectRegistry(machine);
+            registry.Record("ws-known-1", p1, DateTimeOffset.UtcNow);
+            registry.Record("ws-known-2", p2, DateTimeOffset.UtcNow);
+        }
+        File.WriteAllText(RunnerIdentity.PathFor(_root), stoppedPid + "\n" + RunnerIdentity.BuildId + "\n" + Started);
+        WriteHolder(store1, stoppedPid, RunnerIdentity.BuildId, _root, Started);
+        WriteHolder(store2, stoppedPid, RunnerIdentity.BuildId, _root, Started);
+        WriteHolder(store1, otherPid, "other-build", "/other/root", Started);
+        var processes = new FakeProcesses { Names = { [stoppedPid] = "SIL.Motif.Worker" } };
+
+        var stopped = WorkerStopCommand.Run(new WorkerStopRequest(), _root, processes);
+
+        Assert.True(stopped.Succeeded, stopped.Refusal?.Message);
+        Assert.Equal([stoppedPid], processes.Terminated);
+        Assert.False(File.Exists(RunnerIdentity.PathFor(_root)));
+        Assert.False(File.Exists(StoreHolder.PathFor(store1, stoppedPid)));
+        Assert.False(File.Exists(StoreHolder.PathFor(store2, stoppedPid)));
+        Assert.True(File.Exists(StoreHolder.PathFor(store1, otherPid)));
+    }
+
+    [Fact]
+    public void WithNoProjectItStillStopsTheRunnerWhenTheMachineDatabaseIsUnreadable()
+    {
+        const int pid = 9004603;
+        File.WriteAllText(MotifDataPaths.MachineDatabase(_root), "not a sqlite database");
+        File.WriteAllText(RunnerIdentity.PathFor(_root), pid + "\n" + RunnerIdentity.BuildId + "\n" + Started);
+        var processes = new FakeProcesses { Names = { [pid] = "SIL.Motif.Worker" } };
+
+        var stopped = WorkerStopCommand.Run(new WorkerStopRequest(), _root, processes);
+
+        Assert.True(stopped.Succeeded, stopped.Refusal?.Message);
+        Assert.Equal([pid], processes.Terminated);
+        Assert.False(File.Exists(RunnerIdentity.PathFor(_root)));
     }
 
     [Fact]

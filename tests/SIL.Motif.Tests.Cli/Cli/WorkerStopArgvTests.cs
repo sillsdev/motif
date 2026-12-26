@@ -26,17 +26,40 @@ public sealed class WorkerStopArgvTests : IDisposable
     }
 
     [Fact]
+    public async Task RootFlagTargetsTheNamedWorkerRootInTextAndJson()
+    {
+        Directory.CreateDirectory(_root);
+        var customRoot = Path.Combine(_root, "custom-root");
+        Directory.CreateDirectory(customRoot);
+
+        var text = await CliInProcess.RunAsync(Path.Combine(_root, "default-root"), null, false,
+            "worker", "stop", "--root", customRoot);
+        var json = await CliInProcess.RunAsync(Path.Combine(_root, "default-root"), null, false,
+            "worker", "stop", "--root", customRoot, "--json");
+
+        Assert.True(text.ExitCode == 0, text.Error);
+        Assert.Contains(Path.GetFullPath(customRoot), text.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("default-root", text.Output, StringComparison.Ordinal);
+        Assert.True(json.ExitCode == 0, json.Error);
+        using var document = JsonDocument.Parse(json.Output);
+        Assert.Equal(Path.GetFullPath(customRoot), document.RootElement.GetProperty("root").GetString());
+        Assert.Equal(0, document.RootElement.GetProperty("workers").GetArrayLength());
+    }
+
+    [Fact]
     public async Task AnUnknownArgumentIsUsage()
     {
         Directory.CreateDirectory(_root);
 
         var extra = await CliInProcess.RunAsync(_root, null, false, "worker", "stop", "now");
         var flag = await CliInProcess.RunAsync(_root, null, false, "worker", "stop", "--force");
+        var blankRoot = await CliInProcess.RunAsync(_root, null, false, "worker", "stop", "--root", "   ");
         var bare = await CliInProcess.RunAsync(_root, null, false, "worker");
 
-        foreach (var result in new[] { extra, flag, bare })
+        foreach (var result in new[] { extra, flag, blankRoot, bare })
             Assert.True(result.ExitCode == FailureEnvelope.ExitCodeFor(FailureReason.InvalidArgument), result.Error);
-        Assert.Contains("worker stop [--project <fwdata>]", extra.Error + extra.Output, StringComparison.Ordinal);
+        Assert.Contains("worker stop [--project <fwdata>] [--root <dir>]", extra.Error + extra.Output,
+            StringComparison.Ordinal);
     }
 
     public void Dispose()

@@ -4046,7 +4046,12 @@ try
             var workerParsed = CliOptionParser.Parse(SyntaxFor("worker stop"), rest, commandWordCount: 1);
             if (!workerParsed.Ok)
                 return Usage(UsageLineFor("worker stop"), asJson);
-            result = RenderCommand(WorkerStopCommand.Run(new WorkerStopRequest(workerParsed.GetValue("project"))));
+            var workerRoot = workerParsed.GetValue("root");
+            if (workerRoot is not null && string.IsNullOrWhiteSpace(workerRoot))
+                return Usage(UsageLineFor("worker stop"), asJson);
+            result = RenderCommand(WorkerStopCommand.Run(new WorkerStopRequest(
+                workerParsed.GetValue("project"),
+                workerRoot)));
             break;
 
         case "store":

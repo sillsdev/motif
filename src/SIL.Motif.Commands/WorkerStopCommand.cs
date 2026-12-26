@@ -2,6 +2,8 @@ using System.Diagnostics;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Worker;
 using SIL.Motif.Worker.Store;
 
@@ -9,9 +11,11 @@ namespace SIL.Motif.Commands;
 
 /// <summary>
 /// The runner to stop: the one that holds <c>ProjectPath</c>'s store open, or, when no project is named, the one
-/// the current worker root records.
+/// <c>Root</c> (or the current worker root) records.
 /// </summary>
-public sealed record WorkerStopRequest(string? ProjectPath = null);
+/// <param name="ProjectPath">The <c>.fwdata</c> file whose store holders and root runner to stop.</param>
+/// <param name="Root">The worker root to inspect instead of the configured or default root.</param>
+public sealed record WorkerStopRequest(string? ProjectPath = null, string? Root = null);
 
 /// <summary>One runner process <c>worker stop</c> found and what happened to it.</summary>
 /// <param name="Pid">The runner's process id.</param>
@@ -46,8 +50,14 @@ public static class WorkerStopCommand
     private static readonly TimeSpan ExitPatience = TimeSpan.FromSeconds(10);
 
     /// <summary>Stops the runner the request names, using the operating system's process table.</summary>
-    public static CommandOutcome<WorkerStopResponse> Run(WorkerStopRequest request) =>
-        Run(request, RunnerOptions.ResolveRoot(), new SystemWorkerProcessControl());
+    public static CommandOutcome<WorkerStopResponse> Run(WorkerStopRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var root = string.IsNullOrWhiteSpace(request.Root)
+            ? RunnerOptions.ResolveRoot()
+            : MachineScope.FullPath(request.Root);
+        return Run(request, root, new SystemWorkerProcessControl());
+    }
 
     internal static CommandOutcome<WorkerStopResponse> Run(WorkerStopRequest request, string root,
         IWorkerProcessControl processes)
@@ -56,6 +66,7 @@ public static class WorkerStopCommand
         var targets = new List<(StoppedWorker Worker, string Started)>();
         string? storePath = null;
         string? projectPath = null;
+        var knownStores = new Lazy<IReadOnlyList<string>>(() => KnownStorePaths(root));
         if (request.ProjectPath is { } named)
         {
             var located = ProjectStoreCommand.LocateProject(named);
@@ -64,10 +75,9 @@ public static class WorkerStopCommand
             storePath = ProjectDatabaseCatalog.DatabasePathFor(located.Value);
             foreach (var holder in StoreHolder.ReadLive(storePath, pid => processes.NameOf(pid) is not null))
                 targets.Add((new StoppedWorker(holder.Pid, holder.Build, holder.Root, "stopped"), holder.StartedUtc));
-            // Another build's runner on this root claims jobs without holding a store record.
-            if (RunnerIdentity.ReadLive(root, pid => processes.NameOf(pid) is not null) is { } other &&
-                !string.Equals(other.Build, RunnerIdentity.BuildId, StringComparison.Ordinal))
-                targets.Add((new StoppedWorker(other.Pid, other.Build, root, "stopped"), other.StartedUtc));
+            // The runner on this root may serve this project without holding a store record yet.
+            if (RunnerIdentity.ReadLive(root, pid => processes.NameOf(pid) is not null) is { } rootRunner)
+                targets.Add((new StoppedWorker(rootRunner.Pid, rootRunner.Build, root, "stopped"), rootRunner.StartedUtc));
         }
         else if (RunnerIdentity.ReadLive(root, pid => processes.NameOf(pid) is not null) is { } runner)
         {
@@ -87,13 +97,13 @@ public static class WorkerStopCommand
             var name = processes.NameOf(target.Pid);
             if (name is null)
             {
-                Prune(storePath, root, target.Pid);
+                Prune(storePath, root, target.Pid, knownStores);
                 results.Add(target with { Outcome = "skipped", Note = "it has already exited" });
                 continue;
             }
             if (!LooksLikeRunner(name))
             {
-                Prune(storePath, root, target.Pid);
+                Prune(storePath, root, target.Pid, knownStores);
                 results.Add(target with { Outcome = "skipped", Note = "it is no longer a Motif runner (now " + name + ")" });
                 continue;
             }
@@ -120,7 +130,7 @@ public static class WorkerStopCommand
             }
             if (processes.Terminate(target.Pid, ExitPatience))
             {
-                Prune(storePath, root, target.Pid);
+                Prune(storePath, root, target.Pid, knownStores);
                 results.Add(target);
             }
             else
@@ -163,10 +173,37 @@ public static class WorkerStopCommand
     private static string KillHint(int pid) =>
         "end it from the operating system: `kill " + pid + "` (Linux, macOS) or `taskkill /PID " + pid + " /F` (Windows).";
 
-    private static void Prune(string? storePath, string root, int pid)
+    private static void Prune(string? storePath, string root, int pid, Lazy<IReadOnlyList<string>> knownStores)
     {
         if (storePath is not null) StoreHolder.Remove(storePath, pid);
+        foreach (var knownStore in knownStores.Value)
+        {
+            if (!string.Equals(knownStore, storePath, StringComparison.Ordinal))
+                StoreHolder.Remove(knownStore, pid);
+        }
         RunnerIdentity.Remove(root, pid);
+    }
+
+    private static IReadOnlyList<string> KnownStorePaths(string root)
+    {
+        try
+        {
+            var paths = new List<string>();
+            foreach (var known in KnownProjectRegistry.ListExisting(root))
+            {
+                if (string.IsNullOrWhiteSpace(known.FullFwDataPath)) continue;
+                if (string.IsNullOrEmpty(Path.GetDirectoryName(known.FullFwDataPath))) continue;
+                var locator = new ProjectLocator(
+                    known.FullFwDataPath, Path.GetFileNameWithoutExtension(known.FullFwDataPath));
+                paths.Add(ProjectDatabaseCatalog.DatabasePathFor(locator));
+            }
+            return paths;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
+            InvalidDataException or NotSupportedException or Microsoft.Data.Sqlite.SqliteException)
+        {
+            return [];
+        }
     }
 
     private static bool LooksLikeRunner(string processName)
