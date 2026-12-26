@@ -165,12 +165,13 @@ public static class ProposalTextChecker
         var warnings = blocks.Where(d => d.Kind != GuideBlockDiagnosticKind.UnclosedBlock)
             .Select(d => $"line {d.Line}: {d.Message} The block is kept as written.").ToArray();
         if (findings.Count > 0) return new CheckedProposalText(text, findings) { Warnings = warnings };
-        var spaced = WithBlankLinesBeforeLists(text, parsed);
+        var (spaced, insertedLines) = WithBlankLinesBeforeLists(text, parsed);
         if (spaced != text)
         {
             // The blank line is what FieldWorks needs; the new text must read clean, or it is kept as written.
             var rechecked = Check(spaced, cache, projectName);
-            return new CheckedProposalText(rechecked.IsClean ? rechecked.Text : text, rechecked.Findings)
+            var remappedFindings = rechecked.IsClean ? rechecked.Findings : RemapLines(rechecked.Findings, insertedLines);
+            return new CheckedProposalText(rechecked.IsClean ? rechecked.Text : text, remappedFindings)
             {
                 Warnings = warnings,
                 ProjectUnavailable = rechecked.ProjectUnavailable,
@@ -211,23 +212,36 @@ public static class ProposalTextChecker
         codeSpans.Any(span => span.Start <= diagnostic.Start && diagnostic.End <= span.End);
 
     // CommonMark starts a list right after a paragraph line; FieldWorks needs a blank line there.
-    private static string WithBlankLinesBeforeLists(string text, MarkdownParseResult parsed)
+    private static (string Text, IReadOnlyList<int> InsertedLines) WithBlankLinesBeforeLists(string text, MarkdownParseResult parsed)
     {
-        var inserts = new List<(int At, string Eol)>();
+        var inserts = new List<(int At, int ZeroBasedLine, string Eol)>();
         Block? previous = null;
         foreach (var block in Markdig.Markdown.Parse(parsed.Source))
         {
             if (block is ListBlock list && previous is ParagraphBlock paragraph && LastLine(parsed.Source, paragraph) + 1 == list.Line)
             {
                 var lineStart = parsed.Source.LastIndexOf('\n', Math.Max(list.Span.Start - 1, 0)) + 1;
-                inserts.Add((lineStart, lineStart >= 2 && parsed.Source[lineStart - 2] == '\r' ? "\r\n" : "\n"));
+                inserts.Add((lineStart, list.Line, lineStart >= 2 && parsed.Source[lineStart - 2] == '\r' ? "\r\n" : "\n"));
             }
             previous = block;
         }
-        if (inserts.Count == 0 || parsed.Source.Length != text.Length) return text;
+        if (inserts.Count == 0 || parsed.Source.Length != text.Length) return (text, []);
+        var ordered = inserts.OrderBy(item => item.ZeroBasedLine).ToArray();
+        var insertedLines = new int[ordered.Length];
+        for (var i = 0; i < ordered.Length; i++) insertedLines[i] = ordered[i].ZeroBasedLine + 1 + i;
         var spaced = new StringBuilder(text);
-        foreach (var (at, eol) in inserts.OrderByDescending(item => item.At)) spaced.Insert(at, eol);
-        return spaced.ToString();
+        foreach (var (at, _, eol) in ordered.OrderByDescending(item => item.At)) spaced.Insert(at, eol);
+        return (spaced.ToString(), insertedLines);
+    }
+
+    private static IReadOnlyList<TextFinding> RemapLines(IReadOnlyList<TextFinding> findings, IReadOnlyList<int> insertedLines)
+    {
+        if (findings.Count == 0 || insertedLines.Count == 0) return findings;
+        return findings.Select(finding =>
+        {
+            var shift = insertedLines.Count(line => line < finding.Line);
+            return shift == 0 ? finding : finding with { Line = finding.Line - shift };
+        }).ToArray();
     }
 
     // CommonMark keeps a list's first number; FieldWorks numbers every list from 1.

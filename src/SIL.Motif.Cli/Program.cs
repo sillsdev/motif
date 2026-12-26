@@ -2380,30 +2380,54 @@ try
                 }
                 break;
             }
-            if (positionals.Count == 2 && positionals[0] == "rationale")
+            if (positionals.Count >= 1 && positionals[0] == "rationale" &&
+                (positionals.Count == 2 || flags.ContainsKey("check")))
             {
                 var textUsage = UsageLineFor("proposal rationale");
-                var textParsed = CliOptionParser.Parse(SyntaxFor("proposal rationale"), rest, commandWordCount: 1);
+                var isCheck = flags.ContainsKey("check");
+                var textParsed = CliOptionParser.Parse(SyntaxFor("proposal rationale"), rest, commandWordCount: 1,
+                    enforceRequired: !isCheck, enforceGroups: !isCheck);
                 if (!textParsed.Ok) return Usage(textUsage, asJson);
-                var textProject = textParsed.GetValue("project")!;
+                if (isCheck)
+                {
+                    if (textParsed.Positionals.Count > 0 || textParsed.HasOption("author") || textParsed.HasOption("person"))
+                        return Usage("--check only checks the text and does not write a Proposal; omit <proposalId>, --author and --person. " + textUsage, asJson);
+                    var hasText = textParsed.HasOption("text");
+                    var hasFile = textParsed.HasOption("file");
+                    if (hasText == hasFile)
+                        return Usage("Give exactly one of --text or --file. " + textUsage, asJson);
+                }
+                var textProject = textParsed.GetValue("project");
                 var textBody = textParsed.GetValue("text") ?? "";
                 if (textParsed.GetValue("file") is { } textFile)
                 {
-                    if (GuardInputRead(textFile, textProject, "file") is { } textRefused)
+                    if (GuardInputRead(textFile, textProject, "file", allowStdin: true) is { } textRefused)
                     {
                         result = RenderCommand(CommandOutcome<object>.Refused(textRefused));
                         break;
                     }
-                    if (!File.Exists(textFile))
-                        return Usage("The file '" + textFile + "' does not exist. " + textUsage, asJson);
-                    textBody = File.ReadAllText(textFile);
+                    if (textFile == "-")
+                    {
+                        textBody = InvocationInput.ReadAllStdin();
+                    }
+                    else
+                    {
+                        if (!File.Exists(textFile))
+                            return Usage("The file '" + textFile + "' does not exist. " + textUsage, asJson);
+                        textBody = File.ReadAllText(textFile);
+                    }
+                }
+                if (isCheck)
+                {
+                    result = RenderCommand(ProposalTexts.CheckText(new CheckRationaleTextRequest(textBody, textProject)));
+                    break;
                 }
                 var rationaleAuthor = textParsed.GetValue("author");
                 if (rationaleAuthor is null && textParsed.HasOption("person"))
                     return Usage("--person names who is speaking for the --author; give --author as well. " + textUsage,
                         asJson);
                 result = RenderCommand(ProposalTexts.SetRationale(new SetRationaleRequest(
-                    textProject, CliProductVersion(), textParsed.Positionals[0], textBody, rationaleAuthor,
+                    textProject!, CliProductVersion(), textParsed.Positionals[0], textBody, rationaleAuthor,
                     rationaleAuthor is null ? null : textParsed.GetValue("person") ?? Environment.UserName)));
                 break;
             }

@@ -2047,17 +2047,24 @@ public static class CommandCatalog
         new CommandDescriptor("proposal rationale", typeof(SetRationaleRequest), typeof(ProposalTextChangedResponse),
             CommandSurface.Released, AgentClass.Draft)
         {
-            Cli = CliCommandMetadata.FromSyntax("Commands", "proposal", new CliCommandSyntax(
-                "proposal rationale",
+            Cli = new CliCommandMetadata("Commands", "proposal", new[]
+            {
+                "proposal rationale <proposalId> --project <fwdata> (--text <markdown> | --file <path|->) [--author <label>] [--person <name>] [--check] [--json]",
+                "proposal rationale --check (--text <markdown> | --file <path|->) [--project <fwdata>] [--json]",
+            })
+            {
+                Syntax = new CliCommandSyntax("proposal rationale",
                 [
                     CliCommandSyntax.Pos("<proposalId>", required: true),
                     CliCommandSyntax.Opt("project", "<fwdata>", required: true),
                     CliCommandSyntax.OneOf(required: true,
                         new CliOptionSpec("text", CliOptionKind.Value, Placeholder: "<markdown>"),
-                        new CliOptionSpec("file", CliOptionKind.Value, Placeholder: "<path>")),
+                        new CliOptionSpec("file", CliOptionKind.Value, Placeholder: "<path|->")),
                     CliCommandSyntax.Opt("author", "<label>"),
                     CliCommandSyntax.Opt("person", "<name>"),
-                ])),
+                    CliCommandSyntax.Flag("check"),
+                ]),
+            },
         },
         new CommandDescriptor("proposal comment add", typeof(AddCommentRequest), typeof(ProposalCommentChangedResponse),
             CommandSurface.Released, AgentClass.Draft)
