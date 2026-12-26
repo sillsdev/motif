@@ -132,8 +132,7 @@ public sealed class JobClaims : IJobClaimProtocol
                 "Attempt = Attempt + CASE WHEN Status = 'running' THEN 1 ELSE 0 END, " +
                 "ProgressJson = CASE WHEN Status = 'running' THEN " +
                 "CASE WHEN ProgressJson IS NOT NULL AND json_valid(ProgressJson) " +
-                "AND (json_type(ProgressJson, '$.TerminalCleanupDeadline') IS NOT NULL " +
-                "OR json_type(ProgressJson, '$.TerminalCleanupUnconfirmed') IS NOT NULL) " +
+                "AND json_type(ProgressJson, '$.TerminalCleanupUnconfirmed') IS NOT NULL " +
                 "THEN json_set(ProgressJson, '$.StatusProgress', json('null')) ELSE NULL END " +
                 "ELSE ProgressJson END " +
                 "WHERE JobId = (SELECT JobId FROM Jobs WHERE ProjectKey = $project AND ArchivedUtc IS NULL " +
@@ -175,12 +174,7 @@ public sealed class JobClaims : IJobClaimProtocol
 
     /// <summary>Reads whether a cancellation has been requested for one job, by id rather than by token.</summary>
     /// <remarks>This is what the loop's heartbeat polls to cancel a running handler's token.</remarks>
-    public bool IsCancellationRequested(string jobId) => ReadCancellation(jobId).Requested;
-
-    public (bool Requested, long? CleanupDeadline) ReadCancellation(string jobId) =>
-        _jobs.Get(jobId) is { CancellationRequested: true } job
-            ? (true, JobCleanupProgress.Deadline(job.ProgressJson))
-            : (false, null);
+    public bool IsCancellationRequested(string jobId) => _jobs.Get(jobId)?.CancellationRequested ?? false;
 
     /// <summary>Wraps an already-claimed row so a handler can drive it without ever seeing its version.</summary>
     internal ClaimedJob Wrap(JobRecord claimed) => new(_jobs, claimed);
@@ -315,9 +309,6 @@ internal interface IJobClaimProtocol
     JobRecord? Claim(string projectKey, string ownerId, string nowUtc, TimeSpan lease);
 
     bool IsCancellationRequested(string jobId);
-
-    (bool Requested, long? CleanupDeadline) ReadCancellation(string jobId) =>
-        (IsCancellationRequested(jobId), null);
 
     ClaimedJob Wrap(JobRecord claimed);
 

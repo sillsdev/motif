@@ -119,14 +119,53 @@ public sealed class JobLeaseTests : IDisposable
         jobs.UpdateProgress(first.JobId,
             "{\"Completed\":50,\"Total\":100,\"CurrentWord\":\"mid\",\"StoppedWords\":[]}",
             first.Version);
-        jobs.CancelActive(first.JobId, terminalCleanupDeadline: 123456);
+        jobs.MarkCleanupUnconfirmed(first.JobId);
 
         var reclaimed = claims.Claim(Project, "runner-b", Stamp(DateTimeOffset.UtcNow.AddMinutes(10)), Lease());
 
         Assert.NotNull(reclaimed);
         Assert.Equal(2, reclaimed!.Attempt);
         Assert.Null(JobCleanupProgress.PublicProgress(reclaimed.ProgressJson));
-        Assert.Equal(123456, JobCleanupProgress.Deadline(reclaimed.ProgressJson));
+        Assert.True(JobCleanupProgress.Unconfirmed(reclaimed.ProgressJson));
+    }
+
+    [Fact]
+    public void LegacyTerminalCleanupDeadlineProgressRemainsReadableAndIsClearedOnReclaimOrRewrite()
+    {
+        var jobs = new JobRepository(_database);
+        var claims = new JobClaims(_database);
+
+        const string legacyOnly =
+            """{"StatusProgress":{"Completed":50,"Total":100},"TerminalCleanupDeadline":123456}""";
+        Assert.Equal("""{"Completed":50,"Total":100}""", JobCleanupProgress.PublicProgress(legacyOnly));
+        Assert.False(JobCleanupProgress.Unconfirmed(legacyOnly));
+        var rewritten = JobCleanupProgress.WithUnconfirmedCleanup(legacyOnly);
+        Assert.DoesNotContain("TerminalCleanupDeadline", rewritten, StringComparison.Ordinal);
+        Assert.Equal("""{"Completed":50,"Total":100}""", JobCleanupProgress.PublicProgress(rewritten));
+        Assert.True(JobCleanupProgress.Unconfirmed(rewritten));
+
+        const string legacyWithUnconfirmed =
+            """{"StatusProgress":{"Completed":25,"Total":100},"TerminalCleanupDeadline":123456,"TerminalCleanupUnconfirmed":true}""";
+        Assert.Equal("""{"Completed":25,"Total":100}""", JobCleanupProgress.PublicProgress(legacyWithUnconfirmed));
+        Assert.True(JobCleanupProgress.Unconfirmed(legacyWithUnconfirmed));
+
+        Assert.Throws<InvalidDataException>(() => JobCleanupProgress.PublicProgress(
+            """{"StatusProgress":null,"TerminalCleanupDeadline":1,"TerminalCleanupDeadline":2}"""));
+
+        jobs.Create("job-legacy-deadline-only", Project, "trial", "{}", Now());
+        var first = claims.Claim(Project, "runner-a", Now(), Lease())!;
+        jobs.UpdateProgress(first.JobId, legacyOnly, first.Version);
+        var reclaimedOnly = claims.Claim(Project, "runner-b", Stamp(DateTimeOffset.UtcNow.AddMinutes(10)), Lease());
+        Assert.NotNull(reclaimedOnly);
+        Assert.Null(reclaimedOnly!.ProgressJson);
+
+        jobs.Create("job-legacy-both", Project + "-2", "trial", "{}", Now());
+        var second = claims.Claim(Project + "-2", "runner-a", Now(), Lease())!;
+        jobs.UpdateProgress(second.JobId, legacyWithUnconfirmed, second.Version);
+        var reclaimedBoth = claims.Claim(Project + "-2", "runner-b", Stamp(DateTimeOffset.UtcNow.AddMinutes(10)), Lease());
+        Assert.NotNull(reclaimedBoth);
+        Assert.Null(JobCleanupProgress.PublicProgress(reclaimedBoth!.ProgressJson));
+        Assert.True(JobCleanupProgress.Unconfirmed(reclaimedBoth.ProgressJson));
     }
 
     [Fact]

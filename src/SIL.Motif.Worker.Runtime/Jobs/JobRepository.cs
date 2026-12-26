@@ -565,8 +565,7 @@ public sealed class JobRepository
         return changed;
     }
 
-    public JobRecord CancelActive(string jobId, CancellationToken deadline = default,
-        long? terminalCleanupDeadline = null)
+    public JobRecord CancelActive(string jobId, CancellationToken deadline = default)
     {
         using var connection = _database.OpenConnection();
         if (deadline.CanBeCanceled)
@@ -587,15 +586,6 @@ public sealed class JobRepository
             {
                 FailureCategory = JobFailureCategory.Cancellation,
             };
-        if (requiresAcknowledgement && terminalCleanupDeadline is { } cleanupDeadline &&
-            (JobCleanupProgress.Deadline(current.ProgressJson) is not { } prior || cleanupDeadline < prior))
-        {
-            changed = changed with
-            {
-                Version = checked(current.Version + 1),
-                ProgressJson = JobCleanupProgress.WithDeadline(current.ProgressJson, cleanupDeadline),
-            };
-        }
         if (changed == current) return current;
         if (requiresAcknowledgement)
             UpdateCancellation(connection, transaction, changed);

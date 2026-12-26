@@ -1064,8 +1064,7 @@ public static class JobCommands
     /// </summary>
     public static CommandOutcome<JobStatusResponse> Cancel(CancelJobRequest request) => CancelForWait(request, default);
 
-    internal static CommandOutcome<JobStatusResponse> CancelForWait(CancelJobRequest request, CancellationToken deadline,
-        long? terminalCleanupDeadline = null)
+    internal static CommandOutcome<JobStatusResponse> CancelForWait(CancelJobRequest request, CancellationToken deadline)
     {
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
@@ -1081,7 +1080,7 @@ public static class JobCommands
                     Fact(("jobId", request.JobId), ("status", JobStatusJson.ToWire(current.Status)))));
             }
 
-            var changed = jobs.CancelActive(request.JobId, deadline, terminalCleanupDeadline);
+            var changed = jobs.CancelActive(request.JobId, deadline);
             if (JobStateMachine.IsTerminal(changed.Status) && changed.Status != JobStatus.Cancelled)
                 return CommandOutcome<JobStatusResponse>.Refused(new Refusal(
                     "job.already-finished", FailureReason.Refused,

@@ -7,24 +7,15 @@ namespace SIL.Motif.Worker.Jobs;
 internal static class JobCleanupProgress
 {
     private const string StatusProgress = "StatusProgress";
-    private const string CleanupDeadline = "TerminalCleanupDeadline";
     private const string CleanupUnconfirmed = "TerminalCleanupUnconfirmed";
-
-    internal static long? Deadline(string? progress) =>
-        Envelope(progress)?[CleanupDeadline]?.GetValue<long>();
+    // Retired from writes; still accepted on read so pre-change schema-97 rows remain valid.
+    private const string LegacyCleanupDeadline = "TerminalCleanupDeadline";
 
     internal static bool Unconfirmed(string? progress) =>
         Envelope(progress)?[CleanupUnconfirmed]?.GetValue<bool>() == true;
 
     internal static string? PublicProgress(string? progress) =>
         Envelope(progress) is { } envelope ? envelope[StatusProgress]?.ToJsonString() : progress;
-
-    internal static string WithDeadline(string? progress, long deadline)
-    {
-        var envelope = Wrap(progress);
-        envelope[CleanupDeadline] = Math.Min(deadline, envelope[CleanupDeadline]?.GetValue<long>() ?? deadline);
-        return envelope.ToJsonString();
-    }
 
     internal static string WithUnconfirmedCleanup(string? progress)
     {
@@ -44,12 +35,22 @@ internal static class JobCleanupProgress
             using var document = JsonDocument.Parse(progress);
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object ||
-                (!root.TryGetProperty(CleanupDeadline, out _) && !root.TryGetProperty(CleanupUnconfirmed, out _)))
+                (!root.TryGetProperty(CleanupUnconfirmed, out _) &&
+                 !root.TryGetProperty(LegacyCleanupDeadline, out _)))
                 return null;
 
             var envelope = new JsonObject();
+            var hasLegacyDeadline = false;
             foreach (var property in root.EnumerateObject())
             {
+                if (property.Name == LegacyCleanupDeadline)
+                {
+                    if (hasLegacyDeadline || property.Value.ValueKind != JsonValueKind.Number ||
+                        !property.Value.TryGetInt64(out _))
+                        throw new InvalidDataException("Stored job cleanup progress has an invalid field.");
+                    hasLegacyDeadline = true;
+                    continue;
+                }
                 if (envelope.ContainsKey(property.Name) || !IsCleanupField(property))
                     throw new InvalidDataException("Stored job cleanup progress has an invalid field.");
                 envelope.Add(property.Name, JsonNode.Parse(property.Value.GetRawText()));
@@ -67,7 +68,6 @@ internal static class JobCleanupProgress
     private static bool IsCleanupField(JsonProperty property) => property.Name switch
     {
         StatusProgress => property.Value.ValueKind is JsonValueKind.Object or JsonValueKind.Null,
-        CleanupDeadline => property.Value.ValueKind == JsonValueKind.Number && property.Value.TryGetInt64(out _),
         CleanupUnconfirmed => property.Value.ValueKind is JsonValueKind.True or JsonValueKind.False,
         _ => false,
     };

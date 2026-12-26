@@ -242,8 +242,7 @@ public sealed class JobRunnerLoop
                     cancelIfRequested.Cancel();
                     return false;
                 }
-                var cancellation = _claims.ReadCancellation(claimed.JobId);
-                if (cancellation.Requested)
+                if (_claims.IsCancellationRequested(claimed.JobId))
                 {
                     cancelIfRequested.Cancel();
                 }
