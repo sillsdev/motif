@@ -3,7 +3,7 @@
 Grammar advice shows the statement, examples and uncertainty behind each recommendation. It helps people
 choose what to fix or keep; only a narrow, explicitly configured autonomous policy can hold work.
 
-**Status:** Accepted, 2026-11-14; D12 added 2026-11-16 (owner).
+**Status:** Accepted, 2026-11-14; D12 added 2026-11-16 (owner); D5 amended 2026-12-25 (#2097).
 
 ## Context
 
@@ -86,31 +86,33 @@ Grouping follows actual input dependencies, not a fixed catalog size. Alternatio
 different selection gates/unloaded allomorphs and name those limits. Unconditioned families with unknown
 abstract flags, multiple source allomorphs or inconsistent compiled order name their abstention reason.
 
-### D5. Keep Reports, discard grammar facts
+### D5. Keep Reports, discard grammar facts and evidence bundles
 
-PanGloss `grammar-facts.sqlite` and Motif `evidence.sqlite` are separate versioned derived artifacts, bound
+PanGloss `grammar-facts.sqlite` and Motif `evidence.sqlite` are ephemeral derived build inputs, bound
 to full Baseline token, model fingerprint, input kind and candidate identity. Candidate evidence never
-replaces Baseline evidence. Final byte digests belong in the database bundle descriptor.
+replaces Baseline evidence.
 
-A retained bundle holds evidence.sqlite only. Check facts-file integrity and the verifying session's
-digest, render, then delete the facts. Retain their digest, schema and filename as identity without an
-existing-file path. Store Report bindings, measure/threshold versions, rendered findings and limitations.
-Unsupported derived formats are refused or rebuilt, never migrated as authored data.
+A waited Parsimony run builds `grammar-facts.sqlite` and `evidence.sqlite` in RAM scratch (falling back
+to temporary scratch when RAM is unavailable), checks facts-file integrity and the verifying session's
+digest, renders each requested measure into a self-contained Report stored in `Reports`, and discards
+both temporary SQLite files when the run finishes. No retained `evidence.sqlite` bundle file or
+bundle/claim/lease table rows are kept on disk; the discarded facts and evidence digests, schemas and
+filenames are recorded on the Report's inputs as identity without existing-file paths. Unsupported
+derived formats are refused or rebuilt, never migrated as authored data.
 
-The former `ParsimonyFrozenViews` view cache and named-view engine were removed; findings store their
-measured values, descriptions, item names and referenced object identities directly so Reports stay
-self-contained once grammar facts are discarded.
+The former `ParsimonyFrozenViews` view cache, named-view engine, and `evidenceRefs` view references were
+removed; findings store their measured values, descriptions, item names and typed `evidenceObjects`
+identities directly so Reports stay self-contained once temporary facts and evidence are discarded.
 
-Reuse needs matching material key/evidence digest, Reports whose input digests match the bundle, and a
-Report for every requested measure. It opens no facts session and runs no parser. Candidate-before reuse
-strips ruling projections as a fresh candidate does. Reverify the evidence file and Report/bundle
-bindings; the discarded facts digest is a recorded fact. A new measure or unkept facts-view requires a new
-bundle, not interpretation of missing rows. `ReadMsaDescription` orders by ordinal, writing system, sense GUID.
+Reuse looks up readable stored `Reports` whose material key, Baseline token, parser digest, model
+fingerprint, schema versions, scope, and assessment inputs match every requested measure. It opens no
+facts or evidence session and runs no parser. Candidate-before reuse strips ruling projections as a
+fresh candidate does. A new measure, missing required field, or pre-change `evidenceRefs` finding
+recomputes fresh Reports instead of reusing damaged or unreadable rows. `ReadMsaDescription` orders by
+ordinal, writing system, sense GUID.
 
 Facts requests use `--light`. Fixed queries accept complete sections or partial sections whose exact reason
 is light for entries, conversion_inventory and source_census; other partial/missing sections stay unavailable.
-Recovery deletes an unreferenced published bundle only with no bundle row or live/expired build claim,
-no writes for an hour and a fresh row/claim recheck. It never scans staging or deletes the work root.
 ADR 0023 governs retained size and release; the ordinary whole-Proposal target is under 10 MB.
 
 The automatic run is not one of these jobs. A Trial that is not a working-set Trial runs the Grammar checks in
