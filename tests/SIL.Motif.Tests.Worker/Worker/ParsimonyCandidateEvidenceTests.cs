@@ -517,8 +517,7 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
         });
         var invocations = FakeParser.Invocations(parserPath).Skip(_invocationsBeforeCandidate)
             .Where(command => command != "describe").ToArray();
-        Assert.Equal(baselineStored ? new[] { "grammar-health" } : new[] { "grammar-health", "grammar-health" },
-            invocations);
+        AssertBothSidesBuilt(invocations);
     }
 
     [Fact]
@@ -597,7 +596,7 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
     }
 
     [Fact]
-    public async Task TheCandidateReusesTheStoredBaselineSideAndParsesOnlyTheCandidate()
+    public async Task TheCandidateBuildsBothSidesWhenOnlyAnEphemeralBaselineReportExists()
     {
         var (outcome, claim, parserPath) = await RunCandidateAsync((invoker, _) => invoker,
             baselineReportFirst: true);
@@ -605,7 +604,8 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
         var completed = Assert.IsType<JobOutcome>(outcome);
         Assert.True(completed.Status == JobStatus.Completed, completed.ResultJson);
         claim.Transition(completed.Status, completed.Category, completed.ResultJson);
-        Assert.Equal(["grammar-health"], FakeParser.Invocations(parserPath).Skip(_invocationsBeforeCandidate));
+        AssertBothSidesBuilt(FakeParser.Invocations(parserPath)
+            .Skip(_invocationsBeforeCandidate).Where(command => command != "describe"));
         var response = JsonSerializer.Deserialize<ParsimonyCandidateEvidenceResponse>(completed.ResultJson!,
             SIL.Motif.Contract.MotifJson.CreateOptions())!;
         Assert.Equal("baseline", response.Before.Inputs.InputKind);

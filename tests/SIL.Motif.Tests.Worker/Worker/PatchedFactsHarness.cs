@@ -84,16 +84,17 @@ internal sealed class PatchedFactsHarness : IDisposable
             new ParsimonyScopeBinding(ParsimonyEvidenceScopeKind.ProjectApproved, null)), MotifJson.CreateOptions());
         var job = _jobs.Create(Guid.NewGuid().ToString("N"), _projectKey, ParsimonyJobHandler.JobKind, input,
             "2026-10-05T00:00:00Z");
+        var captureDir = Path.Combine(_root, "captured-bundle");
         var handler = RetainedFacts.Handler(_database, _baselines, _projectKey, _project,
-            new RunnerOptions { Root = Path.Combine(_root, "worker"), ParserPath = parserPath }, invoker);
+            new RunnerOptions { Root = Path.Combine(_root, "worker"), ParserPath = parserPath }, invoker,
+            captureDir: captureDir);
         var claimed = new JobClaims(_database).Claim(_projectKey, "patched-facts-test",
             JobTimestamp.FormatUtc(DateTimeOffset.UtcNow), TimeSpan.FromMinutes(5));
         Assert.NotNull(claimed);
         var outcome = await handler.RunAsync(new ClaimedJob(_jobs, claimed), CancellationToken.None);
         Assert.True(outcome!.Status == JobStatus.Completed, outcome.ResultJson);
-        using var result = JsonDocument.Parse(outcome.ResultJson!);
-        var bundleId = result.RootElement.GetProperty("bundleId").GetString()!;
-        var bundle = new ParsimonyBundleRepository(_database).Get(bundleId)!;
+        var bundle = RetainedFacts.LoadCaptured(_database, outcome.ResultJson!, captureDir);
+        var bundleId = bundle.BundleId;
         Patch(bundle.GrammarFactsPath, patch);
         var inputs = new ParsimonyReportInputs(bundle.BundleId, _token, "baseline", null, bundle.ModelFingerprint,
             new ParsimonyArtifactDigest(bundle.GrammarFactsSchemaVersion, Sha256Of(bundle.GrammarFactsPath)),

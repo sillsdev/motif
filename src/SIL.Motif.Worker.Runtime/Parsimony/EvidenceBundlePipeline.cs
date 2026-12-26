@@ -112,6 +112,15 @@ internal sealed record PreparedEvidenceBundle(ParsimonyBundleRecord Bundle, Repo
 internal sealed record ReusedEvidenceBundle(IReadOnlyList<string> ReportIds, string BundleId,
     IReadOnlyList<ReportRecord> Reports);
 
+/// <summary>Stored Baseline Reports reused directly from <c>Reports</c> without any bundle row or file.</summary>
+/// <param name="ReportIds">One Report id per measure, in the order the measures were requested.</param>
+/// <param name="BundleId">The bundle identity recorded on the first reused Report's inputs.</param>
+/// <param name="ParserDigest">The parser digest that produced the reused Reports.</param>
+/// <param name="MaterialKey">The material key recorded by the reused Reports.</param>
+/// <param name="Reports">The stored Reports, in the same order.</param>
+internal sealed record ReusedBaselineReports(IReadOnlyList<string> ReportIds, string BundleId,
+    string ParserDigest, string MaterialKey, IReadOnlyList<ReportRecord> Reports);
+
 /// <summary>One measure's rendered Report and the strings stored with it.</summary>
 internal sealed record RenderedMeasure(string ReportId, ParsimonyReportResponse Response, RenderedReport Rendered,
     string ReportJson, string EvidenceJson)
@@ -142,22 +151,28 @@ internal sealed class EvidenceBundlePipeline
     /// </summary>
     public const string DiscardedFactsFileName = "grammar-facts.sqlite";
 
-    private readonly EvidenceArtifactPublisher _publisher;
-    private readonly EvidenceArtifactRepository _artifacts;
+    private readonly EvidenceArtifactPublisher? _publisher;
+    private readonly EvidenceArtifactRepository? _artifacts;
     private readonly RunnerOptions _options;
     private readonly string _projectKey;
     private readonly EvidenceBundleChecks _checks;
     private readonly FileDigestCache _digests;
 
-    public EvidenceBundlePipeline(EvidenceArtifactPublisher publisher, EvidenceArtifactRepository artifacts,
-        RunnerOptions options, string projectKey, EvidenceBundleChecks checks, FileDigestCache digests)
+    public EvidenceBundlePipeline(RunnerOptions options, string projectKey, EvidenceBundleChecks checks,
+        FileDigestCache digests)
     {
-        _publisher = publisher;
-        _artifacts = artifacts;
         _options = options;
         _projectKey = projectKey;
         _checks = checks;
         _digests = digests;
+    }
+
+    public EvidenceBundlePipeline(EvidenceArtifactPublisher publisher, EvidenceArtifactRepository artifacts,
+        RunnerOptions options, string projectKey, EvidenceBundleChecks checks, FileDigestCache digests)
+        : this(options, projectKey, checks, digests)
+    {
+        _publisher = publisher;
+        _artifacts = artifacts;
     }
 
     /// <summary>The cached digest of the project file, so an unchanged frozen project is hashed once.</summary>
@@ -217,17 +232,19 @@ internal sealed class EvidenceBundlePipeline
         ParsimonyStages? stages = null, CancellationToken cancellation = default)
     {
         cancellation.ThrowIfCancellationRequested();
-        var staging = _publisher.StagingDirectory(build.BundleId, build.Token, build.ModelFingerprint,
+        var publisher = _publisher ?? throw new InvalidOperationException("No artifact publisher is configured.");
+        var artifacts = _artifacts ?? throw new InvalidOperationException("No artifact repository is configured.");
+        var staging = publisher.StagingDirectory(build.BundleId, build.Token, build.ModelFingerprint,
             build.MaterialKey, build.InputKind, build.CandidateIdentity);
-        var final = _publisher.FinalDirectory(build.BundleId, build.Token, build.ModelFingerprint,
+        var final = publisher.FinalDirectory(build.BundleId, build.Token, build.ModelFingerprint,
             build.MaterialKey, build.InputKind, build.CandidateIdentity);
-        _artifacts.SetBuildClaimPaths(build.BundleId, staging, final);
+        artifacts.SetBuildClaimPaths(build.BundleId, staging, final);
         located(staging, final);
-        _publisher.CreateStagingDirectory(build.BundleId, build.Token, build.ModelFingerprint, build.MaterialKey,
+        publisher.CreateStagingDirectory(build.BundleId, build.Token, build.ModelFingerprint, build.MaterialKey,
             build.InputKind, build.CandidateIdentity);
         var stagedEvidence = Path.Combine(staging, "evidence.sqlite");
         File.Copy(build.EvidencePath, stagedEvidence, overwrite: false);
-        _publisher.FlushAndClose(staging);
+        publisher.FlushAndClose(staging);
         // The facts are not staged; the session below hashes them and the staged evidence against these digests.
         var factsSha = build.FactsSha256;
         var evidenceSha = build.Evidence.Sha256;
@@ -255,6 +272,205 @@ internal sealed class EvidenceBundlePipeline
     }
 
     /// <summary>
+    /// Validates and renders one ephemeral Baseline run without staging or publishing any bundle files.
+    /// </summary>
+    public IReadOnlyList<RenderedMeasure> RenderEphemeral(ParsimonyReportInputs inputs, string factsPath,
+        string evidencePath, IReadOnlyList<ReportableAssessment> assessments, IReadOnlyList<string> measureIds,
+        IReadOnlyList<string> assessmentIds, bool includeDispositionProjection, ParsimonyStages? stages,
+        CancellationToken cancellation)
+    {
+        cancellation.ThrowIfCancellationRequested();
+        stages?.Enter("validate");
+        _checks.FactsIntegrity(factsPath);
+        var measures = Render(inputs, factsPath, evidencePath, assessments, measureIds,
+            assessmentIds, includeDispositionProjection, stages, cancellation);
+        var evidenceDirectory = Path.GetDirectoryName(evidencePath) ?? string.Empty;
+        _checks.BeforeFactsDiscard?.Invoke(factsPath, evidenceDirectory);
+        DiscardFacts(factsPath);
+        return measures;
+    }
+
+    /// <summary>
+    /// Reuses readable Baseline Reports saved by earlier <c>parsimony-report</c> jobs whose material inputs match,
+    /// without requiring a <c>ParsimonyBundles</c> row or an on-disk <c>evidence.sqlite</c> file.
+    /// </summary>
+    public ReusedBaselineReports? TryReuseBaselineReports(MotifDatabase database, ClaimedJob claimed,
+        string claimToken, CurrentBaselineEvidence current, ParsimonyScopeBinding scope,
+        IReadOnlyList<string> measureIds, IReadOnlyList<string> assessmentIds, ParsimonyStages? stages,
+        CancellationToken cancellationToken)
+    {
+        var parserIdentity = ParserIdentity();
+        if (parserIdentity is null) return null;
+        var parserDigest = RemoveDigestPrefix(parserIdentity);
+        var baseline = current.Baseline;
+        var expectedSelectionSha = scope.Selection is null ? null : RemoveDigestPrefix(scope.Selection.SelectionSha256);
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var expectedScopeJson = JsonSerializer.Serialize(scope, MotifJson.CreateOptions());
+
+        var candidates = ListReusableBaselineReportCandidates(database, _projectKey, parserDigest);
+        if (candidates.Count == 0) return null;
+
+        var reports = new ReportRepository(database);
+        var matched = new Dictionary<string, (ReportRecord Report, ParsimonyReportResponse Response, string MaterialKey)>(
+            StringComparer.Ordinal);
+        var needed = new HashSet<string>(measureIds, StringComparer.Ordinal);
+        foreach (var candidate in candidates)
+        {
+            if (needed.Count == 0) break;
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!ScopeMatches(candidate.InputJson, expectedScopeJson)) continue;
+            foreach (var reportId in candidate.ReportIds)
+            {
+                if (needed.Count == 0) break;
+                var report = reports.Get(reportId);
+                if (report is null || report.Kind != "parsimony") continue;
+                ParsimonyReportResponse? response;
+                try
+                {
+                    response = JsonSerializer.Deserialize<ParsimonyReportResponse>(report.ReportJson, options);
+                }
+                catch (JsonException) { continue; }
+                if (response is null || response.MeasureRuns.Count == 0 ||
+                    !StringComparer.Ordinal.Equals(response.Inputs.InputKind, "baseline") ||
+                    response.Inputs.BaselineToken != baseline.Token ||
+                    response.Inputs.GrammarFacts.SchemaVersion != SIL.Motif.Host.PanGloss.PanGlossInterfaceVersions.FactsSchemaVersion ||
+                    response.Inputs.Evidence.SchemaVersion != EvidenceSchema.Version ||
+                    response.Inputs.EvidenceScope != scope.Kind ||
+                    !StringComparer.Ordinal.Equals(response.Inputs.SelectionSha256, expectedSelectionSha) ||
+                    !response.Inputs.AssessmentIds.SequenceEqual(assessmentIds, StringComparer.Ordinal) ||
+                    response.DispositionProjection is null ||
+                    !HasReadableFindings(response))
+                    continue;
+                var expectedMaterial = MaterialKey(BaselineJobOrigin, "baseline", baseline.Token,
+                    response.Inputs.ModelFingerprint, parserDigest, response.Inputs.GrammarFacts.SchemaVersion,
+                    response.Inputs.Evidence.SchemaVersion, scope, assessmentIds, null);
+                if (!StringComparer.Ordinal.Equals(candidate.MaterialKey, expectedMaterial)) continue;
+                var measureId = response.MeasureRuns[0].MeasureId;
+                if (!needed.Remove(measureId)) continue;
+                matched[measureId] = (report, response, expectedMaterial);
+            }
+        }
+        if (needed.Count > 0) return null;
+
+        try
+        {
+            var sourceDigest = ProjectDigest(baseline.FwDataPath);
+            _ = ParserAssessmentMaterial.Read(database, assessmentIds, baseline.Token, sourceDigest,
+                parserDigest, out _);
+            stages?.Enter("validate");
+            stages?.Enter("publish");
+            EnsureBaselineAndClaimStillValid(database, _projectKey,
+                RemoveDigestPrefix(baseline.Token.BundleDigest), claimed.JobId, claimToken);
+            var ordered = measureIds.Select(id => matched[id]).ToArray();
+            return new ReusedBaselineReports([.. ordered.Select(item => item.Report.ReportId)],
+                ordered[0].Response.Inputs.BundleId, parserDigest, ordered[0].MaterialKey,
+                [.. ordered.Select(item => item.Report)]);
+        }
+        catch (Exception exception) when (exception is InvalidDataException or IOException or
+            Microsoft.Data.Sqlite.SqliteException or KeyNotFoundException or JsonException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    private sealed record ReusableReportCandidate(string InputJson, string MaterialKey, IReadOnlyList<string> ReportIds);
+
+    private static IReadOnlyList<ReusableReportCandidate> ListReusableBaselineReportCandidates(
+        MotifDatabase database, string projectKey, string parserDigest)
+    {
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT p.InputJson, j.ResultJson
+            FROM Jobs AS j
+            JOIN JobPayloads AS p ON p.JobId = j.JobId
+            WHERE j.ProjectKey = $project
+              AND j.Kind = 'parsimony-report'
+              AND j.Status = 'completed'
+              AND j.ResultJson IS NOT NULL
+              AND json_valid(j.ResultJson)
+              AND json_extract(j.ResultJson, '$.parserDigest') = $parserDigest
+              AND json_type(j.ResultJson, '$.materialKey') = 'text'
+              AND json_type(j.ResultJson, '$.reportIds') = 'array'
+            ORDER BY j.UpdatedUtc DESC, j.JobId DESC;
+            """;
+        command.Parameters.AddWithValue("$project", projectKey);
+        command.Parameters.AddWithValue("$parserDigest", parserDigest);
+        var list = new List<ReusableReportCandidate>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            var inputJson = reader.GetString(0);
+            var resultJson = reader.GetString(1);
+            try
+            {
+                using var document = JsonDocument.Parse(resultJson);
+                var root = document.RootElement;
+                var materialKey = root.GetProperty("materialKey").GetString();
+                if (string.IsNullOrEmpty(materialKey)) continue;
+                var ids = root.GetProperty("reportIds").EnumerateArray()
+                    .Select(item => item.GetString())
+                    .Where(id => !string.IsNullOrEmpty(id))
+                    .Select(id => id!)
+                    .ToArray();
+                if (ids.Length > 0) list.Add(new ReusableReportCandidate(inputJson, materialKey, ids));
+            }
+            catch (Exception exception) when (exception is JsonException or KeyNotFoundException or InvalidOperationException)
+            {
+                // Ignore malformed historical results.
+            }
+        }
+        return list;
+    }
+
+    private static bool ScopeMatches(string inputJson, string expectedScopeJson)
+    {
+        try
+        {
+            var options = MotifJson.CreateOptions();
+            var input = JsonSerializer.Deserialize<ParsimonyJobInput>(inputJson, options);
+            return input?.ScopeBinding is not null &&
+                StringComparer.Ordinal.Equals(JsonSerializer.Serialize(input.ScopeBinding, options), expectedScopeJson);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    internal static void EnsureBaselineAndClaimStillValid(MotifDatabase database, string projectKey,
+        string baselineDigest, string jobId, string claimToken)
+    {
+        using var connection = database.OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        EnsureBaselineAndClaimStillValid(connection, transaction, projectKey, baselineDigest, jobId, claimToken);
+        transaction.Commit();
+    }
+
+    internal static void EnsureBaselineAndClaimStillValid(Microsoft.Data.Sqlite.SqliteConnection connection,
+        Microsoft.Data.Sqlite.SqliteTransaction transaction, string projectKey, string baselineDigest,
+        string jobId, string claimToken)
+    {
+        using (var baseline = connection.CreateCommand())
+        {
+            baseline.Transaction = transaction;
+            baseline.CommandText = "SELECT REPLACE(BundleDigest, 'sha256:', '') FROM Baselines WHERE ProjectKey=$project;";
+            baseline.Parameters.AddWithValue("$project", projectKey);
+            if (!StringComparer.Ordinal.Equals(baseline.ExecuteScalar() as string, baselineDigest))
+                throw new InvalidOperationException("The Baseline changed before the Parsimony Report could be published.");
+        }
+        var now = JobTimestamp.FormatUtc(DateTimeOffset.UtcNow);
+        using var job = connection.CreateCommand();
+        job.Transaction = transaction;
+        job.CommandText = "SELECT ClaimToken, Status, LeaseUntilUtc FROM Jobs WHERE JobId=$job;";
+        job.Parameters.AddWithValue("$job", jobId);
+        using var reader = job.ExecuteReader();
+        if (!reader.Read() || reader.IsDBNull(0) || reader.GetString(0) != claimToken ||
+            reader.GetString(1) != "running" || reader.IsDBNull(2) || reader.GetString(2).CompareTo(now) <= 0)
+            throw new InvalidOperationException("The Parsimony job no longer holds its writer claim.");
+    }
+
+    /// <summary>
     /// Writes a new Report onto an available Baseline bundle whose identity inputs are unchanged, or returns null
     /// so the caller builds fresh. A Baseline job reuses only Baseline-origin bundles; a candidate-origin
     /// bundle is never reused, because its identity needs the facts model fingerprint, which exists only after
@@ -278,7 +494,8 @@ internal sealed class EvidenceBundlePipeline
         bool KeyMatches(ParsimonyBundleRecord bundle, string origin) => StringComparer.Ordinal.Equals(
             bundle.MaterialKey, MaterialKey(origin, "baseline", baseline.Token, bundle.ModelFingerprint, parserDigest,
                 bundle.GrammarFactsSchemaVersion, bundle.EvidenceSchemaVersion, scope, assessmentIds, null));
-        foreach (var bundle in _artifacts.ListAvailableBaselineBundles(_projectKey,
+        var artifacts = _artifacts ?? throw new InvalidOperationException("No artifact repository is configured.");
+        foreach (var bundle in artifacts.ListAvailableBaselineBundles(_projectKey,
                      RemoveDigestPrefix(baseline.Token.BundleDigest)))
         {
             if (bundle.GrammarFactsSchemaVersion != SIL.Motif.Host.PanGloss.PanGlossInterfaceVersions.FactsSchemaVersion ||
@@ -288,7 +505,7 @@ internal sealed class EvidenceBundlePipeline
                 continue;
             try
             {
-                using var lease = _artifacts.AcquireReaderLease(bundle.BundleId, "job-" + claimed.JobId);
+                using var lease = artifacts.AcquireReaderLease(bundle.BundleId, "job-" + claimed.JobId);
                 var sourceDigest = ProjectDigest(baseline.FwDataPath);
                 _ = ParserAssessmentMaterial.Read(database, assessmentIds, baseline.Token, sourceDigest,
                     parserDigest, out _);
@@ -300,7 +517,7 @@ internal sealed class EvidenceBundlePipeline
                 if (!StringComparer.OrdinalIgnoreCase.Equals(RemoveDigestPrefix(_digests.Fresh(bundle.EvidencePath)),
                         bundle.EvidenceSha256)) continue;
                 stages?.Enter("publish");
-                _artifacts.ReuseExistingBundle(bundle.BundleId, claimed.JobId, claimToken, cancellationToken);
+                artifacts.ReuseExistingBundle(bundle.BundleId, claimed.JobId, claimToken, cancellationToken);
                 return new ReusedEvidenceBundle([.. stored.Select(item => item.ReportId)], bundle.BundleId, stored);
             }
             catch (Exception exception) when (exception is InvalidDataException or IOException or
@@ -317,7 +534,8 @@ internal sealed class EvidenceBundlePipeline
         IReadOnlyList<string> measureIds, bool needDispositionProjection)
     {
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-        var reports = _artifacts.ListReports(bundle.BundleId);
+        var artifacts = _artifacts ?? throw new InvalidOperationException("No artifact repository is configured.");
+        var reports = artifacts.ListReports(bundle.BundleId);
         var found = new List<ReportRecord>();
         foreach (var measureId in measureIds)
         {

@@ -399,8 +399,9 @@ public sealed class PublishedBaselineRecoveryCallerTests : IDisposable
 
         var second = await RunParsimony(copy, copyRoot, parser);
 
-        if (originalFilesRemoved) Assert.NotEqual(first.Inputs.BundleId, second.Inputs.BundleId);
-        else Assert.Equal(first.Inputs.BundleId, second.Inputs.BundleId);
+        // Self-contained Reports stay reusable even after the original managed root is removed.
+        Assert.Equal(first.Inputs.BundleId, second.Inputs.BundleId);
+        Assert.Equal(first.ReportId, second.ReportId);
     }
 
     private static async Task<ParsimonyReportResponse> RunParsimony(string projectPath, string workerRoot,
