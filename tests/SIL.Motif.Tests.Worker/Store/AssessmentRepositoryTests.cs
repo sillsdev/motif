@@ -1668,13 +1668,359 @@ public sealed class AssessmentRepositoryTests : IDisposable
         Assert.Equal("b-cor-full", repository.Get("b-cor-full").AssessmentId);
     }
 
-    private static void SeedProposal(MotifDatabase database, string proposalId)
+    [Fact]
+    public void SweepStandaloneCapsApplyBoundBeforeRunsToNewestApplyPerBaseline()
+    {
+        var repository = NewRepository("cap-apply-bound-before.fwdata", out var database);
+        using var owned = database;
+        var b1 = new SIL.Motif.Contract.Baselines.BaselineSemanticIdentity("id", "sha256:" + new string('1', 64), "v1");
+        var b2 = new SIL.Motif.Contract.Baselines.BaselineSemanticIdentity("id", "sha256:" + new string('2', 64), "v1");
+        var b1Token = JsonSerializer.Serialize(
+            new SIL.Motif.Contract.Baselines.BaselineToken(b1.ProjectIdentity, b1.SemanticSnapshotDigest, b1.ProjectionVersion,
+                "2026-01-01T00:00:00Z", b1.SemanticSnapshotDigest),
+            SIL.Motif.Contract.MotifJson.CreateOptions());
+        var b2Token = JsonSerializer.Serialize(
+            new SIL.Motif.Contract.Baselines.BaselineToken(b2.ProjectIdentity, b2.SemanticSnapshotDigest, b2.ProjectionVersion,
+                "2026-01-02T00:00:00Z", b2.SemanticSnapshotDigest),
+            SIL.Motif.Contract.MotifJson.CreateOptions());
+        static BatchInvocationEvidence Inv(string id) => new(id, "s", "sha256:s", "sha256:p",
+            "w", "sha256:w", "t", "sha256:t", "e", "sha256:e", 1000, 200000, 1);
+
+        // Two applied Proposals on baseline 1 and two on baseline 2, bound directly for the retention walk.
+        void RecordAppliedPair(string prefix, string token, string invId, string savedUtc)
+        {
+            var proposal = CanonicalId.Mint("proposal/");
+            SeedProposal(database, proposal.Value, "applied");
+            var inv = Inv(invId);
+            repository.Record(NewAssessment(prefix + "-cov", proposal, "sha256:intent", "Coverage", savedUtc: savedUtc) with
+            {
+                BaselineToken = token,
+                Material = new AssessmentRecordMaterial.Words([new AssessedWord("bo", "analysed", [])]) { Invocation = inv },
+            });
+            repository.Record(NewAssessment(prefix + "-cor", proposal, "sha256:intent", "Correctness", savedUtc: savedUtc) with
+            {
+                BaselineToken = token,
+                Material = new AssessmentRecordMaterial.Words([new AssessedWord("bo", "analysed", [])]) { Invocation = inv },
+            });
+        }
+
+        RecordAppliedPair("b1-old", b1Token, "inv-b1-old", "2026-01-01T00:01:00Z");
+        RecordAppliedPair("b1-new", b1Token, "inv-b1-new", "2026-01-01T00:02:00Z");
+        RecordAppliedPair("b2-old", b2Token, "inv-b2-old", "2026-01-02T00:01:00Z");
+        RecordAppliedPair("b2-new", b2Token, "inv-b2-new", "2026-01-02T00:02:00Z");
+
+        InsertRawBinding(database, "b1-old-cov", b1);
+        InsertRawBinding(database, "b1-old-cor", b1);
+        InsertRawBinding(database, "b1-new-cov", b1);
+        InsertRawBinding(database, "b1-new-cor", b1);
+        InsertRawBinding(database, "b2-old-cov", b2);
+        InsertRawBinding(database, "b2-old-cor", b2);
+        InsertRawBinding(database, "b2-new-cov", b2);
+        InsertRawBinding(database, "b2-new-cor", b2);
+
+        using var lease = ProjectParseLease.TryAcquire(database)!;
+        using (var connection = database.OpenConnection())
+        using (var transaction = connection.BeginTransaction())
+        using (var plan = new RetentionPlan(connection, transaction))
+        {
+            var cache = new AssessmentRetention.RetentionCache(connection, transaction);
+            var standalone = AssessmentRetention.PlanStandalone(
+                connection, transaction, plan, AssessmentRetention.StandaloneRetainedPerKind, [], out _, default, null, cache);
+            var closed = ClosedProposalEvidence.PlanEviction(
+                connection, transaction, plan, [], fullPass: true, cache);
+            Assert.Equal(0, standalone);
+            Assert.Equal(4, closed.Assessments);
+            plan.Replay(lease, default, null);
+            transaction.Commit();
+        }
+
+        Assert.Throws<KeyNotFoundException>(() => repository.Get("b1-old-cov"));
+        Assert.Throws<KeyNotFoundException>(() => repository.Get("b1-old-cor"));
+        Assert.Throws<KeyNotFoundException>(() => repository.Get("b2-old-cov"));
+        Assert.Throws<KeyNotFoundException>(() => repository.Get("b2-old-cor"));
+        Assert.Equal("b1-new-cov", repository.Get("b1-new-cov").AssessmentId);
+        Assert.Equal("b1-new-cor", repository.Get("b1-new-cor").AssessmentId);
+        Assert.Equal("b2-new-cov", repository.Get("b2-new-cov").AssessmentId);
+        Assert.Equal("b2-new-cor", repository.Get("b2-new-cor").AssessmentId);
+        AssertNoForeignKeyViolations(database);
+    }
+
+    [Fact]
+    public void BindAllPrunesOlderApplyOnSameBaselineWithoutStarvingOtherBaseline()
+    {
+        var repository = NewRepository("bindall-cap-per-baseline.fwdata", out var database);
+        using var owned = database;
+        var b1 = new SIL.Motif.Contract.Baselines.BaselineSemanticIdentity("id", "sha256:" + new string('1', 64), "v1");
+        var b2 = new SIL.Motif.Contract.Baselines.BaselineSemanticIdentity("id", "sha256:" + new string('2', 64), "v1");
+        var bindings = new BeforeAssessmentBindingRepository(database);
+        static BatchInvocationEvidence Inv(string id) => new(id, "s", "sha256:s", "sha256:p",
+            "w", "sha256:w", "t", "sha256:t", "e", "sha256:e", 1000, 200000, 1);
+
+        void BindAppliedPair(string prefix, string invId, SIL.Motif.Contract.Baselines.BaselineSemanticIdentity id, string savedUtc)
+        {
+            var proposal = CanonicalId.Mint("proposal/");
+            SeedProposal(database, proposal.Value, "applied");
+            var inv = Inv(invId);
+            repository.Record(NewAssessment(prefix + "-cov", proposal, "sha256:intent", "Coverage", savedUtc: savedUtc) with
+            {
+                Material = new AssessmentRecordMaterial.Words([new AssessedWord("bo", "analysed", [])]) { Invocation = inv },
+            });
+            repository.Record(NewAssessment(prefix + "-cor", proposal, "sha256:intent", "Correctness", savedUtc: savedUtc) with
+            {
+                Material = new AssessmentRecordMaterial.Words([new AssessedWord("bo", "analysed", [])]) { Invocation = inv },
+            });
+            bindings.BindAll([prefix + "-cor", prefix + "-cov"], id);
+        }
+
+        // One Apply on baseline 1, then six on baseline 2 (12 rows if uncapped per Baseline).
+        BindAppliedPair("b1-only", "inv-b1", b1, "2026-01-01T00:00:00Z");
+        for (var i = 1; i <= 6; i++)
+            BindAppliedPair($"b2-{i}", $"inv-b2-{i}", b2, $"2026-01-02T00:{i:D2}:00Z");
+
+        Assert.Equal("b1-only-cov", bindings.Find(b1, "Coverage"));
+        Assert.Equal("b1-only-cor", bindings.Find(b1, "Correctness"));
+        Assert.Equal("b2-6-cov", bindings.Find(b2, "Coverage"));
+        Assert.Equal("b2-6-cor", bindings.Find(b2, "Correctness"));
+
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM BeforeAssessmentBinding;";
+        Assert.Equal(4L, command.ExecuteScalar());
+    }
+
+    [Fact]
+    public void BindAllKeepsMultipleCarriedStandaloneInvocationsOnSameBaselineBeforeTrialJobExists()
+    {
+        var repository = NewRepository("carry-multi-invocation.fwdata", out var database);
+        using var owned = database;
+        var b1 = new SIL.Motif.Contract.Baselines.BaselineSemanticIdentity("id", "sha256:" + new string('1', 64), "v1");
+        var bindings = new BeforeAssessmentBindingRepository(database);
+        static BatchInvocationEvidence Inv(string id) => new(id, "s", "sha256:s", "sha256:p",
+            "w", "sha256:w", "t", "sha256:t", "e", "sha256:e", 1000, 200000, 1);
+
+        void RecordStandalonePair(string prefix, string invId, string savedUtc)
+        {
+            var inv = Inv(invId);
+            repository.Record(NewAssessment(prefix + "-cov", null, null, "Coverage", savedUtc: savedUtc) with
+            {
+                Material = new AssessmentRecordMaterial.Words([new AssessedWord("bo", "analysed", [])]) { Invocation = inv },
+            });
+            repository.Record(NewAssessment(prefix + "-cor", null, null, "Correctness", savedUtc: savedUtc) with
+            {
+                Material = new AssessmentRecordMaterial.Words([new AssessedWord("bo", "analysed", [])]) { Invocation = inv },
+            });
+        }
+
+        void RecordAppliedPair(string prefix, string invId, string savedUtc)
+        {
+            var proposal = CanonicalId.Mint("proposal/");
+            SeedProposal(database, proposal.Value, "applied");
+            var inv = Inv(invId);
+            repository.Record(NewAssessment(prefix + "-cov", proposal, "sha256:intent", "Coverage", savedUtc: savedUtc) with
+            {
+                Material = new AssessmentRecordMaterial.Words([new AssessedWord("bo", "analysed", [])]) { Invocation = inv },
+            });
+            repository.Record(NewAssessment(prefix + "-cor", proposal, "sha256:intent", "Correctness", savedUtc: savedUtc) with
+            {
+                Material = new AssessmentRecordMaterial.Words([new AssessedWord("bo", "analysed", [])]) { Invocation = inv },
+            });
+        }
+
+        RecordAppliedPair("apply-1", "inv-apply-1", "2026-01-01T00:01:00Z");
+        RecordStandalonePair("carry-a", "inv-carry-a", "2026-01-01T00:02:00Z");
+        RecordStandalonePair("carry-b", "inv-carry-b", "2026-01-01T00:03:00Z");
+        RecordStandalonePair("carry-c", "inv-carry-c", "2026-01-01T00:04:00Z");
+        RecordAppliedPair("apply-2", "inv-apply-2", "2026-01-01T00:05:00Z");
+
+        // Initial Apply binding, then FindPartial carrying two distinct earlier-save invocations in one call.
+        bindings.BindAll(["apply-1-cor", "apply-1-cov"], b1);
+        bindings.BindAll(["carry-a-cov", "carry-a-cor", "carry-b-cov", "carry-b-cor"], b1);
+        // Second TrialBaselines partition carries a third standalone invocation before any Jobs row exists.
+        bindings.BindAll(["carry-c-cov", "carry-c-cor"], b1);
+
+        Assert.True(bindings.Contains("carry-a-cov", b1));
+        Assert.True(bindings.Contains("carry-a-cor", b1));
+        Assert.True(bindings.Contains("carry-b-cov", b1));
+        Assert.True(bindings.Contains("carry-b-cor", b1));
+        Assert.True(bindings.Contains("carry-c-cov", b1));
+        Assert.True(bindings.Contains("carry-c-cor", b1));
+        Assert.True(bindings.Contains("apply-1-cov", b1));
+
+        // A newer Apply on baseline 1 supersedes apply-1 while keeping carried standalone invocations intact.
+        bindings.BindAll(["apply-2-cor", "apply-2-cov"], b1);
+        Assert.False(bindings.Contains("apply-1-cov", b1));
+        Assert.False(bindings.Contains("apply-1-cor", b1));
+        Assert.True(bindings.Contains("apply-2-cov", b1));
+        Assert.True(bindings.Contains("apply-2-cor", b1));
+        Assert.True(bindings.Contains("carry-a-cov", b1));
+        Assert.True(bindings.Contains("carry-b-cov", b1));
+        Assert.True(bindings.Contains("carry-c-cov", b1));
+    }
+
+    [Fact]
+    public void NewerCorrectnessOnlyApplySupersedesOlderFullPairOnSameBaseline()
+    {
+        var repository = NewRepository("cap-correctness-only-supersedes.fwdata", out var database);
+        using var owned = database;
+        var b1 = new SIL.Motif.Contract.Baselines.BaselineSemanticIdentity("id", "sha256:" + new string('1', 64), "v1");
+        static BatchInvocationEvidence Inv(string id) => new(id, "s", "sha256:s", "sha256:p",
+            "w", "sha256:w", "t", "sha256:t", "e", "sha256:e", 1000, 200000, 1);
+
+        var pOld = CanonicalId.Mint("proposal/");
+        var pNew = CanonicalId.Mint("proposal/");
+        SeedProposal(database, pOld.Value, "applied");
+        SeedProposal(database, pNew.Value, "applied");
+        var inv1 = Inv("inv-1");
+        var inv2 = Inv("inv-2");
+        repository.Record(NewAssessment("old-cov", pOld, "sha256:intent", "Coverage", savedUtc: "2026-01-01T00:01:00Z") with
+        {
+            Material = new AssessmentRecordMaterial.Words([new AssessedWord("bo", "analysed", [])]) { Invocation = inv1 },
+        });
+        repository.Record(NewAssessment("old-cor", pOld, "sha256:intent", "Correctness", savedUtc: "2026-01-01T00:01:00Z") with
+        {
+            Material = new AssessmentRecordMaterial.Words([new AssessedWord("bo", "analysed", [])]) { Invocation = inv1 },
+        });
+        repository.Record(NewAssessment("new-cor", pNew, "sha256:intent", "Correctness", savedUtc: "2026-01-01T00:02:00Z") with
+        {
+            Material = new AssessmentRecordMaterial.Words([new AssessedWord("bo", "analysed", [])]) { Invocation = inv2 },
+        });
+
+        InsertRawBinding(database, "old-cov", b1);
+        InsertRawBinding(database, "old-cor", b1);
+        InsertRawBinding(database, "new-cor", b1);
+
+        using var lease = ProjectParseLease.TryAcquire(database)!;
+        using (var connection = database.OpenConnection())
+        using (var transaction = connection.BeginTransaction())
+        using (var plan = new RetentionPlan(connection, transaction))
+        {
+            var cache = new AssessmentRetention.RetentionCache(connection, transaction);
+            AssessmentRetention.PlanStandalone(
+                connection, transaction, plan, AssessmentRetention.StandaloneRetainedPerKind, [], out _, default, null, cache);
+            var closed = ClosedProposalEvidence.PlanEviction(
+                connection, transaction, plan, [], fullPass: true, cache);
+            Assert.Equal(2, closed.Assessments);
+            plan.Replay(lease, default, null);
+            transaction.Commit();
+        }
+
+        Assert.Throws<KeyNotFoundException>(() => repository.Get("old-cov"));
+        Assert.Throws<KeyNotFoundException>(() => repository.Get("old-cor"));
+        Assert.Equal("new-cor", repository.Get("new-cor").AssessmentId);
+        AssertNoForeignKeyViolations(database);
+    }
+
+    [Fact]
+    public void OlderApplyBoundBeforeRunStillCitedByLiveTrialOrPinSurvivesPerBaselineCap()
+    {
+        var repository = NewRepository("cap-keeps-cited-older.fwdata", out var database);
+        using var owned = database;
+        var openProposal = CanonicalId.Mint("proposal/");
+        SeedProposal(database, openProposal.Value);
+        var b1 = new SIL.Motif.Contract.Baselines.BaselineSemanticIdentity("id", "sha256:" + new string('1', 64), "v1");
+        static BatchInvocationEvidence Inv(string id) => new(id, "s", "sha256:s", "sha256:p",
+            "w", "sha256:w", "t", "sha256:t", "e", "sha256:e", 1000, 200000, 1);
+
+        void RecordAppliedPair(string prefix, string invId, string savedUtc)
+        {
+            var proposal = CanonicalId.Mint("proposal/");
+            SeedProposal(database, proposal.Value, "applied");
+            var inv = Inv(invId);
+            repository.Record(NewAssessment(prefix + "-cov", proposal, "sha256:intent", "Coverage", savedUtc: savedUtc) with
+            {
+                Material = new AssessmentRecordMaterial.Words([new AssessedWord("bo", "analysed", [])]) { Invocation = inv },
+            });
+            repository.Record(NewAssessment(prefix + "-cor", proposal, "sha256:intent", "Correctness", savedUtc: savedUtc) with
+            {
+                Material = new AssessmentRecordMaterial.Words([new AssessedWord("bo", "analysed", [])]) { Invocation = inv },
+            });
+        }
+
+        RecordAppliedPair("trial-cited", "inv-trial", "2026-01-01T00:01:00Z");
+        RecordAppliedPair("pinned-old", "inv-pin", "2026-01-01T00:02:00Z");
+        RecordAppliedPair("uncited-old", "inv-old", "2026-01-01T00:03:00Z");
+        RecordAppliedPair("newest", "inv-new", "2026-01-01T00:04:00Z");
+
+        InsertRawBinding(database, "trial-cited-cov", b1);
+        InsertRawBinding(database, "trial-cited-cor", b1);
+        InsertRawBinding(database, "pinned-old-cov", b1);
+        InsertRawBinding(database, "pinned-old-cor", b1);
+        InsertRawBinding(database, "uncited-old-cov", b1);
+        InsertRawBinding(database, "uncited-old-cor", b1);
+        InsertRawBinding(database, "newest-cov", b1);
+        InsertRawBinding(database, "newest-cor", b1);
+
+        using (var connection = database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = $$"""
+                INSERT INTO Jobs (JobId, ProjectKey, Kind, Status, LineageId, CreatedUtc, UpdatedUtc, TrialProposalId)
+                VALUES ('job-1', 'k', 'trial', 'running', 'job-1', '2026-01-01T00:01:00Z', '2026-01-01T00:01:00Z',
+                        '{{openProposal.Value}}');
+                INSERT INTO JobPayloads (JobId, InputJson)
+                VALUES ('job-1', '{"baselineAssessmentIds":["trial-cited-cov"]}');
+                INSERT INTO AssessmentPins (AssessmentId, PinnedBy, PinnedUtc)
+                VALUES ('pinned-old-cov', 'test pin', '2026-01-01T00:02:00Z');
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        using var lease = ProjectParseLease.TryAcquire(database)!;
+        using (var connection = database.OpenConnection())
+        using (var transaction = connection.BeginTransaction())
+        using (var plan = new RetentionPlan(connection, transaction))
+        {
+            var cache = new AssessmentRetention.RetentionCache(connection, transaction);
+            AssessmentRetention.PlanStandalone(
+                connection, transaction, plan, AssessmentRetention.StandaloneRetainedPerKind, [], out _, default, null, cache);
+            var closed = ClosedProposalEvidence.PlanEviction(
+                connection, transaction, plan, [], fullPass: true, cache);
+            // Pruned: pinned-old-cor (not pinned or Trial-cited) + uncited-old-cov + uncited-old-cor.
+            Assert.Equal(3, closed.Assessments);
+            plan.Replay(lease, default, null);
+            transaction.Commit();
+        }
+
+        Assert.Equal("trial-cited-cov", repository.Get("trial-cited-cov").AssessmentId);
+        Assert.Equal("trial-cited-cor", repository.Get("trial-cited-cor").AssessmentId);
+        Assert.Equal("pinned-old-cov", repository.Get("pinned-old-cov").AssessmentId);
+        Assert.Throws<KeyNotFoundException>(() => repository.Get("pinned-old-cor"));
+        Assert.Throws<KeyNotFoundException>(() => repository.Get("uncited-old-cov"));
+        Assert.Throws<KeyNotFoundException>(() => repository.Get("uncited-old-cor"));
+        Assert.Equal("newest-cov", repository.Get("newest-cov").AssessmentId);
+        Assert.Equal("newest-cor", repository.Get("newest-cor").AssessmentId);
+        AssertNoForeignKeyViolations(database);
+    }
+
+    private static void InsertRawBinding(MotifDatabase database, string assessmentId,
+        SIL.Motif.Contract.Baselines.BaselineSemanticIdentity identity)
+    {
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "INSERT INTO BeforeAssessmentBinding (AssessmentId, SemanticIdentityJson) " +
+            "VALUES ($id, $identity);";
+        command.Parameters.AddWithValue("$id", assessmentId);
+        command.Parameters.AddWithValue("$identity", JsonSerializer.Serialize(identity));
+        command.ExecuteNonQuery();
+    }
+
+    private static void AssertNoForeignKeyViolations(MotifDatabase database)
+    {
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA foreign_key_check;";
+        using var reader = command.ExecuteReader();
+        Assert.False(reader.Read());
+    }
+
+    private static void SeedProposal(MotifDatabase database, string proposalId, string status = "proposed")
     {
         using var connection = database.OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = "INSERT INTO Proposals (ProposalId, CurrentIntentDigest, Status) " +
-            "VALUES ($id, 'sha256:intent', 'proposed');";
+            "VALUES ($id, 'sha256:intent', $status);";
         command.Parameters.AddWithValue("$id", proposalId);
+        command.Parameters.AddWithValue("$status", status);
         command.ExecuteNonQuery();
     }
 
