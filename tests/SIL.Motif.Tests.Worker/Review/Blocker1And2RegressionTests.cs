@@ -31,6 +31,7 @@ using Xunit.Abstractions;
 
 namespace SIL.Motif.Tests.Worker.Review;
 
+[Collection(GcHeapHardLimitCollection.Name)]
 public sealed class Blocker1And2RegressionTests : IDisposable
 {
     private readonly ITestOutputHelper _output;
@@ -256,7 +257,7 @@ public sealed class Blocker1And2RegressionTests : IDisposable
         }
         finally
         {
-            if (previousLimit is ulong prev) AppContext.SetData("GCHeapHardLimit", prev);
+            GcHeapHardLimitCollection.Restore(previousLimit);
         }
     }
 
