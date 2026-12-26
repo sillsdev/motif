@@ -18,7 +18,7 @@ motif report --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --assessment <a
 
 ## What it prints
 
-The response contains findings for the requested kind and can be narrowed to a word or Text. `--json` returns structured results. Reports are advisory; they do not decide whether an Apply is allowed.
+The response contains findings for the requested kind. `--word` narrows a `correctness` report (and is refused by `coverage` and `parsimony`); `--text` is refused by all report kinds. `--json` returns structured results. Reports are advisory; they do not decide whether an Apply is allowed.
 
 ## Related commands
 

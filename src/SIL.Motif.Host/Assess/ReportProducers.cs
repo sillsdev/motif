@@ -40,6 +40,9 @@ public sealed class CoverageReportProducer : IReportProducer
         if (!string.IsNullOrWhiteSpace(query.Word))
             throw new ReportRefusalException(KindName,
                 "--word narrows a correctness report; a coverage report covers the whole selection.");
+        if (!string.IsNullOrWhiteSpace(query.Text))
+            throw new ReportRefusalException(KindName,
+                "--text is not supported by a coverage report; a coverage report covers the whole selection.");
         if (!assessment.Kind.IsStoredKind(AssessmentKind.Coverage))
         {
             throw new ReportRefusalException(KindName,
@@ -103,17 +106,23 @@ public sealed class CorrectnessReportProducer : IReportProducer
         if (!assessment.Kind.IsStoredKind(AssessmentKind.Correctness))
             throw new ReportRefusalException(KindName,
                 $"This Assessment is '{assessment.Kind}'; a correctness report requires 'Correctness'.");
-        var rows = assessment.Words.Select(word => (word, result: CorrectnessCoverage.Require(word, KindName))).ToArray();
+        if (!string.IsNullOrWhiteSpace(query.Text))
+            throw new ReportRefusalException(KindName,
+                "--text is not supported by a correctness report; narrow by --word instead.");
         var wordFilter = string.IsNullOrWhiteSpace(query.Word) ? null : query.Word.Normalize(System.Text.NormalizationForm.FormC);
+        var selectedWords = wordFilter is null
+            ? assessment.Words
+            : assessment.Words.Where(word => word.Word.Normalize(System.Text.NormalizationForm.FormC) == wordFilter).ToArray();
+        var rows = selectedWords.Select(word => (word, result: CorrectnessCoverage.Require(word, KindName))).ToArray();
         // A row the person never asked about (the Trial adds lowercase forms) in an unreadable shape is not counted.
-        var typed = Readiness.TypedWords(assessment.SelectionWords);
-        var skipped = wordFilter is not null
-            ? new HashSet<string>()
-            : rows.Where(row => Readiness.IsUnaskedInvalidShape(row.word, typed))
+        HashSet<string> skipped = [];
+        if (wordFilter is null)
+        {
+            var typed = Readiness.TypedWords(assessment.SelectionWords);
+            skipped = rows.Where(row => Readiness.IsUnaskedInvalidShape(row.word, typed))
                 .Select(row => row.word.Word).ToHashSet();
-        if (skipped.Count > 0) rows = rows.Where(row => !skipped.Contains(row.word.Word)).ToArray();
-        if (wordFilter is not null)
-            rows = rows.Where(row => row.word.Word.Normalize(System.Text.NormalizationForm.FormC) == wordFilter).ToArray();
+            if (skipped.Count > 0) rows = rows.Where(row => !skipped.Contains(row.word.Word)).ToArray();
+        }
         var complete = rows.Count(row => !row.word.Morphology!.Capped && !row.word.Morphology.TimedOut && !row.word.Morphology.InvalidShape);
         var incomplete = rows.Count(row => row.word.Morphology!.Capped || row.word.Morphology.TimedOut);
         var text = new System.Text.StringBuilder();
