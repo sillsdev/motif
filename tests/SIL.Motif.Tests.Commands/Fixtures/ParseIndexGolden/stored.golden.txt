@@ -1,7 +1,7 @@
-FileTag: v8
-Header: motif-realizes-parse-index/v8
+FileTag: v9
+Header: motif-realizes-parse-index/v9
 --- FromBatch(raw.jsonl)
-motif-realizes-parse-index/v8
+motif-realizes-parse-index/v9
 {"w":"tikas","s":0,"a":[{"u":"tikas","m":[{"f":"f-stem","i":"m-stem","r":[[0,"tika"]]},{"f":"f-s","i":"m-s","t":"infl-s","l":"slot-1","r":[[4,"s"]]}]}]}
 {"w":"tika\u0301s","s":0,"a":[{"u":"tika\u0301s","m":[{"f":"f-stem","i":"m-stem","r":[[0,"tika\u0301"]]},{"f":"f-s","i":"m-s","r":[[5,"s"]]}]}]}
 {"w":"itkas","s":0,"a":[{"u":"tikas","p":"surface_differs_from_word","n":[[4,"s","no_morph_owner"]],"m":[{"f":"f-stem","i":"m-stem","r":[[0,"tika"]]}]}]}
@@ -14,7 +14,7 @@ motif-realizes-parse-index/v8
 {"w":"hole","s":0,"a":[{"u":"hole","p":"spans_do_not_tile_surface","m":[{"f":"f-stem","i":"m-stem","t":"infl","r":[[0,"hol"]]}]}]}
 {"w":"late","s":4,"a":[]}
 --- after a retry merge (retry.jsonl)
-motif-realizes-parse-index/v8
+motif-realizes-parse-index/v9
 {"w":"tikas","s":0,"a":[{"u":"tikas","m":[{"f":"f-stem","i":"m-stem","r":[[0,"tika"]]},{"f":"f-s","i":"m-s","t":"infl-s","l":"slot-1","r":[[4,"s"]]}]}]}
 {"w":"tika\u0301s","s":0,"a":[{"u":"tika\u0301s","m":[{"f":"f-stem","i":"m-stem","r":[[0,"tika\u0301"]]},{"f":"f-s","i":"m-s","r":[[5,"s"]]}]}]}
 {"w":"itkas","s":0,"a":[{"u":"tikas","p":"surface_differs_from_word","n":[[4,"s","no_morph_owner"]],"m":[{"f":"f-stem","i":"m-stem","r":[[0,"tika"]]}]}]}

@@ -62,7 +62,9 @@ internal sealed class FullParseScreenSource(IRealizesIndexBuilder builder, strin
             {
                 IndexedStatus.Ok => (entry.Analyses.Count > 0 ? ScreenOutcomes.Yes : ScreenOutcomes.No, (string?)null),
                 IndexedStatus.Capped => (ScreenOutcomes.Undecided, ScreenInterimReasons.Capped),
+                IndexedStatus.MemoryCapped => (ScreenOutcomes.Undecided, ScreenInterimReasons.MemoryCapped),
                 IndexedStatus.TimedOut => (ScreenOutcomes.Undecided, ScreenInterimReasons.TimedOut),
+                IndexedStatus.CappedAndTimedOut => (ScreenOutcomes.Undecided, ScreenInterimReasons.CappedAndTimedOut),
                 IndexedStatus.Unsegmentable => (ScreenOutcomes.Undecided, ScreenInterimReasons.Unsegmentable),
                 _ => (ScreenOutcomes.Undecided, ScreenInterimReasons.Failed),
             };

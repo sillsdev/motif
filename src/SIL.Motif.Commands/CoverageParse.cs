@@ -93,7 +93,7 @@ internal static class CoverageParse
         {
             if (word.Analyses.Count > 0) continue;
             if (word.Status == IndexedStatus.Failed) failed++;
-            else if (word.Status is IndexedStatus.Capped or IndexedStatus.TimedOut) stopped++;
+            else if (word.Status is IndexedStatus.Capped or IndexedStatus.MemoryCapped or IndexedStatus.TimedOut or IndexedStatus.CappedAndTimedOut) stopped++;
         }
         return (stopped, failed);
     }
@@ -119,7 +119,7 @@ internal static class CoverageParse
         {
             var key = Key(form, fold);
             // A search that stopped may have missed Readings, so the type's count is a lower bound.
-            if (word.Status is IndexedStatus.Capped or IndexedStatus.TimedOut or IndexedStatus.Failed) unfinished.Add(key);
+            if (word.Status is IndexedStatus.Capped or IndexedStatus.MemoryCapped or IndexedStatus.TimedOut or IndexedStatus.CappedAndTimedOut or IndexedStatus.Failed) unfinished.Add(key);
             if (word.Analyses.Count > 0)
             {
                 if (!counted.TryGetValue(key, out var seen)) counted[key] = seen = new HashSet<string>(StringComparer.Ordinal);

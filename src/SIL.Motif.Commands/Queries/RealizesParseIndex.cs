@@ -49,6 +49,12 @@ internal enum IndexedStatus
 
     /// <summary>The batch wrote no answer for the word.</summary>
     Failed,
+
+    /// <summary>The parse stopped at the word's memory limit, so analyses may be missing.</summary>
+    MemoryCapped,
+
+    /// <summary>The parse hit both the work limit and the word timeout, so analyses may be missing.</summary>
+    CappedAndTimedOut,
 }
 
 /// <summary>The typed reasons a morph has no piece, and the codes of the reasons a variant set is incomplete.</summary>
@@ -229,10 +235,10 @@ internal readonly record struct BatchRow(string? Schema, int SchemaVersion, stri
 internal sealed class RealizesParseIndex
 {
     /// <summary>The format tag; a file with another header is not read, so an index of an older format is rebuilt, never misread.</summary>
-    internal const string Header = "motif-realizes-parse-index/v8";
+    internal const string Header = "motif-realizes-parse-index/v9";
 
     /// <summary>The cache file suffix for this format, so older formats are never opened under the same key.</summary>
-    internal const string FileTag = "v8";
+    internal const string FileTag = "v9";
 
     public RealizesParseIndex(IReadOnlyDictionary<string, IndexedWord> words) => Words = words;
 
@@ -253,12 +259,16 @@ internal sealed class RealizesParseIndex
     private static readonly IndexedWord EmptyTimedOut = new(IndexedStatus.TimedOut, []);
     private static readonly IndexedWord EmptyUnsegmentable = new(IndexedStatus.Unsegmentable, []);
     private static readonly IndexedWord EmptyFailed = new(IndexedStatus.Failed, []);
+    private static readonly IndexedWord EmptyMemoryCapped = new(IndexedStatus.MemoryCapped, []);
+    private static readonly IndexedWord EmptyCappedAndTimedOut = new(IndexedStatus.CappedAndTimedOut, []);
 
     private static IndexedWord EmptyWord(IndexedStatus status) => status switch
     {
         IndexedStatus.Ok => EmptyOk,
         IndexedStatus.Capped => EmptyCapped,
+        IndexedStatus.MemoryCapped => EmptyMemoryCapped,
         IndexedStatus.TimedOut => EmptyTimedOut,
+        IndexedStatus.CappedAndTimedOut => EmptyCappedAndTimedOut,
         IndexedStatus.Unsegmentable => EmptyUnsegmentable,
         _ => EmptyFailed,
     };
@@ -298,9 +308,31 @@ internal sealed class RealizesParseIndex
         catch (CultureNotFoundException) { return CultureInfo.InvariantCulture; }
     }
 
+    private static HashSet<string> ReadMemoryCappedWords(string analysesPath)
+    {
+        var tsvPath = Path.Combine(Path.GetDirectoryName(analysesPath) ?? "", "out.tsv");
+        var memoryCapped = new HashSet<string>(StringComparer.Ordinal);
+        if (!File.Exists(tsvPath)) return memoryCapped;
+        using var reader = new StreamReader(tsvPath, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        while (reader.ReadLine() is { } raw)
+        {
+            var line = raw.TrimEnd('\r');
+            if (line.Length == 0) continue;
+            var columns = line.Split('\t');
+            if (columns.Length < PanGlossInterfaceVersions.BatchTsvCompletionColumnCount) continue;
+            if (!int.TryParse(columns[PanGlossInterfaceVersions.BatchTsvElapsedMsColumn], NumberStyles.Integer,
+                    CultureInfo.InvariantCulture, out _))
+                continue;
+            if (columns[PanGlossInterfaceVersions.BatchTsvStatusColumn] == "MEMCAP")
+                memoryCapped.Add(WordTypeKey.Of(columns[PanGlossInterfaceVersions.BatchTsvWordColumn]));
+        }
+        return memoryCapped;
+    }
+
     private static void Read(string analysesPath, Dictionary<string, IndexedWord> all, IndexPool pool, HashSet<string>? answered,
         HashSet<string>? passOver, HashSet<string> unparsed, CultureInfo culture)
     {
+        var memoryCapped = ReadMemoryCappedWords(analysesPath);
         var number = 0;
         foreach (var line in Utf8Lines.Of(analysesPath))
         {
@@ -322,8 +354,12 @@ internal sealed class RealizesParseIndex
                 }
                 if (!all.ContainsKey(word) || passOver?.Contains(word) == true) continue;
                 answered?.Add(word);
-                var status = row.InvalidShape ? IndexedStatus.Unsegmentable : row.TimedOut ? IndexedStatus.TimedOut
-                    : row.Capped ? IndexedStatus.Capped : IndexedStatus.Ok;
+                var status = row.InvalidShape ? IndexedStatus.Unsegmentable
+                    : memoryCapped.Contains(word) ? IndexedStatus.MemoryCapped
+                    : row.TimedOut && row.Capped ? IndexedStatus.CappedAndTimedOut
+                    : row.TimedOut ? IndexedStatus.TimedOut
+                    : row.Capped ? IndexedStatus.Capped
+                    : IndexedStatus.Ok;
                 List<IndexedAnalysis>? analyses = null;
                 if (row.AnalysesAt >= 0)
                 {
@@ -1314,7 +1350,7 @@ internal static class RealizesParseIndexCache
     /// <paramref name="timedOut"/> false leaves the timed-out words to the caller that has just parsed them again.
     /// </summary>
     internal static List<string> TransientWords(RealizesParseIndex index, bool timedOut = true, bool unanswered = true) =>
-        [.. index.Words.Where(word => (unanswered && word.Value.Status == IndexedStatus.Failed) || (timedOut && word.Value.Status == IndexedStatus.TimedOut)).Select(word => word.Key)];
+        [.. index.Words.Where(word => (unanswered && word.Value.Status == IndexedStatus.Failed) || (timedOut && word.Value.Status is IndexedStatus.TimedOut or IndexedStatus.CappedAndTimedOut)).Select(word => word.Key)];
 
     /// <summary>Beside the index until it is rewritten: its unanswered words were parsed again once.</summary>
     private static string RetriedMarker(string path) => path + ".retried";
@@ -1487,7 +1523,7 @@ internal static class RealizesParseIndexCache
         }
         if (grammar.Note is not null) return Unkept();
         if (covering is not null && TryRead(Path.Combine(root, KeyFor(grammar.Digest, covering, builder.Identity, vernacularWritingSystem)), notice) is { } whole
-            && words.All(word => whole.Get(word) is { Status: not (IndexedStatus.TimedOut or IndexedStatus.Failed) }))
+            && words.All(word => whole.Get(word) is { Status: not (IndexedStatus.TimedOut or IndexedStatus.CappedAndTimedOut or IndexedStatus.Failed) }))
             return At(whole, false);
         if (words.Count == 0) return At(new RealizesParseIndex(new Dictionary<string, IndexedWord>()), false);
         var stored = TryRead(path, notice);
@@ -1593,7 +1629,7 @@ internal static class RealizesParseIndexCache
     internal static List<string> TimedOutUnderShorterNet(string path, RealizesParseIndex index, IRealizesIndexBuilder builder)
     {
         if (builder.TimeNetMs is not { } now) return [];
-        var timedOut = index.Words.Where(word => word.Value.Status == IndexedStatus.TimedOut).Select(word => word.Key).ToList();
+        var timedOut = index.Words.Where(word => word.Value.Status is IndexedStatus.TimedOut or IndexedStatus.CappedAndTimedOut).Select(word => word.Key).ToList();
         return timedOut.Count > 0 && StoredNet(path) < now ? timedOut : [];
     }
 
@@ -1650,8 +1686,9 @@ internal static class RealizesParseIndexCache
             {
                 grammar.RequireUnchanged();
                 var changed = RealizesParseIndex.FromBatch(analyses, again, vernacularWritingSystem: vernacularWritingSystem).Words.Where(answer => answer.Value.Status != IndexedStatus.Failed).ToList();
-                // Words that timed out again are parsed once more next load anyway, so they do not rewrite the file.
-                if (changed.Any(answer => answer.Value.Status != IndexedStatus.TimedOut || current.Words[answer.Key].Status != IndexedStatus.TimedOut))
+                // Words that timed out again with the same status are parsed next load anyway, so skip rewriting.
+                if (changed.Any(answer => answer.Value.Status != current.Words[answer.Key].Status ||
+                    answer.Value.Status is not (IndexedStatus.TimedOut or IndexedStatus.CappedAndTimedOut)))
                 {
                     var merged = new Dictionary<string, IndexedWord>(current.Words, StringComparer.Ordinal);
                     foreach (var (word, answer) in changed) merged[word] = answer;

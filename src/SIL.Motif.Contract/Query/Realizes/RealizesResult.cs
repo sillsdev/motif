@@ -80,8 +80,11 @@ public sealed record RealizesPattern(string Kind, string Text, string Anchor, st
 /// <param name="WholeWord">Matching words that stand in as their whole word, for a typed null span or spans that do not add up.</param>
 /// <param name="IndexBuilt">Whether this query built the parse index; false when a cached one was reused.</param>
 /// <param name="IndexSeconds">Seconds to build or load the parse index.</param>
+/// <param name="MemoryCapped">Words whose parse stopped at the word's memory limit.</param>
+/// <param name="CappedAndTimedOut">Words whose parse hit both the work limit and the word timeout.</param>
 public sealed record RealizesParseReport(int Types, int Parsed, int WithMorpheme, int NoAnalysis, int Unsegmentable, int Capped, int TimedOut,
-    int Failed, double Seconds, int Placed = 0, int WholeWord = 0, bool IndexBuilt = false, double IndexSeconds = 0)
+    int Failed, double Seconds, int Placed = 0, int WholeWord = 0, bool IndexBuilt = false, double IndexSeconds = 0,
+    int MemoryCapped = 0, int CappedAndTimedOut = 0)
 {
     /// <summary>What the parse must be read with, such as a writing system file that could not be opened; null when nothing.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

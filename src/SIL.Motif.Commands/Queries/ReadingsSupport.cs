@@ -389,7 +389,9 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
         var state = indexed.Status switch
         {
             IndexedStatus.Capped => ReadingStates.Capped,
+            IndexedStatus.MemoryCapped => ReadingStates.MemoryCapped,
             IndexedStatus.TimedOut => ReadingStates.TimedOut,
+            IndexedStatus.CappedAndTimedOut => ReadingStates.CappedAndTimedOut,
             IndexedStatus.Unsegmentable => ReadingStates.Unsegmentable,
             IndexedStatus.Failed => ReadingStates.Failed,
             _ => indexed.Analyses.Count > 0 ? ReadingStates.Parsed : ReadingStates.None,
@@ -433,7 +435,7 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
     public ReadingsReport Report(IReadOnlyList<string> words, bool classesMatter)
     {
         _words = words;
-        int types = 0, capped = 0, timedOut = 0, failed = 0, unsegmentable = 0, notParsed = 0;
+        int types = 0, capped = 0, memoryCapped = 0, timedOut = 0, cappedAndTimedOut = 0, failed = 0, unsegmentable = 0, notParsed = 0;
         var unknown = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var word in words)
         {
@@ -449,15 +451,19 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
             switch (indexed.Status)
             {
                 case IndexedStatus.Capped: capped++; break;
+                case IndexedStatus.MemoryCapped: memoryCapped++; break;
                 case IndexedStatus.TimedOut: timedOut++; break;
+                case IndexedStatus.CappedAndTimedOut: cappedAndTimedOut++; break;
                 case IndexedStatus.Failed: failed++; break;
                 case IndexedStatus.Unsegmentable: unsegmentable++; break;
             }
         }
-        var complete = capped + timedOut + failed + notParsed + unknown.Count == 0;
+        var complete = capped + memoryCapped + timedOut + cappedAndTimedOut + failed + notParsed + unknown.Count == 0;
         var notes = new List<string>();
-        if (capped + timedOut + failed > 0)
-            notes.Add($"{capped} words stopped at the parser's work limit, {timedOut} at its word timeout and {failed} got no answer, so their reading counts, cause groups and retire estimates may be low or missing.");
+        if (capped + memoryCapped + timedOut + cappedAndTimedOut + failed > 0)
+            notes.Add(memoryCapped == 0 && cappedAndTimedOut == 0
+                ? $"{capped} words stopped at the parser's work limit, {timedOut} at its word timeout and {failed} got no answer, so their reading counts, cause groups and retire estimates may be low or missing."
+                : $"{capped} words stopped at the parser's work limit, {memoryCapped} at its memory limit, {timedOut} at its word timeout, {cappedAndTimedOut} at both the work limit and the word timeout and {failed} got no answer, so their reading counts, cause groups and retire estimates may be low or missing.");
         if (notParsed > 0)
             notes.Add(NotParsedNote ?? $"{notParsed} words were not parsed due to the max-words limit.");
         if (unknown.Count > 0)
@@ -465,7 +471,7 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
         if (catalog is null && classesMatter)
             notes.Add("No project named the morphs: entry ids and morph classes are absent, so entry: ids are refused.");
         return new ReadingsReport(complete, types, capped, timedOut, failed, unsegmentable, unknown.Count, catalog is null ? "unavailable" : "project",
-            notes.Count == 0 ? null : string.Join(" ", notes), notParsed);
+            notes.Count == 0 ? null : string.Join(" ", notes), notParsed, memoryCapped, cappedAndTimedOut);
     }
 }
 

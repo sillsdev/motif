@@ -24,8 +24,12 @@ public static class ReadingStates
     public const string None = "none";
     /// <summary>The parse stopped at the work limit; readings may be missing.</summary>
     public const string Capped = "capped";
+    /// <summary>The parse stopped at the word's memory limit; readings may be missing.</summary>
+    public const string MemoryCapped = "memory-capped";
     /// <summary>The parse stopped at the word timeout; readings may be missing.</summary>
     public const string TimedOut = "timed-out";
+    /// <summary>The parse hit both the work limit and the word timeout; readings may be missing.</summary>
+    public const string CappedAndTimedOut = "capped-and-timed-out";
     /// <summary>The grammar's characters cannot segment the word.</summary>
     public const string Unsegmentable = "unsegmentable";
     /// <summary>The batch wrote no answer for the word.</summary>
@@ -34,10 +38,12 @@ public static class ReadingStates
     public const string NotParsed = "not-parsed";
 
     /// <summary>Every state, in the order the help lists them.</summary>
-    public static IReadOnlyList<string> All { get; } = [Parsed, None, Capped, TimedOut, Unsegmentable, Failed, NotParsed];
+    public static IReadOnlyList<string> All { get; } =
+        [Parsed, None, Capped, MemoryCapped, TimedOut, CappedAndTimedOut, Unsegmentable, Failed, NotParsed];
 
     /// <summary>Whether the readings of a word in this state may be fewer than the grammar's.</summary>
-    public static bool MayBeIncomplete(string state) => state is Capped or TimedOut or Failed or NotParsed;
+    public static bool MayBeIncomplete(string state) =>
+        state is Capped or MemoryCapped or TimedOut or CappedAndTimedOut or Failed or NotParsed;
 }
 
 /// <summary>One sense of an entry that uses an analysis: its id and its glosses by writing system.</summary>

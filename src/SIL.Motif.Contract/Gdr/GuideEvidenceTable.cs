@@ -124,7 +124,9 @@ public sealed record GuideEvidenceTable(IReadOnlyList<string> Columns, IReadOnly
             return (true, null);
         var parts = new List<string>();
         if (incomplete.Capped > 0) parts.Add(Number(incomplete.Capped) + " words stopped at the parser's work limit");
+        if (incomplete.MemoryCapped > 0) parts.Add(Number(incomplete.MemoryCapped) + " words stopped at the parser's memory limit");
         if (incomplete.TimedOut > 0) parts.Add(Number(incomplete.TimedOut) + " timed out");
+        if (incomplete.CappedAndTimedOut > 0) parts.Add(Number(incomplete.CappedAndTimedOut) + " hit both the work limit and the timeout");
         if (incomplete.Failed > 0) parts.Add(Number(incomplete.Failed) + " got no answer");
         if (incomplete.UnknownMsa > 0) parts.Add(Number(incomplete.UnknownMsa) + " analysis ids are unknown to the project");
         return (false, "the parse is incomplete (" + (parts.Count == 0 ? incomplete.Note ?? "see the query's readingsInfo" : string.Join(", ", parts)) + "); the counts are lower bounds");
