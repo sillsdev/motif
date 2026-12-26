@@ -279,8 +279,8 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
         Assert.Equal(1u, SIL.Motif.Host.Platform.FileIdentity.Read(_publishedFwDataPath)!.Value.LinkCount);
         Assert.False(Directory.Exists(stagingRoot));
         Assert.False(Directory.Exists(ramRoot));
-        Assert.Empty(Directory.EnumerateFiles(workerRoot, "grammar-facts.sqlite", SearchOption.AllDirectories));
-        Assert.Empty(Directory.EnumerateFiles(workerRoot, "grammar-snapshot.json", SearchOption.AllDirectories));
+        Assert.False(Directory.Exists(workerRoot));
+        AssertNoBundleState(workerRoot);
         Assert.Equal(publishedDigestBefore, DigestDirectory(_publishedRoot));
         Assert.Equal(liveDigestBefore, DigestFile(_project.FullFwDataPath));
         }
@@ -295,7 +295,21 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
     {
         var sourceDigest = DigestDirectory(_publishedRoot);
         var liveDigest = DigestFile(_project.FullFwDataPath);
-        var (outcome, candidateClaim, parserPath) = await RunCandidateAsync((invoker, _) => invoker);
+        var captureRoot = Path.Combine(_root, "captured-ephemeral");
+        var captureChecks = EvidenceBundleChecks.Create() with
+        {
+            BeforeFactsDiscard = (facts, evidenceDir) =>
+            {
+                var evidence = Path.Combine(evidenceDir, "evidence.sqlite");
+                var kind = ReadText(evidence, "SELECT input_kind FROM artifact_metadata WHERE singleton=1;");
+                var sideDir = Path.Combine(captureRoot, kind);
+                Directory.CreateDirectory(sideDir);
+                File.Copy(facts, Path.Combine(sideDir, "grammar-facts.sqlite"), overwrite: true);
+                File.Copy(evidence, Path.Combine(sideDir, "evidence.sqlite"), overwrite: true);
+            },
+        };
+        var (outcome, candidateClaim, parserPath) = await RunCandidateAsync((invoker, _) => invoker,
+            checks: captureChecks);
 
         var completed = Assert.IsType<JobOutcome>(outcome);
         Assert.True(completed.Status == JobStatus.Completed, completed.ResultJson);
@@ -304,31 +318,35 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
             SIL.Motif.Contract.MotifJson.CreateOptions())!;
         Assert.Equal("baseline", response.Before.Inputs.InputKind);
         Assert.Equal("candidate", response.After.Inputs.InputKind);
+        Assert.Null(response.Before.DispositionProjection);
+        Assert.Null(response.After.DispositionProjection);
         Assert.Contains(response.StageTimings!, t => t is { Stage: "facts", Side: "candidate" });
         Assert.Equal("total", response.StageTimings![^1].Stage);
         Assert.NotEqual(response.Before.Inputs.ModelFingerprint, response.After.Inputs.ModelFingerprint);
         Assert.NotEqual(response.Before.Inputs.Evidence.Sha256, response.After.Inputs.Evidence.Sha256);
         Assert.Contains(response.FindingChanges, item => item.Change is "evidence-changed" or "removed");
         Assert.Equal("preserved", response.ApprovedAnalysisPreservation.Status);
+        AssertNoBundleState(Path.Combine(_root, "worker"));
 
-        var artifacts = new EvidenceArtifactRepository(_database);
-        var before = artifacts.Get(response.Before.Inputs.BundleId)!;
-        var after = artifacts.Get(response.After.Inputs.BundleId)!;
-        Assert.Equal("0", ReadText(before.GrammarFactsPath,
+        var beforeFacts = Path.Combine(captureRoot, "baseline", "grammar-facts.sqlite");
+        var beforeEvidence = Path.Combine(captureRoot, "baseline", "evidence.sqlite");
+        var afterFacts = Path.Combine(captureRoot, "candidate", "grammar-facts.sqlite");
+        var afterEvidence = Path.Combine(captureRoot, "candidate", "evidence.sqlite");
+        Assert.Equal("0", ReadText(beforeFacts,
             $"SELECT disabled FROM adhoc_prohibition WHERE prohibition_guid='{_prohibitionGuid:D}';"));
-        Assert.Equal("1", ReadText(after.GrammarFactsPath,
+        Assert.Equal("1", ReadText(afterFacts,
             $"SELECT disabled FROM adhoc_prohibition WHERE prohibition_guid='{_prohibitionGuid:D}';"));
-        Assert.Equal("complete", ReadText(before.GrammarFactsPath,
+        Assert.Equal("complete", ReadText(beforeFacts,
             "SELECT status FROM artifact_section WHERE section='adhoc_groups';"));
-        Assert.Equal("complete", ReadText(after.GrammarFactsPath,
+        Assert.Equal("complete", ReadText(afterFacts,
             "SELECT status FROM artifact_section WHERE section='adhoc_groups';"));
-        Assert.Equal("one authored group rationale", ReadText(before.GrammarFactsPath,
+        Assert.Equal("one authored group rationale", ReadText(beforeFacts,
             "SELECT text FROM adhoc_group_text WHERE group_guid=" +
             "'40000000-0000-0000-0000-000000000001' AND field='description' AND writing_system='qaa';"));
-        Assert.Equal("3", ReadText(before.GrammarFactsPath, "SELECT COUNT(*) FROM adhoc_group_member;"));
-        Assert.Equal("baseline", ReadText(before.EvidencePath,
+        Assert.Equal("3", ReadText(beforeFacts, "SELECT COUNT(*) FROM adhoc_group_member;"));
+        Assert.Equal("baseline", ReadText(beforeEvidence,
             "SELECT input_kind FROM artifact_metadata WHERE singleton=1;"));
-        Assert.Equal("candidate", ReadText(after.EvidencePath,
+        Assert.Equal("candidate", ReadText(afterEvidence,
             "SELECT input_kind FROM artifact_metadata WHERE singleton=1;"));
         Assert.Equal(sourceDigest, DigestDirectory(_publishedRoot));
         Assert.Equal(liveDigest, DigestFile(_project.FullFwDataPath));
@@ -431,7 +449,7 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
         Func<JobRecord, string, JobRecord>? sourceOf = null, bool baselineReportFirst = false,
         IReadOnlyList<string>? groupMeasureIds = null, string? existingParserPath = null,
         ParsimonyScopeBinding? candidateScope = null, SIL.Motif.Contract.Retirement.RetirementExpectationTranslation? translation = null,
-        bool serialSides = false)
+        bool serialSides = false, EvidenceBundleChecks? checks = null)
     {
         var proposalJson = proposalText ?? DisableProhibitionProposal(_prohibitionGuid);
         var source = DryRunSourceBinding.Capture(_token, _publishedRoot, _publishedFwDataPath);
@@ -479,9 +497,13 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
             JsonSerializer.Serialize(candidateInput, SIL.Motif.Contract.MotifJson.CreateOptions()),
             "2026-10-07T00:01:00Z");
         var candidateClaim = Claim(candidateJob.JobId);
-        var handler = RetainedFacts.Builder(_database, _projectKey, _project,
-            new RunnerOptions { Root = Path.Combine(_root, "worker"), ParserPath = parserPath },
-            wrapInvoker(invoker, parserPath), lanes);
+        var handler = checks is null
+            ? RetainedFacts.Builder(_database, _projectKey, _project,
+                new RunnerOptions { Root = Path.Combine(_root, "worker"), ParserPath = parserPath },
+                wrapInvoker(invoker, parserPath), lanes)
+            : new ParsimonyCandidateEvidenceBuilder(_database, _projectKey, _project,
+                new RunnerOptions { Root = Path.Combine(_root, "worker"), ParserPath = parserPath },
+                wrapInvoker(invoker, parserPath), lanes, checks, FileDigestCache.Shared);
 
         handler.RunSidesInSequence = serialSides;
         var outcome = await handler.RunAsync(candidateClaim, CancellationToken.None);
@@ -514,10 +536,14 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
             Assert.NotEqual(item.Before.ReportId, item.After.ReportId);
             Assert.Equal(response.Before.Inputs.BundleId, item.Before.Inputs.BundleId);
             Assert.Equal(response.After.Inputs.BundleId, item.After.Inputs.BundleId);
+            Assert.Null(item.Before.DispositionProjection);
         });
+        Assert.Null(response.Before.DispositionProjection);
         var invocations = FakeParser.Invocations(parserPath).Skip(_invocationsBeforeCandidate)
             .Where(command => command != "describe").ToArray();
-        AssertBothSidesBuilt(invocations);
+        if (baselineStored) Assert.Equal(["grammar-health"], invocations);
+        else AssertBothSidesBuilt(invocations);
+        AssertNoBundleState(Path.Combine(_root, "worker"));
     }
 
     [Fact]
@@ -596,7 +622,7 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
     }
 
     [Fact]
-    public async Task TheCandidateBuildsBothSidesWhenOnlyAnEphemeralBaselineReportExists()
+    public async Task ACandidateRunReusesABaselineReportAndStripsItsDispositionProjection()
     {
         var (outcome, claim, parserPath) = await RunCandidateAsync((invoker, _) => invoker,
             baselineReportFirst: true);
@@ -604,13 +630,62 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
         var completed = Assert.IsType<JobOutcome>(outcome);
         Assert.True(completed.Status == JobStatus.Completed, completed.ResultJson);
         claim.Transition(completed.Status, completed.Category, completed.ResultJson);
-        AssertBothSidesBuilt(FakeParser.Invocations(parserPath)
+        Assert.Equal(["grammar-health"], FakeParser.Invocations(parserPath)
             .Skip(_invocationsBeforeCandidate).Where(command => command != "describe"));
         var response = JsonSerializer.Deserialize<ParsimonyCandidateEvidenceResponse>(completed.ResultJson!,
             SIL.Motif.Contract.MotifJson.CreateOptions())!;
         Assert.Equal("baseline", response.Before.Inputs.InputKind);
         Assert.Equal("candidate", response.After.Inputs.InputKind);
+        Assert.Null(response.Before.DispositionProjection);
+        var stored = new ReportRepository(_database).Get(response.Before.ReportId)!;
+        var storedResponse = JsonSerializer.Deserialize<ParsimonyReportResponse>(stored.ReportJson,
+            new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        Assert.NotNull(storedResponse.DispositionProjection);
         Assert.Contains(response.FindingChanges, item => item.Change is "evidence-changed" or "removed");
+        AssertNoBundleState(Path.Combine(_root, "worker"));
+    }
+
+    [Fact]
+    public async Task ACandidateRunSkipsABaselineReportMissingRequiredFields()
+    {
+        var proposal = DisableProhibitionProposal(_prohibitionGuid);
+        var (firstOutcome, firstClaim, parserPath) = await RunCandidateAsync((invoker, _) => invoker,
+            proposalText: proposal, baselineReportFirst: true);
+        var first = Assert.IsType<JobOutcome>(firstOutcome);
+        Assert.True(first.Status == JobStatus.Completed, first.ResultJson);
+        firstClaim.Transition(first.Status, first.Category, first.ResultJson);
+        var firstResponse = JsonSerializer.Deserialize<ParsimonyCandidateEvidenceResponse>(first.ResultJson!,
+            SIL.Motif.Contract.MotifJson.CreateOptions())!;
+
+        // Remove joinQuality from the stored Report so IsReusableReport rejects it.
+        using (var connection = _database.OpenConnection())
+        {
+            using var read = connection.CreateCommand();
+            read.CommandText = "SELECT ReportJson FROM Reports WHERE ReportId = $id;";
+            read.Parameters.AddWithValue("$id", firstResponse.Before.ReportId);
+            var storedJson = (string)read.ExecuteScalar()!;
+            var node = System.Text.Json.Nodes.JsonNode.Parse(storedJson)!.AsObject();
+            node.Remove("joinQuality");
+            using var update = connection.CreateCommand();
+            update.CommandText = "UPDATE Reports SET ReportJson = $json WHERE ReportId = $id;";
+            update.Parameters.AddWithValue("$json", node.ToJsonString());
+            update.Parameters.AddWithValue("$id", firstResponse.Before.ReportId);
+            update.ExecuteNonQuery();
+        }
+
+        var (secondOutcome, secondClaim, _) = await RunCandidateAsync((invoker, _) => invoker,
+            proposalText: proposal, existingParserPath: parserPath);
+        var second = Assert.IsType<JobOutcome>(secondOutcome);
+        Assert.True(second.Status == JobStatus.Completed, second.ResultJson);
+        secondClaim.Transition(second.Status, second.Category, second.ResultJson);
+
+        AssertBothSidesBuilt(FakeParser.Invocations(parserPath)
+            .Skip(_invocationsBeforeCandidate).Where(command => command != "describe"));
+        var secondResponse = JsonSerializer.Deserialize<ParsimonyCandidateEvidenceResponse>(second.ResultJson!,
+            SIL.Motif.Contract.MotifJson.CreateOptions())!;
+        Assert.NotEqual(firstResponse.Before.ReportId, secondResponse.Before.ReportId);
+        Assert.NotNull(secondResponse.Before.JoinQuality);
+        AssertNoBundleState(Path.Combine(_root, "worker"));
     }
 
     [Fact]
@@ -645,6 +720,7 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
         Assert.Equal(["grammar-health"], FakeParser.Invocations(parserPath).Skip(_invocationsBeforeCandidate)
             .Where(command => command != "describe"));
         Assert.Equal(Answer(first.ResultJson!), Answer(second.ResultJson!));
+        AssertNoBundleState(Path.Combine(_root, "worker"));
     }
 
     [Fact]
@@ -876,6 +952,7 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
             Assert.Equal(serial.ResultJson, concurrent.ResultJson);
             Assert.Empty(new EvidenceArtifactPublisher(Path.Combine(_root, "worker"), _projectKey)
                 .ListWorkingDirectories());
+            AssertNoBundleState(Path.Combine(_root, "worker"));
             Assert.True(unobserved.Count == 0, string.Join("\n", unobserved));
         }
         finally
@@ -935,16 +1012,39 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
             proposalText: proposal);
         var first = Assert.IsType<JobOutcome>(firstOutcome);
         firstClaim.Transition(first.Status, first.Category, first.ResultJson);
-        var stored = new EvidenceArtifactRepository(_database).ListAvailableBaselineBundles(_projectKey,
-            EvidenceBundlePipeline.RemoveDigestPrefix(_token.BundleDigest)).Single();
-        using (var stream = new FileStream(stored.EvidencePath, FileMode.Append, FileAccess.Write))
-            stream.WriteByte(0);
+        var firstResponse = JsonSerializer.Deserialize<ParsimonyCandidateEvidenceResponse>(first.ResultJson!,
+            SIL.Motif.Contract.MotifJson.CreateOptions())!;
+        using (var connection = _database.OpenConnection())
+        using (var update = connection.CreateCommand())
+        {
+            update.CommandText = "UPDATE Reports SET ReportJson = '{corrupt' WHERE ReportId = $id;";
+            update.Parameters.AddWithValue("$id", firstResponse.Before.ReportId);
+            update.ExecuteNonQuery();
+        }
 
         var (secondOutcome, _, _) = await RunCandidateAsync((invoker, _) => invoker, proposalText: proposal,
             existingParserPath: parserPath);
 
         Assert.True(Assert.IsType<JobOutcome>(secondOutcome).Status == JobStatus.Completed);
         AssertBothSidesBuilt(CandidateCommands(parserPath));
+        AssertNoBundleState(Path.Combine(_root, "worker"));
+    }
+
+    private void AssertNoBundleState(string workerRoot)
+    {
+        using var connection = _database.OpenConnection();
+        foreach (var table in new[]
+                 {
+                     "ParsimonyBundles", "CurrentParsimonyBundles", "ParsimonyBuildClaims",
+                     "ParsimonyBundleReferences", "ParsimonyReaderLeases",
+                 })
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = $"SELECT COUNT(*) FROM {table};";
+            Assert.Equal(0L, command.ExecuteScalar());
+        }
+        if (Directory.Exists(workerRoot))
+            Assert.Empty(Directory.EnumerateFiles(workerRoot, "evidence.sqlite", SearchOption.AllDirectories));
     }
 
     [Fact]

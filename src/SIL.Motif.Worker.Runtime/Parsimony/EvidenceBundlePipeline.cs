@@ -292,13 +292,15 @@ internal sealed class EvidenceBundlePipeline
     }
 
     /// <summary>
-    /// Reuses readable Baseline Reports saved by earlier <c>parsimony-report</c> jobs whose material inputs match,
-    /// without requiring a <c>ParsimonyBundles</c> row or an on-disk <c>evidence.sqlite</c> file.
+    /// Reuses readable Baseline Reports saved by earlier <c>parsimony-report</c> jobs (and, when
+    /// <paramref name="allowComparisonBefore"/> is true, earlier <c>parsimony-candidate</c> baseline sides)
+    /// whose material inputs match, without requiring a <c>ParsimonyBundles</c> row or an on-disk
+    /// <c>evidence.sqlite</c> file.
     /// </summary>
     public ReusedBaselineReports? TryReuseBaselineReports(MotifDatabase database, ClaimedJob claimed,
         string claimToken, CurrentBaselineEvidence current, ParsimonyScopeBinding scope,
         IReadOnlyList<string> measureIds, IReadOnlyList<string> assessmentIds, ParsimonyStages? stages,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool allowComparisonBefore = false)
     {
         var parserIdentity = ParserIdentity();
         if (parserIdentity is null) return null;
@@ -309,18 +311,20 @@ internal sealed class EvidenceBundlePipeline
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
         var expectedScopeJson = JsonSerializer.Serialize(scope, MotifJson.CreateOptions());
 
-        var candidates = ListReusableBaselineReportCandidates(database, _projectKey, parserDigest, baselineDigest);
+        var candidates = ListReusableBaselineReportCandidates(database, _projectKey, parserDigest,
+            baselineDigest, allowComparisonBefore);
         if (candidates.Count == 0) return null;
 
         var reports = new ReportRepository(database);
-        var matched = new Dictionary<string, (ReportRecord Report, ParsimonyReportResponse Response, string MaterialKey)>(
-            StringComparer.Ordinal);
-        var needed = new HashSet<string>(measureIds, StringComparer.Ordinal);
+        Dictionary<string, (ReportRecord Report, ParsimonyReportResponse Response, string MaterialKey)>? matched = null;
         foreach (var candidate in candidates)
         {
-            if (needed.Count == 0) break;
             cancellationToken.ThrowIfCancellationRequested();
-            if (!ScopeMatches(candidate.InputJson, expectedScopeJson)) continue;
+            if (!ScopeMatches(candidate.Kind, candidate.InputJson, expectedScopeJson)) continue;
+            var currentMatched = new Dictionary<string, (ReportRecord Report, ParsimonyReportResponse Response, string MaterialKey)>(
+                StringComparer.Ordinal);
+            var needed = new HashSet<string>(measureIds, StringComparer.Ordinal);
+            string? bundleId = null;
             foreach (var reportId in candidate.ReportIds)
             {
                 if (needed.Count == 0) break;
@@ -341,18 +345,38 @@ internal sealed class EvidenceBundlePipeline
                     response.Inputs.EvidenceScope != scope.Kind ||
                     !StringComparer.Ordinal.Equals(response.Inputs.SelectionSha256, expectedSelectionSha) ||
                     !response.Inputs.AssessmentIds.SequenceEqual(assessmentIds, StringComparer.Ordinal) ||
-                    response.DispositionProjection is null)
+                    (!allowComparisonBefore && response.DispositionProjection is null))
                     continue;
-                var expectedMaterial = MaterialKey(BaselineJobOrigin, "baseline", baseline.Token,
+                if (bundleId is not null && !StringComparer.Ordinal.Equals(bundleId, response.Inputs.BundleId))
+                    continue;
+                var expectedBaselineMaterial = MaterialKey(BaselineJobOrigin, "baseline", baseline.Token,
                     response.Inputs.ModelFingerprint, parserDigest, response.Inputs.GrammarFacts.SchemaVersion,
                     response.Inputs.Evidence.SchemaVersion, scope, assessmentIds, null);
-                if (!StringComparer.Ordinal.Equals(candidate.MaterialKey, expectedMaterial)) continue;
+                var expectedComparisonMaterial = allowComparisonBefore &&
+                    candidate.Kind == ParsimonyCandidateEvidenceBuilder.JobKind
+                    ? MaterialKey(ComparisonOrigin, "baseline", baseline.Token,
+                        response.Inputs.ModelFingerprint, parserDigest, response.Inputs.GrammarFacts.SchemaVersion,
+                        response.Inputs.Evidence.SchemaVersion, scope, assessmentIds, null)
+                    : null;
+                var materialKey = StringComparer.Ordinal.Equals(candidate.MaterialKey, expectedBaselineMaterial)
+                    ? expectedBaselineMaterial
+                    : expectedComparisonMaterial is not null &&
+                      StringComparer.Ordinal.Equals(candidate.MaterialKey, expectedComparisonMaterial)
+                        ? expectedComparisonMaterial
+                        : null;
+                if (materialKey is null) continue;
                 var measureId = response.MeasureRuns[0].MeasureId;
                 if (!needed.Remove(measureId)) continue;
-                matched[measureId] = (report, response, expectedMaterial);
+                bundleId ??= response.Inputs.BundleId;
+                currentMatched[measureId] = (report, response, materialKey);
+            }
+            if (needed.Count == 0)
+            {
+                matched = currentMatched;
+                break;
             }
         }
-        if (needed.Count > 0) return null;
+        if (matched is null) return null;
 
         try
         {
@@ -374,28 +398,54 @@ internal sealed class EvidenceBundlePipeline
         }
     }
 
-    private sealed record ReusableReportCandidate(string InputJson, string MaterialKey, IReadOnlyList<string> ReportIds);
+    private sealed record ReusableReportCandidate(string Kind, string InputJson, string MaterialKey,
+        IReadOnlyList<string> ReportIds);
 
     private static IReadOnlyList<ReusableReportCandidate> ListReusableBaselineReportCandidates(
-        MotifDatabase database, string projectKey, string parserDigest, string baselineDigest)
+        MotifDatabase database, string projectKey, string parserDigest, string baselineDigest,
+        bool allowComparisonBefore)
     {
         using var connection = database.OpenConnection();
         using var command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT p.InputJson, j.ResultJson
-            FROM Jobs AS j
-            JOIN JobPayloads AS p ON p.JobId = j.JobId
-            WHERE j.ProjectKey = $project
-              AND j.Kind = 'parsimony-report'
-              AND j.Status = 'completed'
-              AND j.ResultJson IS NOT NULL
-              AND json_valid(j.ResultJson)
-              AND json_extract(j.ResultJson, '$.parserDigest') = $parserDigest
-              AND json_extract(j.ResultJson, '$.baselineDigest') = $baselineDigest
-              AND json_type(j.ResultJson, '$.materialKey') = 'text'
-              AND json_type(j.ResultJson, '$.reportIds') = 'array'
-            ORDER BY j.UpdatedUtc DESC, j.JobId DESC;
-            """;
+        command.CommandText = allowComparisonBefore
+            ? """
+                SELECT j.Kind, p.InputJson, j.ResultJson
+                FROM Jobs AS j
+                JOIN JobPayloads AS p ON p.JobId = j.JobId
+                WHERE j.ProjectKey = $project
+                  AND j.Status = 'completed'
+                  AND j.ResultJson IS NOT NULL
+                  AND json_valid(j.ResultJson)
+                  AND (
+                    (j.Kind = 'parsimony-report'
+                      AND json_extract(j.ResultJson, '$.parserDigest') = $parserDigest
+                      AND json_extract(j.ResultJson, '$.baselineDigest') = $baselineDigest
+                      AND json_type(j.ResultJson, '$.materialKey') = 'text'
+                      AND json_type(j.ResultJson, '$.reportIds') = 'array')
+                    OR
+                    (j.Kind = 'parsimony-candidate'
+                      AND json_extract(j.ResultJson, '$.baselineParserDigest') = $parserDigest
+                      AND REPLACE(json_extract(j.ResultJson, '$.Candidate.BaselineToken.BundleDigest'), 'sha256:', '') = $baselineDigest
+                      AND json_type(j.ResultJson, '$.baselineMaterialKey') = 'text'
+                      AND json_type(j.ResultJson, '$.Before.ReportId') = 'text')
+                  )
+                ORDER BY j.UpdatedUtc DESC, j.JobId DESC;
+                """
+            : """
+                SELECT j.Kind, p.InputJson, j.ResultJson
+                FROM Jobs AS j
+                JOIN JobPayloads AS p ON p.JobId = j.JobId
+                WHERE j.ProjectKey = $project
+                  AND j.Kind = 'parsimony-report'
+                  AND j.Status = 'completed'
+                  AND j.ResultJson IS NOT NULL
+                  AND json_valid(j.ResultJson)
+                  AND json_extract(j.ResultJson, '$.parserDigest') = $parserDigest
+                  AND json_extract(j.ResultJson, '$.baselineDigest') = $baselineDigest
+                  AND json_type(j.ResultJson, '$.materialKey') = 'text'
+                  AND json_type(j.ResultJson, '$.reportIds') = 'array'
+                ORDER BY j.UpdatedUtc DESC, j.JobId DESC;
+                """;
         command.Parameters.AddWithValue("$project", projectKey);
         command.Parameters.AddWithValue("$parserDigest", parserDigest);
         command.Parameters.AddWithValue("$baselineDigest", baselineDigest);
@@ -403,20 +453,44 @@ internal sealed class EvidenceBundlePipeline
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
-            var inputJson = reader.GetString(0);
-            var resultJson = reader.GetString(1);
+            var kind = reader.GetString(0);
+            var inputJson = reader.GetString(1);
+            var resultJson = reader.GetString(2);
             try
             {
                 using var document = JsonDocument.Parse(resultJson);
                 var root = document.RootElement;
-                var materialKey = root.GetProperty("materialKey").GetString();
-                if (string.IsNullOrEmpty(materialKey)) continue;
-                var ids = root.GetProperty("reportIds").EnumerateArray()
+                if (kind == ParsimonyCandidateEvidenceBuilder.JobKind)
+                {
+                    var materialKey = root.GetProperty("baselineMaterialKey").GetString();
+                    if (string.IsNullOrEmpty(materialKey)) continue;
+                    var ids = new List<string>();
+                    var first = root.GetProperty("Before").GetProperty("ReportId").GetString();
+                    if (!string.IsNullOrEmpty(first)) ids.Add(first);
+                    if (root.TryGetProperty("MoreMeasures", out var more) && more.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var item in more.EnumerateArray())
+                        {
+                            if (item.ValueKind == JsonValueKind.Object &&
+                                item.TryGetProperty("Before", out var before) &&
+                                before.ValueKind == JsonValueKind.Object &&
+                                before.TryGetProperty("ReportId", out var idElement) &&
+                                idElement.GetString() is { Length: > 0 } id)
+                                ids.Add(id);
+                        }
+                    }
+                    if (ids.Count > 0) list.Add(new ReusableReportCandidate(kind, inputJson, materialKey, ids));
+                    continue;
+                }
+                var reportMaterialKey = root.GetProperty("materialKey").GetString();
+                if (string.IsNullOrEmpty(reportMaterialKey)) continue;
+                var reportIds = root.GetProperty("reportIds").EnumerateArray()
                     .Select(item => item.GetString())
                     .Where(id => !string.IsNullOrEmpty(id))
                     .Select(id => id!)
                     .ToArray();
-                if (ids.Length > 0) list.Add(new ReusableReportCandidate(inputJson, materialKey, ids));
+                if (reportIds.Length > 0)
+                    list.Add(new ReusableReportCandidate(kind, inputJson, reportMaterialKey, reportIds));
             }
             catch (Exception exception) when (exception is JsonException or KeyNotFoundException or InvalidOperationException)
             {
@@ -426,16 +500,18 @@ internal sealed class EvidenceBundlePipeline
         return list;
     }
 
-    private static bool ScopeMatches(string inputJson, string expectedScopeJson)
+    private static bool ScopeMatches(string kind, string inputJson, string expectedScopeJson)
     {
         try
         {
             var options = MotifJson.CreateOptions();
-            var input = JsonSerializer.Deserialize<ParsimonyJobInput>(inputJson, options);
-            return input?.ScopeBinding is not null &&
-                StringComparer.Ordinal.Equals(JsonSerializer.Serialize(input.ScopeBinding, options), expectedScopeJson);
+            var scope = kind == ParsimonyCandidateEvidenceBuilder.JobKind
+                ? ParsimonyCandidateJobInput.Parse(inputJson).ScopeBinding
+                : JsonSerializer.Deserialize<ParsimonyJobInput>(inputJson, options)?.ScopeBinding;
+            return scope is not null &&
+                StringComparer.Ordinal.Equals(JsonSerializer.Serialize(scope, options), expectedScopeJson);
         }
-        catch (JsonException)
+        catch (Exception exception) when (exception is JsonException or InvalidDataException)
         {
             return false;
         }
@@ -462,6 +538,12 @@ internal sealed class EvidenceBundlePipeline
             if (!StringComparer.Ordinal.Equals(baseline.ExecuteScalar() as string, baselineDigest))
                 throw new InvalidOperationException("The Baseline changed before the Parsimony Report could be published.");
         }
+        EnsureClaimStillValid(connection, transaction, jobId, claimToken);
+    }
+
+    internal static void EnsureClaimStillValid(Microsoft.Data.Sqlite.SqliteConnection connection,
+        Microsoft.Data.Sqlite.SqliteTransaction transaction, string jobId, string claimToken)
+    {
         var now = JobTimestamp.FormatUtc(DateTimeOffset.UtcNow);
         using var job = connection.CreateCommand();
         job.Transaction = transaction;
