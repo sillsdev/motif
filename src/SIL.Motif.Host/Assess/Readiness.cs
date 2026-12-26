@@ -256,7 +256,7 @@ public static class Readiness
 
     /// <summary>Why a Trial that did not check for dropped grammar is not enough for Apply.</summary>
     public static string DescribeUncheckedGrammar(DroppedGrammar dropped) =>
-        $"dropped grammar was not checked ({dropped.NotCheckedReason?.TrimEnd('.')}); try the Proposal again";
+        $"dropped grammar was not checked ({dropped.NotCheckedReason?.TrimEnd('.')}); run a new Trial";
 
     /// <summary>The dropped-grammar code for a template that has no slots.</summary>
     public const string TemplateDroppedForNoSlots = "grammar.template.no-slots";

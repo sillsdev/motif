@@ -82,6 +82,7 @@ public sealed class GrammarCheckParserSlotTests : IDisposable
         Assert.False(result.Checked);
         Assert.Contains("did not finish within 10 minutes", result.NotCheckedReason, StringComparison.Ordinal);
         Assert.Contains("not the wait for one", result.NotCheckedReason, StringComparison.Ordinal);
+        Assert.Contains("Waited 540 s for a parser slot, ran 601 s.", result.NotCheckedReason, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -91,6 +91,29 @@ public sealed class PausableBudgetTests
     }
 
     [Fact]
+    public void InfiniteBudgetTracksWaitAndActiveElapsedWithoutCancelling()
+    {
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var budget = new PausableBudget(Timeout.InfiniteTimeSpan, lane: lane);
+
+        Assert.False(budget.IsCancellationRequested);
+        Assert.Equal(Timeout.InfiniteTimeSpan, budget.Remaining);
+        lane.Advance(TimeSpan.FromSeconds(12));
+        budget.BeginWait();
+        lane.Advance(TimeSpan.FromMinutes(3));
+        Assert.False(budget.IsCancellationRequested);
+        Assert.Equal(TimeSpan.FromSeconds(12), budget.ActiveElapsed);
+        Assert.Equal(TimeSpan.FromMinutes(3), budget.WaitElapsed);
+
+        budget.EndWait();
+        lane.Advance(TimeSpan.FromSeconds(8));
+        Assert.False(budget.IsCancellationRequested);
+        Assert.Equal(TimeSpan.FromSeconds(20), budget.ActiveElapsed);
+        Assert.Equal(TimeSpan.FromMinutes(3), budget.WaitElapsed);
+        Assert.Equal(Timeout.InfiniteTimeSpan, budget.Remaining);
+    }
+
+    [Fact]
     public async Task WaitScopeConcurrentObserveAndDisposeNeverLeavesBudgetPaused()
     {
         for (var iteration = 0; iteration < 200; iteration++)
