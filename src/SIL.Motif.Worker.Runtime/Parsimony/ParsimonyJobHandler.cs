@@ -101,7 +101,7 @@ public sealed class ParsimonyJobHandler
             cancellationToken);
         if (reused is not null)
             return Completed(reused.ReportIds, reused.BundleId, assessmentIds, reused.ParserDigest,
-                reused.MaterialKey);
+                reused.MaterialKey, reused.BaselineDigest);
         var stages = StagesFor(claimed, ParsimonyStages.FreshSteps(measureIds.Count));
         JobStageProgress Enter(string stage)
         {
@@ -109,8 +109,6 @@ public sealed class ParsimonyJobHandler
             return stages.Enter(stage);
         }
         var bundleId = "parsimony-bundle-" + Guid.NewGuid().ToString("N");
-        using var evidenceScratch = RamScratch.TryLend("parsimony-evidence")
-            ?? ScratchCopies.Lend("parsimony-evidence");
         Enter("copy");
         EnsureBaselinePath(root, baseline.FwDataPath);
         var textWords = _baselines.GetCurrentTextWords(_projectKey,
@@ -134,7 +132,10 @@ public sealed class ParsimonyJobHandler
             },
             "parsimony-grammar-facts", cancellationToken).ConfigureAwait(false);
         if (factsOutcome is not PanGlossOutcome.Completed completed || completed.Facts is null)
+        {
+            if (factsOutcome is PanGlossOutcome.Completed empty) empty.FactsArtifactLease?.Dispose();
             return Failure(CategoryOf(factsOutcome), factsOutcome.Message);
+        }
         var facts = completed.Facts;
         using var factsLease = completed.FactsArtifactLease;
         // Evidence must name one parser, pinned by `ReplacingTheParserWhileProducingFactsRefuses`.
@@ -165,11 +166,14 @@ public sealed class ParsimonyJobHandler
             return Failure(JobFailureCategory.Semantic, exception.Message);
         }
         projection = EvidenceBundlePipeline.WithParserOverlay(projection, parserOverlay);
+        using var evidenceScratch = RamScratch.TryLend("parsimony-evidence")
+            ?? ScratchCopies.Lend("parsimony-evidence");
         var evidencePath = Path.Combine(evidenceScratch.Path, "evidence.sqlite");
         var evidenceDigest = EvidenceWriter.Write(evidencePath, projection, tokenJson,
             baseline.Token.BundleDigest, facts.ModelFingerprint);
 
         var factsSha = EvidenceBundlePipeline.RemoveDigestPrefix(facts.OutputSha256);
+        var baselineDigest = RemoveDigest(baseline.Token.BundleDigest);
         var materialKey = EvidenceBundlePipeline.MaterialKey(EvidenceBundlePipeline.BaselineJobOrigin,
             "baseline", baseline.Token, facts.ModelFingerprint, parserDigest, facts.SchemaVersion,
             evidenceDigest.SchemaVersion, scope, assessmentIds, null);
@@ -181,9 +185,9 @@ public sealed class ParsimonyJobHandler
         var measures = _pipeline.RenderEphemeral(inputs, factsPath, evidencePath, reportableAssessments,
             measureIds, assessmentIds, includeDispositionProjection: true, stages, cancellationToken);
         Enter("publish");
-        SaveReports(measures, RemoveDigest(baseline.Token.BundleDigest), claimed.JobId, claimToken, cancellationToken);
+        SaveReports(measures, baselineDigest, claimed.JobId, claimToken, cancellationToken);
         return Completed([.. measures.Select(item => item.ReportId)], bundleId, assessmentIds,
-            parserDigest, materialKey);
+            parserDigest, materialKey, baselineDigest);
     }
 
     private void SaveReports(IReadOnlyList<RenderedMeasure> measures, string baselineDigest, string jobId,
@@ -209,7 +213,7 @@ public sealed class ParsimonyJobHandler
 
     // A single-measure job names its Report as reportId; a job that ran several names only reportIds.
     private static JobOutcome Completed(IReadOnlyList<string> reportIds, string bundleId,
-        IReadOnlyList<string> assessmentIds, string parserDigest, string materialKey) =>
+        IReadOnlyList<string> assessmentIds, string parserDigest, string materialKey, string baselineDigest) =>
         new(JobStatus.Completed, ResultJson: JsonSerializer.Serialize(new
         {
             reportId = reportIds.Count == 1 ? reportIds[0] : null,
@@ -218,6 +222,7 @@ public sealed class ParsimonyJobHandler
             assessmentIds,
             parserDigest,
             materialKey,
+            baselineDigest,
         }, new JsonSerializerOptions(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull }));
 
     private static void EnsureBaselinePath(string baselineRoot, string fwDataPath)

@@ -3044,6 +3044,43 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         Assert.Equal(0, BundleCount());
     }
 
+    [Theory]
+    [InlineData("joinQuality")]
+    [InlineData("notes")]
+    public async Task ASecondIdenticalRequestSkipsADamagedReportMissingRequiredFields(string damagedProperty)
+    {
+        await PublishBaselineAsync(_pristine);
+        var parserPath = FactsParser(_pristine.Seed);
+        using var invoker = new SIL.Motif.Host.PanGloss.PanGlossInvoker(parserPath);
+        var handler = RetainedFacts.Handler(_database, _baselines, _projectKey, _project,
+            new RunnerOptions { Root = Path.Combine(_root, "damaged-reuse-worker-" + damagedProperty), ParserPath = parserPath },
+            invoker);
+
+        var first = await RunReportAsync(handler, "P-adhoc-duplicate");
+        using (var connection = _database.OpenConnection())
+        {
+            using var read = connection.CreateCommand();
+            read.CommandText = "SELECT ReportJson FROM Reports WHERE ReportId = $id;";
+            read.Parameters.AddWithValue("$id", first.ReportId);
+            var node = System.Text.Json.Nodes.JsonNode.Parse((string)read.ExecuteScalar()!)!.AsObject();
+            node[damagedProperty] = null;
+            using var update = connection.CreateCommand();
+            update.CommandText = "UPDATE Reports SET ReportJson = $json WHERE ReportId = $id;";
+            update.Parameters.AddWithValue("$json", node.ToJsonString());
+            update.Parameters.AddWithValue("$id", first.ReportId);
+            update.ExecuteNonQuery();
+        }
+        var invocationsAfterFirst = FakeParser.Invocations(parserPath).Count;
+
+        var second = await RunReportAsync(handler, "P-adhoc-duplicate");
+
+        Assert.True(FakeParser.Invocations(parserPath).Count > invocationsAfterFirst);
+        Assert.NotEqual(first.ReportId, second.ReportId);
+        Assert.NotNull(second.Response.JoinQuality);
+        Assert.NotNull(second.Response.Notes);
+        Assert.Equal(0, BundleCount());
+    }
+
     private ParsimonyJobHandler ObservedHandler(string parserPath, SIL.Motif.Host.PanGloss.IPanGlossInvoker invoker,
         Action<JobStageProgress> observer, EvidenceBundleChecks? checks = null) =>
         new(_database, _baselines, _projectKey, _project,

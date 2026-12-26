@@ -117,9 +117,10 @@ internal sealed record ReusedEvidenceBundle(IReadOnlyList<string> ReportIds, str
 /// <param name="BundleId">The bundle identity recorded on the first reused Report's inputs.</param>
 /// <param name="ParserDigest">The parser digest that produced the reused Reports.</param>
 /// <param name="MaterialKey">The material key recorded by the reused Reports.</param>
+/// <param name="BaselineDigest">The Baseline bundle digest without a <c>sha256:</c> prefix.</param>
 /// <param name="Reports">The stored Reports, in the same order.</param>
 internal sealed record ReusedBaselineReports(IReadOnlyList<string> ReportIds, string BundleId,
-    string ParserDigest, string MaterialKey, IReadOnlyList<ReportRecord> Reports);
+    string ParserDigest, string MaterialKey, string BaselineDigest, IReadOnlyList<ReportRecord> Reports);
 
 /// <summary>One measure's rendered Report and the strings stored with it.</summary>
 internal sealed record RenderedMeasure(string ReportId, ParsimonyReportResponse Response, RenderedReport Rendered,
@@ -303,11 +304,12 @@ internal sealed class EvidenceBundlePipeline
         if (parserIdentity is null) return null;
         var parserDigest = RemoveDigestPrefix(parserIdentity);
         var baseline = current.Baseline;
+        var baselineDigest = RemoveDigestPrefix(baseline.Token.BundleDigest);
         var expectedSelectionSha = scope.Selection is null ? null : RemoveDigestPrefix(scope.Selection.SelectionSha256);
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
         var expectedScopeJson = JsonSerializer.Serialize(scope, MotifJson.CreateOptions());
 
-        var candidates = ListReusableBaselineReportCandidates(database, _projectKey, parserDigest);
+        var candidates = ListReusableBaselineReportCandidates(database, _projectKey, parserDigest, baselineDigest);
         if (candidates.Count == 0) return null;
 
         var reports = new ReportRepository(database);
@@ -330,7 +332,8 @@ internal sealed class EvidenceBundlePipeline
                     response = JsonSerializer.Deserialize<ParsimonyReportResponse>(report.ReportJson, options);
                 }
                 catch (JsonException) { continue; }
-                if (response is null || response.MeasureRuns.Count == 0 ||
+                if (response is null || !IsReusableReport(report.ReportId, response) ||
+                    response.MeasureRuns.Count == 0 ||
                     !StringComparer.Ordinal.Equals(response.Inputs.InputKind, "baseline") ||
                     response.Inputs.BaselineToken != baseline.Token ||
                     response.Inputs.GrammarFacts.SchemaVersion != SIL.Motif.Host.PanGloss.PanGlossInterfaceVersions.FactsSchemaVersion ||
@@ -338,8 +341,7 @@ internal sealed class EvidenceBundlePipeline
                     response.Inputs.EvidenceScope != scope.Kind ||
                     !StringComparer.Ordinal.Equals(response.Inputs.SelectionSha256, expectedSelectionSha) ||
                     !response.Inputs.AssessmentIds.SequenceEqual(assessmentIds, StringComparer.Ordinal) ||
-                    response.DispositionProjection is null ||
-                    !HasReadableFindings(response))
+                    response.DispositionProjection is null)
                     continue;
                 var expectedMaterial = MaterialKey(BaselineJobOrigin, "baseline", baseline.Token,
                     response.Inputs.ModelFingerprint, parserDigest, response.Inputs.GrammarFacts.SchemaVersion,
@@ -359,11 +361,10 @@ internal sealed class EvidenceBundlePipeline
                 parserDigest, out _);
             stages?.Enter("validate");
             stages?.Enter("publish");
-            EnsureBaselineAndClaimStillValid(database, _projectKey,
-                RemoveDigestPrefix(baseline.Token.BundleDigest), claimed.JobId, claimToken);
+            EnsureBaselineAndClaimStillValid(database, _projectKey, baselineDigest, claimed.JobId, claimToken);
             var ordered = measureIds.Select(id => matched[id]).ToArray();
             return new ReusedBaselineReports([.. ordered.Select(item => item.Report.ReportId)],
-                ordered[0].Response.Inputs.BundleId, parserDigest, ordered[0].MaterialKey,
+                ordered[0].Response.Inputs.BundleId, parserDigest, ordered[0].MaterialKey, baselineDigest,
                 [.. ordered.Select(item => item.Report)]);
         }
         catch (Exception exception) when (exception is InvalidDataException or IOException or
@@ -376,7 +377,7 @@ internal sealed class EvidenceBundlePipeline
     private sealed record ReusableReportCandidate(string InputJson, string MaterialKey, IReadOnlyList<string> ReportIds);
 
     private static IReadOnlyList<ReusableReportCandidate> ListReusableBaselineReportCandidates(
-        MotifDatabase database, string projectKey, string parserDigest)
+        MotifDatabase database, string projectKey, string parserDigest, string baselineDigest)
     {
         using var connection = database.OpenConnection();
         using var command = connection.CreateCommand();
@@ -390,12 +391,14 @@ internal sealed class EvidenceBundlePipeline
               AND j.ResultJson IS NOT NULL
               AND json_valid(j.ResultJson)
               AND json_extract(j.ResultJson, '$.parserDigest') = $parserDigest
+              AND json_extract(j.ResultJson, '$.baselineDigest') = $baselineDigest
               AND json_type(j.ResultJson, '$.materialKey') = 'text'
               AND json_type(j.ResultJson, '$.reportIds') = 'array'
             ORDER BY j.UpdatedUtc DESC, j.JobId DESC;
             """;
         command.Parameters.AddWithValue("$project", projectKey);
         command.Parameters.AddWithValue("$parserDigest", parserDigest);
+        command.Parameters.AddWithValue("$baselineDigest", baselineDigest);
         var list = new List<ReusableReportCandidate>();
         using var reader = command.ExecuteReader();
         while (reader.Read())
@@ -559,6 +562,19 @@ internal sealed class EvidenceBundlePipeline
         return found;
     }
 
+    // Matches ParsimonyCommands.ReadReport / IsComplete so damaged Reports are never reused.
+    private static bool IsReusableReport(string reportId, ParsimonyReportResponse response) =>
+        response.ReportId == reportId &&
+        response.Text is not null &&
+        response.Inputs is not null &&
+        response.JoinQuality is not null &&
+        response.AssessmentIds is not null &&
+        response.AssessmentIds.SequenceEqual(response.Inputs.AssessmentIds, StringComparer.Ordinal) &&
+        response.Notes is not null &&
+        response.Notes.All(note => note is not null && note.Kind is not null && note.MeasureId is not null &&
+            note.Text is not null) &&
+        HasReadableFindings(response);
+
     // A Report serialized before EvidenceObjects replaced evidenceRefs deserializes with null and must be rebuilt.
     private static bool HasReadableFindings(ParsimonyReportResponse response) =>
         IsReadableFindingList(response.Findings) &&
@@ -571,8 +587,16 @@ internal sealed class EvidenceBundlePipeline
 
     private static bool IsReadableFinding(ParsimonyFinding? finding) =>
         finding is not null &&
+        finding.FindingId is not null &&
+        finding.MeasureId is not null &&
+        finding.AttachesTo is { Identity: not null } &&
+        finding.Number is not null &&
+        finding.Threshold is not null &&
+        finding.EvidenceDigest is not null &&
         finding.EvidenceObjects is { } objects &&
-        objects.All(item => item is not null && item.Kind is not null);
+        objects.All(item => item is not null && item.Kind is not null) &&
+        finding.RecipeLink is not null &&
+        finding.Limitations is not null;
 
     private static void DiscardFacts(string path)
     {
