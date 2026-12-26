@@ -18,7 +18,6 @@ public static partial class MeasureRunner
     internal static ParsimonyMeasureResult DecideEnvironmentExcess(MeasureDefinition measure,
         EnvironmentExcessDiscovery discovery, MeasureContext context)
     {
-        var bundleId = context.BundleId;
         var findings = new List<ParsimonyFinding>();
         var belowFloor = 0;
         var missingAttested = 0;
@@ -90,14 +89,12 @@ public static partial class MeasureRunner
             if (site.UnknownFeatureMembers.Count == 0 && candidate.Count > 0 &&
                 !current.IsSubsetOf(candidate) && !candidate.IsSubsetOf(current))
                 limitations.Add("The current condition and feature-intersection candidate are incomparable by set inclusion.");
-            var references = new List<ParsimonyEvidenceReference>
+            var references = new List<ParsimonyEvidenceObject>
             {
-                EvidenceReference(bundleId, ParsimonyViews.EnvironmentExcess, new { objectGuid = site.AllomorphGuid }),
-                EvidenceReference(bundleId, ParsimonyViews.AllomorphContext, new { objectGuid = site.AllomorphGuid }),
-                EvidenceReference(bundleId, ParsimonyViews.ApprovedMorphSequences, new { objectGuid = (string?)null }),
+                new(ParsimonyEvidenceKinds.Allomorph, site.AllomorphGuid),
             };
             references.AddRange(site.EnvironmentGuids.Select(environmentGuid =>
-                EvidenceReference(bundleId, ParsimonyViews.EnvironmentExcess, new { objectGuid = environmentGuid })));
+                new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.Environment, environmentGuid)));
             findings.Add(new ParsimonyFinding(
                 ParsimonyFindingIdentity.SiteFindingId(measure.Id, site.AllomorphGuid, site.Bucket + "/" + site.Side), measure.Id,
                 measure.Axis, measure.Tier,
@@ -137,7 +134,6 @@ public static partial class MeasureRunner
     internal static ParsimonyMeasureResult DecideNaturalClassExcess(MeasureDefinition measure,
         NaturalClassExcessDiscovery discovery, MeasureContext context)
     {
-        var bundleId = context.BundleId;
         var findings = new List<ParsimonyFinding>();
         foreach (var site in discovery.Sites.Where(item => item.Extras.Count > 0))
         {
@@ -191,9 +187,7 @@ public static partial class MeasureRunner
                 ParsimonyFindingIdentity.ClassSiteGroupKey(site.ClassGuid, site.UsageSite),
                 new ParsimonyMeasureNumber(site.Extras.Count, site.Denominator, "phoneme-types"),
                 measure.Threshold!, MeasureEvidence.Compute(measure, context.Digest, detail),
-                [EvidenceReference(bundleId, ParsimonyViews.NaturalClassExcess, new { objectGuid = site.ClassGuid }),
-                 EvidenceReference(bundleId, ParsimonyViews.NaturalClassContext, new { objectGuid = site.ClassGuid }),
-                 EvidenceReference(bundleId, ParsimonyViews.ApprovedMorphSequences, new { objectGuid = (string?)null })],
+                [new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.NaturalClass, site.ClassGuid)],
                 measure.RecipeLink, limitations, ParsimonyVerification.NotRun));
         }
         var result = findings.OrderBy(item => item.FindingId, StringComparer.Ordinal).ToArray();

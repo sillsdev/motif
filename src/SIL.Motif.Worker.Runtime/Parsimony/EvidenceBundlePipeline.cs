@@ -328,7 +328,8 @@ internal sealed class EvidenceBundlePipeline
                 if (response is null || response.MeasureRuns.Count == 0 ||
                     !StringComparer.Ordinal.Equals(response.MeasureRuns[0].MeasureId, measureId) ||
                     !StringComparer.Ordinal.Equals(response.Inputs.GrammarFacts.Sha256, bundle.GrammarFactsSha256) ||
-                    !StringComparer.Ordinal.Equals(response.Inputs.Evidence.Sha256, bundle.EvidenceSha256))
+                    !StringComparer.Ordinal.Equals(response.Inputs.Evidence.Sha256, bundle.EvidenceSha256) ||
+                    !HasReadableFindings(response))
                     continue;
                 if (needDispositionProjection && response.DispositionProjection is null) continue;
                 match = report;
@@ -339,6 +340,21 @@ internal sealed class EvidenceBundlePipeline
         }
         return found;
     }
+
+    // A Report serialized before EvidenceObjects replaced evidenceRefs deserializes with null and must be rebuilt.
+    private static bool HasReadableFindings(ParsimonyReportResponse response) =>
+        IsReadableFindingList(response.Findings) &&
+        (response.DispositionProjection is null ||
+            (response.DispositionProjection.Findings is not null &&
+             response.DispositionProjection.Findings.All(row => row is not null && IsReadableFinding(row.Finding))));
+
+    private static bool IsReadableFindingList(IReadOnlyList<ParsimonyFinding>? findings) =>
+        findings is not null && findings.All(IsReadableFinding);
+
+    private static bool IsReadableFinding(ParsimonyFinding? finding) =>
+        finding is not null &&
+        finding.EvidenceObjects is { } objects &&
+        objects.All(item => item is not null && item.Kind is not null);
 
     private static void DiscardFacts(string path)
     {

@@ -687,11 +687,50 @@ public sealed record ParsimonyZeroSlotMembership(string SlotGuid, string Name, b
 /// <param name="FeatureStructureJson">The exact canonical feature structure.</param>
 public sealed record ParsimonyMsaFeatureEffect(string Role, string FeatureStructureJson);
 
-/// <summary>A reference into one published evidence bundle's fixed named views.</summary>
-/// <param name="BundleId">The opaque identifier of the evidence bundle.</param>
-/// <param name="View">The fixed named-view code.</param>
-/// <param name="Arguments">The typed argument object for that view.</param>
-public sealed record ParsimonyEvidenceReference(string BundleId, string View, JsonElement Arguments);
+/// <summary>Closed role codes naming what an item in a Parsimony finding's evidence list identifies.</summary>
+public static class ParsimonyEvidenceKinds
+{
+    /// <summary>An ad hoc prohibition (<c>adhoc-prohibition</c>).</summary>
+    public const string AdhocProhibition = "adhoc-prohibition";
+
+    /// <summary>An affix MSA or exception feature (<c>affix</c>).</summary>
+    public const string Affix = "affix";
+
+    /// <summary>An allomorph or entry lexeme form (<c>allomorph</c>).</summary>
+    public const string Allomorph = "allomorph";
+
+    /// <summary>An approved analysis morph sequence (<c>approved-morph-sequence</c>).</summary>
+    public const string ApprovedMorphSequence = "approved-morph-sequence";
+
+    /// <summary>A phonological environment (<c>environment</c>).</summary>
+    public const string Environment = "environment";
+
+    /// <summary>A phonological natural class (<c>natural-class</c>).</summary>
+    public const string NaturalClass = "natural-class";
+
+    /// <summary>A parser case (<c>parser-case</c>).</summary>
+    public const string ParserCase = "parser-case";
+
+    /// <summary>An inflectional affix slot (<c>slot</c>).</summary>
+    public const string Slot = "slot";
+
+    /// <summary>A grammar statement (<c>statement</c>).</summary>
+    public const string Statement = "statement";
+
+    /// <summary>An inflectional affix template (<c>template</c>).</summary>
+    public const string Template = "template";
+}
+
+/// <summary>An object or parser case cited as evidence for a Parsimony finding.</summary>
+/// <param name="Kind">The closed role code from <see cref="ParsimonyEvidenceKinds"/>.</param>
+/// <param name="ObjectGuid">The project object GUID, when the item is a FieldWorks object.</param>
+/// <param name="CaseKey">The parser case key, when the item is a parser case.</param>
+/// <param name="StatementKind">The statement kind, when the item is a statement.</param>
+public sealed record ParsimonyEvidenceObject(
+    string Kind,
+    string? ObjectGuid = null,
+    string? CaseKey = null,
+    string? StatementKind = null);
 
 /// <summary>One advisory Parsimony recommendation with its evidence and shared recipe reference.</summary>
 /// <param name="FindingId">The stable identity of the attached item and measure.</param>
@@ -703,7 +742,7 @@ public sealed record ParsimonyEvidenceReference(string BundleId, string View, Js
 /// <param name="Number">The measured numerator, denominator, and unit.</param>
 /// <param name="Threshold">The versioned numeric or ranked-only trigger.</param>
 /// <param name="EvidenceDigest">The digest of this finding's relevant evidence.</param>
-/// <param name="EvidenceRefs">The named evidence views used to inspect the finding.</param>
+/// <param name="EvidenceObjects">The project objects or parser cases cited as evidence for the finding.</param>
 /// <param name="RecipeLink">The shared Guide code for the five-step recipe.</param>
 /// <param name="Limitations">Evidence or attribution limits that qualify this finding.</param>
 /// <param name="Verification">Whether recipe-level paired verification was run and complete.</param>
@@ -717,7 +756,7 @@ public sealed record ParsimonyFinding(
     ParsimonyMeasureNumber Number,
     ParsimonyMeasureThreshold Threshold,
     string EvidenceDigest,
-    IReadOnlyList<ParsimonyEvidenceReference> EvidenceRefs,
+    IReadOnlyList<ParsimonyEvidenceObject> EvidenceObjects,
     string RecipeLink,
     IReadOnlyList<string> Limitations,
     ParsimonyVerification Verification)

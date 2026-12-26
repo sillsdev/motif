@@ -1077,7 +1077,8 @@ internal static class AssessmentRetention
         ]);
         if (!document.RootElement.TryGetProperty("inputs", out _))
             throw new JsonException("A Parsimony Report must include its frozen inputs.");
-        var report = JsonSerializer.Deserialize<ParsimonyReportResponse>(reportJson, ParsimonyJsonOptions) ??
+        // Read citations without rejecting legacy evidenceRefs on findings saved before EvidenceObjects.
+        var report = JsonSerializer.Deserialize<ParsimonyReportCitations>(reportJson, ParsimonyJsonOptions) ??
             throw new JsonException("The Parsimony Report is empty.");
         if (report.Inputs is null) throw new JsonException("The Parsimony Report inputs are missing.");
         if (!string.Equals(report.ReportId, reportId, StringComparison.Ordinal))
@@ -1099,6 +1100,76 @@ internal static class AssessmentRetention
         ids.UnionWith(CitationIds(evidence.Inputs.AssessmentIds, "frozen Parsimony input Assessment ids"));
         return ids;
     }
+
+    // Strict mirror of ParsimonyReportResponse allowing only legacy evidenceRefs on pre-change findings.
+    [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+    private sealed record ParsimonyReportCitations(
+        [property: JsonRequired] string ReportId,
+        [property: JsonRequired] ParsimonyReportInputs Inputs,
+        [property: JsonRequired] IReadOnlyList<ParsimonyFindingCitation> Findings,
+        [property: JsonRequired] string Text)
+    {
+        public IReadOnlyList<string> AssessmentIds { get; init; } = [];
+        public IReadOnlyList<ParsimonyMeasureRun> MeasureRuns { get; init; } = [];
+        public ParsimonyJoinQuality? JoinQuality { get; init; }
+        public ParsimonyDispositionProjectionCitation? DispositionProjection { get; init; }
+        public required IReadOnlyList<ParsimonyNote> Notes { get; init; }
+    }
+
+    [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+    private sealed record ParsimonyDispositionProjectionCitation(
+        string BundleId,
+        string? ReportId,
+        string? BaselineBundleDigest,
+        string SourceProjectId,
+        string JudgmentProjectionDigest,
+        int ActiveCount,
+        int SuppressedCount,
+        int ResurfacedCount,
+        int UnresolvedJudgmentCount,
+        IReadOnlyList<ParsimonyFindingDispositionRowCitation> Findings,
+        IReadOnlyList<ParsimonySuppressionHistoryViewRow> History,
+        IReadOnlyList<ParsimonyUnresolvedJudgmentViewRow> Unresolved);
+
+    [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+    private sealed record ParsimonyFindingDispositionRowCitation(
+        string? ReportId,
+        string BaselineBundleId,
+        string State,
+        ParsimonyFindingCitation Finding,
+        string? Disposition,
+        string? Reason,
+        string? Question,
+        string? JudgmentId,
+        string? RevisionId,
+        string? PreviousEvidenceDigest,
+        string? JudgmentState = null,
+        string? Issue = null,
+        IReadOnlyList<ParsimonyDispositionHeadView>? CurrentHeads = null);
+
+    [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+    private sealed record ParsimonyFindingCitation(
+        string FindingId,
+        string MeasureId,
+        ParsimonyAxis Axis,
+        ParsimonyTier Tier,
+        ParsimonyFindingAttachment AttachesTo,
+        string? GroupKey,
+        ParsimonyMeasureNumber Number,
+        ParsimonyMeasureThreshold Threshold,
+        string EvidenceDigest,
+        string RecipeLink,
+        IReadOnlyList<string> Limitations,
+        ParsimonyVerification Verification,
+        IReadOnlyList<ParsimonyEvidenceObject>? EvidenceObjects = null,
+        IReadOnlyList<LegacyParsimonyEvidenceRef>? EvidenceRefs = null)
+    {
+        public IReadOnlyList<string> ItemNames { get; init; } = [];
+        public string? Description { get; init; }
+    }
+
+    [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+    private sealed record LegacyParsimonyEvidenceRef(string BundleId, string View, JsonElement Arguments);
 
     private static HashSet<string> CitationIds(IReadOnlyList<string>? candidates, string source)
     {

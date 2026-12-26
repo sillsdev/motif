@@ -88,7 +88,7 @@ public sealed class AlloRepeatedFormTests(PristineProjectFixture pristine, ITest
         Assert.Equal(new ParsimonyMeasureNumber(1, 2, suffix.Number.Unit), suffix.Number);
         var prefix = byEntry[ParsimonyFindingIdentity.EntryGroupKey(Id(2))];
         Assert.Equal(new ParsimonyMeasureNumber(2, 3, prefix.Number.Unit), prefix.Number);
-        Assert.Equal(3, prefix.EvidenceRefs.Count);
+        Assert.Equal(3, prefix.EvidenceObjects.Count);
         Assert.Contains(byEntry[ParsimonyFindingIdentity.EntryGroupKey(Id(3))].Limitations,
             line => line.Contains("subsumed by the copy conditioned on"));
     }

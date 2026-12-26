@@ -111,8 +111,8 @@ public static partial class MeasureRunner
             ParsimonyFindingIdentity.EntryGroupKey(entryGuid),
             new ParsimonyMeasureNumber(subsumed, involved.Length, measure.Unit), measure.Threshold!,
             MeasureEvidence.Compute(measure, context.Digest, digestValue),
-            involved.Select(item => EvidenceReference(context.BundleId, ParsimonyViews.AllomorphContext,
-                new { objectGuid = item.Guid })).ToArray(),
+            involved.Select(item => new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.Allomorph,
+                item.Guid)).ToArray(),
             measure.RecipeLink, limitations, ParsimonyVerification.NotRun);
     }
 

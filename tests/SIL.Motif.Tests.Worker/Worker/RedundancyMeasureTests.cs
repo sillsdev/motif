@@ -64,7 +64,7 @@ public sealed class RedundancyMeasureTests(PristineProjectFixture pristine, ITes
         Assert.True(ParsimonyFindingIdentity.GroupIdentityIsConsistent(finding));
         Assert.Contains(G('e', 1), finding.Limitations[0]);
         Assert.Contains(G('e', 2), finding.Limitations[0]);
-        Assert.Equal(2, finding.EvidenceRefs.Count);
+        Assert.Equal(2, finding.EvidenceObjects.Count);
     }
 
     private static void Variants(SqliteConnection c, int count, int firstNumber, string type, string environment,

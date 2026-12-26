@@ -77,8 +77,8 @@ public static partial class MeasureRunner
                     new ParsimonyMeasureNumber(distinctStemNames.Length - 1, members.Length, measure.Unit),
                     measure.Threshold!,
                     MeasureEvidence.Compute(measure, context.Digest, digest),
-                    memberIds.Select(id => EvidenceReference(context.BundleId, ParsimonyViews.AllomorphContext,
-                        new { objectGuid = id })).ToArray(),
+                    memberIds.Select(id => new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.Allomorph,
+                        id)).ToArray(),
                     measure.RecipeLink, limitations, ParsimonyVerification.NotRun));
             }
         }
@@ -180,8 +180,8 @@ public static partial class MeasureRunner
                     new ParsimonyMeasureNumber(1, stemNamedAlternates.Length, measure.Unit),
                     measure.Threshold!,
                     MeasureEvidence.Compute(measure, context.Digest, digest),
-                    [EvidenceReference(context.BundleId, ParsimonyViews.AllomorphContext, new { objectGuid = alt.Guid }),
-                     EvidenceReference(context.BundleId, ParsimonyViews.AllomorphContext, new { objectGuid = lexeme.Guid })],
+                    [new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.Allomorph, alt.Guid),
+                     new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.Allomorph, lexeme.Guid)],
                     measure.RecipeLink, limitations, ParsimonyVerification.NotRun));
             }
         }

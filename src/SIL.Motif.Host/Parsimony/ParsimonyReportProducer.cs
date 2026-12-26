@@ -141,7 +141,7 @@ public sealed class ParsimonyReportProducer : IReportProducer
                     $"{presentation.PreviousEvidenceDigest}.");
                 if (presentation.Reason is not null) text.AppendLine($"    Previous reason: {presentation.Reason}");
             }
-            var items = finding.EvidenceRefs.Select(reference => ObjectGuid(reference.Arguments))
+            var items = finding.EvidenceObjects.Select(item => item.ObjectGuid)
                 .OfType<string>().Select(session.DescribeObject).OfType<string>().ToArray();
             if (items.Length > 0)
                 text.AppendLine($"    Items: {string.Join(", ", items.Select(item => $"\"{item}\""))}.");
@@ -194,17 +194,11 @@ public sealed class ParsimonyReportProducer : IReportProducer
     /// </summary>
     internal static IReadOnlyList<string> ItemNamesFor(ParsimonyFinding finding, Func<string, string?> describeObject)
     {
-        var names = finding.EvidenceRefs.Select(reference => ObjectGuid(reference.Arguments)).OfType<string>()
+        var names = finding.EvidenceObjects.Select(item => item.ObjectGuid).OfType<string>()
             .Select(describeObject).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
         if (names.Count == 0 && Guid.TryParse(finding.AttachesTo.Identity, out _) &&
             describeObject(finding.AttachesTo.Identity) is { } attached)
             names.Add(attached);
         return names;
     }
-
-    private static string? ObjectGuid(System.Text.Json.JsonElement arguments) =>
-        arguments.ValueKind == System.Text.Json.JsonValueKind.Object &&
-        arguments.TryGetProperty("objectGuid", out var value) && value.ValueKind == System.Text.Json.JsonValueKind.String
-            ? value.GetString()
-            : null;
 }

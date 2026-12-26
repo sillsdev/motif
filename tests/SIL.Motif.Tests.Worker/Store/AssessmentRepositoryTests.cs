@@ -891,6 +891,101 @@ public sealed class AssessmentRepositoryTests : IDisposable
     }
 
     [Fact]
+    public void SweepReadsLegacyEvidenceRefsInStoredParsimonyReportsWithoutBlockingRetention()
+    {
+        var repository = NewRepository("sweep-parsimony-legacy-evidence-refs.fwdata", out var database);
+        var proposal = CanonicalId.Mint("proposal/");
+        SeedProposal(database, proposal.Value);
+        repository.Record(NewAssessment("report/cited", proposal, "sha256:intent", "Correctness"));
+        repository.Record(NewAssessment("report/uncited", proposal, "sha256:intent", "Correctness"));
+        var report = ParsimonyReport("report/legacy-refs", ["report/cited"], [], []);
+        var node = JsonNode.Parse(report.ReportJson)!.AsObject();
+        var legacyFinding = new JsonObject
+        {
+            ["findingId"] = "finding/1",
+            ["measureId"] = "P-adhoc-duplicate",
+            ["axis"] = "parsimony",
+            ["tier"] = "static",
+            ["attachesTo"] = new JsonObject { ["kind"] = "project", ["identity"] = "project" },
+            ["number"] = new JsonObject { ["numerator"] = 1, ["denominator"] = 1, ["unit"] = "prohibitions" },
+            ["threshold"] = new JsonObject { ["operator"] = ">", ["value"] = 0, ["version"] = "1" },
+            ["evidenceDigest"] = new string('a', 64),
+            ["evidenceRefs"] = new JsonArray(new JsonObject
+            {
+                ["bundleId"] = "bundle/1",
+                ["view"] = "adhoc-context",
+                ["arguments"] = new JsonObject { ["objectGuid"] = "00000000-0000-0000-0000-000000000001" },
+            }),
+            ["recipeLink"] = "guide:parsimony/recipes/p-adhoc-duplicate",
+            ["limitations"] = new JsonArray(),
+            ["verification"] = "not-run",
+        };
+        node["findings"] = new JsonArray(legacyFinding.DeepClone());
+        node["dispositionProjection"] = new JsonObject
+        {
+            ["bundleId"] = "bundle/1",
+            ["reportId"] = "report/legacy-refs",
+            ["baselineBundleDigest"] = null,
+            ["sourceProjectId"] = "project",
+            ["judgmentProjectionDigest"] = "sha256:" + new string('b', 64),
+            ["activeCount"] = 1,
+            ["suppressedCount"] = 0,
+            ["resurfacedCount"] = 0,
+            ["unresolvedJudgmentCount"] = 0,
+            ["findings"] = new JsonArray(new JsonObject
+            {
+                ["reportId"] = "report/legacy-refs",
+                ["baselineBundleId"] = "bundle/1",
+                ["state"] = "active",
+                ["finding"] = legacyFinding.DeepClone(),
+            }),
+            ["history"] = new JsonArray(),
+            ["unresolved"] = new JsonArray(),
+        };
+        new ReportRepository(database).Save(report with { ReportJson = node.ToJsonString() });
+
+        repository.DeleteByProposal(proposal, exceptAssessmentId: null);
+
+        Assert.Equal("report/cited", repository.Get("report/cited").AssessmentId);
+        Assert.Throws<KeyNotFoundException>(() => repository.Get("report/uncited"));
+    }
+
+    [Fact]
+    public void SweepRefusesAnUnknownFieldInsideAParsimonyFindingOrNestedObject()
+    {
+        var repository = NewRepository("sweep-parsimony-unknown-finding-field.fwdata", out var database);
+        var proposal = CanonicalId.Mint("proposal/");
+        SeedProposal(database, proposal.Value);
+        repository.Record(NewAssessment("report/uncited", proposal, "sha256:intent", "Correctness"));
+        var report = ParsimonyReport("report/unknown-finding-field", [], [], []);
+        var node = JsonNode.Parse(report.ReportJson)!.AsObject();
+        node["findings"] = new JsonArray(new JsonObject
+        {
+            ["findingId"] = "finding/1",
+            ["measureId"] = "P-adhoc-duplicate",
+            ["axis"] = "parsimony",
+            ["tier"] = "static",
+            ["attachesTo"] = new JsonObject
+            {
+                ["kind"] = "project",
+                ["identity"] = "project",
+                ["unexpectedCitation"] = "report/uncited",
+            },
+            ["number"] = new JsonObject { ["numerator"] = 1, ["denominator"] = 1, ["unit"] = "prohibitions" },
+            ["threshold"] = new JsonObject { ["operator"] = ">", ["value"] = 0, ["version"] = "1" },
+            ["evidenceDigest"] = new string('a', 64),
+            ["recipeLink"] = "guide:parsimony/recipes/p-adhoc-duplicate",
+            ["limitations"] = new JsonArray(),
+            ["verification"] = "not-run",
+        });
+        new ReportRepository(database).Save(report with { ReportJson = node.ToJsonString() });
+
+        Assert.Throws<InvalidDataException>(() => repository.DeleteByProposal(proposal, exceptAssessmentId: null));
+
+        Assert.Equal("report/uncited", repository.Get("report/uncited").AssessmentId);
+    }
+
+    [Fact]
     public void SweepRefusesAnUnrecognizedReportKindWithoutDeletingAssessments()
     {
         var repository = NewRepository("sweep-unknown-report.fwdata", out var database);

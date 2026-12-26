@@ -30,8 +30,8 @@ public static partial class MeasureRunner
                 item.Guid, item.Carriers, affixes = item.AffixUsers, rules = item.RuleUsers, compounds = item.CompoundUsers,
             });
             var references = item.AffixUsers.Select(user => user.MsaGuid).Distinct(StringComparer.Ordinal)
-                .Take(NamedUsersCap * 2).Select(msa => EvidenceReference(context.BundleId,
-                    ParsimonyViews.AffixContext, new { objectGuid = msa })).ToArray();
+                .Take(NamedUsersCap * 2).Select(msa => new ParsimonyEvidenceObject(
+                    ParsimonyEvidenceKinds.Affix, msa)).ToArray();
             var limitations = new List<string>(FeatureLines(item, context)) { slotLine };
             if (unusedLine is not null) limitations.Add(unusedLine);
             findings.Add(new ParsimonyFinding(

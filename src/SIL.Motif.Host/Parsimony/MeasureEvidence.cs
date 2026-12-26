@@ -32,12 +32,9 @@ public static class MeasureEvidence
         return Convert.ToHexStringLower(SHA256.HashData(CanonicalJson.CanonicalizeToUtf8(preimage.ToJsonString())));
     }
 
-    internal static readonly IReadOnlyList<string> ScopedViews =
-        [ParsimonyViews.ApprovedMorphSequences, ParsimonyViews.EnvironmentExcess, ParsimonyViews.NaturalClassExcess];
-
     internal static string Compute(MeasureDefinition measure, MeasureDigestContext context, string evidence)
     {
-        var scoped = measure.Tier != ParsimonyTier.Static || measure.EvidenceViews.Any(ScopedViews.Contains);
+        var scoped = measure.Tier != ParsimonyTier.Static;
         return Compute(measure, evidence, context.FactsSchemaVersion, context.EvidenceSchemaVersion,
             scoped ? context.Scope.ToString() : null,
             scoped && context.Scope != ParsimonyEvidenceScopeKind.ProjectApproved ? context.SelectionSha256 : null,

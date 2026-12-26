@@ -77,8 +77,8 @@ public static partial class MeasureRunner
                 kind = group.Kind, members = ids, members[0].Class, members[0].FormKey,
             })),
             members.Where(member => member.Entry.LexemeAllomorphGuid is not null).Select(member =>
-                EvidenceReference(context.BundleId, ParsimonyViews.AllomorphContext,
-                    new { objectGuid = member.Entry.LexemeAllomorphGuid })).ToArray(),
+                new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.Allomorph,
+                    member.Entry.LexemeAllomorphGuid)).ToArray(),
             measure.RecipeLink, limits, ParsimonyVerification.NotRun);
     }
 

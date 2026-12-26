@@ -187,7 +187,7 @@ public sealed class CommandTextRendererReviewFindingsTests
             ParsimonyAttachmentKind.AuthoredObject, ParsimonyAuthoredObjectKind.AdhocProhibition, null,
             ["capability/one"], "guide:recipe/one", "query/one",
             new ParsimonyMeasureThreshold(ParsimonyThresholdOperator.GreaterThan, 3, "threshold/one"),
-            ["view/one"], ["citation/one"], "prohibitions");
+            ["citation/one"], "prohibitions");
         var catalog = new ParsimonyMeasureCatalogResponse(7, [measure]);
         var catalogText = CommandTextRenderer.Render(CommandOutcome<ParsimonyMeasureCatalogResponse>.Success(catalog),
             asJson: false).Output;

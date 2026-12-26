@@ -17,7 +17,6 @@ namespace SIL.Motif.Help;
 /// <param name="AttachesTo">The closed identity category used by its findings.</param>
 /// <param name="AuthoredObjectKind">The authored object type when the recipe attaches to an object.</param>
 /// <param name="GroupKind">The group type when the recipe attaches to a group.</param>
-/// <param name="EvidenceViews">The fixed named views the recipe reads.</param>
 /// <param name="ShortTitle">The measure's name as a lowercase phrase, such as "broad allomorph conditions".</param>
 /// <param name="RequiredCapabilities">The named data and authoring capabilities it needs.</param>
 /// <param name="UpdateIntents">The semantic intents the recipe may propose.</param>
@@ -33,7 +32,6 @@ public sealed record ParsimonyRecipeMetadata(
     string AttachesTo,
     string? AuthoredObjectKind,
     string? GroupKind,
-    IReadOnlyList<string> EvidenceViews,
     IReadOnlyList<string> RequiredCapabilities,
     IReadOnlyList<string> UpdateIntents,
     string HelpPath,
@@ -252,7 +250,6 @@ public sealed class ParsimonyRecipeCatalog
             WireName(measure.AttachesTo),
             measure.AuthoredObjectKind is { } objectKind ? WireName(objectKind) : null,
             measure.GroupKind is { } groupKind ? WireName(groupKind) : null,
-            measure.EvidenceViews,
             measure.RequiredCapabilities,
             prose.UpdateIntents,
             $"guide/parsimony/recipes/{measure.Id.ToLowerInvariant()}.md",

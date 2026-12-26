@@ -56,7 +56,7 @@ public sealed class MeasureDecisionTests
         var finding = Assert.Single(result.Findings);
         Assert.Equal("P-adhoc-duplicate:b", finding.FindingId);
         Assert.Equal(new ParsimonyMeasureNumber(1, 2, finding.Number.Unit), finding.Number);
-        Assert.All(finding.EvidenceRefs, reference => Assert.Equal(Bundle, reference.BundleId));
+        Assert.All(finding.EvidenceObjects, item => Assert.Equal(ParsimonyEvidenceKinds.AdhocProhibition, item.Kind));
         Assert.DoesNotContain("Grouped ad hoc provenance is unavailable in this facts artifact.", finding.Limitations);
     }
 

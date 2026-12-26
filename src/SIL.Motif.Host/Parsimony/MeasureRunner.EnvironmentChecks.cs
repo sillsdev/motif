@@ -45,11 +45,11 @@ public static partial class MeasureRunner
             if (excluded > 0)
                 limitations.Add($"{excluded} environment(s) that did not parse as valid were left out of the comparison.");
             limitations.Add("Merging the copies is the linguist's choice; no linguistic claim is inferred from equal keys.");
-            var references = members.Select(item => EvidenceReference(context.BundleId, ParsimonyViews.StatementUsage,
-                new { statementKind = "environment", objectGuid = item.Guid })).Concat(memberUses.Values
+            var references = members.Select(item => new ParsimonyEvidenceObject(
+                ParsimonyEvidenceKinds.Statement, item.Guid, StatementKind: "environment")).Concat(memberUses.Values
                 .SelectMany(items => items).Select(item => item.AllomorphGuid).Distinct(StringComparer.Ordinal)
-                .Order(StringComparer.Ordinal).Select(guid => EvidenceReference(context.BundleId,
-                    ParsimonyViews.AllomorphContext, new { objectGuid = guid }))).ToArray();
+                .Order(StringComparer.Ordinal).Select(guid => new ParsimonyEvidenceObject(
+                    ParsimonyEvidenceKinds.Allomorph, guid))).ToArray();
             var detail = JsonSerializer.Serialize(new
             {
                 left = group.Key.LeftKey, right = group.Key.RightKey, copies = textual ? "textual" : "equivalent",

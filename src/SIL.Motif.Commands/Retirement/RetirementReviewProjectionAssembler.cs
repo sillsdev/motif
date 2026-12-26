@@ -121,7 +121,7 @@ internal static class RetirementReviewProjectionAssembler
             footprint.AffectedWordforms.SelectMany(item => item.Forms.Select(form => form.Text)), mappings);
     }
 
-    private static BoundFinding? FindBoundFinding(MotifDatabase database, DraftDocument draft)
+    internal static BoundFinding? FindBoundFinding(MotifDatabase database, DraftDocument draft)
     {
         var binding = RetirementRecipes.RuleReplacement.FindingBinding;
         var entries = binding.Entries(draft);
@@ -141,6 +141,12 @@ internal static class RetirementReviewProjectionAssembler
             ?? throw new InvalidDataException("The bound Parsimony Report is empty.");
         if (report.ReportId != record.ReportId || report.ReportId != intent.ReportId.Value.Value)
             throw new InvalidDataException("The bound Parsimony Report identity does not match its stored row.");
+        if (report.Findings is null || report.Findings.Any(finding => finding is null ||
+                finding.EvidenceDigest is null ||
+                finding.EvidenceObjects is null ||
+                finding.EvidenceObjects.Any(item => item is null || item.Kind is null)))
+            throw new InvalidDataException(
+                $"The bound Parsimony Report is damaged. {ParsimonyCommands.DamagedReportGuidance}");
         var matches = report.Findings.Where(finding => finding.MeasureId == intent.MeasureId &&
             ParsimonyFindingIdentity.EvidenceDigestsMatch(finding.EvidenceDigest, intent.EvidenceDigest) && binding.Binds(intent.Subject, finding))
             .ToArray();
@@ -369,6 +375,6 @@ internal static class RetirementReviewProjectionAssembler
         ? digest
         : "sha256:" + digest;
 
-    private sealed record BoundFinding(ParsimonyReportResponse Report, ParsimonyFinding Finding,
+    internal sealed record BoundFinding(ParsimonyReportResponse Report, ParsimonyFinding Finding,
         IReadOnlyList<string> OperationIds);
 }

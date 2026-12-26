@@ -9,7 +9,6 @@ public static partial class MeasureRunner
     internal static ParsimonyMeasureResult DecideAdhocSlotOrder(MeasureDefinition measure,
         AdhocSlotOrderInput input, MeasureContext context)
     {
-        var bundleId = context.BundleId;
         var rules = input.Rules;
         var facts = input.Facts;
         var compiledMorphRuleMsas = input.CompiledMorphRuleMsas;
@@ -318,14 +317,13 @@ public static partial class MeasureRunner
             approvedSequences = analyses.Select(item => item.AnalysisGuid),
             policy = "adhoc-slot-order/v1",
         });
-        var bundleId = context.BundleId;
-        var references = rules.Select(item => EvidenceReference(bundleId, ParsimonyViews.AdhocContext,
-                new { objectGuid = item.Guid })).ToList();
+        var references = rules.Select(item => new ParsimonyEvidenceObject(
+                ParsimonyEvidenceKinds.AdhocProhibition, item.Guid)).ToList();
         foreach (var templateGuid in placements.Select(item => item.TemplateGuid).Distinct(StringComparer.Ordinal))
-            references.Add(EvidenceReference(bundleId, ParsimonyViews.TemplateOrder, new { objectGuid = templateGuid }));
+            references.Add(new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.Template, templateGuid));
         foreach (var analysis in analyses)
-            references.Add(EvidenceReference(bundleId, ParsimonyViews.ApprovedMorphSequences,
-                new { objectGuid = analysis.AnalysisGuid }));
+            references.Add(new ParsimonyEvidenceObject(
+                ParsimonyEvidenceKinds.ApprovedMorphSequence, analysis.AnalysisGuid));
 
         var limitations = new List<string>();
         if (family)

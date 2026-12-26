@@ -208,7 +208,27 @@ public sealed class ParsimonyCommandsTests : IDisposable
     public void DamagedReportWithNullFindingMemberIsRefused()
     {
         AssertDamagedReportRefused(node =>
-            node["findings"]![0]!.AsObject()["evidenceRefs"] = null, [Finding()]);
+            node["findings"]![0]!.AsObject()["evidenceObjects"] = null, [Finding()]);
+    }
+
+    [Fact]
+    public void AStoredReportFromBeforeEvidenceObjectsIsRefusedWithRerunGuidance()
+    {
+        var fwDataPath = CreateProject();
+        var reportId = "report/old-evidence-refs";
+        SaveReport(fwDataPath, reportId, ReportJson(node =>
+        {
+            var finding = node["findings"]![0]!.AsObject();
+            finding.Remove("evidenceObjects");
+            finding["evidenceRefs"] = new JsonArray();
+        }, [Finding()]));
+
+        var disposed = ParsimonyCommands.RecordDisposition(new RecordParsimonyDispositionFromFindingRequest(
+            fwDataPath, "1.0", reportId, "finding-1", "keep", RecordTypeId, "draft"), TestActors.Person);
+
+        Assert.False(disposed.Succeeded);
+        Assert.Equal("parsimony.report-damaged", disposed.Refusal!.Code);
+        Assert.EndsWith(ParsimonyCommands.DamagedReportGuidance, disposed.Refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]
