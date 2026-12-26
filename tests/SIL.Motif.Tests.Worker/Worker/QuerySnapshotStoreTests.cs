@@ -58,13 +58,6 @@ public sealed class QuerySnapshotStoreTests(ITestOutputHelper output)
         Assert.Throws<InvalidDataException>(() => QuerySnapshotStore.Replace(connection, read,
             large with { Snapshot = large.Snapshot with { Forms = [huge] } }));
         Assert.Equal("second", QuerySnapshotStore.Read(connection, read)!.TrialId);
-        QuerySnapshotStore.BindBundle(connection, read, "first", "hash", "wrong");
-        Assert.Equal("bundle", QuerySnapshotStore.Read(connection, read)!.BundleId);
-        QuerySnapshotStore.BindBundle(connection, read, "second", "hash", "retained");
-        QuerySnapshotStore.ClearForBundle(connection, read, "wrong");
-        Assert.NotNull(QuerySnapshotStore.Read(connection, read));
-        QuerySnapshotStore.ClearForBundle(connection, read, "retained");
-        Assert.Null(QuerySnapshotStore.Read(connection, read));
     }
     [Fact]
     public void AnOlderEvidenceJobCannotReplaceANewerTrialsRows()

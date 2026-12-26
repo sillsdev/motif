@@ -85,13 +85,8 @@ internal static class WorkerRuntime
         var ownerId = "runner-" + Environment.ProcessId.ToString();
         var catalog = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, MotifProductVersion.Current, options.Root);
         var runtimes = host.CreateRuntimeRegistry(catalog,
-            (jobs, key) =>
-            {
-                var artifacts = new EvidenceArtifactRepository(jobs.Database);
-                return new WorkerRecoveryCoordinator(new WorkerRecovery(jobs, ownerId: ownerId),
-                    new WorkspaceCleaner(ownership), new EvidenceRetentionCleaner(artifacts, ownership),
-                    new EvidenceArtifactPublisher(options.Root, key));
-            });
+            (jobs, _) => new WorkerRecoveryCoordinator(new WorkerRecovery(jobs, ownerId: ownerId),
+                new WorkspaceCleaner(ownership)));
         log?.Append("owner " + host.OwnerName + " wake project " + (options.WakeProjectPath ?? "none"));
         if (!await TryAcquireOwnershipWithRetryAsync(host, wakeProjectPath: options.WakeProjectPath,
             extraWaitLimit: options.Lease, reportWarning: line => { log?.Append(line); Warn(line); })
@@ -205,7 +200,7 @@ internal static class WorkerRuntime
                     lease, cancellationToken);
                 if (result.Pending.Count > 0) continue;
                 foreach (var digest in work.BaselineDigests) PendingRelease.Unmark(root, known.WorkspaceKey, digest);
-                report?.Invoke($"pending release: removed {result.Baselines} baselines, {result.Bundles} bundles for {known.FullFwDataPath}.");
+                report?.Invoke($"pending release: removed {result.Baselines} baselines for {known.FullFwDataPath}.");
             }
             catch (OperationCanceledException) { return; }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or

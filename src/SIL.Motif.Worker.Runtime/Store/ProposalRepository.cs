@@ -1160,8 +1160,6 @@ public sealed class ProposalRepository : IProposalRepository
             ReviewReportRetention.DropDetail(connection, transaction, proposalId, Now());
         }
         ProposalDiscussionRepository.ClearRationaleHistoryIfDecided(connection, transaction, proposalId);
-        if (ProposalLifecycle.IsTerminal(status))
-            EvidenceArtifactRepository.ReleaseClosedProposalPins(connection, transaction, proposalId);
     }
 
     /// <summary>The longest recording an applied Receipt may spend retrying a busy store, attempts included.</summary>

@@ -1128,7 +1128,7 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         var checkedPaths = new List<string>();
         var handler = RetainedFacts.Handler(_database, _baselines, _projectKey, _project,
             new RunnerOptions { Root = Path.Combine(_root, "integrity-worker"), ParserPath = parserPath }, invoker,
-            null, path =>
+            path =>
             {
                 checkedPaths.Add(path);
                 ParsimonyFactsIntegrity.Verify(path);
@@ -2827,7 +2827,14 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
             new JsonSerializerOptions(JsonSerializerDefaults.Web))!);
     }
 
-    private int BundleCount() => new EvidenceArtifactRepository(_database).ListForRetention(_projectKey).Count;
+    private int BundleCount()
+    {
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM ParsimonyBundles WHERE ProjectKey = $project;";
+        command.Parameters.AddWithValue("$project", _projectKey);
+        return Convert.ToInt32(command.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
+    }
 
     private void AssertNoBundleRowsOrFiles(string workerRoot)
     {
@@ -2938,7 +2945,7 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
             return BatchInvocationEvidence.DigestSource(path);
         });
         var handler = new ParsimonyJobHandler(_database, _baselines, _projectKey, _project,
-            new RunnerOptions { Root = Path.Combine(_root, "worker"), ParserPath = parserPath }, invoker, null,
+            new RunnerOptions { Root = Path.Combine(_root, "worker"), ParserPath = parserPath }, invoker,
             RetainedFacts.Retaining(checks), digests);
         int Hashed(string name) => hashes.GetValueOrDefault(name);
         var parserName = Path.GetFileName(parserPath);
@@ -3084,7 +3091,7 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
     private ParsimonyJobHandler ObservedHandler(string parserPath, SIL.Motif.Host.PanGloss.IPanGlossInvoker invoker,
         Action<JobStageProgress> observer, EvidenceBundleChecks? checks = null) =>
         new(_database, _baselines, _projectKey, _project,
-            new RunnerOptions { Root = Path.Combine(_root, "worker"), ParserPath = parserPath }, invoker, null,
+            new RunnerOptions { Root = Path.Combine(_root, "worker"), ParserPath = parserPath }, invoker,
             RetainedFacts.Retaining(checks ?? EvidenceBundleChecks.Create()), FileDigestCache.Shared, observer);
 
     private async Task<JobStageProgress?> WaitForStageProgressAsync(string jobId, string expectedStage)

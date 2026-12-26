@@ -36,16 +36,15 @@ public sealed class ParsimonyJobHandler
 
     public ParsimonyJobHandler(MotifDatabase database, BaselineRepository baselines, string projectKey,
         ProjectLocator project, RunnerOptions options, IPanGlossInvoker invoker,
-        IEvidencePublicationHooks? publicationHooks = null, Action<string>? factsIntegrityCheck = null)
-        : this(database, baselines, projectKey, project, options, invoker, publicationHooks,
-            EvidenceBundleChecks.Create(factsIntegrityCheck), FileDigestCache.Shared)
+        Action<JobStageProgress>? stageObserver = null, Action<string>? factsIntegrityCheck = null)
+        : this(database, baselines, projectKey, project, options, invoker,
+            EvidenceBundleChecks.Create(factsIntegrityCheck), FileDigestCache.Shared, stageObserver)
     {
     }
 
     internal ParsimonyJobHandler(MotifDatabase database, BaselineRepository baselines, string projectKey,
         ProjectLocator project, RunnerOptions options, IPanGlossInvoker invoker,
-        IEvidencePublicationHooks? publicationHooks, EvidenceBundleChecks checks, FileDigestCache digests,
-        Action<JobStageProgress>? stageObserver = null)
+        EvidenceBundleChecks checks, FileDigestCache digests, Action<JobStageProgress>? stageObserver = null)
     {
         _stageObserver = stageObserver;
         _database = database ?? throw new ArgumentNullException(nameof(database));
@@ -54,7 +53,6 @@ public sealed class ParsimonyJobHandler
             ? throw new ArgumentException("A project key is required.", nameof(projectKey)) : projectKey;
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(options);
-        _ = publicationHooks;
         _invoker = invoker ?? throw new ArgumentNullException(nameof(invoker));
         _pipeline = new EvidenceBundlePipeline(options, _projectKey, checks, digests)
         {

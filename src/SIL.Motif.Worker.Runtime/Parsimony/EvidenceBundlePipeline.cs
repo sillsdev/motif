@@ -7,7 +7,6 @@ using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Contract.Responses;
-using SIL.Motif.Contract.Retirement;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Config;
 using SIL.Motif.Host.Parsimony;
@@ -69,49 +68,6 @@ internal sealed record EvidenceBundleChecks(Action<string> FactsIntegrity,
             (facts, evidence, inputs) => new ParsimonyQuerySession(facts, evidence, inputs));
 }
 
-/// <summary>Everything one evidence bundle needs once its facts and evidence files exist on disk.</summary>
-/// <param name="BundleId">The bundle being built.</param>
-/// <param name="Token">The Baseline the evidence is bound to.</param>
-/// <param name="InputKind">Either <c>baseline</c> or <c>candidate</c>.</param>
-/// <param name="CandidateIdentity">The candidate identity, null for a Baseline input.</param>
-/// <param name="MaterialKey">The identity-inputs key stored with the bundle.</param>
-/// <param name="FactsPath">The grammar-facts file to stage.</param>
-/// <param name="FactsSha256">The digest PanGloss reported for the facts file, without a prefix.</param>
-/// <param name="FactsSchemaVersion">The facts schema generation.</param>
-/// <param name="ModelFingerprint">The grammar model fingerprint the facts carry.</param>
-/// <param name="EvidencePath">The evidence file to stage.</param>
-/// <param name="Evidence">The schema generation and digest the evidence writer reported.</param>
-/// <param name="Scope">The evidence scope the Report reads.</param>
-/// <param name="MeasureId">The measure the Report evaluates.</param>
-/// <param name="AssessmentIds">The Assessment references frozen into the bundle.</param>
-/// <param name="Assessments">The loaded Assessments, in the order of <paramref name="AssessmentIds"/>.</param>
-/// <param name="RetirementTranslation">The retirement expectation translation a candidate Report carries.</param>
-/// <param name="BaselineRootDirectory">The Baseline bundle directory the evidence came from.</param>
-/// <param name="IncludeDispositionProjection">Whether the stored Report carries the disposition projection.</param>
-internal sealed record EvidenceBundleBuild(string BundleId, BaselineToken Token, string InputKind,
-    string? CandidateIdentity, string MaterialKey, string FactsPath, string FactsSha256, int FactsSchemaVersion,
-    string ModelFingerprint, string EvidencePath, ParsimonyArtifactDigest Evidence, ParsimonyScopeBinding Scope,
-    string MeasureId, IReadOnlyList<string> AssessmentIds, IReadOnlyList<ReportableAssessment> Assessments,
-    RetirementExpectationTranslation? RetirementTranslation, string BaselineRootDirectory,
-    bool IncludeDispositionProjection, IReadOnlyList<string>? MoreMeasureIds = null)
-{
-    /// <summary>Every measure the bundle's Reports evaluate, <see cref="MeasureId"/> first.</summary>
-    public IReadOnlyList<string> MeasureIds => [MeasureId, .. MoreMeasureIds ?? []];
-}
-
-/// <summary>A staged, verified bundle and its rendered Report, ready to be moved and recorded.</summary>
-/// <param name="MoreReports">The Reports for the measures after the first, when the build ran several.</param>
-internal sealed record PreparedEvidenceBundle(ParsimonyBundleRecord Bundle, ReportRecord Report,
-    ParsimonyReportResponse Response, RenderedReport Rendered, string StagingDirectory, string FinalDirectory,
-    IReadOnlyList<ReportRecord>? MoreReports = null);
-
-/// <summary>The stored Reports of an existing Baseline bundle, reused instead of building a new one.</summary>
-/// <param name="ReportIds">One Report id per measure, in the order the measures were requested.</param>
-/// <param name="BundleId">The bundle the Reports pin.</param>
-/// <param name="Reports">The stored Reports, in the same order.</param>
-internal sealed record ReusedEvidenceBundle(IReadOnlyList<string> ReportIds, string BundleId,
-    IReadOnlyList<ReportRecord> Reports);
-
 /// <summary>Stored Baseline Reports reused directly from <c>Reports</c> without any bundle row or file.</summary>
 /// <param name="ReportIds">One Report id per measure, in the order the measures were requested.</param>
 /// <param name="BundleId">The bundle identity recorded on the first reused Report's inputs.</param>
@@ -131,29 +87,20 @@ internal sealed record RenderedMeasure(string ReportId, ParsimonyReportResponse 
 }
 
 /// <summary>
-/// The one sequence that turns written facts and evidence files into a publishable bundle: stage, compare digests,
-/// check the facts once, open one verifying session that hashes each staged file, render. A Baseline job and a Dry Run comparison differ only
-/// in the evidence they feed in, so the staging, digest and reuse rules live here and nowhere else.
+/// Validates and renders ephemeral Parsimony evidence into self-contained Reports, and reuses matching
+/// Baseline Reports directly from <c>Reports</c> without writing managed bundle files.
 /// </summary>
 internal sealed class EvidenceBundlePipeline
 {
     /// <summary>The project's orthographic fold rules for the near-duplicate lexeme measure.</summary>
     public IReadOnlyList<SIL.Motif.Contract.Parsimony.FoldRule> LexemeFold { get; init; } = [];
 
-    /// <summary>Marks the key of a bundle built by a Baseline job.</summary>
+    /// <summary>Marks the key of a Report built by a Baseline job.</summary>
     public const string BaselineJobOrigin = "baseline-job";
 
-    /// <summary>Marks the key of a bundle built beside a candidate by a Dry Run comparison.</summary>
+    /// <summary>Marks the key of a Report built beside a candidate by a Dry Run comparison.</summary>
     public const string ComparisonOrigin = "dry-run-comparison";
 
-    /// <summary>
-    /// The name the grammar-facts file had inside a bundle. The file is no longer kept; the name stays in the
-    /// bundle row and the Report evidence so the recorded shape and every stored path check are unchanged.
-    /// </summary>
-    public const string DiscardedFactsFileName = "grammar-facts.sqlite";
-
-    private readonly EvidenceArtifactPublisher? _publisher;
-    private readonly EvidenceArtifactRepository? _artifacts;
     private readonly RunnerOptions _options;
     private readonly string _projectKey;
     private readonly EvidenceBundleChecks _checks;
@@ -166,14 +113,6 @@ internal sealed class EvidenceBundlePipeline
         _projectKey = projectKey;
         _checks = checks;
         _digests = digests;
-    }
-
-    public EvidenceBundlePipeline(EvidenceArtifactPublisher publisher, EvidenceArtifactRepository artifacts,
-        RunnerOptions options, string projectKey, EvidenceBundleChecks checks, FileDigestCache digests)
-        : this(options, projectKey, checks, digests)
-    {
-        _publisher = publisher;
-        _artifacts = artifacts;
     }
 
     /// <summary>The cached digest of the project file, so an unchanged frozen project is hashed once.</summary>
@@ -222,54 +161,6 @@ internal sealed class EvidenceBundlePipeline
             ? item with { Status = status, Reason = reason }
             : item).ToArray();
         return projection with { ParserOverlay = overlay, Capabilities = capabilities };
-    }
-
-    /// <summary>Stages, verifies and renders one bundle; the caller moves it into place and records it.</summary>
-    /// <param name="build">The files and identity of the bundle.</param>
-    /// <param name="located">Told the staging and final directories before any file is copied into them.</param>
-    /// <param name="stages">Told each stage after staging, or null to publish none.</param>
-    /// <param name="cancellation">Stops the measures and the rendering between statements and measures.</param>
-    public PreparedEvidenceBundle Prepare(EvidenceBundleBuild build, Action<string, string> located,
-        ParsimonyStages? stages = null, CancellationToken cancellation = default)
-    {
-        cancellation.ThrowIfCancellationRequested();
-        var publisher = _publisher ?? throw new InvalidOperationException("No artifact publisher is configured.");
-        var artifacts = _artifacts ?? throw new InvalidOperationException("No artifact repository is configured.");
-        var staging = publisher.StagingDirectory(build.BundleId, build.Token, build.ModelFingerprint,
-            build.MaterialKey, build.InputKind, build.CandidateIdentity);
-        var final = publisher.FinalDirectory(build.BundleId, build.Token, build.ModelFingerprint,
-            build.MaterialKey, build.InputKind, build.CandidateIdentity);
-        artifacts.SetBuildClaimPaths(build.BundleId, staging, final);
-        located(staging, final);
-        publisher.CreateStagingDirectory(build.BundleId, build.Token, build.ModelFingerprint, build.MaterialKey,
-            build.InputKind, build.CandidateIdentity);
-        var stagedEvidence = Path.Combine(staging, "evidence.sqlite");
-        File.Copy(build.EvidencePath, stagedEvidence, overwrite: false);
-        publisher.FlushAndClose(staging);
-        // The facts are not staged; the session below hashes them and the staged evidence against these digests.
-        var factsSha = build.FactsSha256;
-        var evidenceSha = build.Evidence.Sha256;
-        var inputs = new ParsimonyReportInputs(build.BundleId, build.Token, build.InputKind, build.CandidateIdentity,
-            build.ModelFingerprint, new ParsimonyArtifactDigest(build.FactsSchemaVersion, factsSha),
-            new ParsimonyArtifactDigest(build.Evidence.SchemaVersion, evidenceSha),
-            build.Scope.Selection is null ? null : RemoveDigestPrefix(build.Scope.Selection.SelectionSha256), null,
-            build.AssessmentIds, build.Scope.Kind, build.RetirementTranslation);
-        stages?.Enter("validate");
-        _checks.FactsIntegrity(build.FactsPath);
-        var measures = Render(inputs, build.FactsPath, stagedEvidence, build.Assessments, build.MeasureIds,
-            build.AssessmentIds, build.IncludeDispositionProjection, stages, cancellation);
-        // Nothing after the render needs the facts (ADR 0022).
-        _checks.BeforeFactsDiscard?.Invoke(build.FactsPath, staging);
-        DiscardFacts(build.FactsPath);
-        var first = measures[0];
-        var bundle = new ParsimonyBundleRecord(build.BundleId, TokenJson(build.Token), final,
-            Path.Combine(final, DiscardedFactsFileName), Path.Combine(final, "evidence.sqlite"),
-            build.ModelFingerprint, build.FactsSchemaVersion, factsSha, build.Evidence.SchemaVersion, evidenceSha,
-            JobTimestamp.FormatUtc(DateTimeOffset.UtcNow), _projectKey, RemoveDigestPrefix(build.Token.BundleDigest),
-            build.MaterialKey, "available", null, build.BaselineRootDirectory, build.InputKind,
-            build.CandidateIdentity);
-        return new PreparedEvidenceBundle(bundle, first.Record, first.Response, first.Rendered, staging, final,
-            [.. measures.Skip(1).Select(item => item.Record)]);
     }
 
     /// <summary>
@@ -554,95 +445,6 @@ internal sealed class EvidenceBundlePipeline
         if (!reader.Read() || reader.IsDBNull(0) || reader.GetString(0) != claimToken ||
             reader.GetString(1) != "running" || reader.IsDBNull(2) || reader.GetString(2).CompareTo(now) <= 0)
             throw new InvalidOperationException("The Parsimony job no longer holds its writer claim.");
-    }
-
-    /// <summary>
-    /// Writes a new Report onto an available Baseline bundle whose identity inputs are unchanged, or returns null
-    /// so the caller builds fresh. A Baseline job reuses only Baseline-origin bundles; a candidate-origin
-    /// bundle is never reused, because its identity needs the facts model fingerprint, which exists only after
-    /// PanGloss has run, and its key does not cover the Assessment contents, so the same key would not prove the
-    /// same evidence (ADR 0022). A Baseline-origin reuse renders the disposition projection a Baseline job stores.
-    /// A candidate job also passes <paramref name="reuseComparisonBefore"/>: the before side an earlier candidate job
-    /// built from this Baseline is the same facts and evidence the Baseline job would write, because both come from
-    /// the same Baseline project file, parser, facts schema, evidence schema and scope, all of which the key pins, and
-    /// the report session below proves the stored bytes against their recorded digests. That reuse renders without
-    /// the disposition projection, as a fresh candidate before side does.
-    /// </summary>
-    public ReusedEvidenceBundle? TryReuseBaseline(MotifDatabase database, ClaimedJob claimed, string claimToken,
-        CurrentBaselineEvidence current, ParsimonyScopeBinding scope, IReadOnlyList<string> measureIds,
-        IReadOnlyList<string> assessmentIds, ParsimonyStages? stages, CancellationToken cancellationToken,
-        bool reuseComparisonBefore = false)
-    {
-        var parserIdentity = ParserIdentity();
-        if (parserIdentity is null) return null;
-        var parserDigest = RemoveDigestPrefix(parserIdentity);
-        var baseline = current.Baseline;
-        bool KeyMatches(ParsimonyBundleRecord bundle, string origin) => StringComparer.Ordinal.Equals(
-            bundle.MaterialKey, MaterialKey(origin, "baseline", baseline.Token, bundle.ModelFingerprint, parserDigest,
-                bundle.GrammarFactsSchemaVersion, bundle.EvidenceSchemaVersion, scope, assessmentIds, null));
-        var artifacts = _artifacts ?? throw new InvalidOperationException("No artifact repository is configured.");
-        foreach (var bundle in artifacts.ListAvailableBaselineBundles(_projectKey,
-                     RemoveDigestPrefix(baseline.Token.BundleDigest)))
-        {
-            if (bundle.GrammarFactsSchemaVersion != SIL.Motif.Host.PanGloss.PanGlossInterfaceVersions.FactsSchemaVersion ||
-                bundle.EvidenceSchemaVersion != EvidenceSchema.Version ||
-                !(KeyMatches(bundle, BaselineJobOrigin) || (reuseComparisonBefore && KeyMatches(bundle, ComparisonOrigin))) ||
-                !File.Exists(bundle.EvidencePath))
-                continue;
-            try
-            {
-                using var lease = artifacts.AcquireReaderLease(bundle.BundleId, "job-" + claimed.JobId);
-                var sourceDigest = ProjectDigest(baseline.FwDataPath);
-                _ = ParserAssessmentMaterial.Read(database, assessmentIds, baseline.Token, sourceDigest,
-                    parserDigest, out _);
-                // No facts remain, so reuse stored Reports; a measure with no stored Report is a miss (ADR 0022).
-                var stored = StoredReportsFor(bundle, measureIds, !reuseComparisonBefore);
-                if (stored is null) continue;
-                stages?.Enter("validate");
-                // Re-verification reads what is kept: the evidence file is hashed against its recorded digest.
-                if (!StringComparer.OrdinalIgnoreCase.Equals(RemoveDigestPrefix(_digests.Fresh(bundle.EvidencePath)),
-                        bundle.EvidenceSha256)) continue;
-                stages?.Enter("publish");
-                artifacts.ReuseExistingBundle(bundle.BundleId, claimed.JobId, claimToken, cancellationToken);
-                return new ReusedEvidenceBundle([.. stored.Select(item => item.ReportId)], bundle.BundleId, stored);
-            }
-            catch (Exception exception) when (exception is InvalidDataException or IOException or
-                Microsoft.Data.Sqlite.SqliteException or KeyNotFoundException or JsonException)
-            {
-                // A damaged or vanished bundle is not reused; the fresh build replaces it.
-            }
-        }
-        return null;
-    }
-
-    // The newest stored Report per measure bound to this bundle's digests, or null when any measure has none.
-    private IReadOnlyList<ReportRecord>? StoredReportsFor(ParsimonyBundleRecord bundle,
-        IReadOnlyList<string> measureIds, bool needDispositionProjection)
-    {
-        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-        var artifacts = _artifacts ?? throw new InvalidOperationException("No artifact repository is configured.");
-        var reports = artifacts.ListReports(bundle.BundleId);
-        var found = new List<ReportRecord>();
-        foreach (var measureId in measureIds)
-        {
-            ReportRecord? match = null;
-            foreach (var report in reports)
-            {
-                var response = JsonSerializer.Deserialize<ParsimonyReportResponse>(report.ReportJson, options);
-                if (response is null || response.MeasureRuns.Count == 0 ||
-                    !StringComparer.Ordinal.Equals(response.MeasureRuns[0].MeasureId, measureId) ||
-                    !StringComparer.Ordinal.Equals(response.Inputs.GrammarFacts.Sha256, bundle.GrammarFactsSha256) ||
-                    !StringComparer.Ordinal.Equals(response.Inputs.Evidence.Sha256, bundle.EvidenceSha256) ||
-                    !HasReadableFindings(response))
-                    continue;
-                if (needDispositionProjection && response.DispositionProjection is null) continue;
-                match = report;
-                break;
-            }
-            if (match is null) return null;
-            found.Add(match);
-        }
-        return found;
     }
 
     // Matches ParsimonyCommands.ReadReport / IsComplete so damaged Reports are never reused.
