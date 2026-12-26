@@ -1270,6 +1270,140 @@ public sealed class GrammarCheckQueryTests : IClassFixture<GrammarCheckQueryTest
     }
 
     [Fact]
+    public void AnUnconditionedAffixAlternateBlockingAClassRestrictedFormIsFlaggedInGrammarCheck()
+    {
+        var fwDataPath = BuildSuffixEntry(
+            doNotUseForParsing: false,
+            out var entryId,
+            out var forms,
+            ("pa", []),
+            ("ra", ["class 1"]));
+        Capture(fwDataPath);
+
+        var check = Check(fwDataPath);
+
+        var advisory = Assert.Single(check.Advisories, item => item.Code == GrammarCheckAdvisoryCodes.BlockedAllomorph);
+        Assert.Contains("'pa' is listed before 'ra'", advisory.Message, StringComparison.Ordinal);
+        Assert.Contains("blocks 'ra'", advisory.Message, StringComparison.Ordinal);
+        Assert.Contains("Black §3.1.4.1", advisory.Message, StringComparison.Ordinal);
+        Assert.Equal([entryId, forms["pa"], forms["ra"]], advisory.Objects!.Select(item => item.Id).ToArray());
+    }
+
+    [Fact]
+    public void NonAdjacentSameClassAffixAllomorphsFailFreeFluctuationAndAreFlaggedInGrammarCheck()
+    {
+        var fwDataPath = BuildSuffixEntry(
+            doNotUseForParsing: false,
+            out var entryId,
+            out var forms,
+            ("pa", ["class 1"]),
+            ("ta", ["class 2"]),
+            ("ka", ["class 1"]));
+        Capture(fwDataPath);
+
+        var check = Check(fwDataPath);
+
+        var advisory = Assert.Single(check.Advisories, item => item.Code == GrammarCheckAdvisoryCodes.BlockedAllomorph);
+        Assert.Contains("'pa' is listed before 'ka'", advisory.Message, StringComparison.Ordinal);
+        Assert.Contains("not adjacent", advisory.Message, StringComparison.Ordinal);
+        Assert.Contains("free-fluctuate", advisory.Message, StringComparison.Ordinal);
+        Assert.Contains("Black §3.1.4.1", advisory.Message, StringComparison.Ordinal);
+        Assert.Equal([entryId, forms["pa"], forms["ka"]], advisory.Objects!.Select(item => item.Id).ToArray());
+    }
+
+    [Fact]
+    public void AdjacentIdenticallyConditionedAffixAllomorphsFreeFluctuateAndAreNotFlagged()
+    {
+        var fwDataPath = BuildSuffixEntry(
+            doNotUseForParsing: false,
+            out _,
+            out _,
+            ("pa", ["class 1"]),
+            ("ka", ["class 1"]));
+        Capture(fwDataPath);
+
+        var check = Check(fwDataPath);
+
+        Assert.DoesNotContain(check.Advisories, item => item.Code == GrammarCheckAdvisoryCodes.BlockedAllomorph);
+    }
+
+    [Fact]
+    public void ADoNotUseForParsingAffixEntryIsNotFlaggedForBlockedAllomorphs()
+    {
+        var fwDataPath = BuildSuffixEntry(
+            doNotUseForParsing: true,
+            out _,
+            out _,
+            ("pa", []),
+            ("ra", ["class 1"]));
+        Capture(fwDataPath);
+
+        var check = Check(fwDataPath);
+
+        Assert.DoesNotContain(check.Advisories, item => item.Code == GrammarCheckAdvisoryCodes.BlockedAllomorph);
+    }
+
+    private string BuildSuffixEntry(
+        bool doNotUseForParsing,
+        out string entryId,
+        out Dictionary<string, string> formIds,
+        params (string Text, string[] ClassNames)[] forms)
+    {
+        var fwDataPath = _pristine.CopyProjectFile();
+        var loader = new FwDataProjectLoader();
+        var createdForms = new Dictionary<string, string>(StringComparer.Ordinal);
+        string createdEntryId = string.Empty;
+        using (var cache = loader.LoadPrivateCache(fwDataPath))
+        {
+            var services = cache.ServiceLocator;
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var pos = services.GetInstance<IPartOfSpeechFactory>().Create();
+                cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(pos);
+                pos.Name.set_String(cache.DefaultAnalWs, "Nominal");
+
+                var classes = new Dictionary<string, IMoInflClass>(StringComparer.Ordinal);
+                foreach (var className in forms.SelectMany(item => item.ClassNames).Distinct(StringComparer.Ordinal))
+                {
+                    var inflClass = services.GetInstance<IMoInflClassFactory>().Create();
+                    pos.InflectionClassesOC.Add(inflClass);
+                    inflClass.Name.set_String(cache.DefaultAnalWs, className);
+                    classes[className] = inflClass;
+                }
+
+                var suffixType = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphSuffix);
+                var entry = services.GetInstance<ILexEntryFactory>().Create();
+                entry.DoNotUseForParsing = doNotUseForParsing;
+                var msa = services.GetInstance<IMoInflAffMsaFactory>().Create();
+                entry.MorphoSyntaxAnalysesOC.Add(msa);
+                msa.PartOfSpeechRA = pos;
+                var sense = services.GetInstance<ILexSenseFactory>().Create();
+                entry.SensesOS.Add(sense);
+                sense.Gloss.set_String(cache.DefaultAnalWs, "PL");
+                sense.MorphoSyntaxAnalysisRA = msa;
+
+                for (var i = 0; i < forms.Length; i++)
+                {
+                    var (text, classNames) = forms[i];
+                    var form = services.GetInstance<IMoAffixAllomorphFactory>().Create();
+                    if (i == forms.Length - 1) entry.LexemeFormOA = form;
+                    else entry.AlternateFormsOS.Add(form);
+                    form.MorphTypeRA = suffixType;
+                    form.Form.set_String(cache.DefaultVernWs, text);
+                    foreach (var className in classNames)
+                        form.InflectionClassesRC.Add(classes[className]);
+                    createdForms[text] = CanonicalId.FromGuid(form.Guid).Value;
+                }
+                createdEntryId = CanonicalId.FromGuid(entry.Guid).Value;
+            });
+            loader.SavePrivate(cache);
+        }
+        entryId = createdEntryId;
+        formIds = createdForms;
+        return fwDataPath;
+    }
+
+    [Fact]
     public void AGrammarWithNoAdviceKeepsTheCheckOutputAsItWas()
     {
         var fwDataPath = _snapshots.RestoreCapturedPristine();

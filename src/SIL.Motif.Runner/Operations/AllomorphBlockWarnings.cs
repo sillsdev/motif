@@ -22,13 +22,43 @@ namespace SIL.Motif.Runner.Operations;
 /// a left-context suffix environment is one allomorph too, its context moving into the input pattern, and the same adjacency decides.
 /// Environment order within a form is unsorted (HCLoader.cs:1217-1220), so the warning never says which environment. Overlap between different environment texts, and the left-hand side of an affix process, are not considered. This reads the project's allomorphs, not a parse; a Trial counts the words that lose their parse.
 /// </summary>
-internal static class AllomorphBlockWarnings
+public static class AllomorphBlockWarnings
 {
+    /// <summary>One blocked affix allomorph pair in an entry's load order.</summary>
+    public sealed record BlockedAllomorph(
+        ILexEntry Entry,
+        IMoForm Blocker,
+        IMoForm Blocked,
+        string BlockerText,
+        string BlockedText,
+        string Message);
+
     /// <summary>A Hermit Crab allomorph: a stem form, or one environment of an affix form.</summary>
     internal sealed record Hc(IMoForm Form, HashSet<string> Environments, HashSet<Guid> Classes, bool Bound, bool EnvFeatures)
     {
         internal bool ConstraintsEqual(Hc other) => Environments.SetEquals(other.Environments) && Classes.SetEquals(other.Classes)
             && Bound == other.Bound && EnvFeatures == other.EnvFeatures;
+    }
+
+    /// <summary>Finds every affix allomorph blocked by an earlier allomorph of the same entry.</summary>
+    public static IReadOnlyList<BlockedAllomorph> FindAffixBlocks(LcmCache cache)
+    {
+        var recognizer = Recognizer(cache);
+        var hits = new List<BlockedAllomorph>();
+        foreach (var entry in cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances()
+                     .Where(entry => !entry.DoNotUseForParsing && entry.LexemeFormOA is IMoAffixAllomorph or IMoAffixProcess)
+                     .OrderBy(entry => entry.Guid))
+        {
+            if (Model(entry, recognizer) is not { } allomorphs) continue;
+            foreach (var (blocker, blocked, context) in FindPairs(allomorphs).Values)
+            {
+                var message = SameConstraintsOverSeveralEnvironments(allomorphs, blocker.Form, blocked.Form)
+                    ? TwinWarning(entry, blocker, blocked, prefix: null)
+                    : Warning(cache, entry, blocker, blocked, context);
+                hits.Add(new BlockedAllomorph(entry, blocker.Form, blocked.Form, Text(blocker.Form), Text(blocked.Form), message));
+            }
+        }
+        return hits;
     }
 
     internal static void Append(LcmCache cache, IReadOnlyList<OperationEnvelope> operations, List<ExpectedEffect> effects)
@@ -39,29 +69,12 @@ internal static class AllomorphBlockWarnings
         foreach (var entry in touched.Values.Select(form => form.Owner).OfType<ILexEntry>().DistinctBy(entry => entry.Guid))
         {
             if (Model(entry, recognizer) is not { } allomorphs) continue;
-            var reported = new Dictionary<(Guid, Guid), (Hc Blocker, Hc Blocked, SortedSet<string> Context)>();
-            for (var blocked = 0; blocked < allomorphs.Count; blocked++)
-            {
-                var blockers = new List<int>();
-                for (var blocker = 0; blocker < blocked; blocker++)
-                    if (Blocks(allomorphs, blocker, blocked)) blockers.Add(blocker);
-                // An earlier form with no environment blocks everything after it, so it is the cause; the rest are not.
-                if (blockers.FirstOrDefault(i => allomorphs[i].Environments.Count == 0, -1) is var bare and >= 0) blockers = [bare];
-                foreach (var blocker in blockers)
-                {
-                    var (a, b) = (allomorphs[blocker], allomorphs[blocked]);
-                    if (!touched.ContainsKey(a.Form.Guid) && !touched.ContainsKey(b.Form.Guid)) continue;
-                    var key = (a.Form.Guid, b.Form.Guid);
-                    if (!reported.TryGetValue(key, out var found)) reported[key] = found = (a, b, []);
-                    foreach (var item in b.Environments.Count == 0 || a.Environments.Count == 0 ? a.Environments : a.Environments.Intersect(b.Environments))
-                        found.Context.Add(item);
-                }
-            }
+            var reported = FindPairs(allomorphs, (a, b) => touched.ContainsKey(a.Form.Guid) || touched.ContainsKey(b.Form.Guid));
             foreach (var (blocker, blocked, context) in reported.Values)
             {
                 if (SameConstraintsOverSeveralEnvironments(allomorphs, blocker.Form, blocked.Form))
                 {
-                    var twin = TwinWarning(cache, entry, blocker, blocked);
+                    var twin = TwinWarning(entry, blocker, blocked, prefix: DryRunWarningMarkers.AlternateFormBlocked + ": ");
                     effects.Add(new(CanonicalId.FromGuid(entry.Guid), ExpectedEffect.WarningField, new Dictionary<string, string>(),
                         new Dictionary<string, string> { ["warning"] = twin },
                         System.Text.Json.JsonSerializer.SerializeToElement(new
@@ -86,9 +99,33 @@ internal static class AllomorphBlockWarnings
         }
     }
 
+    private static Dictionary<(Guid, Guid), (Hc Blocker, Hc Blocked, SortedSet<string> Context)> FindPairs(
+        List<Hc> allomorphs, Func<Hc, Hc, bool>? include = null)
+    {
+        var reported = new Dictionary<(Guid, Guid), (Hc Blocker, Hc Blocked, SortedSet<string> Context)>();
+        for (var blocked = 0; blocked < allomorphs.Count; blocked++)
+        {
+            var blockers = new List<int>();
+            for (var blocker = 0; blocker < blocked; blocker++)
+                if (Blocks(allomorphs, blocker, blocked)) blockers.Add(blocker);
+            // An earlier unconditioned form blocks everything after it, so report only it.
+            if (blockers.FirstOrDefault(i => allomorphs[i].Environments.Count == 0, -1) is var bare and >= 0) blockers = [bare];
+            foreach (var blocker in blockers)
+            {
+                var (a, b) = (allomorphs[blocker], allomorphs[blocked]);
+                if (include is not null && !include(a, b)) continue;
+                var key = (a.Form.Guid, b.Form.Guid);
+                if (!reported.TryGetValue(key, out var found)) reported[key] = found = (a, b, []);
+                foreach (var item in b.Environments.Count == 0 || a.Environments.Count == 0 ? a.Environments : a.Environments.Intersect(b.Environments))
+                    found.Context.Add(item);
+            }
+        }
+        return reported;
+    }
+
     private const string TwinCause =
-        "HermitCrab free variation needs every adjacent pair of allomorphs between the two forms to have equal constraints, and the " +
-        "loader writes one allomorph per environment, so not every allomorph of the later form is adjacent to its match.";
+        "HermitCrab free variation needs every adjacent pair of allomorphs between the two forms to have equal constraints " +
+        "(Black §3.1.4.1), and the loader writes one allomorph per environment, so not every allomorph of the later form is adjacent to its match.";
 
     // Affix forms only; stem forms never warn (fpc fc46a78 cell 'me', class summary).
     private static bool SameConstraintsOverSeveralEnvironments(IReadOnlyList<Hc> all, IMoForm first, IMoForm later)
@@ -108,8 +145,8 @@ internal static class AllomorphBlockWarnings
     ];
 
     // fpc fc46a78 cell 'me' (rFw, rLEq): blocked in at least one environment, not all.
-    private static string TwinWarning(LcmCache cache, ILexEntry entry, Hc blocker, Hc blocked) =>
-        $"{DryRunWarningMarkers.AlternateFormBlocked}: Entry '{entry.HeadWord?.Text}': '{Text(blocked.Form)}' will be blocked by '{Text(blocker.Form)}' in at least one environment; '{Text(blocker.Form)}' is listed first. " +
+    private static string TwinWarning(ILexEntry entry, Hc blocker, Hc blocked, string? prefix) =>
+        $"{prefix}Entry '{entry.HeadWord?.Text}': '{Text(blocked.Form)}' will be blocked by '{Text(blocker.Form)}' in at least one environment; '{Text(blocker.Form)}' is listed first. " +
         $"The two forms have the same constraints but each has several environments, and {TwinCause} " +
         $"So words that need '{Text(blocked.Form)}' in those environments lose their parse " +
         "(a Trial counts them). Next: " + string.Join(" Then: ", TwinNextSteps(entry, blocked));
@@ -201,15 +238,27 @@ internal static class AllomorphBlockWarnings
                 ? $"'{item.Name.BestAnalysisAlternative.Text}'" : guid.ToString("D")));
         var bound = blocker.Bound ? " (a bound root blocks only words that also carry an affix)" : "";
         var head = $"Entry '{entry.HeadWord?.Text}': the form '{first}' is listed before '{later}'";
+        var sameConstraints = blocker.ConstraintsEqual(blocked);
         if (blocker.Environments.Count == 0)
+        {
+            if (sameConstraints)
+                return $"{head} and has no environment, so Hermit Crab blocks '{later}' and every form after it{scope}{bound}, and words " +
+                    $"that need them lose their parse. The two forms have the same constraints but are not adjacent, so they do not " +
+                    $"free-fluctuate (Black §3.1.4.1). Order '{first}' and '{later}' next to each other.";
             return $"{head} and has no environment, so Hermit Crab blocks '{later}' and every form after it{scope}{bound}, and words " +
                 $"that need them lose their parse. List '{first}' after the conditioned forms (allomorph order), or give it the " +
-                "same environment as the form that follows it.";
+                "same environment and inflection classes as the form that follows it and order them next to each other (Black §3.1.4.1).";
+        }
         var environment = string.Join(" or ", context.Select(item => $"'{Original(entry, item)}'"));
         var what = blocked.Environments.Count == 0 ? "unconditioned form" : "form";
+        if (sameConstraints)
+            return $"{head} and has the environment {environment}, so Hermit Crab blocks the {what} '{later}' wherever " +
+                $"{environment} holds{scope}{bound}, and words that need '{later}' there lose their parse. The two forms have the same " +
+                $"constraints but are not adjacent, so they do not free-fluctuate (Black §3.1.4.1). Order '{first}' and '{later}' next to each other.";
         return $"{head} and has the environment {environment}, so Hermit Crab blocks the {what} '{later}' wherever " +
             $"{environment} holds{scope}{bound}, and words that need '{later}' there lose their parse. Give '{later}' its own " +
-            "alternate form with the same environment and inflection classes, next to it (allomorphs with identical constraints do not block each other).";
+            "alternate form with the same environment and inflection classes, next to it (allomorphs with identical constraints " +
+            "free-fluctuate and do not block each other; Black §3.1.4.1).";
     }
 
     internal static string Text(IMoForm form) => form.Form.VernacularDefaultWritingSystem.Text is { Length: > 0 } text
