@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 using SIL.Motif.Contract.HumanJudgments;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Parsimony;
@@ -285,19 +284,17 @@ public static class ParsimonyFindingIdentity
     private static HashSet<string> ReferencedObjectIds(ParsimonyFinding finding, ParsimonyGroupKind? groupKind)
     {
         var result = new HashSet<string>(StringComparer.Ordinal);
-        var evidenceView = groupKind switch
+        var evidenceKind = groupKind switch
         {
             ParsimonyGroupKind.AlternationFamily or ParsimonyGroupKind.AllomorphDuplicateForms =>
-                "allomorph-context",
-            ParsimonyGroupKind.AdhocSlotOrder => "adhoc-context",
+                ParsimonyEvidenceKinds.Allomorph,
+            ParsimonyGroupKind.AdhocSlotOrder => ParsimonyEvidenceKinds.AdhocProhibition,
             _ => null,
         };
-        foreach (var reference in finding.EvidenceRefs.Where(item => evidenceView is null || item.View == evidenceView))
+        foreach (var item in finding.EvidenceObjects.Where(item => evidenceKind is null || item.Kind == evidenceKind))
         {
-            if (reference.Arguments.ValueKind != JsonValueKind.Object ||
-                !reference.Arguments.TryGetProperty("objectGuid", out var value) ||
-                value.ValueKind != JsonValueKind.String || value.GetString() is not { } identity) continue;
-            result.Add(NormalizeIdentity(identity));
+            if (string.IsNullOrWhiteSpace(item.ObjectGuid)) continue;
+            result.Add(NormalizeIdentity(item.ObjectGuid));
         }
         return result;
     }

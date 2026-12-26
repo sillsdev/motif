@@ -219,8 +219,8 @@ public sealed class ParsimonyDispositionQueryTests
         new ParsimonyMeasureThreshold(ParsimonyThresholdOperator.RankedOnly, null, "1"),
         evidence, [], "P-test", [], ParsimonyVerification.NotRun);
 
-    private static ParsimonyEvidenceReference EvidenceReference(Guid objectGuid) => new("bundle/one",
-        "allomorph-context", JsonSerializer.SerializeToElement(new { objectGuid = objectGuid.ToString("D") }));
+    private static ParsimonyEvidenceObject EvidenceReference(Guid objectGuid) =>
+        new(ParsimonyEvidenceKinds.Allomorph, objectGuid.ToString("D"));
 
     private static HumanJudgment Disposition(IReadOnlyList<JudgmentPredecessor> replaces,
         ParsimonyDispositionKind disposition, string? reason, string? judgmentId = null,

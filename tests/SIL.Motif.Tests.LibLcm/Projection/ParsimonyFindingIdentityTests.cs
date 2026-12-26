@@ -78,7 +78,7 @@ public sealed class ParsimonyFindingIdentityTests
         var finding = Finding("P-allo-duplicate-form",
             new ParsimonyFindingAttachment(ParsimonyAttachmentKind.Group, identity,
                 GroupKind: ParsimonyGroupKind.AllomorphDuplicateForms),
-            ParsimonyFindingIdentity.EntryGroupKey(Entry), "allomorph-context", First, Second);
+            ParsimonyFindingIdentity.EntryGroupKey(Entry), ParsimonyEvidenceKinds.Allomorph, First, Second);
         var subject = new GroupJudgmentSubject("P-allo-duplicate-form", JudgmentGroupRole.DuplicatePair,
         [
             new JudgmentObject(firstClass, CanonicalId.FromGuid(Guid.Parse(First)).Value),
@@ -96,7 +96,7 @@ public sealed class ParsimonyFindingIdentityTests
         var identity = ParsimonyFindingIdentity.AlternationFamilyIdentity("family");
         var finding = Finding("P-allo-alternation-family",
             new ParsimonyFindingAttachment(ParsimonyAttachmentKind.Group, identity,
-                GroupKind: ParsimonyGroupKind.AlternationFamily), identity, "allomorph-context", First, Second);
+                GroupKind: ParsimonyGroupKind.AlternationFamily), identity, ParsimonyEvidenceKinds.Allomorph, First, Second);
         var subject = new GroupJudgmentSubject("P-allo-alternation-family", JudgmentGroupRole.AlternationFamily,
         [
             new JudgmentObject("MoAffixProcess", CanonicalId.FromGuid(Guid.Parse(First)).Value),
@@ -116,7 +116,7 @@ public sealed class ParsimonyFindingIdentityTests
         var finding = Finding("B-adhoc-is-slot-order",
             new ParsimonyFindingAttachment(ParsimonyAttachmentKind.Group,
                 ParsimonyFindingIdentity.AdhocSlotOrderIdentity(theme),
-                GroupKind: ParsimonyGroupKind.AdhocSlotOrder), theme, "adhoc-context", First) with
+                GroupKind: ParsimonyGroupKind.AdhocSlotOrder), theme, ParsimonyEvidenceKinds.AdhocProhibition, First) with
         {
             FindingId = ParsimonyFindingIdentity.AdhocSlotOrderFindingId("B-adhoc-is-slot-order", adjacency, theme),
         };
@@ -162,11 +162,10 @@ public sealed class ParsimonyFindingIdentityTests
         Assert.True(ParsimonyFindingIdentity.EvidenceDigestsMatch(Digest64, Digest64[7..]));
 
     private static ParsimonyFinding Finding(string measureId, ParsimonyFindingAttachment attachment,
-        string? groupKey = null, string? view = null, params string[] objectGuids) => new(
+        string? groupKey = null, string? kind = null, params string[] objectGuids) => new(
         measureId + ":item", measureId, ParsimonyAxis.Parsimony, ParsimonyTier.Static, attachment, groupKey,
         new ParsimonyMeasureNumber(1, 1, "items"),
         new ParsimonyMeasureThreshold(ParsimonyThresholdOperator.RankedOnly, null, "1"), Digest64,
-        [.. objectGuids.Select(guid => new ParsimonyEvidenceReference("bundle/one", view!,
-            JsonSerializer.SerializeToElement(new { objectGuid = guid })))],
+        [.. objectGuids.Select(guid => new ParsimonyEvidenceObject(kind!, guid))],
         "P-test", [], ParsimonyVerification.NotRun);
 }

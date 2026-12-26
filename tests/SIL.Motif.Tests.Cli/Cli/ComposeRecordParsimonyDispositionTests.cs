@@ -990,30 +990,30 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
             var (attachment, groupKey, findingId, references) = recipe.MeasureId switch
             {
                 "P-adhoc-duplicate" => Authored(ParsimonyAuthoredObjectKind.AdhocProhibition,
-                    _recipeObjects.AdhocProhibitionIds[0], "adhoc-context"),
+                    _recipeObjects.AdhocProhibitionIds[0], ParsimonyEvidenceKinds.AdhocProhibition),
                 "R-word-negative-accepted" => WordCase(_negativeCaseId,
                     "reviewed-negative/" + _negativeCaseId, recipe.MeasureId + ":" + _negativeCaseId + ":revision",
-                    "parser-cases", new { caseKey = "negative/" + _negativeCaseId }),
+                    "negative/" + _negativeCaseId),
                 "R-word-disapproved-produced" => WordCase(_recipeObjects.CaseWordformId,
                     "wordform/" + _recipeObjects.CaseWordformId,
                     recipe.MeasureId + ":" + _recipeObjects.CaseWordformId + ":disapproved-signature",
-                    "parser-cases", new { caseKey = "disapproved/" + _recipeObjects.CaseWordformId }),
+                    "disapproved/" + _recipeObjects.CaseWordformId),
                 "B-affix-unslotted" => Authored(ParsimonyAuthoredObjectKind.InflectionalMsa,
-                    _recipeObjects.InflectionalMsaId, "unslotted-affixes"),
+                    _recipeObjects.InflectionalMsaId, ParsimonyEvidenceKinds.Affix),
                 "R-tmpl-precedence" => Authored(ParsimonyAuthoredObjectKind.AffixTemplate,
-                    _recipeObjects.TemplateId, "template-order"),
+                    _recipeObjects.TemplateId, ParsimonyEvidenceKinds.Template),
                 "R-slot-blocking" => Authored(ParsimonyAuthoredObjectKind.AffixSlot,
-                    _recipeObjects.SlotId, "slot-context"),
+                    _recipeObjects.SlotId, ParsimonyEvidenceKinds.Slot),
                 "R-allo-unconditioned" => Authored(ParsimonyAuthoredObjectKind.Allomorph,
-                    _recipeObjects.FirstAllomorphId, "allomorph-context"),
+                    _recipeObjects.FirstAllomorphId, ParsimonyEvidenceKinds.Allomorph),
                 "R-env-broad" => Authored(ParsimonyAuthoredObjectKind.Allomorph,
-                    _recipeObjects.FirstAllomorphId, "environment-excess"),
+                    _recipeObjects.FirstAllomorphId, ParsimonyEvidenceKinds.Allomorph),
                 "R-nc-excess" => Authored(ParsimonyAuthoredObjectKind.NaturalClass,
-                    _recipeObjects.NaturalClassId, "natural-class-excess"),
+                    _recipeObjects.NaturalClassId, ParsimonyEvidenceKinds.NaturalClass),
                 "P-allo-alternation-family" => AlternationFamily(),
                 "B-adhoc-is-slot-order" => AdhocSlotOrder(),
                 "B-affix-null-vs-optional" => Authored(ParsimonyAuthoredObjectKind.InflectionalMsa,
-                    _recipeObjects.InflectionalMsaId, "null-optional"),
+                    _recipeObjects.InflectionalMsaId, ParsimonyEvidenceKinds.Affix),
                 _ => throw new ArgumentOutOfRangeException(nameof(recipes), recipe.MeasureId,
                     "The recipe fixture has no registered finding shape."),
             };
@@ -1037,40 +1037,40 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
                 JsonSerializer.Serialize(response, webJson)));
 
             (ParsimonyFindingAttachment Attachment, string? GroupKey, string FindingId,
-                IReadOnlyList<ParsimonyEvidenceReference> References) Authored(
-                ParsimonyAuthoredObjectKind kind, string identity, string view)
+                IReadOnlyList<ParsimonyEvidenceObject> References) Authored(
+                ParsimonyAuthoredObjectKind kind, string identity, string evidenceKind)
             {
-                var evidence = Evidence(bundleId, view, new { objectGuid = identity });
+                var evidence = new ParsimonyEvidenceObject(evidenceKind, identity);
                 return (new ParsimonyFindingAttachment(ParsimonyAttachmentKind.AuthoredObject, identity,
                     AuthoredObjectKind: kind), null, recipe.MeasureId + ":" + identity, [evidence]);
             }
 
             (ParsimonyFindingAttachment Attachment, string? GroupKey, string FindingId,
-                IReadOnlyList<ParsimonyEvidenceReference> References) WordCase(
-                string identity, string caseGroup, string finding, string view, object arguments) =>
+                IReadOnlyList<ParsimonyEvidenceObject> References) WordCase(
+                string identity, string caseGroup, string finding, string caseKey) =>
                 (new ParsimonyFindingAttachment(ParsimonyAttachmentKind.WordCase, identity), caseGroup, finding,
-                    [Evidence(bundleId, view, arguments)]);
+                    [new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.ParserCase, CaseKey: caseKey)]);
 
             (ParsimonyFindingAttachment Attachment, string? GroupKey, string FindingId,
-                IReadOnlyList<ParsimonyEvidenceReference> References) AlternationFamily()
+                IReadOnlyList<ParsimonyEvidenceObject> References) AlternationFamily()
             {
                 const string key = "change/n-m/context/bilabial/stem";
                 var references = _recipeObjects.AlternationMemberIds.Select(identity =>
-                    Evidence(bundleId, "allomorph-context", new { objectGuid = identity })).ToArray();
+                    new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.Allomorph, identity)).ToArray();
                 return (new ParsimonyFindingAttachment(ParsimonyAttachmentKind.Group, key,
                         GroupKind: ParsimonyGroupKind.AlternationFamily), key,
                     recipe.MeasureId + ":family/n-m/context/bilabial", references);
             }
 
             (ParsimonyFindingAttachment Attachment, string? GroupKey, string FindingId,
-                IReadOnlyList<ParsimonyEvidenceReference> References) AdhocSlotOrder()
+                IReadOnlyList<ParsimonyEvidenceObject> References) AdhocSlotOrder()
             {
                 const string key = "category/suffix/A-before-B";
                 var references = _recipeObjects.AdhocProhibitionIds.Select(identity =>
-                        Evidence(bundleId, "adhoc-context", new { objectGuid = identity }))
-                    .Append(Evidence(bundleId, "template-order", new { objectGuid = _recipeObjects.TemplateId }))
-                    .Append(Evidence(bundleId, "approved-morph-sequences",
-                        new { objectGuid = _recipeObjects.InflectionalMsaId }))
+                        new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.AdhocProhibition, identity))
+                    .Append(new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.Template, _recipeObjects.TemplateId))
+                    .Append(new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.ApprovedMorphSequence,
+                        _recipeObjects.InflectionalMsaId))
                     .ToArray();
                 return (new ParsimonyFindingAttachment(ParsimonyAttachmentKind.Group,
                         "adhoc-slot-order/" + key, GroupKind: ParsimonyGroupKind.AdhocSlotOrder), key,
@@ -1090,9 +1090,6 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         Assert.True(saved.Succeeded, saved.Refusal?.Message);
         return saved.Value!;
     }
-
-    private static ParsimonyEvidenceReference Evidence(string bundleId, string view, object arguments) =>
-        new(bundleId, view, JsonSerializer.SerializeToElement(arguments));
 
     private static void AssertRecipeSubject(HumanJudgmentSubject subject, ParsimonyFinding finding)
     {
@@ -1114,10 +1111,10 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
                 _ => throw new ArgumentOutOfRangeException(nameof(finding)),
             };
             Assert.Equal(expectedRole, group.Role);
-            var view = finding.AttachesTo.GroupKind == ParsimonyGroupKind.AlternationFamily
-                ? "allomorph-context" : "adhoc-context";
-            var expectedMembers = finding.EvidenceRefs.Where(reference => reference.View == view)
-                .Select(reference => PortableId(reference.Arguments.GetProperty("objectGuid").GetString()!))
+            var evidenceKind = finding.AttachesTo.GroupKind == ParsimonyGroupKind.AlternationFamily
+                ? ParsimonyEvidenceKinds.Allomorph : ParsimonyEvidenceKinds.AdhocProhibition;
+            var expectedMembers = finding.EvidenceObjects.Where(item => item.Kind == evidenceKind)
+                .Select(item => PortableId(item.ObjectGuid!))
                 .Order(StringComparer.Ordinal);
             Assert.Equal(expectedMembers, group.Members.Select(member => member.Id).Order(StringComparer.Ordinal));
             return;
@@ -1272,8 +1269,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
                 groupKey + "/duplicate-forms/exact", GroupKind: ParsimonyGroupKind.AllomorphDuplicateForms),
             groupKey, new ParsimonyMeasureNumber(1, 2, measure.Unit), measure.Threshold!,
             new string('a', 64),
-            _memberGuids.Select(guid => new ParsimonyEvidenceReference(bundleId, "allomorph-context",
-                JsonSerializer.SerializeToElement(new { objectGuid = guid }))).ToArray(),
+            _memberGuids.Select(guid => new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.Allomorph, guid)).ToArray(),
             measure.RecipeLink, [], ParsimonyVerification.NotRun);
         var reportId = CanonicalId.Mint("report/").Value;
         var response = new ParsimonyReportResponse(reportId, inputs,

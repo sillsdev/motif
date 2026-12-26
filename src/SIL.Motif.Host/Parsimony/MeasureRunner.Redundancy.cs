@@ -31,8 +31,8 @@ public static partial class MeasureRunner
                 ParsimonyFindingIdentity.NearDuplicateLexemesGroupKey,
                 new ParsimonyMeasureNumber(members.Length - 1, input.EntryCount, measure.Unit), measure.Threshold!,
                 MeasureEvidence.Compute(measure, context.Digest, JsonSerializer.Serialize(new { members = ids, fold = input.Fold.Select(r => r.ToString()) })),
-                members.Select(m => EvidenceReference(context.BundleId, ParsimonyViews.AllomorphContext,
-                    new { objectGuid = allomorphOf[m.EntryId] })).ToArray(),
+                members.Select(m => new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.Allomorph,
+                    allomorphOf[m.EntryId])).ToArray(),
                 measure.RecipeLink,
                 [$"Entries whose lexeme forms differ only in case, Unicode form or the project's fold rules" +
                  (input.Fold.Count == 0 ? "" : $" ({string.Join(", ", input.Fold)})") + ": " +
@@ -68,8 +68,8 @@ public static partial class MeasureRunner
                 new ParsimonyMeasureNumber(ids.Length - 1, input.Variants.Count, measure.Unit), measure.Threshold!,
                 MeasureEvidence.Compute(measure, context.Digest,
                     JsonSerializer.Serialize(new { shape = group.ShapeKey, members = ids })),
-                ids.Take(10).Select(id => EvidenceReference(context.BundleId, ParsimonyViews.AllomorphContext,
-                    new { objectGuid = allomorphOf[id] })).ToArray(),
+                ids.Take(10).Select(id => new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.Allomorph,
+                    allomorphOf[id])).ToArray(),
                 measure.RecipeLink,
                 [$"{ids.Length} variants share the shape {group.ShapeKey} (same variant type, environments and " +
                  "spelling change). A rule may state them once.",

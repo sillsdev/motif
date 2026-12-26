@@ -99,7 +99,7 @@ internal static class ParsimonyFindingDispositionComposer
                 return (new ParsimonyFindingJudgmentSubject(finding.MeasureId, finding.FindingId),
                     WordCaseCaption(finding));
             case ParsimonyAttachmentKind.Group:
-                return ResolveGroup(cache, report, finding);
+                return ResolveGroup(cache, finding);
             default:
                 throw new InvalidOperationException(
                     $"Parsimony findings attached to '{finding.AttachesTo.Kind}' cannot be recorded as a Notebook disposition.");
@@ -108,20 +108,19 @@ internal static class ParsimonyFindingDispositionComposer
 
     private static (HumanJudgmentSubject Subject, string Caption) ResolveGroup(
         LcmCache cache,
-        ParsimonyReportResponse report,
         ParsimonyFinding finding)
     {
         if (finding.AttachesTo.GroupKind is not { } groupKind)
             throw new InvalidOperationException("The finding does not name a supported computed group.");
 
-        var (expectedMeasure, evidenceView, role) = (finding.MeasureId, groupKind) switch
+        var (expectedMeasure, evidenceKind, role) = (finding.MeasureId, groupKind) switch
         {
             ("P-allo-duplicate-form", ParsimonyGroupKind.AllomorphDuplicateForms) =>
-                ("P-allo-duplicate-form", "allomorph-context", JudgmentGroupRole.DuplicatePair),
+                ("P-allo-duplicate-form", ParsimonyEvidenceKinds.Allomorph, JudgmentGroupRole.DuplicatePair),
             ("P-allo-alternation-family", ParsimonyGroupKind.AlternationFamily) =>
-                ("P-allo-alternation-family", "allomorph-context", JudgmentGroupRole.AlternationFamily),
+                ("P-allo-alternation-family", ParsimonyEvidenceKinds.Allomorph, JudgmentGroupRole.AlternationFamily),
             ("B-adhoc-is-slot-order", ParsimonyGroupKind.AdhocSlotOrder) =>
-                ("B-adhoc-is-slot-order", "adhoc-context", JudgmentGroupRole.AdhocSlotOrder),
+                ("B-adhoc-is-slot-order", ParsimonyEvidenceKinds.AdhocProhibition, JudgmentGroupRole.AdhocSlotOrder),
             _ => throw new InvalidOperationException("This computed group has no closed Notebook subject mapping."),
         };
         if (finding.MeasureId != expectedMeasure || string.IsNullOrWhiteSpace(finding.GroupKey))
@@ -130,18 +129,15 @@ internal static class ParsimonyFindingDispositionComposer
         if (!identityMatches)
             throw new InvalidOperationException("The computed group identity does not match its exact member key.");
 
-        var references = finding.EvidenceRefs.Where(reference => reference.View == evidenceView).ToArray();
+        var references = finding.EvidenceObjects.Where(item => item.Kind == evidenceKind).ToArray();
         if (groupKind == ParsimonyGroupKind.AdhocSlotOrder &&
             ParsimonyFindingIdentity.IsAdjacencyQuestion(finding))
         {
             var reference = references.Length == 1 ? references[0] :
                 throw new InvalidOperationException("The adjacency finding must name its one exact prohibition.");
-            if (reference.BundleId != report.Inputs.BundleId ||
-                reference.Arguments.ValueKind != System.Text.Json.JsonValueKind.Object ||
-                !reference.Arguments.TryGetProperty("objectGuid", out var identity) ||
-                identity.ValueKind != System.Text.Json.JsonValueKind.String)
+            if (string.IsNullOrWhiteSpace(reference.ObjectGuid))
                 throw new InvalidOperationException("The adjacency finding does not carry its exact prohibition identity.");
-            var prohibition = ResolveObject(cache, identity.GetString()!);
+            var prohibition = ResolveObject(cache, reference.ObjectGuid);
             if (!MatchesAuthoredKind(prohibition, ParsimonyAuthoredObjectKind.AdhocProhibition) ||
                 !ParsimonyFindingIdentity.AdjacencyNamesRule(finding, prohibition.Guid.ToString()))
                 throw new InvalidOperationException("The adjacency finding does not match its exact prohibition.");
@@ -152,13 +148,10 @@ internal static class ParsimonyFindingDispositionComposer
             throw new InvalidOperationException("The finding does not carry its exact computed-group members.");
         var members = references.Select(reference =>
         {
-            if (reference.BundleId != report.Inputs.BundleId ||
-                reference.Arguments.ValueKind != System.Text.Json.JsonValueKind.Object ||
-                !reference.Arguments.TryGetProperty("objectGuid", out var guidValue) ||
-                guidValue.ValueKind != System.Text.Json.JsonValueKind.String)
+            if (string.IsNullOrWhiteSpace(reference.ObjectGuid))
                 throw new InvalidOperationException("The finding does not carry its exact computed-group member identities.");
 
-            var item = ResolveObject(cache, guidValue.GetString()!);
+            var item = ResolveObject(cache, reference.ObjectGuid);
             var supportedMember = ParsimonyFindingIdentity.GroupMemberClassMatches(groupKind, item.ClassName) &&
                 (groupKind == ParsimonyGroupKind.AdhocSlotOrder || item.Owner is ILexEntry);
             if (!supportedMember)

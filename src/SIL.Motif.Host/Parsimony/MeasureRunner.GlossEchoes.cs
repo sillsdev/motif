@@ -39,8 +39,8 @@ public static partial class MeasureRunner
             ? "the form in capitals"
             : "the form in capitals plus a dotted suffix, which is the mark of a clone entry";
         var references = candidate.LexemeAllomorphGuid is null ? []
-            : new[] { EvidenceReference(context.BundleId, ParsimonyViews.AllomorphContext,
-                new { objectGuid = candidate.LexemeAllomorphGuid }) };
+            : new[] { new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.Allomorph,
+                candidate.LexemeAllomorphGuid) };
         return new ParsimonyFinding(
             ParsimonyFindingIdentity.GroupFindingId(measure.Id, identity), measure.Id, measure.Axis, measure.Tier,
             new ParsimonyFindingAttachment(ParsimonyAttachmentKind.Group, identity,

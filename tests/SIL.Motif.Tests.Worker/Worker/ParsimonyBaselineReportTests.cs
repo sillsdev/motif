@@ -528,14 +528,14 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         Assert.Equal(1d / 3d, duplicates.Run.Rate);
         var duplicate = Assert.Single(duplicates.Findings);
         Assert.Equal(ParsimonyGroupKind.AllomorphDuplicateForms, duplicate.AttachesTo.GroupKind);
-        Assert.Equal(2, duplicate.EvidenceRefs.Count);
+        Assert.Equal(2, duplicate.EvidenceObjects.Count);
         Assert.Contains(duplicate.Limitations,
             limitation => limitation.Contains("Allomorphs with different environment lists are excluded",
                 StringComparison.Ordinal));
         var entryGuid = duplicate.GroupKey!.Split('/')[1];
         Assert.Equal("puᵀ", session.DescribeObject(entryGuid));
-        Assert.All(duplicate.EvidenceRefs, reference =>
-            Assert.Equal("puᵀ", session.DescribeObject(reference.Arguments.GetProperty("objectGuid").GetString()!)));
+        Assert.All(duplicate.EvidenceObjects, item =>
+            Assert.Equal("puᵀ", session.DescribeObject(item.ObjectGuid!)));
         Assert.Null(session.DescribeObject(Guid.NewGuid().ToString("D")));
 
         var statements = MeasureRunner.Execute("P-statement-unused", session, bundleId);
@@ -656,19 +656,18 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         Assert.Equal(orderAnswer.FindingItems, precedence.Run.FindingItems);
         Assert.Equal(orderAnswer.FindingTargets, precedence.Findings.Select(finding => finding.AttachesTo.Identity));
         Assert.Contains(ContradictedAnalysisGuid, orderAnswer.Witnesses);
-        Assert.DoesNotContain(precedence.Findings, finding => finding.EvidenceRefs.Any(reference =>
-            orderAnswer.Exclusions.Contains(reference.Arguments.TryGetProperty("objectGuid", out var id)
-                ? id.GetString() ?? string.Empty : string.Empty, StringComparer.Ordinal)));
+        Assert.DoesNotContain(precedence.Findings, finding => finding.EvidenceObjects.Any(item =>
+            orderAnswer.Exclusions.Contains(item.ObjectGuid ?? string.Empty, StringComparer.Ordinal)));
         Assert.Equal(1d / 3d, precedence.Run.Rate);
         Assert.Contains("min(1,1)/2=0.50", precedence.Run.Detail, StringComparison.Ordinal);
-        Assert.DoesNotContain(precedence.Findings, finding => finding.EvidenceRefs.Any(reference =>
-            reference.View == "approved-morph-sequences" && reference.Arguments.GetProperty("objectGuid")
-                .GetString() == AcceptedPositiveAnalysisGuid));
+        Assert.DoesNotContain(precedence.Findings, finding => finding.EvidenceObjects.Any(item =>
+            item.Kind == ParsimonyEvidenceKinds.ApprovedMorphSequence &&
+            item.ObjectGuid == AcceptedPositiveAnalysisGuid));
         var contradiction = Assert.Single(precedence.Findings);
         Assert.Equal(AncestorTemplateGuid, contradiction.AttachesTo.Identity);
-        Assert.Contains(contradiction.EvidenceRefs,
-            reference => reference.View == "approved-morph-sequences" &&
-                reference.Arguments.GetProperty("objectGuid").GetString() == orderAnswer.Witnesses.Single());
+        Assert.Contains(contradiction.EvidenceObjects,
+            item => item.Kind == ParsimonyEvidenceKinds.ApprovedMorphSequence &&
+                item.ObjectGuid == orderAnswer.Witnesses.Single());
         Assert.Equal("Ancestor order", session.DescribeObject(AncestorTemplateGuid));
         Assert.Equal("unnamed template in Ancestor category", session.DescribeObject(UnnamedTemplateGuid));
         Assert.Contains("cd: root (root) + c (C) + d (D)", session.DescribeObject(ContradictedAnalysisGuid),
@@ -683,9 +682,9 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         Assert.Equal(obligationAnswer.FindingTargets.Order(StringComparer.Ordinal),
             blocking.Findings.Select(finding => finding.AttachesTo.Identity).Distinct(StringComparer.Ordinal)
                 .Order(StringComparer.Ordinal));
-        Assert.DoesNotContain(blocking.Findings, finding => finding.EvidenceRefs.Any(reference =>
-            reference.View == "approved-morph-sequences" && reference.Arguments.GetProperty("objectGuid")
-                .GetString() == AcceptedPositiveAnalysisGuid));
+        Assert.DoesNotContain(blocking.Findings, finding => finding.EvidenceObjects.Any(item =>
+            item.Kind == ParsimonyEvidenceKinds.ApprovedMorphSequence &&
+            item.ObjectGuid == AcceptedPositiveAnalysisGuid));
         var blockedSlot = Assert.Single(blocking.Findings,
             finding => finding.AttachesTo.Identity == RequiredSlotGuid);
         Assert.Equal(RequiredSlotGuid, blockedSlot.AttachesTo.Identity);
@@ -694,10 +693,10 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         Assert.Equal(ParsimonyVerification.Inconclusive, blockedSlot.Verification);
         Assert.Contains(blockedSlot.Limitations,
             item => item.Contains("does not recommend making the slot optional", StringComparison.Ordinal));
-        Assert.Contains(blockedSlot.EvidenceRefs, reference => reference.View == "slot-context");
-        Assert.Contains(blockedSlot.EvidenceRefs,
-            reference => reference.View == "approved-morph-sequences" &&
-                reference.Arguments.GetProperty("objectGuid").GetString() == FillerlessAnalysisGuid);
+        Assert.Contains(blockedSlot.EvidenceObjects, item => item.Kind == ParsimonyEvidenceKinds.Slot);
+        Assert.Contains(blockedSlot.EvidenceObjects,
+            item => item.Kind == ParsimonyEvidenceKinds.ApprovedMorphSequence &&
+                item.ObjectGuid == FillerlessAnalysisGuid);
 
         var ambiguousFindings = blocking.Findings.Where(finding =>
             finding.AttachesTo.Identity is AlternativeRequiredSlotOneGuid or AlternativeRequiredSlotTwoGuid).ToArray();
@@ -709,16 +708,16 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
             Assert.Contains(finding.Limitations, item => item.Contains("Alternative B", StringComparison.Ordinal));
             Assert.Contains(finding.Limitations, item => item.Contains("Required One", StringComparison.Ordinal));
             Assert.Contains(finding.Limitations, item => item.Contains("Required Two", StringComparison.Ordinal));
-            Assert.Contains(finding.EvidenceRefs, reference => reference.View == "approved-morph-sequences" &&
-                reference.Arguments.GetProperty("objectGuid").GetString() == AlternativeBlockedAnalysisGuid);
-            Assert.Contains(finding.EvidenceRefs, reference => reference.View == "slot-context" &&
-                reference.Arguments.GetProperty("objectGuid").GetString() == AlternativeRequiredSlotOneGuid);
-            Assert.Contains(finding.EvidenceRefs, reference => reference.View == "slot-context" &&
-                reference.Arguments.GetProperty("objectGuid").GetString() == AlternativeRequiredSlotTwoGuid);
-            Assert.Contains(finding.EvidenceRefs, reference => reference.View == "template-order" &&
-                reference.Arguments.GetProperty("objectGuid").GetString() == AlternativeFailureTemplateOneGuid);
-            Assert.Contains(finding.EvidenceRefs, reference => reference.View == "template-order" &&
-                reference.Arguments.GetProperty("objectGuid").GetString() == AlternativeFailureTemplateTwoGuid);
+            Assert.Contains(finding.EvidenceObjects, item => item.Kind == ParsimonyEvidenceKinds.ApprovedMorphSequence &&
+                item.ObjectGuid == AlternativeBlockedAnalysisGuid);
+            Assert.Contains(finding.EvidenceObjects, item => item.Kind == ParsimonyEvidenceKinds.Slot &&
+                item.ObjectGuid == AlternativeRequiredSlotOneGuid);
+            Assert.Contains(finding.EvidenceObjects, item => item.Kind == ParsimonyEvidenceKinds.Slot &&
+                item.ObjectGuid == AlternativeRequiredSlotTwoGuid);
+            Assert.Contains(finding.EvidenceObjects, item => item.Kind == ParsimonyEvidenceKinds.Template &&
+                item.ObjectGuid == AlternativeFailureTemplateOneGuid);
+            Assert.Contains(finding.EvidenceObjects, item => item.Kind == ParsimonyEvidenceKinds.Template &&
+                item.ObjectGuid == AlternativeFailureTemplateTwoGuid);
         }
     }
 
@@ -1884,10 +1883,9 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         Assert.Contains("person hierarchy", ReadText(bundle.GrammarFactsPath,
             "SELECT text FROM adhoc_group_text WHERE group_guid='40000000-0000-0000-0000-000000000003' " +
             "AND field='description' AND writing_system='qaa';"), StringComparison.Ordinal);
-        Assert.DoesNotContain(withoutMinorityWitness.Findings, finding => finding.EvidenceRefs.Any(reference =>
-            reference.View == "adhoc-context" &&
-            reference.Arguments.GetProperty("objectGuid").GetString() ==
-                "30000000-0000-0000-0000-000000000005"));
+        Assert.DoesNotContain(withoutMinorityWitness.Findings, finding => finding.EvidenceObjects.Any(item =>
+            item.Kind == ParsimonyEvidenceKinds.AdhocProhibition &&
+            item.ObjectGuid == "30000000-0000-0000-0000-000000000005"));
         Assert.Equal(ParsimonyMeasureStatus.Inconclusive, withoutMinorityWitness.Run.Status);
         Assert.Equal(8, withoutMinorityWitness.Run.EligibleItems);
         Assert.Equal(6, withoutMinorityWitness.Run.FindingItems);
@@ -1917,8 +1915,8 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         var family = Assert.Single(withoutMinorityWitness.Findings,
             finding => finding.AttachesTo.GroupKind == ParsimonyGroupKind.AdhocSlotOrder &&
                 finding.Number.Numerator == 2);
-        Assert.Equal(2, family.EvidenceRefs.Count(reference => reference.View == "adhoc-context"));
-        Assert.Contains(family.EvidenceRefs, reference => reference.View == "template-order");
+        Assert.Equal(2, family.EvidenceObjects.Count(item => item.Kind == ParsimonyEvidenceKinds.AdhocProhibition));
+        Assert.Contains(family.EvidenceObjects, item => item.Kind == ParsimonyEvidenceKinds.Template);
         var adjacencyQuestions = withoutMinorityWitness.Findings.Where(finding =>
             finding.Limitations.Any(item => item.Contains("adjacent co-occurrence", StringComparison.OrdinalIgnoreCase))).ToArray();
         Assert.Equal(2, adjacencyQuestions.Length);
@@ -1927,12 +1925,11 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         foreach (var excludedGuid in Enumerable.Range(5, 6).Select(index =>
                      $"30000000-0000-0000-0000-{index:000000000000}"))
             Assert.DoesNotContain(withoutMinorityWitness.Findings, finding =>
-                finding.EvidenceRefs.Any(reference => reference.View == "adhoc-context" &&
-                    reference.Arguments.GetProperty("objectGuid").GetString() == excludedGuid));
+                finding.EvidenceObjects.Any(item => item.Kind == ParsimonyEvidenceKinds.AdhocProhibition &&
+                    item.ObjectGuid == excludedGuid));
         Assert.DoesNotContain(withoutMinorityWitness.Findings, finding =>
-            finding.EvidenceRefs.Any(reference => reference.View == "adhoc-context" &&
-                reference.Arguments.GetProperty("objectGuid").GetString() ==
-                    "30000000-0000-0000-0000-000000000013"));
+            finding.EvidenceObjects.Any(item => item.Kind == ParsimonyEvidenceKinds.AdhocProhibition &&
+                item.ObjectGuid == "30000000-0000-0000-0000-000000000013"));
 
         var findingIds = withoutMinorityWitness.Findings.Select(finding => finding.FindingId).ToArray();
         var evidenceDigests = withoutMinorityWitness.Findings.Select(finding => finding.EvidenceDigest).ToArray();
@@ -1958,9 +1955,8 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         Assert.Contains(AdhocSlotOrderCounterexampleAnalysisGuid, withMinorityWitness.Run.Detail, StringComparison.Ordinal);
         foreach (var blockedGuid in new[] { 1, 3 }.Select(index =>
                      $"30000000-0000-0000-0000-{index:000000000000}"))
-            Assert.DoesNotContain(withMinorityWitness.Findings, finding => finding.EvidenceRefs.Any(reference =>
-                reference.View == "adhoc-context" &&
-                reference.Arguments.GetProperty("objectGuid").GetString() == blockedGuid));
+            Assert.DoesNotContain(withMinorityWitness.Findings, finding => finding.EvidenceObjects.Any(item =>
+                item.Kind == ParsimonyEvidenceKinds.AdhocProhibition && item.ObjectGuid == blockedGuid));
     }
 
     private static void AddAdhocSlotOrderFacts(string factsPath, string evidencePath)
@@ -3409,10 +3405,10 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         var finding = Assert.Single(discovery.Findings);
         Assert.Equal("30000000-0000-0000-0000-000000000011", finding.AttachesTo.Identity);
         Assert.Equal(new ParsimonyMeasureNumber(1, 3, "allomorphs"), finding.Number);
-        Assert.Contains(finding.EvidenceRefs, reference => reference.View == "allomorph-context" &&
-            reference.Arguments.GetProperty("objectGuid").GetString() == "30000000-0000-0000-0000-000000000012");
-        Assert.Contains(finding.EvidenceRefs, reference => reference.View == "allomorph-context" &&
-            reference.Arguments.GetProperty("objectGuid").GetString() == "30000000-0000-0000-0000-000000000013");
+        Assert.Contains(finding.EvidenceObjects, item => item.Kind == ParsimonyEvidenceKinds.Allomorph &&
+            item.ObjectGuid == "30000000-0000-0000-0000-000000000012");
+        Assert.Contains(finding.EvidenceObjects, item => item.Kind == ParsimonyEvidenceKinds.Allomorph &&
+            item.ObjectGuid == "30000000-0000-0000-0000-000000000013");
         Assert.DoesNotContain(discovery.Findings,
             item => item.AttachesTo.Identity == "30000000-0000-0000-0000-000000000014");
         Assert.Contains("entry \"unconditioned-allomorph-lemma\"", ParsimonyReportProducer.DescribeFinding(session, finding),

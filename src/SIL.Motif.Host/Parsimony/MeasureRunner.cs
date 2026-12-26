@@ -151,7 +151,6 @@ public static partial class MeasureRunner
     internal static ParsimonyMeasureResult DecideDuplicateProhibitions(MeasureDefinition measure,
         DuplicateProhibitionInput input, MeasureContext context)
     {
-        var bundleId = context.BundleId;
         var facts = input.Prohibitions;
         var eligible = facts.Where(item => !item.Disabled && item.Loaded == true).ToArray();
         var limitations = new List<string>();
@@ -183,8 +182,8 @@ public static partial class MeasureRunner
                     groupKey, new ParsimonyMeasureNumber(members.Length - 1, members.Length, measure.Unit),
                     measure.Threshold!,
                     MeasureEvidence.Compute(measure, context.Digest, evidence),
-                    [EvidenceReference(bundleId, ParsimonyViews.AdhocContext, new { objectGuid = duplicate.Guid }),
-                     EvidenceReference(bundleId, ParsimonyViews.AdhocContext, new { objectGuid = retained.Guid })],
+                    [new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.AdhocProhibition, duplicate.Guid),
+                     new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.AdhocProhibition, retained.Guid)],
                     measure.RecipeLink, limitations, ParsimonyVerification.NotRun));
             }
         }
@@ -203,7 +202,6 @@ public static partial class MeasureRunner
     internal static ParsimonyMeasureResult DecideDuplicateAllomorphs(MeasureDefinition measure,
         IReadOnlyList<AllomorphMeasureFact> allomorphs, MeasureContext context)
     {
-        var bundleId = context.BundleId;
         var groups = allomorphs.GroupBy(item => new AllomorphSignature(item.EntryGuid, item.MorphType,
                 FormsSignature(item.Forms), EnvironmentsSignature(item.Environments)))
             .Where(group => group.Count() > 1)
@@ -230,8 +228,8 @@ public static partial class MeasureRunner
                 environments = group.Key.Environments,
                 members = memberIds,
             });
-            var references = members.Select(item => EvidenceReference(bundleId, ParsimonyViews.AllomorphContext,
-                new { objectGuid = item.Guid })).ToArray();
+            var references = members.Select(item => new ParsimonyEvidenceObject(
+                ParsimonyEvidenceKinds.Allomorph, item.Guid)).ToArray();
             findings.Add(new ParsimonyFinding(
                 ParsimonyFindingIdentity.GroupFindingId(measure.Id, groupKey), measure.Id, measure.Axis, measure.Tier,
                 new ParsimonyFindingAttachment(ParsimonyAttachmentKind.Group, groupKey,
@@ -252,7 +250,6 @@ public static partial class MeasureRunner
     internal static ParsimonyMeasureResult DecideUnconditionedAllomorphs(MeasureDefinition measure,
         UnconditionedAllomorphDiscovery discovery, MeasureContext context)
     {
-        var bundleId = context.BundleId;
         var findings = new List<ParsimonyFinding>();
         foreach (var family in discovery.Families)
         {
@@ -283,8 +280,8 @@ public static partial class MeasureRunner
                         }),
                     }),
                 });
-                var references = family.Siblings.Select(item => EvidenceReference(bundleId,
-                    ParsimonyViews.AllomorphContext, new { objectGuid = item.Allomorph.Guid })).ToArray();
+                var references = family.Siblings.Select(item => new ParsimonyEvidenceObject(
+                    ParsimonyEvidenceKinds.Allomorph, item.Allomorph.Guid)).ToArray();
                 var limitations = new List<string>
                 {
                     familyDescription,
@@ -336,7 +333,6 @@ public static partial class MeasureRunner
     internal static ParsimonyMeasureResult DecideUnslottedAffixes(MeasureDefinition measure,
         UnslottedAffixInput input, MeasureContext context)
     {
-        var bundleId = context.BundleId;
         var rows = input.Rows;
         var denominator = input.LoadedInflectionalAffixes;
         var findings = rows.Select(row =>
@@ -347,13 +343,12 @@ public static partial class MeasureRunner
                 Precedence = row.Precedence.Select(pair => pair with
                     { FirstDescription = string.Empty, SecondDescription = string.Empty }).ToArray(),
             });
-            var references = new List<ParsimonyEvidenceReference>
+            var references = new List<ParsimonyEvidenceObject>
             {
-                EvidenceReference(bundleId, ParsimonyViews.UnslottedAffixes, new { objectGuid = row.MsaGuid }),
-                EvidenceReference(bundleId, ParsimonyViews.AffixContext, new { objectGuid = row.MsaGuid }),
+                new(ParsimonyEvidenceKinds.Affix, row.MsaGuid),
             };
             references.AddRange(row.ApprovedAnalysisGuids.Select(analysisGuid =>
-                EvidenceReference(bundleId, ParsimonyViews.ApprovedMorphSequences, new { objectGuid = analysisGuid })));
+                new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.ApprovedMorphSequence, analysisGuid)));
             var limitations = new List<string>
             {
                 DescribeUnslottedEvidence(row),
@@ -393,7 +388,6 @@ public static partial class MeasureRunner
     internal static ParsimonyMeasureResult DecideNullOptionalAffixes(MeasureDefinition measure,
         IReadOnlyList<ParsimonyNullOptionalViewRow> rows, MeasureContext context)
     {
-        var bundleId = context.BundleId;
         var loadedZeros = rows.Where(row => row.IsLoadedZeroOnly).ToArray();
         var findings = loadedZeros.Select(row =>
         {
@@ -402,18 +396,17 @@ public static partial class MeasureRunner
                 Description = string.Empty,
                 Slots = row.Slots.Select(slot => slot with { Name = string.Empty }).ToArray(),
             });
-            var references = new List<ParsimonyEvidenceReference>
+            var references = new List<ParsimonyEvidenceObject>
             {
-                EvidenceReference(bundleId, ParsimonyViews.NullOptional, new { objectGuid = row.MsaGuid }),
-                EvidenceReference(bundleId, ParsimonyViews.AffixContext, new { objectGuid = row.MsaGuid }),
+                new(ParsimonyEvidenceKinds.Affix, row.MsaGuid),
             };
             references.AddRange(row.Slots.Select(slot =>
-                EvidenceReference(bundleId, ParsimonyViews.SlotContext, new { objectGuid = slot.SlotGuid })));
+                new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.Slot, slot.SlotGuid)));
             references.AddRange(row.Realizations.Where(item => item.AllomorphGuid is not null)
-                .Select(item => EvidenceReference(bundleId, ParsimonyViews.AllomorphContext,
-                    new { objectGuid = item.AllomorphGuid })));
+                .Select(item => new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.Allomorph,
+                    item.AllomorphGuid)));
             references.AddRange(row.ApprovedAnalysisGuids.Select(analysisGuid =>
-                EvidenceReference(bundleId, ParsimonyViews.ApprovedMorphSequences, new { objectGuid = analysisGuid })));
+                new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.ApprovedMorphSequence, analysisGuid)));
             var limitations = new List<string>
             {
                 row.Classification switch
@@ -476,7 +469,6 @@ public static partial class MeasureRunner
     internal static ParsimonyMeasureResult DecideUnusedStatements(MeasureDefinition measure,
         StatementUsageInput input, MeasureContext context)
     {
-        var bundleId = context.BundleId;
         var statements = input.Statements;
         var unused = statements.Where(IsUnusedStatement).ToArray();
         var findings = unused.Select(item => new ParsimonyFinding(
@@ -490,11 +482,8 @@ public static partial class MeasureRunner
                 item.StatementKind, item.StatementGuid, item.ReferenceCount, item.CompiledReferenceCount,
                 item.Loaded, item.LoadDisposition, item.Classification,
             })),
-            [EvidenceReference(bundleId, ParsimonyViews.StatementUsage, new
-            {
-                statementKind = item.StatementKind,
-                objectGuid = item.StatementGuid,
-            })],
+            [new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.Statement, item.StatementGuid,
+                StatementKind: item.StatementKind)],
             measure.RecipeLink,
             ["Only fact-table references and compiler load facts were considered; Text content was not used.",
                 .. ReferrerNotes(input, context, item)],
@@ -545,7 +534,6 @@ public static partial class MeasureRunner
     internal static ParsimonyMeasureResult DecideDisapprovedProduced(MeasureDefinition measure,
         ParserOverlayMeasureFacts facts, MeasureContext context)
     {
-        var bundleId = context.BundleId;
         if (!facts.Requested)
             return Unavailable(measure, facts.Detail ?? ParsimonyNotes.NoAssessmentReason,
                 facts.Detail ?? ParsimonyNotes.NoAssessmentReason);
@@ -569,7 +557,7 @@ public static partial class MeasureRunner
                 ParsimonyFindingIdentity.WordformGroupKey(item.WordformGuid),
                 new ParsimonyMeasureNumber(1, facts.EligibleMorphologies, measure.Unit), measure.Threshold!,
                 MeasureEvidence.Compute(measure, context.Digest, evidence),
-                [EvidenceReference(bundleId, ParsimonyViews.ParserCases, new { caseKey = item.CaseKey })],
+                [new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.ParserCase, CaseKey: item.CaseKey)],
                 measure.RecipeLink,
                 ["A completed parser search produced the same morphology as a Disapproved analysis.",
                  "Other readings, including Approved and Unknown readings, remain separate.",
@@ -588,7 +576,6 @@ public static partial class MeasureRunner
     internal static ParsimonyMeasureResult DecideReviewedNegativeAccepted(MeasureDefinition measure,
         ParserReviewedNegativeMeasureFacts facts, MeasureContext context)
     {
-        var bundleId = context.BundleId;
         if (!facts.Requested)
             return Unavailable(measure, facts.Detail ?? ParsimonyNotes.NoAssessmentReason,
                 facts.Detail ?? ParsimonyNotes.NoAssessmentReason);
@@ -615,7 +602,7 @@ public static partial class MeasureRunner
                 ParsimonyFindingIdentity.ReviewedNegativeGroupKey(item.CaseId),
                 new ParsimonyMeasureNumber(1, facts.EligibleNegatives, measure.Unit), measure.Threshold!,
                 MeasureEvidence.Compute(measure, context.Digest, evidence),
-                [EvidenceReference(bundleId, ParsimonyViews.ParserCases, new { caseKey = item.CaseKey })],
+                [new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.ParserCase, CaseKey: item.CaseKey)],
                 measure.RecipeLink,
                 ["A completed parser search accepted this human-confirmed negative case.",
                  "The finding is attributed to the exact Notebook revision and parser case."],
@@ -633,7 +620,6 @@ public static partial class MeasureRunner
     internal static ParsimonyMeasureResult DecideAlternationFamilies(MeasureDefinition measure,
         AlternationInput input, MeasureContext context)
     {
-        var bundleId = context.BundleId;
         var discovery = AlternationDiscovery.Analyze(input);
         var limitations = discovery.Limitations.Concat(
         [
@@ -658,19 +644,16 @@ public static partial class MeasureRunner
                 family.SharedFeatures,
                 members = family.Members.Select(member => member with { EntryDescription = string.Empty }),
             });
-            var evidenceRefs = new List<ParsimonyEvidenceReference>
-            {
-                EvidenceReference(bundleId, ParsimonyViews.AlternationFamilies, new { }),
-            };
-            evidenceRefs.AddRange(family.Members.SelectMany(member => member.AllomorphGuids)
+            var evidenceObjects = family.Members.SelectMany(member => member.AllomorphGuids)
                 .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
-                .Select(guid => EvidenceReference(bundleId, ParsimonyViews.AllomorphContext, new { objectGuid = guid })));
+                .Select(guid => new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.Allomorph, guid)).ToArray();
             return new ParsimonyFinding(
                 ParsimonyFindingIdentity.GroupFindingId(measure.Id, family.Key), measure.Id, measure.Axis, measure.Tier,
                 new ParsimonyFindingAttachment(ParsimonyAttachmentKind.Group, family.Key,
                     GroupKind: ParsimonyGroupKind.AlternationFamily),
                 family.Key, new ParsimonyMeasureNumber(family.Members.Count, denominator, measure.Unit),
-                measure.Threshold!, MeasureEvidence.Compute(measure, context.Digest, evidence), Array.AsReadOnly(evidenceRefs.ToArray()),
+                measure.Threshold!, MeasureEvidence.Compute(measure, context.Digest, evidence),
+                Array.AsReadOnly(evidenceObjects),
                 measure.RecipeLink, Array.AsReadOnly(limitations), ParsimonyVerification.NotRun);
         }).OrderBy(item => item.FindingId, StringComparer.Ordinal).ToArray();
         var participatingMorphemes = discovery.Families.SelectMany(item => item.Members)
@@ -693,7 +676,6 @@ public static partial class MeasureRunner
     internal static ParsimonyMeasureResult DecideTemplatePrecedence(MeasureDefinition measure,
         TemplateSequenceMeasureFacts facts, MeasureContext context)
     {
-        var bundleId = context.BundleId;
         var findings = new List<ParsimonyFinding>();
         var pairCounts = new Dictionary<AffixPairKey, PairOrderCount>();
         long eligible = 0;
@@ -774,15 +756,14 @@ public static partial class MeasureRunner
                     template = itemWithPairs.Template.Guid,
                     pairs,
                 });
-                var references = new List<ParsimonyEvidenceReference>
+                var references = new List<ParsimonyEvidenceObject>
                 {
-                    EvidenceReference(bundleId, ParsimonyViews.TemplateOrder, new { objectGuid = itemWithPairs.Template.Guid }),
-                    EvidenceReference(bundleId, ParsimonyViews.ApprovedMorphSequences,
-                        new { objectGuid = item.Evidence.AnalysisGuid }),
+                    new(ParsimonyEvidenceKinds.Template, itemWithPairs.Template.Guid),
+                    new(ParsimonyEvidenceKinds.ApprovedMorphSequence, item.Evidence.AnalysisGuid),
                 };
                 foreach (var msaGuid in itemWithPairs.Pairs.SelectMany(pair =>
                              new[] { pair.First.MsaGuid, pair.Second.MsaGuid }).Distinct(StringComparer.Ordinal))
-                    references.Add(EvidenceReference(bundleId, ParsimonyViews.AffixContext, new { objectGuid = msaGuid }));
+                    references.Add(new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.Affix, msaGuid));
                 findings.Add(new ParsimonyFinding(
                     $"{measure.Id}:{itemWithPairs.Template.Guid}:{item.Evidence.AnalysisGuid}", measure.Id,
                     measure.Axis, measure.Tier,
@@ -811,7 +792,6 @@ public static partial class MeasureRunner
     internal static ParsimonyMeasureResult DecideSlotBlocking(MeasureDefinition measure,
         TemplateSequenceMeasureFacts facts, MeasureContext context)
     {
-        var bundleId = context.BundleId;
         var witnesses = new Dictionary<string, SlotBlockingWitnesses>(StringComparer.Ordinal);
         var slotEligible = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         long eligible = 0;
@@ -928,17 +908,17 @@ public static partial class MeasureRunner
                         }),
                 }),
             });
-            var refs = new List<ParsimonyEvidenceReference>();
+            var refs = new List<ParsimonyEvidenceObject>();
             foreach (var slotGuid in allCauseSlots)
-                refs.Add(EvidenceReference(bundleId, ParsimonyViews.SlotContext, new { objectGuid = slotGuid }));
+                refs.Add(new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.Slot, slotGuid));
             var templateFailures = witnessRows.SelectMany(value => value.Failures.Values)
                 .GroupBy(failure => failure.TemplateGuid, StringComparer.Ordinal).Select(group => group.First())
                 .OrderBy(failure => failure.TemplateGuid, StringComparer.Ordinal).ToArray();
             foreach (var failure in templateFailures)
-                refs.Add(EvidenceReference(bundleId, ParsimonyViews.TemplateOrder, new { objectGuid = failure.TemplateGuid }));
+                refs.Add(new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.Template, failure.TemplateGuid));
             foreach (var witness in witnessRows)
-                refs.Add(EvidenceReference(bundleId, ParsimonyViews.ApprovedMorphSequences,
-                    new { objectGuid = witness.Evidence.AnalysisGuid }));
+                refs.Add(new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.ApprovedMorphSequence,
+                    witness.Evidence.AnalysisGuid));
 
             var causeDescriptions = witnessRows.SelectMany(value => value.Failures.Values.Select(failure =>
                     DescribeTemplateFailure(failure, context, slotNames)))
@@ -1364,12 +1344,6 @@ public static partial class MeasureRunner
         string noteReason) =>
         new(new ParsimonyMeasureRun(measure.Id, ParsimonyMeasureStatus.NotAvailable, null, null,
             measure.Unit, null, null, detail), [], noteReason);
-
-    private static ParsimonyEvidenceReference EvidenceReference(string bundleId, string view, object arguments)
-    {
-        using var document = JsonDocument.Parse(JsonSerializer.Serialize(arguments));
-        return new ParsimonyEvidenceReference(bundleId, view, document.RootElement.Clone());
-    }
 
     private static string Digest(string value) => Convert.ToHexString(
         SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();

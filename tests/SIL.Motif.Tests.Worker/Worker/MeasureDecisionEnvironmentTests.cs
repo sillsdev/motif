@@ -98,7 +98,7 @@ public sealed class MeasureDecisionEnvironmentTests
         var finding = Assert.Single(result.Findings);
         Assert.Contains("Environment \"/ a\" is used by pim-, xa (infix position).", finding.Limitations);
         Assert.Contains("Environment \"/ b\" is not used by any allomorph.", finding.Limitations);
-        Assert.Contains(finding.EvidenceRefs, reference => reference.View == ParsimonyViews.AllomorphContext);
+        Assert.Contains(finding.EvidenceObjects, item => item.Kind == ParsimonyEvidenceKinds.Allomorph);
     }
 
     [Fact]
@@ -234,7 +234,7 @@ public sealed class MeasureDecisionEnvironmentTests
         Assert.Contains("Environment \"/ # p i m _\": its left side is 3 literal segments (# p i m)",
             finding.Limitations[0]);
         Assert.Contains("Environment \"/ # p i m _\" is used by pim-, xa (infix position).", finding.Limitations);
-        Assert.Contains(finding.EvidenceRefs, reference => reference.View == ParsimonyViews.StatementUsage);
+        Assert.Contains(finding.EvidenceObjects, item => item.Kind == ParsimonyEvidenceKinds.Statement);
     }
 
     [Fact]
@@ -247,7 +247,7 @@ public sealed class MeasureDecisionEnvironmentTests
         Assert.Contains("Rule \"Lengthen before pim\", right-hand side 2: its right context is 3 literal segments",
             finding.Limitations[0]);
         Assert.Contains("literal-context/rule/r1/right/1", finding.AttachesTo.Identity);
-        Assert.Empty(finding.EvidenceRefs);
+        Assert.Empty(finding.EvidenceObjects);
     }
 
     [Fact]

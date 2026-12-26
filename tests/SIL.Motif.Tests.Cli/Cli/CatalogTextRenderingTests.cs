@@ -24,14 +24,14 @@ public sealed class CatalogTextRenderingTests
         var inputs = new ParsimonyReportInputs("bundle-1", token, "baseline", null, "fingerprint-1",
             new ParsimonyArtifactDigest(4, new string('c', 64)),
             new ParsimonyArtifactDigest(1, new string('d', 64)), null, null, []);
-        using var arguments = JsonDocument.Parse("{}");
         var finding = new ParsimonyFinding("finding/one", "P-adhoc-duplicate", ParsimonyAxis.Parsimony,
             ParsimonyTier.Static,
             new ParsimonyFindingAttachment(ParsimonyAttachmentKind.AuthoredObject,
                 "18f47b40-0c5f-4d08-a9b4-9988f2e47702", ParsimonyAuthoredObjectKind.AdhocProhibition),
             "group/one", new ParsimonyMeasureNumber(2, 3, "prohibitions"),
             new ParsimonyMeasureThreshold(ParsimonyThresholdOperator.GreaterThan, 1, "1"), new string('a', 64),
-            [new ParsimonyEvidenceReference("bundle/one", "adhoc-context", arguments.RootElement.Clone())],
+            [new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.AdhocProhibition,
+                "18f47b40-0c5f-4d08-a9b4-9988f2e47702")],
             "guide:parsimony/recipes/p-adhoc-duplicate", [], ParsimonyVerification.NotRun);
         var row = new ParsimonyFindingDispositionViewRow("report/one", "bundle-1", "active", finding,
             null, null, null, null, null, null);
@@ -92,14 +92,14 @@ public sealed class CatalogTextRenderingTests
     {
         var token = new BaselineToken("project", "sha256:" + new string('a', 64), "1",
             "2026-10-05T00:00:00Z", "sha256:" + new string('b', 64));
-        using var arguments = JsonDocument.Parse("{\"objectGuid\":\"18f47b40-0c5f-4d08-a9b4-9988f2e47702\"}");
         var finding = new ParsimonyFinding("finding/one", "P-adhoc-duplicate", ParsimonyAxis.Parsimony,
             ParsimonyTier.Static,
             new ParsimonyFindingAttachment(ParsimonyAttachmentKind.AuthoredObject,
                 "18f47b40-0c5f-4d08-a9b4-9988f2e47702", ParsimonyAuthoredObjectKind.AdhocProhibition),
             "group/one", new ParsimonyMeasureNumber(2, 3, "prohibitions"),
             new ParsimonyMeasureThreshold(ParsimonyThresholdOperator.GreaterThan, 1, "1"), new string('a', 64),
-            [new ParsimonyEvidenceReference("bundle/one", "adhoc-context", arguments.RootElement.Clone())],
+            [new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.AdhocProhibition,
+                "18f47b40-0c5f-4d08-a9b4-9988f2e47702")],
             "guide:parsimony/recipes/p-adhoc-duplicate", [], ParsimonyVerification.NotRun);
         var binding = new ParsimonyCandidateBinding("identity-digest", token, "dry-run/one", "proposal/one",
             "intent-digest", "content-digest", [], "effect-digest", "anchor-digest", "baseline-source",

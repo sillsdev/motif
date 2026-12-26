@@ -123,8 +123,8 @@ public sealed class LexiconMeasureDecisionTests
     private static string[][] DuplicateGroups(string kind, params LexiconEntryFact[] entries) =>
         MeasureRunner.DecideDuplicateEntries(Measure("P-entry-duplicate"), new LexiconInput(entries), Context())
             .Findings.Where(finding => finding.AttachesTo.Identity.StartsWith($"entries/{kind}/", StringComparison.Ordinal))
-            .Select(finding => finding.EvidenceRefs.Select(reference =>
-                reference.Arguments.GetProperty("objectGuid").GetString()!.Replace("-lexeme", "")).ToArray()).ToArray();
+            .Select(finding => finding.EvidenceObjects.Select(item =>
+                item.ObjectGuid!.Replace("-lexeme", "")).ToArray()).ToArray();
 
     [Fact]
     public void FormsThatDifferOnlyByHyphensOrEqualsSignsAreOneForm()

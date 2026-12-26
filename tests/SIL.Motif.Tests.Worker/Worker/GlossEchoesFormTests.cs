@@ -53,7 +53,7 @@ public sealed class GlossEchoesFormTests(PristineProjectFixture pristine, ITestO
             Assert.Equal(ParsimonyGroupKind.GlossEchoesForm, finding.AttachesTo.GroupKind);
             Assert.True(ParsimonyFindingIdentity.GroupIdentityIsConsistent(finding));
             Assert.Equal(new ParsimonyMeasureNumber(1, 9, "glossed senses"), finding.Number);
-            Assert.Single(finding.EvidenceRefs);
+            Assert.Single(finding.EvidenceObjects);
         });
         Assert.Contains("capitals plus a dotted suffix", Assert.Single(result.Findings,
             finding => finding.AttachesTo.Identity.EndsWith("/s-dotted")).Limitations[0]);

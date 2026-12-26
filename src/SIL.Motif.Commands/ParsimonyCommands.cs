@@ -816,7 +816,7 @@ public static class ParsimonyCommands
             finding.FindingId is not null && finding.MeasureId is not null &&
             finding.AttachesTo is { Identity: not null } &&
             finding.Number is not null && finding.Threshold is not null && finding.EvidenceDigest is not null &&
-            finding.EvidenceRefs is { } refs && refs.All(reference => reference is not null) &&
+            finding.EvidenceObjects is { } objects && objects.All(item => item is not null && item.Kind is not null) &&
             finding.RecipeLink is not null && finding.Limitations is not null);
 
     private static string ReadJobFailure(MotifDatabase database, string jobId)

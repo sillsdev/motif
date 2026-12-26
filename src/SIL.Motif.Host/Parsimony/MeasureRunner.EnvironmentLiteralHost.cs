@@ -93,12 +93,12 @@ public static partial class MeasureRunner
             limitations.Add("Rule contexts were not read, so only environment sides were checked.");
         var users = isRule ? [] : uses[side.OwnerGuid].Select(use => use.AllomorphGuid)
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
-        ParsimonyEvidenceReference[] references = isRule ? [] : new[]
+        ParsimonyEvidenceObject[] references = isRule ? [] : new[]
             {
-                EvidenceReference(context.BundleId, ParsimonyViews.StatementUsage,
-                    new { statementKind = "environment", objectGuid = side.OwnerGuid }),
-            }.Concat(users.Select(guid => EvidenceReference(context.BundleId, ParsimonyViews.AllomorphContext,
-                new { objectGuid = guid }))).ToArray();
+                new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.Statement, side.OwnerGuid,
+                    StatementKind: "environment"),
+            }.Concat(users.Select(guid => new ParsimonyEvidenceObject(
+                ParsimonyEvidenceKinds.Allomorph, guid))).ToArray();
         var detail = JsonSerializer.Serialize(new
         {
             kind, side.OwnerGuid, side.Side, side.Ordinal, shape.Segments, shape.Text, edged, users,

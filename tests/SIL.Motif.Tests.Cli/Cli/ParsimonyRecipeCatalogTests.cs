@@ -59,8 +59,7 @@ public sealed class ParsimonyRecipeCatalogTests
             ParsimonyAuthoredObjectKind.AdhocProhibition),
         null, new ParsimonyMeasureNumber(1, 2, "prohibitions"),
         new ParsimonyMeasureThreshold(ParsimonyThresholdOperator.GreaterThan, 0, "v1"), "sha256:" + new string('a', 64),
-        [.. guids.Select(guid => new ParsimonyEvidenceReference("bundle/x", "adhoc-context",
-            JsonDocument.Parse("{\"objectGuid\":\"" + guid + "\"}").RootElement))],
+        [.. guids.Select(guid => new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.AdhocProhibition, guid))],
         "guide:parsimony/recipes/p-adhoc-duplicate", [], ParsimonyVerification.NotRun);
 
     [Fact]

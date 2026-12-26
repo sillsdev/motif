@@ -70,7 +70,6 @@ public sealed class ParsimonyRegistryInvariantTests
         {
             var metadata = recipes.Find(measure.Id)!.Metadata;
             Assert.Equal(measure.RequiredCapabilities, metadata.RequiredCapabilities);
-            Assert.Equal(measure.EvidenceViews, metadata.EvidenceViews);
             Assert.Equal(measure.CitationKeys, metadata.CitationKeys);
         });
         Assert.Equal(["parsimony", "restrictiveness"], recipes.Find("B-affix-unslotted")!.Metadata.Axes);

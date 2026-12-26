@@ -72,7 +72,7 @@ public sealed class EntryDuplicateTests(PristineProjectFixture pristine, ITestOu
             Assert.Equal(ParsimonyGroupKind.DuplicateEntries, finding.AttachesTo.GroupKind);
             Assert.True(ParsimonyFindingIdentity.GroupIdentityIsConsistent(finding));
             Assert.Equal(new ParsimonyMeasureNumber(1, 16, "lexical entries"), finding.Number);
-            Assert.NotEmpty(finding.EvidenceRefs);
+            Assert.NotEmpty(finding.EvidenceObjects);
         });
     }
 

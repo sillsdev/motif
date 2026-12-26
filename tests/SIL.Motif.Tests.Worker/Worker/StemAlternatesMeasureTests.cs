@@ -122,7 +122,7 @@ public sealed class StemAlternatesMeasureTests(PristineProjectFixture pristine) 
         Assert.True(ParsimonyFindingIdentity.GroupIdentityIsConsistent(finding));
         Assert.Equal(ParsimonyFindingIdentity.EntryGroupKey(Id(1)), finding.GroupKey);
         Assert.Equal(new ParsimonyMeasureNumber(1, 2, "allomorphs"), finding.Number);
-        Assert.Equal(2, finding.EvidenceRefs.Count);
+        Assert.Equal(2, finding.EvidenceObjects.Count);
         Assert.Contains(finding.Limitations, line => line.Contains("sg-nom") && line.Contains("pl-nom"));
         Assert.Contains(finding.Limitations, line => line.Contains("§3.7.1") && line.Contains("compose-batch"));
     }
@@ -373,7 +373,7 @@ public sealed class StemAlternatesMeasureTests(PristineProjectFixture pristine) 
 
         var finding = Assert.Single(result.Findings);
         Assert.Equal(new ParsimonyMeasureNumber(1, 3, "allomorphs"), finding.Number);
-        Assert.Equal(3, finding.EvidenceRefs.Count);
+        Assert.Equal(3, finding.EvidenceObjects.Count);
     }
 
     [Theory]

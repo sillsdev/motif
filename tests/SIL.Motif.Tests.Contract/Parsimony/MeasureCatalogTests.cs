@@ -78,7 +78,6 @@ public sealed class MeasureCatalogTests
     [Fact]
     public void FindingAndDispositionContractsKeepTheirClosedWireValues()
     {
-        using var argumentsDocument = System.Text.Json.JsonDocument.Parse("{}");
         var finding = new ParsimonyFinding(
             "finding/one",
             "P-adhoc-duplicate",
@@ -92,7 +91,8 @@ public sealed class MeasureCatalogTests
             new ParsimonyMeasureNumber(2, 3, "prohibitions"),
             new ParsimonyMeasureThreshold(ParsimonyThresholdOperator.GreaterThan, 1, "1"),
             new string('a', 64),
-            [new ParsimonyEvidenceReference("bundle/one", "adhoc-context", argumentsDocument.RootElement.Clone())],
+            [new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.AdhocProhibition,
+                "18f47b40-0c5f-4d08-a9b4-9988f2e47702")],
             "guide:parsimony/recipes/p-adhoc-duplicate",
             [],
             ParsimonyVerification.NotRun);
@@ -119,10 +119,14 @@ public sealed class MeasureCatalogTests
 
         JsonAssert.HasMember(findingJson, "axis", "parsimony");
         JsonAssert.HasMember(dispositionJson, "disposition", "keep");
+        Assert.DoesNotContain("\"evidenceRefs\"", findingJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"view\"", findingJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"bundleId\"", findingJson, StringComparison.Ordinal);
+        Assert.Contains("\"evidenceObjects\"", findingJson, StringComparison.Ordinal);
         Assert.NotNull(restoredFinding);
         Assert.Equal(finding.FindingId, restoredFinding.FindingId);
         Assert.Equal(finding.AttachesTo, restoredFinding.AttachesTo);
-        Assert.Equal(finding.EvidenceRefs.Single().View, Assert.Single(restoredFinding.EvidenceRefs).View);
+        Assert.Equal(finding.EvidenceObjects.Single(), Assert.Single(restoredFinding.EvidenceObjects));
         Assert.Equal(disposition, restoredDisposition);
     }
 }

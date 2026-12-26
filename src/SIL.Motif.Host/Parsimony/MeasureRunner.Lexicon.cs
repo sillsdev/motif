@@ -26,7 +26,7 @@ public static partial class MeasureRunner
                 {
                     item.EntryGuid, item.MsaGuid, item.EntryHasGlosses,
                 })),
-                [EvidenceReference(context.BundleId, ParsimonyViews.AffixContext, new { objectGuid = item.MsaGuid })],
+                [new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.Affix, item.MsaGuid)],
                 measure.RecipeLink,
                 [$"{entry} has a stem MSA with no part of speech; {reading}.",
                  "Only the stem MSA's own part-of-speech row was read; Text content was not used."],

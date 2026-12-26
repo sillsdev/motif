@@ -114,8 +114,8 @@ public sealed class FeatureFewCarriersTests(PristineProjectFixture pristine, ITe
         Assert.Contains(byFeature[CompoundOnly].Limitations, line => line.Contains("Compound rule \"noun-noun\" requires") &&
             line.Contains("left constituent"));
         Assert.Contains("headroom 54", result.Run.Detail);
-        Assert.Single(byFeature[Single].EvidenceRefs);
-        Assert.Equal(ParsimonyViews.AffixContext, byFeature[Single].EvidenceRefs[0].View);
+        Assert.Single(byFeature[Single].EvidenceObjects);
+        Assert.Equal(ParsimonyEvidenceKinds.Affix, byFeature[Single].EvidenceObjects[0].Kind);
     }
 
     [Fact]

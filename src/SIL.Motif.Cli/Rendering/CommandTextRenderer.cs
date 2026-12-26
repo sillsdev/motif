@@ -419,9 +419,9 @@ public static class CommandTextRenderer
         text.AppendLine($"      Evidence digest: {finding.EvidenceDigest}; verification: {finding.Verification}; recipe: {finding.RecipeLink}.");
         RenderLimitedValues(text, "      item names", finding.ItemNames, name => name);
         RenderLimitedValues(text, "      limitations", finding.Limitations, limitation => limitation);
-        foreach (var reference in finding.EvidenceRefs.Take(TextListLimit))
-            text.AppendLine($"      Evidence object: {JsonSerializer.Serialize(reference.Arguments)}.");
-        AppendTextListOverflow(text, finding.EvidenceRefs.Count, TextListLimit);
+        foreach (var item in finding.EvidenceObjects.Take(TextListLimit))
+            text.AppendLine($"      Evidence object: {item.Kind} {item.ObjectGuid ?? item.CaseKey}.");
+        AppendTextListOverflow(text, finding.EvidenceObjects.Count, TextListLimit);
     }
 
     private static string RenderParsimonyMeasureCatalog(ParsimonyMeasureCatalogResponse response)
