@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query.Corpus;
+using SIL.Motif.Contract.Query.Readings;
 using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Contract.Query.Subjects;
@@ -182,10 +183,16 @@ public static class WordsAnswer
         return mapped;
     }
 
-    private static readonly string?[] OutcomeRank = ["lost", "reduced", "capped", "failed", null];
+    private static readonly string?[] OutcomeRank =
+        ["lost", "reduced", ReadingStates.Capped, ReadingStates.MemoryCapped, ReadingStates.CappedAndTimedOut, ReadingStates.Failed, null];
 
     /// <summary>Sort rank of a <c>retire:</c> outcome value, matching <see cref="Reshape"/>.</summary>
     public static int OutcomeOrder(string? outcome) => Array.IndexOf(OutcomeRank, outcome);
+
+    /// <summary>The <c>retire:</c> outcome fallback for a word with no estimate row.</summary>
+    public static string? FallbackOutcome(string? parseState) =>
+        parseState is ReadingStates.Failed or ReadingStates.Capped or ReadingStates.MemoryCapped or ReadingStates.CappedAndTimedOut
+            ? parseState : null;
 
     // The matched words with the estimate keys; an unaffected word has none.
     private static IEnumerable<JsonObject> EstimateRows(IEnumerable<JsonObject> rows, JsonArray words)
@@ -195,7 +202,7 @@ public static class WordsAnswer
         {
             estimates.TryGetValue(row["form"]!.GetValue<string>(), out var estimate);
             var outcome = estimate is null
-                ? row["parseState"]?.GetValue<string>() is ("failed" or "capped") and var state ? state : null
+                ? FallbackOutcome(row["parseState"]?.GetValue<string>())
                 : estimate["lost"]!.GetValue<bool>() ? "lost" : estimate["reduced"]!.GetValue<bool>() ? "reduced" : estimate["mayHaveMore"]!.GetValue<bool>() ? "capped" : null;
             if (estimate is not null)
             {

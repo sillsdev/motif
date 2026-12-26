@@ -239,7 +239,7 @@ internal static class WordsOutStream
         if (whatIfByWord.TryGetValue(form, out var estimate))
             return estimate.Lost ? "lost" : estimate.Reduced ? "reduced" : estimate.MayHaveMore ? "capped" : null;
         var row = selection is not null ? selection.RowWithoutParse(index) : rows[index];
-        return row.ParseState is ("failed" or "capped") and var state ? state : null;
+        return WordsAnswer.FallbackOutcome(row.ParseState);
     }
 
     private static (int, double, string) SortKeyOf(IReadOnlyList<CorpusFormRow> rows, CorpusFormSelection? selection,
@@ -562,7 +562,7 @@ internal static class WordsOutStream
             }
             else
             {
-                mapped["outcome"] = row.ParseState is ("failed" or "capped") and var state ? state : null;
+                mapped["outcome"] = WordsAnswer.FallbackOutcome(row.ParseState);
             }
         }
         return mapped;
@@ -653,7 +653,7 @@ internal static class WordsOutStream
             case "outcome":
                 var outcomeText = estimate is not null
                     ? (estimate.Lost ? "lost" : estimate.Reduced ? "reduced" : estimate.MayHaveMore ? "capped" : null)
-                    : (row.ParseState is ("failed" or "capped") and var state ? state : null);
+                    : WordsAnswer.FallbackOutcome(row.ParseState);
                 WriteOptionalString(writer, outcomeText);
                 return;
             case "readings-via": WriteOptionalInt(writer, estimate?.ReadingsVia); return;
@@ -769,7 +769,7 @@ internal static class WordsOutStream
             case "outcome":
                 var outcomeText = estimate is not null
                     ? (estimate.Lost ? "lost" : estimate.Reduced ? "reduced" : estimate.MayHaveMore ? "capped" : null)
-                    : (row.ParseState is ("failed" or "capped") and var state ? state : null);
+                    : WordsAnswer.FallbackOutcome(row.ParseState);
                 if (outcomeText is not null) WriteSanitized(buffer, outcomeText);
                 return;
             case "readings-via": if (estimate is not null) WriteLong(buffer, estimate.ReadingsVia); return;

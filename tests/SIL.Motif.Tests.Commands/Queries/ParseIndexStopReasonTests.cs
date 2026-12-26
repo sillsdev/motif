@@ -1,8 +1,10 @@
+using System.Text.Json.Nodes;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Screen;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Query.Readings;
+using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Host.Parser;
 using Xunit;
 
@@ -173,5 +175,54 @@ public sealed class ParseIndexStopReasonTests : IDisposable
         Assert.Equal(1, report.CappedAndTimedOut);
         Assert.Contains("memory", report.Note!, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("both", report.Note!, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void NegationIncompleteReportsMemoryAndCombinedStops()
+    {
+        var onlyNewStops = new ReadingsReport(false, 3, 0, 0, 0, 0, 0, "project", null, 0, MemoryCapped: 2, CappedAndTimedOut: 1);
+        var refusal = MorphSeqRefusals.NegationIncomplete(onlyNewStops).Refusal;
+        Assert.Contains("2 memory-capped", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("1 capped and timed out", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal("2", refusal.Facts!["memoryCapped"]);
+        Assert.Equal("1", refusal.Facts["cappedAndTimedOut"]);
+
+        var legacyOnly = new ReadingsReport(false, 2, 1, 1, 0, 0, 0, "project", null);
+        var legacyRefusal = MorphSeqRefusals.NegationIncomplete(legacyOnly).Refusal;
+        Assert.Contains("(1 capped, 1 timed out, 0 unanswered words)", legacyRefusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("memoryCapped", legacyRefusal.Facts!.Keys);
+        Assert.DoesNotContain("cappedAndTimedOut", legacyRefusal.Facts.Keys);
+    }
+
+    [Fact]
+    public void WordsRetireOutcomeFallbackKeepsMemoryAndCombinedStopsInOrder()
+    {
+        Assert.Equal(ReadingStates.MemoryCapped, WordsAnswer.FallbackOutcome(ReadingStates.MemoryCapped));
+        Assert.Equal(ReadingStates.CappedAndTimedOut, WordsAnswer.FallbackOutcome(ReadingStates.CappedAndTimedOut));
+        Assert.Equal(ReadingStates.Capped, WordsAnswer.FallbackOutcome(ReadingStates.Capped));
+        Assert.Equal(ReadingStates.Failed, WordsAnswer.FallbackOutcome(ReadingStates.Failed));
+        Assert.Null(WordsAnswer.FallbackOutcome(ReadingStates.None));
+
+        Assert.True(WordsAnswer.OutcomeOrder("lost") < WordsAnswer.OutcomeOrder("reduced"));
+        Assert.True(WordsAnswer.OutcomeOrder("reduced") < WordsAnswer.OutcomeOrder(ReadingStates.Capped));
+        Assert.True(WordsAnswer.OutcomeOrder(ReadingStates.Capped) < WordsAnswer.OutcomeOrder(ReadingStates.MemoryCapped));
+        Assert.True(WordsAnswer.OutcomeOrder(ReadingStates.MemoryCapped) < WordsAnswer.OutcomeOrder(ReadingStates.CappedAndTimedOut));
+        Assert.True(WordsAnswer.OutcomeOrder(ReadingStates.CappedAndTimedOut) < WordsAnswer.OutcomeOrder(ReadingStates.Failed));
+        Assert.True(WordsAnswer.OutcomeOrder(ReadingStates.Failed) < WordsAnswer.OutcomeOrder(null));
+
+        var engine = new JsonObject
+        {
+            ["rows"] = new JsonArray
+            {
+                new JsonObject { ["form"] = "mem", ["tokens"] = 1L, ["parseState"] = ReadingStates.MemoryCapped },
+                new JsonObject { ["form"] = "both", ["tokens"] = 1L, ["parseState"] = ReadingStates.CappedAndTimedOut },
+                new JsonObject { ["form"] = "ok", ["tokens"] = 1L, ["parseState"] = ReadingStates.None },
+            },
+            ["whatIf"] = new JsonObject { ["words"] = new JsonArray() },
+        };
+        var reshaped = WordsAnswer.Reshape(engine, [], new JsonObject { ["subject"] = "words" });
+        var outcomes = reshaped["rows"]!.AsArray()
+            .Select(row => (row!["form"]!.GetValue<string>(), row["outcome"]?.GetValue<string>())).ToArray();
+        Assert.Equal([("mem", "memory-capped"), ("both", "capped-and-timed-out"), ("ok", null)], outcomes);
     }
 }
