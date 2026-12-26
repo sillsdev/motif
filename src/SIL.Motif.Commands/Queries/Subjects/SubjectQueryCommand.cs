@@ -86,6 +86,12 @@ public static class SubjectQueryCommand
         if (isWords && request.Pair is not null) return WordsSubject.RunPairs(request, output, actor);
         if (isWords) return WordsSubject.Run(request, output, actor, cancellationToken, notice: notice);
         if (isReadings) return ReadingsSubject.Run(request, ToQuery(request), output, actor, cancellationToken);
+        if (isGuide && !string.IsNullOrWhiteSpace(request.Where) && !string.IsNullOrWhiteSpace(request.ProjectPath))
+        {
+            var resolvedWhere = ScriptSpellingLookup.ResolveWhereWords(ScriptSpellingLookup.ReadIndex(request.ProjectPath), request.Where, "word");
+            if (!resolvedWhere.Succeeded) return CommandOutcome<JsonObject>.Refused(resolvedWhere.Refusal!);
+            if (resolvedWhere.Value != request.Where) request = request with { Where = resolvedWhere.Value };
+        }
         if (isGuide && request.Affected) return GuideSubject.RunAffected(request, ToQuery(request), output, actor);
         if (request.Subject == ReadSubjects.Affected.Name) return AffectedSubject.Run(request, ToQuery(request), output, actor, cancellationToken);
         AllomorphAttestation? attested = null;

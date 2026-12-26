@@ -96,7 +96,14 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
             {
                 if (request.Word is not null || request.Case is not null)
                 {
-                    var cases = repository.FindCases(request.ProjectKey, new ReviewReportId(reportId), request.Word, request.Case);
+                    var lookupWord = request.Word;
+                    if (!string.IsNullOrWhiteSpace(lookupWord))
+                    {
+                        var resolved = SIL.Motif.Commands.Queries.ScriptSpellingLookup.ResolveWord(_database, _database.Project, lookupWord);
+                        if (!resolved.Succeeded) return CommandOutcome<TrialReviewResult>.Refused(resolved.Refusal!);
+                        lookupWord = resolved.Value;
+                    }
+                    var cases = repository.FindCases(request.ProjectKey, new ReviewReportId(reportId), lookupWord, request.Case);
                     if (cases.Count == 0) return Refused(RefusalCodes.DifferenceInvalidWord, FailureReason.InvalidArgument, "No matching case was found.");
                     if (cases.Count != 1) return Invalid("The word matches multiple cases: " + string.Join(", ", cases));
                     if (request.Section is "readings" or "expectations" or "sources" or "memberships")

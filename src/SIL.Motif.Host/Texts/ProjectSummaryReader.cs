@@ -37,11 +37,15 @@ public static class ProjectSummaryReader
         var wordformCount = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().Count;
         var wordforms = LcmWordformCorpus.ExtractForms(cache)
             .Distinct(StringComparer.Ordinal).OrderBy(word => word, StringComparer.Ordinal).ToArray();
+        var writingSystems = WritingSystemDisplayReader.Read(cache);
+        var hasOtherVernacular = writingSystems.Count(ws => ws.Kind == Contract.Responses.WritingSystemKind.Vernacular) > 1;
+        var scriptWords = hasOtherVernacular ? ScriptWordIndex.Read(cache) : ScriptWordIndex.Empty;
         return new ProjectSummarySnapshot(words, texts.Sum(text => text.OccurrenceCount), wordformCount,
             inventory.LexemeCount, wordforms, texts)
-        { WritingSystems = WritingSystemDisplayReader.Read(cache), WordWritingSystems = ReadWordWritingSystems(cache),
+        { WritingSystems = writingSystems, WordWritingSystems = ReadWordWritingSystems(cache),
             StemsWithoutInflectionClass = UntaggedStemReader.Read(cache),
-            ScriptWords = ScriptWordIndex.Read(cache) is { IsEmpty: false } scriptWords ? scriptWords : null,
+            ScriptWords = scriptWords is { IsEmpty: false } ? scriptWords : null,
+            ScriptWordsScanned = hasOtherVernacular,
             OtherWritingSystemOccurrencesByTag = elsewhere.OrderBy(pair => pair.Key, StringComparer.Ordinal)
                 .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal) };
     }

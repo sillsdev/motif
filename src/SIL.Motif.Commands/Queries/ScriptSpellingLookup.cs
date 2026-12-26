@@ -69,6 +69,7 @@ internal static class ScriptSpellingLookup
             if (evidence is null || evidence.Summary.WritingSystems.Count(ws => ws.Kind == WritingSystemKind.Vernacular) <= 1)
                 return ScriptWordIndex.Empty;
             if (evidence.Summary.ScriptWords is { } stored) return stored;
+            if (evidence.Summary.ScriptWordsScanned) return ScriptWordIndex.Empty;
             var baseline = repository.GetCurrent(workspaceKey);
             if (baseline is null || !File.Exists(baseline.FwDataPath)) return ScriptWordIndex.Empty;
             using var copy = OpenCopy(baseline.FwDataPath);
@@ -127,7 +128,7 @@ internal static class ScriptSpellingLookup
 
     /// <summary>
     /// Resolves the word column of plain or tab-delimited lines (<c>word</c>, <c>word\treason</c>, <c>word\tanalysisId</c>,
-    /// <c>word\tcount</c>), preserving the rest of each line verbatim. Blank lines pass through unchanged.
+    /// <c>word\tcount</c>) to NFD default spellings, preserving the rest of each line verbatim. Blank lines pass through unchanged.
     /// </summary>
     internal static CommandOutcome<IReadOnlyList<string>?> ResolveWordLines(ScriptWordIndex index, IReadOnlyList<string>? lines)
     {
@@ -176,8 +177,8 @@ internal static class ScriptSpellingLookup
     }
 
     /// <summary>
-    /// Resolves the <c>word</c> property of JSONL manifest rows (<c>--expect-retired</c>, <c>--expect-added</c>), leaving
-    /// signature, count, mechanism, and malformed lines untouched so the manifest parser keeps its exact validation errors.
+    /// Resolves the <c>word</c> property of JSONL manifest rows (<c>--expect-retired</c>, <c>--expect-added</c>) to NFC
+    /// (matching <see cref="ReadingManifestFormat.TryParseRow"/>), leaving signature, count, mechanism, and malformed lines untouched.
     /// </summary>
     internal static CommandOutcome<IReadOnlyList<string>?> ResolveManifestLines(ScriptWordIndex index, IReadOnlyList<string>? lines)
     {

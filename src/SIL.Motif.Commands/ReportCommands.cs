@@ -147,8 +147,8 @@ public static class ReportCommands
                     CompletedSearches = rendered.CompletedSearches,
                     SelectionWords = record.Words?
                         .Select(word => word.Word)
-                        .Where(word => string.IsNullOrWhiteSpace(request.Word) ||
-                            word.Normalize(System.Text.NormalizationForm.FormC) == request.Word.Normalize(System.Text.NormalizationForm.FormC))
+                        .Where(word => string.IsNullOrWhiteSpace(queryWord) ||
+                            word.Normalize(System.Text.NormalizationForm.FormC) == queryWord.Trim().Normalize(System.Text.NormalizationForm.FormC))
                         .ToArray() ?? Array.Empty<string>(),
                 });
         });
