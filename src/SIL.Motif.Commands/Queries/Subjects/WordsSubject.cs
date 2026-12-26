@@ -302,6 +302,8 @@ internal static class WordsSubject
                 [.. spelled.Select(pair => pair.New).Distinct()], next + " --where 'twin.in-corpus is true'");
         if (!TrySample(request.Sample, out var sample, out var seed))
             return Refuse("--sample is n or n:seed, whole numbers; n is at least 1.", "sample", [], next + " --sample 20:7");
+        SIL.Motif.Host.Texts.ScriptWordIndex? scriptWords = null;
+        SIL.Motif.Host.Texts.ScriptWordIndex ScriptWords() => scriptWords ??= ScriptSpellingLookup.ReadIndex(request.ProjectPath);
         DeclaredReadingChanges? declaredChanges = null;
         if (request.ExpectLoss is not null || request.ExpectChanged is not null || request.ExpectGoldDoubled is not null)
         {
@@ -314,7 +316,15 @@ internal static class WordsSubject
             var (declared, problem, refusal) = DeclaredReadingChanges.Read(request.ExpectLoss, request.ExpectChanged, request.ExpectGoldDoubled);
             if (refusal is not null) return CommandOutcome<JsonObject>.Refused(refusal);
             if (declared is null) return Refuse(problem!, expectFlag, [], expectNext);
-            declaredChanges = declared;
+            var resolvedDeclared = declared.ResolveWith(ScriptWords());
+            if (!resolvedDeclared.Succeeded) return CommandOutcome<JsonObject>.Refused(resolvedDeclared.Refusal!);
+            declaredChanges = resolvedDeclared.Value!;
+        }
+        if (!string.IsNullOrWhiteSpace(request.Where) && !string.IsNullOrWhiteSpace(request.ProjectPath))
+        {
+            var resolvedWhere = ScriptSpellingLookup.ResolveWhereWords(ScriptWords(), request.Where, "form");
+            if (!resolvedWhere.Succeeded) return CommandOutcome<JsonObject>.Refused(resolvedWhere.Refusal!);
+            if (resolvedWhere.Value != request.Where) request = request with { Where = resolvedWhere.Value };
         }
         // Reads share one Baseline load, released before a grammar is built or parsed to bound peak memory.
         using var baselineReads = BaselineReadScope.Begin();

@@ -180,6 +180,12 @@ public static class ComposeAdvisoryCodes
     /// system, or repeats an identical combining mark/virama not matched as a single grapheme. Advisory only.
     /// </summary>
     public const string UnsegmentableForm = "compose.unsegmentable-form";
+
+    /// <summary>
+    /// A stem analysis moved to a new inflection class still carries closed <c>MsFeatures</c> that none of that
+    /// class's restricted affixes accept. Advisory only.
+    /// </summary>
+    public const string StemClassFeatureConflict = "compose.stem-class-feature-conflict";
 }
 
 /// <summary>
@@ -291,6 +297,19 @@ public sealed record ProposalTextChangedResponse(string ProposalId, string Field
     /// <summary>Problems in a <c>motif-query</c> or <c>motif-show</c> block of the Rationale, which is stored as written all the same; empty when there are none.</summary>
     public IReadOnlyList<string> Warnings { get; init; } = [];
 }
+
+/// <summary>The non-mutating check result for a Rationale read as FieldWorks Markdown.</summary>
+/// <param name="Clean">Whether the text has no findings a reader would see as wrong.</param>
+/// <param name="Findings">The findings with 1-based line and column; empty when clean.</param>
+/// <param name="Warnings">Advisory warnings from <c>motif-query</c> or <c>motif-show</c> blocks.</param>
+/// <param name="Text">The text as it would be stored when clean (with automatic blank lines before lists, escaped raw angle brackets, LF endings, trimmed trailing whitespace, and link GUIDs).</param>
+/// <param name="Normalized">Whether the stored text would differ from the input text.</param>
+public sealed record ProposalTextCheckResponse(
+    bool Clean,
+    IReadOnlyList<TextFinding> Findings,
+    IReadOnlyList<string> Warnings,
+    string Text,
+    bool Normalized);
 
 /// <summary>A Comment was added, edited or deleted on a Proposal.</summary>
 /// <param name="ProposalId">The Proposal the Comment is on.</param>

@@ -1991,7 +1991,8 @@
       "draft": "Draft name.",
       "target": "Id of the stem analysis whose inflection class changes.",
       "expectedInflectionClass": "Id of the class the stem analysis has now, or null when it has none.",
-      "inflectionClass": "Id of the class to set, or null to clear it."
+      "inflectionClass": "Id of the class to set, or null to clear it.",
+      "clearFeatures": "Optional boolean (default false). When true, clears the stem analysis's MsFeatures alongside the class edit."
     },
     "goals": [
       "Assign a stem to its noun class",

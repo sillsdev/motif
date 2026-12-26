@@ -39,6 +39,12 @@ internal static class ReadingsSubject
         if (query.Group?.Any(name => name == GuideSubject.Column) == true)
             return SubjectEngine.Refuse<JsonObject>(subject, "guide lists several sections for a Reading, so a group cannot count by it; group by another column, or read the rows with --where 'guide is <section>'.",
                 "group", [], next + " --where 'guide exists'");
+        if (!string.IsNullOrWhiteSpace(query.Where))
+        {
+            var resolvedWhere = ScriptSpellingLookup.ResolveWhereWords(ScriptSpellingLookup.ReadIndex(request.ProjectPath), query.Where, "word");
+            if (!resolvedWhere.Succeeded) return CommandOutcome<JsonObject>.Refused(resolvedWhere.Refusal!);
+            if (resolvedWhere.Value != query.Where) query = query with { Where = resolvedWhere.Value };
+        }
         var plan = SubjectEngine.Plan(subject, query);
         if (!plan.Succeeded) return CommandOutcome<JsonObject>.Refused(plan.Refusal!);
         var needed = plan.Value!.Needed;

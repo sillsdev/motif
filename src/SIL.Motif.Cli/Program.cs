@@ -371,7 +371,7 @@ private static (Dictionary<string, string> Flags, List<string> Positionals, IRea
                 positionals.Add(token);
                 continue;
             }
-            if (name is "latest" or "invocations" or "wait-terminal" or "refresh-report" or "trace" or "apply" or "bulk" or "effects" or "no-background" or "verbose" or "replace" or "json" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "affected" or "thorough" or "no-wait" or "with-counts" or "no-run" or "with-store" or "build" or "validate" or "claims" || (tokens.Length > 0 && tokens[0] == "backlog" && name is "done" or "open" or "closed" or "question" or "blocked" or "cascade" or "no-parent"))
+            if (name is "latest" or "invocations" or "wait-terminal" or "refresh-report" or "trace" or "apply" or "bulk" or "effects" or "no-background" or "verbose" or "replace" or "json" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "affected" or "thorough" or "no-wait" or "with-counts" or "no-run" or "with-store" or "build" or "validate" or "claims" or "check" || (tokens.Length > 0 && tokens[0] == "backlog" && name is "done" or "open" or "closed" or "question" or "blocked" or "cascade" or "no-parent"))
             {
                 Set(name, "true");
                 continue;
@@ -622,7 +622,8 @@ try
 
     // A named project is upserted into the machine store (ADR 0023 decision 4), never by a Read verb.
     if (flags.TryGetValue("project", out var projectForRegistry) && command?.Agent != AgentClass.Read &&
-        commandName is not ("project initialize" or "project copy" or "project tag" or "project tag --set" or "store relocate" or "hand-analysis check"))
+        commandName is not ("project initialize" or "project copy" or "project tag" or "project tag --set" or "store relocate" or "hand-analysis check") &&
+        !(commandName == "proposal rationale" && flags.ContainsKey("check")))
     {
         var recordFailure = RecordKnownProject(projectForRegistry, ResolveRoot());
         // An unrecorded project's jobs never run: refuse now.
@@ -2380,30 +2381,54 @@ try
                 }
                 break;
             }
-            if (positionals.Count == 2 && positionals[0] == "rationale")
+            if (positionals.Count >= 1 && positionals[0] == "rationale" &&
+                (positionals.Count == 2 || flags.ContainsKey("check")))
             {
-                var textUsage = UsageLineFor("proposal rationale");
-                var textParsed = CliOptionParser.Parse(SyntaxFor("proposal rationale"), rest, commandWordCount: 1);
+                var isCheck = flags.ContainsKey("check");
+                var textUsage = UsageLineFor("proposal rationale", isCheck ? 1 : 0);
+                var textParsed = CliOptionParser.Parse(SyntaxFor("proposal rationale"), rest, commandWordCount: 1,
+                    enforceRequired: !isCheck, enforceGroups: !isCheck);
                 if (!textParsed.Ok) return Usage(textUsage, asJson);
-                var textProject = textParsed.GetValue("project")!;
+                if (isCheck)
+                {
+                    if (textParsed.Positionals.Count > 0 || textParsed.HasOption("author") || textParsed.HasOption("person"))
+                        return Usage("--check only checks the text and does not write a Proposal; omit <proposalId>, --author and --person. " + textUsage, asJson);
+                    var hasText = textParsed.HasOption("text");
+                    var hasFile = textParsed.HasOption("file");
+                    if (hasText == hasFile)
+                        return Usage("Give exactly one of --text or --file. " + textUsage, asJson);
+                }
+                var textProject = textParsed.GetValue("project");
                 var textBody = textParsed.GetValue("text") ?? "";
                 if (textParsed.GetValue("file") is { } textFile)
                 {
-                    if (GuardInputRead(textFile, textProject, "file") is { } textRefused)
+                    if (GuardInputRead(textFile, textProject, "file", allowStdin: true) is { } textRefused)
                     {
                         result = RenderCommand(CommandOutcome<object>.Refused(textRefused));
                         break;
                     }
-                    if (!File.Exists(textFile))
-                        return Usage("The file '" + textFile + "' does not exist. " + textUsage, asJson);
-                    textBody = File.ReadAllText(textFile);
+                    if (textFile == "-")
+                    {
+                        textBody = InvocationInput.ReadAllStdin();
+                    }
+                    else
+                    {
+                        if (!File.Exists(textFile))
+                            return Usage("The file '" + textFile + "' does not exist. " + textUsage, asJson);
+                        textBody = File.ReadAllText(textFile);
+                    }
+                }
+                if (isCheck)
+                {
+                    result = RenderCommand(ProposalTexts.CheckText(new CheckRationaleTextRequest(textBody, textProject)));
+                    break;
                 }
                 var rationaleAuthor = textParsed.GetValue("author");
                 if (rationaleAuthor is null && textParsed.HasOption("person"))
                     return Usage("--person names who is speaking for the --author; give --author as well. " + textUsage,
                         asJson);
                 result = RenderCommand(ProposalTexts.SetRationale(new SetRationaleRequest(
-                    textProject, CliProductVersion(), textParsed.Positionals[0], textBody, rationaleAuthor,
+                    textProject!, CliProductVersion(), textParsed.Positionals[0], textBody, rationaleAuthor,
                     rationaleAuthor is null ? null : textParsed.GetValue("person") ?? Environment.UserName)));
                 break;
             }
@@ -4586,10 +4611,10 @@ static bool TryReadCheckCeiling(string? text, ulong fallback, out ulong value)
 }
 
 /// <summary>The printed usage line <see cref="CommandCatalog"/> holds for a command name.</summary>
-static string UsageLineFor(string commandName)
+static string UsageLineFor(string commandName, int index = 0)
 {
     if (CommandCatalog.Find(commandName)?.Cli is { UsageLines.Count: > 0 } cli)
-        return cli.UsageLines[0];
+        return cli.UsageLines[index < cli.UsageLines.Count ? index : 0];
     throw new InvalidOperationException($"No usage line catalogued for '{commandName}'.");
 }
 

@@ -84,11 +84,10 @@ public static partial class ProposalCommands
 
     // Reads the scratch project after every intent, for advice that depends on objects rather than intents.
     private static List<ComposeAdvisory> ScratchAdvisories(LcmCache cache, IReadOnlyList<ComposeStep> steps,
-        IReadOnlyList<(JsonElement Input, OperationEnvelope[] Added)> results)
+        IReadOnlyList<(JsonElement Input, OperationEnvelope[] Added)> results, ref bool lastApplied)
     {
         var advisories = LiteralEnvironmentAdvisories(cache, steps, results);
         advisories.AddRange(UnsegmentableFormAdvisories(cache, steps, results));
-        var lastApplied = false;
         var stemNameSteps = Enumerable.Range(0, Math.Min(steps.Count, results.Count))
             .Where(index => steps[index].Verb is "compose-author-compound-rule" or "compose-edit-compound-rule"
                 or "compose-author-stem-name" or "compose-edit-stem-allomorph-stem-name").ToArray();
@@ -97,7 +96,7 @@ public static partial class ProposalCommands
             try
             {
                 // The last intent is left off the scratch while composing, so it is applied once before reading.
-                if (results.Count == steps.Count)
+                if (!lastApplied && results.Count == steps.Count)
                 {
                     ApplyToScratch(cache, results[^1].Added);
                     lastApplied = true;
@@ -124,7 +123,10 @@ public static partial class ProposalCommands
         {
             // The last intent is left off the scratch while composing, so its class is counted after applying it here.
             if (!lastApplied && results.Count == steps.Count && assigned.Values.Any(at => at.Contains(steps.Count - 1)))
+            {
                 ApplyToScratch(cache, results[^1].Added);
+                lastApplied = true;
+            }
         }
         catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
         {
@@ -139,6 +141,47 @@ public static partial class ProposalCommands
                 stemClasses.Count(stemClass => Within(stemClass, inflectionClass)) != 1) continue;
             advisories.Add(new(ComposeAdvisoryCodes.OneStemInflectionClass,
                 OneStemInflectionClassMessage(inflectionClass.Name.BestAnalysisAlternative.Text, "after these intents"), at));
+        }
+        return advisories;
+    }
+
+    // Checks moved stems' MsFeatures after every step has run, so clearFeatures or removals silence the warning.
+    private static List<ComposeAdvisory> StemClassFeatureConflictAdvisories(LcmCache cache,
+        IReadOnlyList<ComposeStep> steps, IReadOnlyList<(JsonElement Input, OperationEnvelope[] Added)> results,
+        ref bool lastApplied)
+    {
+        var moved = new Dictionary<Guid, List<int>>();
+        for (var index = 0; index < steps.Count && index < results.Count; index++)
+        {
+            if (steps[index].Verb != "compose-edit-stem-inflection-class") continue;
+            var setOp = results[index].Added.FirstOrDefault(op =>
+                op.Kind == Runner.Operations.MoStemMsaInflectionClassOperationKinds.SetInflectionClass && op.Target is not null);
+            if (setOp?.Target is not { } target) continue;
+            if (!moved.TryGetValue(target.ToGuid(), out var at)) moved[target.ToGuid()] = at = [];
+            at.Add(index);
+        }
+        if (moved.Count == 0) return [];
+        try
+        {
+            if (!lastApplied && results.Count == steps.Count && results[^1].Added.Length > 0)
+            {
+                ApplyToScratch(cache, results[^1].Added);
+                lastApplied = true;
+            }
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
+        {
+            return [];
+        }
+        var advisories = new List<ComposeAdvisory>();
+        foreach (var (msaGuid, at) in moved)
+        {
+            if (!cache.ServiceLocator.ObjectRepository.TryGetObject(msaGuid, out var found) ||
+                found is not IMoStemMsa msa || msa.InflectionClassRA is not { } inflectionClass) continue;
+            var conflicts = Runner.Operations.StemInflectionClassFeatureWarnings.FindConflicts(cache, msa, inflectionClass);
+            if (conflicts.Count == 0) continue;
+            advisories.Add(new(ComposeAdvisoryCodes.StemClassFeatureConflict,
+                Runner.Operations.StemInflectionClassFeatureWarnings.Message(msa, inflectionClass, conflicts), at));
         }
         return advisories;
     }

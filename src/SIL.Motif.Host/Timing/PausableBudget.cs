@@ -122,6 +122,7 @@ internal sealed class PausableBudget : IDisposable
 
     private TimeSpan RemainingLocked()
     {
+        if (_limit == Timeout.InfiniteTimeSpan) return Timeout.InfiniteTimeSpan;
         var remaining = _limit - ActiveElapsedLocked();
         return remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;
     }
@@ -130,7 +131,7 @@ internal sealed class PausableBudget : IDisposable
     {
         _timer?.Dispose();
         _timer = null;
-        if (_disposed || _cancelled || _waitDepth > 0) return false;
+        if (_disposed || _cancelled || _waitDepth > 0 || _limit == Timeout.InfiniteTimeSpan) return false;
         var remaining = RemainingLocked();
         if (remaining <= TimeSpan.Zero)
         {

@@ -77,6 +77,9 @@
               "type": "null"
             }
           ]
+        },
+        "clearFeatures": {
+          "type": "boolean"
         }
       },
       "required": [

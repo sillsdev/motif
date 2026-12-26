@@ -36,6 +36,24 @@ public sealed class DeclaredReadingChanges
         return all;
     }
 
+    /// <summary>Resolves all declared words through the Baseline's script word index, refusing unresolved or ambiguous ones.</summary>
+    internal CommandOutcome<DeclaredReadingChanges> ResolveWith(SIL.Motif.Host.Texts.ScriptWordIndex index)
+    {
+        ArgumentNullException.ThrowIfNull(index);
+        if (index.IsEmpty || (_lost.Count == 0 && _changed.Count == 0 && _doubled.Count == 0))
+            return CommandOutcome<DeclaredReadingChanges>.Success(this);
+        var keys = AllDeclaredKeys().ToArray();
+        var resolution = index.Apply(keys);
+        if (SIL.Motif.Commands.Queries.ScriptWordRefusal.For(resolution) is { } refusal)
+            return CommandOutcome<DeclaredReadingChanges>.Refused(refusal);
+        var mapped = new Dictionary<string, string>(keys.Length, StringComparer.Ordinal);
+        for (var i = 0; i < keys.Length; i++) mapped[keys[i]] = resolution.Words[i];
+        IReadOnlyList<string> Map(HashSet<string> set) =>
+            set.Count == 0 ? [] : set.Select(key => mapped[key]).ToArray();
+        return CommandOutcome<DeclaredReadingChanges>.Success(
+            new DeclaredReadingChanges(Map(_lost), Map(_changed), Map(_doubled)));
+    }
+
     /// <summary>The key a word is matched by: its NFD form, so a precomposed and a decomposed spelling are one word.</summary>
     public static string Key(string word) => word.Normalize(NormalizationForm.FormD);
 

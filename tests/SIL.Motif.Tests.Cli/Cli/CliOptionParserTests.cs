@@ -549,6 +549,51 @@ public sealed class CliOptionParserTests : IDisposable
         Assert.Equal(1, CliInProcess.Run(_root, null, true, "remove-pending-change").ExitCode);
         Assert.Equal(1, CliInProcess.Run(_root, null, true, "proposal", "review").ExitCode);
         Assert.Equal(1, CliInProcess.Run(_root, null, true, "guide", "source", "list").ExitCode);
+
+        var file = Path.Combine(_root, "rationale-check.md");
+        File.WriteAllText(file, "Summary:\n- one\n- two");
+        var checkOk = CliInProcess.Run(_root, null, true, "proposal", "rationale", "--check", "--file", file, "--json");
+        Assert.Equal(0, checkOk.ExitCode);
+        using (var doc = System.Text.Json.JsonDocument.Parse(checkOk.Output))
+        {
+            Assert.True(doc.RootElement.GetProperty("clean").GetBoolean());
+            Assert.True(doc.RootElement.GetProperty("normalized").GetBoolean());
+        }
+
+        var checkBad = CliInProcess.Run(_root, null, true, "proposal", "rationale", "--check", "--text", "Intro.\n\n3. a\n4. b", "--json");
+        Assert.Equal(2, checkBad.ExitCode);
+        Assert.Contains("proposal.rationale-findings", checkBad.Error + checkBad.Output, StringComparison.Ordinal);
+        Assert.Contains("3:1 motif.list.renumbered", checkBad.Error + checkBad.Output, StringComparison.Ordinal);
+
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "proposal", "rationale", "--check", "--text", "ok", "--author", "Bot").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "proposal", "rationale", "--check").ExitCode);
+
+        var checkPerson = CliInProcess.Run(_root, null, true, "proposal", "rationale", "--check", "--person", "John", "--text", "ok");
+        Assert.Equal(1, checkPerson.ExitCode);
+        Assert.Contains("proposal rationale --check ", checkPerson.Error + checkPerson.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("--author <label>", checkPerson.Error + checkPerson.Output, StringComparison.Ordinal);
+
+        var checkBoth = CliInProcess.Run(_root, null, true, "proposal", "rationale", "--check", "--text", "a", "--file", file);
+        Assert.Equal(1, checkBoth.ExitCode);
+        Assert.Contains("proposal rationale --check ", checkBoth.Error + checkBoth.Output, StringComparison.Ordinal);
+
+        var checkPositional = CliInProcess.Run(_root, null, true, "proposal", "rationale", "--check", "p1", "--text", "ok");
+        Assert.Equal(1, checkPositional.ExitCode);
+        Assert.Contains("proposal rationale --check ", checkPositional.Error + checkPositional.Output, StringComparison.Ordinal);
+
+        Assert.DoesNotContain("--check", CommandCatalog.Find("proposal rationale")!.Cli!.UsageLines[0], StringComparison.Ordinal);
+
+        var checkWorker = Path.Combine(_root, "check-readonly-worker");
+        var checkProjectDir = Path.Combine(_root, "check-readonly-project");
+        Directory.CreateDirectory(checkWorker);
+        Directory.CreateDirectory(checkProjectDir);
+        var checkFwData = Path.Combine(checkProjectDir, "Sample.fwdata");
+        File.WriteAllText(checkFwData, string.Empty);
+        var beforeProjectEntries = Directory.GetFileSystemEntries(checkProjectDir).Order(StringComparer.Ordinal).ToArray();
+        var checkWithProject = CliInProcess.Run(checkWorker, null, true, "proposal", "rationale", "--check", "--project", checkFwData, "--file", file, "--json");
+        Assert.Equal(0, checkWithProject.ExitCode);
+        Assert.False(File.Exists(Path.Combine(checkWorker, "motif.db")));
+        Assert.Equal(beforeProjectEntries, Directory.GetFileSystemEntries(checkProjectDir).Order(StringComparer.Ordinal).ToArray());
     }
 
     [Fact]

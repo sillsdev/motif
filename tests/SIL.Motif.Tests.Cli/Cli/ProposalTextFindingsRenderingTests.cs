@@ -28,4 +28,17 @@ public sealed class ProposalTextFindingsRenderingTests
         Assert.Contains("1:9 fwmd.link.not-found", withFindings, StringComparison.Ordinal);
         Assert.Equal($"Comment 3 added on Proposal p-1.{Environment.NewLine}", clean);
     }
+
+    [Fact]
+    public void RenderTextCheckReportsCleanNormalizedAndWarnings()
+    {
+        var clean = ProposalCommandRenderer.RenderTextCheck(
+            new ProposalTextCheckResponse(true, [], [], "Plain.", false));
+        var normalized = ProposalCommandRenderer.RenderTextCheck(
+            new ProposalTextCheckResponse(true, [], ["line 2: bad block"], "Why:\n\n- a", true));
+
+        Assert.Equal($"Rationale is clean.{Environment.NewLine}", clean);
+        Assert.Contains("would be normalized", normalized, StringComparison.Ordinal);
+        Assert.Contains("warning: line 2: bad block", normalized, StringComparison.Ordinal);
+    }
 }

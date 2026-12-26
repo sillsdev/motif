@@ -232,12 +232,9 @@ public static class Trials
             try { completion = ReadCompletion(candidate.Job.ResultJson); }
             catch (Exception exception) when (exception is JsonException or InvalidDataException) { continue; }
             if (completion is null) continue;
-            var dropped = completion.DroppedGrammar
-                ?? DroppedGrammar.NotChecked("The Trial recorded no dropped-grammar check.");
-            if (!dropped.Checked)
-                dropped = DroppedGrammar.NotChecked((dropped.NotCheckedReason ?? "No reason was recorded.").TrimEnd('.') +
-                    ", in Trial job " + candidate.Job.JobId + " (read `motif jobs show " + candidate.Job.JobId +
-                    " --project <fwdata>`)");
+            var dropped = WithTrialJobContext(
+                completion.DroppedGrammar ?? DroppedGrammar.NotChecked("The Trial recorded no dropped-grammar check."),
+                candidate.Job.JobId);
             foreach (var assessmentId in completion.AssessmentIds) byAssessment.TryAdd(assessmentId, dropped);
         }
         return byAssessment;
@@ -295,8 +292,15 @@ public static class Trials
         try { completion = ReadCompletion(job.ResultJson); }
         catch (Exception exception) when (exception is JsonException or InvalidDataException) { return null; }
         return completion is null ? null
-            : completion.DroppedGrammar ?? DroppedGrammar.NotChecked("The Trial recorded no dropped-grammar check.");
+            : WithTrialJobContext(
+                completion.DroppedGrammar ?? DroppedGrammar.NotChecked("The Trial recorded no dropped-grammar check."),
+                jobId);
     }
+
+    private static DroppedGrammar WithTrialJobContext(DroppedGrammar dropped, string jobId) =>
+        dropped.Checked ? dropped
+            : DroppedGrammar.NotChecked((dropped.NotCheckedReason ?? "No reason was recorded.").TrimEnd('.') +
+                ", in Trial job " + jobId + " (read `motif jobs show " + jobId + " --project <fwdata>`)");
 
     /// <summary>
     /// The Assessment ids that working-set Trials of this Proposal recorded: they measured only a chosen word list,

@@ -78,8 +78,15 @@ public static class ReportCommands
             }
         }
         var absent = CommandOutcome<ReportResponse>.Refused(AbsentRefusal(request));
-        return ProjectStoreCommand.ReadExisting(request.FwDataPath, absent, (database, _) =>
+        return ProjectStoreCommand.ReadExisting(request.FwDataPath, absent, (database, project) =>
         {
+            var queryWord = request.Word;
+            if (!string.IsNullOrWhiteSpace(queryWord))
+            {
+                var resolved = SIL.Motif.Commands.Queries.ScriptSpellingLookup.ResolveWord(database, project, queryWord);
+                if (!resolved.Succeeded) return CommandOutcome<ReportResponse>.Refused(resolved.Refusal!);
+                queryWord = resolved.Value;
+            }
             IReportProducer producer;
             try
             {
@@ -120,7 +127,7 @@ public static class ReportCommands
                     record is null
                         ? ReportInput.MissingCapability("Assessment")
                         : ReportInput.FromAssessment(record.ToReportable()),
-                    new ReportQuery(request.Word, request.Text), AssessorCatalog.Empty);
+                    new ReportQuery(queryWord, request.Text), AssessorCatalog.Empty);
             }
             catch (ReportRefusalException exception)
             {
@@ -140,8 +147,8 @@ public static class ReportCommands
                     CompletedSearches = rendered.CompletedSearches,
                     SelectionWords = record.Words?
                         .Select(word => word.Word)
-                        .Where(word => string.IsNullOrWhiteSpace(request.Word) ||
-                            word.Normalize(System.Text.NormalizationForm.FormC) == request.Word.Normalize(System.Text.NormalizationForm.FormC))
+                        .Where(word => string.IsNullOrWhiteSpace(queryWord) ||
+                            word.Normalize(System.Text.NormalizationForm.FormC) == queryWord.Trim().Normalize(System.Text.NormalizationForm.FormC))
                         .ToArray() ?? Array.Empty<string>(),
                 });
         });

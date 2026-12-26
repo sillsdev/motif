@@ -20,6 +20,7 @@ public sealed class GrammarObjectSubjectReaders(LcmCache cache, string? projectN
     public IEnumerable<SubjectRow> Objects(IReadOnlySet<string> needed)
     {
         var details = needed.Contains("detail") ? Details() : null;
+        var stemCounts = needed.Contains("stem-count") ? StemCounts() : null;
         foreach (var found in Enumerate())
         {
             var id = Id(found.Object);
@@ -73,6 +74,15 @@ public sealed class GrammarObjectSubjectReaders(LcmCache cache, string? projectN
                     ILexEntryInflType inflType => SlotNames(inflType.SlotsRC),
                     _ => null,
                 };
+            if (needed.Contains("subclasses"))
+                values["subclasses"] = found.Object is IMoInflClass withSubclasses
+                    ? new JsonArray([.. withSubclasses.SubclassesOC.Select(sub => Label(sub.Name) ?? Id(sub))
+                        .Order(StringComparer.Ordinal).Select(name => (JsonNode?)name)])
+                    : null;
+            if (needed.Contains("stem-count"))
+                values["stem-count"] = found.Object is IMoInflClass countedClass
+                    ? stemCounts!.GetValueOrDefault(countedClass.Guid)
+                    : null;
             if (needed.Contains("uses")) values["uses"] = Users(found.Object, found.Class).Count;
             var compound = found.Object as IMoCompoundRule;
             if (needed.Contains("kind")) values["kind"] = compound is null ? null : compound is IMoEndoCompound ? "endo" : "exo";
@@ -97,6 +107,16 @@ public sealed class GrammarObjectSubjectReaders(LcmCache cache, string? projectN
             if (needed.Contains("detail")) values["detail"] = details!.TryGetValue(id, out var detail) ? detail.DeepClone() : null;
             yield return new SubjectRow(id, values);
         }
+    }
+
+    // One pass over all stem analyses counts direct members per inflection class (skipping compound MSAs).
+    private Dictionary<Guid, int> StemCounts()
+    {
+        var counts = new Dictionary<Guid, int>();
+        foreach (var msa in cache.ServiceLocator.GetInstance<IMoStemMsaRepository>().AllInstances())
+            if (msa.Owner is ILexEntry && msa.InflectionClassRA is { } cls)
+                counts[cls.Guid] = counts.GetValueOrDefault(cls.Guid) + 1;
+        return counts;
     }
 
     // Word order: outermost prefix slot first, the stem, then the suffix slots.

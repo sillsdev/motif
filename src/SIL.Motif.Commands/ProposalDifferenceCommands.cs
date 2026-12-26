@@ -213,6 +213,12 @@ public static class ProposalDifferenceCommands
         if (cancellationToken.IsCancellationRequested) return Cancelled();
         return ProjectStoreCommand.Run(request.ProjectPath, MotifProductVersion.CurrentText, (database, project) =>
         {
+            if (word is not null)
+            {
+                var resolved = SIL.Motif.Commands.Queries.ScriptSpellingLookup.ResolveWord(database, project, word);
+                if (!resolved.Succeeded) return CommandOutcome<ProposalDifferenceResponse>.Refused(resolved.Refusal!);
+                word = Nfd(resolved.Value!);
+            }
             if (!CanonicalId.TryParse(request.ProposalId, out _))
                 return Refuse("difference.invalid-proposal", FailureReason.InvalidArgument,
                     "The Proposal id is not a Motif id. Use an id that `motif proposals` lists.");

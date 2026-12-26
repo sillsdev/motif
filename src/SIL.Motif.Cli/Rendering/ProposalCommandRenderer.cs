@@ -56,6 +56,7 @@ public static class ProposalCommandRenderer
             PromoteGlossAddedResponse r => RenderPromoteGlossAdded(r),
             DraftFieldChangedResponse r => $"Set {r.Field} on draft '{r.DraftName}'.{Environment.NewLine}",
             ProposalTextChangedResponse r => RenderTextChanged(r),
+            ProposalTextCheckResponse r => RenderTextCheck(r),
             ProposalCommentChangedResponse r => RenderCommentChanged(r),
             ProposalPictureChangedResponse r => RenderPictureChanged(r),
             ProposalPicturesResponse r => RenderPictures(r),
@@ -289,6 +290,16 @@ public static class ProposalCommandRenderer
         var text = $"Wrote the {response.Field} on Proposal {response.ProposalId}.{Environment.NewLine}" +
             Findings(response.Findings, "It cannot be finalized until these are fixed:");
         return response.CommentsChanged ? text + CommentsNewer : text;
+    }
+
+    internal static string RenderTextCheck(ProposalTextCheckResponse response)
+    {
+        var sb = new StringBuilder(response.Normalized
+            ? "Rationale is clean (would be normalized when saved, e.g. blank lines before lists or escaped <)."
+            : "Rationale is clean.").Append(Environment.NewLine);
+        foreach (var warning in response.Warnings)
+            sb.Append("warning: ").Append(warning).Append(Environment.NewLine);
+        return sb.ToString();
     }
 
     internal static string RenderCommentChanged(ProposalCommentChangedResponse response)

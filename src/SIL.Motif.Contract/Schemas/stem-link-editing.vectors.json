@@ -216,6 +216,46 @@
         ]
       },
       "valid": false
+    },
+    {
+      "shape": "EditStemInflectionClass",
+      "input": {
+        "target": "AAAAAAAAAAAAAAAAAAAAAQ",
+        "expectedInflectionClass": "AAAAAAAAAAAAAAAAAAAAAg",
+        "inflectionClass": "AAAAAAAAAAAAAAAAAAAAAw",
+        "clearFeatures": true
+      },
+      "valid": true
+    },
+    {
+      "shape": "EditStemInflectionClass",
+      "input": {
+        "target": "AAAAAAAAAAAAAAAAAAAAAQ",
+        "expectedInflectionClass": "AAAAAAAAAAAAAAAAAAAAAg",
+        "inflectionClass": "AAAAAAAAAAAAAAAAAAAAAw",
+        "clearFeatures": false
+      },
+      "valid": true
+    },
+    {
+      "shape": "EditStemInflectionClass",
+      "input": {
+        "target": "AAAAAAAAAAAAAAAAAAAAAQ",
+        "expectedInflectionClass": "AAAAAAAAAAAAAAAAAAAAAg",
+        "inflectionClass": "AAAAAAAAAAAAAAAAAAAAAw",
+        "clearFeatures": "yes"
+      },
+      "valid": false
+    },
+    {
+      "shape": "EditStemInflectionClass",
+      "input": {
+        "target": "AAAAAAAAAAAAAAAAAAAAAQ",
+        "expectedInflectionClass": "AAAAAAAAAAAAAAAAAAAAAg",
+        "inflectionClass": "AAAAAAAAAAAAAAAAAAAAAw",
+        "clearFeatures": null
+      },
+      "valid": false
     }
   ]
 }
