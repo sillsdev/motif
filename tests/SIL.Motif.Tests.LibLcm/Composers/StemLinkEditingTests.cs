@@ -233,6 +233,35 @@ public sealed class StemLinkEditingTests(PristineProjectFixture pristine)
         Assert.Equal(before, BaselineSemanticDigest.Compute(cache));
     }
 
+    [Fact]
+    public void ClearFeaturesDeletesMsFeaturesAlongsideOrWithoutAClassChange()
+    {
+        using var cache = pristine.NewScratch();
+        var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
+        var clsA = AddInflectionClass(cache, category, "classA");
+        var clsB = AddInflectionClass(cache, category, "classB");
+        var (_, msaWithFeatures, _) = AddStem(cache, "rootOne", category, clsA);
+        var (_, msaWithoutFeatures, _) = AddStem(cache, "rootTwo", category, clsA);
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            Get<IMoStemMsa>(cache, msaWithFeatures).MsFeaturesOA = cache.ServiceLocator.GetInstance<IFsFeatStrucFactory>().Create());
+
+        var moveAndClear = EditStemInflectionClassComposer.Build(cache, new(msaWithFeatures, clsA, clsB, ClearFeatures: true));
+        Assert.Equal([MoStemMsaInflectionClassOperationKinds.SetInflectionClass, MoStemMsaMsFeaturesOperationKinds.DeleteMsFeatures],
+            moveAndClear.Select(op => op.Kind).ToArray());
+
+        var moveNoFeatures = EditStemInflectionClassComposer.Build(cache, new(msaWithoutFeatures, clsA, clsB, ClearFeatures: true));
+        Assert.Equal([MoStemMsaInflectionClassOperationKinds.SetInflectionClass], moveNoFeatures.Select(op => op.Kind).ToArray());
+
+        var sameClassClear = EditStemInflectionClassComposer.Build(cache, new(msaWithFeatures, clsA, clsA, ClearFeatures: true));
+        Assert.Equal([MoStemMsaMsFeaturesOperationKinds.DeleteMsFeatures], sameClassClear.Select(op => op.Kind).ToArray());
+
+        Assert.Empty(EditStemInflectionClassComposer.Build(cache, new(msaWithoutFeatures, clsA, clsA, ClearFeatures: true)));
+
+        ApplyOps(cache, moveAndClear);
+        Assert.Equal(clsB.ToGuid(), Get<IMoStemMsa>(cache, msaWithFeatures).InflectionClassRA.Guid);
+        Assert.Null(Get<IMoStemMsa>(cache, msaWithFeatures).MsFeaturesOA);
+    }
+
     private static CanonicalId Alias(CanonicalId id) => CanonicalId.Parse("link:" + id.Value);
 
     private static CanonicalId AddChildCategory(LcmCache cache, CanonicalId parent)

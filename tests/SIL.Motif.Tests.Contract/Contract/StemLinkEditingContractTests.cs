@@ -40,8 +40,25 @@ public sealed class StemLinkEditingContractTests
             if (vector.GetProperty("valid").GetBoolean()) { Parse(); accepted++; }
             else { Assert.ThrowsAny<Exception>(Parse); refused++; }
         }
-        Assert.Equal(6, accepted);
-        Assert.Equal(18, refused);
+        Assert.Equal(8, accepted);
+        Assert.Equal(20, refused);
+    }
+
+    [Fact]
+    public void EditStemInflectionClassClearFeaturesIsOptionalBoolean()
+    {
+        using var document = Read("schema");
+        var shape = document.RootElement.GetProperty("$defs").GetProperty("EditStemInflectionClass");
+        var required = shape.GetProperty("required").EnumerateArray().Select(item => item.GetString()).ToArray();
+        Assert.DoesNotContain("clearFeatures", required);
+        Assert.Equal("boolean", shape.GetProperty("properties").GetProperty("clearFeatures").GetProperty("type").GetString());
+
+        using var omitted = JsonDocument.Parse("""{"target":"AAAAAAAAAAAAAAAAAAAAAQ","expectedInflectionClass":null,"inflectionClass":"AAAAAAAAAAAAAAAAAAAAAg"}""");
+        Assert.False(EditStemInflectionClassIntentParser.Parse(omitted.RootElement).ClearFeatures);
+        using var enabled = JsonDocument.Parse("""{"target":"AAAAAAAAAAAAAAAAAAAAAQ","expectedInflectionClass":null,"inflectionClass":"AAAAAAAAAAAAAAAAAAAAAg","clearFeatures":true}""");
+        Assert.True(EditStemInflectionClassIntentParser.Parse(enabled.RootElement).ClearFeatures);
+        using var disabled = JsonDocument.Parse("""{"target":"AAAAAAAAAAAAAAAAAAAAAQ","expectedInflectionClass":null,"inflectionClass":"AAAAAAAAAAAAAAAAAAAAAg","clearFeatures":false}""");
+        Assert.False(EditStemInflectionClassIntentParser.Parse(disabled.RootElement).ClearFeatures);
     }
 
     [Theory]

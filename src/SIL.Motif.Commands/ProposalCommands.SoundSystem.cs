@@ -935,14 +935,18 @@ public static partial class ProposalCommands
                 }
                 if (expansionFailures.Count > 0) throw new ComposeStepFailures(expansionFailures);
                 // Assigned, not appended, so a retried read leaves one copy.
-                entryAdvisories = [.. nearDuplicateAdvisories, .. simultaneousOverlapAdvisories];
+                var lastApplied = false;
+                var composedResults = results.Select(result => (result.Input, result.Added)).ToArray();
                 if (advisories is not null)
                 {
-                    var composedResults = results.Select(result => (result.Input, result.Added)).ToArray();
-                    scratchAdvisories = [.. ScratchAdvisories(cache, steps, composedResults),
+                    scratchAdvisories = [.. ScratchAdvisories(cache, steps, composedResults, ref lastApplied),
                         .. ShadowedAlternateAdvisories(shadowedReport, shadowedUnreadable, steps, composedResults),
                         .. keptApartAdvisories];
                 }
+                var stemClassAdvisories = (advisories is not null || entryWarnings is not null)
+                    ? StemClassFeatureConflictAdvisories(cache, steps, composedResults, ref lastApplied)
+                    : [];
+                entryAdvisories = [.. nearDuplicateAdvisories, .. simultaneousOverlapAdvisories, .. stemClassAdvisories];
                 writes.Complete();
                 return results;
             });

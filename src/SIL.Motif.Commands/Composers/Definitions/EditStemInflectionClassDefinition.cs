@@ -21,7 +21,8 @@ internal sealed class EditStemInflectionClassDefinition : ComposerDefinition<Edi
     public override IntentShape Shape { get; } = IntentShape.Of(
         Field.Id("target", IdRole.Target, required: true),
         Field.Id("expectedInflectionClass", required: true, nullable: true),
-        Field.Id("inflectionClass", required: true, nullable: true));
+        Field.Id("inflectionClass", required: true, nullable: true),
+        Field.Flag("clearFeatures"));
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =

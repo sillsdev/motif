@@ -180,6 +180,12 @@ public static class ComposeAdvisoryCodes
     /// system, or repeats an identical combining mark/virama not matched as a single grapheme. Advisory only.
     /// </summary>
     public const string UnsegmentableForm = "compose.unsegmentable-form";
+
+    /// <summary>
+    /// A stem analysis moved to a new inflection class still carries closed <c>MsFeatures</c> that none of that
+    /// class's restricted affixes accept. Advisory only.
+    /// </summary>
+    public const string StemClassFeatureConflict = "compose.stem-class-feature-conflict";
 }
 
 /// <summary>
