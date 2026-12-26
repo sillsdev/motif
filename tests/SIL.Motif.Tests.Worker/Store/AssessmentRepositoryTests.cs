@@ -908,7 +908,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
             ["tier"] = "static",
             ["attachesTo"] = new JsonObject { ["kind"] = "project", ["identity"] = "project" },
             ["number"] = new JsonObject { ["numerator"] = 1, ["denominator"] = 1, ["unit"] = "prohibitions" },
-            ["threshold"] = new JsonObject { ["operator"] = "gt", ["value"] = 0, ["version"] = "1" },
+            ["threshold"] = new JsonObject { ["operator"] = ">", ["value"] = 0, ["version"] = "1" },
             ["evidenceDigest"] = new string('a', 64),
             ["evidenceRefs"] = new JsonArray(new JsonObject
             {
@@ -923,7 +923,24 @@ public sealed class AssessmentRepositoryTests : IDisposable
         node["findings"] = new JsonArray(legacyFinding.DeepClone());
         node["dispositionProjection"] = new JsonObject
         {
-            ["findings"] = new JsonArray(new JsonObject { ["finding"] = legacyFinding.DeepClone() }),
+            ["bundleId"] = "bundle/1",
+            ["reportId"] = "report/legacy-refs",
+            ["baselineBundleDigest"] = null,
+            ["sourceProjectId"] = "project",
+            ["judgmentProjectionDigest"] = "sha256:" + new string('b', 64),
+            ["activeCount"] = 1,
+            ["suppressedCount"] = 0,
+            ["resurfacedCount"] = 0,
+            ["unresolvedJudgmentCount"] = 0,
+            ["findings"] = new JsonArray(new JsonObject
+            {
+                ["reportId"] = "report/legacy-refs",
+                ["baselineBundleId"] = "bundle/1",
+                ["state"] = "active",
+                ["finding"] = legacyFinding.DeepClone(),
+            }),
+            ["history"] = new JsonArray(),
+            ["unresolved"] = new JsonArray(),
         };
         new ReportRepository(database).Save(report with { ReportJson = node.ToJsonString() });
 
@@ -934,7 +951,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
     }
 
     [Fact]
-    public void SweepRefusesAnUnknownFieldInsideAParsimonyFinding()
+    public void SweepRefusesAnUnknownFieldInsideAParsimonyFindingOrNestedObject()
     {
         var repository = NewRepository("sweep-parsimony-unknown-finding-field.fwdata", out var database);
         var proposal = CanonicalId.Mint("proposal/");
@@ -945,7 +962,21 @@ public sealed class AssessmentRepositoryTests : IDisposable
         node["findings"] = new JsonArray(new JsonObject
         {
             ["findingId"] = "finding/1",
-            ["unexpectedCitation"] = "report/uncited",
+            ["measureId"] = "P-adhoc-duplicate",
+            ["axis"] = "parsimony",
+            ["tier"] = "static",
+            ["attachesTo"] = new JsonObject
+            {
+                ["kind"] = "project",
+                ["identity"] = "project",
+                ["unexpectedCitation"] = "report/uncited",
+            },
+            ["number"] = new JsonObject { ["numerator"] = 1, ["denominator"] = 1, ["unit"] = "prohibitions" },
+            ["threshold"] = new JsonObject { ["operator"] = ">", ["value"] = 0, ["version"] = "1" },
+            ["evidenceDigest"] = new string('a', 64),
+            ["recipeLink"] = "guide:parsimony/recipes/p-adhoc-duplicate",
+            ["limitations"] = new JsonArray(),
+            ["verification"] = "not-run",
         });
         new ReportRepository(database).Save(report with { ReportJson = node.ToJsonString() });
 

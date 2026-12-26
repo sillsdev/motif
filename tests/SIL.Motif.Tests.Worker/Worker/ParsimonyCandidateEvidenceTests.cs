@@ -586,6 +586,72 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
     }
 
     [Fact]
+    public async Task ASecondRunDoesNotReuseABaselineReportWhoseDispositionProjectionHasLegacyEvidenceRefs()
+    {
+        var proposal = DisableProhibitionProposal(_prohibitionGuid);
+        var (firstOutcome, firstClaim, parserPath) = await RunCandidateAsync((invoker, _) => invoker,
+            proposalText: proposal);
+        var first = Assert.IsType<JobOutcome>(firstOutcome);
+        Assert.True(first.Status == JobStatus.Completed, first.ResultJson);
+        firstClaim.Transition(first.Status, first.Category, first.ResultJson);
+        var firstResponse = JsonSerializer.Deserialize<ParsimonyCandidateEvidenceResponse>(first.ResultJson!,
+            SIL.Motif.Contract.MotifJson.CreateOptions())!;
+        Assert.NotEmpty(firstResponse.Before.Findings);
+
+        // Keep top-level findings empty while placing a legacy evidenceRefs finding inside dispositionProjection.
+        using (var connection = _database.OpenConnection())
+        {
+            using var read = connection.CreateCommand();
+            read.CommandText = "SELECT ReportJson FROM Reports WHERE ReportId = $id;";
+            read.Parameters.AddWithValue("$id", firstResponse.Before.ReportId);
+            var storedJson = (string)read.ExecuteScalar()!;
+            var node = System.Text.Json.Nodes.JsonNode.Parse(storedJson)!.AsObject();
+            var legacyFinding = node["findings"]![0]!.DeepClone().AsObject();
+            legacyFinding.Remove("evidenceObjects");
+            legacyFinding["evidenceRefs"] = new System.Text.Json.Nodes.JsonArray();
+            node["findings"] = new System.Text.Json.Nodes.JsonArray();
+            node["dispositionProjection"] = new System.Text.Json.Nodes.JsonObject
+            {
+                ["bundleId"] = firstResponse.Before.Inputs.BundleId,
+                ["reportId"] = firstResponse.Before.ReportId,
+                ["sourceProjectId"] = firstResponse.Before.Inputs.BaselineToken.ProjectIdentity,
+                ["judgmentProjectionDigest"] = "sha256:" + new string('b', 64),
+                ["activeCount"] = 1,
+                ["suppressedCount"] = 0,
+                ["resurfacedCount"] = 0,
+                ["unresolvedJudgmentCount"] = 0,
+                ["findings"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject
+                {
+                    ["reportId"] = firstResponse.Before.ReportId,
+                    ["baselineBundleId"] = firstResponse.Before.Inputs.BundleId,
+                    ["state"] = "active",
+                    ["finding"] = legacyFinding,
+                }),
+                ["history"] = new System.Text.Json.Nodes.JsonArray(),
+                ["unresolved"] = new System.Text.Json.Nodes.JsonArray(),
+            };
+            using var update = connection.CreateCommand();
+            update.CommandText = "UPDATE Reports SET ReportJson = $json WHERE ReportId = $id;";
+            update.Parameters.AddWithValue("$json", node.ToJsonString());
+            update.Parameters.AddWithValue("$id", firstResponse.Before.ReportId);
+            update.ExecuteNonQuery();
+        }
+
+        var (secondOutcome, secondClaim, _) = await RunCandidateAsync((invoker, _) => invoker,
+            proposalText: proposal, existingParserPath: parserPath);
+        var second = Assert.IsType<JobOutcome>(secondOutcome);
+        Assert.True(second.Status == JobStatus.Completed, second.ResultJson);
+        secondClaim.Transition(second.Status, second.Category, second.ResultJson);
+
+        AssertBothSidesBuilt(FakeParser.Invocations(parserPath)
+            .Skip(_invocationsBeforeCandidate).Where(command => command != "describe"));
+        var secondResponse = JsonSerializer.Deserialize<ParsimonyCandidateEvidenceResponse>(second.ResultJson!,
+            SIL.Motif.Contract.MotifJson.CreateOptions())!;
+        Assert.NotEqual(firstResponse.Before.ReportId, secondResponse.Before.ReportId);
+        Assert.All(secondResponse.Before.Findings, finding => Assert.NotNull(finding.EvidenceObjects));
+    }
+
+    [Fact]
     public async Task ASecondRunBuildsBothSidesAgainWhenThePanGlossExecutableHasChanged()
     {
         var proposal = DisableProhibitionProposal(_prohibitionGuid);

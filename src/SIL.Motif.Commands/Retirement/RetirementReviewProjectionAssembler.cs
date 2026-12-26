@@ -142,6 +142,7 @@ internal static class RetirementReviewProjectionAssembler
         if (report.ReportId != record.ReportId || report.ReportId != intent.ReportId.Value.Value)
             throw new InvalidDataException("The bound Parsimony Report identity does not match its stored row.");
         if (report.Findings is null || report.Findings.Any(finding => finding is null ||
+                finding.EvidenceDigest is null ||
                 finding.EvidenceObjects is null ||
                 finding.EvidenceObjects.Any(item => item is null || item.Kind is null)))
             throw new InvalidDataException(
