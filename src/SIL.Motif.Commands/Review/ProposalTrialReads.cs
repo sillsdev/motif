@@ -305,14 +305,22 @@ public static class ProposalTrialReads
 
     private static string Dotted(params string[] path) => string.Join('.', path);
 
-    private static Refusal? Vet(ReadingDelta delta)
+    internal static Refusal? Vet(ReadingDelta delta)
     {
         var body = ProjectionJson.ToNode(delta)!.AsObject();
         foreach (var key in new[] { "classes", "manifests", "groups", "remapped" }) body.Remove(key);
         var bytes = System.Text.Encoding.UTF8.GetByteCount(body.ToJsonString());
         if (bytes <= ProposalTrialRequest.BudgetBytes) return null;
-        var field = body["expectations"]?["mismatches"] is JsonArray { Count: > 0 } ? Dotted("expectations", "mismatches") : Dotted("expectations", "doubledWords");
-        return OverBudget(field, bytes);
+        return OverBudget(LargestField(body), bytes);
+    }
+
+    private static string LargestField(JsonObject body)
+    {
+        static int Size(JsonNode? node) => node is null ? 0 : System.Text.Encoding.UTF8.GetByteCount(node.ToJsonString());
+        var top = body.OrderByDescending(pair => Size(pair.Value)).FirstOrDefault();
+        if (top.Key == "expectations" && top.Value is JsonObject expectations && expectations.Count > 0)
+            return Dotted("expectations", expectations.OrderByDescending(pair => Size(pair.Value)).First().Key);
+        return top.Key ?? Dotted("expectations", "doubledWords");
     }
 
     private static JsonObject SummaryOfCheck(JsonObject body)

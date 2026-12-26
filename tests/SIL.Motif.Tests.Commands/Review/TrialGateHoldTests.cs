@@ -519,6 +519,47 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
     }
 
     [Fact]
+    public void OverBudgetCheckCausedByUncoveredBlamesUncoveredInsteadOfDoubledWords()
+    {
+        var uncovered = Enumerable.Range(0, 40)
+            .Select(i => new ReadingCoverageGap($"set-{i:00}", 20,
+                [.. Enumerable.Range(0, 20).Select(j => $"unmeasured-word-{i:00}-{j:00}")]))
+            .ToArray();
+        var expectations = new ReadingExpectationResult(
+            ReadingExpectationStates.Unmeasured,
+            "uncovered",
+            0,
+            [],
+            0,
+            0,
+            [],
+            10,
+            null,
+            0,
+            false)
+        {
+            Uncovered = uncovered,
+        };
+        var delta = new ReadingDelta(
+            ReadingDelta.Version,
+            "job/over-budget",
+            "rev/1",
+            new ReadingDeltaCounts(10, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+            [],
+            [],
+            [],
+            expectations);
+
+        var refusal = ProposalTrialReads.Vet(delta);
+
+        Assert.NotNull(refusal);
+        Assert.Equal(RefusalCodes.TrialSummaryOverBudget, refusal!.Code);
+        Assert.Equal("expectations.uncovered", refusal.Facts["field"]);
+        Assert.Contains("expectations.uncovered", refusal.Message);
+        Assert.DoesNotContain("doubledWords", refusal.Message);
+    }
+
+    [Fact]
     public void AnOlderReportWithoutDoubledWordsStaysGreenAfterUpgrade()
     {
         var green = ReportOf([Word("kept", [1], [1])], inputs => inputs);
