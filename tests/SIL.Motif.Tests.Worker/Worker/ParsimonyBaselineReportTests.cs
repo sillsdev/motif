@@ -181,6 +181,35 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
     }
 
     [Fact]
+    public async Task BaselineReportHardLinksThePublishedBaselineWithoutCopyingOrModifyingIt()
+    {
+        var baselinesDir = Path.Combine(_root, "baselines");
+        var publishedRoot = await PublishBaselineAsync(_pristine,
+            directory: Path.Combine("baselines", new string('b', 64)));
+        var stagingRoot = SIL.Motif.Host.Baselines.BaselineScratchFactory.StagingRootFor(baselinesDir);
+        var digestBefore = Sha256OfDirectory(publishedRoot);
+        var parserPath = FactsParser(_pristine.Seed);
+        var ramRoot = Path.Combine(_root, "ram-baseline");
+        Directory.CreateDirectory(ramRoot);
+        var workerRoot = Path.Combine(_root, "worker-hardlink");
+        using var ram = RamScratch.Use(ramRoot, capBytes: 64L * 1024 * 1024);
+        using var invoker = new SIL.Motif.Host.PanGloss.PanGlossInvoker(parserPath);
+        var job = CreateJob("P-adhoc-duplicate");
+        var handler = new ParsimonyJobHandler(_database, _baselines, _projectKey, _project,
+            new RunnerOptions { Root = workerRoot, ParserPath = parserPath }, invoker);
+        var outcome = await handler.RunAsync(Claim(job.JobId), CancellationToken.None);
+
+        Assert.True(outcome!.Status == JobStatus.Completed, outcome.ResultJson);
+        Assert.Equal(1u, SIL.Motif.Host.Platform.FileIdentity.Read(
+            Path.Combine(publishedRoot, NewLangProjFixture.ProjectName + ".fwdata"))!.Value.LinkCount);
+        Assert.False(Directory.Exists(stagingRoot));
+        Assert.False(Directory.Exists(ramRoot));
+        Assert.Equal(digestBefore, Sha256OfDirectory(publishedRoot));
+        Assert.Empty(Directory.EnumerateFiles(workerRoot, "grammar-facts.sqlite", SearchOption.AllDirectories));
+        Assert.Empty(Directory.EnumerateFiles(workerRoot, "grammar-snapshot.json", SearchOption.AllDirectories));
+    }
+
+    [Fact]
     public async Task AWholeTableReadIsKeptForOneSessionAndNotSharedWithTheNext()
     {
         await PublishBaselineAsync(_pristine);
