@@ -49,7 +49,7 @@ public static class DuplicateEntryGuard
 {
     /// <summary>The names of the parts of an analysis beyond form, morph type, category and gloss, in the order <see cref="PendingEntry.Detail"/> holds them.</summary>
     public static readonly IReadOnlyList<string> DetailNames =
-        ["slots", "inflection class", "exception features", "inflection features", "inflection classes", "environments", "kind"];
+        ["slots", "inflection class", "exception features", "inflection features", "inflection classes", "environments", "kind", "from parts of speech"];
 
     private static readonly AsyncLocal<Scope?> Current = new();
 
@@ -101,6 +101,7 @@ public static class DuplicateEntryGuard
         Ids(intent.InflectionClasses?.Select(id => id.ToGuid())),
         Ids(intent.Environments?.Select(id => id.ToGuid())),
         intent.Msa.Kind.ToString(),
+        Ids(intent.Msa.FromPartsOfSpeech?.Select(id => id.ToGuid())),
     ];
 
     /// <summary>An entry about to be authored, in the form the duplicate test compares with later entries of one batch.</summary>
@@ -126,6 +127,7 @@ public static class DuplicateEntryGuard
                 _ => [],
             }),
             KindOf(msa),
+            Ids((msa as IMoStemMsa)?.FromPartsOfSpeechRC.Select(item => item.Guid)),
         ];
     }
 
@@ -195,6 +197,7 @@ public static class DuplicateEntryGuard
         var slots = new Dictionary<string, List<Guid>>(StringComparer.Ordinal);
         var classOf = new Dictionary<string, string>(StringComparer.Ordinal);
         var exceptions = new Dictionary<string, List<Guid>>(StringComparer.Ordinal);
+        var hostCategories = new Dictionary<string, List<Guid>>(StringComparer.Ordinal);
         var structureOf = new Dictionary<string, string>(StringComparer.Ordinal);
         var specStructure = new Dictionary<string, string>(StringComparer.Ordinal);
         var specFeature = new Dictionary<string, Guid>(StringComparer.Ordinal);
@@ -234,6 +237,9 @@ public static class DuplicateEntryGuard
             else if (operation.Kind == MoStemMsaProdRestrictOperationKinds.AddRefProdRestrict && target is not null && after is { } restrictPayload &&
                      restrictPayload.TryGetProperty("member", out var restriction))
                 Add(exceptions, target, restriction.GetString());
+            else if (operation.Kind == MoStemMsaFromPartsOfSpeechOperationKinds.AddRefFromPartsOfSpeech && target is not null && after is { } hostPayload &&
+                     hostPayload.TryGetProperty("member", out var host))
+                Add(hostCategories, target, host.GetString());
             else if (operation.Kind == MoAffixFormInflectionClassesOperationKinds.AddRefInflectionClasses && target is not null &&
                      after is { } classPayload && classPayload.TryGetProperty("member", out var member))
                 Add(formClasses, target, member.GetString());
@@ -294,6 +300,7 @@ public static class DuplicateEntryGuard
                 Ids(formClasses.GetValueOrDefault(formKey)),
                 Ids(formEnvironments.GetValueOrDefault(formKey)),
                 kinds.GetValueOrDefault(msaId) ?? "",
+                Ids(hostCategories.GetValueOrDefault(msaId)),
             ];
             found.Add(new PendingEntry(entryId.ToGuid(), form.Text, morphId.ToGuid(), fromId.ToGuid(), to, gloss, detail, origin, proposalId));
         }

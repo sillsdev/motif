@@ -64,4 +64,56 @@ public sealed class EditCliticAttachmentDraftTests(PristineProjectFixture pristi
         Assert.False(refused.Succeeded);
         Assert.Equal(RefusalCodes.CliticAttachmentNotClitic, refused.Refusal!.Code);
     }
+
+    [Fact]
+    public void AuthoringEncliticsWithFromPartsOfSpeechDryRunsDistinguishesHostsAndRefusesNonClitic()
+    {
+        using var cache = pristine.NewScratch();
+        var path = cache.ProjectId.Path;
+        var vern = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
+        var anal = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
+        var baseCategory = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
+        string hostA = null!;
+        string hostB = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var factory = cache.ServiceLocator.GetInstance<IPartOfSpeechFactory>();
+            var posA = factory.Create();
+            cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(posA);
+            posA.Name.set_String(cache.DefaultAnalWs, "SyntheticHostA");
+            hostA = CanonicalId.FromGuid(posA.Guid).Value;
+            var posB = factory.Create();
+            cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(posB);
+            posB.Name.set_String(cache.DefaultAnalWs, "SyntheticHostB");
+            hostB = CanonicalId.FromGuid(posB.Guid).Value;
+        });
+        new FwDataProjectLoader().SavePrivate(cache);
+        var created = ProposalCommands.New(new(path, "test", "author-clitic", "Author clitic"), TestActors.Person);
+        Assert.True(created.Succeeded);
+
+        string Entry(string morphType, string host) => JsonSerializer.Serialize(new
+        {
+            form = "za", formWs = vern, morphType, gloss = "clitic-gloss", analysisWs = anal,
+            msa = new { kind = "stem", category = baseCategory, fromPartsOfSpeech = new[] { host } },
+        });
+        var enclitic = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphEnclitic).Value;
+        var first = ProposalCommands.ComposeIntent(
+            new(path, "test", "author-clitic", "compose-author-lexical-entry", Entry(enclitic, hostA)), TestActors.Person);
+        Assert.True(first.Succeeded, first.Refusal?.Message);
+        Assert.Contains(first.Value!.Operations,
+            op => op.Kind == SIL.Motif.Runner.Operations.MoStemMsaFromPartsOfSpeechOperationKinds.AddRefFromPartsOfSpeech);
+
+        var second = ProposalCommands.ComposeIntent(
+            new(path, "test", "author-clitic", "compose-author-lexical-entry", Entry(enclitic, hostB)), TestActors.Person);
+        Assert.True(second.Succeeded, second.Refusal?.Message);
+
+        var dry = DryRunJobRunner.Run(path, "test", created.Value!.ProposalId);
+        Assert.True(dry.Succeeded, dry.Refusal?.Message);
+
+        var stem = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value;
+        var refused = ProposalCommands.ComposeIntent(
+            new(path, "test", "author-clitic", "compose-author-lexical-entry", Entry(stem, hostA)), TestActors.Person);
+        Assert.False(refused.Succeeded);
+        Assert.Equal(RefusalCodes.CliticAttachmentNotClitic, refused.Refusal!.Code);
+    }
 }

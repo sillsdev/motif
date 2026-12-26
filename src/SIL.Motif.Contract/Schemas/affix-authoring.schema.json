@@ -106,6 +106,9 @@
             "$ref": "#/$defs/CanonicalId"
           }
         },
+        "fromPartsOfSpeech": {
+          "$ref": "#/$defs/IdentitySet"
+        },
         "inflFeats": {
           "type": "array",
           "minItems": 1,
@@ -197,6 +200,11 @@
                 {
                   "required": [
                     "exceptionFeatures"
+                  ]
+                },
+                {
+                  "required": [
+                    "fromPartsOfSpeech"
                   ]
                 }
               ]

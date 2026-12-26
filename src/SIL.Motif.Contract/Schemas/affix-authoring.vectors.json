@@ -23,6 +23,77 @@
       "valid": true
     },
     {
+      "shape": "AuthorLexicalEntry",
+      "input": {
+        "form": "za",
+        "formWs": "en",
+        "morphType": "AAAAAAAAAAAAAAAAAAAAAQ",
+        "gloss": "clitic",
+        "analysisWs": "en",
+        "msa": {
+          "kind": "stem",
+          "category": "AAAAAAAAAAAAAAAAAAAAAg",
+          "fromPartsOfSpeech": [
+            "AAAAAAAAAAAAAAAAAAAABQ"
+          ]
+        }
+      },
+      "valid": true
+    },
+    {
+      "shape": "AuthorLexicalEntry",
+      "input": {
+        "form": "za",
+        "formWs": "en",
+        "morphType": "AAAAAAAAAAAAAAAAAAAAAQ",
+        "gloss": "bad-kind",
+        "analysisWs": "en",
+        "msa": {
+          "kind": "inflectional",
+          "category": "AAAAAAAAAAAAAAAAAAAAAg",
+          "fromPartsOfSpeech": [
+            "AAAAAAAAAAAAAAAAAAAABQ"
+          ]
+        }
+      },
+      "valid": false
+    },
+    {
+      "shape": "AuthorLexicalEntry",
+      "input": {
+        "form": "za",
+        "formWs": "en",
+        "morphType": "AAAAAAAAAAAAAAAAAAAAAQ",
+        "gloss": "empty-hosts",
+        "analysisWs": "en",
+        "msa": {
+          "kind": "stem",
+          "category": "AAAAAAAAAAAAAAAAAAAAAg",
+          "fromPartsOfSpeech": []
+        }
+      },
+      "valid": false
+    },
+    {
+      "shape": "AuthorLexicalEntry",
+      "input": {
+        "form": "za",
+        "formWs": "en",
+        "morphType": "AAAAAAAAAAAAAAAAAAAAAQ",
+        "gloss": "dup-hosts",
+        "analysisWs": "en",
+        "msa": {
+          "kind": "stem",
+          "category": "AAAAAAAAAAAAAAAAAAAAAg",
+          "fromPartsOfSpeech": [
+            "AAAAAAAAAAAAAAAAAAAABQ",
+            "alias:AAAAAAAAAAAAAAAAAAAABQ"
+          ]
+        }
+      },
+      "valid": false
+    },
+    {
       "shape": "AuthorAlternateForm",
       "input": {
         "entry": "AAAAAAAAAAAAAAAAAAAABw",

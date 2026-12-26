@@ -2,6 +2,7 @@ using SIL.Motif.Runner.Execution;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
@@ -363,6 +364,132 @@ public sealed class AuthorLexicalEntryComposerTests : IDisposable
         Assert.Equal("book", sense.Gloss.get_String(cache.DefaultAnalWs)?.Text);
         Assert.Equal("a bound set of written pages", sense.Definition.get_String(cache.DefaultAnalWs)?.Text);
         Assert.Equal(msa.Guid, sense.MorphoSyntaxAnalysisRA?.Guid);
+    }
+
+    [Theory]
+    [InlineData("enclitic")]
+    [InlineData("proclitic")]
+    [InlineData("clitic")]
+    public void CliticEntry_WithFromPartsOfSpeech_DryRunApplyAndReopen_PersistsHostCategories(string morphName)
+    {
+        var morphGuid = morphName switch
+        {
+            "enclitic" => MoMorphTypeTags.kguidMorphEnclitic,
+            "proclitic" => MoMorphTypeTags.kguidMorphProclitic,
+            _ => MoMorphTypeTags.kguidMorphClitic,
+        };
+        var category = Category(_cache);
+        var hostA = CreateCategory(_cache, "SyntheticHostA");
+        var hostB = CreateCategory(_cache, "SyntheticHostB");
+        var intent = new AuthorLexicalEntryIntent("za", Vern(_cache), MorphType(morphGuid),
+            "clitic-gloss", Anal(_cache), new LexicalEntryMsa(LexicalEntryMsaKind.Stem, Id(category),
+                FromPartsOfSpeech: [Id(hostB), Id(hostA)]));
+
+        var operations = AuthorLexicalEntryComposer.Build(_cache, intent);
+        var msaId = Single(operations, LexEntryMorphoSyntaxAnalysesOperationKinds.Create).EntityId!.Value;
+        var addRefs = operations.Where(o => o.Kind == MoStemMsaFromPartsOfSpeechOperationKinds.AddRefFromPartsOfSpeech).ToArray();
+        Assert.Equal(2, addRefs.Length);
+        Assert.All(addRefs, op => Assert.Equal(msaId, op.Target));
+
+        var proposal = Proposal(operations);
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        Assert.Contains(dryRun.ExpectedEffects, effect => effect.CanonicalId == msaId &&
+            effect.Field == SnapshotFields.MoStemMsaFromPartsOfSpeech);
+
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "author-lexical-entry-tests", "",
+            SIL.Motif.Contract.Requests.ApplyModes.Person);
+        var msa = Assert.IsAssignableFrom<IMoStemMsa>(Repository(_cache).GetObject(msaId.ToGuid()));
+        Assert.Equal(new[] { hostA.Guid, hostB.Guid }.Order(), msa.FromPartsOfSpeechRC.Select(item => item.Guid).Order());
+
+        new FwDataProjectLoader().SavePrivate(_cache);
+        using var reopened = new FwDataProjectLoader().LoadScratchCopy(_cache.ProjectId.Path);
+        var reloaded = Assert.IsAssignableFrom<IMoStemMsa>(Repository(reopened).GetObject(msaId.ToGuid()));
+        Assert.Equal(new[] { hostA.Guid, hostB.Guid }.Order(), reloaded.FromPartsOfSpeechRC.Select(item => item.Guid).Order());
+    }
+
+    [Theory]
+    [InlineData("stem")]
+    [InlineData("root")]
+    public void NonCliticEntry_WithFromPartsOfSpeech_IsRefusedWithNotCliticCode(string morphName)
+    {
+        var morphGuid = morphName == "stem" ? MoMorphTypeTags.kguidMorphStem : MoMorphTypeTags.kguidMorphRoot;
+        var category = Category(_cache);
+        var host = CreateCategory(_cache, "SyntheticHost");
+        var intent = new AuthorLexicalEntryIntent("bada", Vern(_cache), MorphType(morphGuid),
+            "item", Anal(_cache), new LexicalEntryMsa(LexicalEntryMsaKind.Stem, Id(category),
+                FromPartsOfSpeech: [Id(host)]));
+
+        var error = Assert.ThrowsAny<ProposalRefusalException>(() => AuthorLexicalEntryComposer.Build(_cache, intent));
+        Assert.Equal(RefusalCodes.CliticAttachmentNotClitic, error.Code);
+        Assert.Equal(MorphType(morphGuid).Value, error.Facts["morphType"]);
+    }
+
+    [Fact]
+    public void CliticEntry_WithUnknownOrNonCategoryHost_IsRefusedWithInvalidCategoryCode()
+    {
+        var category = Category(_cache);
+        var missing = CanonicalId.Mint();
+        var intentMissing = new AuthorLexicalEntryIntent("za", Vern(_cache), MorphType(MoMorphTypeTags.kguidMorphEnclitic),
+            "clitic-gloss", Anal(_cache), new LexicalEntryMsa(LexicalEntryMsaKind.Stem, Id(category),
+                FromPartsOfSpeech: [missing]));
+        var errorMissing = Assert.ThrowsAny<ProposalRefusalException>(() => AuthorLexicalEntryComposer.Build(_cache, intentMissing));
+        Assert.Equal(RefusalCodes.CliticAttachmentInvalidCategory, errorMissing.Code);
+        Assert.Equal(missing.Value, errorMissing.Facts["category"]);
+
+        var entryId = CanonicalId.FromGuid(_seed.FirstEntryId);
+        var intentEntry = new AuthorLexicalEntryIntent("za", Vern(_cache), MorphType(MoMorphTypeTags.kguidMorphEnclitic),
+            "clitic-gloss", Anal(_cache), new LexicalEntryMsa(LexicalEntryMsaKind.Stem, Id(category),
+                FromPartsOfSpeech: [entryId]));
+        var errorEntry = Assert.ThrowsAny<ProposalRefusalException>(() => AuthorLexicalEntryComposer.Build(_cache, intentEntry));
+        Assert.Equal(RefusalCodes.CliticAttachmentInvalidCategory, errorEntry.Code);
+        Assert.Equal(entryId.Value, errorEntry.Facts["category"]);
+    }
+
+    [Fact]
+    public void CliticEntry_FromPartsOfSpeech_ParserAcceptsStemAndRefusesNonStemEmptyOrDuplicate()
+    {
+        var morph = MorphType(MoMorphTypeTags.kguidMorphEnclitic).Value;
+        var cat = CanonicalId.Mint().Value;
+        var host = CanonicalId.Mint().Value;
+
+        var valid = AuthorLexicalEntryIntentParser.Parse(JsonDocument.Parse(
+            JsonSerializer.Serialize(new
+            {
+                form = "za", formWs = "en", morphType = morph, gloss = "g", analysisWs = "en",
+                msa = new { kind = "stem", category = cat, fromPartsOfSpeech = new[] { host } },
+            })).RootElement);
+        Assert.Equal([CanonicalId.Parse(host)], valid.Msa.FromPartsOfSpeech);
+
+        Assert.Throws<ContractParseException>(() => AuthorLexicalEntryIntentParser.Parse(JsonDocument.Parse(
+            JsonSerializer.Serialize(new
+            {
+                form = "za", formWs = "en", morphType = morph, gloss = "g", analysisWs = "en",
+                msa = new { kind = "inflectional", category = cat, fromPartsOfSpeech = new[] { host } },
+            })).RootElement));
+        Assert.Throws<ContractParseException>(() => AuthorLexicalEntryIntentParser.Parse(JsonDocument.Parse(
+            JsonSerializer.Serialize(new
+            {
+                form = "za", formWs = "en", morphType = morph, gloss = "g", analysisWs = "en",
+                msa = new { kind = "stem", category = cat, fromPartsOfSpeech = Array.Empty<string>() },
+            })).RootElement));
+        Assert.Throws<ContractParseException>(() => AuthorLexicalEntryIntentParser.Parse(JsonDocument.Parse(
+            JsonSerializer.Serialize(new
+            {
+                form = "za", formWs = "en", morphType = morph, gloss = "g", analysisWs = "en",
+                msa = new { kind = "stem", category = cat, fromPartsOfSpeech = new[] { host, "alias:" + host } },
+            })).RootElement));
+    }
+
+    [Fact]
+    public void AddMorphoSyntaxAnalysis_RejectsFromPartsOfSpeech()
+    {
+        var category = Category(_cache);
+        var host = CreateCategory(_cache, "SyntheticHost");
+        var entryId = CanonicalId.FromGuid(_seed.FirstEntryId);
+        Assert.Throws<InvalidOperationException>(() => AddMorphoSyntaxAnalysisComposer.Build(_cache,
+            new AddMorphoSyntaxAnalysisIntent(entryId,
+                new LexicalEntryMsa(LexicalEntryMsaKind.Stem, Id(category), FromPartsOfSpeech: [Id(host)]),
+                Gloss: "extra", AnalysisWritingSystem: Anal(_cache))));
     }
 
     private IPartOfSpeech Category(LcmCache cache) =>
