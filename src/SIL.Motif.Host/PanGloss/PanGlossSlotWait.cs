@@ -21,7 +21,7 @@ public static class PanGlossSlotWait
     internal static PanGlossAdmissionLog? CurrentLog => AmbientLog.Value;
 
     /// <summary>The ambient admission-wait observer for this async flow, or null when none is set.</summary>
-    internal static Action<bool>? CurrentWaitObserver => AmbientWaitObserver.Value;
+    internal static Action<bool>? CurrentWaitObserver { get => AmbientWaitObserver.Value; }
 
     /// <summary>
     /// Observes actual parser-slot waits for every queued PanGloss run in this async flow until disposed.
