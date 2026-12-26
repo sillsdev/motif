@@ -505,6 +505,24 @@ public sealed class AllomorphBlockWarningTests : IClassFixture<AllomorphBlockWar
         var warning = Assert.Single(ClassWarnings(lexemeForm, AddInflectionClass("class 1")));
 
         Assert.Contains("'e' is listed before 'a' and has no environment", warning, StringComparison.Ordinal);
+        Assert.Contains("Black §3.1.4.1", warning, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NonAdjacentSameClassAffixAlternatesWarnThatTheyAreNotAdjacentAndCiteBlack()
+    {
+        var classOne = AddInflectionClass("class 1");
+        var classTwo = AddInflectionClass("class 2");
+        var first = AddAffixAlternate("pa", classOne);
+        AddAffixAlternate("ta", classTwo);
+        AddAffixAlternate("ka", classOne);
+
+        var warnings = ClassWarnings(first, classOne);
+
+        var warning = Assert.Single(warnings, item => item.Contains("'pa' is listed before 'ka'", StringComparison.Ordinal));
+        Assert.Contains("not adjacent", warning, StringComparison.Ordinal);
+        Assert.Contains("free-fluctuate", warning, StringComparison.Ordinal);
+        Assert.Contains("Black §3.1.4.1", warning, StringComparison.Ordinal);
     }
 
     [Fact]

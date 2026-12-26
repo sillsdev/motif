@@ -148,4 +148,7 @@ public static class GrammarCheckAdvisoryCodes
 
     /// <summary>The project's <c>HomographWs</c> is missing or not one of its current vernacular writing systems.</summary>
     public const string HomographWritingSystemMismatch = "grammar.homograph-ws-mismatch";
+
+    /// <summary>An affix allomorph blocked by an earlier allomorph of the same entry (including non-adjacent pairs).</summary>
+    public const string BlockedAllomorph = "grammar.blocked-allomorph";
 }

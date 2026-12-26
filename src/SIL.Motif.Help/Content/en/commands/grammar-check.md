@@ -62,6 +62,7 @@ Motif also reports lexicon hygiene as warnings, with three codes. It only report
 - `compose.one-stem-inflection-class`: an inflection class that exactly one stem analysis uses, counting its subclasses. `text` is the class name.
 - `compose.compound-nonhead-stem-name`: a compound rule whose non-head member's category holds an entry with a stem-named allomorph. HermitCrab checks a stem name against the whole compound word's features, the head's inflection included, so such a member may read no case or fail to parse (sillsdev/machine#663; Black 3.7.1). The match is by category only and ignores the member's feature, inflection-class and restriction limits, so it may name an entry the rule never uses. The message names the rule, the member, the stem name and the entries; its objects are the rule and the stem name. Remove the stem name from the member, or check each compound word it should parse.
 - `grammar.orphan-environment`: an environment that no allomorph references. `text` is its pattern; delete it or give it to the forms it was written for.
+- `grammar.blocked-allomorph`: an affix allomorph that an earlier allomorph of the same entry blocks, including non-adjacent forms with identical constraints that fail free fluctuation (Black §3.1.4.1) and pairs that share several environments each. The message names the entry, both forms and the rule; its objects are the entry, the blocking allomorph and the blocked allomorph.
 
 ## Word types with more than one reading
 

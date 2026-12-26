@@ -45,6 +45,16 @@ internal static class GrammarAdvisorySweep
         foreach (var hit in CompoundStemNameAdvisories.Find(cache))
             advisories.Add(new GrammarCheckAdvisory(ComposeAdvisoryCodes.CompoundNonHeadStemName,
                 CompoundStemNameAdvisories.Message(hit)) { Objects = CompoundStemNameAdvisories.Objects(hit) });
+        foreach (var hit in AllomorphBlockWarnings.FindAffixBlocks(cache))
+            advisories.Add(new GrammarCheckAdvisory(GrammarCheckAdvisoryCodes.BlockedAllomorph, hit.Message)
+            {
+                Objects =
+                [
+                    new(CanonicalId.FromGuid(hit.Entry.Guid).Value, hit.Entry.HeadWord?.Text ?? string.Empty),
+                    new(CanonicalId.FromGuid(hit.Blocker.Guid).Value, hit.BlockerText),
+                    new(CanonicalId.FromGuid(hit.Blocked.Guid).Value, hit.BlockedText),
+                ],
+            });
         if (HomographWritingSystemAdvisory(cache) is { } homographWs)
             advisories.Add(homographWs);
         return advisories;
