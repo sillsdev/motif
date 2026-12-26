@@ -86,10 +86,27 @@ internal static class MorphSeqRefusals
         },
         new Dictionary<string, string>(StringComparer.Ordinal) { ["item"] = item.Text }));
 
-    public static QueryRefusalException NegationIncomplete(ReadingsReport report) => new(new Refusal(RefusalCodes.QuerySeqNegationIncomplete, FailureReason.Refused,
-        $"not morph(...) and not seq(...) are refused: the corpus parse is not complete ({report.Capped} capped, {report.TimedOut} timed out, {report.Failed} unanswered words" +
-        (report.UnknownMsa > 0 ? $", {report.UnknownMsa} analyses unknown to the project" : "") + "), so a word having no such reading would be a claim the parse cannot back." + (report.Note is null ? "" : " " + report.Note),
-        new Dictionary<string, string>(StringComparer.Ordinal) { ["capped"] = report.Capped.ToString(System.Globalization.CultureInfo.InvariantCulture), ["failed"] = report.Failed.ToString(System.Globalization.CultureInfo.InvariantCulture) }));
+    public static QueryRefusalException NegationIncomplete(ReadingsReport report)
+    {
+        var parts = new List<string> { $"{report.Capped} capped" };
+        if (report.MemoryCapped > 0) parts.Add($"{report.MemoryCapped} memory-capped");
+        parts.Add($"{report.TimedOut} timed out");
+        if (report.CappedAndTimedOut > 0) parts.Add($"{report.CappedAndTimedOut} capped and timed out");
+        parts.Add($"{report.Failed} unanswered words");
+        if (report.UnknownMsa > 0) parts.Add($"{report.UnknownMsa} analyses unknown to the project");
+        var facts = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["capped"] = report.Capped.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["failed"] = report.Failed.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        };
+        if (report.MemoryCapped > 0)
+            facts["memoryCapped"] = report.MemoryCapped.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (report.CappedAndTimedOut > 0)
+            facts["cappedAndTimedOut"] = report.CappedAndTimedOut.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return new(new Refusal(RefusalCodes.QuerySeqNegationIncomplete, FailureReason.Refused,
+            $"not morph(...) and not seq(...) are refused: the corpus parse is not complete ({string.Join(", ", parts)}), so a word having no such reading would be a claim the parse cannot back." + (report.Note is null ? "" : " " + report.Note),
+            facts));
+    }
 }
 
 /// <summary>Expands <c>realizes(@file, tier)</c>: the file holds one morpheme spec per line, and the predicate means any of them.</summary>

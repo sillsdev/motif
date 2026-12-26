@@ -350,7 +350,8 @@ public static class GrammarProgressCommand
             {
                 IndexedStatus.Ok => entry.Analyses.Count > 0 ? WordOutcome.Analysed : WordOutcome.NoAnalysis,
                 IndexedStatus.Capped => WordOutcome.Capped,
-                IndexedStatus.TimedOut => WordOutcome.TimedOut,
+                IndexedStatus.MemoryCapped => WordOutcome.MemoryCapped,
+                IndexedStatus.TimedOut or IndexedStatus.CappedAndTimedOut => WordOutcome.TimedOut,
                 _ => WordOutcome.Skipped,
             };
             measured[word] = new AssessedWord(word, outcome.ToStoredOutcome(),

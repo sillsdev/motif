@@ -202,7 +202,9 @@ public sealed record CorpusFormRow(string Form, long Tokens, string? ParseState 
 /// <param name="MorphClasses"><c>project</c> when the project's lexicon named each morph's entry and class, else <c>unavailable</c> and entry ids and classes are absent.</param>
 /// <param name="Note">What an incomplete or class-less run means for the answer; null when nothing needs saying.</param>
 /// <param name="NotParsed">Words left unparsed by a <c>max-words</c> limit.</param>
-public sealed record ReadingsReport(bool Complete, int Types, int Capped, int TimedOut, int Failed, int Unsegmentable, int UnknownMsa, string MorphClasses, string? Note, int NotParsed = 0);
+/// <param name="MemoryCapped">Words stopped at the parser's memory limit.</param>
+/// <param name="CappedAndTimedOut">Words that hit both the work limit and the word timeout.</param>
+public sealed record ReadingsReport(bool Complete, int Types, int Capped, int TimedOut, int Failed, int Unsegmentable, int UnknownMsa, string MorphClasses, string? Note, int NotParsed = 0, int MemoryCapped = 0, int CappedAndTimedOut = 0);
 
 /// <summary>One word's loss under <c>--at retire:</c>.</summary>
 /// <param name="Word">The word.</param>

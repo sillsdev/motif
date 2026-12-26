@@ -29,7 +29,7 @@ internal static class RealizesCorpusSource
         RealizesTarget target, IReadOnlyList<(string Form, long Tokens)> corpus, CancellationToken cancellationToken)
     {
         var clock = Stopwatch.StartNew();
-        int noAnalysis = 0, unsegmentable = 0, capped = 0, timedOut = 0, failed = 0, matched = 0, placed = 0, wholeWord = 0;
+        int noAnalysis = 0, unsegmentable = 0, capped = 0, memoryCapped = 0, timedOut = 0, cappedAndTimedOut = 0, failed = 0, matched = 0, placed = 0, wholeWord = 0;
         var forms = new Dictionary<(string Form, string Source), SortedSet<string>>();
         int atStart = 0, atEnd = 0, inside = 0;
         var terms = new HashSet<string>(StringComparer.Ordinal);
@@ -50,7 +50,9 @@ internal static class RealizesCorpusSource
                 case IndexedStatus.Unsegmentable: unsegmentable++; continue;
                 case IndexedStatus.Failed: failed++; continue;
                 case IndexedStatus.Capped: capped++; break;
+                case IndexedStatus.MemoryCapped: memoryCapped++; break;
                 case IndexedStatus.TimedOut: timedOut++; break;
+                case IndexedStatus.CappedAndTimedOut: cappedAndTimedOut++; break;
             }
             if (entry.Analyses.Count == 0) { noAnalysis++; continue; }
             var carriers = entry.Analyses.Where(analysis => analysis.Morphs.Any(target.Matches)).ToList();
@@ -88,15 +90,17 @@ internal static class RealizesCorpusSource
             }
         }
         var list = new List<RealizesReason>();
-        if (capped + timedOut > 0)
-            list.Add(new RealizesReason(RealizesReasons.ParseStopped, Format($"{capped} words stopped at the parser's work limit and {timedOut} at its word timeout, so analyses may be missing.")));
+        if (capped + memoryCapped + timedOut + cappedAndTimedOut > 0)
+            list.Add(new RealizesReason(RealizesReasons.ParseStopped, memoryCapped == 0 && cappedAndTimedOut == 0
+                ? Format($"{capped} words stopped at the parser's work limit and {timedOut} at its word timeout, so analyses may be missing.")
+                : Format($"{capped} words stopped at the parser's work limit, {memoryCapped} at its memory limit, {timedOut} at its word timeout and {cappedAndTimedOut} at both the work limit and the word timeout, so analyses may be missing.")));
         if (unsegmentable > 0)
             list.Add(new RealizesReason(RealizesReasons.Unsegmentable, Format($"{unsegmentable} words could not be segmented with the grammar's characters, so they were not parsed.")));
         if (failed > 0)
             list.Add(new RealizesReason(RealizesReasons.ParseFailed, Format($"{failed} words got no answer from the batch parse.")));
         var anchor = atStart > 0 && atEnd == 0 && inside == 0 ? "start" : atEnd > 0 && atStart == 0 && inside == 0 ? "end" : "none";
         var report = new RealizesParseReport(corpus.Count, corpus.Count - failed, matched, noAnalysis, unsegmentable, capped, timedOut, failed,
-            Math.Round(clock.Elapsed.TotalSeconds + built.Seconds, 1), placed, wholeWord, built.Built, built.Seconds);
+            Math.Round(clock.Elapsed.TotalSeconds + built.Seconds, 1), placed, wholeWord, built.Built, built.Seconds, memoryCapped, cappedAndTimedOut);
         return (new RealizesVariants(Merge(forms), anchor, list, Terms: [.. terms.Order(StringComparer.Ordinal)], ExactWords: carrierWords), report);
     }
 

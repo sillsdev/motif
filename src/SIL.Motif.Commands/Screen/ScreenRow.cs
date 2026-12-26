@@ -22,8 +22,14 @@ public static class ScreenInterimReasons
     /// <summary>The parse stopped at the work limit, so readings may be missing.</summary>
     public const string Capped = "capped";
 
+    /// <summary>The parse stopped at the word's memory limit, so readings may be missing.</summary>
+    public const string MemoryCapped = "memory-capped";
+
     /// <summary>The parse stopped at the word timeout.</summary>
     public const string TimedOut = "timed-out";
+
+    /// <summary>The parse hit both the work limit and the word timeout, so readings may be missing.</summary>
+    public const string CappedAndTimedOut = "capped-and-timed-out";
 
     /// <summary>The grammar's characters cannot segment the word.</summary>
     public const string Unsegmentable = "unsegmentable";

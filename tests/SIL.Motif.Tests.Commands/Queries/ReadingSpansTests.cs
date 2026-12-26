@@ -222,7 +222,7 @@ public sealed class ReadingSpansTests : IDisposable
         var trCustomKey = RealizesParseIndexCache.KeyFor(digest, ["IŞIK"], id, "tr-x-custom");
         Assert.NotEqual(invariantKey, trKey);
         Assert.Equal(trKey, trCustomKey);
-        Assert.EndsWith(".v8.gz", trKey, StringComparison.Ordinal);
+        Assert.EndsWith(".v9.gz", trKey, StringComparison.Ordinal);
 
         var dotlessSurface = "ışık".Normalize(NormalizationForm.FormD);
         var jsonl = "{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"word\":\"I\\u015eIK\""
