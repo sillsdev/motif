@@ -323,7 +323,7 @@ public static class OutFileGuard
             if (PathRoot(normTarget, '\\').Length > 0) return normTarget;
             return current.TrimEnd('\\') + "\\" + normTarget;
         }
-        return target.StartsWith('/') ? target : Path.Combine(current, target);
+        return target.StartsWith(separator) ? target : current.TrimEnd(separator) + separator + target;
     }
 
     /// <summary>Splits a full path into its platform root and the directory/file segments after that root.</summary>

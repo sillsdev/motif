@@ -323,5 +323,9 @@ public sealed class OutFileGuardTests : IDisposable
             OutFileGuard.ResolveSymlinkTarget("/a/b", "/other/x.txt", '/'));
         Assert.Equal("/a/b/../c",
             OutFileGuard.ResolveSymlinkTarget("/a/b", "../c", '/'));
+        Assert.Equal("/c",
+            OutFileGuard.ResolveSymlinkTarget("/", "c", '/'));
+        Assert.Equal("/a/b/c",
+            OutFileGuard.ResolveSymlinkTarget("/a/b/", "c", '/'));
     }
 }
