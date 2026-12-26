@@ -19,6 +19,7 @@ internal sealed class ParseBudgetPaceWarning
     private readonly TimeProvider _clock;
     private readonly long _createdAt;
     private readonly TimeSpan _elapsedBeforeStart;
+    private readonly Func<TimeSpan>? _excludedWait;
     private readonly string _retryCommand;
     private readonly int _minimumWords;
     private readonly TimeSpan _minimumElapsed;
@@ -36,13 +37,15 @@ internal sealed class ParseBudgetPaceWarning
         string retryCommand = "motif trial --max-seconds",
         int minimumWords = DefaultMinimumWords,
         TimeSpan? minimumElapsed = null,
-        double margin = DefaultMargin)
+        double margin = DefaultMargin,
+        Func<TimeSpan>? excludedWait = null)
     {
         ArgumentNullException.ThrowIfNull(clock);
         _limit = limit;
         _clock = clock;
         _createdAt = clock.GetTimestamp();
         _elapsedBeforeStart = elapsedBeforeStart < TimeSpan.Zero ? TimeSpan.Zero : elapsedBeforeStart;
+        _excludedWait = excludedWait;
         _retryCommand = retryCommand;
         _minimumWords = Math.Max(1, minimumWords);
         _minimumElapsed = minimumElapsed ?? DefaultMinimumElapsed;
@@ -73,7 +76,9 @@ internal sealed class ParseBudgetPaceWarning
             }
             baseline = _baselineCompleted;
             parsingElapsed = _clock.GetElapsedTime(_parseStarted.Value, now);
-            totalElapsed = _elapsedBeforeStart + _clock.GetElapsedTime(_createdAt, now);
+            var waited = _excludedWait?.Invoke() ?? TimeSpan.Zero;
+            var activeElapsed = _clock.GetElapsedTime(_createdAt, now) - (waited > TimeSpan.Zero ? waited : TimeSpan.Zero);
+            totalElapsed = _elapsedBeforeStart + (activeElapsed > TimeSpan.Zero ? activeElapsed : TimeSpan.Zero);
         }
 
         var message = Evaluate(

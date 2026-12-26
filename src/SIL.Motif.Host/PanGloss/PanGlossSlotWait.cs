@@ -15,9 +15,29 @@ public static class PanGlossSlotWait
     internal sealed record Scope(string Purpose, string ProjectPath, TimeSpan? Timeout, long? DeadlineTimestamp = null);
 
     private static readonly AsyncLocal<PanGlossAdmissionLog?> AmbientLog = new();
+    private static readonly AsyncLocal<Action<bool>?> AmbientWaitObserver = new();
 
     /// <summary>The log open in this async flow, or null when no caller records admissions.</summary>
     internal static PanGlossAdmissionLog? CurrentLog => AmbientLog.Value;
+
+    /// <summary>The ambient admission-wait observer for this async flow, or null when none is set.</summary>
+    internal static Action<bool>? CurrentWaitObserver => AmbientWaitObserver.Value;
+
+    /// <summary>
+    /// Observes actual parser-slot waits for every queued PanGloss run in this async flow until disposed.
+    /// Nested <see cref="Begin"/> calls keep this observer active.
+    /// </summary>
+    internal static IDisposable ObserveAdmissionWaits(Action<bool> observer)
+    {
+        ArgumentNullException.ThrowIfNull(observer);
+        var previous = AmbientWaitObserver.Value;
+        AmbientWaitObserver.Value = previous is null ? observer : waiting =>
+        {
+            previous(waiting);
+            observer(waiting);
+        };
+        return new RestoreWaitObserver(previous);
+    }
 
     /// <summary>
     /// <see cref="Collect"/> for a command whose own word list is small; null, so its batches queue as whole-corpus work,
@@ -78,6 +98,11 @@ public static class PanGlossSlotWait
     private sealed class Restore(Scope? previous) : IDisposable
     {
         public void Dispose() => Ambient.Value = previous;
+    }
+
+    private sealed class RestoreWaitObserver(Action<bool>? previous) : IDisposable
+    {
+        public void Dispose() => AmbientWaitObserver.Value = previous;
     }
 }
 

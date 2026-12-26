@@ -313,21 +313,20 @@ internal sealed class TrialJobHandler
         var seconds = input.BudgetSeconds ?? new NamedSelectionRepository(claim.Database).GetDefault()?.Limits.AssessBudgetSeconds
             ?? SIL.Motif.Contract.Requests.SelectionParsingLimits.DefaultAssessBudgetSeconds;
         var limit = BudgetDurationForTests.Value ?? TimeSpan.FromSeconds(seconds);
-        var remaining = limit - claim.ClaimElapsed;
-        using var budget = new CancellationTokenSource();
+        using var budget = new PausableBudget(limit, claim.ClaimElapsed);
+        using var slotWaitBudget = PanGlossSlotWait.ObserveAdmissionWaits(budget.ObserveAdmissionWait);
         using var forcedBudget = BudgetStopForTests.Value?.Register(budget.Cancel);
-        using var budgetTimer = TimingLanes.Current.After(remaining, budget.Cancel);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Token);
-        var progress = new BudgetProgress(TimingLanes.Current.Clock)
+        var progress = new BudgetProgress(TimingLanes.Current.Clock, () => budget.WaitElapsed)
         {
             Total = review?.Inputs.Cases.Count ?? 0,
             PaceWarning = new ParseBudgetPaceWarning(limit, TimingLanes.Current.Clock, claim.ClaimElapsed,
-                retryCommand: "motif trial --max-seconds"),
+                retryCommand: "motif trial --max-seconds", excludedWait: () => budget.WaitElapsed),
         };
         string CancellationCode() => cancellationToken.IsCancellationRequested ? "cancelled" : RefusalCodes.AssessmentStoppedByBudget;
         try
         {
-            return await RunBudgetedAsync(claim, project, runner, progress, review, CancellationCode, linked.Token).ConfigureAwait(false);
+            return await RunBudgetedAsync(claim, project, runner, budget, progress, review, CancellationCode, linked.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -353,17 +352,32 @@ internal sealed class TrialJobHandler
         }
     }
 
-    private sealed class BudgetProgress(TimeProvider clock)
+    private sealed class BudgetProgress(TimeProvider clock, Func<TimeSpan>? slotWait = null)
     {
         public int Done;
         public int Total;
         public bool PastFirstPass;
         public ParseBudgetPaceWarning? PaceWarning { get; init; }
         private long? _parseStarted;
+        private TimeSpan _parseStartedWait;
 
-        public void ParserStarted() => _parseStarted ??= clock.GetTimestamp();
+        public void ParserStarted()
+        {
+            if (_parseStarted is not null) return;
+            _parseStarted = clock.GetTimestamp();
+            _parseStartedWait = slotWait?.Invoke() ?? TimeSpan.Zero;
+        }
 
-        public TimeSpan? ParsingTime => _parseStarted is { } started ? clock.GetElapsedTime(started) : null;
+        public TimeSpan? ParsingTime
+        {
+            get
+            {
+                if (_parseStarted is not { } started) return null;
+                var waited = (slotWait?.Invoke() ?? TimeSpan.Zero) - _parseStartedWait;
+                var active = clock.GetElapsedTime(started) - (waited > TimeSpan.Zero ? waited : TimeSpan.Zero);
+                return active > TimeSpan.Zero ? active : TimeSpan.Zero;
+            }
+        }
     }
 
     private sealed class ReviewEvidenceState(Contract.Review.FrozenReviewInputs inputs, TrialReviewLedger ledger)
@@ -435,7 +449,7 @@ internal sealed class TrialJobHandler
     }
 
     private async Task<JobOutcome?> RunBudgetedAsync(ClaimedJob claim, ProjectLocator project, TrialBuild runner,
-        BudgetProgress progress, ReviewEvidenceState? review, Func<string> cancellationCode,
+        PausableBudget budget, BudgetProgress progress, ReviewEvidenceState? review, Func<string> cancellationCode,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(project);
@@ -552,9 +566,11 @@ internal sealed class TrialJobHandler
                 var grammarPhase = new JobStageProgress("grammar-health", 1, 2, "grammar-health");
                 claim.PublishStageProgress(grammarPhase);
                 // Each check waits for its own slot, and one scope reports only one wait.
+                using var grammarBudgetWait = budget.CreateWaitScope();
                 ParserWaitProgress? grammarWait = null;
                 void ObserveGrammarWait(bool waiting)
                 {
+                    grammarBudgetWait.Observe(waiting);
                     if (waiting) grammarWait = claim.ObserveParserWait(grammarPhase);
                     grammarWait?.Observe(waiting);
                 }
@@ -661,9 +677,15 @@ internal sealed class TrialJobHandler
                         }
                         var produceStarted = Stopwatch.GetTimestamp();
                         long? parserStarted = null;
+                        using var batchBudgetWait = budget.CreateWaitScope();
+                        void ObserveBatchWait(bool waiting)
+                        {
+                            batchBudgetWait.Observe(waiting);
+                            batchWait.Observe(waiting);
+                        }
                         var produced = assessor is PanGlossAssessor panGloss
                             ? await panGloss.ProduceAsync(partition.Scope, candidate.ExportedDirectory, WordProgress,
-                                batchWait.Observe, cancellationToken, importedSnapshot, rows =>
+                                ObserveBatchWait, cancellationToken, importedSnapshot, rows =>
                                 {
                                     if (review is null) return;
                                     var partial = rows.Select(TrialReviewEvidence.PartialWord).ToArray();
@@ -675,7 +697,7 @@ internal sealed class TrialJobHandler
                                 })
                                 .ConfigureAwait(false)
                             : await assessor.ProduceAsync(partition.Scope, candidate.ExportedDirectory, WordProgress,
-                                batchWait.Observe, cancellationToken).ConfigureAwait(false);
+                                ObserveBatchWait, cancellationToken).ConfigureAwait(false);
                         var produceEnded = Stopwatch.GetTimestamp();
                         // Staging the candidate runs before the parser starts, so the parser's own time is what follows.
                         phases.Add(TrialPhaseNames.Export, parserStarted is { } started

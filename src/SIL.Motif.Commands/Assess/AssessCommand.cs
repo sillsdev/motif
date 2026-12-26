@@ -260,14 +260,14 @@ public static class AssessCommand
                 return CommandOutcome<AssessCommandResponse>.Refused(new Refusal(
                     RefusalCodes.AssessInvalidLimit, FailureReason.InvalidArgument,
                     "The Assessment time limit must be between 60 and 4294967 seconds."));
-            using var budget = new CancellationTokenSource();
+            var limit = BudgetDurationForTests.Value ?? TimeSpan.FromSeconds(seconds);
+            using var budget = new PausableBudget(limit, clock.GetElapsedTime(started));
+            using var slotWaitBudget = PanGlossSlotWait.ObserveAdmissionWaits(budget.ObserveAdmissionWait);
             using var forcedBudget = BudgetStopForTests.Value?.Register(budget.Cancel);
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Token);
             var callerToken = cancellationToken;
-            var limit = BudgetDurationForTests.Value ?? TimeSpan.FromSeconds(seconds);
-            var remaining = limit - clock.GetElapsedTime(started);
             long? parsingStarted = null;
-            using var budgetTimer = TimingLanes.Current.After(remaining, budget.Cancel);
+            var parsingStartedWait = TimeSpan.Zero;
             cancellationToken = linked.Token;
             var done = 0;
             var total = request.Selection?.Words.Count ?? 0;
@@ -287,11 +287,18 @@ public static class AssessCommand
                     return Cancelled(request.ProjectPath);
                 var completed = Volatile.Read(ref done);
                 var unfinished = Math.Max(0, Volatile.Read(ref total) - completed);
+                TimeSpan? activeParsing = null;
+                if (parsingStarted is { } parserStart)
+                {
+                    var waitDuringParse = budget.WaitElapsed - parsingStartedWait;
+                    var active = clock.GetElapsedTime(parserStart) - (waitDuringParse > TimeSpan.Zero ? waitDuringParse : TimeSpan.Zero);
+                    activeParsing = active > TimeSpan.Zero ? active : TimeSpan.Zero;
+                }
                 // Only a Trial runs without recording its own stop, and only a Trial's message names the next limit.
                 var message = recordBudgetStop
                     ? $"Parsing stopped at the time limit: {completed} words done, {unfinished} not done. No Assessment was saved."
                     : TimeLimitStop.Message(limit, completed, Volatile.Read(ref total),
-                        parsingStarted is { } parserStart ? clock.GetElapsedTime(parserStart) : null,
+                        activeParsing,
                         pastFirstPass: false, frozenLimits?.SecondPass is not null);
                 var jobId = CanonicalId.Mint("job/").Value;
                 var resultJson = JsonSerializer.Serialize(new
@@ -639,8 +646,11 @@ public static class AssessCommand
                 onProgress?.Invoke(new AssessmentProgress(
                     AssessmentStage.Parsing, 0, parsedWords.Count, "Parsing the Selection...")
                     { PerWordLimitMs = timeLimit is { } wordLimit ? (int)wordLimit.TotalMilliseconds : null });
-                Action<bool>? onAdmissionWait = onProgress is null ? null : waiting =>
+                using var batchBudgetWait = budget.CreateWaitScope();
+                void ObserveBatchWait(bool waiting)
                 {
+                    batchBudgetWait.Observe(waiting);
+                    if (onProgress is null) return;
                     var wordProgress = latestWordProgress;
                     onProgress(new AssessmentProgress(AssessmentStage.Parsing,
                         wordProgress.Completed, wordProgress.Total,
@@ -651,11 +661,13 @@ public static class AssessCommand
                         StoppedWords = wordProgress.StoppedWords,
                         SlowestWord = wordProgress.SlowestWord,
                     });
-                };
+                }
                 parsingStarted = clock.GetTimestamp();
+                parsingStartedWait = budget.WaitElapsed;
                 var paceWarning = new ParseBudgetPaceWarning(
                     limit, clock, clock.GetElapsedTime(started),
-                    retryCommand: recordBudgetStop ? "motif assess --max-seconds" : "motif trial --max-seconds");
+                    retryCommand: recordBudgetStop ? "motif assess --max-seconds" : "motif trial --max-seconds",
+                    excludedWait: () => budget.WaitElapsed);
                 // By the whole Selection, so a large run's short retry batch does not enter the small lane.
                 using var admissions = PanGlossSlotWait.CollectForWords(selectedWords);
                 produced = assessor.ProduceAsync(scope, exportedCandidate, wordProgress =>
@@ -671,7 +683,7 @@ public static class AssessCommand
                         StoppedWords = wordProgress.StoppedWords,
                         SlowestWord = wordProgress.SlowestWord,
                     });
-                }, onAdmissionWait, cancellationToken).GetAwaiter().GetResult();
+                }, ObserveBatchWait, cancellationToken).GetAwaiter().GetResult();
                 admissions?.TellOverlap();
             }
             catch (OperationCanceledException)

@@ -1,0 +1,92 @@
+using SIL.Motif.Host.Timing;
+using SIL.Motif.Tests.TestFixtures;
+using Xunit;
+
+namespace SIL.Motif.Tests.Worker;
+
+public sealed class PausableBudgetTests
+{
+    [Fact]
+    public void PausedSlotWaitDoesNotConsumeActiveBudget()
+    {
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var budget = new PausableBudget(TimeSpan.FromSeconds(60), lane: lane);
+
+        lane.Advance(TimeSpan.FromSeconds(25));
+        budget.BeginWait();
+        lane.Advance(TimeSpan.FromMinutes(45));
+        Assert.False(budget.IsCancellationRequested);
+        Assert.Equal(TimeSpan.FromSeconds(25), budget.ActiveElapsed);
+        Assert.Equal(TimeSpan.FromMinutes(45), budget.WaitElapsed);
+
+        budget.EndWait();
+        Assert.Equal(TimeSpan.FromSeconds(35), budget.Remaining);
+
+        lane.Advance(TimeSpan.FromSeconds(34));
+        Assert.False(budget.IsCancellationRequested);
+
+        lane.Advance(TimeSpan.FromSeconds(1));
+        Assert.True(budget.IsCancellationRequested);
+    }
+
+    [Fact]
+    public void NestedWaitsStayPausedUntilEveryWaitEnds()
+    {
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var budget = new PausableBudget(TimeSpan.FromSeconds(60), lane: lane);
+
+        lane.Advance(TimeSpan.FromSeconds(10));
+        budget.ObserveAdmissionWait(true);
+        budget.ObserveAdmissionWait(true);
+        lane.Advance(TimeSpan.FromMinutes(30));
+        budget.ObserveAdmissionWait(false);
+        lane.Advance(TimeSpan.FromMinutes(30));
+        Assert.False(budget.IsCancellationRequested);
+
+        budget.ObserveAdmissionWait(false);
+        Assert.Equal(TimeSpan.FromSeconds(50), budget.Remaining);
+        lane.Advance(TimeSpan.FromSeconds(50));
+        Assert.True(budget.IsCancellationRequested);
+    }
+
+    [Fact]
+    public void WaitScopeIgnoresDuplicatesAndReleasesOnDispose()
+    {
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var budget = new PausableBudget(TimeSpan.FromSeconds(60), lane: lane);
+
+        using (var scope = budget.CreateWaitScope())
+        {
+            scope.Observe(true);
+            scope.Observe(true);
+            lane.Advance(TimeSpan.FromMinutes(10));
+            Assert.False(budget.IsCancellationRequested);
+        }
+
+        Assert.Equal(TimeSpan.FromSeconds(60), budget.Remaining);
+        lane.Advance(TimeSpan.FromSeconds(60));
+        Assert.True(budget.IsCancellationRequested);
+    }
+
+    [Fact]
+    public void CancelCancelsImmediatelyWhilePaused()
+    {
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var budget = new PausableBudget(TimeSpan.FromSeconds(60), lane: lane);
+
+        budget.BeginWait();
+        budget.Cancel();
+
+        Assert.True(budget.IsCancellationRequested);
+    }
+
+    [Fact]
+    public void AlreadyElapsedBudgetCancelsOnConstruction()
+    {
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var budget = new PausableBudget(TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(60), lane);
+
+        Assert.True(budget.IsCancellationRequested);
+        Assert.Equal(TimeSpan.Zero, budget.Remaining);
+    }
+}

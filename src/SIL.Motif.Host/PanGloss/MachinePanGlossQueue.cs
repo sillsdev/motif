@@ -38,6 +38,8 @@ public sealed class MachinePanGlossQueue : IDisposable
     // Machine leases are locks, not events, so polling is how a freed slot is noticed.
     private static readonly TimeSpan SlotPollInterval = TimeSpan.FromMilliseconds(10);
 
+    private static readonly AsyncLocal<HeldBatchLease?> AmbientBatchLease = new();
+
     private readonly string _holderPath;
     private readonly ConcurrentDictionary<int, string> _slotOwnership = new();
     private readonly object _gate = new();
@@ -90,6 +92,18 @@ public sealed class MachinePanGlossQueue : IDisposable
     internal Action<string>? SlotWaitStarted { get; set; }
 
     /// <summary>
+    /// Holds the batch capacity slots acquired by the first batch job in this async flow until disposed,
+    /// so tail phases of the same assessment do not release and re-wait for the slots.
+    /// </summary>
+    internal IAsyncDisposable BeginBatchLeaseScope()
+    {
+        var previous = AmbientBatchLease.Value;
+        var held = new HeldBatchLease(this, previous);
+        AmbientBatchLease.Value = held;
+        return held;
+    }
+
+    /// <summary>
     /// Queues <paramref name="work"/> under <paramref name="jobId"/> and returns its result once the
     /// job has been admitted to a machine slot and has run to completion.
     /// </summary>
@@ -111,11 +125,15 @@ public sealed class MachinePanGlossQueue : IDisposable
         var job = new QueuedJob<T>(jobId, work, cancellationToken, onAdmissionWait, completion)
         {
             Scope = PanGlossSlotWait.Current,
+            WaitObserver = PanGlossSlotWait.CurrentWaitObserver,
             Lane = jobClass == PanGlossJobClass.Small ? _smallLane : _batchLane,
             Words = words,
             Log = PanGlossSlotWait.CurrentLog,
             Output = InvocationOutput.Capture(),
         };
+        if (jobClass == PanGlossJobClass.Batch && AmbientBatchLease.Value is { } held &&
+            ReferenceEquals(held.Queue, this))
+            return RunWithHeldLeaseAsync(job, held, completion);
         lock (_gate)
         {
             ThrowIfDisposed();
@@ -124,6 +142,50 @@ public sealed class MachinePanGlossQueue : IDisposable
         }
         job.Lane.Signal.Release();
         return completion.Task;
+    }
+
+    private async Task<T> RunWithHeldLeaseAsync<T>(QueuedJob<T> job, HeldBatchLease held,
+        TaskCompletionSource<T> completion)
+    {
+        var entered = false;
+        try
+        {
+            await held.SerialGate.WaitAsync(job.CancellationToken).ConfigureAwait(false);
+            entered = true;
+            MachineSlotLease? existing;
+            bool disposed;
+            lock (held.Gate)
+            {
+                existing = held.Lease;
+                disposed = held.Disposed;
+            }
+            if (existing is not null)
+            {
+                var linked = CancellationTokenSource.CreateLinkedTokenSource(job.CancellationToken, _shutdown.Token);
+                if (linked.Token.IsCancellationRequested)
+                {
+                    job.Cancel(linked.Token);
+                    linked.Dispose();
+                    return await completion.Task.ConfigureAwait(false);
+                }
+                await RunAdmittedJobAsync(job, existing, linked, _batchLane,
+                    releasesLease: false, waitedOverride: TimeSpan.Zero).ConfigureAwait(false);
+                return await completion.Task.ConfigureAwait(false);
+            }
+            if (!disposed) job.HeldLease = held;
+            lock (_gate)
+            {
+                ThrowIfDisposed();
+                job.Node = job.Lane.Queue.AddLast(job);
+                RegisterCancellation(job);
+            }
+            job.Lane.Signal.Release();
+            return await completion.Task.ConfigureAwait(false);
+        }
+        finally
+        {
+            if (entered) held.SerialGate.Release();
+        }
     }
 
     public void Dispose()
@@ -180,7 +242,8 @@ public sealed class MachinePanGlossQueue : IDisposable
             MachineSlotLease lease;
             try
             {
-                lease = await AcquireMachineCapacityAsync(lane, job.JobId, linked.Token, job.OnAdmissionWait, job.Scope, job.Output)
+                lease = await AcquireMachineCapacityAsync(lane, job.JobId, linked.Token, job.OnAdmissionWait,
+                    job.WaitObserver, job.Scope, job.Output)
                     .ConfigureAwait(false);
             }
             catch (PanGlossSlotsBusyException exception)
@@ -201,12 +264,13 @@ public sealed class MachinePanGlossQueue : IDisposable
                 job.Fail(exception);
                 continue;
             }
-            _ = RunAdmittedJobAsync(job, lease, linked, lane);
+            var releasesLease = !(job.HeldLease is { } held && held.TryAttach(lease, _holderPath, job.Output));
+            _ = RunAdmittedJobAsync(job, lease, linked, lane, releasesLease: releasesLease);
         }
     }
 
     private async Task RunAdmittedJobAsync(QueuedJob job, MachineSlotLease lease,
-        CancellationTokenSource linked, Lane lane)
+        CancellationTokenSource linked, Lane lane, bool releasesLease = true, TimeSpan? waitedOverride = null)
     {
         try
         {
@@ -223,7 +287,8 @@ public sealed class MachinePanGlossQueue : IDisposable
                 if (Interlocked.Exchange(ref recorded, 1) == 1) return;
                 var overlapped = overlap?.Stop() ?? TimeSpan.Zero;
                 job.Log?.Add(new PanGlossAdmission(job.JobId,
-                    lane.RecordsHolder ? PanGlossJobClass.Batch : PanGlossJobClass.Small, job.Words, lease.Waited, overlapped));
+                    lane.RecordsHolder ? PanGlossJobClass.Batch : PanGlossJobClass.Small, job.Words,
+                    waitedOverride ?? lease.Waited, overlapped));
             }
             using var outputScope = InvocationOutput.Reinstate(job.Output);
             try { await job.ExecuteAsync(cpuJob, linked.Token, Record).ConfigureAwait(false); }
@@ -240,32 +305,40 @@ public sealed class MachinePanGlossQueue : IDisposable
         }
         finally
         {
-            // Releasing waits on each slot's owner thread, so it runs on a named thread rather than on a pool thread.
-            _ = TimingLanes.Current.Block("slot-release", () =>
+            if (!releasesLease)
             {
-                try
+                try { linked.Dispose(); }
+                finally { job.Settlement?.Invoke(); }
+            }
+            else
+            {
+                // Releasing waits on each slot's owner thread, so run it off the pool.
+                _ = TimingLanes.Current.Block("slot-release", () =>
                 {
-                    // The record goes before the slots do, so a successor's record is never the one removed.
-                    if (lane.RecordsHolder)
-                        PanGlossSlotHolder.Delete(_holderPath, Environment.ProcessId, line => NotifyWarning(line, job.Output));
-                    try { lease.Dispose(); }
-                    catch (Exception exception)
+                    try
                     {
-                        NotifyWarning("PanGloss slots not released cleanly: " + exception.Message, job.Output);
+                        // Delete the record before releasing slots so a successor keeps its record.
+                        if (lane.RecordsHolder)
+                            PanGlossSlotHolder.Delete(_holderPath, Environment.ProcessId, line => NotifyWarning(line, job.Output));
+                        try { lease.Dispose(); }
+                        catch (Exception exception)
+                        {
+                            NotifyWarning("PanGloss slots not released cleanly: " + exception.Message, job.Output);
+                        }
+                        finally { linked.Dispose(); }
                     }
-                    finally { linked.Dispose(); }
-                }
-                finally
-                {
-                    // The caller's task settles last, so a settled job has released its record and slots.
-                    job.Settlement?.Invoke();
-                }
-            });
+                    finally
+                    {
+                        // The caller's task settles last, so a settled job has released its record and slots.
+                        job.Settlement?.Invoke();
+                    }
+                });
+            }
         }
     }
 
     private async Task<MachineSlotLease> AcquireMachineCapacityAsync(Lane lane, string jobId, CancellationToken cancellationToken,
-        Action<bool>? onAdmissionWait, PanGlossSlotWait.Scope? scope, object? output)
+        Action<bool>? onAdmissionWait, Action<bool>? waitObserver, PanGlossSlotWait.Scope? scope, object? output)
     {
         // One owner per slot per wait: ownership is per-thread, and per-poll owners would churn threads.
         var slotNames = lane.SlotNames;
@@ -307,6 +380,7 @@ public sealed class MachinePanGlossQueue : IDisposable
                         waitReported = false;
                         lease.Waited = Waited();
                         NotifyAdmissionWait(onAdmissionWait, waiting: false, output);
+                        NotifyAdmissionWait(waitObserver, waiting: false, output);
                     }
                     return lease;
                 }
@@ -315,6 +389,7 @@ public sealed class MachinePanGlossQueue : IDisposable
                 {
                     waitReported = true;
                     NotifyAdmissionWait(onAdmissionWait, waiting: true, output);
+                    NotifyAdmissionWait(waitObserver, waiting: true, output);
                     SlotWaitStarted?.Invoke(jobId);
                 }
                 // The notice goes first: a wait whose deadline passed before its first look still names the holder.
@@ -334,7 +409,11 @@ public sealed class MachinePanGlossQueue : IDisposable
         }
         finally
         {
-            if (waitReported) NotifyAdmissionWait(onAdmissionWait, waiting: false, output);
+            if (waitReported)
+            {
+                NotifyAdmissionWait(onAdmissionWait, waiting: false, output);
+                NotifyAdmissionWait(waitObserver, waiting: false, output);
+            }
             if (!transferred)
                 foreach (var owner in owners) owner.Dispose();
         }
@@ -463,6 +542,8 @@ public sealed class MachinePanGlossQueue : IDisposable
         public string JobId { get; }
         public CancellationToken CancellationToken { get; }
         public Action<bool>? OnAdmissionWait { get; }
+        public Action<bool>? WaitObserver { get; init; }
+        public HeldBatchLease? HeldLease { get; set; }
         public PanGlossSlotWait.Scope? Scope { get; init; }
         public LinkedListNode<QueuedJob>? Node { get; set; }
         public Lane Lane { get; init; } = null!;
@@ -477,6 +558,70 @@ public sealed class MachinePanGlossQueue : IDisposable
         public abstract Task ExecuteAsync(PanGlossContainmentJob cpuJob, CancellationToken linkedToken, Action finishing);
         public abstract void Cancel(CancellationToken token);
         public abstract void Fail(Exception exception);
+    }
+
+    private sealed class HeldBatchLease(MachinePanGlossQueue queue, HeldBatchLease? previous) : IAsyncDisposable
+    {
+        public MachinePanGlossQueue Queue { get; } = queue;
+        public object Gate { get; } = new();
+        public SemaphoreSlim SerialGate { get; } = new(1, 1);
+        public MachineSlotLease? Lease { get; private set; }
+        public bool Disposed { get; private set; }
+        private string? _holderPath;
+        private object? _output;
+
+        public bool TryAttach(MachineSlotLease lease, string holderPath, object? output)
+        {
+            lock (Gate)
+            {
+                if (Disposed || Lease is not null) return false;
+                Lease = lease;
+                _holderPath = holderPath;
+                _output = output;
+                return true;
+            }
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            // Restore synchronously so the caller's ExecutionContext drops this scope immediately.
+            AmbientBatchLease.Value = previous;
+            return ReleaseAsync();
+        }
+
+        private async ValueTask ReleaseAsync()
+        {
+            await SerialGate.WaitAsync().ConfigureAwait(false);
+            MachineSlotLease? lease;
+            string? holderPath;
+            object? output;
+            try
+            {
+                lock (Gate)
+                {
+                    if (Disposed) return;
+                    Disposed = true;
+                    lease = Lease;
+                    holderPath = _holderPath;
+                    output = _output;
+                    Lease = null;
+                }
+            }
+            finally
+            {
+                SerialGate.Release();
+            }
+            if (lease is null) return;
+            await TimingLanes.Current.Block("slot-release", () =>
+            {
+                PanGlossSlotHolder.Delete(holderPath!, Environment.ProcessId, line => NotifyWarning(line, output));
+                try { lease.Dispose(); }
+                catch (Exception exception)
+                {
+                    NotifyWarning("PanGloss slots not released cleanly: " + exception.Message, output);
+                }
+            }).ConfigureAwait(false);
+        }
     }
 
     private sealed class QueuedJob<T> : QueuedJob

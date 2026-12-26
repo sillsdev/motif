@@ -369,6 +369,8 @@ public sealed class PanGlossAssessor : IAssessor
                     SharedArtifactDirectory = _retainArtifacts ? _paths.SharedArtifactDirectory : null,
                     OnSourcePublished = digest => publishedSource = digest,
                     OnSharedArtifactPublished = key => _paths.RecordSharedSourceOwner(key) };
+            // Hold acquired batch slots across the first pass, screen, and retry phases.
+            await using var batchLease = (_invoker as PanGlossInvoker)?.BeginBatchLeaseScope();
             var outcome = await _invoker.RunAsync(batch,
                 "assess:batch", cancellationToken).ConfigureAwait(false);
             artifactLease = (outcome as PanGlossOutcome.Completed)?.ArtifactLease;
@@ -585,6 +587,7 @@ public sealed class PanGlossAssessor : IAssessor
             StoppedWordRetryRunner.Outcome? retried;
             try
             {
+                await using var slotLease = (_invoker as PanGlossInvoker)?.BeginBatchLeaseScope();
                 retried = await StoppedWordRetryRunner.RunAsync(_invoker, _paths, retryBatch, evidence,
                     onAdmissionWait, cancellationToken, wordsScope.SecondPass).ConfigureAwait(false);
             }

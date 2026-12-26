@@ -114,6 +114,30 @@ public sealed class PanGlossAssessorTests : IDisposable
     }
 
     [Fact]
+    public async Task SecondPassScreenerForwardsAdmissionWaitCallback()
+    {
+        var grammar = Path.Combine(_root, "screen.fwdata");
+        File.WriteAllText(grammar, "grammar");
+        var sha = BatchInvocationEvidence.DigestSource(grammar);
+        var events = new List<bool>();
+        var invoker = new FakeInvoker
+        {
+            Respond = request =>
+            {
+                var screen = Assert.IsType<PanGlossRequest.Screen>(request);
+                screen.OnAdmissionWait?.Invoke(true);
+                screen.OnAdmissionWait?.Invoke(false);
+                return new PanGlossOutcome.Unavailable("stop after callback");
+            },
+        };
+
+        await SecondPassScreener.RunAsync(invoker, _paths, grammar, sha, [(0, "slow")],
+            new TrialLimits(TimeSpan.FromSeconds(10), ParserWorkLimit.Default), CancellationToken.None, events.Add);
+
+        Assert.Equal([true, false], events);
+    }
+
+    [Fact]
     public async Task FlushedRowsReachTheAssessorBeforeTheNextWordIsReleased()
     {
         var release = Path.Combine(_root, "assessor-progress-release");

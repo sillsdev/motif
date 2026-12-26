@@ -39,7 +39,8 @@ internal static class SecondPassScreener
     internal sealed record Result(IReadOnlyList<(int Index, string Word)> Settled, SecondPassScreen Record);
 
     internal static async Task<Result> RunAsync(IPanGlossInvoker invoker, IAssessorCachePathResolver paths, string grammarPath,
-        string grammarSha256, IReadOnlyList<(int Index, string Word)> words, TrialLimits secondPass, CancellationToken cancellationToken)
+        string grammarSha256, IReadOnlyList<(int Index, string Word)> words, TrialLimits secondPass, CancellationToken cancellationToken,
+        Action<bool>? onAdmissionWait = null)
     {
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         Result Failed(string reason) => new([], new SecondPassScreen(words.Count, 0, 0, words.Count,
@@ -55,7 +56,9 @@ internal static class SecondPassScreener
             var summaryPath = Path.Combine(scratch, "screen-summary.json");
             await File.WriteAllTextAsync(wordsPath, string.Concat(words.Select(item => item.Word + "\t1\n")), Utf8, cancellationToken)
                 .ConfigureAwait(false);
-            var outcome = await invoker.RunAsync(new PanGlossRequest.Screen(grammarPath, wordsPath, null, rowsPath, summaryPath),
+            var outcome = await invoker.RunAsync(
+                new PanGlossRequest.Screen(grammarPath, wordsPath, null, rowsPath, summaryPath)
+                { OnAdmissionWait = onAdmissionWait },
                 "assess:second-pass-screen", cancellationToken, WallClockCap(words.Count)).ConfigureAwait(false);
             if (outcome is PanGlossOutcome.Cancelled) throw new OperationCanceledException(cancellationToken);
             if (outcome is not PanGlossOutcome.Completed) return Failed(FailureReason(outcome));
