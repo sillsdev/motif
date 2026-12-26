@@ -381,33 +381,39 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
     internal Freshness EvidenceFreshness(JobRecord job, string proposal, TrialJobListing? newest = null,
         Func<string, string?>? currentIntent = null, Func<BaselineToken?>? currentBaseline = null,
         Func<string, AssessmentRecord>? readBefore = null,
-        (TrialJobInput Input, Contract.Model.Proposal Proposal, string IntentDigest)? parsed = null)
+        (TrialJobInput Input, string ProposalId, string IntentDigest)? parsed = null,
+        IReadOnlyList<TrialJobListing>? listings = null)
     {
         if (LatestReport(job.ProjectKey, proposal, job.JobId) is { } identity)
         {
             var saved = new ReviewReportRepository(_database).ReadPins(new ReviewReportId(identity.Id));
-            if (saved is not null) return Freshness(saved, newest, currentIntent, currentBaseline);
+            if (saved is not null) return Freshness(saved, newest, currentIntent, currentBaseline, listings);
         }
         var pins = TrialJobPins.ReadPins(job, parsed?.Input ?? TrialJobInput.Parse(job.InputJson),
             new AssessmentRepository(_database), readBefore,
-            parsed is { } given ? (given.Proposal.ProposalId.Value, given.IntentDigest) : null);
+            parsed is { } given ? (given.ProposalId, given.IntentDigest) : null);
         return pins is null ? new Freshness(FreshnessRelation.Unknown, ["freshness-unavailable"])
-            : Freshness(pins, newest, currentIntent, currentBaseline);
+            : Freshness(pins, newest, currentIntent, currentBaseline, listings);
     }
 
     private Freshness Freshness(ReportPins pins, TrialJobListing? newest = null,
-        Func<string, string?>? currentIntent = null, Func<BaselineToken?>? currentBaseline = null)
+        Func<string, string?>? currentIntent = null, Func<BaselineToken?>? currentBaseline = null,
+        IReadOnlyList<TrialJobListing>? listings = null)
     {
+        TrialJobListing? Selected(string? id) => listings is null ? SelectJob(pins.ProjectKey, pins.ProposalId, id)
+            : Trials.SelectJob(listings, pins.ProposalId, id);
+        TrialJobListing? Gating() => listings is null ? Trials.SelectGateJob(_database, pins.ProjectKey, pins.ProposalId)
+            : Trials.SelectGateJob(listings, pins.ProposalId);
         var reasons = new List<string>();
         try
         {
             // A gating Trial is displaced only by a newer gating Trial of its own Proposal.
-            var pinned = SelectJob(pins.ProjectKey, pins.ProposalId, pins.TrialJobId);
+            var pinned = Selected(pins.TrialJobId);
             // A pin naming no Trial of this Proposal in this project is stale, not classified.
             if (pinned is null) reasons.Add("newer-trial");
             newest = pinned is not null && !TrialSampleKind.IsWorkingSet(pinned.Sample)
-                ? Trials.SelectGateJob(_database, pins.ProjectKey, pins.ProposalId) ?? newest
-                : newest ?? SelectJob(pins.ProjectKey, pins.ProposalId, null);
+                ? Gating() ?? newest
+                : newest ?? Selected(null);
         }
         catch (Exception exception) when (Trials.IsUnreadableStoredProposal(exception) || exception is ArgumentException) { }
         var unknown = newest is null || newest.Status != JobStatus.Completed;

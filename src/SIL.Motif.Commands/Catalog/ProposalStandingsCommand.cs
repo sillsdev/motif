@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Globalization;
+using System.Security.Cryptography;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract;
@@ -101,7 +102,8 @@ public static class ProposalStandingsCommand
         ArgumentNullException.ThrowIfNull(project);
         OperationRegistryBootstrap.Initialize();
         var repository = new ProposalRepository(database);
-        var (entries, unreadable) = LoadEntries(repository, repository.ListIds());
+        var summaries = new ProposalSummaries(database.FullPath);
+        var (entries, unreadable) = LoadEntries(database, repository, summaries);
 
         var appliedComposers = attributed ? ProposalAppliedRecord.ReadComposers(database) : null;
         var meta = BacklogCommands.ProposalMetaReader(database);
@@ -133,7 +135,7 @@ public static class ProposalStandingsCommand
             var ids = wanted.Select(entry => entry.Record.ProposalId.Value).Where(id => !standings.ContainsKey(id))
                 .ToHashSet(StringComparer.Ordinal);
             if (ids.Count == 0) return standings;
-            var trials = Trials.LatestStandingsFor(database, project, parserPath, ids.Contains, known);
+            var trials = Trials.LatestStandingsFor(database, project, parserPath, ids.Contains, known, summaries);
             foreach (var id in ids) standings[id] = trials.GetValueOrDefault(id);
             return standings;
         }
@@ -157,31 +159,58 @@ public static class ProposalStandingsCommand
             entries.Count(entry => entry.IsSetAside)) { Unreadable = unreadable });
     }
 
-    /// <summary>
-    /// Reads each Proposal by itself and drops its document once its entry is made. Writers are not held off, so each
-    /// row is read as it stands then, and one discarded since its id was listed is left out.
-    /// </summary>
+    // From a summary where the content still has its hash, else from the content, dropped once the entry is made.
+    private static (List<Entry> Entries, List<UnreadableProposal> Unreadable) LoadEntries(MotifDatabase database,
+        ProposalRepository repository, ISummaries summaries)
+    {
+        var found = new Dictionary<CanonicalId, (ProposalRecord Record, ProposalSummary Summary)>();
+        var ids = new List<CanonicalId>();
+        // One snapshot, so each header and the content hashed for it belong together.
+        using (var connection = database.OpenConnection())
+        using (var snapshot = connection.BeginTransaction(deferred: true))
+        {
+            foreach (var header in repository.ListContentHeaders(connection, snapshot))
+            {
+                var id = header.Record.ProposalId;
+                ids.Add(id);
+                if (header.ContentRowId is { } rowId && summaries.Find<ProposalSummary>(ProposalSummaries.Proposals,
+                        id.Value, ProposalSummaries.Hash(connection, header.Table, header.Column, rowId)) is { } summary)
+                    found[id] = (header.Record, summary);
+            }
+        }
+        summaries.Keep(ProposalSummaries.Proposals, ids.Select(id => id.Value).ToHashSet(StringComparer.Ordinal));
+        return LoadEntries(repository, ids, found, summaries);
+    }
+
+    // Writers are not held off: a row with no summary is read as it stands then, and a discarded one is left out.
     internal static (List<Entry> Entries, List<UnreadableProposal> Unreadable) LoadEntries(
-        ProposalRepository repository, IEnumerable<CanonicalId> ids)
+        ProposalRepository repository, IEnumerable<CanonicalId> ids,
+        IReadOnlyDictionary<CanonicalId, (ProposalRecord Record, ProposalSummary Summary)>? summarized = null,
+        ISummaries? summaries = null)
     {
         var entries = new List<Entry>();
         var unreadable = new List<UnreadableProposal>();
         foreach (var id in ids)
         {
-            // A store that cannot give the content fails the read; only content that cannot be parsed is listed.
             ProposalRecord record;
-            try { record = repository.Get(id); }
-            catch (KeyNotFoundException) { continue; }
-            if (record.ProposalJson is null) continue;
-            try
+            ProposalSummary summary;
+            if (summarized is not null && summarized.TryGetValue(id, out var kept))
+                (record, summary) = kept;
+            else
             {
-                entries.Add(Load(record));
+                // A store that cannot give the content fails the read; only content that cannot be parsed is listed.
+                try { record = repository.Get(id); }
+                catch (KeyNotFoundException) { continue; }
+                if (record.ProposalJson is null) continue;
+                var source = record.ProposalJsonBytes is { } bytes
+                    ? SHA256.HashData(bytes) : ProposalSummaries.Hash(record.ProposalJson);
+                summary = Summarize(record);
+                summaries?.Put(ProposalSummaries.Proposals, id.Value, source, summary);
             }
-            catch (Exception exception) when (Trials.IsUnreadableStoredProposal(exception))
-            {
-                unreadable.Add(new UnreadableProposal(id.Value, record.Label ?? id.Value, ReasonOf(exception),
-                    record.DraftName));
-            }
+            if (summary.UnreadableReason is { } reason)
+                unreadable.Add(new UnreadableProposal(id.Value, record.Label ?? id.Value, reason, record.DraftName));
+            else
+                entries.Add(new Entry(record, summary));
         }
         return (entries, unreadable);
     }
@@ -395,21 +424,31 @@ public static class ProposalStandingsCommand
         return line.Length <= 200 ? line : line[..200] + "...";
     }
 
-    private static Entry Load(ProposalRecord record)
+    private static ProposalSummary Summarize(ProposalRecord record)
     {
-        var draft = record.DraftName is null ? null
-            : JsonSerializer.Deserialize<DraftDocument>(record.ProposalJson!, DraftJsonOptions) ??
-                throw new InvalidDataException("Stored Draft content is incomplete.");
-        var json = draft is null ? record.ProposalJson! : ProposalCommands.BuildProposalJson(draft);
-        var storedLabel = record.Label;
-        // A Draft keeps its label in its own document, as `show` reads it; the record's column is empty until Finalize.
-        if (draft is not null && !string.IsNullOrWhiteSpace(draft.Label)) record = record with { Label = draft.Label };
-        var proposal = ProposalJsonParser.Parse(json);
-        // A committed revision is stored under the digest of its own content; a Draft has only its content.
-        var digest = draft is null ? record.IntentDigest : IntentDigest.Compute(proposal);
-        return new Entry(record with { ProposalJson = null, ProposalJsonBytes = null }, ChangeKinds(proposal),
-            new HashSet<string>(ProposalCommands.ChangedWords(proposal), StringComparer.Ordinal), proposal.Extensions,
-            digest, storedLabel);
+        try
+        {
+            var draft = record.DraftName is null ? null
+                : JsonSerializer.Deserialize<DraftDocument>(record.ProposalJson!, DraftJsonOptions) ??
+                    throw new InvalidDataException("Stored Draft content is incomplete.");
+            var proposal = ProposalJsonParser.Parse(
+                draft is null ? record.ProposalJson! : ProposalCommands.BuildProposalJson(draft));
+            return new ProposalSummary
+            {
+                DraftLabel = draft?.Label,
+                // A committed revision is stored under the digest of its own content; a Draft has only its content.
+                DraftIntentDigest = draft is null ? null : IntentDigest.Compute(proposal),
+                ChangeKinds = ChangeKinds(proposal),
+                ChangedWords = [.. ProposalCommands.ChangedWords(proposal)],
+                Builder = Metadata(proposal.Extensions, "builtBy"),
+                Model = Metadata(proposal.Extensions, "model"),
+                Question = Metadata(proposal.Extensions, "question"),
+            };
+        }
+        catch (Exception exception) when (Trials.IsUnreadableStoredProposal(exception))
+        {
+            return new ProposalSummary { UnreadableReason = ReasonOf(exception) };
+        }
     }
 
     private static ProposalGroup GroupOf(Entry entry, TrialStanding? standing)
@@ -505,22 +544,36 @@ public static class ProposalStandingsCommand
         return expanded;
     }
 
+    // What a row takes from its document alone.
+    internal sealed record ProposalSummary
+    {
+        public string? UnreadableReason { get; init; }
+        public string? DraftLabel { get; init; }
+        public string? DraftIntentDigest { get; init; }
+        public IReadOnlyList<ChangeKindCount> ChangeKinds { get; init; } = [];
+        public IReadOnlyList<string> ChangedWords { get; init; } = [];
+        public string? Builder { get; init; }
+        public string? Model { get; init; }
+        public string? Question { get; init; }
+    }
+
     // What a row is filtered, ordered and overlapped by, without its document.
     internal sealed class Entry
     {
-        public Entry(ProposalRecord record, IReadOnlyList<ChangeKindCount> changeKinds, HashSet<string> changedWords,
-            JsonElement? extensions, string? intentDigest, string? storedLabel)
+        public Entry(ProposalRecord record, ProposalSummary summary)
         {
-            IntentDigest = intentDigest;
-            StoredLabel = storedLabel;
-            Record = record;
-            ChangeKinds = changeKinds;
-            ChangedWords = changedWords;
-            Builder = Metadata(extensions, "builtBy");
-            Model = Metadata(extensions, "model");
-            Question = Metadata(extensions, "question");
+            var draft = record.DraftName is not null;
+            IntentDigest = draft ? summary.DraftIntentDigest : record.IntentDigest;
+            StoredLabel = record.Label;
+            // A Draft keeps its label in its own document, as `show` reads it; the record's column is empty until Finalize.
+            if (draft && !string.IsNullOrWhiteSpace(summary.DraftLabel)) record = record with { Label = summary.DraftLabel };
+            Record = record with { ProposalJson = null, ProposalJsonBytes = null };
+            ChangeKinds = summary.ChangeKinds;
+            ChangedWords = new HashSet<string>(summary.ChangedWords, StringComparer.Ordinal);
+            Builder = summary.Builder;
+            Model = summary.Model;
+            Question = summary.Question;
         }
-
         public ProposalRecord Record { get; }
         /// <summary>The digest of the content as it stands: what a Trial's pins are compared with.</summary>
         public string? IntentDigest { get; }
