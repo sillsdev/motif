@@ -43,10 +43,7 @@ public sealed class ParsimonyCandidateEvidenceBuilder
     private readonly RunnerOptions _options;
     private readonly IPanGlossInvoker _invoker;
     private readonly ProjectLaneRegistry _lanes;
-    private readonly EvidenceArtifactPublisher _publisher;
     private readonly EvidenceBundlePipeline _pipeline;
-    private readonly EvidenceArtifactRepository _artifacts;
-    private readonly EvidenceRetentionCleaner _retention;
     private readonly FwDataProjectLoader _loader = new();
 
     public ParsimonyCandidateEvidenceBuilder(MotifDatabase database, string projectKey, ProjectLocator project,
@@ -68,19 +65,16 @@ public sealed class ParsimonyCandidateEvidenceBuilder
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _invoker = invoker ?? throw new ArgumentNullException(nameof(invoker));
         _lanes = lanes ?? throw new ArgumentNullException(nameof(lanes));
-        _publisher = new EvidenceArtifactPublisher(options.Root, _projectKey);
-        _artifacts = new EvidenceArtifactRepository(database);
-        _pipeline = new EvidenceBundlePipeline(_publisher, _artifacts, options, _projectKey, checks, digests)
+        _pipeline = new EvidenceBundlePipeline(options, _projectKey, checks, digests)
         {
             LexemeFold = ProjectFoldRules.Read(project),
         };
-        _retention = new EvidenceRetentionCleaner(_artifacts, WorkspaceOwnership.Bootstrap(options.Root));
     }
 
     /// <summary>Runs the two sides one after the other; only tests set it.</summary>
     internal bool RunSidesInSequence { get; set; }
 
-    /// <summary>Reconstructs a completed Dry Run on a private copy and stores paired evidence and Reports.</summary>
+    /// <summary>Reconstructs a completed Dry Run on a private copy and saves self-contained Reports using ephemeral evidence.</summary>
     public async Task<JobOutcome?> RunAsync(ClaimedJob claim, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(claim);
@@ -124,16 +118,7 @@ public sealed class ParsimonyCandidateEvidenceBuilder
 
         var beforeBundleId = "parsimony-bundle-" + Guid.NewGuid().ToString("N");
         var afterBundleId = "parsimony-bundle-" + Guid.NewGuid().ToString("N");
-        var beforeWorking = _publisher.WorkingDirectory(beforeBundleId);
-        var afterWorking = _publisher.WorkingDirectory(afterBundleId);
-        _artifacts.RegisterBuildClaim(new ParsimonyBuildClaim(beforeBundleId, _projectKey, claim.JobId,
-            claimToken, source.RootDirectory, beforeWorking));
-        _artifacts.RegisterBuildClaim(new ParsimonyBuildClaim(afterBundleId, _projectKey, claim.JobId,
-            claimToken, source.RootDirectory, afterWorking));
-        string? beforeStaging = null;
-        string? afterStaging = null;
-        string? beforeFinal = null;
-        string? afterFinal = null;
+        using var projectCopies = ScratchCopies.Lend("parsimony-candidate-copy");
         Task<BaselineSide>? baselineSide = null;
         // A candidate-side failure cancels the baseline side instead of waiting out its PanGloss pass.
         using var sides = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -146,11 +131,9 @@ public sealed class ParsimonyCandidateEvidenceBuilder
                 return Failure(JobFailureCategory.Infrastructure,
                     "The configured PanGloss executable is unavailable for grammar facts.");
             var parserIdentity = EvidenceBundlePipeline.RemoveDigestPrefix(parserBefore);
-            _publisher.CreateWorkingDirectory(beforeBundleId);
-            _publisher.CreateWorkingDirectory(afterBundleId);
             var timer = new ParsimonyStageTimer();
             var prepared = await timer.TimeAsync("states", null, () => PrepareProjectStatesAsync(dryRunInput,
-                candidateSource.PublishedDryRunJson, source, Path.Combine(afterWorking, "project-copies"),
+                candidateSource.PublishedDryRunJson, source, projectCopies.Path,
                 input.ScopeBinding!, assessmentSource, cancellationToken)).ConfigureAwait(false);
             var stages = new ParsimonyStages(claim.PublishStageProgress, 4);
             var reused = input.RetirementExpectationTranslation is null
@@ -161,13 +144,15 @@ public sealed class ParsimonyCandidateEvidenceBuilder
             // PanGloss runs one job at a time, so the baseline Report render overlaps the candidate's PanGloss calls.
             if (reused is null)
                 baselineSide = BuildBaselineSideAsync(prepared, source, baselineTokenJson, parserIdentity,
-                    beforeBundleId, beforeWorking, measureIds, input, claim, stages, timer,
-                    (staging, final) => (beforeStaging, beforeFinal) = (staging, final), sides.Token);
+                    beforeBundleId, measureIds, input, claim, stages, timer, sides.Token);
             // Tests run the sides one after the other to prove both orders write the same Reports.
             if (RunSidesInSequence && baselineSide is not null) await baselineSide.ConfigureAwait(false);
             using var candidateFacts = await BuildFactsAsync(prepared.CandidateProjectPath, source.Token, true,
                 prepared.DryRun.EffectDigest, claim, stages, "candidate", timer, cancellationToken)
                 .ConfigureAwait(false);
+            if (baselineSide is null && _pipeline.ParserIdentity(fresh: true) != parserBefore)
+                return Failure(JobFailureCategory.Semantic,
+                    "PanGloss changed during the comparison; rerun the candidate evidence job.");
 
             QuerySnapshotStore.Stored? querySnapshot = null;
             if (dryRun.Kind == TrialJobHandler.TrialKind)
@@ -208,57 +193,34 @@ public sealed class ParsimonyCandidateEvidenceBuilder
                 return Failure(JobFailureCategory.Semantic, exception.Message);
             }
             var candidateEvidenceProjection = EvidenceBundlePipeline.WithParserOverlay(prepared.CandidateEvidence, parserOverlay);
-            var afterEvidencePath = Path.Combine(afterWorking, "evidence.sqlite");
-            var afterEvidence = timer.Time("evidence", "candidate", () => EvidenceWriter.Write(afterEvidencePath,
-                candidateEvidenceProjection, baselineTokenJson, source.Token.BundleDigest,
-                candidateFacts.ModelFingerprint, "candidate", candidateIdentity));
-
-            var afterMaterial = EvidenceBundlePipeline.MaterialKey(EvidenceBundlePipeline.ComparisonOrigin,
-                "candidate", source.Token, candidateFacts.ModelFingerprint, parserIdentity,
-                candidateFacts.SchemaVersion, afterEvidence.SchemaVersion, input.ScopeBinding!, [],
-                candidateIdentity);
-            PreparedEvidenceBundle after = timer.Time("report", "candidate", () => PrepareReport(afterBundleId,
-                afterMaterial, source, candidateFacts, afterEvidence, afterEvidencePath, input.ScopeBinding!,
-                measureIds, "candidate", candidateIdentity, assessmentIds, reportableAssessments,
-                input.RetirementExpectationTranslation,
-                (staging, final) => (afterStaging, afterFinal) = (staging, final), cancellationToken));
-            PreparedEvidenceBundle? before = null;
+            IReadOnlyList<RenderedMeasure> afterMeasures;
+            using (var afterEvidenceScratch = RamScratch.TryLend("parsimony-evidence")
+                       ?? ScratchCopies.Lend("parsimony-evidence"))
+            {
+                var afterEvidencePath = Path.Combine(afterEvidenceScratch.Path, "evidence.sqlite");
+                var afterEvidence = timer.Time("evidence", "candidate", () => EvidenceWriter.Write(afterEvidencePath,
+                    candidateEvidenceProjection, baselineTokenJson, source.Token.BundleDigest,
+                    candidateFacts.ModelFingerprint, "candidate", candidateIdentity));
+                afterMeasures = timer.Time("report", "candidate", () => PrepareReport(afterBundleId,
+                    source, candidateFacts, afterEvidence, afterEvidencePath, input.ScopeBinding!,
+                    measureIds, "candidate", candidateIdentity, assessmentIds, reportableAssessments,
+                    input.RetirementExpectationTranslation, cancellationToken));
+            }
+            BaselineSide? before = null;
             if (baselineSide is not null)
             {
-                var built = await baselineSide.ConfigureAwait(false);
-                before = built.Bundle;
-                if (built.FactsSchemaVersion != candidateFacts.SchemaVersion ||
+                before = await baselineSide.ConfigureAwait(false);
+                if (before.FactsSchemaVersion != candidateFacts.SchemaVersion ||
                     _pipeline.ParserIdentity(fresh: true) != parserBefore)
                     return Failure(JobFailureCategory.Semantic,
                         "PanGloss changed during the comparison; rerun the candidate evidence job.");
             }
-            timer.Time("publish", null, () =>
-            {
-                if (before is not null)
-                {
-                    beforeFinal = _publisher.Publish(before.StagingDirectory, before.Bundle.BundleId);
-                    beforeStaging = null;
-                }
-                afterFinal = _publisher.Publish(after.StagingDirectory, after.Bundle.BundleId);
-                afterStaging = null;
+            timer.Time("publish", null, () => SaveReports(source, before?.Measures, afterMeasures,
+                querySnapshot, claim.JobId, claimToken, cancellationToken));
 
-                if (before is not null)
-                {
-                    _artifacts.Publish(before.Bundle, before.Report, cancellationToken,
-                        () => _publisher.BeforeStoreCommit(before.FinalDirectory),
-                        () => _publisher.AfterStoreCommit(before.FinalDirectory),
-                        requireCurrentBaseline: false, setCurrentBaseline: false, moreReports: before.MoreReports);
-                    beforeFinal = null;
-                }
-                _artifacts.Publish(after.Bundle, after.Report, cancellationToken,
-                    () => _publisher.BeforeStoreCommit(after.FinalDirectory),
-                    () => _publisher.AfterStoreCommit(after.FinalDirectory), moreReports: after.MoreReports,
-                    querySnapshot: querySnapshot);
-                afterFinal = null;
-            });
-            _ = _retention.Clean(_projectKey);
-
-            var beforeResponse = before?.Response ?? reused!.Responses[0];
+            var beforeResponse = before is not null ? before.Measures[0].Response : reused!.Responses[0];
+            var beforeParserDigest = before is not null ? parserIdentity : reused!.ParserDigest;
+            var beforeMaterialKey = before is not null ? before.MaterialKey : reused!.MaterialKey;
             var binding = new ParsimonyCandidateBinding(candidateIdentity, source.Token, dryRun.JobId,
                 dryRunInput.Proposal.ProposalId, dryRunInput.Proposal.IntentDigest,
                 dryRunInput.Proposal.ContentSha256, prepared.Prerequisites.Select(item =>
@@ -266,12 +228,15 @@ public sealed class ParsimonyCandidateEvidenceBuilder
                 prepared.DryRun.EffectDigest, AnchorDigest(prepared.PublishedAnchor), source.SourceSha256,
                 prepared.CandidateSourceSha256, judgmentDigest);
             var response = new ParsimonyCandidateEvidenceResponse(1, input.MeasureId, binding,
-                beforeResponse, after.Response, CompareFindings(beforeResponse, after.Response),
+                beforeResponse, afterMeasures[0].Response,
+                CompareFindings(beforeResponse, afterMeasures[0].Response),
                 CompareApprovedAnalyses(ApprovedTuples(prepared.BaselineEvidence),
                     ApprovedTuples(prepared.CandidateEvidence)),
-                MoreMeasureResults(measureIds, before, reused, after), timer.Snapshot());
-            return new JobOutcome(JobStatus.Completed, ResultJson: JsonSerializer.Serialize(response,
-                MotifJson.CreateOptions()));
+                MoreMeasureResults(measureIds, before?.Measures, reused, afterMeasures), timer.Snapshot());
+            var resultNode = JsonSerializer.SerializeToNode(response, MotifJson.CreateOptions())!.AsObject();
+            resultNode["baselineParserDigest"] = beforeParserDigest;
+            resultNode["baselineMaterialKey"] = beforeMaterialKey;
+            return new JobOutcome(JobStatus.Completed, ResultJson: resultNode.ToJsonString());
         }
         catch (OperationCanceledException)
         {
@@ -290,30 +255,45 @@ public sealed class ParsimonyCandidateEvidenceBuilder
         }
         finally
         {
-            // The baseline side may still be writing into its working directory.
+            // The baseline side may still be writing into its scratch directory.
             if (baselineSide is not null)
             {
                 sides.Cancel();
                 await baselineSide.ContinueWith(side => _ = side.Exception, CancellationToken.None, TaskContinuationOptions.None,
                     TaskScheduler.Default).ConfigureAwait(false);
             }
-            DiscardAttempt(beforeBundleId, beforeWorking, beforeStaging, beforeFinal);
-            DiscardAttempt(afterBundleId, afterWorking, afterStaging, afterFinal);
         }
     }
 
+    private void SaveReports(DryRunSourceBinding source, IReadOnlyList<RenderedMeasure>? beforeMeasures,
+        IReadOnlyList<RenderedMeasure> afterMeasures, QuerySnapshotStore.Stored? querySnapshot,
+        string jobId, string claimToken, CancellationToken cancellationToken)
+    {
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        if (!Directory.Exists(source.RootDirectory))
+            throw new FileNotFoundException("The exact source Baseline bundle is no longer available.",
+                source.RootDirectory);
+        EvidenceBundlePipeline.EnsureClaimStillValid(connection, transaction, jobId, claimToken);
+        if (beforeMeasures is not null)
+            foreach (var measure in beforeMeasures)
+                ReportRepository.SaveImmutable(connection, transaction, measure.Record);
+        foreach (var measure in afterMeasures)
+            ReportRepository.SaveImmutable(connection, transaction, measure.Record);
+        if (querySnapshot is not null)
+            QuerySnapshotStore.ReplaceIfNewer(connection, transaction, querySnapshot);
+        cancellationToken.ThrowIfCancellationRequested();
+        transaction.Commit();
+    }
+
     private static IReadOnlyList<ParsimonyCandidateMeasureResult>? MoreMeasureResults(
-        IReadOnlyList<string> measureIds, PreparedEvidenceBundle? before, ReusedBeforeSide? reused,
-        PreparedEvidenceBundle after)
+        IReadOnlyList<string> measureIds, IReadOnlyList<RenderedMeasure>? before, ReusedBeforeSide? reused,
+        IReadOnlyList<RenderedMeasure> after)
     {
         if (measureIds.Count < 2) return null;
-        var web = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-        ParsimonyReportResponse Read(ReportRecord record) =>
-            JsonSerializer.Deserialize<ParsimonyReportResponse>(record.ReportJson, web)
-            ?? throw new InvalidDataException("A stored group Report is empty.");
-        var afterMore = (after.MoreReports ?? []).Select(Read).ToArray();
+        var afterMore = after.Skip(1).Select(item => item.Response).ToArray();
         var beforeMore = reused is not null ? reused.Responses.Skip(1).ToArray()
-            : (before!.MoreReports ?? []).Select(Read).ToArray();
+            : before!.Skip(1).Select(item => item.Response).ToArray();
         if (afterMore.Length != measureIds.Count - 1 || beforeMore.Length != afterMore.Length)
             throw new InvalidDataException("The group run did not produce one Report per measure on both sides.");
         return [.. measureIds.Skip(1).Select((id, index) => new ParsimonyCandidateMeasureResult(id,
@@ -467,18 +447,16 @@ public sealed class ParsimonyCandidateEvidenceBuilder
         return result ?? throw new InvalidOperationException("The project lane produced no candidate state.");
     }
 
-    // Reuses the stored Baseline bundle for the before side; null means build both sides.
+    // Reuses stored Baseline Reports for the before side; null means build both sides.
     private ReusedBeforeSide? TryReuseBaselineSide(ClaimedJob claim, string claimToken, BaselineToken token,
         ParsimonyScopeBinding scope, IReadOnlyList<string> measureIds, ParsimonyStages stages,
         CancellationToken cancellationToken)
     {
         var current = new BaselineRepository(_database).GetCurrentEvidence(_projectKey);
         if (current is null || current.Baseline.Token != token) return null;
-        var reused = _pipeline.TryReuseBaseline(_database, claim, claimToken, current, scope, measureIds, [], stages,
-            cancellationToken, reuseComparisonBefore: true);
+        var reused = _pipeline.TryReuseBaselineReports(_database, claim, claimToken, current, scope, measureIds, [],
+            stages, cancellationToken, allowComparisonBefore: true);
         if (reused is null) return null;
-        var bundle = _artifacts.Get(reused.BundleId);
-        if (bundle is null) return null;
         // A fresh candidate before side carries no disposition projection, so a reused Baseline Report drops it too.
         var responses = reused.Reports.Select(report => (JsonSerializer.Deserialize<ParsimonyReportResponse>(
             report.ReportJson, new JsonSerializerOptions(JsonSerializerDefaults.Web))
@@ -486,28 +464,30 @@ public sealed class ParsimonyCandidateEvidenceBuilder
         {
             DispositionProjection = null,
         }).ToArray();
-        return new ReusedBeforeSide(bundle, responses);
+        return new ReusedBeforeSide(reused.ParserDigest, reused.MaterialKey, responses);
     }
 
     // Facts, evidence and Report of the Baseline's own side; a fresh candidate before side carries no disposition.
     private async Task<BaselineSide> BuildBaselineSideAsync(CandidateProjectStates prepared, DryRunSourceBinding source,
-        string baselineTokenJson, string parserIdentity, string bundleId, string working,
+        string baselineTokenJson, string parserIdentity, string bundleId,
         IReadOnlyList<string> measureIds, ParsimonyCandidateJobInput input, ClaimedJob claim, ParsimonyStages stages,
-        ParsimonyStageTimer timer, Action<string, string> located, CancellationToken cancellationToken)
+        ParsimonyStageTimer timer, CancellationToken cancellationToken)
     {
         using var facts = await BuildFactsAsync(prepared.BaselineProjectPath, source.Token, false, null,
             claim, stages, "baseline", timer, cancellationToken)
             .ConfigureAwait(false);
-        var evidencePath = Path.Combine(working, "evidence.sqlite");
+        using var evidenceScratch = RamScratch.TryLend("parsimony-evidence")
+            ?? ScratchCopies.Lend("parsimony-evidence");
+        var evidencePath = Path.Combine(evidenceScratch.Path, "evidence.sqlite");
         var evidence = timer.Time("evidence", "baseline", () => EvidenceWriter.Write(evidencePath,
             prepared.BaselineEvidence, baselineTokenJson, source.Token.BundleDigest, facts.ModelFingerprint));
         var material = EvidenceBundlePipeline.MaterialKey(EvidenceBundlePipeline.ComparisonOrigin, "baseline",
             source.Token, facts.ModelFingerprint, parserIdentity, facts.SchemaVersion, evidence.SchemaVersion,
             input.ScopeBinding!, [], null);
-        var bundle = timer.Time("report", "baseline", () => PrepareReport(bundleId, material, source, facts, evidence,
+        var measures = timer.Time("report", "baseline", () => PrepareReport(bundleId, source, facts, evidence,
             evidencePath, input.ScopeBinding!, measureIds, "baseline", null, [], [],
-            input.RetirementExpectationTranslation, located, cancellationToken));
-        return new BaselineSide(facts.SchemaVersion, bundle);
+            input.RetirementExpectationTranslation, cancellationToken));
+        return new BaselineSide(facts.SchemaVersion, material, measures);
     }
 
     private async Task<FactsResult> BuildFactsAsync(string projectPath, BaselineToken token, bool candidate,
@@ -542,17 +522,21 @@ public sealed class ParsimonyCandidateEvidenceBuilder
             StripDigest(completed.Facts.OutputSha256), completed.FactsArtifactLease);
     }
 
-    private PreparedEvidenceBundle PrepareReport(string bundleId, string materialKey,
-        DryRunSourceBinding source, FactsResult facts, ParsimonyArtifactDigest evidenceDigest,
-        string evidencePath, ParsimonyScopeBinding scope, IReadOnlyList<string> measureIds, string inputKind,
-        string? candidateIdentity, IReadOnlyList<string> assessmentIds, IReadOnlyList<ReportableAssessment> assessments,
+    private IReadOnlyList<RenderedMeasure> PrepareReport(string bundleId, DryRunSourceBinding source,
+        FactsResult facts, ParsimonyArtifactDigest evidenceDigest, string evidencePath, ParsimonyScopeBinding scope,
+        IReadOnlyList<string> measureIds, string inputKind, string? candidateIdentity,
+        IReadOnlyList<string> assessmentIds, IReadOnlyList<ReportableAssessment> assessments,
         SIL.Motif.Contract.Retirement.RetirementExpectationTranslation? retirementTranslation,
-        Action<string, string> located, CancellationToken cancellation) =>
-        _pipeline.Prepare(new EvidenceBundleBuild(bundleId, source.Token, inputKind, candidateIdentity, materialKey,
-            facts.Path, facts.Sha256, facts.SchemaVersion, facts.ModelFingerprint, evidencePath, evidenceDigest,
-            scope, measureIds[0], assessmentIds, assessments, retirementTranslation, source.RootDirectory,
-            IncludeDispositionProjection: false, MoreMeasureIds: [.. measureIds.Skip(1)]), located,
-            cancellation: cancellation);
+        CancellationToken cancellation)
+    {
+        var inputs = new ParsimonyReportInputs(bundleId, source.Token, inputKind, candidateIdentity,
+            facts.ModelFingerprint, new ParsimonyArtifactDigest(facts.SchemaVersion, facts.Sha256),
+            new ParsimonyArtifactDigest(evidenceDigest.SchemaVersion, evidenceDigest.Sha256),
+            scope.Selection is null ? null : EvidenceBundlePipeline.RemoveDigestPrefix(scope.Selection.SelectionSha256),
+            null, assessmentIds, scope.Kind, retirementTranslation);
+        return _pipeline.RenderEphemeral(inputs, facts.Path, evidencePath, assessments, measureIds,
+            assessmentIds, includeDispositionProjection: false, stages: null, cancellation: cancellation);
+    }
 
     private static IReadOnlyList<ParsimonyCandidateFindingChange> CompareFindings(
         ParsimonyReportResponse before, ParsimonyReportResponse after)
@@ -592,17 +576,6 @@ public sealed class ParsimonyCandidateEvidenceBuilder
     private static string AnchorDigest(BoundDryRunAnchor anchor) => Hash(JsonSerializer.Serialize(anchor,
         MotifJson.CreateOptions()));
 
-    private void DiscardAttempt(string bundleId, string working, string? staging, string? final)
-    {
-        if (_artifacts.Get(bundleId) is null)
-        {
-            _publisher.Discard(staging);
-            _publisher.Discard(final);
-            _artifacts.RemoveBuildClaim(bundleId);
-        }
-        _publisher.Discard(working);
-    }
-
     private static string ProjectionDigest(ParsimonyEvidenceProjection projection) =>
         Hash(CanonicalJson.Canonicalize(JsonSerializer.Serialize(projection, MotifJson.CreateOptions())));
 
@@ -632,9 +605,11 @@ public sealed class ParsimonyCandidateEvidenceBuilder
         HumanJudgmentProjectSnapshot CandidateJudgments, string CandidateSourceSha256,
         IReadOnlyList<FrozenProposalRevision> Prerequisites, BoundDryRunAnchor PublishedAnchor);
 
-    private sealed record ReusedBeforeSide(ParsimonyBundleRecord Bundle, IReadOnlyList<ParsimonyReportResponse> Responses);
+    private sealed record ReusedBeforeSide(string ParserDigest, string MaterialKey,
+        IReadOnlyList<ParsimonyReportResponse> Responses);
 
-    private sealed record BaselineSide(int FactsSchemaVersion, PreparedEvidenceBundle Bundle);
+    private sealed record BaselineSide(int FactsSchemaVersion, string MaterialKey,
+        IReadOnlyList<RenderedMeasure> Measures);
 
     private sealed record FactsResult(string Path, string ModelFingerprint, int SchemaVersion, string Sha256,
         IDisposable? Lease) : IDisposable
