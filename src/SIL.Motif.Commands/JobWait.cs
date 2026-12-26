@@ -147,10 +147,7 @@ public static class JobWait
     {
         var cleanupBudget = TerminalCleanupBudget;
         var started = Stopwatch.StartNew();
-        var startedTimestamp = Stopwatch.GetTimestamp();
         var overall = timeout + cleanupBudget;
-        long EndAt(TimeSpan elapsed) => startedTimestamp + (long)(elapsed.TotalSeconds * Stopwatch.Frequency);
-        var cutoff = EndAt(overall);
         using var deadline = new CancellationTokenSource(overall);
         using var callerStop = caller.Register(() =>
         {
@@ -158,7 +155,6 @@ public static class JobWait
             if (remaining <= TimeSpan.Zero) deadline.Cancel();
             else if (remaining > cleanupBudget)
             {
-                Volatile.Write(ref cutoff, EndAt(started.Elapsed + cleanupBudget));
                 deadline.CancelAfter(cleanupBudget);
             }
         });
@@ -214,7 +210,7 @@ public static class JobWait
                         if (!cancellationRecorded || observedJob.ClaimLost)
                         {
                             var cancelled = await RunStoreAsync(() => CancelJob(request.FwDataPath, request.JobId,
-                                request.ProductVersion, phase, Volatile.Read(ref cutoff)), phase).ConfigureAwait(false);
+                                request.ProductVersion, phase), phase).ConfigureAwait(false);
                             if (cancelled.Succeeded)
                             {
                                 cancellationRecorded = true;
@@ -408,18 +404,18 @@ public static class JobWait
     }
 
     private static CommandOutcome<JobStatusResponse> CancelJob(string projectPath, string jobId, string productVersion,
-        CancellationToken deadline = default, long? terminalCleanupDeadline = null) =>
+        CancellationToken deadline = default) =>
         // A store that is not current holds no job to cancel.
         ProjectStoreCommand.RefuseUnlessStoreIsCurrent(projectPath, _ => CommandOutcome<JobStatusResponse>.Refused(
             JobCommands.JobNotFound(jobId)))
-        ?? CancelCurrentStore(projectPath, jobId, productVersion, deadline, terminalCleanupDeadline);
+        ?? CancelCurrentStore(projectPath, jobId, productVersion, deadline);
 
     // A wait that is cancelled or times out cancels its own durable job: the one write a Read verb makes.
     private static CommandOutcome<JobStatusResponse> CancelCurrentStore(string projectPath, string jobId,
-        string productVersion, CancellationToken deadline, long? terminalCleanupDeadline)
+        string productVersion, CancellationToken deadline)
     {
         using var writes = SIL.Motif.Host.Store.ReadVerbStoreAccess.AllowWrites();
-        return JobCommands.CancelForWait(new CancelJobRequest(projectPath, jobId, productVersion), deadline, terminalCleanupDeadline);
+        return JobCommands.CancelForWait(new CancelJobRequest(projectPath, jobId, productVersion), deadline);
     }
 
     private static Task<CommandOutcome<JobStatusResponse>> CancelJobAsync(string projectPath, string jobId,
