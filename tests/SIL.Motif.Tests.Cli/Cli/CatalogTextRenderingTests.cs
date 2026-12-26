@@ -116,6 +116,35 @@ public sealed class CatalogTextRenderingTests
         Assert.Contains("18f47b40-0c5f-4d08-a9b4-9988f2e47702", rendered.Output, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ParsimonyTextIncludesStatementKindForStatementEvidenceObjects()
+    {
+        var token = new BaselineToken("project", "sha256:" + new string('a', 64), "1",
+            "2026-10-05T00:00:00Z", "sha256:" + new string('b', 64));
+        var finding = new ParsimonyFinding("finding/statement", "P-statement-unused", ParsimonyAxis.Parsimony,
+            ParsimonyTier.Static,
+            new ParsimonyFindingAttachment(ParsimonyAttachmentKind.Group,
+                "statement/environment/18f47b40-0c5f-4d08-a9b4-9988f2e47702",
+                GroupKind: ParsimonyGroupKind.UnusedStatement),
+            "statement/environment", new ParsimonyMeasureNumber(1, 2, "statements"),
+            new ParsimonyMeasureThreshold(ParsimonyThresholdOperator.GreaterThan, 0, "1"), new string('a', 64),
+            [new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.Statement,
+                "18f47b40-0c5f-4d08-a9b4-9988f2e47702", StatementKind: "environment")],
+            "guide:parsimony/recipes/p-statement-unused", [], ParsimonyVerification.NotRun);
+        var binding = new ParsimonyCandidateBinding("identity-digest", token, "dry-run/one", "proposal/one",
+            "intent-digest", "content-digest", [], "effect-digest", "anchor-digest", "baseline-source",
+            "candidate-source", "judgment-digest");
+        var response = new ParsimonyCandidateEvidenceResponse(1, "P-statement-unused", binding, null!, null!,
+            [new ParsimonyCandidateFindingChange("finding/statement", "added", null, finding)],
+            new ParsimonyApprovedAnalysisPreservation("complete", 0, 0, []));
+
+        var rendered = CommandTextRenderer.Render(CommandOutcome<ParsimonyCandidateEvidenceResponse>.Success(response),
+            asJson: false);
+
+        Assert.Contains("Evidence object: statement (environment) 18f47b40-0c5f-4d08-a9b4-9988f2e47702.",
+            rendered.Output, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(0, "No known word matches")]
     [InlineData(2, "At least 2 of your words")]

@@ -1077,11 +1077,15 @@ internal static class AssessmentRetention
         ]);
         if (!document.RootElement.TryGetProperty("inputs", out _))
             throw new JsonException("A Parsimony Report must include its frozen inputs.");
-        var report = JsonSerializer.Deserialize<ParsimonyReportResponse>(reportJson, ParsimonyJsonOptions) ??
+        // Read citations without rejecting legacy evidenceRefs on findings saved before EvidenceObjects.
+        var report = JsonSerializer.Deserialize<ParsimonyReportCitations>(reportJson, ParsimonyJsonOptions) ??
             throw new JsonException("The Parsimony Report is empty.");
         if (report.Inputs is null) throw new JsonException("The Parsimony Report inputs are missing.");
         if (!string.Equals(report.ReportId, reportId, StringComparison.Ordinal))
             throw new JsonException("The Parsimony Report id does not match its stored row.");
+        ValidateCitationFindings(report.Findings, "Parsimony Report finding");
+        if (report.DispositionProjection is { } projection && projection.ValueKind != JsonValueKind.Null)
+            ValidateDispositionProjectionFindings(projection);
 
         var ids = CitationIds(report.AssessmentIds, "Parsimony Report Assessment ids");
         ids.UnionWith(CitationIds(report.Inputs.AssessmentIds, "Parsimony input Assessment ids"));
@@ -1098,6 +1102,50 @@ internal static class AssessmentRetention
             throw new JsonException("Frozen Parsimony evidence is incomplete.");
         ids.UnionWith(CitationIds(evidence.Inputs.AssessmentIds, "frozen Parsimony input Assessment ids"));
         return ids;
+    }
+
+    private static readonly string[] KnownFindingProperties =
+    [
+        "findingId", "measureId", "axis", "tier", "attachesTo", "groupKey", "number", "threshold",
+        "evidenceDigest", "evidenceObjects", "evidenceRefs", "recipeLink", "limitations", "verification",
+        "itemNames", "description",
+    ];
+
+    private static void ValidateCitationFindings(IReadOnlyList<JsonElement>? findings, string source)
+    {
+        if (findings is null) throw new JsonException($"{source} list is missing.");
+        foreach (var finding in findings)
+            RequireKnownObjectProperties(finding, source, KnownFindingProperties);
+    }
+
+    private static void ValidateDispositionProjectionFindings(JsonElement projection)
+    {
+        if (projection.ValueKind != JsonValueKind.Object)
+            throw new JsonException("Parsimony disposition projection must be a JSON object.");
+        if (!projection.TryGetProperty("findings", out var rows) || rows.ValueKind == JsonValueKind.Null) return;
+        if (rows.ValueKind != JsonValueKind.Array)
+            throw new JsonException("Parsimony disposition projection findings must be an array.");
+        foreach (var row in rows.EnumerateArray())
+        {
+            if (row.ValueKind != JsonValueKind.Object)
+                throw new JsonException("Parsimony disposition projection row must be a JSON object.");
+            if (row.TryGetProperty("finding", out var finding) && finding.ValueKind != JsonValueKind.Null)
+                RequireKnownObjectProperties(finding, "Parsimony disposition finding", KnownFindingProperties);
+        }
+    }
+
+    [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+    private sealed record ParsimonyReportCitations(
+        [property: JsonRequired] string ReportId,
+        [property: JsonRequired] ParsimonyReportInputs Inputs,
+        [property: JsonRequired] IReadOnlyList<JsonElement> Findings,
+        [property: JsonRequired] string Text,
+        IReadOnlyList<JsonElement>? MeasureRuns = null,
+        ParsimonyJoinQuality? JoinQuality = null,
+        JsonElement? DispositionProjection = null,
+        IReadOnlyList<JsonElement>? Notes = null)
+    {
+        public IReadOnlyList<string> AssessmentIds { get; init; } = [];
     }
 
     private static HashSet<string> CitationIds(IReadOnlyList<string>? candidates, string source)

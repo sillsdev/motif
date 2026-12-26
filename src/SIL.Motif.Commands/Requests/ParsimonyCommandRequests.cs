@@ -126,10 +126,10 @@ public sealed record RetractReviewedNegativeRequest(
     string IntentJson,
     string? Confirmation);
 
-/// <summary>Lists the registered Parsimony measures and fixed named views, one page at a time.</summary>
+/// <summary>Lists the registered Parsimony measures, one page at a time.</summary>
 /// <param name="FwDataPath">The recorded project path.</param>
 /// <param name="ProductVersion">The Motif product version reading the project.</param>
-/// <param name="Limit">The most rows one page holds, 1 to 200, counting the measures and then the views; with none, as many as fit the read budget.</param>
+/// <param name="Limit">The most rows one page holds, 1 to 200; with none, as many as fit the read budget.</param>
 /// <param name="Cursor">The nextCursor of the page before.</param>
 /// <param name="Out">A file to write every row to, or the page when limit or cursor is given; the answer carries its receipt.</param>
 /// <param name="Force">Whether out may replace an existing file.</param>

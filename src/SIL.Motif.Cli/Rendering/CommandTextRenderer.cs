@@ -420,8 +420,15 @@ public static class CommandTextRenderer
         RenderLimitedValues(text, "      item names", finding.ItemNames, name => name);
         RenderLimitedValues(text, "      limitations", finding.Limitations, limitation => limitation);
         foreach (var item in finding.EvidenceObjects.Take(TextListLimit))
-            text.AppendLine($"      Evidence object: {item.Kind} {item.ObjectGuid ?? item.CaseKey}.");
+            text.AppendLine($"      Evidence object: {FormatEvidenceObject(item)}.");
         AppendTextListOverflow(text, finding.EvidenceObjects.Count, TextListLimit);
+    }
+
+    private static string FormatEvidenceObject(ParsimonyEvidenceObject item)
+    {
+        var label = item.StatementKind is null ? item.Kind : $"{item.Kind} ({item.StatementKind})";
+        var identity = item.ObjectGuid ?? item.CaseKey;
+        return identity is null ? label : $"{label} {identity}";
     }
 
     private static string RenderParsimonyMeasureCatalog(ParsimonyMeasureCatalogResponse response)
