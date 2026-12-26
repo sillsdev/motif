@@ -182,4 +182,20 @@ public sealed class ProposalTextCheckerTests
         Assert.True(checkedText.IsClean);
         Assert.Equal("Summary:\n\n- first\n- second", checkedText.Text);
     }
+
+    [Fact]
+    public void RecheckedFindingLinesAfterInsertedBlankLinesMapBackToOriginalInput()
+    {
+        // End-to-end: pass 1 reads "- ```python" inside the paragraph; pass 2 reads it as a list item with a fence.
+        var checkedText = ProposalTextChecker.Check("Intro.\n- ```python\n  x\n  ```", null, null);
+        Assert.NotEmpty(checkedText.Findings);
+        Assert.Equal("Intro.\n- ```python\n  x\n  ```", checkedText.Text);
+        Assert.Equal(2, checkedText.Findings[0].Line);
+
+        // Multiple inserted blank lines above a finding subtract each inserted line.
+        var remapped = ProposalTextChecker.RemapLines(
+            [new SIL.Motif.Contract.Responses.TextFinding("x", 6, 1, "m"), new SIL.Motif.Contract.Responses.TextFinding("x", 3, 1, "m"), new SIL.Motif.Contract.Responses.TextFinding("x", 1, 1, "m")],
+            [2, 5]);
+        Assert.Equal([4, 2, 1], remapped.Select(finding => finding.Line).ToArray());
+    }
 }

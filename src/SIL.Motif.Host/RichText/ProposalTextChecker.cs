@@ -234,7 +234,7 @@ public static class ProposalTextChecker
         return (spaced.ToString(), insertedLines);
     }
 
-    private static IReadOnlyList<TextFinding> RemapLines(IReadOnlyList<TextFinding> findings, IReadOnlyList<int> insertedLines)
+    internal static IReadOnlyList<TextFinding> RemapLines(IReadOnlyList<TextFinding> findings, IReadOnlyList<int> insertedLines)
     {
         if (findings.Count == 0 || insertedLines.Count == 0) return findings;
         return findings.Select(finding =>

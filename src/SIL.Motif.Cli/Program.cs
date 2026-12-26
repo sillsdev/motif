@@ -371,7 +371,7 @@ private static (Dictionary<string, string> Flags, List<string> Positionals, IRea
                 positionals.Add(token);
                 continue;
             }
-            if (name is "latest" or "invocations" or "wait-terminal" or "refresh-report" or "trace" or "apply" or "bulk" or "effects" or "no-background" or "verbose" or "replace" or "json" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "affected" or "thorough" or "no-wait" or "with-counts" or "no-run" or "with-store" or "build" or "validate" or "claims" || (tokens.Length > 0 && tokens[0] == "backlog" && name is "done" or "open" or "closed" or "question" or "blocked" or "cascade" or "no-parent"))
+            if (name is "latest" or "invocations" or "wait-terminal" or "refresh-report" or "trace" or "apply" or "bulk" or "effects" or "no-background" or "verbose" or "replace" or "json" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "affected" or "thorough" or "no-wait" or "with-counts" or "no-run" or "with-store" or "build" or "validate" or "claims" or "check" || (tokens.Length > 0 && tokens[0] == "backlog" && name is "done" or "open" or "closed" or "question" or "blocked" or "cascade" or "no-parent"))
             {
                 Set(name, "true");
                 continue;
@@ -622,7 +622,8 @@ try
 
     // A named project is upserted into the machine store (ADR 0023 decision 4), never by a Read verb.
     if (flags.TryGetValue("project", out var projectForRegistry) && command?.Agent != AgentClass.Read &&
-        commandName is not ("project initialize" or "project copy" or "project tag" or "project tag --set" or "store relocate" or "hand-analysis check"))
+        commandName is not ("project initialize" or "project copy" or "project tag" or "project tag --set" or "store relocate" or "hand-analysis check") &&
+        !(commandName == "proposal rationale" && flags.ContainsKey("check")))
     {
         var recordFailure = RecordKnownProject(projectForRegistry, ResolveRoot());
         // An unrecorded project's jobs never run: refuse now.
@@ -2383,8 +2384,8 @@ try
             if (positionals.Count >= 1 && positionals[0] == "rationale" &&
                 (positionals.Count == 2 || flags.ContainsKey("check")))
             {
-                var textUsage = UsageLineFor("proposal rationale");
                 var isCheck = flags.ContainsKey("check");
+                var textUsage = UsageLineFor("proposal rationale", isCheck ? 1 : 0);
                 var textParsed = CliOptionParser.Parse(SyntaxFor("proposal rationale"), rest, commandWordCount: 1,
                     enforceRequired: !isCheck, enforceGroups: !isCheck);
                 if (!textParsed.Ok) return Usage(textUsage, asJson);
@@ -4610,10 +4611,10 @@ static bool TryReadCheckCeiling(string? text, ulong fallback, out ulong value)
 }
 
 /// <summary>The printed usage line <see cref="CommandCatalog"/> holds for a command name.</summary>
-static string UsageLineFor(string commandName)
+static string UsageLineFor(string commandName, int index = 0)
 {
     if (CommandCatalog.Find(commandName)?.Cli is { UsageLines.Count: > 0 } cli)
-        return cli.UsageLines[0];
+        return cli.UsageLines[index < cli.UsageLines.Count ? index : 0];
     throw new InvalidOperationException($"No usage line catalogued for '{commandName}'.");
 }
 

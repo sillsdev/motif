@@ -24,7 +24,8 @@ public sealed record CliOptionSpec(
     bool Required = false,
     string? Placeholder = null,
     IReadOnlyList<string>? Aliases = null,
-    bool AcceptsExplicitBool = false)
+    bool AcceptsExplicitBool = false,
+    bool OmitFromUsage = false)
 {
     /// <summary>Renders this option's standalone usage fragment without outer optional brackets.</summary>
     public string RenderCore() => Kind switch
@@ -124,6 +125,8 @@ public sealed record CliCommandSyntax(
     {
         var parts = new List<string>(Items.Count + 2) { UsagePrefix + Command };
         foreach (var item in Items)
+        {
+            if (item is CliSyntaxItem.Option { Spec.OmitFromUsage: true }) continue;
             parts.Add(item switch
             {
                 CliSyntaxItem.Option option => option.Spec.Render(),
@@ -131,6 +134,7 @@ public sealed record CliCommandSyntax(
                 CliSyntaxItem.Group group => group.Spec.Render(),
                 _ => throw new InvalidOperationException($"Unsupported syntax item: {item.GetType().Name}"),
             });
+        }
         if (IncludeJson) parts.Add("[--json]");
         return string.Join(' ', parts);
     }
