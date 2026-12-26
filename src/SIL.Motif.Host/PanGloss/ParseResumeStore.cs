@@ -105,7 +105,7 @@ internal static class ParseResumeStore
                     temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
                     file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write);
                     zip = new GZipStream(file, CompressionLevel.Fastest);
-                    writer = new StreamWriter(zip, new UTF8Encoding(false));
+                    writer = new StreamWriter(zip, new UTF8Encoding(false)) { NewLine = "\n" };
                     writer.WriteLine(JsonSerializer.Serialize(new Header(Kind,
                         "Words kept from a parse that stopped. This is not an Assessment.", key)
                     {
@@ -211,7 +211,7 @@ internal static class ParseResumeStore
                 {
                     using var append = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read);
                     using (var zip = new GZipStream(append, CompressionLevel.Fastest, leaveOpen: true))
-                    using (var writer = new StreamWriter(zip, new UTF8Encoding(false)))
+                    using (var writer = new StreamWriter(zip, new UTF8Encoding(false)) { NewLine = "\n" })
                     {
                         foreach (var row in rows)
                             writer.WriteLine(JsonSerializer.Serialize(row));
@@ -240,7 +240,7 @@ internal static class ParseResumeStore
                 temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
                 using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write))
                 using (var zip = new GZipStream(file, CompressionLevel.Fastest))
-                using (var writer = new StreamWriter(zip, new UTF8Encoding(false)))
+                using (var writer = new StreamWriter(zip, new UTF8Encoding(false)) { NewLine = "\n" })
                 {
                     writer.WriteLine(JsonSerializer.Serialize(header));
                     foreach (var existing in EnumerateKept(folder, key))
@@ -382,7 +382,7 @@ internal static class ParseResumeStore
                     temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
                     file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write);
                     zip = new GZipStream(file, CompressionLevel.Fastest);
-                    writer = new StreamWriter(zip, new UTF8Encoding(false));
+                    writer = new StreamWriter(zip, new UTF8Encoding(false)) { NewLine = "\n" };
                     writer.WriteLine(JsonSerializer.Serialize(header));
                 }
                 try

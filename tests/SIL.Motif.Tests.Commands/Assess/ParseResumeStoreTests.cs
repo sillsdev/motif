@@ -347,13 +347,42 @@ public sealed class ParseResumeStoreTests : IDisposable
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
         using var readerZip = new GZipStream(stream, CompressionMode.Decompress);
         using var reader = new StreamReader(readerZip, Encoding.UTF8);
-        var lines = reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        var content = reader.ReadToEnd();
+        Assert.DoesNotContain('\r', content);
+        var lines = content.Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries);
         Assert.Contains("{not valid json", lines);
         var words = lines.Skip(1)
             .Where(line => line != "{not valid json")
             .Select(line => JsonSerializer.Deserialize<KeptParse>(line)!.Word)
             .ToArray();
         Assert.Empty(words);
+    }
+
+    [Fact]
+    public void RemoveConsumedHandlesCrlfInputAndWritesLfOutput()
+    {
+        var key = HexKey('d');
+        Directory.CreateDirectory(Folder);
+        var path = ParseResumeStore.PathFor(Folder, key);
+        using (var file = File.Create(path))
+        using (var zip = new GZipStream(file, CompressionLevel.Fastest))
+        using (var writer = new StreamWriter(zip, new UTF8Encoding(false)) { NewLine = "\r\n" })
+        {
+            writer.WriteLine(JsonSerializer.Serialize(new { Kind = ParseResumeStore.Kind, Note = "test", Key = key }));
+            writer.WriteLine("{\"Word\":\"one\",\"StoppedBy\":null,\"ElapsedMs\":1,\"Analysis\":{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"index\":0,\"word\":\"one\",\"elapsedMs\":1,\"capped\":false,\"timedOut\":false,\"invalidShape\":false,\"analyses\":[],\"unavailable\":[]}}");
+            writer.WriteLine("{not valid json");
+        }
+
+        ParseResumeStore.RemoveConsumed(Folder, key, ["one"]);
+
+        Assert.True(File.Exists(path));
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using var readerZip = new GZipStream(stream, CompressionMode.Decompress);
+        using var reader = new StreamReader(readerZip, Encoding.UTF8);
+        var content = reader.ReadToEnd();
+        Assert.DoesNotContain('\r', content);
+        var lines = content.Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries);
+        Assert.Contains("{not valid json", lines);
     }
 
     [Fact]
