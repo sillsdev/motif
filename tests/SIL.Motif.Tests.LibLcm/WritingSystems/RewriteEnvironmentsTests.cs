@@ -387,16 +387,27 @@ public sealed class RewriteEnvironmentsTests(
     }
 
     [Fact]
-    public void TheListedEnvironmentsAreCappedAndSaySo()
+    public void ARefusalOfOverAThousandEnvironmentsListsEveryOneInDetail()
     {
+        const int count = 1050;
         var (cache, from, _, _, _) = Project("/ q _ #");
-        for (var number = 1; number < EnvironmentRewriteRefusal.ListedLimit + 5; number++) AddEnvironment(cache, from, $"/ q{number} _ #");
+        for (var number = 1; number < count; number++) AddEnvironment(cache, from, $"/ q{number} _ #");
         var refusal = Assert.IsType<EnvironmentRewriteRefusal>(Assert.ThrowsAny<InvalidOperationException>(
             () => RewriteEnvironmentsComposer.Build(cache, new(from, "ta-Latn"))));
-        Assert.Equal((EnvironmentRewriteRefusal.ListedLimit + 5).ToString(), refusal.Facts["environmentCount"]);
-        Assert.Equal("true", refusal.Facts["environmentsTruncated"]);
-        using var listed = System.Text.Json.JsonDocument.Parse(refusal.Facts["environments"]);
-        Assert.Equal(EnvironmentRewriteRefusal.ListedLimit, listed.RootElement.GetArrayLength());
+        Assert.Equal(count.ToString(), refusal.Facts["environmentCount"]);
+        Assert.False(refusal.Facts.ContainsKey("environmentsTruncated"));
+        var bounded = SIL.Motif.Contract.Commands.RefusalText.Bound(refusal.Facts);
+        var envelope = new SIL.Motif.Contract.Responses.FailureEnvelope(refusal.Reason, refusal.Message, bounded, refusal.Code);
+        using var document = System.Text.Json.JsonDocument.Parse(SIL.Motif.Contract.Responses.ProjectionJson.Serialize(envelope));
+        var listed = document.RootElement.GetProperty("detail").GetProperty("environments");
+        Assert.Equal(count, listed.GetArrayLength());
+        Assert.All(listed.EnumerateArray(), item =>
+        {
+            Assert.False(string.IsNullOrEmpty(item.GetProperty("id").GetString()));
+            Assert.StartsWith("/ q", item.GetProperty("text").GetString(), StringComparison.Ordinal);
+            Assert.False(string.IsNullOrEmpty(item.GetProperty("reason").GetString()));
+        });
+        Assert.Equal($"/ q{count - 1} _ #", listed[count - 1].GetProperty("text").GetString());
     }
 
     // LibLCM stores strings decomposed, so the stored environment is NFD whatever form a literal is typed in.
