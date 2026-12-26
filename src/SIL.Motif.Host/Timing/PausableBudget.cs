@@ -188,27 +188,24 @@ internal sealed class PausableBudget : IDisposable
 
         internal void Observe(bool waiting)
         {
-            bool changed;
             lock (_gate)
             {
                 if (_disposed || _waiting == waiting) return;
                 _waiting = waiting;
-                changed = true;
+                owner.ObserveAdmissionWait(waiting);
             }
-            if (changed) owner.ObserveAdmissionWait(waiting);
         }
 
         public void Dispose()
         {
-            bool release;
             lock (_gate)
             {
                 if (_disposed) return;
                 _disposed = true;
-                release = _waiting;
+                if (!_waiting) return;
                 _waiting = false;
+                owner.EndWait();
             }
-            if (release) owner.EndWait();
         }
     }
 }

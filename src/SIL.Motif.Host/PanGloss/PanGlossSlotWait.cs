@@ -33,8 +33,11 @@ public static class PanGlossSlotWait
         var previous = AmbientWaitObserver.Value;
         AmbientWaitObserver.Value = previous is null ? observer : waiting =>
         {
-            previous(waiting);
+            Exception? first = null;
+            try { previous(waiting); }
+            catch (Exception exception) { first = exception; }
             observer(waiting);
+            if (first is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(first);
         };
         return new RestoreWaitObserver(previous);
     }

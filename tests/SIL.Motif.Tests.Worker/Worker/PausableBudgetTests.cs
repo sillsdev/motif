@@ -89,4 +89,31 @@ public sealed class PausableBudgetTests
         Assert.True(budget.IsCancellationRequested);
         Assert.Equal(TimeSpan.Zero, budget.Remaining);
     }
+
+    [Fact]
+    public async Task WaitScopeConcurrentObserveAndDisposeNeverLeavesBudgetPaused()
+    {
+        for (var iteration = 0; iteration < 200; iteration++)
+        {
+            using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+            using var budget = new PausableBudget(TimeSpan.FromSeconds(10), lane: lane);
+            using var scope = budget.CreateWaitScope();
+            var start = new ManualResetEventSlim(false);
+            var observe = Task.Run(() =>
+            {
+                start.Wait();
+                scope.Observe(true);
+            });
+            var dispose = Task.Run(() =>
+            {
+                start.Wait();
+                scope.Dispose();
+            });
+            start.Set();
+            await Task.WhenAll(observe, dispose);
+
+            lane.Advance(TimeSpan.FromSeconds(10));
+            Assert.True(budget.IsCancellationRequested, $"budget remained paused on iteration {iteration}");
+        }
+    }
 }

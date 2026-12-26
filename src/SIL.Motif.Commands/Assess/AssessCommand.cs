@@ -665,7 +665,7 @@ public static class AssessCommand
                 parsingStarted = clock.GetTimestamp();
                 parsingStartedWait = budget.WaitElapsed;
                 var paceWarning = new ParseBudgetPaceWarning(
-                    limit, clock, clock.GetElapsedTime(started),
+                    limit, clock, budget.ActiveElapsed,
                     retryCommand: recordBudgetStop ? "motif assess --max-seconds" : "motif trial --max-seconds",
                     excludedWait: () => budget.WaitElapsed);
                 // By the whole Selection, so a large run's short retry batch does not enter the small lane.

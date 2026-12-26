@@ -46,6 +46,8 @@ public sealed class MachinePanGlossQueue : IDisposable
     private readonly Lane _batchLane;
     private readonly Lane _smallLane;
     private readonly CancellationTokenSource _shutdown = new();
+    private readonly TaskCompletionSource _heldJobsDrained = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private int _activeHeldJobs;
     private bool _disposed;
 
     /// <summary>Creates a queue for the machine-wide slots, or an isolated test-process scope when configured.</summary>
@@ -98,6 +100,8 @@ public sealed class MachinePanGlossQueue : IDisposable
     internal IAsyncDisposable BeginBatchLeaseScope()
     {
         var previous = AmbientBatchLease.Value;
+        if (previous is not null && ReferenceEquals(previous.Queue, this) && !previous.IsDisposed)
+            return NoopAsyncDisposable.Instance;
         var held = new HeldBatchLease(this, previous);
         AmbientBatchLease.Value = held;
         return held;
@@ -131,9 +135,13 @@ public sealed class MachinePanGlossQueue : IDisposable
             Log = PanGlossSlotWait.CurrentLog,
             Output = InvocationOutput.Capture(),
         };
-        if (jobClass == PanGlossJobClass.Batch && AmbientBatchLease.Value is { } held &&
-            ReferenceEquals(held.Queue, this))
-            return RunWithHeldLeaseAsync(job, held, completion);
+        if (AmbientBatchLease.Value is { } held && ReferenceEquals(held.Queue, this))
+        {
+            if (jobClass == PanGlossJobClass.Batch)
+                return RunWithHeldLeaseAsync(job, held, completion, acquireIfMissing: true);
+            if (held.HasActiveLease)
+                return RunWithHeldLeaseAsync(job, held, completion, acquireIfMissing: false);
+        }
         lock (_gate)
         {
             ThrowIfDisposed();
@@ -145,7 +153,7 @@ public sealed class MachinePanGlossQueue : IDisposable
     }
 
     private async Task<T> RunWithHeldLeaseAsync<T>(QueuedJob<T> job, HeldBatchLease held,
-        TaskCompletionSource<T> completion)
+        TaskCompletionSource<T> completion, bool acquireIfMissing)
     {
         var entered = false;
         try
@@ -159,20 +167,33 @@ public sealed class MachinePanGlossQueue : IDisposable
                 existing = held.Lease;
                 disposed = held.Disposed;
             }
-            if (existing is not null)
+            if (existing is not null && !disposed)
             {
-                var linked = CancellationTokenSource.CreateLinkedTokenSource(job.CancellationToken, _shutdown.Token);
-                if (linked.Token.IsCancellationRequested)
+                CancellationTokenSource linked;
+                lock (_gate)
                 {
-                    job.Cancel(linked.Token);
-                    linked.Dispose();
+                    ThrowIfDisposed();
+                    linked = CancellationTokenSource.CreateLinkedTokenSource(job.CancellationToken, _shutdown.Token);
+                    _activeHeldJobs++;
+                }
+                try
+                {
+                    if (linked.Token.IsCancellationRequested)
+                    {
+                        job.Cancel(linked.Token);
+                        linked.Dispose();
+                        return await completion.Task.ConfigureAwait(false);
+                    }
+                    await RunAdmittedJobAsync(job, existing, linked, _batchLane,
+                        releasesLease: false, waitedOverride: TimeSpan.Zero).ConfigureAwait(false);
                     return await completion.Task.ConfigureAwait(false);
                 }
-                await RunAdmittedJobAsync(job, existing, linked, _batchLane,
-                    releasesLease: false, waitedOverride: TimeSpan.Zero).ConfigureAwait(false);
-                return await completion.Task.ConfigureAwait(false);
+                finally
+                {
+                    ReleaseHeldJob();
+                }
             }
-            if (!disposed) job.HeldLease = held;
+            if (acquireIfMissing && !disposed) job.HeldLease = held;
             lock (_gate)
             {
                 ThrowIfDisposed();
@@ -188,9 +209,20 @@ public sealed class MachinePanGlossQueue : IDisposable
         }
     }
 
+    private void ReleaseHeldJob()
+    {
+        TaskCompletionSource? drain = null;
+        lock (_gate)
+        {
+            if (--_activeHeldJobs == 0 && _disposed) drain = _heldJobsDrained;
+        }
+        drain?.TrySetResult();
+    }
+
     public void Dispose()
     {
         QueuedJob[] queued;
+        Task? drain = null;
         lock (_gate)
         {
             if (_disposed) return;
@@ -198,6 +230,7 @@ public sealed class MachinePanGlossQueue : IDisposable
             queued = _batchLane.Queue.Concat(_smallLane.Queue).ToArray();
             _batchLane.Queue.Clear();
             _smallLane.Queue.Clear();
+            if (_activeHeldJobs > 0) drain = _heldJobsDrained.Task;
         }
         _shutdown.Cancel();
         _batchLane.Signal.Release();
@@ -212,6 +245,7 @@ public sealed class MachinePanGlossQueue : IDisposable
             try { lane.Runner!.GetAwaiter().GetResult(); }
             catch (OperationCanceledException) { }
         }
+        drain?.GetAwaiter().GetResult();
         _shutdown.Dispose();
         _batchLane.Signal.Dispose();
         _smallLane.Signal.Dispose();
@@ -560,6 +594,12 @@ public sealed class MachinePanGlossQueue : IDisposable
         public abstract void Fail(Exception exception);
     }
 
+    private sealed class NoopAsyncDisposable : IAsyncDisposable
+    {
+        public static readonly NoopAsyncDisposable Instance = new();
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
     private sealed class HeldBatchLease(MachinePanGlossQueue queue, HeldBatchLease? previous) : IAsyncDisposable
     {
         public MachinePanGlossQueue Queue { get; } = queue;
@@ -567,6 +607,8 @@ public sealed class MachinePanGlossQueue : IDisposable
         public SemaphoreSlim SerialGate { get; } = new(1, 1);
         public MachineSlotLease? Lease { get; private set; }
         public bool Disposed { get; private set; }
+        public bool IsDisposed { get { lock (Gate) return Disposed; } }
+        public bool HasActiveLease { get { lock (Gate) return !Disposed && Lease is not null; } }
         private string? _holderPath;
         private object? _output;
 
@@ -614,11 +656,17 @@ public sealed class MachinePanGlossQueue : IDisposable
             if (lease is null) return;
             await TimingLanes.Current.Block("slot-release", () =>
             {
-                PanGlossSlotHolder.Delete(holderPath!, Environment.ProcessId, line => NotifyWarning(line, output));
-                try { lease.Dispose(); }
-                catch (Exception exception)
+                try
                 {
-                    NotifyWarning("PanGloss slots not released cleanly: " + exception.Message, output);
+                    PanGlossSlotHolder.Delete(holderPath!, Environment.ProcessId, line => NotifyWarning(line, output));
+                }
+                finally
+                {
+                    try { lease.Dispose(); }
+                    catch (Exception exception)
+                    {
+                        NotifyWarning("PanGloss slots not released cleanly: " + exception.Message, output);
+                    }
                 }
             }).ConfigureAwait(false);
         }
