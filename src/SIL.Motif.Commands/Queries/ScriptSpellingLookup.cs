@@ -1,6 +1,10 @@
+using System.Text;
+using System.Text.Json.Nodes;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Projects;
+using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Review;
 using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Texts;
@@ -9,7 +13,7 @@ using SIL.Motif.Worker.Projects;
 
 namespace SIL.Motif.Commands.Queries;
 
-/// <summary>Resolves the one word a single-word answer names, and finds its other-vernacular spelling, from a project copy.</summary>
+/// <summary>Resolves named words and word-filter values to default spellings, and finds script spellings, from a Baseline.</summary>
 internal static class ScriptSpellingLookup
 {
     /// <summary>How many project copies this thread's lookups have opened; tests read it to prove single-vernacular projects open none.</summary>
@@ -51,13 +55,49 @@ internal static class ScriptSpellingLookup
         catch (Exception exception) when (exception is not OperationCanceledException) { return null; }
     }
 
+    /// <summary>
+    /// Reads the Baseline's <see cref="ScriptWordIndex"/>. Single-vernacular projects and Baselines that already stored
+    /// the index open no project copy.
+    /// </summary>
+    internal static ScriptWordIndex ReadIndex(MotifDatabase database, ProjectLocator project)
+    {
+        try
+        {
+            var repository = new BaselineRepository(database);
+            var workspaceKey = ProjectWorkspaceKey.Compute(project);
+            var evidence = repository.GetCurrentEvidence(workspaceKey);
+            if (evidence is null || evidence.Summary.WritingSystems.Count(ws => ws.Kind == WritingSystemKind.Vernacular) <= 1)
+                return ScriptWordIndex.Empty;
+            if (evidence.Summary.ScriptWords is { } stored) return stored;
+            var baseline = repository.GetCurrent(workspaceKey);
+            if (baseline is null || !File.Exists(baseline.FwDataPath)) return ScriptWordIndex.Empty;
+            using var copy = OpenCopy(baseline.FwDataPath);
+            return ScriptWordIndex.Read(copy.Cache);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return ScriptWordIndex.Empty;
+        }
+    }
+
+    /// <summary>Reads the Baseline's <see cref="ScriptWordIndex"/> for a project path, or empty when none is recorded.</summary>
+    internal static ScriptWordIndex ReadIndex(string? projectPath)
+    {
+        if (string.IsNullOrWhiteSpace(projectPath)) return ScriptWordIndex.Empty;
+        return ProjectStoreCommand.ReadExisting(
+            projectPath,
+            CommandOutcome<ScriptWordIndex>.Success(ScriptWordIndex.Empty),
+            (database, project) => CommandOutcome<ScriptWordIndex>.Success(ReadIndex(database, project))).Value
+            ?? ScriptWordIndex.Empty;
+    }
+
     /// <summary>Moves the word to its default spelling through the same rule pasted words follow, and reads its other-vernacular spelling.</summary>
     internal static Lookup Resolve(BaselineReadCache? reader, string word)
     {
         if (reader is null) return new(word, null, null);
         try
         {
-            var normalized = word.Normalize(System.Text.NormalizationForm.FormD);
+            var normalized = word.Normalize(NormalizationForm.FormD);
             var resolution = WordformSpellings.ResolveToDefault(reader.Cache, [normalized]);
             if (ScriptWordRefusal.For(resolution) is { } refusal) return new(word, null, refusal);
             var target = resolution.Words[0];
@@ -69,6 +109,190 @@ internal static class ScriptSpellingLookup
             return new(word, null, null);
         }
     }
+
+    /// <summary>Resolves one word through the Baseline's <see cref="ScriptWordIndex"/>; returns it unchanged for single-vernacular projects.</summary>
+    internal static CommandOutcome<string> ResolveWord(MotifDatabase database, ProjectLocator project, string word) =>
+        ResolveWord(ReadIndex(database, project), word);
+
+    /// <summary>Resolves one word through <paramref name="index"/>; returns it unchanged when the index is empty or the word is already default.</summary>
+    internal static CommandOutcome<string> ResolveWord(ScriptWordIndex index, string word)
+    {
+        if (string.IsNullOrWhiteSpace(word) || index.IsEmpty) return CommandOutcome<string>.Success(word);
+        var normalized = word.Trim().Normalize(NormalizationForm.FormD);
+        var resolution = index.Apply([normalized]);
+        if (ScriptWordRefusal.For(resolution) is { } refusal) return CommandOutcome<string>.Refused(refusal);
+        var target = resolution.Words[0];
+        return CommandOutcome<string>.Success(target == normalized ? word : target);
+    }
+
+    /// <summary>
+    /// Resolves the word column of plain or tab-delimited lines (<c>word</c>, <c>word\treason</c>, <c>word\tanalysisId</c>,
+    /// <c>word\tcount</c>), preserving the rest of each line verbatim. Blank lines pass through unchanged.
+    /// </summary>
+    internal static CommandOutcome<IReadOnlyList<string>?> ResolveWordLines(ScriptWordIndex index, IReadOnlyList<string>? lines)
+    {
+        if (lines is null || lines.Count == 0 || index.IsEmpty) return CommandOutcome<IReadOnlyList<string>?>.Success(lines);
+        var parsed = new (bool Blank, string Raw, string Normalized, bool HasTab, string Tail)[lines.Count];
+        var words = new List<string>(lines.Count);
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var raw = lines[i];
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                parsed[i] = (true, raw, "", false, "");
+                continue;
+            }
+            var parts = raw.Split('\t', 2);
+            var trimmed = parts[0].Trim();
+            if (trimmed.Length == 0)
+            {
+                parsed[i] = (true, raw, "", false, "");
+                continue;
+            }
+            var normalized = trimmed.Normalize(NormalizationForm.FormD);
+            parsed[i] = (false, raw, normalized, parts.Length > 1, parts.Length > 1 ? parts[1] : "");
+            words.Add(normalized);
+        }
+        if (words.Count == 0) return CommandOutcome<IReadOnlyList<string>?>.Success(lines);
+        var resolution = index.Apply(words);
+        if (ScriptWordRefusal.For(resolution) is { } refusal)
+            return CommandOutcome<IReadOnlyList<string>?>.Refused(refusal);
+        var changed = false;
+        var result = new string[lines.Count];
+        var resolvedAt = 0;
+        for (var i = 0; i < parsed.Length; i++)
+        {
+            var item = parsed[i];
+            if (item.Blank) { result[i] = item.Raw; continue; }
+            var target = resolution.Words[resolvedAt++];
+            if (target == item.Normalized) result[i] = item.Raw;
+            else
+            {
+                changed = true;
+                result[i] = item.HasTab ? target + "\t" + item.Tail : target;
+            }
+        }
+        return CommandOutcome<IReadOnlyList<string>?>.Success(changed ? result : lines);
+    }
+
+    /// <summary>
+    /// Resolves the <c>word</c> property of JSONL manifest rows (<c>--expect-retired</c>, <c>--expect-added</c>), leaving
+    /// signature, count, mechanism, and malformed lines untouched so the manifest parser keeps its exact validation errors.
+    /// </summary>
+    internal static CommandOutcome<IReadOnlyList<string>?> ResolveManifestLines(ScriptWordIndex index, IReadOnlyList<string>? lines)
+    {
+        if (lines is null || lines.Count == 0 || index.IsEmpty) return CommandOutcome<IReadOnlyList<string>?>.Success(lines);
+        var parsed = new (bool HasWord, string Raw, string Normalized)[lines.Count];
+        var words = new List<string>(lines.Count);
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var raw = lines[i];
+            if (string.IsNullOrWhiteSpace(raw) || !ReadingManifestFormat.TryParseRow(raw, out var word, out _, out _))
+            {
+                parsed[i] = (false, raw, "");
+                continue;
+            }
+            var normalized = word.Normalize(NormalizationForm.FormD);
+            parsed[i] = (true, raw, normalized);
+            words.Add(normalized);
+        }
+        if (words.Count == 0) return CommandOutcome<IReadOnlyList<string>?>.Success(lines);
+        var resolution = index.Apply(words);
+        if (ScriptWordRefusal.For(resolution) is { } refusal)
+            return CommandOutcome<IReadOnlyList<string>?>.Refused(refusal);
+        var changed = false;
+        var result = new string[lines.Count];
+        var resolvedAt = 0;
+        for (var i = 0; i < parsed.Length; i++)
+        {
+            var item = parsed[i];
+            if (!item.HasWord) { result[i] = item.Raw; continue; }
+            var target = resolution.Words[resolvedAt++];
+            if (target == item.Normalized) result[i] = item.Raw;
+            else
+            {
+                changed = true;
+                var obj = JsonNode.Parse(item.Raw)!.AsObject();
+                obj["word"] = target.Normalize(NormalizationForm.FormC);
+                result[i] = obj.ToJsonString();
+            }
+        }
+        return CommandOutcome<IReadOnlyList<string>?>.Success(changed ? result : lines);
+    }
+
+    /// <summary>
+    /// Resolves exact literal word predicates (<c>eq</c>, <c>ne</c>, <c>in</c>, <c>nin</c>) on <paramref name="wordColumn"/>
+    /// inside a query <c>--where</c> expression. Unparseable expressions pass through unchanged so the caller emits its own error.
+    /// </summary>
+    internal static CommandOutcome<string?> ResolveWhereWords(ScriptWordIndex index, string? where, string wordColumn)
+    {
+        if (string.IsNullOrWhiteSpace(where) || index.IsEmpty) return CommandOutcome<string?>.Success(where);
+        if (!QueryExprText.TryParse(where, out var expr, out _)) return CommandOutcome<string?>.Success(where);
+        var words = new List<string>();
+        CollectWhereWords(expr, wordColumn, words);
+        if (words.Count == 0) return CommandOutcome<string?>.Success(where);
+        var resolution = index.Apply(words);
+        if (ScriptWordRefusal.For(resolution) is { } refusal) return CommandOutcome<string?>.Refused(refusal);
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        var changed = false;
+        for (var i = 0; i < words.Count; i++)
+        {
+            var target = resolution.Words[i];
+            if (target != words[i])
+            {
+                map[words[i]] = target;
+                changed = true;
+            }
+        }
+        if (!changed) return CommandOutcome<string?>.Success(where);
+        return CommandOutcome<string?>.Success(QueryExprText.Print(RewriteWhereWords(expr, wordColumn, map)));
+    }
+
+    private static void CollectWhereWords(QueryExpr expr, string wordColumn, List<string> words)
+    {
+        switch (expr)
+        {
+            case QueryAnd and:
+                foreach (var item in and.Items) CollectWhereWords(item, wordColumn, words);
+                break;
+            case QueryOr or:
+                foreach (var item in or.Items) CollectWhereWords(item, wordColumn, words);
+                break;
+            case QueryNot not:
+                CollectWhereWords(not.Item, wordColumn, words);
+                break;
+            case QueryVs vs:
+                CollectWhereWords(vs.Item, wordColumn, words);
+                break;
+            case QueryField field when field.Field == wordColumn:
+                if (field.Op is QueryOps.Eq or QueryOps.Ne && field.Value is string text && !string.IsNullOrWhiteSpace(text))
+                    words.Add(text.Trim().Normalize(NormalizationForm.FormD));
+                else if (field.Op is QueryOps.In or QueryOps.Nin && field.Value is string[] list)
+                    foreach (var item in list)
+                        if (!string.IsNullOrWhiteSpace(item)) words.Add(item.Trim().Normalize(NormalizationForm.FormD));
+                break;
+        }
+    }
+
+    private static QueryExpr RewriteWhereWords(QueryExpr expr, string wordColumn, IReadOnlyDictionary<string, string> map) =>
+        expr switch
+        {
+            QueryAnd and => new QueryAnd([.. and.Items.Select(item => RewriteWhereWords(item, wordColumn, map))]),
+            QueryOr or => new QueryOr([.. or.Items.Select(item => RewriteWhereWords(item, wordColumn, map))]),
+            QueryNot not => new QueryNot(RewriteWhereWords(not.Item, wordColumn, map)),
+            QueryVs vs => new QueryVs(RewriteWhereWords(vs.Item, wordColumn, map)),
+            QueryField field when field.Field == wordColumn => field.Op switch
+            {
+                QueryOps.Eq or QueryOps.Ne when field.Value is string text =>
+                    map.TryGetValue(text.Trim().Normalize(NormalizationForm.FormD), out var target)
+                        ? field with { Value = target } : field,
+                QueryOps.In or QueryOps.Nin when field.Value is string[] list =>
+                    field with { Value = list.Select(item =>
+                        map.TryGetValue(item.Trim().Normalize(NormalizationForm.FormD), out var target) ? target : item).ToArray() },
+                _ => field,
+            },
+            _ => expr,
+        };
 }
 
 /// <summary>The refusal for named words that cannot be moved to a default spelling.</summary>

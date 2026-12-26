@@ -61,6 +61,9 @@ public static class WhyLostQuery
         var maxPaths = request.MaxPaths ?? DefaultPaths;
         return ProjectStoreCommand.ReadExisting(request.ProjectPath, TracedGrammar.NoBaseline<WhyLostResponse>(request.ProjectPath), (database, project) =>
         {
+            var resolvedWord = ScriptSpellingLookup.ResolveWord(database, project, request.Word);
+            if (!resolvedWord.Succeeded) return CommandOutcome<WhyLostResponse>.Refused(resolvedWord.Refusal!);
+            request = request with { Word = resolvedWord.Value! };
             var leaseWait = Contention.AwaitParseLease(database, Contention.Budgets.ProjectParseQueued(), cancellationToken);
             if (leaseWait is ContentionWait<ProjectParseLease>.Refused busy)
                 return CommandOutcome<WhyLostResponse>.Refused(busy.Refusal);

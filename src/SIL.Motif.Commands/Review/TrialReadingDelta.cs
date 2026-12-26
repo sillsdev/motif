@@ -98,6 +98,25 @@ public static class TrialReadingDelta
                 if (handle is null)
                     return request.JobId is { } missing ? CommandOutcome<ReadingDelta>.Refused(NoExport(database, request.ProjectPath, missing))
                         : Unavailable("No retained evidence matches this Trial.");
+                if (expectations is not null)
+                {
+                    var index = SIL.Motif.Commands.Queries.ScriptSpellingLookup.ReadIndex(database, project);
+                    if (!index.IsEmpty)
+                    {
+                        var rRetired = SIL.Motif.Commands.Queries.ScriptSpellingLookup.ResolveManifestLines(index, expectations.RetiredRows);
+                        if (!rRetired.Succeeded) return CommandOutcome<ReadingDelta>.Refused(rRetired.Refusal!);
+                        var rAdded = SIL.Motif.Commands.Queries.ScriptSpellingLookup.ResolveManifestLines(index, expectations.AddedRows);
+                        if (!rAdded.Succeeded) return CommandOutcome<ReadingDelta>.Refused(rAdded.Refusal!);
+                        var rGold = SIL.Motif.Commands.Queries.ScriptSpellingLookup.ResolveWordLines(index, expectations.GoldDoubledRows);
+                        if (!rGold.Succeeded) return CommandOutcome<ReadingDelta>.Refused(rGold.Refusal!);
+                        expectations = expectations with
+                        {
+                            RetiredRows = rRetired.Value,
+                            AddedRows = rAdded.Value,
+                            GoldDoubledRows = rGold.Value,
+                        };
+                    }
+                }
                 return Build(database, handle, request, classes, manifestDirectory, options ?? new ManifestOptions(), expectations, receiptPath, causes, draftDirectory, vet, actor, withholdReceipt);
             }
             catch (Exception exception) when (exception is IOException or InvalidDataException or
