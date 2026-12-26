@@ -11,8 +11,8 @@ using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Assess;
+using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.Config;
-using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Host.Store;
@@ -122,9 +122,7 @@ public sealed class ParsimonyJobHandler
         {
             _publisher.CreateWorkingDirectory(bundleId);
             Enter("copy");
-            var privateProject = CopyBaseline(root, baseline.FwDataPath, Path.Combine(working, "source"),
-                cancellationToken);
-            var privateProjectPath = privateProject.FwDataPath;
+            EnsureBaselinePath(root, baseline.FwDataPath);
             var textWords = _baselines.GetCurrentTextWords(_projectKey,
                 current.Summary.Texts.Select(text => text.TextId).ToArray(), cancellationToken);
             if (textWords is null || textWords.Baseline.Token != baseline.Token)
@@ -157,15 +155,15 @@ public sealed class ParsimonyJobHandler
             // The lease keeps the PanGloss output in place until the bundle is staged, so it is staged from there.
             var factsPath = facts.Path;
             Enter("evidence");
-            using var cache = new FwDataProjectLoader().LoadScratchCache(privateProject);
-            var projection = EvidenceProjectionBuilder.Build(cache, textWords.Projection, scope,
+            using var baselineRead = BaselineReadCache.Open(baseline.FwDataPath);
+            var projection = EvidenceProjectionBuilder.Build(baselineRead.Cache, textWords.Projection, scope,
                 cancellationToken);
             var parserDigest = parserIdentity is null ? "unavailable" : EvidenceBundlePipeline.RemoveDigestPrefix(parserIdentity);
             ParserOverlayProjection parserOverlay;
             IReadOnlyList<ReportableAssessment> reportableAssessments;
             try
             {
-                var sourceDigest = _pipeline.ProjectDigest(privateProjectPath);
+                var sourceDigest = _pipeline.ProjectDigest(baseline.FwDataPath);
                 var assessmentSources = ParserAssessmentMaterial.Read(_database, assessmentIds, baseline.Token,
                     sourceDigest, parserDigest, out reportableAssessments);
                 parserOverlay = AssessmentEvidenceProjector.Build(assessmentSources, projection.Wordforms,
@@ -231,35 +229,16 @@ public sealed class ParsimonyJobHandler
             assessmentIds,
         }, new JsonSerializerOptions(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull }));
 
-    private static PrivateProjectCopy CopyBaseline(string baselineRoot, string fwDataPath, string destination,
-        CancellationToken cancellationToken)
+    private static void EnsureBaselinePath(string baselineRoot, string fwDataPath)
     {
         var source = MachineScope.FullPath(fwDataPath);
         var relative = Path.GetRelativePath(baselineRoot, source);
         if (Path.IsPathRooted(relative) || relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar) ||
             !File.Exists(source))
             throw new InvalidDataException("The recorded Baseline project path is outside its bundle or missing.");
-        CopyDirectory(baselineRoot, destination, cancellationToken);
-        return new PrivateProjectCopy(Path.Combine(destination, relative));
-    }
-
-    private static void CopyDirectory(string source, string destination, CancellationToken cancellationToken)
-    {
-        if ((File.GetAttributes(source) & FileAttributes.ReparsePoint) != 0)
+        if ((File.GetAttributes(baselineRoot) & FileAttributes.ReparsePoint) != 0 ||
+            (File.GetAttributes(source) & FileAttributes.ReparsePoint) != 0)
             throw new InvalidDataException("The Baseline bundle contains a reparse point.");
-        Directory.CreateDirectory(destination);
-        foreach (var entry in Directory.EnumerateFileSystemEntries(source))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var attributes = File.GetAttributes(entry);
-            if ((attributes & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException("The Baseline bundle contains a reparse point.");
-            var target = Path.Combine(destination, Path.GetFileName(entry));
-            if ((attributes & FileAttributes.Directory) != 0)
-                CopyDirectory(entry, target, cancellationToken);
-            else
-                File.Copy(entry, target, overwrite: false);
-        }
     }
 
     private static JobFailureCategory CategoryOf(PanGlossOutcome outcome) => outcome switch

@@ -64,7 +64,7 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
             return new AdhocIds(prohibitionGuid);
         });
         _prohibitionGuid = template.Metadata.ProhibitionGuid;
-        _publishedRoot = Path.Combine(_root, "baseline");
+        _publishedRoot = Path.Combine(_root, "baselines", new string('c', 64));
         _publishedFwDataPath = template.CopyTo(_publishedRoot);
         _project = new ProjectLocator(Path.Combine(_root, "live", NewLangProjFixture.ProjectName + ".fwdata"),
             "candidate-evidence-project");
@@ -178,6 +178,116 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
         Assert.Equal(1, preservation.BaselineCount);
         Assert.Equal(0, preservation.PreservedCount);
         Assert.Equal(approved, Assert.Single(preservation.UnmatchedBaselineTuples));
+    }
+
+    [Fact]
+    public async Task CandidateFactsOmitSnapshotStayOnTheLeasePathAndHardLinkTheBaseline()
+    {
+        var publishedDigestBefore = DigestDirectory(_publishedRoot);
+        var liveDigestBefore = DigestFile(_project.FullFwDataPath);
+        var stagingRoot = BaselineScratchFactory.StagingRootFor(Path.Combine(_root, "baselines"));
+
+        var observedHardLink = 0;
+        var previousHook = TextWordsProjectionBuilder.BeforeOccurrenceRead.Value;
+        TextWordsProjectionBuilder.BeforeOccurrenceRead.Value = () =>
+        {
+            if (Directory.Exists(stagingRoot) &&
+                SIL.Motif.Host.Platform.FileIdentity.Read(_publishedFwDataPath) is { LinkCount: > 1 })
+                Volatile.Write(ref observedHardLink, 1);
+            previousHook?.Invoke();
+        };
+        try
+        {
+        var proposalJson = DisableProhibitionProposal(_prohibitionGuid);
+        var source = DryRunSourceBinding.Capture(_token, _publishedRoot, _publishedFwDataPath);
+        var dryRunInput = new DryRunJobInput(DryRunJobInput.CurrentSchemaVersion,
+            FrozenProposalRevision.Create(proposalJson), [], source);
+        var dryRunJob = _jobs.Create(CanonicalId.Mint("job/").Value, _projectKey,
+            ProjectJobHandlers.DryRunKind, JsonSerializer.Serialize(dryRunInput,
+                SIL.Motif.Contract.MotifJson.CreateOptions()), "2026-10-07T00:00:00Z");
+        using var lanes = new ProjectLaneRegistry(_ => _token);
+        var loader = new FwDataProjectLoader();
+        var scratchFactory = new BaselineScratchFactory(loader);
+        var dryRunHandler = new DryRunJobHandler(_baselines, new ProposalRepository(_database), lanes,
+            _ => null,
+            (path, _) =>
+            {
+                var scratch = scratchFactory.OpenSingleUse(path);
+                var applied = ProjectAppliedLog.ReadAll(scratch.PeekCache())
+                    .Select(entry => entry.ProposalId).ToArray();
+                return Task.FromResult<(IReadOnlyCollection<Guid>, DryRunScratch?)>((applied, scratch));
+            },
+            (scratch, plan, _) => Task.FromResult(ProposalDryRunner.Run(scratch!, plan)));
+        var dryRunClaim = DryRunJobTestHarness.Claim(_jobs, dryRunJob.JobId);
+        var completedDryRun = await DryRunJobTestHarness.RunAndFinishAsync(_jobs, dryRunHandler,
+            dryRunClaim, _project);
+        Assert.Equal(JobStatus.CompletedDryRunOnly, completedDryRun.Status);
+
+        var parserPath = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "parser-" + Guid.NewGuid().ToString("N")));
+        FakeParser.WriteFactsFixture(parserPath, FactsFixture(disableChangedRule: false));
+        FakeParser.WriteCandidateFactsFixture(parserPath, FactsFixture(disableChangedRule: true));
+        var captured = new List<PanGlossRequest.GrammarHealth>();
+        var checkedFactsPaths = new List<string>();
+        var ramRoot = Path.Combine(_root, "ram-scratch");
+        Directory.CreateDirectory(ramRoot);
+        var workerRoot = Path.Combine(_root, "worker-ram");
+        using var ram = RamScratch.Use(ramRoot, capBytes: 64L * 1024 * 1024);
+        using var invoker = new PanGlossInvoker(parserPath);
+        var capturingInvoker = new FactsCapturingInvoker(invoker, captured);
+        var checks = new EvidenceBundleChecks(
+            path =>
+            {
+                lock (checkedFactsPaths) checkedFactsPaths.Add(path);
+                ParsimonyFactsIntegrity.Verify(path);
+            },
+            (facts, evidence, inputs) => new ParsimonyQuerySession(facts, evidence, inputs));
+        var builder = new ParsimonyCandidateEvidenceBuilder(_database, _projectKey, _project,
+            new RunnerOptions { Root = workerRoot, ParserPath = parserPath },
+            capturingInvoker, lanes, checks, FileDigestCache.Shared);
+        var scope = new ParsimonyScopeBinding(ParsimonyEvidenceScopeKind.ProjectApproved, null);
+        var candidateInput = new ParsimonyCandidateJobInput(ParsimonyCandidateJobInput.CurrentSchemaVersion,
+            dryRunJob.JobId, "P-adhoc-duplicate", scope);
+        var candidateJob = _jobs.Create(CanonicalId.Mint("job/").Value, _projectKey,
+            ParsimonyCandidateEvidenceBuilder.JobKind,
+            JsonSerializer.Serialize(candidateInput, SIL.Motif.Contract.MotifJson.CreateOptions()),
+            "2026-10-07T00:01:00Z");
+        var candidateClaim = Claim(candidateJob.JobId);
+
+        var outcome = await builder.RunAsync(candidateClaim, CancellationToken.None);
+
+        var completed = Assert.IsType<JobOutcome>(outcome);
+        Assert.True(completed.Status == JobStatus.Completed, completed.ResultJson);
+        Assert.Equal(2, captured.Count);
+        Assert.All(captured, request =>
+        {
+            Assert.Null(request.SnapshotPath);
+            Assert.True(request.FactsLight);
+        });
+        var baselineRequest = Assert.Single(captured, request =>
+            JsonAssert.Has(request.FactsContextJson!, "inputKind", "baseline"));
+        var candidateRequest = Assert.Single(captured, request =>
+            JsonAssert.Has(request.FactsContextJson!, "inputKind", "proposal-dry-run"));
+        Assert.Equal(Path.GetFullPath(_publishedFwDataPath), Path.GetFullPath(baselineRequest.GrammarPath));
+        Assert.NotEqual(Path.GetFullPath(_publishedFwDataPath), Path.GetFullPath(candidateRequest.GrammarPath));
+        Assert.Equal(2, checkedFactsPaths.Count);
+        Assert.All(checkedFactsPaths, path =>
+        {
+            Assert.StartsWith(Path.GetFullPath(ramRoot), Path.GetFullPath(path), StringComparison.Ordinal);
+            Assert.False(File.Exists(path));
+        });
+        Assert.Equal(1, Volatile.Read(ref observedHardLink));
+        Assert.Equal(1u, SIL.Motif.Host.Platform.FileIdentity.Read(_publishedFwDataPath)!.Value.LinkCount);
+        Assert.False(Directory.Exists(stagingRoot));
+        Assert.False(Directory.Exists(ramRoot));
+        Assert.Empty(Directory.EnumerateFiles(workerRoot, "grammar-facts.sqlite", SearchOption.AllDirectories));
+        Assert.Empty(Directory.EnumerateFiles(workerRoot, "grammar-snapshot.json", SearchOption.AllDirectories));
+        Assert.Equal(publishedDigestBefore, DigestDirectory(_publishedRoot));
+        Assert.Equal(liveDigestBefore, DigestFile(_project.FullFwDataPath));
+        }
+        finally
+        {
+            TextWordsProjectionBuilder.BeforeOccurrenceRead.Value = previousHook;
+        }
     }
 
     [Fact]
@@ -906,6 +1016,18 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
     }
 
     /// <summary>Fails or cancels the facts run for one side of the comparison.</summary>
+    private sealed class FactsCapturingInvoker(PanGlossInvoker inner, List<PanGlossRequest.GrammarHealth> captured)
+        : IPanGlossInvoker
+    {
+        public Task<PanGlossOutcome> RunAsync(PanGlossRequest request, string label,
+            CancellationToken cancellationToken, TimeSpan? wallClockCap = null)
+        {
+            if (request is PanGlossRequest.GrammarHealth health)
+                lock (captured) captured.Add(health);
+            return inner.RunAsync(request, label, cancellationToken, wallClockCap);
+        }
+    }
+
     private sealed class SideFailingInvoker(PanGlossInvoker inner, string failure) : IPanGlossInvoker
     {
         public Task<PanGlossOutcome> RunAsync(PanGlossRequest request, string label,

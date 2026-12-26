@@ -13,6 +13,7 @@ using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Config;
 using SIL.Motif.Host.Assess;
+using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parsimony;
@@ -164,9 +165,9 @@ public sealed class ParsimonyCandidateEvidenceBuilder
                     (staging, final) => (beforeStaging, beforeFinal) = (staging, final), sides.Token);
             // Tests run the sides one after the other to prove both orders write the same Reports.
             if (RunSidesInSequence && baselineSide is not null) await baselineSide.ConfigureAwait(false);
-            var candidateFacts = await BuildFactsAsync(prepared.CandidateProjectPath, source.Token, true,
-                prepared.DryRun.EffectDigest, Path.Combine(afterWorking, "facts"), claim, stages, "candidate",
-                timer, cancellationToken).ConfigureAwait(false);
+            using var candidateFacts = await BuildFactsAsync(prepared.CandidateProjectPath, source.Token, true,
+                prepared.DryRun.EffectDigest, claim, stages, "candidate", timer, cancellationToken)
+                .ConfigureAwait(false);
 
             QuerySnapshotStore.Stored? querySnapshot = null;
             if (dryRun.Kind == TrialJobHandler.TrialKind)
@@ -226,7 +227,7 @@ public sealed class ParsimonyCandidateEvidenceBuilder
             {
                 var built = await baselineSide.ConfigureAwait(false);
                 before = built.Bundle;
-                if (built.Facts.SchemaVersion != candidateFacts.SchemaVersion ||
+                if (built.FactsSchemaVersion != candidateFacts.SchemaVersion ||
                     _pipeline.ParserIdentity(fresh: true) != parserBefore)
                     return Failure(JobFailureCategory.Semantic,
                         "PanGloss changed during the comparison; rerun the candidate evidence job.");
@@ -403,69 +404,65 @@ public sealed class ParsimonyCandidateEvidenceBuilder
         await lane.EnqueueAsync(ProjectWorkItem.CandidateExport(async (_, laneToken) =>
         {
             var scratchFactory = new ScratchCacheFactory(_loader);
-            var baselineCache = scratchFactory.CreateFromFileCopy(source.FwDataPath,
-                Path.Combine(copyRoot, "baseline"));
-            try
+            ParsimonyEvidenceProjection baselineEvidence;
+            HumanJudgmentProjectSnapshot baselineJudgments;
+            using (var baselineRead = BaselineReadCache.Open(source.FwDataPath))
             {
-                var baselinePath = MachineScope.FullPath(baselineCache.ProjectId.Path);
-                var baselineWords = TextWordsProjectionBuilder.Build(baselineCache, laneToken);
-                var baselineEvidence = EvidenceProjectionBuilder.Build(baselineCache, baselineWords, scope, laneToken);
-                var baselineJudgments = HumanJudgmentReader.Read(baselineCache);
-                var candidateCache = scratchFactory.CreateFromFileCopy(source.FwDataPath,
-                    Path.Combine(copyRoot, "candidate"));
-                using var scratch = DryRunScratch.Adopt(candidateCache, "candidate Parsimony file copy");
-                var applied = ProjectAppliedLog.ReadAll(scratch.PeekCache())
-                    .Select(entry => entry.ProposalId).ToArray();
-                var plan = input.BuildExecutionPlan(applied);
-                var dryRun = ProposalDryRunner.Run(scratch, plan);
-                var publishedAnchor = VerifyReconstructedDryRun(publishedDryRunJson, dryRun);
-                var orderedPrerequisites = plan.Prerequisites.Select(item => input.Prerequisites.Single(frozen =>
-                    frozen.ProposalId == item.ProposalId.Value)).ToArray();
-                var candidate = scratch.PeekCache();
-                var candidateWords = TextWordsProjectionBuilder.Build(candidate, laneToken);
-                var reconstructedEvidence = EvidenceProjectionBuilder.Build(candidate, candidateWords, scope, laneToken);
-                var candidateJudgments = HumanJudgmentReader.Read(candidate);
-                ParsimonyEvidenceProjection candidateEvidence;
-                string candidatePath;
-                string candidateSourceSha256;
-                if (assessmentSource is null)
-                {
-                    candidateEvidence = reconstructedEvidence;
-                    _loader.Save(candidate);
-                    candidatePath = MachineScope.FullPath(candidate.ProjectId.Path);
-                    candidateSourceSha256 = SIL.Motif.Host.PanGloss.BatchInvocationEvidence.DigestSource(candidatePath);
-                }
-                else
-                {
-                    var copiedPath = Path.Combine(copyRoot, "assessed-source.fwdata");
-                    PrivateProjectCopy copiedSource;
-                    Directory.CreateDirectory(copyRoot);
-                    using (AssessmentRunLock.AcquireForFile(assessmentSource.SourcePath, laneToken))
-                    {
-                        AssessmentSourceArtifactStore.Verify(assessmentSource.SourcePath,
-                            assessmentSource.SourceBytesSha256);
-                        copiedSource = AssessmentSourceFolders.Copy(assessmentSource.SourcePath, copiedPath);
-                        AssessmentSourceArtifactStore.Verify(copiedPath, assessmentSource.SourceBytesSha256);
-                    }
-                    using var assessedCandidate = _loader.LoadScratchCache(copiedSource);
-                    var assessedWords = TextWordsProjectionBuilder.Build(assessedCandidate, laneToken);
-                    candidateEvidence = EvidenceProjectionBuilder.Build(assessedCandidate, assessedWords, scope,
-                        laneToken);
-                    if (ProjectionDigest(reconstructedEvidence) != ProjectionDigest(candidateEvidence))
-                        throw new InvalidDataException(
-                            "The retained Trial source does not reproduce the candidate state in the Dry Run.");
-                    candidateJudgments = HumanJudgmentReader.Read(assessedCandidate);
-                    candidatePath = copiedPath;
-                    candidateSourceSha256 = assessmentSource.SourceBytesSha256;
-                }
-                result = new CandidateProjectStates(baselinePath, candidatePath, dryRun,
-                    baselineEvidence, candidateEvidence, baselineJudgments, candidateJudgments,
-                    candidateSourceSha256, orderedPrerequisites, publishedAnchor);
+                var baselineWords = TextWordsProjectionBuilder.Build(baselineRead.Cache, laneToken);
+                baselineEvidence = EvidenceProjectionBuilder.Build(baselineRead.Cache, baselineWords, scope,
+                    laneToken);
+                baselineJudgments = HumanJudgmentReader.Read(baselineRead.Cache);
             }
-            finally
+            var candidateCache = scratchFactory.CreateFromFileCopy(source.FwDataPath,
+                Path.Combine(copyRoot, "candidate"));
+            using var scratch = DryRunScratch.Adopt(candidateCache, "candidate Parsimony file copy");
+            var applied = ProjectAppliedLog.ReadAll(scratch.PeekCache())
+                .Select(entry => entry.ProposalId).ToArray();
+            var plan = input.BuildExecutionPlan(applied);
+            var dryRun = ProposalDryRunner.Run(scratch, plan);
+            var publishedAnchor = VerifyReconstructedDryRun(publishedDryRunJson, dryRun);
+            var orderedPrerequisites = plan.Prerequisites.Select(item => input.Prerequisites.Single(frozen =>
+                frozen.ProposalId == item.ProposalId.Value)).ToArray();
+            var candidate = scratch.PeekCache();
+            var candidateWords = TextWordsProjectionBuilder.Build(candidate, laneToken);
+            var reconstructedEvidence = EvidenceProjectionBuilder.Build(candidate, candidateWords, scope, laneToken);
+            var candidateJudgments = HumanJudgmentReader.Read(candidate);
+            ParsimonyEvidenceProjection candidateEvidence;
+            string candidatePath;
+            string candidateSourceSha256;
+            if (assessmentSource is null)
             {
-                baselineCache.Dispose();
+                candidateEvidence = reconstructedEvidence;
+                _loader.Save(candidate);
+                candidatePath = MachineScope.FullPath(candidate.ProjectId.Path);
+                candidateSourceSha256 = SIL.Motif.Host.PanGloss.BatchInvocationEvidence.DigestSource(candidatePath);
             }
+            else
+            {
+                var copiedPath = Path.Combine(copyRoot, "assessed-source.fwdata");
+                PrivateProjectCopy copiedSource;
+                Directory.CreateDirectory(copyRoot);
+                using (AssessmentRunLock.AcquireForFile(assessmentSource.SourcePath, laneToken))
+                {
+                    AssessmentSourceArtifactStore.Verify(assessmentSource.SourcePath,
+                        assessmentSource.SourceBytesSha256);
+                    copiedSource = AssessmentSourceFolders.Copy(assessmentSource.SourcePath, copiedPath);
+                    AssessmentSourceArtifactStore.Verify(copiedPath, assessmentSource.SourceBytesSha256);
+                }
+                using var assessedCandidate = _loader.LoadScratchCache(copiedSource);
+                var assessedWords = TextWordsProjectionBuilder.Build(assessedCandidate, laneToken);
+                candidateEvidence = EvidenceProjectionBuilder.Build(assessedCandidate, assessedWords, scope,
+                    laneToken);
+                if (ProjectionDigest(reconstructedEvidence) != ProjectionDigest(candidateEvidence))
+                    throw new InvalidDataException(
+                        "The retained Trial source does not reproduce the candidate state in the Dry Run.");
+                candidateJudgments = HumanJudgmentReader.Read(assessedCandidate);
+                candidatePath = copiedPath;
+                candidateSourceSha256 = assessmentSource.SourceBytesSha256;
+            }
+            result = new CandidateProjectStates(source.FwDataPath, candidatePath, dryRun,
+                baselineEvidence, candidateEvidence, baselineJudgments, candidateJudgments,
+                candidateSourceSha256, orderedPrerequisites, publishedAnchor);
         }), cancellationToken).ConfigureAwait(false);
         return result ?? throw new InvalidOperationException("The project lane produced no candidate state.");
     }
@@ -498,8 +495,8 @@ public sealed class ParsimonyCandidateEvidenceBuilder
         IReadOnlyList<string> measureIds, ParsimonyCandidateJobInput input, ClaimedJob claim, ParsimonyStages stages,
         ParsimonyStageTimer timer, Action<string, string> located, CancellationToken cancellationToken)
     {
-        var facts = await BuildFactsAsync(prepared.BaselineProjectPath, source.Token, false, null,
-            Path.Combine(working, "facts"), claim, stages, "baseline", timer, cancellationToken)
+        using var facts = await BuildFactsAsync(prepared.BaselineProjectPath, source.Token, false, null,
+            claim, stages, "baseline", timer, cancellationToken)
             .ConfigureAwait(false);
         var evidencePath = Path.Combine(working, "evidence.sqlite");
         var evidence = timer.Time("evidence", "baseline", () => EvidenceWriter.Write(evidencePath,
@@ -510,16 +507,13 @@ public sealed class ParsimonyCandidateEvidenceBuilder
         var bundle = timer.Time("report", "baseline", () => PrepareReport(bundleId, material, source, facts, evidence,
             evidencePath, input.ScopeBinding!, measureIds, "baseline", null, [], [],
             input.RetirementExpectationTranslation, located, cancellationToken));
-        return new BaselineSide(facts, bundle);
+        return new BaselineSide(facts.SchemaVersion, bundle);
     }
 
     private async Task<FactsResult> BuildFactsAsync(string projectPath, BaselineToken token, bool candidate,
-        string? dryRunEffectDigest, string outputDirectory, ClaimedJob claim, ParsimonyStages stages,
+        string? dryRunEffectDigest, ClaimedJob claim, ParsimonyStages stages,
         string inputName, ParsimonyStageTimer timer, CancellationToken cancellationToken)
     {
-        Directory.CreateDirectory(outputDirectory);
-        using var snapshot = RamScratch.ForSnapshot(projectPath, Path.Combine(outputDirectory, "grammar-snapshot.json"));
-        var snapshotPath = snapshot.FilePath;
         var contextJson = JsonSerializer.Serialize(new
         {
             schema = PanGlossInterfaceVersions.FactsContextSchemaId,
@@ -534,18 +528,18 @@ public sealed class ParsimonyCandidateEvidenceBuilder
             new PanGlossRequest.GrammarHealth(projectPath, Path.GetFileNameWithoutExtension(projectPath),
                 Contract.Requests.StoredAnalysisComparison.Off)
             {
-                SnapshotPath = snapshotPath, FactsContextJson = contextJson, FactsLight = true,
+                FactsContextJson = contextJson, FactsLight = true,
                 OnAdmissionWait = factsWait.Observe,
             },
             "parsimony-candidate-facts", cancellationToken)).ConfigureAwait(false);
         if (outcome is not PanGlossOutcome.Completed completed || completed.Facts is null)
+        {
+            if (outcome is PanGlossOutcome.Completed incomplete) incomplete.FactsArtifactLease?.Dispose();
             throw new PanGlossInvocationException(CategoryOf(outcome), outcome.Message);
-        using var lease = completed.FactsArtifactLease;
-        var destination = Path.Combine(outputDirectory, "grammar-facts.sqlite");
-        // The lease deletes its output on release, so the file moves out and is discarded after the render.
-        timer.Time("adopt", inputName, () => File.Move(completed.Facts.Path, destination));
-        return new FactsResult(destination, completed.Facts.ModelFingerprint, completed.Facts.SchemaVersion,
-            StripDigest(completed.Facts.OutputSha256));
+        }
+        // Keep the invoker lease alive until PrepareReport finishes so facts stay in memory scratch.
+        return new FactsResult(completed.Facts.Path, completed.Facts.ModelFingerprint, completed.Facts.SchemaVersion,
+            StripDigest(completed.Facts.OutputSha256), completed.FactsArtifactLease);
     }
 
     private PreparedEvidenceBundle PrepareReport(string bundleId, string materialKey,
@@ -640,9 +634,13 @@ public sealed class ParsimonyCandidateEvidenceBuilder
 
     private sealed record ReusedBeforeSide(ParsimonyBundleRecord Bundle, IReadOnlyList<ParsimonyReportResponse> Responses);
 
-    private sealed record BaselineSide(FactsResult Facts, PreparedEvidenceBundle Bundle);
+    private sealed record BaselineSide(int FactsSchemaVersion, PreparedEvidenceBundle Bundle);
 
-    private sealed record FactsResult(string Path, string ModelFingerprint, int SchemaVersion, string Sha256);
+    private sealed record FactsResult(string Path, string ModelFingerprint, int SchemaVersion, string Sha256,
+        IDisposable? Lease) : IDisposable
+    {
+        public void Dispose() => Lease?.Dispose();
+    }
 
     private sealed class PanGlossInvocationException(JobFailureCategory category, string message) : Exception(message)
     {
