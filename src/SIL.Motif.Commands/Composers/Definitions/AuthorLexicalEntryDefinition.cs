@@ -21,6 +21,7 @@ internal sealed class AuthorLexicalEntryDefinition : ComposerDefinition<AuthorLe
         Field.Ids("slots", IdRole.Reference),
         Field.Id("inflectionClass", IdRole.Reference),
         Field.Ids("exceptionFeatures", IdRole.Reference),
+        Field.Ids("fromPartsOfSpeech", IdRole.Reference),
         Field.Nested("inflFeats", InflFeat, many: true).OmitFromSchema());
 
     /// <inheritdoc />

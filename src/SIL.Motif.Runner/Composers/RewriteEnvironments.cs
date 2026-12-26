@@ -367,9 +367,6 @@ public sealed class EnvironmentRewriteRefusal : ProposalRefusalException
 {
     private const int Named = 3;
 
-    /// <summary>The most environments the detail lists; <c>environmentCount</c> and <c>environmentsTruncated</c> say when more were refused.</summary>
-    public const int ListedLimit = 1000;
-
     internal EnvironmentRewriteRefusal(IReadOnlyList<EnvironmentRewrite> refused)
         : base("draft.invalid", FailureReason.InvalidArgument, Describe(refused), FactsOf(refused))
     {
@@ -384,7 +381,6 @@ public sealed class EnvironmentRewriteRefusal : ProposalRefusalException
     private static Dictionary<string, string> FactsOf(IReadOnlyList<EnvironmentRewrite> refused) => new(StringComparer.Ordinal)
     {
         ["environmentCount"] = refused.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
-        ["environmentsTruncated"] = (refused.Count > ListedLimit) ? "true" : "false",
-        ["environments"] = JsonSerializer.Serialize(refused.Take(ListedLimit).Select(item => new { id = item.Environment.Value, text = item.Old, reason = item.Reason })),
+        ["environments"] = JsonSerializer.Serialize(refused.Select(item => new { id = item.Environment.Value, text = item.Old, reason = item.Reason })),
     };
 }

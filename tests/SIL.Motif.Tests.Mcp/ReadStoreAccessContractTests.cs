@@ -50,7 +50,7 @@ public sealed class ReadStoreAccessContractTests
     private static readonly Dictionary<string, string> ExplicitWrites = new()
     {
         [Identity(typeof(JobWait), "CancelJob", typeof(string), typeof(string), typeof(string),
-            typeof(CancellationToken), typeof(long?))] =
+            typeof(CancellationToken))] =
             "A cancelled wait explicitly cancels its durable job.",
     };
 

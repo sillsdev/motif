@@ -689,6 +689,7 @@
       "msa.slots": "Inflectional only: canonical ids of existing slots the affix fills.",
       "msa.inflectionClass": "Stem only: canonical id of its inflection class, such as a noun class.",
       "msa.exceptionFeatures": "Stem only: canonical ids of existing exception features the analysis carries.",
+      "msa.fromPartsOfSpeech": "Clitic stem only (proclitic, enclitic or clitic): canonical ids of existing parts of speech the clitic attaches to.",
       "msa": "Grammatical info (MSA) for the new entry."
     }
   },

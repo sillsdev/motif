@@ -2417,6 +2417,13 @@
                             "type": "string"
                           },
                           "description": "Stem only: canonical ids of existing exception features the analysis carries."
+                        },
+                        "fromPartsOfSpeech": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "Clitic stem only (proclitic, enclitic or clitic): canonical ids of existing parts of speech the clitic attaches to."
                         }
                       },
                       "required": [

@@ -88,6 +88,8 @@ public static class AddMorphoSyntaxAnalysisComposer
             Slots = LexicalFormAuthoring.Normalize(intent.Msa.Slots),
             ExceptionFeatures = intent.Msa.ExceptionFeatures?.Select(LexicalFormAuthoring.Normalize).ToArray(),
         };
+        if (msa.FromPartsOfSpeech is not null)
+            throw new InvalidOperationException($"'{ConstructName}': 'fromPartsOfSpeech' is not supported here; use compose-edit-clitic-attachment.");
         AuthorLexicalEntryComposer.RequireMsaShape(msa, ConstructName);
         var entry = LexicalFormAuthoring.Resolve<ILexEntry>(cache, entryId, ConstructName);
         var isStemForm = entry.LexemeFormOA switch

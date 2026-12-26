@@ -58,14 +58,18 @@ internal static class CliticAttachmentEdit
         return EditCliticAttachmentIntentParser.NormalizeSet(ids);
     }
 
+    /// <summary>True when the morph type is proclitic, enclitic or clitic.</summary>
+    internal static bool IsCliticMorphType(Guid? morphType) =>
+        morphType == MoMorphTypeTags.kguidMorphClitic || morphType == MoMorphTypeTags.kguidMorphProclitic ||
+        morphType == MoMorphTypeTags.kguidMorphEnclitic;
+
     /// <summary>Returns the current set after the clitic, category and expected-set checks, each with its own catalogued code.</summary>
     internal static CanonicalId[] Check(LcmCache cache, IMoStemMsa msa, IReadOnlyList<CanonicalId> expected,
         IReadOnlyList<CanonicalId> desired)
     {
         var id = CanonicalId.FromGuid(msa.Guid);
         var morphType = (msa.Owner as ILexEntry)?.LexemeFormOA?.MorphTypeRA?.Guid;
-        if (morphType != MoMorphTypeTags.kguidMorphClitic && morphType != MoMorphTypeTags.kguidMorphProclitic &&
-            morphType != MoMorphTypeTags.kguidMorphEnclitic)
+        if (!IsCliticMorphType(morphType))
             throw new CliticAttachmentRefusal(RefusalCodes.CliticAttachmentNotClitic,
                 "The target must be a stem analysis of an entry whose form is a proclitic, enclitic or clitic.",
                 ("target", id.Value), ("morphType", morphType is { } type ? CanonicalId.FromGuid(type).Value : ""));
