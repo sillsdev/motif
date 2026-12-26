@@ -396,6 +396,34 @@ public sealed class StoreHolderTests : IDisposable
         Assert.True(File.Exists(fresh));
     }
 
+    [Fact]
+    public void RemoveIfLocalDeletesOnlyProvablyLocalMatchingRecords()
+    {
+        var store = Path.Combine(_directory, "remove-local.motif.db");
+        var sameHost = Holder(store, 5001, Old, host: Here);
+        var foreignHost = Holder(store, 5002, Old, host: "host-b|linux|ns2");
+        var legacyLocal = Holder(store, 5003, Old, host: null);
+        var legacyShared = Holder(store, 5004, Old, host: null);
+        var corrupt = StoreHolder.PathFor(store, 5005);
+        File.WriteAllText(corrupt, "5005\nshort");
+        var mismatch = StoreHolder.PathFor(store, 5006);
+        File.WriteAllText(mismatch, string.Join("\n", 9999, "build", "/root", Old, "t", Here));
+
+        StoreHolder.RemoveIfLocal(store, 5001, Probe(local: false));
+        StoreHolder.RemoveIfLocal(store, 5002, Probe(local: true));
+        StoreHolder.RemoveIfLocal(store, 5003, Probe(local: true));
+        StoreHolder.RemoveIfLocal(store, 5004, Probe(local: false));
+        StoreHolder.RemoveIfLocal(store, 5005, Probe(local: true));
+        StoreHolder.RemoveIfLocal(store, 5006, Probe(local: true));
+
+        Assert.False(File.Exists(sameHost));
+        Assert.True(File.Exists(foreignHost));
+        Assert.False(File.Exists(legacyLocal));
+        Assert.True(File.Exists(legacyShared));
+        Assert.True(File.Exists(corrupt));
+        Assert.True(File.Exists(mismatch));
+    }
+
     [Theory]
     [InlineData("2026-11-20T10:00:01.0000000+00:00", true)]
     [InlineData("2026-11-20T10:00:09.0000000+00:00", false)]

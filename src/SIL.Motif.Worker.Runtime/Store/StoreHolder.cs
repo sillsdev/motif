@@ -115,17 +115,10 @@ public static class StoreHolder
         foreach (var file in files.Order(StringComparer.Ordinal))
         {
             if (PidOf(file) is not { } named) continue;
-            var holder = Parse(file);
-            if (holder is null || holder.Pid != named) continue;
-            if (holder.Host.Length == 0)
-            {
-                if (isAlive(named)) continue;
-                if (local(directory)) dead.Add(file); else unknown.Add(file);
-            }
-            else if (string.Equals(holder.Host, host, StringComparison.Ordinal))
-            {
-                if (!isAlive(named)) dead.Add(file);
-            }
+            var locality = ClassifyLocality(Parse(file), named, directory, host, local);
+            if (locality is null) continue;
+            if (isAlive(named)) continue;
+            if (locality.Value) dead.Add(file); else unknown.Add(file);
         }
         return new HolderScan(dead, unknown);
     }
@@ -155,6 +148,31 @@ public static class StoreHolder
 
     /// <summary>Removes every record that names <paramref name="pid"/> beside <paramref name="storePath"/>.</summary>
     public static void Remove(string storePath, int pid) => TryDelete(PathFor(storePath, pid));
+
+    /// <summary>
+    /// Removes the holder record naming <paramref name="pid"/> beside <paramref name="storePath"/> when it
+    /// provably belongs to this host; foreign-host, unreadable, mismatched, and unknown-host files stay.
+    /// </summary>
+    public static void RemoveIfLocal(string storePath, int pid, HolderProbe? probe = null)
+    {
+        var path = PathFor(storePath, pid);
+        if (!File.Exists(path)) return;
+        var directory = Path.GetDirectoryName(storePath);
+        if (string.IsNullOrEmpty(directory)) return;
+        probe ??= new HolderProbe();
+        var host = probe.HostId ?? RunnerProcess.HostId;
+        var local = probe.IsLocalFilesystem ?? (dir => RunnerProcess.IsLocalFilesystem(dir));
+        if (ClassifyLocality(Parse(path), pid, directory, host, local) == true)
+            TryDelete(path);
+    }
+
+    private static bool? ClassifyLocality(StoreHolderInfo? holder, int namedPid, string directory,
+        string host, Func<string, bool> local)
+    {
+        if (holder is null || holder.Pid != namedPid) return null;
+        if (holder.Host.Length == 0) return local(directory);
+        return string.Equals(holder.Host, host, StringComparison.Ordinal) ? true : null;
+    }
 
     // A pid that cannot be inspected (access denied, hidden) may still run, so prune treats it as alive.
     private static bool IsAliveOrUninspectable(int pid)

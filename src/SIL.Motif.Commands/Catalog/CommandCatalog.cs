@@ -1941,7 +1941,10 @@ public static class CommandCatalog
         {
             Cli = CliCommandMetadata.FromSyntax("Jobs", "worker", new CliCommandSyntax(
                 "worker stop",
-                [CliCommandSyntax.Opt("project", "<fwdata>")])),
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>"),
+                    CliCommandSyntax.Opt("root", "<dir>"),
+                ])),
         },
         new CommandDescriptor("jobs cancel", typeof(CancelJobRequest), typeof(JobStatusResponse), CommandSurface.Released, AgentClass.Evaluate)
         {

@@ -45,7 +45,7 @@ public sealed class CliOptionParserTests : IDisposable
     [InlineData("jobs show", "jobs show <jobId> --project <fwdata> [--invocations [--limit <n>] [--cursor <c>]] [--json]")]
     [InlineData("jobs assessments", "jobs assessments <jobId> --project <fwdata> [--json]")]
     [InlineData("jobs list", "jobs list [--all] [--limit <n>] [--cursor <c>] [--json]")]
-    [InlineData("worker stop", "worker stop [--project <fwdata>] [--json]")]
+    [InlineData("worker stop", "worker stop [--project <fwdata>] [--root <dir>] [--json]")]
     [InlineData("jobs cancel", "jobs cancel <jobId> --project <fwdata> [--json]")]
     [InlineData("jobs requeue", "jobs requeue <jobId> --project <fwdata> [--json]")]
     [InlineData("jobs move", "motif jobs move <jobId> --project <fwdata> (--before <jobId> | --to-top | --to-bottom) [--json]")]
