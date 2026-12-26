@@ -29,12 +29,14 @@ public sealed class WorkerStopArgvTests : IDisposable
     public async Task RootFlagTargetsTheNamedWorkerRootInTextAndJson()
     {
         Directory.CreateDirectory(_root);
+        var defaultRoot = Path.Combine(_root, "default-root");
         var customRoot = Path.Combine(_root, "custom-root");
+        Directory.CreateDirectory(defaultRoot);
         Directory.CreateDirectory(customRoot);
 
-        var text = await CliInProcess.RunAsync(Path.Combine(_root, "default-root"), null, false,
+        var text = await CliInProcess.RunAsync(defaultRoot, null, false,
             "worker", "stop", "--root", customRoot);
-        var json = await CliInProcess.RunAsync(Path.Combine(_root, "default-root"), null, false,
+        var json = await CliInProcess.RunAsync(defaultRoot, null, false,
             "worker", "stop", "--root", customRoot, "--json");
 
         Assert.True(text.ExitCode == 0, text.Error);
@@ -44,6 +46,38 @@ public sealed class WorkerStopArgvTests : IDisposable
         using var document = JsonDocument.Parse(json.Output);
         Assert.Equal(Path.GetFullPath(customRoot), document.RootElement.GetProperty("root").GetString());
         Assert.Equal(0, document.RootElement.GetProperty("workers").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task RootFlagReadsTheNamedRootsRunnerIdentityInsteadOfTheDefaultRoot()
+    {
+        Directory.CreateDirectory(_root);
+        var defaultRoot = Path.Combine(_root, "default-root");
+        var customRoot = Path.Combine(_root, "custom-root");
+        Directory.CreateDirectory(defaultRoot);
+        Directory.CreateDirectory(customRoot);
+        var started = "2026-11-20T10:00:00.0000000+00:00";
+        File.WriteAllText(Path.Combine(defaultRoot, "runner-identity"),
+            Environment.ProcessId + "\ndefault-build\n" + started);
+        File.WriteAllText(Path.Combine(customRoot, "runner-identity"),
+            Environment.ProcessId + "\ncustom-build\n" + started);
+
+        var text = await CliInProcess.RunAsync(defaultRoot, null, false,
+            "worker", "stop", "--root", customRoot);
+        var json = await CliInProcess.RunAsync(defaultRoot, null, false,
+            "worker", "stop", "--root", customRoot, "--json");
+
+        Assert.True(text.ExitCode == 0, text.Error);
+        Assert.Contains("custom-build", text.Output, StringComparison.Ordinal);
+        Assert.Contains(Path.GetFullPath(customRoot), text.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("default-build", text.Output, StringComparison.Ordinal);
+        Assert.True(json.ExitCode == 0, json.Error);
+        using var document = JsonDocument.Parse(json.Output);
+        Assert.Equal(Path.GetFullPath(customRoot), document.RootElement.GetProperty("root").GetString());
+        var worker = Assert.Single(document.RootElement.GetProperty("workers").EnumerateArray());
+        Assert.Equal("custom-build", worker.GetProperty("build").GetString());
+        Assert.Equal("skipped", worker.GetProperty("outcome").GetString());
+        Assert.True(File.Exists(Path.Combine(defaultRoot, "runner-identity")));
     }
 
     [Fact]

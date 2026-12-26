@@ -231,6 +231,54 @@ public sealed class WorkerStopCommandTests : IDisposable
     }
 
     [Fact]
+    public void WithNoProjectItKeepsAForeignHostHolderFileWithTheSamePid()
+    {
+        const int stoppedPid = 9004604;
+        var p1 = Project("shared1");
+        var store1 = Path.Combine(_root, "shared1.motif.db");
+        using (var machine = MachineDatabase.Open(_root))
+            new KnownProjectRegistry(machine).Record("ws-shared-1", p1, DateTimeOffset.UtcNow);
+        File.WriteAllText(RunnerIdentity.PathFor(_root), stoppedPid + "\n" + RunnerIdentity.BuildId + "\n" + Started);
+        WriteHolder(store1, stoppedPid, RunnerIdentity.BuildId, _root, Started, host: "other-host|linux|ns-other");
+        var processes = new FakeProcesses { Names = { [stoppedPid] = "SIL.Motif.Worker" } };
+
+        var stopped = WorkerStopCommand.Run(new WorkerStopRequest(), _root, processes);
+
+        Assert.True(stopped.Succeeded, stopped.Refusal?.Message);
+        Assert.Equal([stoppedPid], processes.Terminated);
+        Assert.False(File.Exists(RunnerIdentity.PathFor(_root)));
+        Assert.True(File.Exists(StoreHolder.PathFor(store1, stoppedPid)));
+    }
+
+    [Fact]
+    public void WithNoProjectAnInvalidKnownProjectRowDoesNotPreventPruningValidStoresOrRunnerIdentity()
+    {
+        const int stoppedPid = 9004605;
+        var validProject = Project("validrow");
+        var validStore = Path.Combine(_root, "validrow.motif.db");
+        using (var machine = MachineDatabase.Open(_root))
+        {
+            new KnownProjectRegistry(machine).Record("ws-valid-row", validProject, DateTimeOffset.UtcNow);
+            using var connection = machine.OpenConnection();
+            using var insert = connection.CreateCommand();
+            insert.CommandText = "INSERT INTO KnownProjects (WorkspaceKey, FullFwDataPath, LastSeenUtc, ProjectTag) " +
+                "VALUES ('ws-bad-row', 'relative/not-fwdata.txt', $seen, NULL);";
+            insert.Parameters.AddWithValue("$seen", DateTimeOffset.UtcNow.ToString("O"));
+            insert.ExecuteNonQuery();
+        }
+        File.WriteAllText(RunnerIdentity.PathFor(_root), stoppedPid + "\n" + RunnerIdentity.BuildId + "\n" + Started);
+        WriteHolder(validStore, stoppedPid, RunnerIdentity.BuildId, _root, Started);
+        var processes = new FakeProcesses { Names = { [stoppedPid] = "SIL.Motif.Worker" } };
+
+        var stopped = WorkerStopCommand.Run(new WorkerStopRequest(), _root, processes);
+
+        Assert.True(stopped.Succeeded, stopped.Refusal?.Message);
+        Assert.Equal([stoppedPid], processes.Terminated);
+        Assert.False(File.Exists(RunnerIdentity.PathFor(_root)));
+        Assert.False(File.Exists(StoreHolder.PathFor(validStore, stoppedPid)));
+    }
+
+    [Fact]
     public void WithNoProjectItStillStopsTheRunnerWhenTheMachineDatabaseIsUnreadable()
     {
         const int pid = 9004603;
@@ -306,8 +354,10 @@ public sealed class WorkerStopCommandTests : IDisposable
         return path;
     }
 
-    private static void WriteHolder(string store, int pid, string build, string root, string started) =>
-        File.WriteAllText(StoreHolder.PathFor(store, pid), string.Join("\n", pid, build, root, started));
+    private static void WriteHolder(string store, int pid, string build, string root, string started,
+        string? host = null) =>
+        File.WriteAllText(StoreHolder.PathFor(store, pid),
+            string.Join("\n", pid, build, root, started, "token", host ?? RunnerProcess.HostId));
 
     public void Dispose() => Directory.Delete(_root, true);
 

@@ -175,11 +175,11 @@ public static class WorkerStopCommand
 
     private static void Prune(string? storePath, string root, int pid, Lazy<IReadOnlyList<string>> knownStores)
     {
-        if (storePath is not null) StoreHolder.Remove(storePath, pid);
+        if (storePath is not null) StoreHolder.RemoveIfLocal(storePath, pid);
         foreach (var knownStore in knownStores.Value)
         {
             if (!string.Equals(knownStore, storePath, StringComparison.Ordinal))
-                StoreHolder.Remove(knownStore, pid);
+                StoreHolder.RemoveIfLocal(knownStore, pid);
         }
         RunnerIdentity.Remove(root, pid);
     }
@@ -191,11 +191,17 @@ public static class WorkerStopCommand
             var paths = new List<string>();
             foreach (var known in KnownProjectRegistry.ListExisting(root))
             {
-                if (string.IsNullOrWhiteSpace(known.FullFwDataPath)) continue;
-                if (string.IsNullOrEmpty(Path.GetDirectoryName(known.FullFwDataPath))) continue;
-                var locator = new ProjectLocator(
-                    known.FullFwDataPath, Path.GetFileNameWithoutExtension(known.FullFwDataPath));
-                paths.Add(ProjectDatabaseCatalog.DatabasePathFor(locator));
+                try
+                {
+                    if (string.IsNullOrWhiteSpace(known.FullFwDataPath)) continue;
+                    if (string.IsNullOrEmpty(Path.GetDirectoryName(known.FullFwDataPath))) continue;
+                    var locator = new ProjectLocator(
+                        known.FullFwDataPath, Path.GetFileNameWithoutExtension(known.FullFwDataPath));
+                    paths.Add(ProjectDatabaseCatalog.DatabasePathFor(locator));
+                }
+                catch (ArgumentException)
+                {
+                }
             }
             return paths;
         }

@@ -1,6 +1,6 @@
 # Stop the background runner
 
-`worker stop` ends the background runner process that is holding a project store open or that serves the current worker root.
+`worker stop` ends the background runner process that is holding a project store open or that serves the selected worker root.
 
 ## When to use it
 
@@ -10,10 +10,11 @@ A command that needs the store to itself, such as `store restore`, refuses with 
 
 ```powershell
 motif worker stop --project "C:\FieldWorks\Projects\Koro\Koro.fwdata"
+motif worker stop --root "C:\Motif\scratch-root"
 motif worker stop
 ```
 
-With `--project`, it stops every runner that records itself as holding that project's store, whichever worker root it serves, and also the runner the current worker root records when that runner is from a different build than this one (a lane that keeps one root across builds finds the old build's runner there). Without it, it stops the runner the current worker root (`MOTIF_WORKER_ROOT`, or the per-user default) records.
+With `--project`, it stops every runner that records itself as holding that project's store, whichever worker root it serves, and also the runner the worker root records regardless of build (so an idle same-build runner on that root is stopped too). Without `--project`, it stops the runner the worker root records and removes that pid's local holder files beside stores registered in that root's machine database. Use `--root <dir>` to target an explicit worker root instead of `MOTIF_WORKER_ROOT` or the per-user default.
 
 ## What it prints
 
