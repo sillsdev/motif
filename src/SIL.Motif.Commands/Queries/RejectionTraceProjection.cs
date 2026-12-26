@@ -138,24 +138,56 @@ public static class RejectionTraceProjection
         var operands = Obj(e, "operands");
         var omitted = 0;
         var unmet = reason == "environment_unmet" ? UnmetOf(operands, mappings, out omitted) : new List<RejectionTraceUnmetEnvironment>();
+        var clashesOmitted = 0;
+        var clashes = reason == "lookup_features"
+            ? FeatureClashesOf(operands, mappings, out clashesOmitted)
+            : new List<WhyNotFeature>();
         var sentence = unmet.Count > 0
             ? UnmetSentence(subject, unmet, omitted)
             : reason == "lookup_features"
-                ? LookupFeaturesSentence(subject, operands, mappings)
+                ? LookupFeaturesSentence(subject, related, operands, mappings, clashes, clashesOmitted)
                 : reason == RejectionTraceSentences.CompoundNonheadNotRoot
                     ? CompoundNonheadSentence(subject, related, operands)
                     : CompoundMemberSentence(reason, kind, subject, related, operands, mappings)
                         ?? RejectionTraceSentences.For(reason, kind);
         return new RejectionTraceEvent(e.GetProperty("eventId").GetInt32(), Str(e, "direction")!, Str(e, "stage")!, reason,
             subject, related, Operands(reason, operands, mappings), sentence)
-        { Unmet = unmet.Count > 0 ? unmet : null, UnmetOmitted = omitted };
+        {
+            Unmet = unmet.Count > 0 ? unmet : null,
+            UnmetOmitted = omitted,
+            FeatureClashes = clashes.Count > 0 ? clashes : null,
+            FeatureClashesOmitted = clashesOmitted,
+        };
     }
 
-    /// <summary>Names the root and any features PanGloss reported on a <c>lookup_features</c> stop.</summary>
-    private static string LookupFeaturesSentence(
-        RejectionTraceObject subject, JsonElement operands, Dictionary<(string, string), JsonElement> mappings)
+    /// <summary>Labels the subject of a <c>lookup_features</c> stop, including its candidate object when distinct.</summary>
+    internal static string LookupFeaturesSubject(
+        RejectionTraceObject subject, IReadOnlyList<RejectionTraceRelated> related)
     {
-        var baseText = $"Allomorph {Label(subject)}: {RejectionTraceSentences.For("lookup_features", "reject")}";
+        var kind = subject.Kind.Length > 0
+            ? char.ToUpperInvariant(subject.Kind[0]) + subject.Kind[1..]
+            : "Object";
+        var candidate = related.FirstOrDefault(r => r.Role == "candidate")?.Object;
+        if (candidate is null ||
+            (string.Equals(candidate.Kind, subject.Kind, StringComparison.Ordinal) &&
+             string.Equals(candidate.Key, subject.Key, StringComparison.Ordinal)))
+            return $"{kind} {Label(subject)}";
+        return $"{kind} {Label(subject)} ({candidate.Kind} {Label(candidate)})";
+    }
+
+    /// <summary>Formats feature clashes as <c>path (required R, had A)</c>, separated by semicolons.</summary>
+    internal static string FeatureClashesBody(IReadOnlyList<WhyNotFeature> clashes, int omitted) =>
+        string.Join("; ", clashes.Select(f => $"{f.Path} (required {f.Required}, had {f.Actual})")) +
+        (omitted > 0 ? $"; and {omitted.ToString(CultureInfo.InvariantCulture)} more" : string.Empty);
+
+    /// <summary>Names the root and the clashing or reported features on a <c>lookup_features</c> stop.</summary>
+    private static string LookupFeaturesSentence(
+        RejectionTraceObject subject, IReadOnlyList<RejectionTraceRelated> related, JsonElement operands,
+        Dictionary<(string, string), JsonElement> mappings, IReadOnlyList<WhyNotFeature> clashes, int clashesOmitted)
+    {
+        var baseText = $"{LookupFeaturesSubject(subject, related)}: {RejectionTraceSentences.For("lookup_features", "reject")}";
+        if (clashes.Count > 0)
+            return baseText[..^1] + $" (clash: {FeatureClashesBody(clashes, clashesOmitted)}).";
         var clause = FeatureClause(operands, mappings, "requires", "has");
         if (clause.Length > 0) return baseText[..^1] + clause + ".";
         var features = FeatureList(operands, "features", mappings, RejectionTraceLimits.SentenceFeatureCap);
@@ -261,6 +293,67 @@ public static class RejectionTraceProjection
             text += (text.Length > 0 ? "; " : string.Empty) +
                 $"{skipped.ToString(CultureInfo.InvariantCulture)} the trace gives no name for";
         return "[" + text + "]";
+    }
+
+    private static List<WhyNotFeature> FeatureClashesOf(
+        JsonElement operands, Dictionary<(string, string), JsonElement> mappings, out int omitted)
+    {
+        omitted = 0;
+        var clashes = new List<WhyNotFeature>();
+        if (operands.ValueKind != JsonValueKind.Object ||
+            !operands.TryGetProperty("required", out var reqList) || reqList.ValueKind != JsonValueKind.Array ||
+            !operands.TryGetProperty("actual", out var actList) || actList.ValueKind != JsonValueKind.Array)
+            return clashes;
+
+        var actualByPath = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var item in actList.EnumerateArray())
+        {
+            var feature = item.ValueKind == JsonValueKind.Object && item.TryGetProperty("feature", out var inner) ? inner : item;
+            var pathParts = ObjectLabels(feature, "path", mappings);
+            if (pathParts.Count == 0) continue;
+            var path = string.Join("/", pathParts);
+            if (!actualByPath.TryGetValue(path, out var values))
+            {
+                values = [];
+                actualByPath[path] = values;
+            }
+            foreach (var value in ObjectLabels(feature, "values", mappings))
+                if (!values.Contains(value, StringComparer.Ordinal)) values.Add(value);
+        }
+
+        var seen = new HashSet<(string Path, string Required, string Actual)>();
+        foreach (var item in reqList.EnumerateArray())
+        {
+            JsonElement feature = item;
+            string? polarity = null;
+            if (item.ValueKind == JsonValueKind.Object && item.TryGetProperty("feature", out var featureElement))
+            {
+                feature = featureElement;
+                polarity = Str(item, "polarity");
+            }
+            var pathParts = ObjectLabels(feature, "path", mappings);
+            if (pathParts.Count == 0) continue;
+            var path = string.Join("/", pathParts);
+            var reqValues = ObjectLabels(feature, "values", mappings);
+            if (!actualByPath.TryGetValue(path, out var actValues)) continue;
+            WhyNotFeature? clash = null;
+            if (polarity == "excluded")
+            {
+                if (reqValues.Count > 0 && actValues.Any(v => reqValues.Contains(v, StringComparer.Ordinal)))
+                    clash = new WhyNotFeature(path, "not " + string.Join("|", reqValues), string.Join("|", actValues));
+                else if (reqValues.Count == 0)
+                    clash = new WhyNotFeature(path, "absent", actValues.Count > 0 ? string.Join("|", actValues) : "present");
+            }
+            else if (reqValues.Count > 0 && actValues.Count > 0 &&
+                     !reqValues.Any(v => actValues.Contains(v, StringComparer.Ordinal)))
+            {
+                clash = new WhyNotFeature(path, string.Join("|", reqValues), string.Join("|", actValues));
+            }
+            if (clash is null || !seen.Add((clash.Path, clash.Required, clash.Actual))) continue;
+            if (clashes.Count == WhyNotLimits.MaxFeatures) { omitted++; continue; }
+            clashes.Add(clash);
+        }
+        return clashes;
     }
 
     private static List<string> ObjectLabels(JsonElement feature, string name, Dictionary<(string, string), JsonElement> mappings) =>

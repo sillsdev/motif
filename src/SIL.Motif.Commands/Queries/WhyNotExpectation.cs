@@ -104,9 +104,13 @@ internal static class WhyNotExpectation
         if (FormsMorphemeResolver.TryPair(text, out var entryText, out var msaText))
         {
             var owner = forms.OwnerOfMsa(msaText);
-            if (owner is null || !string.Equals(owner.Guid, entryText, StringComparison.OrdinalIgnoreCase))
+            if (owner is not null && string.Equals(owner.Guid, entryText, StringComparison.OrdinalIgnoreCase))
+                pick = (owner, msaText);
+            else if (owner is not null && forms.Entry(entryText) is { } variant &&
+                     VariantMsasOf(variant, forms).Any(msa => string.Equals(msa, msaText, StringComparison.OrdinalIgnoreCase)))
+                pick = (variant, msaText);
+            else
                 return Fail(Unresolved(text, $"'{text}' is not an analysis of that entry in the project."));
-            pick = (owner, msaText);
         }
         else if (FormsMorphemeResolver.TryGuid(text, out var guid))
         {
@@ -172,32 +176,27 @@ internal static class WhyNotExpectation
         return OfCandidates(text, candidates.DistinctBy(item => (item.Entry.Guid.ToLowerInvariant(), item.Msa.ToLowerInvariant())).ToList(), glosses);
     }
 
-    // A variant entry without its own analysis uses its main entry's or target sense's analysis.
+    // A sense-less entry uses its own analyses and direct component analyses with its own entry guid.
     private static IEnumerable<(LexiconEntry Entry, string Msa)> AnalysesOf(LexiconEntry entry, LexiconForms forms)
     {
-        if (entry.Msas.Count > 0) return entry.Msas.Select(msa => (entry, msa.Msa));
-        if (entry.VariantTargets is not { Count: > 0 }) return [];
-        var found = new List<(LexiconEntry Entry, string Msa)>();
-        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { entry.Guid };
-        void Follow(LexiconEntry current)
+        var own = entry.Msas.Select(msa => msa.Msa);
+        var msas = entry.Senses is { Count: > 0 } ? own : own.Concat(VariantMsasOf(entry, forms));
+        return msas.Distinct(StringComparer.OrdinalIgnoreCase).Select(msa => (entry, msa));
+    }
+
+    private static IEnumerable<string> VariantMsasOf(LexiconEntry entry, LexiconForms forms)
+    {
+        if (entry.Senses is { Count: > 0 } || entry.VariantTargets is not { Count: > 0 }) return [];
+        var found = new List<string>();
+        foreach (var target in entry.VariantTargets)
         {
-            if (current.VariantTargets is null) return;
-            foreach (var target in current.VariantTargets)
-            {
-                if (forms.Entry(target) is { } mainEntry)
-                {
-                    if (!visited.Add(mainEntry.Guid)) continue;
-                    if (mainEntry.Msas.Count > 0) found.AddRange(mainEntry.Msas.Select(msa => (mainEntry, msa.Msa)));
-                    else Follow(mainEntry);
-                }
-                else if (forms.SenseTarget(target) is { } senseTarget)
-                {
-                    found.Add(senseTarget);
-                }
-            }
+            if (string.Equals(target, entry.Guid, StringComparison.OrdinalIgnoreCase)) continue;
+            if (forms.Entry(target) is { } mainEntry)
+                found.AddRange(mainEntry.Msas.Select(msa => msa.Msa));
+            else if (forms.SenseTarget(target) is { } senseTarget)
+                found.Add(senseTarget.Msa);
         }
-        Follow(entry);
-        return found.DistinctBy(item => (item.Entry.Guid.ToLowerInvariant(), item.Msa.ToLowerInvariant()));
+        return found.Distinct(StringComparer.OrdinalIgnoreCase);
     }
 
     private static Picked OfCandidates(string text, List<(LexiconEntry Entry, string Msa)> candidates, Dictionary<string, string?> glosses)

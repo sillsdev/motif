@@ -120,11 +120,20 @@ public sealed class WhyNotExpectationTests
     }
 
     [Fact]
-    public void AVariantWithoutItsOwnAnalysisUsesItsMainEntryOrSense()
+    public void AVariantWithoutItsOwnAnalysisUsesItsOwnEntryWithTheMainAnalysis()
     {
         const string varEntry = "15555555-5555-5555-5555-555555555555";
         const string varForm = "45555555-5555-5555-5555-555555555555";
         const string senseVar = "16666666-6666-6666-6666-666666666666";
+        const string chainVar = "19999999-9999-9999-9999-999999999999";
+        const string withSense = "1aaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+        const string withSenseId = "3aaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+        const string withSenseChain = "1bbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+        const string ownSenseAndMsa = "1ccccccc-cccc-cccc-cccc-cccccccccccc";
+        const string ownSenseId = "3ccccccc-cccc-cccc-cccc-cccccccccccc";
+        const string ownMsaId = "2ccccccc-cccc-cccc-cccc-cccccccccccc";
+        const string senselessWithOwnMsa = "1ddddddd-dddd-dddd-dddd-dddddddddddd";
+        const string unusedOwnMsa = "2ddddddd-dddd-dddd-dddd-dddddddddddd";
         const string cycleA = "17777777-7777-7777-7777-777777777777";
         const string cycleB = "18888888-8888-8888-8888-888888888888";
         var forms = new LexiconForms(
@@ -132,6 +141,11 @@ public sealed class WhyNotExpectationTests
             new LexiconEntry(KibEntry, "kib", ["kib"], [(KibMsa, "MoStemMsa")], [(KibSense, KibMsa)], [KibForm]),
             new LexiconEntry(varEntry, "kibv", ["kibv"], [], [], [varForm], [KibEntry]),
             new LexiconEntry(senseVar, "kibs", ["kibs"], [], [], [], [KibSense]),
+            new LexiconEntry(chainVar, "kibc", ["kibc"], [], [], [], [varEntry]),
+            new LexiconEntry(withSense, "kibw", ["kibw"], [], [(withSenseId, null)], [], [KibEntry]),
+            new LexiconEntry(withSenseChain, "kibx", ["kibx"], [], [], [], [withSense]),
+            new LexiconEntry(ownSenseAndMsa, "kibo", ["kibo"], [(ownMsaId, "MoStemMsa")], [(ownSenseId, ownMsaId)], [], [KibEntry]),
+            new LexiconEntry(senselessWithOwnMsa, "kibu", ["kibu"], [(unusedOwnMsa, "MoStemMsa")], [], [], [KibEntry]),
             new LexiconEntry(cycleA, "cyca", ["cyca"], [], [], [], [cycleB]),
             new LexiconEntry(cycleB, "cycb", ["cycb"], [], [], [], [cycleA]),
         ], _ => true);
@@ -144,15 +158,37 @@ public sealed class WhyNotExpectationTests
             return Assert.Single(Assert.Single(candidates!.Single().Positions));
         }
 
-        foreach (var token in new[] { "kibv", "kibv:book", Canon(varEntry), Canon(varForm), "kibs", Canon(senseVar) })
+        foreach (var token in new[] { "kibv", "kibv:book", Canon(varEntry), Canon(varForm), Canon(varEntry) + ":" + Canon(KibMsa) })
         {
             var choice = Pick(token);
-            Assert.Equal(KibEntry, choice.EntryGuid);
+            Assert.Equal(varEntry, choice.EntryGuid);
             Assert.Equal(KibMsa, choice.MsaGuid);
         }
 
-        Assert.True(WhyNotExpectation.TryParse("cyca", out var cycSeq, out _));
-        Assert.Equal(RefusalCodes.ExplainMorphemeUnresolved,
-            WhyNotExpectation.Resolve([cycSeq!], forms, Analyses(), "en").Refusal!.Code);
+        foreach (var token in new[] { "kibs", Canon(senseVar), Canon(senseVar) + ":" + Canon(KibMsa) })
+        {
+            var choice = Pick(token);
+            Assert.Equal(senseVar, choice.EntryGuid);
+            Assert.Equal(KibMsa, choice.MsaGuid);
+        }
+
+        // A sense-less entry with an unused own MSA includes direct component MSAs too.
+        foreach (var token in new[] { "kibu:book", Canon(senselessWithOwnMsa) + ":" + Canon(KibMsa) })
+        {
+            var pairedUnused = Pick(token);
+            Assert.Equal(senselessWithOwnMsa, pairedUnused.EntryGuid);
+            Assert.Equal(KibMsa, pairedUnused.MsaGuid);
+        }
+        Assert.True(WhyNotExpectation.TryParse("kibu", out var kibuSeq, out _));
+        Assert.Equal(RefusalCodes.ExplainMorphemeAmbiguous,
+            WhyNotExpectation.Resolve([kibuSeq!], forms, Analyses(), "en").Refusal!.Code);
+
+        // Chained 2-hop variants are unresolved because only direct component MSAs are read.
+        foreach (var unresolved in new[] { "kibc", "kibw", "kibx", "cyca", Canon(ownSenseAndMsa) + ":" + Canon(KibMsa) })
+        {
+            Assert.True(WhyNotExpectation.TryParse(unresolved, out var seq, out _));
+            Assert.Equal(RefusalCodes.ExplainMorphemeUnresolved,
+                WhyNotExpectation.Resolve([seq!], forms, Analyses(), "en").Refusal!.Code);
+        }
     }
 }
