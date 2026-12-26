@@ -1059,6 +1059,247 @@ public sealed class MachinePanGlossQueueTests
         Assert.True(owner.TryAcquire(), "a mutex abandoned by a dead owner was not acquired");
     }
 
+    [RequiresUnixFact]
+    public async Task BeginBatchLeaseScope_HoldsBatchSlotsAcrossTailPhasesWithoutReleasingToWaiters()
+    {
+        var slotNames = UniqueSlotNames(2);
+        using var queueA = new MachinePanGlossQueue(slotNames);
+        using var queueB = new MachinePanGlossQueue(slotNames);
+        var waiterStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var order = new ConcurrentQueue<string>();
+        queueB.SlotWaitStarted = id =>
+        {
+            if (id == "other-batch") waiterStarted.TrySetResult();
+        };
+
+        Task<int> otherTask;
+        using (var log = PanGlossSlotWait.Collect())
+        {
+            await using (queueA.BeginBatchLeaseScope())
+            {
+                await Wait.Bound(queueA.RunAsync("assess:batch", (_, _) =>
+                {
+                    order.Enqueue("assess:batch");
+                    return Task.FromResult(1);
+                }, CancellationToken.None), "first batch phase completed");
+
+                otherTask = queueB.RunAsync("other-batch", (_, _) =>
+                {
+                    order.Enqueue("other-batch");
+                    return Task.FromResult(3);
+                }, CancellationToken.None);
+                await Wait.Bound(waiterStarted.Task, "other queue waited for the held slots");
+
+                await Wait.Bound(queueA.RunAsync("assess:retry-stopped", (_, _) =>
+                {
+                    order.Enqueue("assess:retry-stopped");
+                    return Task.FromResult(2);
+                }, CancellationToken.None), "tail phase reused the held batch slots");
+                Assert.False(otherTask.IsCompleted);
+            }
+
+            Assert.Equal(3, await Wait.Bound(otherTask, "other queue acquired slots after scope exit"));
+            var retryAdmission = Assert.Single(log.Entries, entry => entry.JobId == "assess:retry-stopped");
+            Assert.Equal(TimeSpan.Zero, retryAdmission.Waited);
+        }
+
+        Assert.Equal(["assess:batch", "assess:retry-stopped", "other-batch"], order.ToArray());
+    }
+
+    [RequiresUnixFact]
+    public async Task BeginBatchLeaseScope_DoesNotAcquireBatchSlotsForSmallLaneWork()
+    {
+        var slotNames = UniqueSlotNames(2);
+        using var firstSlot = new WorkerMutexOwner(slotNames[0], machineWide: true);
+        using var secondSlot = new WorkerMutexOwner(slotNames[1], machineWide: true);
+        Assert.True(firstSlot.TryAcquire());
+        Assert.True(secondSlot.TryAcquire());
+        using var queue = new MachinePanGlossQueue(slotNames);
+
+        await using (queue.BeginBatchLeaseScope())
+        {
+            var result = await Wait.Bound(queue.RunAsync("small-only", (_, _) => Task.FromResult(7),
+                CancellationToken.None, jobClass: PanGlossJobClass.Small), "small job ran while batch slots busy");
+            Assert.Equal(7, result);
+        }
+    }
+
+    [RequiresUnixFact]
+    public async Task BeginBatchLeaseScope_ReleasesBatchSlotsOnException()
+    {
+        var slotNames = UniqueSlotNames(2);
+        using var queueA = new MachinePanGlossQueue(slotNames);
+        using var queueB = new MachinePanGlossQueue(slotNames);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        {
+            await using (queueA.BeginBatchLeaseScope())
+            {
+                await Wait.Bound(queueA.RunAsync("first", (_, _) => Task.FromResult(1),
+                    CancellationToken.None), "first phase acquired slots");
+                await Wait.Bound(queueA.RunAsync<int>("boom", (_, _) => throw new InvalidOperationException("fail"),
+                    CancellationToken.None), "failing tail phase ran");
+            }
+        });
+
+        Assert.Equal(9, await Wait.Bound(queueB.RunAsync("after", (_, _) => Task.FromResult(9),
+            CancellationToken.None), "other queue acquired slots after exception"));
+    }
+
+    [RequiresUnixFact]
+    public async Task ObserveAdmissionWaits_FiresForWaitEvenWithoutRequestCallbackAndAcrossNestedScope()
+    {
+        var slotNames = UniqueSlotNames(2);
+        using var firstSlot = new WorkerMutexOwner(slotNames[0], machineWide: true);
+        using var secondSlot = new WorkerMutexOwner(slotNames[1], machineWide: true);
+        Assert.True(firstSlot.TryAcquire());
+        Assert.True(secondSlot.TryAcquire());
+        using var queue = new MachinePanGlossQueue(slotNames);
+        var waitStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        queue.SlotWaitStarted = _ => waitStarted.TrySetResult();
+        var events = new ConcurrentQueue<bool>();
+
+        using (PanGlossSlotWait.ObserveAdmissionWaits(events.Enqueue))
+        using (PanGlossSlotWait.Begin("nested", "project.fwdata"))
+        {
+            var pending = queue.RunAsync("ambient-wait", (_, _) => Task.FromResult(1),
+                CancellationToken.None, onAdmissionWait: null);
+            await Wait.Bound(waitStarted.Task, "queued job waited for slots");
+            Assert.Equal([true], events.ToArray());
+
+            firstSlot.Release();
+            secondSlot.Release();
+            Assert.Equal(1, await Wait.Bound(pending, "queued job finished"));
+        }
+
+        Assert.Equal([true, false], events.ToArray());
+    }
+
+    [RequiresUnixFact]
+    public async Task BeginBatchLeaseScope_SmallRetryReusesHeldBatchLeaseEvenWhenSmallLaneIsBusy()
+    {
+        var slotNames = UniqueSlotNames(2);
+        using var smallLock = new WorkerMutexOwner(MachineScope.PanGlossSmallLane(slotNames), machineWide: true);
+        Assert.True(smallLock.TryAcquire());
+        var scratch = MachineScope.UniqueScratch("MotifBatchLeaseSmallRetry-");
+        Directory.CreateDirectory(scratch);
+        try
+        {
+            var executable = FakeParser.CopyRecordingInvocations(Path.Combine(scratch, "parser"));
+            var fwdata = Path.Combine(scratch, "grammar.fwdata");
+            await File.WriteAllTextAsync(fwdata, "grammar bytes");
+            var bigWords = Enumerable.Range(0, PanGlossInvoker.SmallBatchWordLimit + 1).Select(i => "w" + i).ToArray();
+            var retryWords = new[] { "slow1", "slow2" };
+
+            using var queue = new MachinePanGlossQueue(slotNames);
+            using var invoker = new PanGlossInvoker(executable, queue);
+            using var log = PanGlossSlotWait.Collect();
+            Assert.Equal(PanGlossJobClass.Batch,
+                PanGlossInvoker.JobClassFor(new PanGlossRequest.Batch(fwdata, bigWords, TimeSpan.FromSeconds(1))));
+            Assert.Equal(PanGlossJobClass.Small,
+                PanGlossInvoker.JobClassFor(new PanGlossRequest.Batch(fwdata, retryWords, TimeSpan.FromSeconds(1))));
+
+            await using (invoker.BeginBatchLeaseScope())
+            {
+                var first = await Wait.Bound(invoker.RunAsync(
+                    new PanGlossRequest.Batch(fwdata, bigWords, TimeSpan.FromSeconds(1)),
+                    "assess:batch", CancellationToken.None), "first batch phase completed");
+                Assert.IsType<PanGlossOutcome.Completed>(first);
+
+                var retry = await Wait.Bound(invoker.RunAsync(
+                    new PanGlossRequest.Batch(fwdata, retryWords, TimeSpan.FromSeconds(1)),
+                    "assess:retry-stopped", CancellationToken.None), "small retry reused held batch lease");
+                Assert.IsType<PanGlossOutcome.Completed>(retry);
+            }
+
+            var retryAdmission = Assert.Single(log.Entries, entry => entry.JobId == "assess:retry-stopped");
+            Assert.Equal(TimeSpan.Zero, retryAdmission.Waited);
+            Assert.Equal(PanGlossJobClass.Batch, retryAdmission.JobClass);
+        }
+        finally
+        {
+            smallLock.Release();
+            try { Directory.Delete(scratch, recursive: true); }
+            catch (IOException) { }
+        }
+    }
+
+    [RequiresUnixFact]
+    public async Task BeginBatchLeaseScope_NestedScopeOnSameQueueReusesOuterLeaseWithoutDeadlock()
+    {
+        var slotNames = UniqueSlotNames(2);
+        using var queueA = new MachinePanGlossQueue(slotNames);
+        using var queueB = new MachinePanGlossQueue(slotNames);
+        var waiterStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        queueB.SlotWaitStarted = id =>
+        {
+            if (id == "other-batch") waiterStarted.TrySetResult();
+        };
+
+        Task<int> otherTask;
+        await using (queueA.BeginBatchLeaseScope())
+        {
+            Assert.Equal(1, await Wait.Bound(queueA.RunAsync("outer-1", (_, _) => Task.FromResult(1),
+                CancellationToken.None), "outer first job acquired slots"));
+            otherTask = queueB.RunAsync("other-batch", (_, _) => Task.FromResult(4), CancellationToken.None);
+            await Wait.Bound(waiterStarted.Task, "other queue waited for outer lease");
+
+            await using (queueA.BeginBatchLeaseScope())
+            {
+                Assert.Equal(2, await Wait.Bound(queueA.RunAsync("inner", (_, _) => Task.FromResult(2),
+                    CancellationToken.None), "inner job reused outer lease"));
+            }
+
+            Assert.False(otherTask.IsCompleted);
+            Assert.Equal(3, await Wait.Bound(queueA.RunAsync("outer-2", (_, _) => Task.FromResult(3),
+                CancellationToken.None), "outer second job still held lease after inner exit"));
+            Assert.False(otherTask.IsCompleted);
+        }
+
+        Assert.Equal(4, await Wait.Bound(otherTask, "other queue acquired slots after outer exit"));
+    }
+
+    [RequiresUnixFact]
+    public async Task BeginBatchLeaseScope_RunAfterQueueDisposeThrowsObjectDisposedException()
+    {
+        var slotNames = UniqueSlotNames(2);
+        var queue = new MachinePanGlossQueue(slotNames);
+        await using (queue.BeginBatchLeaseScope())
+        {
+            Assert.Equal(1, await Wait.Bound(queue.RunAsync("first", (_, _) => Task.FromResult(1),
+                CancellationToken.None), "first job acquired slots"));
+            queue.Dispose();
+            await Assert.ThrowsAsync<ObjectDisposedException>(() =>
+                queue.RunAsync("after-dispose", (_, _) => Task.FromResult(2), CancellationToken.None));
+        }
+    }
+
+    [RequiresUnixFact]
+    public async Task ObserveAdmissionWaits_RunsOuterObserverEvenWhenPreviousThrows()
+    {
+        var slotNames = UniqueSlotNames(2);
+        using var firstSlot = new WorkerMutexOwner(slotNames[0], machineWide: true);
+        using var secondSlot = new WorkerMutexOwner(slotNames[1], machineWide: true);
+        Assert.True(firstSlot.TryAcquire());
+        Assert.True(secondSlot.TryAcquire());
+        using var queue = new MachinePanGlossQueue(slotNames);
+        var waitStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        queue.SlotWaitStarted = _ => waitStarted.TrySetResult();
+        var events = new ConcurrentQueue<bool>();
+
+        using (PanGlossSlotWait.ObserveAdmissionWaits(_ => throw new InvalidOperationException("previous boom")))
+        using (PanGlossSlotWait.ObserveAdmissionWaits(events.Enqueue))
+        {
+            var pending = queue.RunAsync("throwing-prev", (_, _) => Task.FromResult(1), CancellationToken.None);
+            await Wait.Bound(waitStarted.Task, "queued job waited for slots");
+            firstSlot.Release();
+            secondSlot.Release();
+            Assert.Equal(1, await Wait.Bound(pending, "queued job completed"));
+        }
+
+        Assert.Equal([true, false], events.ToArray());
+    }
+
     private static string[] UniqueSlotNames(int count)
     {
         var suffix = Guid.NewGuid().ToString("N");

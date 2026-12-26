@@ -164,4 +164,42 @@ public sealed class ParseBudgetPaceWarningTests
         Assert.Contains("0.5 words/s", notice.Text);
         Assert.Contains("motif trial --max-seconds", notice.Text);
     }
+
+    [Fact]
+    public void ExcludedSlotWaitPreventsFalsePaceWarning()
+    {
+        var clock = new ManualClock();
+        var slotWait = TimeSpan.Zero;
+        var warning = new ParseBudgetPaceWarning(
+            TimeSpan.FromSeconds(60), clock,
+            minimumWords: 5, minimumElapsed: TimeSpan.FromSeconds(5), margin: 1.15,
+            excludedWait: () => slotWait);
+
+        slotWait = TimeSpan.FromSeconds(50);
+        clock.Advance(TimeSpan.FromSeconds(50));
+        Assert.Null(warning.Observe(0, 45));
+        clock.Advance(TimeSpan.FromSeconds(5));
+        // 20 words in 5s projects 6.25s left; without excluding 50s wait only 5s remain.
+        Assert.Null(warning.Observe(20, 45));
+    }
+
+    [Fact]
+    public void SlotWaitAfterParseStartDoesNotTriggerFalsePaceWarning()
+    {
+        var clock = new ManualClock();
+        var slotWait = TimeSpan.FromSeconds(30);
+        var warning = new ParseBudgetPaceWarning(
+            TimeSpan.FromSeconds(60), clock, elapsedBeforeStart: TimeSpan.FromSeconds(5),
+            minimumWords: 5, minimumElapsed: TimeSpan.FromSeconds(5), margin: 1.15,
+            excludedWait: () => slotWait);
+
+        // First progress sets parse start and baseline wait (30s).
+        Assert.Null(warning.Observe(1, 45));
+        // Simulate a 100s slot wait between partitions after parsing started.
+        slotWait += TimeSpan.FromSeconds(100);
+        clock.Advance(TimeSpan.FromSeconds(100));
+        // Parse 20 more words in 5s of active time (4 words/s, ~11s active remaining << 50s left).
+        clock.Advance(TimeSpan.FromSeconds(5));
+        Assert.Null(warning.Observe(21, 45));
+    }
 }

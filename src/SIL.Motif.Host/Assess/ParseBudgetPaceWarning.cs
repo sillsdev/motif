@@ -19,6 +19,8 @@ internal sealed class ParseBudgetPaceWarning
     private readonly TimeProvider _clock;
     private readonly long _createdAt;
     private readonly TimeSpan _elapsedBeforeStart;
+    private readonly Func<TimeSpan>? _excludedWait;
+    private readonly TimeSpan _waitAtStart;
     private readonly string _retryCommand;
     private readonly int _minimumWords;
     private readonly TimeSpan _minimumElapsed;
@@ -26,6 +28,7 @@ internal sealed class ParseBudgetPaceWarning
     private readonly object _gate = new();
 
     private long? _parseStarted;
+    private TimeSpan _waitAtParseStart;
     private int _baselineCompleted;
     private int _warned;
 
@@ -36,13 +39,16 @@ internal sealed class ParseBudgetPaceWarning
         string retryCommand = "motif trial --max-seconds",
         int minimumWords = DefaultMinimumWords,
         TimeSpan? minimumElapsed = null,
-        double margin = DefaultMargin)
+        double margin = DefaultMargin,
+        Func<TimeSpan>? excludedWait = null)
     {
         ArgumentNullException.ThrowIfNull(clock);
         _limit = limit;
         _clock = clock;
         _createdAt = clock.GetTimestamp();
         _elapsedBeforeStart = elapsedBeforeStart < TimeSpan.Zero ? TimeSpan.Zero : elapsedBeforeStart;
+        _excludedWait = excludedWait;
+        _waitAtStart = ClampNonNegative(excludedWait?.Invoke() ?? TimeSpan.Zero);
         _retryCommand = retryCommand;
         _minimumWords = Math.Max(1, minimumWords);
         _minimumElapsed = minimumElapsed ?? DefaultMinimumElapsed;
@@ -65,15 +71,19 @@ internal sealed class ParseBudgetPaceWarning
         {
             if (_warned != 0) return null;
             var now = _clock.GetTimestamp();
+            var currentWait = ClampNonNegative(_excludedWait?.Invoke() ?? TimeSpan.Zero);
             if (_parseStarted is null)
             {
                 _parseStarted = now;
+                _waitAtParseStart = currentWait;
                 _baselineCompleted = completed;
                 return null;
             }
             baseline = _baselineCompleted;
-            parsingElapsed = _clock.GetElapsedTime(_parseStarted.Value, now);
-            totalElapsed = _elapsedBeforeStart + _clock.GetElapsedTime(_createdAt, now);
+            var waitSinceParse = ClampNonNegative(currentWait - _waitAtParseStart);
+            var waitSinceStart = ClampNonNegative(currentWait - _waitAtStart);
+            parsingElapsed = ClampNonNegative(_clock.GetElapsedTime(_parseStarted.Value, now) - waitSinceParse);
+            totalElapsed = _elapsedBeforeStart + ClampNonNegative(_clock.GetElapsedTime(_createdAt, now) - waitSinceStart);
         }
 
         var message = Evaluate(
@@ -139,4 +149,6 @@ internal sealed class ParseBudgetPaceWarning
             $"this run is projected to take ~{projectedTotalSeconds:0}s against a {limit.TotalSeconds:0}s limit. ") +
             guidance;
     }
+
+    private static TimeSpan ClampNonNegative(TimeSpan value) => value > TimeSpan.Zero ? value : TimeSpan.Zero;
 }

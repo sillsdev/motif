@@ -69,7 +69,8 @@ internal static class StoppedWordRetryRunner
         {
             // The screen's sound no settles a word as no parse; the rest are parsed again.
             var screen = await SecondPassScreener.RunAsync(invoker, paths, evidence.SourcePath!,
-                evidence.SourceBytesSha256, chosen.Select(row => (row.Index, row.Word)).ToArray(), secondPass, cancellationToken).ConfigureAwait(false);
+                evidence.SourceBytesSha256, chosen.Select(row => (row.Index, row.Word)).ToArray(), secondPass,
+                cancellationToken, onAdmissionWait).ConfigureAwait(false);
             if (screen.Settled.Count > 0)
             {
                 var noParse = SettledRows(screen.Settled);

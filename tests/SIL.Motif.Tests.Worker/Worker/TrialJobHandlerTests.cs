@@ -591,6 +591,129 @@ public sealed class TrialJobHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task SlotWaitExceedsBudgetWithoutStoppingTheTrial()
+    {
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var installed = TimingLanes.Use(lane);
+        using var lanes = new ProjectLaneRegistry(_ => _token);
+        var assessor = new SlotWaitingAssessor(async (_, onAdmissionWait, token) =>
+        {
+            lane.Advance(TimeSpan.FromSeconds(20));
+            onAdmissionWait?.Invoke(true);
+            lane.Advance(TimeSpan.FromMinutes(45));
+            onAdmissionWait?.Invoke(false);
+            lane.Advance(TimeSpan.FromSeconds(30));
+            token.ThrowIfCancellationRequested();
+            await Task.CompletedTask;
+        });
+        var handler = BuildHandler(lanes, assessor);
+        var proposalId = CanonicalId.Mint("proposal/");
+        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "slot wait excluded");
+        SaveCommittedProposal(proposalId, proposalJson);
+        var job = CreateTrialJob(proposalJson, [UnanalysedWordform], startRunning: false, budgetSeconds: 60);
+        var claimed = new JobClaims(_database, lane.Clock).Claim(ProjectWorkspaceKey.Compute(_project), "wait-worker",
+            JobTimestamp.FormatUtc(lane.Clock.GetUtcNow()), TimeSpan.FromHours(3))!;
+
+        var outcome = await handler.RunAsync(new ClaimedJob(_jobs, claimed), _project, CancellationToken.None);
+
+        Assert.Equal(JobStatus.Completed, outcome?.Status ?? _jobs.Get(job.JobId)!.Status);
+    }
+
+    [Fact]
+    public async Task ActiveWorkExceedingBudgetAfterSlotWaitStopsTheTrial()
+    {
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var installed = TimingLanes.Use(lane);
+        using var lanes = new ProjectLaneRegistry(_ => _token);
+        var assessor = new SlotWaitingAssessor(async (_, onAdmissionWait, token) =>
+        {
+            lane.Advance(TimeSpan.FromSeconds(30));
+            onAdmissionWait?.Invoke(true);
+            lane.Advance(TimeSpan.FromMinutes(45));
+            onAdmissionWait?.Invoke(false);
+            lane.Advance(TimeSpan.FromSeconds(30));
+            token.ThrowIfCancellationRequested();
+            await Task.CompletedTask;
+        });
+        var handler = BuildHandler(lanes, assessor);
+        var proposalId = CanonicalId.Mint("proposal/");
+        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "active budget enforced");
+        SaveCommittedProposal(proposalId, proposalJson);
+        var job = CreateTrialJob(proposalJson, [UnanalysedWordform], startRunning: false, budgetSeconds: 60);
+        var claimed = new JobClaims(_database, lane.Clock).Claim(ProjectWorkspaceKey.Compute(_project), "active-worker",
+            JobTimestamp.FormatUtc(lane.Clock.GetUtcNow()), TimeSpan.FromHours(3))!;
+
+        var outcome = await handler.RunAsync(new ClaimedJob(_jobs, claimed), _project, CancellationToken.None);
+
+        Assert.Equal(JobStatus.StoppedByBudget, outcome?.Status ?? _jobs.Get(job.JobId)!.Status);
+        Assert.Empty(_assessments.ListByProposal(proposalId));
+    }
+
+    [Fact]
+    public async Task ExternalCancellationDuringSlotWaitCancelsPromptly()
+    {
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var installed = TimingLanes.Use(lane);
+        using var lanes = new ProjectLaneRegistry(_ => _token);
+        using var external = new CancellationTokenSource();
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var assessor = new SlotWaitingAssessor(async (_, onAdmissionWait, token) =>
+        {
+            onAdmissionWait?.Invoke(true);
+            try
+            {
+                waiting.SetResult();
+                await Task.Delay(Timeout.Infinite, token);
+            }
+            finally
+            {
+                onAdmissionWait?.Invoke(false);
+            }
+        });
+        var handler = BuildHandler(lanes, assessor);
+        var proposalId = CanonicalId.Mint("proposal/");
+        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "cancel during wait");
+        SaveCommittedProposal(proposalId, proposalJson);
+        var job = CreateTrialJob(proposalJson, [UnanalysedWordform], startRunning: false, budgetSeconds: 60);
+        var claimed = new JobClaims(_database, lane.Clock).Claim(ProjectWorkspaceKey.Compute(_project), "cancel-worker",
+            JobTimestamp.FormatUtc(lane.Clock.GetUtcNow()), TimeSpan.FromHours(3))!;
+
+        var pending = handler.RunAsync(new ClaimedJob(_jobs, claimed), _project, external.Token);
+        await Wait.Bound(waiting.Task, "the Trial paused in slot wait");
+        lane.Advance(TimeSpan.FromMinutes(45));
+        external.Cancel();
+        var outcome = await Wait.Bound(pending, "the cancelled Trial settled");
+
+        Assert.Equal(JobStatus.Cancelled, outcome!.Status);
+    }
+
+    private sealed class SlotWaitingAssessor(
+        Func<AssessmentScope.Words, Action<bool>?, CancellationToken, Task> run) : IAssessor
+    {
+        private readonly FakeAssessor _inner = new("pangloss", [AssessmentKind.Correctness]);
+
+        public string Name => _inner.Name;
+        public IReadOnlyList<AssessmentKind> SupportedKinds => _inner.SupportedKinds;
+
+        public Task<IReadOnlyList<ProducedAssessment>> ProduceAsync(
+            AssessmentScope scope, string exportedCandidate, CancellationToken cancellationToken) =>
+            ProduceAsync(scope, exportedCandidate, null, null, cancellationToken);
+
+        public Task<IReadOnlyList<ProducedAssessment>> ProduceAsync(
+            AssessmentScope scope, string exportedCandidate, Action<TrialWordProgress>? onProgress,
+            CancellationToken cancellationToken) =>
+            ProduceAsync(scope, exportedCandidate, onProgress, null, cancellationToken);
+
+        public async Task<IReadOnlyList<ProducedAssessment>> ProduceAsync(
+            AssessmentScope scope, string exportedCandidate, Action<TrialWordProgress>? onProgress,
+            Action<bool>? onAdmissionWait, CancellationToken cancellationToken)
+        {
+            await run((AssessmentScope.Words)scope, onAdmissionWait, cancellationToken);
+            return await _inner.ProduceAsync(scope, exportedCandidate, cancellationToken);
+        }
+    }
+
+    [Fact]
     public void ATrialJobOpensThePublishedBaselineExactlyOnce()
     {
         using var lanes = new ProjectLaneRegistry(_ => _token);

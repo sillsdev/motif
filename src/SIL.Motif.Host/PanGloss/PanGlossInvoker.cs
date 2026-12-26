@@ -115,6 +115,12 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
         _ => PanGlossJobClass.Batch,
     };
 
+    /// <summary>
+    /// Holds the batch slots acquired by the first batch request in this async flow until disposed,
+    /// preventing tail phases of the same assessment from losing their slots between calls.
+    /// </summary>
+    internal IAsyncDisposable BeginBatchLeaseScope() => _queue.BeginBatchLeaseScope();
+
     /// <inheritdoc />
     public async Task<PanGlossOutcome> RunAsync(
         PanGlossRequest request, string label, CancellationToken cancellationToken, TimeSpan? wallClockCap = null)
