@@ -61,13 +61,19 @@ public sealed class LexiconFilter
         };
     }
 
-    /// <summary>Every inflection class an analysis of <paramref name="entry"/> names.</summary>
-    public static IEnumerable<IMoInflClass> InflectionClasses(ILexEntry entry) => entry.MorphoSyntaxAnalysesOC.SelectMany(msa => msa switch
+    /// <summary>Every inflection class an analysis or affix form of <paramref name="entry"/> names.</summary>
+    public static IEnumerable<IMoInflClass> InflectionClasses(ILexEntry entry)
     {
-        IMoStemMsa stem => new[] { stem.InflectionClassRA },
-        IMoDerivAffMsa deriv => new[] { deriv.FromInflectionClassRA, deriv.ToInflectionClassRA },
-        _ => [],
-    }).OfType<IMoInflClass>();
+        var msaClasses = entry.MorphoSyntaxAnalysesOC.SelectMany(msa => msa switch
+        {
+            IMoStemMsa stem => new[] { stem.InflectionClassRA },
+            IMoDerivAffMsa deriv => new[] { deriv.FromInflectionClassRA, deriv.ToInflectionClassRA },
+            _ => [],
+        }).OfType<IMoInflClass>();
+        var formClasses = (entry.LexemeFormOA is { } lexeme ? entry.AlternateFormsOS.Prepend(lexeme) : entry.AlternateFormsOS)
+            .OfType<IMoAffixForm>().SelectMany(form => form.InflectionClassesRC);
+        return msaClasses.Concat(formClasses);
+    }
 
 
     /// <summary>Every category any analysis of <paramref name="entry"/> names, including a derivation's source and target.</summary>

@@ -304,7 +304,7 @@ public sealed class LexiconSubjectReaders(LcmCache cache, AllomorphAttestation? 
             ["kind"] = variant ? "variant" : isLexeme ? "lexeme" : "alternate",
             ["morphType"] = form.MorphTypeRA is { } type ? Name(type) : null,
             ["environments"] = new JsonArray([.. Environments(form).Select(env => (JsonNode)new JsonObject { ["id"] = Id(env), ["name"] = env.StringRepresentation?.Text })]),
-            ["classes"] = new JsonArray([.. (form is IMoAffixAllomorph affix ? affix.InflectionClassesRC.Select(cls => (JsonNode)new JsonObject { ["id"] = Id(cls), ["name"] = LexiconReader.Text(cache, cls.Name) }) : [])]),
+            ["classes"] = new JsonArray([.. (form is IMoAffixForm affix ? affix.InflectionClassesRC.Select(cls => (JsonNode)new JsonObject { ["id"] = Id(cls), ["name"] = LexiconReader.Text(cache, cls.Name) }) : [])]),
             ["stemName"] = form is IMoStemAllomorph { StemNameRA: { } stemName } ? LexiconReader.Text(cache, stemName.Name) : null,
         };
         if (attested is not null) json["attested"] = attested.Of(Id(form)).ToJson();
