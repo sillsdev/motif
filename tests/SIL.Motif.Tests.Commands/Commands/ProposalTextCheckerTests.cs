@@ -161,4 +161,25 @@ public sealed class ProposalTextCheckerTests
         Assert.False(ProposalTextChecker.IsFinding(new MarkdownDiagnostic("fwmd.future.unknown", MarkdownSeverity.Warning, "x", 0, 1)));
         Assert.True(ProposalTextChecker.IsFinding(new MarkdownDiagnostic(MarkdownDiagnosticIds.LinkBroken, MarkdownSeverity.Warning, "x", 0, 1)));
     }
+
+    [Fact]
+    public void ANumberedListNotStartingAtOneReportsItsOneBasedLineColumnAndFixHint()
+    {
+        var checkedText = ProposalTextChecker.Check("Intro.\n\n3. first\n4. second", null, null);
+
+        var finding = Assert.Single(checkedText.Findings);
+        Assert.Equal(ProposalTextChecker.ListRenumbered, finding.Id);
+        Assert.Equal(3, finding.Line);
+        Assert.Equal(1, finding.Column);
+        Assert.Contains("Start it at 1", finding.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AListRightAfterAParagraphGetsABlankLineAndRemainsClean()
+    {
+        var checkedText = ProposalTextChecker.Check("Summary:\n- first\n- second", null, null);
+
+        Assert.True(checkedText.IsClean);
+        Assert.Equal("Summary:\n\n- first\n- second", checkedText.Text);
+    }
 }

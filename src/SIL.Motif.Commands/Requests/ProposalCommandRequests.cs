@@ -399,6 +399,10 @@ public sealed record SetRationaleRequest(
     string FwDataPath, string ProductVersion, string ProposalId, string Text, string? AuthorLabel = null,
     string? PersonName = null, string? ExpectedRationale = null);
 
+/// <param name="Text">The Rationale Markdown to check without mutating any Proposal.</param>
+/// <param name="FwDataPath">Optional FieldWorks project path; when supplied, links, writing systems and styles are checked against its Baseline.</param>
+public sealed record CheckRationaleTextRequest(string Text, string? FwDataPath = null);
+
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
 /// <param name="ProposalId">The full id of the Proposal whose kept Rationale versions are read.</param>

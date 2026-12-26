@@ -549,6 +549,25 @@ public sealed class CliOptionParserTests : IDisposable
         Assert.Equal(1, CliInProcess.Run(_root, null, true, "remove-pending-change").ExitCode);
         Assert.Equal(1, CliInProcess.Run(_root, null, true, "proposal", "review").ExitCode);
         Assert.Equal(1, CliInProcess.Run(_root, null, true, "guide", "source", "list").ExitCode);
+
+        var file = Path.Combine(_root, "rationale-check.md");
+        File.WriteAllText(file, "Summary:\n- one\n- two");
+        var checkOk = CliInProcess.Run(_root, null, true, "proposal", "rationale", "--check", "--file", file, "--json");
+        Assert.Equal(0, checkOk.ExitCode);
+        using (var doc = System.Text.Json.JsonDocument.Parse(checkOk.Output))
+        {
+            Assert.True(doc.RootElement.GetProperty("clean").GetBoolean());
+            Assert.True(doc.RootElement.GetProperty("normalized").GetBoolean());
+        }
+
+        var checkBad = CliInProcess.Run(_root, null, true, "proposal", "rationale", "--check", "--text", "Intro.\n\n3. a\n4. b", "--json");
+        Assert.Equal(2, checkBad.ExitCode);
+        Assert.Contains("proposal.rationale-findings", checkBad.Error + checkBad.Output, StringComparison.Ordinal);
+        Assert.Contains("3:1 motif.list.renumbered", checkBad.Error + checkBad.Output, StringComparison.Ordinal);
+
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "proposal", "rationale", "--check", "p1", "--text", "ok").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "proposal", "rationale", "--check", "--text", "ok", "--author", "Bot").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "proposal", "rationale", "--check").ExitCode);
     }
 
     [Fact]

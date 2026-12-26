@@ -192,6 +192,7 @@ public static class CommandTextRenderer
             ProposalStandings r => RenderProposalStandings(r),
             ProposalStatusChangedResponse r => ProposalCommandRenderer.RenderStatusChanged(r),
             ProposalTextChangedResponse r => ProposalCommandRenderer.RenderTextChanged(r),
+            ProposalTextCheckResponse r => ProposalCommandRenderer.RenderTextCheck(r),
             ProposalCommentChangedResponse r => ProposalCommandRenderer.RenderCommentChanged(r),
             ProposalPictureChangedResponse r => ProposalCommandRenderer.RenderPictureChanged(r),
             ProposalPicturesResponse r => ProposalCommandRenderer.RenderPictures(r),

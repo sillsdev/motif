@@ -292,6 +292,19 @@ public sealed record ProposalTextChangedResponse(string ProposalId, string Field
     public IReadOnlyList<string> Warnings { get; init; } = [];
 }
 
+/// <summary>The non-mutating check result for a Rationale read as FieldWorks Markdown.</summary>
+/// <param name="Clean">Whether the text has no findings a reader would see as wrong.</param>
+/// <param name="Findings">The findings with 1-based line and column; empty when clean.</param>
+/// <param name="Warnings">Advisory warnings from <c>motif-query</c> or <c>motif-show</c> blocks.</param>
+/// <param name="Text">The text as it would be stored when clean (with automatic blank lines before lists, escaped raw angle brackets, LF endings, trimmed trailing whitespace, and link GUIDs).</param>
+/// <param name="Normalized">Whether the stored text would differ from the input text.</param>
+public sealed record ProposalTextCheckResponse(
+    bool Clean,
+    IReadOnlyList<TextFinding> Findings,
+    IReadOnlyList<string> Warnings,
+    string Text,
+    bool Normalized);
+
 /// <summary>A Comment was added, edited or deleted on a Proposal.</summary>
 /// <param name="ProposalId">The Proposal the Comment is on.</param>
 /// <param name="CommentId">The Comment's number.</param>

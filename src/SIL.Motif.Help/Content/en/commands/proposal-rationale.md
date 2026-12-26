@@ -8,9 +8,16 @@ Writes or replaces a Proposal's Rationale: what the Proposal changes and why, in
 motif proposal rationale <proposalId> --project <fwdata> --text "Plural -s was missing from the noun template"
 motif proposal rationale <proposalId> --project <fwdata> --file rationale.md
 motif proposal rationale <proposalId> --project <fwdata> --text "..." --author "Claude (Opus 5.5)"
+motif proposal rationale --check --file rationale.md
+motif proposal rationale --check --file rationale.md --project <fwdata>
+motif proposal rationale --check --file -
 ```
 
 Give the full Proposal id, the one `new` or `proposals` returned; a name or a prefix is refused. A Draft that has never been finalized has a Proposal id too, so write the Rationale before [`finalize`](cmd:finalize), which refuses a Proposal without one.
+
+To lint a Rationale file, `--text`, or stdin (`--file -`) before setting it or finalizing, pass `--check` without `<proposalId>`, `--author`, or `--person`. `--check` never creates or mutates a Proposal; it exits 0 when clean and refuses with exit 2 (`proposal.rationale-findings`) listing each finding as `line:column id message` when something a reader would see as wrong is found. Pass `--project <fwdata>` with `--check` to also verify links, writing systems, and styles against the current Baseline.
+
+FieldWorks Markdown treats a list on the line after a paragraph as part of that paragraph, so a list needs a blank line before it. When the rest of the text is clean, Motif inserts that blank line automatically when saving or checking (and `--check` reports that the text would be normalized).
 
 The Rationale is kept apart from the Proposal's changes, so rewriting it never changes what the Proposal does. It remembers which content it was written for: after the Proposal changes, the person sees it marked out of date, and a rewrite clears that mark. It can be rewritten until the Proposal is applied or closed, and it holds at most 64 KiB.
 
