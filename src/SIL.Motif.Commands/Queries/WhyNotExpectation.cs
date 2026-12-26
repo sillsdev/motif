@@ -176,36 +176,26 @@ internal static class WhyNotExpectation
         return OfCandidates(text, candidates.DistinctBy(item => (item.Entry.Guid.ToLowerInvariant(), item.Msa.ToLowerInvariant())).ToList(), glosses);
     }
 
-    // A sense-less variant without its own analysis uses the variant entry with the main analysis.
+    // A sense-less entry uses its own analyses and direct component analyses with its own entry guid.
     private static IEnumerable<(LexiconEntry Entry, string Msa)> AnalysesOf(LexiconEntry entry, LexiconForms forms)
     {
-        if (entry.Msas.Count > 0) return entry.Msas.Select(msa => (entry, msa.Msa));
-        return VariantMsasOf(entry, forms).Select(msa => (entry, msa));
+        var own = entry.Msas.Select(msa => msa.Msa);
+        var msas = entry.Senses is { Count: > 0 } ? own : own.Concat(VariantMsasOf(entry, forms));
+        return msas.Distinct(StringComparer.OrdinalIgnoreCase).Select(msa => (entry, msa));
     }
 
     private static IEnumerable<string> VariantMsasOf(LexiconEntry entry, LexiconForms forms)
     {
         if (entry.Senses is { Count: > 0 } || entry.VariantTargets is not { Count: > 0 }) return [];
         var found = new List<string>();
-        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { entry.Guid };
-        void Follow(LexiconEntry current)
+        foreach (var target in entry.VariantTargets)
         {
-            if (current.VariantTargets is null) return;
-            foreach (var target in current.VariantTargets)
-            {
-                if (forms.Entry(target) is { } mainEntry)
-                {
-                    if (!visited.Add(mainEntry.Guid)) continue;
-                    if (mainEntry.Msas.Count > 0) found.AddRange(mainEntry.Msas.Select(msa => msa.Msa));
-                    else if (mainEntry.Senses is not { Count: > 0 }) Follow(mainEntry);
-                }
-                else if (forms.SenseTarget(target) is { } senseTarget)
-                {
-                    found.Add(senseTarget.Msa);
-                }
-            }
+            if (string.Equals(target, entry.Guid, StringComparison.OrdinalIgnoreCase)) continue;
+            if (forms.Entry(target) is { } mainEntry)
+                found.AddRange(mainEntry.Msas.Select(msa => msa.Msa));
+            else if (forms.SenseTarget(target) is { } senseTarget)
+                found.Add(senseTarget.Msa);
         }
-        Follow(entry);
         return found.Distinct(StringComparer.OrdinalIgnoreCase);
     }
 

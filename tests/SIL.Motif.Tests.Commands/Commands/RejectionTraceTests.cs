@@ -904,10 +904,13 @@ public sealed class RejectionTraceTests
         Assert.Equal(WhyNotLimits.MaxFeatures, ev.FeatureClashes!.Count);
         Assert.Equal(2, ev.FeatureClashesOmitted);
         Assert.Contains("and 2 more", ev.Sentence, StringComparison.Ordinal);
-        var upgraded = WhyNotTraceStops.Apply(Expected(WhyNotFixtures.Report(WhyNotFixtures.NoMorphMatchWithGuids)), projected)
-            .Candidates[0].Rejection!;
+        var applied = WhyNotTraceStops.Apply(Expected(WhyNotFixtures.Report(WhyNotFixtures.NoMorphMatchWithGuids)), projected);
+        var upgraded = applied.Candidates[0].Rejection!;
         Assert.Equal(WhyNotLimits.MaxFeatures, upgraded.Features.Count);
         Assert.Equal(2, upgraded.FeaturesOmitted);
+        Assert.True(upgraded.Plain.Length <= WhyNotLimits.MaxSentence);
+        Assert.EndsWith("…", upgraded.Plain, StringComparison.Ordinal);
+        Assert.Equal(1, applied.Bound.SentencesShortened);
 
         var matching = new Trace().Authored("entry", 0x100).Authored("feature", 300).Authored("value", 301)
             .Path(0, "intermediate", parent: null).Path(1, "rejected", firstReject: 0)
@@ -924,15 +927,52 @@ public sealed class RejectionTraceTests
     }
 
     [Fact]
+    public void LookupFeaturesIgnoresUnconstrainedFeaturesAndReportsOnlyIncompatiblePairs()
+    {
+        var trace = new Trace()
+            .Authored("entry", 0x100)
+            .Authored("feature", 500).Authored("value", 501)
+            .Authored("feature", 510).Authored("value", 511)
+            .Authored("feature", 520).Authored("value", 521).Authored("value", 522)
+            .Authored("feature", 530).Authored("value", 531)
+            .Path(0, "intermediate", parent: null)
+            .Path(1, "rejected", firstReject: 0)
+            .Event(0, 1, "reject", "lookup", "lookup_features",
+                new JsonObject
+                {
+                    ["required"] = new JsonArray(
+                        RequiredSynFeature(500, 501, 0),
+                        RequiredSynFeature(520, 521, 1),
+                        RequiredSynFeature(530, 531, 2, polarity: "excluded")),
+                    ["actual"] = new JsonArray(
+                        SynFeature(510, 511),
+                        SynFeature(520, 522),
+                        SynFeature(530, 531)),
+                },
+                ("subject", "entry", G(0x100)));
+
+        var ev = Project(trace.Completed()).Paths.Single().EarliestRejection!;
+
+        Assert.Equal(
+        [
+            new WhyNotFeature(Canon(520), Canon(521), Canon(522)),
+            new WhyNotFeature(Canon(530), "not " + Canon(531), Canon(531)),
+        ], ev.FeatureClashes!);
+        Assert.DoesNotContain(Canon(500), ev.Sentence, StringComparison.Ordinal);
+        Assert.DoesNotContain(Canon(510), ev.Sentence, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void LookupFeaturesTiesVariantCandidateThroughRelatedAllomorphMsaAndForm()
     {
+        const int mainEntry = 0x501;
         const int varEntry = 0x500;
         const int varForm = 0x511;
         const int mainMsa = 0x601;
         const int otherMsa = 0x602;
         var trace = new Trace()
             .Authored("entry", varEntry)
-            .Authored("feature", 400).Authored("value", 401)
+            .Authored("feature", 400).Authored("value", 401).Authored("value", 402)
             .Allomorph("var", varForm, varEntry, mainMsa)
             .Path(0, "intermediate", parent: null)
             .Path(1, "rejected", firstReject: 0)
@@ -940,24 +980,33 @@ public sealed class RejectionTraceTests
                 new JsonObject
                 {
                     ["required"] = new JsonArray(RequiredSynFeature(400, 401, 0)),
-                    ["actual"] = new JsonArray(),
+                    ["actual"] = new JsonArray(SynFeature(400, 402)),
                 },
                 ("subject", "entry", G(varEntry)),
                 ("candidate", "allomorph", Key("allomorph", "var")));
 
         var baseCandidate = Expected(WhyNotFixtures.Report(WhyNotFixtures.NoMorphMatchWithGuids)).Candidates[0];
-        var variantCandidate = baseCandidate with
+        var mainEntryCandidate = baseCandidate with
         {
-            Index = 0, Candidate = "varMain",
+            Index = 0, Candidate = "mainEntry",
             Rejection = baseCandidate.Rejection! with
             {
-                Morphs = [new WhyNotMorph("varMain", null, G(varEntry), G(mainMsa), G(varForm))],
+                Morphs = [new WhyNotMorph("mainEntry", null, G(mainEntry), G(mainMsa), null)],
+                Target = null,
+            },
+        };
+        var variantCandidate = baseCandidate with
+        {
+            Index = 1, Candidate = "varMain",
+            Rejection = baseCandidate.Rejection! with
+            {
+                Morphs = [new WhyNotMorph("varMain", null, G(varEntry), G(mainMsa), null)],
                 Target = null,
             },
         };
         var sameEntrySibling = baseCandidate with
         {
-            Index = 1, Candidate = "varOther",
+            Index = 2, Candidate = "varOther",
             Rejection = baseCandidate.Rejection! with
             {
                 Morphs = [new WhyNotMorph("varOther", null, G(varEntry), G(otherMsa), null)],
@@ -966,16 +1015,18 @@ public sealed class RejectionTraceTests
         };
         var response = Expected(WhyNotFixtures.Report(WhyNotFixtures.NoMorphMatchWithGuids)) with
         {
-            Candidates = [variantCandidate, sameEntrySibling],
+            Candidates = [mainEntryCandidate, variantCandidate, sameEntrySibling],
         };
 
         var results = WhyNotTraceStops.Apply(response, Project(trace.Completed())).Candidates;
 
-        Assert.Equal("feature_clash", results[0].Rejection!.Kind);
-        Assert.Equal(G(varForm), results[0].Rejection!.Target!.FieldWorksGuid);
-        Assert.Equal([new WhyNotFeature(Canon(400), Canon(401), "none")], results[0].Rejection!.Features);
-        Assert.Equal("no_morph_match", results[1].Rejection!.Kind);
-        Assert.Contains("(not tied to varOther)", results[1].Rejection!.Plain, StringComparison.Ordinal);
+        Assert.Equal("no_morph_match", results[0].Rejection!.Kind);
+        Assert.Contains("(not tied to mainEntry)", results[0].Rejection!.Plain, StringComparison.Ordinal);
+        Assert.Equal("feature_clash", results[1].Rejection!.Kind);
+        Assert.Equal(G(varForm), results[1].Rejection!.Target!.FieldWorksGuid);
+        Assert.Equal([new WhyNotFeature(Canon(400), Canon(401), Canon(402))], results[1].Rejection!.Features);
+        Assert.Equal("no_morph_match", results[2].Rejection!.Kind);
+        Assert.Contains("(not tied to varOther)", results[2].Rejection!.Plain, StringComparison.Ordinal);
     }
 
     private sealed class CapturingInvoker(Func<PanGlossRequest, PanGlossOutcome> respond) : IPanGlossInvoker

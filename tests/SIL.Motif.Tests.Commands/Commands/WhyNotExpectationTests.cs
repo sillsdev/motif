@@ -172,15 +172,19 @@ public sealed class WhyNotExpectationTests
             Assert.Equal(KibMsa, choice.MsaGuid);
         }
 
-        var chained = Pick("kibc");
-        Assert.Equal(chainVar, chained.EntryGuid);
-        Assert.Equal(KibMsa, chained.MsaGuid);
+        // A sense-less entry with an unused own MSA includes direct component MSAs too.
+        foreach (var token in new[] { "kibu:book", Canon(senselessWithOwnMsa) + ":" + Canon(KibMsa) })
+        {
+            var pairedUnused = Pick(token);
+            Assert.Equal(senselessWithOwnMsa, pairedUnused.EntryGuid);
+            Assert.Equal(KibMsa, pairedUnused.MsaGuid);
+        }
+        Assert.True(WhyNotExpectation.TryParse("kibu", out var kibuSeq, out _));
+        Assert.Equal(RefusalCodes.ExplainMorphemeAmbiguous,
+            WhyNotExpectation.Resolve([kibuSeq!], forms, Analyses(), "en").Refusal!.Code);
 
-        var pairedUnused = Pick(Canon(senselessWithOwnMsa) + ":" + Canon(KibMsa));
-        Assert.Equal(senselessWithOwnMsa, pairedUnused.EntryGuid);
-        Assert.Equal(KibMsa, pairedUnused.MsaGuid);
-
-        foreach (var unresolved in new[] { "kibw", "kibx", "cyca", Canon(ownSenseAndMsa) + ":" + Canon(KibMsa) })
+        // Chained 2-hop variants are unresolved because only direct component MSAs are read.
+        foreach (var unresolved in new[] { "kibc", "kibw", "kibx", "cyca", Canon(ownSenseAndMsa) + ":" + Canon(KibMsa) })
         {
             Assert.True(WhyNotExpectation.TryParse(unresolved, out var seq, out _));
             Assert.Equal(RefusalCodes.ExplainMorphemeUnresolved,

@@ -62,7 +62,6 @@ internal sealed class FwdataLexicon
 
     private sealed class RawEntryRef
     {
-        public int RefType;
         public readonly List<string> Components = [];
     }
 
@@ -227,8 +226,7 @@ internal sealed class FwdataLexicon
                     var entryRef = new RawEntryRef();
                     Children(reader, (name, r) =>
                     {
-                        if (name == "RefType") { _ = int.TryParse(r.GetAttribute("val"), NumberStyles.Integer, CultureInfo.InvariantCulture, out entryRef.RefType); r.Skip(); }
-                        else if (name == "ComponentLexemes") Objsurs(r, entryRef.Components);
+                        if (name == "ComponentLexemes") Objsurs(r, entryRef.Components);
                         else r.Skip();
                     });
                     entryRefs[guid] = entryRef;
@@ -427,7 +425,7 @@ internal sealed class FwdataLexicon
             [.. (entry.Lexeme is null ? [] : new[] { entry.Lexeme }).Concat(entry.Alternates)],
             entry.Senses.Count == 0
                 ? [.. entry.EntryRefs.Select(id => entryRefs.GetValueOrDefault(id))
-                    .Where(entryRef => entryRef is { RefType: SIL.LCModel.LexEntryRefTags.krtVariant })
+                    .Where(entryRef => entryRef is not null)
                     .SelectMany(entryRef => entryRef!.Components)
                     .Distinct(StringComparer.OrdinalIgnoreCase)]
                 : [])).ToList();

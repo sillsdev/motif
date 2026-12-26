@@ -432,6 +432,42 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void ASenselessComplexFormReadsItsEntryRefComponents()
+    {
+        string path, mainGuid = "", complexGuid = "";
+        using (var cache = pristine.NewScratch())
+        {
+            var services = cache.ServiceLocator;
+            var vern = cache.DefaultVernWs;
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var main = services.GetInstance<ILexEntryFactory>().Create();
+                var mainForm = services.GetInstance<IMoStemAllomorphFactory>().Create();
+                main.LexemeFormOA = mainForm;
+                mainForm.Form.set_String(vern, "kaon");
+                main.MorphoSyntaxAnalysesOC.Add(services.GetInstance<IMoStemMsaFactory>().Create());
+                mainGuid = main.Guid.ToString("D");
+
+                var complex = services.GetInstance<ILexEntryFactory>().Create();
+                var complexForm = services.GetInstance<IMoStemAllomorphFactory>().Create();
+                complex.LexemeFormOA = complexForm;
+                complexForm.Form.set_String(vern, "kaonkaon");
+                var entryRef = services.GetInstance<ILexEntryRefFactory>().Create();
+                complex.EntryRefsOS.Add(entryRef);
+                entryRef.RefType = LexEntryRefTags.krtComplexForm;
+                entryRef.ComponentLexemesRS.Add(main);
+                complexGuid = complex.Guid.ToString("D");
+            });
+            new FwDataProjectLoader().SavePrivate(cache);
+            path = cache.ProjectId.Path;
+        }
+
+        var lexicon = FwdataLexicon.Read(path, withForms: true);
+        var entry = lexicon.Forms!.Entry(complexGuid)!;
+        Assert.Contains(mainGuid, entry.VariantTargets!, StringComparer.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void TheLaneProjectsReadAsLibLcmReadsThem()
     {
         var folder = Environment.GetEnvironmentVariable(RealProjects);

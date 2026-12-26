@@ -27,12 +27,20 @@ internal static class WhyNotTraceStops
     {
         var events = trace.Paths.Select(p => p.EarliestRejection).OfType<RejectionTraceEvent>().ToList();
         if (events.Count == 0) return response;
-        var candidates = response.Candidates.Select(c => Wants(c) ? Apply(c, events, response.Candidates) : c).ToList();
-        return response with { Candidates = candidates };
+        var shortened = 0;
+        var candidates = response.Candidates
+            .Select(c => Wants(c) ? Apply(c, events, response.Candidates, ref shortened) : c).ToList();
+        return response with
+        {
+            Candidates = candidates,
+            Bound = shortened == 0 ? response.Bound
+                : response.Bound with { SentencesShortened = response.Bound.SentencesShortened + shortened },
+        };
     }
 
     private static WhyNotCandidateResult Apply(
-        WhyNotCandidateResult candidate, List<RejectionTraceEvent> events, IReadOnlyList<WhyNotCandidateResult> all)
+        WhyNotCandidateResult candidate, List<RejectionTraceEvent> events, IReadOnlyList<WhyNotCandidateResult> all,
+        ref int shortened)
     {
         var matched = candidate.Rejection is null ? null
             : Tied(candidate, events, all, e => e is { Reason: "environment_unmet", Unmet: { Count: > 0 } })
@@ -48,7 +56,7 @@ internal static class WhyNotTraceStops
                     Rejection = rejection with
                     {
                         Kind = "environment_unmet",
-                        Plain = $"Expected {candidate.Candidate}: on a path for this word, {body}.{rest}",
+                        Plain = Shorten($"Expected {candidate.Candidate}: on a path for this word, {body}.{rest}", ref shortened),
                         Provenance = "trace_recorded",
                         Target = Target(matched.Subject),
                         Environment = Environment(matched),
@@ -68,7 +76,7 @@ internal static class WhyNotTraceStops
                 Rejection = rejection with
                 {
                     Kind = "feature_clash",
-                    Plain = $"Expected {candidate.Candidate}: on a path for this word, {subjectLead}.{rest}",
+                    Plain = Shorten($"Expected {candidate.Candidate}: on a path for this word, {subjectLead}.{rest}", ref shortened),
                     Provenance = "trace_recorded",
                     Target = Target(targetObject),
                     Features = features,
@@ -78,8 +86,17 @@ internal static class WhyNotTraceStops
         }
         if (rest.Length == 0) return candidate;
         return candidate.Rejection is { } plain
-            ? candidate with { Rejection = plain with { Plain = plain.Plain + rest } }
-            : candidate with { StopNote = (candidate.StopNote ?? string.Empty) + rest };
+            ? candidate with { Rejection = plain with { Plain = Shorten(plain.Plain + rest, ref shortened) } }
+            : candidate with { StopNote = Shorten((candidate.StopNote ?? string.Empty) + rest, ref shortened) };
+    }
+
+    private static string Shorten(string text, ref int shortened)
+    {
+        if (text.Length <= WhyNotLimits.MaxSentence) return text;
+        shortened++;
+        var length = WhyNotLimits.MaxSentence - 1;
+        if (char.IsHighSurrogate(text[length - 1])) length--;
+        return text[..length] + "…";
     }
 
     /// <summary>The word's other recorded stops, as one sentence.</summary>
@@ -148,14 +165,30 @@ internal static class WhyNotTraceStops
     /// <summary>0 for no shared id across subject and candidate, else 3 form, 2 MSA, 1 entry or target.</summary>
     private static int Level(RejectionTraceEvent ev, WhyNotCandidateResult candidate)
     {
-        var level = Level(ev.Subject, candidate);
+        var traceEntries = EntryIdsOf(ev);
+        var level = Level(ev.Subject, candidate, traceEntries);
         foreach (var related in ev.Related.Where(r => r.Role == "candidate"))
-            level = Math.Max(level, Level(related.Object, candidate));
+            level = Math.Max(level, Level(related.Object, candidate, traceEntries));
         return level;
     }
 
-    /// <summary>0 for no shared id, else 3 form, 2 MSA, 1 entry or target.</summary>
-    private static int Level(RejectionTraceObject allomorph, WhyNotCandidateResult candidate)
+    private static HashSet<string> EntryIdsOf(RejectionTraceEvent ev)
+    {
+        var entries = new HashSet<string>(StringComparer.Ordinal);
+        void Collect(RejectionTraceObject obj)
+        {
+            foreach (var id in obj.Ids)
+                if (id.Kind == "entry" || id.Relation == "owning_entry")
+                    entries.Add(id.Id);
+        }
+        Collect(ev.Subject);
+        foreach (var related in ev.Related.Where(r => r.Role == "candidate"))
+            Collect(related.Object);
+        return entries;
+    }
+
+    /// <summary>0 for no shared id or entry mismatch, else 3 form, 2 MSA, 1 entry or target.</summary>
+    private static int Level(RejectionTraceObject allomorph, WhyNotCandidateResult candidate, HashSet<string> traceEntries)
     {
         if (candidate.Rejection is not { } rejection) return 0;
         var level = 0;
@@ -163,6 +196,9 @@ internal static class WhyNotTraceStops
         {
             foreach (var morph in rejection.Morphs)
             {
+                if (traceEntries.Count > 0 && morph.EntryGuid is { } morphEntry &&
+                    CanonicalOf(morphEntry) is { } canonicalEntry && !traceEntries.Contains(canonicalEntry))
+                    continue;
                 if (Same(id.Id, morph.FormGuid)) level = Math.Max(level, 3);
                 else if (Same(id.Id, morph.MsaGuid)) level = Math.Max(level, 2);
                 else if (Same(id.Id, morph.EntryGuid)) level = Math.Max(level, 1);
@@ -171,6 +207,9 @@ internal static class WhyNotTraceStops
         }
         return level;
     }
+
+    private static string? CanonicalOf(string guid) =>
+        Guid.TryParse(guid, out var parsed) ? CanonicalId.FromGuid(parsed).ToString() : null;
 
     private static bool Same(string canonical, string? guid) =>
         guid is not null && Guid.TryParse(guid, out var parsed) && CanonicalId.FromGuid(parsed).ToString() == canonical;

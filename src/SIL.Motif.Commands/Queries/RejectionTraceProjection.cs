@@ -324,30 +324,30 @@ public static class RejectionTraceProjection
         var seen = new HashSet<(string Path, string Required, string Actual)>();
         foreach (var item in reqList.EnumerateArray())
         {
-            var wrapped = item.ValueKind == JsonValueKind.Object && item.TryGetProperty("feature", out var inner);
-            var feature = wrapped ? item.GetProperty("feature") : item;
-            var polarity = wrapped ? Str(item, "polarity") : null;
+            JsonElement feature = item;
+            string? polarity = null;
+            if (item.ValueKind == JsonValueKind.Object && item.TryGetProperty("feature", out var featureElement))
+            {
+                feature = featureElement;
+                polarity = Str(item, "polarity");
+            }
             var pathParts = ObjectLabels(feature, "path", mappings);
             if (pathParts.Count == 0) continue;
             var path = string.Join("/", pathParts);
             var reqValues = ObjectLabels(feature, "values", mappings);
-            var hasActual = actualByPath.TryGetValue(path, out var actValues);
+            if (!actualByPath.TryGetValue(path, out var actValues)) continue;
             WhyNotFeature? clash = null;
-            if (polarity is "excluded" or "forbidden")
+            if (polarity == "excluded")
             {
-                if (reqValues.Count > 0 && hasActual && actValues!.Any(v => reqValues.Contains(v, StringComparer.Ordinal)))
-                    clash = new WhyNotFeature(path, "not " + string.Join("|", reqValues), string.Join("|", actValues!));
-                else if (reqValues.Count == 0 && hasActual)
-                    clash = new WhyNotFeature(path, "absent", actValues!.Count > 0 ? string.Join("|", actValues) : "present");
+                if (reqValues.Count > 0 && actValues.Any(v => reqValues.Contains(v, StringComparer.Ordinal)))
+                    clash = new WhyNotFeature(path, "not " + string.Join("|", reqValues), string.Join("|", actValues));
+                else if (reqValues.Count == 0)
+                    clash = new WhyNotFeature(path, "absent", actValues.Count > 0 ? string.Join("|", actValues) : "present");
             }
-            else if (!hasActual)
+            else if (reqValues.Count > 0 && actValues.Count > 0 &&
+                     !reqValues.Any(v => actValues.Contains(v, StringComparer.Ordinal)))
             {
-                clash = new WhyNotFeature(path, reqValues.Count > 0 ? string.Join("|", reqValues) : "present", "none");
-            }
-            else if (reqValues.Count > 0 && !reqValues.Any(v => actValues!.Contains(v, StringComparer.Ordinal)))
-            {
-                clash = new WhyNotFeature(path, string.Join("|", reqValues),
-                    actValues!.Count > 0 ? string.Join("|", actValues) : "none");
+                clash = new WhyNotFeature(path, string.Join("|", reqValues), string.Join("|", actValues));
             }
             if (clash is null || !seen.Add((clash.Path, clash.Required, clash.Actual))) continue;
             if (clashes.Count == WhyNotLimits.MaxFeatures) { omitted++; continue; }
