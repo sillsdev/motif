@@ -657,7 +657,7 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
         var firstResponse = JsonSerializer.Deserialize<ParsimonyCandidateEvidenceResponse>(first.ResultJson!,
             SIL.Motif.Contract.MotifJson.CreateOptions())!;
 
-        // Remove joinQuality from the stored Report so IsReusableReport rejects it.
+        // Remove joinQuality from the stored Report so reuse skips it.
         using (var connection = _database.OpenConnection())
         {
             using var read = connection.CreateCommand();
