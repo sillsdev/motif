@@ -205,8 +205,7 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         Assert.False(Directory.Exists(stagingRoot));
         Assert.False(Directory.Exists(ramRoot));
         Assert.Equal(digestBefore, Sha256OfDirectory(publishedRoot));
-        Assert.Empty(Directory.EnumerateFiles(workerRoot, "grammar-facts.sqlite", SearchOption.AllDirectories));
-        Assert.Empty(Directory.EnumerateFiles(workerRoot, "grammar-snapshot.json", SearchOption.AllDirectories));
+        Assert.False(Directory.Exists(workerRoot));
     }
 
     [Fact]
@@ -216,12 +215,13 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         var parserPath = FactsParser(_pristine.Seed);
         using var invoker = new SIL.Motif.Host.PanGloss.PanGlossInvoker(parserPath);
         var job = CreateJob("P-allo-duplicate-form", new ParsimonyScopeBinding(ParsimonyEvidenceScopeKind.ProjectApproved, null));
+        var captureDir = Path.Combine(_root, "session-cache-capture");
         var handler = RetainedFacts.Handler(_database, _baselines, _projectKey, _project,
-            new RunnerOptions { Root = Path.Combine(_root, "session-cache-worker"), ParserPath = parserPath }, invoker);
+            new RunnerOptions { Root = Path.Combine(_root, "session-cache-worker"), ParserPath = parserPath }, invoker,
+            captureDir: captureDir);
         var outcome = await handler.RunAsync(Claim(job.JobId), CancellationToken.None);
         Assert.True(outcome!.Status == JobStatus.Completed, outcome.ResultJson);
-        using var result = JsonDocument.Parse(outcome.ResultJson!);
-        var bundle = new ParsimonyBundleRepository(_database).Get(result.RootElement.GetProperty("bundleId").GetString()!)!;
+        var bundle = RetainedFacts.LoadCaptured(_database, outcome.ResultJson!, captureDir);
         const string entry = "50000000-0000-0000-0000-000000000001";
         ExecuteFactsSql(bundle.GrammarFactsPath,
             "INSERT OR IGNORE INTO writing_system(tag) VALUES ('qaa');",
@@ -292,8 +292,10 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
             new ParsimonySelectionSnapshot("Default", [_seededText.TextId], [], selection.Words,
                 selection.Sha256));
         var job = CreateJob("P-adhoc-duplicate", scopeBinding);
+        var workerRoot = Path.Combine(_root, "worker");
+        var captureDir = Path.Combine(_root, "duplicate-findings-capture");
         var handler = RetainedFacts.Handler(_database, _baselines, _projectKey, _project,
-            new RunnerOptions { Root = Path.Combine(_root, "worker"), ParserPath = parserPath }, invoker);
+            new RunnerOptions { Root = workerRoot, ParserPath = parserPath }, invoker, captureDir: captureDir);
         var claim = Claim(job.JobId);
         var outcome = await handler.RunAsync(claim, CancellationToken.None);
         Assert.True(outcome!.Status == JobStatus.Completed, outcome.ResultJson);
@@ -330,8 +332,8 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         });
         Assert.DoesNotContain(response.Findings, finding => finding.AttachesTo.Identity == "00000000-0000-0000-0000-000000000003");
 
-        var bundle = new EvidenceArtifactRepository(_database).Get(response.Inputs.BundleId)!;
-        var artifacts = new EvidenceArtifactRepository(_database);
+        AssertNoBundleRowsOrFiles(workerRoot);
+        var bundle = RetainedFacts.LoadCaptured(_database, outcome.ResultJson!, captureDir);
         ParsimonyMeasureResult originalDuplicateResult;
         using (var originalSession = new ParsimonyQuerySession(bundle.GrammarFactsPath, bundle.EvidencePath,
                    response.Inputs))
@@ -367,12 +369,7 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         Assert.Equal(originalDuplicateResult.Findings.Select(finding => finding.EvidenceDigest),
             editedTextDuplicateResult.Findings.Select(finding => finding.EvidenceDigest));
 
-        Assert.DoesNotContain("job:" + job.JobId, artifacts.GetPinReasons(bundle.BundleId));
         var bundleDirectory = bundle.EvidenceDirectory;
-        var expectedDirectory = ParsimonyArtifactPath.BundleDirectory(Path.Combine(_root, "worker"), _projectKey,
-            bundle.BaselineDigest, bundle.ModelFingerprint, bundle.MaterialKey, bundle.InputKind,
-            bundle.CandidateIdentity, bundle.BundleId);
-        Assert.Equal(Path.GetFullPath(expectedDirectory), Path.GetFullPath(bundleDirectory));
         var factsPath = Path.Combine(bundleDirectory, "grammar-facts.sqlite");
         Assert.Equal("allomorphCoOccurrence", ReadText(factsPath,
             "SELECT subject_kind FROM load_fact WHERE subject_guid='00000000-0000-0000-0000-000000000001';"));
@@ -430,8 +427,7 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         Assert.Equal(JobStatus.Failed, outcome!.Status);
         Assert.Equal(JobFailureCategory.Infrastructure, outcome.Category);
         Assert.Contains("parser executable changed during the invocation", outcome.ResultJson, StringComparison.Ordinal);
-        Assert.Empty(Directory.EnumerateFiles(workerRoot, "evidence.sqlite", SearchOption.AllDirectories));
-        Assert.Empty(Directory.EnumerateFiles(workerRoot, "grammar-facts.sqlite", SearchOption.AllDirectories));
+        Assert.False(Directory.Exists(workerRoot));
     }
 
     /// <summary>Replaces the parser's bytes while producing facts, as an operator would.</summary>
@@ -465,13 +461,13 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         using var invoker = new SIL.Motif.Host.PanGloss.PanGlossInvoker(parserPath);
         var scopeBinding = new ParsimonyScopeBinding(ParsimonyEvidenceScopeKind.ProjectApproved, null);
         var job = CreateJob("P-allo-duplicate-form", scopeBinding);
+        var captureDir = Path.Combine(_root, "older-facts-capture");
         var handler = RetainedFacts.Handler(_database, _baselines, _projectKey, _project,
-            new RunnerOptions { Root = Path.Combine(_root, "older-facts-worker"), ParserPath = parserPath }, invoker);
+            new RunnerOptions { Root = Path.Combine(_root, "older-facts-worker"), ParserPath = parserPath }, invoker,
+            captureDir: captureDir);
         var outcome = await handler.RunAsync(Claim(job.JobId), CancellationToken.None);
         Assert.True(outcome!.Status == JobStatus.Completed, outcome.ResultJson);
-        using var result = JsonDocument.Parse(outcome.ResultJson!);
-        var bundle = new ParsimonyBundleRepository(_database).Get(
-            result.RootElement.GetProperty("bundleId").GetString()!)!;
+        var bundle = RetainedFacts.LoadCaptured(_database, outcome.ResultJson!, captureDir);
         using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
                {
                    DataSource = Path.GetFullPath(bundle.GrammarFactsPath),
@@ -504,8 +500,10 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         using var invoker = new SIL.Motif.Host.PanGloss.PanGlossInvoker(parserPath);
         var scopeBinding = new ParsimonyScopeBinding(ParsimonyEvidenceScopeKind.ProjectApproved, null);
         var job = CreateJob("P-allo-duplicate-form", scopeBinding);
+        var captureDir = Path.Combine(_root, "measure-capture");
         var handler = RetainedFacts.Handler(_database, _baselines, _projectKey, _project,
-            new RunnerOptions { Root = Path.Combine(_root, "measure-worker"), ParserPath = parserPath }, invoker);
+            new RunnerOptions { Root = Path.Combine(_root, "measure-worker"), ParserPath = parserPath }, invoker,
+            captureDir: captureDir);
         var outcome = await handler.RunAsync(Claim(job.JobId), CancellationToken.None);
         Assert.True(outcome!.Status == JobStatus.Completed, outcome.ResultJson);
         using var result = JsonDocument.Parse(outcome.ResultJson!);
@@ -516,8 +514,8 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         var persistedMeasureRun = Assert.Single(reportResponse.MeasureRuns);
         Assert.Equal("P-allo-duplicate-form", persistedMeasureRun.MeasureId);
         Assert.Equal(ParsimonyMeasureStatus.NotAvailable, persistedMeasureRun.Status);
-        var bundleId = result.RootElement.GetProperty("bundleId").GetString()!;
-        var bundle = new ParsimonyBundleRepository(_database).Get(bundleId)!;
+        var bundle = RetainedFacts.LoadCaptured(_database, outcome.ResultJson!, captureDir);
+        var bundleId = bundle.BundleId;
         AddNamedMeasureFacts(bundle.GrammarFactsPath);
 
         var inputs = new ParsimonyReportInputs(bundle.BundleId, _token, "baseline", null,
@@ -659,15 +657,16 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         using var invoker = new SIL.Motif.Host.PanGloss.PanGlossInvoker(parserPath);
         var scope = new ParsimonyScopeBinding(ParsimonyEvidenceScopeKind.ProjectApproved, null);
         var job = CreateJob("R-tmpl-precedence", scope);
+        var captureDir = Path.Combine(_root, "template-measure-capture");
         var handler = RetainedFacts.Handler(_database, _baselines, _projectKey, _project,
-            new RunnerOptions { Root = Path.Combine(_root, "template-measure-worker"), ParserPath = parserPath }, invoker);
+            new RunnerOptions { Root = Path.Combine(_root, "template-measure-worker"), ParserPath = parserPath }, invoker,
+            captureDir: captureDir);
 
         var outcome = await handler.RunAsync(Claim(job.JobId), CancellationToken.None);
 
         Assert.True(outcome!.Status == JobStatus.Completed, outcome.ResultJson);
-        using var result = JsonDocument.Parse(outcome.ResultJson!);
-        var bundleId = result.RootElement.GetProperty("bundleId").GetString()!;
-        var bundle = new ParsimonyBundleRepository(_database).Get(bundleId)!;
+        var bundle = RetainedFacts.LoadCaptured(_database, outcome.ResultJson!, captureDir);
+        var bundleId = bundle.BundleId;
         AddNamedMeasureFacts(bundle.GrammarFactsPath);
         AddTemplateMeasureFacts(bundle.GrammarFactsPath, bundle.EvidencePath);
         AddPositiveAndNegativeAlternativeTemplates(bundle.GrammarFactsPath, bundle.EvidencePath);
@@ -758,14 +757,15 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         using var invoker = new SIL.Motif.Host.PanGloss.PanGlossInvoker(parserPath);
         var job = CreateJob("R-tmpl-precedence",
             new ParsimonyScopeBinding(ParsimonyEvidenceScopeKind.ProjectApproved, null));
+        var captureDir = Path.Combine(_root, "affix-position-zero-affix-capture");
         var handler = RetainedFacts.Handler(_database, _baselines, _projectKey, _project,
-            new RunnerOptions { Root = Path.Combine(_root, "affix-position-zero-affix-worker"), ParserPath = parserPath }, invoker);
+            new RunnerOptions { Root = Path.Combine(_root, "affix-position-zero-affix-worker"), ParserPath = parserPath },
+            invoker, captureDir: captureDir);
         var outcome = await handler.RunAsync(Claim(job.JobId), CancellationToken.None);
         Assert.Equal(JobStatus.Completed, outcome!.Status);
 
-        using var result = JsonDocument.Parse(outcome.ResultJson!);
-        var bundleId = result.RootElement.GetProperty("bundleId").GetString()!;
-        var bundle = new ParsimonyBundleRepository(_database).Get(bundleId)!;
+        var bundle = RetainedFacts.LoadCaptured(_database, outcome.ResultJson!, captureDir);
+        var bundleId = bundle.BundleId;
         AddNamedMeasureFacts(bundle.GrammarFactsPath);
         AddTemplateMeasureFacts(bundle.GrammarFactsPath, bundle.EvidencePath);
         AddPositiveAndNegativeAlternativeTemplates(bundle.GrammarFactsPath, bundle.EvidencePath);
@@ -1814,8 +1814,10 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
             new ParsimonySelectionSnapshot("Default", [_seededText.TextId], [], selection.Words,
                 selection.Sha256));
         var job = CreateJob("P-adhoc-duplicate", scopeBinding);
+        var captureDir = Path.Combine(_root, workerRoot + "-capture");
         var handler = RetainedFacts.Handler(_database, _baselines, _projectKey, _project,
-            new RunnerOptions { Root = Path.Combine(_root, workerRoot), ParserPath = parserPath }, invoker);
+            new RunnerOptions { Root = Path.Combine(_root, workerRoot), ParserPath = parserPath }, invoker,
+            captureDir: captureDir);
         var outcome = await handler.RunAsync(Claim(job.JobId), CancellationToken.None);
         Assert.True(outcome!.Status == JobStatus.Completed, outcome.ResultJson);
         using var result = JsonDocument.Parse(outcome.ResultJson!);
@@ -1823,7 +1825,7 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         var report = Assert.IsType<ReportRecord>(new ReportRepository(_database).Get(reportId));
         var response = JsonSerializer.Deserialize<ParsimonyReportResponse>(report.ReportJson,
             new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
-        var bundle = new EvidenceArtifactRepository(_database).Get(response.Inputs.BundleId)!;
+        var bundle = RetainedFacts.LoadCaptured(_database, outcome.ResultJson!, captureDir);
         editFacts(bundle.GrammarFactsPath);
         var inputs = new ParsimonyReportInputs(response.Inputs.BundleId, response.Inputs.BaselineToken,
             response.Inputs.InputKind, response.Inputs.Candidate, response.Inputs.ModelFingerprint,
@@ -1880,13 +1882,14 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         using var invoker = new SIL.Motif.Host.PanGloss.PanGlossInvoker(parserPath);
         var scope = new ParsimonyScopeBinding(ParsimonyEvidenceScopeKind.ProjectApproved, null);
         var job = CreateJob("R-tmpl-precedence", scope);
+        var captureDir = Path.Combine(_root, "adhoc-slot-order-capture");
         var handler = RetainedFacts.Handler(_database, _baselines, _projectKey, _project,
-            new RunnerOptions { Root = Path.Combine(_root, "adhoc-slot-order-worker"), ParserPath = parserPath }, invoker);
+            new RunnerOptions { Root = Path.Combine(_root, "adhoc-slot-order-worker"), ParserPath = parserPath },
+            invoker, captureDir: captureDir);
         var outcome = await handler.RunAsync(Claim(job.JobId), CancellationToken.None);
         Assert.True(outcome!.Status == JobStatus.Completed, outcome.ResultJson);
-        using var resultDocument = JsonDocument.Parse(outcome.ResultJson!);
-        var bundleId = resultDocument.RootElement.GetProperty("bundleId").GetString()!;
-        var bundle = new ParsimonyBundleRepository(_database).Get(bundleId)!;
+        var bundle = RetainedFacts.LoadCaptured(_database, outcome.ResultJson!, captureDir);
+        var bundleId = bundle.BundleId;
         AddNamedMeasureFacts(bundle.GrammarFactsPath);
         AddTemplateMeasureFacts(bundle.GrammarFactsPath, bundle.EvidencePath);
         AddAdhocSlotOrderFacts(bundle.GrammarFactsPath, bundle.EvidencePath);
@@ -2826,6 +2829,26 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
 
     private int BundleCount() => new EvidenceArtifactRepository(_database).ListForRetention(_projectKey).Count;
 
+    private void AssertNoBundleRowsOrFiles(string workerRoot)
+    {
+        using var connection = _database.OpenConnection();
+        foreach (var table in new[]
+                 {
+                     "ParsimonyBundles", "ParsimonyBundleReferences", "ParsimonyReaderLeases",
+                     "ParsimonyBuildClaims", "CurrentParsimonyBundles",
+                 })
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = $"SELECT COUNT(*) FROM {table};";
+            Assert.Equal(0L, Convert.ToInt64(command.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture));
+        }
+        if (Directory.Exists(workerRoot))
+        {
+            Assert.Empty(Directory.EnumerateFiles(workerRoot, "evidence.sqlite", SearchOption.AllDirectories));
+            Assert.Empty(Directory.EnumerateFiles(workerRoot, "grammar-facts.sqlite", SearchOption.AllDirectories));
+        }
+    }
+
     private static string WithoutReportId((string ReportId, ParsimonyReportResponse Response) report) =>
         JsonSerializer.Serialize(report.Response, new JsonSerializerOptions(JsonSerializerDefaults.Web))
             .Replace(report.ReportId, "report/NORMALISED", StringComparison.Ordinal);
@@ -2836,20 +2859,19 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         await PublishBaselineAsync(_pristine);
         var parserPath = FactsParser(_pristine.Seed);
         using var invoker = new SIL.Motif.Host.PanGloss.PanGlossInvoker(parserPath);
+        var workerRoot = Path.Combine(_root, "worker");
         var handler = RetainedFacts.Handler(_database, _baselines, _projectKey, _project,
-            new RunnerOptions { Root = Path.Combine(_root, "worker"), ParserPath = parserPath }, invoker);
+            new RunnerOptions { Root = workerRoot, ParserPath = parserPath }, invoker);
 
         var first = await RunReportAsync(handler, "P-adhoc-duplicate");
         var invocationsAfterFirst = FakeParser.Invocations(parserPath);
         var second = await RunReportAsync(handler, "P-adhoc-duplicate");
 
-        Assert.Equal(1, BundleCount());
+        AssertNoBundleRowsOrFiles(workerRoot);
         Assert.Equal(invocationsAfterFirst, FakeParser.Invocations(parserPath));
         Assert.Equal(first.Response.Inputs.BundleId, second.Response.Inputs.BundleId);
         // The stored Report is the answer: nothing new is rendered, so the same Report is named again.
         Assert.Equal(first.ReportId, second.ReportId);
-        var pins = new EvidenceArtifactRepository(_database).GetPinReasons(first.Response.Inputs.BundleId);
-        Assert.Contains("report:" + first.ReportId, pins);
     }
 
     [Fact]
@@ -2881,14 +2903,14 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         var first = await RunReportAsync(handler, "P-adhoc-duplicate");
         var other = await RunReportAsync(handler, "P-allo-alternation-family");
 
-        // A bundle keeps no grammar facts, so a measure it holds no Report for needs a fresh build (ADR 0022).
-        Assert.Equal(2, BundleCount());
+        // Ephemeral runs leave no facts or bundle, so a measure with no stored Report builds fresh.
+        Assert.Equal(0, BundleCount());
         Assert.NotEqual(first.Response.Inputs.BundleId, other.Response.Inputs.BundleId);
         Assert.Equal("P-allo-alternation-family", Assert.Single(other.Response.MeasureRuns).MeasureId);
         var invocations = FakeParser.Invocations(parserPath).Count;
         var again = await RunReportAsync(handler, "P-adhoc-duplicate");
         Assert.Equal(first.Response.Inputs.BundleId, again.Response.Inputs.BundleId);
-        Assert.Equal(2, BundleCount());
+        Assert.Equal(0, BundleCount());
         Assert.Equal(invocations, FakeParser.Invocations(parserPath).Count);
     }
 
@@ -2936,11 +2958,11 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         var afterFirst = hashes.ToDictionary(item => item.Key, item => item.Value);
         _ = await RunReportAsync(handler, "P-adhoc-duplicate");
 
-        // A reuse hashes the stored evidence once and opens no session; the facts are gone and are never read.
+        // A reuse reads the self-contained Report without opening a session or hashing any file.
         Assert.Equal(1, sessions);
         Assert.Equal(1, factsChecks);
-        Assert.Equal(1, BundleCount());
-        Assert.Equal(1, Hashed("evidence.sqlite"));
+        Assert.Equal(0, BundleCount());
+        Assert.Equal(0, Hashed("evidence.sqlite"));
         Assert.Equal(0, Hashed("grammar-facts.sqlite"));
         Assert.Equal(afterFirst.GetValueOrDefault(parserName), Hashed(parserName));
     }
@@ -2959,7 +2981,7 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         var approved = await RunReportAsync(handler, "P-adhoc-duplicate",
             new ParsimonyScopeBinding(ParsimonyEvidenceScopeKind.ProjectApproved, null));
 
-        Assert.Equal(2, BundleCount());
+        Assert.Equal(0, BundleCount());
         Assert.NotEqual(first.Response.Inputs.BundleId, approved.Response.Inputs.BundleId);
         Assert.True(FakeParser.Invocations(parserPath).Count > invocationsAfterFirst);
     }
@@ -2979,7 +3001,84 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         var second = await RunReportAsync(handler, "P-adhoc-duplicate");
 
         Assert.NotEqual(first.Response.Inputs.BundleId, second.Response.Inputs.BundleId);
-        Assert.Equal(2, BundleCount());
+        Assert.Equal(0, BundleCount());
+    }
+
+    [Fact]
+    public async Task ASecondIdenticalRequestSkipsAReportWrittenBeforeEvidenceObjects()
+    {
+        await PublishBaselineAsync(_pristine);
+        var parserPath = FactsParser(_pristine.Seed);
+        using var invoker = new SIL.Motif.Host.PanGloss.PanGlossInvoker(parserPath);
+        var handler = RetainedFacts.Handler(_database, _baselines, _projectKey, _project,
+            new RunnerOptions { Root = Path.Combine(_root, "legacy-reuse-worker"), ParserPath = parserPath }, invoker);
+
+        var first = await RunReportAsync(handler, "P-adhoc-duplicate");
+        Assert.NotEmpty(first.Response.Findings);
+        using (var connection = _database.OpenConnection())
+        {
+            using var read = connection.CreateCommand();
+            read.CommandText = "SELECT ReportJson FROM Reports WHERE ReportId = $id;";
+            read.Parameters.AddWithValue("$id", first.ReportId);
+            var storedJson = (string)read.ExecuteScalar()!;
+            var node = System.Text.Json.Nodes.JsonNode.Parse(storedJson)!.AsObject();
+            foreach (var item in node["findings"]!.AsArray())
+            {
+                var finding = item!.AsObject();
+                finding.Remove("evidenceObjects");
+                finding["evidenceRefs"] = new System.Text.Json.Nodes.JsonArray();
+            }
+            using var update = connection.CreateCommand();
+            update.CommandText = "UPDATE Reports SET ReportJson = $json WHERE ReportId = $id;";
+            update.Parameters.AddWithValue("$json", node.ToJsonString());
+            update.Parameters.AddWithValue("$id", first.ReportId);
+            update.ExecuteNonQuery();
+        }
+        var invocationsAfterFirst = FakeParser.Invocations(parserPath).Count;
+
+        var second = await RunReportAsync(handler, "P-adhoc-duplicate");
+
+        Assert.True(FakeParser.Invocations(parserPath).Count > invocationsAfterFirst);
+        Assert.NotEqual(first.ReportId, second.ReportId);
+        Assert.All(second.Response.Findings, finding => Assert.NotNull(finding.EvidenceObjects));
+        Assert.Equal(0, BundleCount());
+    }
+
+    [Theory]
+    [InlineData("joinQuality")]
+    [InlineData("notes")]
+    public async Task ASecondIdenticalRequestSkipsADamagedReportMissingRequiredFields(string damagedProperty)
+    {
+        await PublishBaselineAsync(_pristine);
+        var parserPath = FactsParser(_pristine.Seed);
+        using var invoker = new SIL.Motif.Host.PanGloss.PanGlossInvoker(parserPath);
+        var handler = RetainedFacts.Handler(_database, _baselines, _projectKey, _project,
+            new RunnerOptions { Root = Path.Combine(_root, "damaged-reuse-worker-" + damagedProperty), ParserPath = parserPath },
+            invoker);
+
+        var first = await RunReportAsync(handler, "P-adhoc-duplicate");
+        using (var connection = _database.OpenConnection())
+        {
+            using var read = connection.CreateCommand();
+            read.CommandText = "SELECT ReportJson FROM Reports WHERE ReportId = $id;";
+            read.Parameters.AddWithValue("$id", first.ReportId);
+            var node = System.Text.Json.Nodes.JsonNode.Parse((string)read.ExecuteScalar()!)!.AsObject();
+            node[damagedProperty] = null;
+            using var update = connection.CreateCommand();
+            update.CommandText = "UPDATE Reports SET ReportJson = $json WHERE ReportId = $id;";
+            update.Parameters.AddWithValue("$json", node.ToJsonString());
+            update.Parameters.AddWithValue("$id", first.ReportId);
+            update.ExecuteNonQuery();
+        }
+        var invocationsAfterFirst = FakeParser.Invocations(parserPath).Count;
+
+        var second = await RunReportAsync(handler, "P-adhoc-duplicate");
+
+        Assert.True(FakeParser.Invocations(parserPath).Count > invocationsAfterFirst);
+        Assert.NotEqual(first.ReportId, second.ReportId);
+        Assert.NotNull(second.Response.JoinQuality);
+        Assert.NotNull(second.Response.Notes);
+        Assert.Equal(0, BundleCount());
     }
 
     private ParsimonyJobHandler ObservedHandler(string parserPath, SIL.Motif.Host.PanGloss.IPanGlossInvoker invoker,
@@ -3189,7 +3288,7 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
             .Select(item => item.GetString()!).ToArray();
         Assert.Equal(supported.Count, reportIds.Length);
         Assert.Equal(1, sessions);
-        Assert.Equal(1, BundleCount());
+        Assert.Equal(0, BundleCount());
         var stored = reportIds.Select(id => JsonSerializer.Deserialize<ParsimonyReportResponse>(
             new ReportRepository(_database).Get(id)!.ReportJson, new JsonSerializerOptions(JsonSerializerDefaults.Web))!)
             .ToArray();
@@ -3210,9 +3309,11 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         _ = await RunReportAsync(handler, "P-adhoc-duplicate");
         var invocations = FakeParser.Invocations(parserPath).Count;
         var job = CreateJob(ParsimonyAdmission.AllMeasures);
-        var built = await handler.RunAsync(Claim(job.JobId), CancellationToken.None);
+        var builtClaim = Claim(job.JobId);
+        var built = await handler.RunAsync(builtClaim, CancellationToken.None);
         Assert.True(built!.Status == JobStatus.Completed, built.ResultJson);
-        Assert.Equal(2, BundleCount());
+        builtClaim.Transition(built.Status, built.Category, built.ResultJson);
+        Assert.Equal(0, BundleCount());
         invocations = FakeParser.Invocations(parserPath).Count;
         job = CreateJob(ParsimonyAdmission.AllMeasures);
 
@@ -3222,12 +3323,12 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         using var result = JsonDocument.Parse(outcome.ResultJson!);
         Assert.Equal(ParsimonyAdmission.SupportedMeasureIds().Count,
             result.RootElement.GetProperty("reportIds").GetArrayLength());
-        Assert.Equal(2, BundleCount());
+        Assert.Equal(0, BundleCount());
         Assert.Equal(invocations, FakeParser.Invocations(parserPath).Count);
     }
 
     [Fact]
-    public async Task ABuildDiscardsItsGrammarFactsAndKeepsOnlyTheEvidenceFileAndTheRecordedDigest()
+    public async Task ABuildDiscardsItsGrammarFactsAndEvidenceWithoutCreatingBundleRows()
     {
         await PublishBaselineAsync(_pristine);
         var parserPath = FactsParser(_pristine.Seed);
@@ -3238,15 +3339,13 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
 
         var run = await RunReportAsync(handler, "P-adhoc-duplicate");
 
-        var bundle = new ParsimonyBundleRepository(_database).Get(run.Response.Inputs.BundleId)!;
-        Assert.Equal(["evidence.sqlite"], Directory.EnumerateFiles(bundle.EvidenceDirectory)
-            .Select(Path.GetFileName));
-        Assert.Empty(Directory.EnumerateFiles(workerRoot, "grammar-facts.sqlite", SearchOption.AllDirectories));
-        Assert.False(File.Exists(bundle.GrammarFactsPath));
-        // The Report stays bound to the facts it was computed from, through the digest the bundle still records.
-        Assert.Equal(bundle.GrammarFactsSha256, run.Response.Inputs.GrammarFacts.Sha256);
-        var total = Directory.EnumerateFiles(workerRoot, "*", SearchOption.AllDirectories).Sum(file => new FileInfo(file).Length);
-        Assert.True(total < 10 * 1024 * 1024, $"A bundle must stay under 10 MB, but {workerRoot} holds {total} bytes.");
+        AssertNoBundleRowsOrFiles(workerRoot);
+        Assert.NotNull(run.Response.Inputs.GrammarFacts.Sha256);
+        Assert.NotNull(run.Response.Inputs.Evidence.Sha256);
+        var total = Directory.Exists(workerRoot)
+            ? Directory.EnumerateFiles(workerRoot, "*", SearchOption.AllDirectories).Sum(file => new FileInfo(file).Length)
+            : 0;
+        Assert.Equal(0, total);
     }
 
     private async Task<string> PublishBaselineAsync(PristineProjectFixture fixture, BaselineToken? token = null,
@@ -3402,14 +3501,15 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         using var invoker = new SIL.Motif.Host.PanGloss.PanGlossInvoker(parserPath);
         var job = CreateJob("R-allo-unconditioned",
             new ParsimonyScopeBinding(ParsimonyEvidenceScopeKind.ProjectApproved, null));
+        var captureDir = Path.Combine(_root, "unconditioned-capture");
         var handler = RetainedFacts.Handler(_database, _baselines, _projectKey, _project,
-            new RunnerOptions { Root = Path.Combine(_root, "unconditioned-worker"), ParserPath = parserPath }, invoker);
+            new RunnerOptions { Root = Path.Combine(_root, "unconditioned-worker"), ParserPath = parserPath },
+            invoker, captureDir: captureDir);
         var outcome = await handler.RunAsync(Claim(job.JobId), CancellationToken.None);
         Assert.Equal(JobStatus.Completed, outcome!.Status);
 
-        using var result = JsonDocument.Parse(outcome.ResultJson!);
-        var bundleId = result.RootElement.GetProperty("bundleId").GetString()!;
-        var bundle = new ParsimonyBundleRepository(_database).Get(bundleId)!;
+        var bundle = RetainedFacts.LoadCaptured(_database, outcome.ResultJson!, captureDir);
+        var bundleId = bundle.BundleId;
         AddNamedMeasureFacts(bundle.GrammarFactsPath);
         AddUnconditionedAllomorphFacts(bundle.GrammarFactsPath);
         var inputs = new ParsimonyReportInputs(bundle.BundleId, _token, "baseline", null,
@@ -3481,14 +3581,15 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         using var invoker = new SIL.Motif.Host.PanGloss.PanGlossInvoker(parserPath);
         var job = CreateJob("R-allo-unconditioned",
             new ParsimonyScopeBinding(ParsimonyEvidenceScopeKind.ProjectApproved, null));
+        var captureDir = Path.Combine(_root, "final-elsewhere-capture");
         var handler = RetainedFacts.Handler(_database, _baselines, _projectKey, _project,
-            new RunnerOptions { Root = Path.Combine(_root, "final-elsewhere-worker"), ParserPath = parserPath }, invoker);
+            new RunnerOptions { Root = Path.Combine(_root, "final-elsewhere-worker"), ParserPath = parserPath },
+            invoker, captureDir: captureDir);
         var outcome = await handler.RunAsync(Claim(job.JobId), CancellationToken.None);
         Assert.Equal(JobStatus.Completed, outcome!.Status);
 
-        using var result = JsonDocument.Parse(outcome.ResultJson!);
-        var bundleId = result.RootElement.GetProperty("bundleId").GetString()!;
-        var bundle = new ParsimonyBundleRepository(_database).Get(bundleId)!;
+        var bundle = RetainedFacts.LoadCaptured(_database, outcome.ResultJson!, captureDir);
+        var bundleId = bundle.BundleId;
         AddNamedMeasureFacts(bundle.GrammarFactsPath);
         addFacts(bundle.GrammarFactsPath);
         var inputs = new ParsimonyReportInputs(bundle.BundleId, _token, "baseline", null,
@@ -3508,15 +3609,15 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         using var invoker = new SIL.Motif.Host.PanGloss.PanGlossInvoker(parserPath);
         var job = CreateJob("R-env-broad",
             new ParsimonyScopeBinding(ParsimonyEvidenceScopeKind.ProjectApproved, null));
+        var captureDir = Path.Combine(_root, "environment-class-capture");
         var handler = RetainedFacts.Handler(_database, _baselines, _projectKey, _project,
             new RunnerOptions { Root = Path.Combine(_root, "environment-class-worker"), ParserPath = parserPath },
-            invoker);
+            invoker, captureDir: captureDir);
         var outcome = await handler.RunAsync(Claim(job.JobId), CancellationToken.None);
         Assert.Equal(JobStatus.Completed, outcome!.Status);
 
-        using var result = JsonDocument.Parse(outcome.ResultJson!);
-        var bundleId = result.RootElement.GetProperty("bundleId").GetString()!;
-        var bundle = new ParsimonyBundleRepository(_database).Get(bundleId)!;
+        var bundle = RetainedFacts.LoadCaptured(_database, outcome.ResultJson!, captureDir);
+        var bundleId = bundle.BundleId;
         AddEnvironmentAndNaturalClassFacts(bundle.GrammarFactsPath);
         AddEnvironmentAndNaturalClassEvidence(bundle.EvidencePath);
         var inputs = new ParsimonyReportInputs(bundle.BundleId, _token, "baseline", null,
@@ -4303,13 +4404,14 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         var parserPath = FactsParser(_pristine.Seed);
         using var invoker = new SIL.Motif.Host.PanGloss.PanGlossInvoker(parserPath);
         var job = CreateJob(measureId, binding);
+        var captureDir = Path.Combine(_root, workerName + "-capture");
         var handler = RetainedFacts.Handler(_database, _baselines, _projectKey, _project,
-            new RunnerOptions { Root = Path.Combine(_root, workerName), ParserPath = parserPath }, invoker);
+            new RunnerOptions { Root = Path.Combine(_root, workerName), ParserPath = parserPath }, invoker,
+            captureDir: captureDir);
         var outcome = await handler.RunAsync(Claim(job.JobId), CancellationToken.None);
         Assert.True(outcome!.Status == JobStatus.Completed, outcome.ResultJson);
-        using var result = JsonDocument.Parse(outcome.ResultJson!);
-        var bundleId = result.RootElement.GetProperty("bundleId").GetString()!;
-        return (bundleId, new ParsimonyBundleRepository(_database).Get(bundleId)!);
+        var bundle = RetainedFacts.LoadCaptured(_database, outcome.ResultJson!, captureDir);
+        return (bundle.BundleId, bundle);
     }
 
     private ParsimonyQuerySession OpenScopedSession(ParsimonyBundleRecord bundle, ParsimonyEvidenceScopeKind scope)
@@ -4358,14 +4460,15 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         using var invoker = new SIL.Motif.Host.PanGloss.PanGlossInvoker(parserPath);
         var job = CreateJob("P-allo-alternation-family",
             new ParsimonyScopeBinding(ParsimonyEvidenceScopeKind.ProjectApproved, null));
+        var captureDir = Path.Combine(_root, "alternation-capture");
         var handler = RetainedFacts.Handler(_database, _baselines, _projectKey, _project,
-            new RunnerOptions { Root = Path.Combine(_root, "alternation-worker"), ParserPath = parserPath }, invoker);
+            new RunnerOptions { Root = Path.Combine(_root, "alternation-worker"), ParserPath = parserPath },
+            invoker, captureDir: captureDir);
         var outcome = await handler.RunAsync(Claim(job.JobId), CancellationToken.None);
         Assert.True(outcome!.Status == JobStatus.Completed, outcome.ResultJson);
 
-        using var result = JsonDocument.Parse(outcome.ResultJson!);
-        var bundleId = result.RootElement.GetProperty("bundleId").GetString()!;
-        var bundle = new ParsimonyBundleRepository(_database).Get(bundleId)!;
+        var bundle = RetainedFacts.LoadCaptured(_database, outcome.ResultJson!, captureDir);
+        var bundleId = bundle.BundleId;
         AddNamedMeasureFacts(bundle.GrammarFactsPath);
         AddAlternationFamilyGrammarFacts(bundle.GrammarFactsPath);
         var inputs = new ParsimonyReportInputs(bundle.BundleId, _token, "baseline", null,
@@ -4473,14 +4576,15 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         using var invoker = new SIL.Motif.Host.PanGloss.PanGlossInvoker(parserPath);
         var job = CreateJob("P-allo-alternation-family",
             new ParsimonyScopeBinding(ParsimonyEvidenceScopeKind.ProjectApproved, null));
+        var captureDir = Path.Combine(_root, "alternation-several-capture");
         var handler = RetainedFacts.Handler(_database, _baselines, _projectKey, _project,
-            new RunnerOptions { Root = Path.Combine(_root, "alternation-several-worker"), ParserPath = parserPath }, invoker);
+            new RunnerOptions { Root = Path.Combine(_root, "alternation-several-worker"), ParserPath = parserPath },
+            invoker, captureDir: captureDir);
         var outcome = await handler.RunAsync(Claim(job.JobId), CancellationToken.None);
         Assert.True(outcome!.Status == JobStatus.Completed, outcome.ResultJson);
 
-        using var result = JsonDocument.Parse(outcome.ResultJson!);
-        var bundleId = result.RootElement.GetProperty("bundleId").GetString()!;
-        var bundle = new ParsimonyBundleRepository(_database).Get(bundleId)!;
+        var bundle = RetainedFacts.LoadCaptured(_database, outcome.ResultJson!, captureDir);
+        var bundleId = bundle.BundleId;
         AddNamedMeasureFacts(bundle.GrammarFactsPath);
         AddAlternationFamilyGrammarFacts(bundle.GrammarFactsPath);
 

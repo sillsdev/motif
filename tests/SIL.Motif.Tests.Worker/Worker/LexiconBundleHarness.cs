@@ -100,12 +100,13 @@ internal sealed class LexiconBundleHarness : IDisposable
         var claimed = new JobClaims(_database).Claim(_projectKey, "lexicon-checks-test",
             JobTimestamp.FormatUtc(DateTimeOffset.UtcNow), TimeSpan.FromMinutes(5));
         Assert.NotNull(claimed);
+        var captureDir = Path.Combine(_root, "captured-bundle");
         var handler = RetainedFacts.Handler(_database, baselines, _projectKey, _project,
-            new RunnerOptions { Root = Path.Combine(_root, "worker"), ParserPath = parserPath }, invoker);
+            new RunnerOptions { Root = Path.Combine(_root, "worker"), ParserPath = parserPath }, invoker,
+            captureDir: captureDir);
         var outcome = await handler.RunAsync(new ClaimedJob(jobs, claimed), CancellationToken.None);
         Assert.True(outcome!.Status == JobStatus.Completed, outcome.ResultJson);
-        using var result = JsonDocument.Parse(outcome.ResultJson!);
-        return new ParsimonyBundleRepository(_database).Get(result.RootElement.GetProperty("bundleId").GetString()!)!;
+        return RetainedFacts.LoadCaptured(_database, outcome.ResultJson!, captureDir);
     }
 
     private static string Sha256Of(string path) =>

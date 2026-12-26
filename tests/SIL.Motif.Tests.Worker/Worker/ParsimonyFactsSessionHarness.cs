@@ -159,14 +159,15 @@ internal sealed class ParsimonyFactsSessionHarness : IDisposable
         var claimed = new JobClaims(_database).Claim(_projectKey, "parsimony-facts-session",
             JobTimestamp.FormatUtc(DateTimeOffset.UtcNow), TimeSpan.FromMinutes(5));
         Assert.NotNull(claimed);
+        var captureDir = Path.Combine(_root, "captured-bundle");
         var handler = RetainedFacts.Handler(_database, _baselines, _projectKey, _project,
-            new RunnerOptions { Root = Path.Combine(_root, "worker"), ParserPath = parserPath }, invoker);
+            new RunnerOptions { Root = Path.Combine(_root, "worker"), ParserPath = parserPath }, invoker,
+            captureDir: captureDir);
         var outcome = await handler.RunAsync(new ClaimedJob(_jobs, claimed), CancellationToken.None);
         Assert.Equal(JobStatus.Completed, outcome!.Status);
 
-        using var result = JsonDocument.Parse(outcome.ResultJson!);
-        var bundleId = result.RootElement.GetProperty("bundleId").GetString()!;
-        var bundle = new ParsimonyBundleRepository(_database).Get(bundleId)!;
+        var bundle = RetainedFacts.LoadCaptured(_database, outcome.ResultJson!, captureDir);
+        var bundleId = bundle.BundleId;
         addFacts(bundle.GrammarFactsPath);
         var evidenceSha = bundle.EvidenceSha256;
         if (editEvidence is not null)
