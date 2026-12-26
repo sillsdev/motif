@@ -230,6 +230,17 @@ public sealed record RejectionTraceEvent(
     /// <summary>How many unmet environments the cap left out; omitted from JSON when none.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public int UnmetOmitted { get; init; }
+
+    /// <summary>
+    /// For <c>lookup_features</c>: the syntactic feature paths where <c>required</c> and <c>actual</c> clash, capped at
+    /// <see cref="WhyNotLimits.MaxFeatures"/>; null when absent or for any other reason.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<WhyNotFeature>? FeatureClashes { get; init; }
+
+    /// <summary>How many feature clashes the cap left out; omitted from JSON when none.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int FeatureClashesOmitted { get; init; }
 }
 
 /// <summary>An object an event names besides its subject.</summary>

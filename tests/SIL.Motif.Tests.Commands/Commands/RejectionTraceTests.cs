@@ -790,13 +790,192 @@ public sealed class RejectionTraceTests
 
         var parser = Expected(WhyNotFixtures.Report(WhyNotFixtures.NoMorphMatchWithGuids));
         var tied = WhyNotTraceStops.Apply(parser, projected).Candidates[0].Rejection!;
-        Assert.Equal("no_morph_match", tied.Kind);
+        Assert.Equal("feature_clash", tied.Kind);
+        Assert.Equal("trace_recorded", tied.Provenance);
+        Assert.Equal(G(0x111), tied.Target!.FieldWorksGuid);
         Assert.Contains(Canon(70) + "=" + Canon(71), tied.Plain, StringComparison.Ordinal);
         Assert.DoesNotContain("(not tied to sal)", tied.Plain, StringComparison.Ordinal);
+        Assert.DoesNotContain("also recorded:", tied.Plain, StringComparison.Ordinal);
 
         var untiedParser = Expected(WhyNotFixtures.Report(WhyNotFixtures.NoMorphMatch));
         var untied = WhyNotTraceStops.Apply(untiedParser, projected).Candidates[0].Rejection!;
+        Assert.Equal("no_morph_match", untied.Kind);
         Assert.Contains("(not tied to sal)", untied.Plain, StringComparison.Ordinal);
+    }
+
+    private static JsonObject SynFeature(int pathGuid, int valueGuid) => new()
+    {
+        ["domain"] = "syntactic",
+        ["path"] = new JsonArray(new JsonObject { ["kind"] = "feature", ["key"] = G(pathGuid) }),
+        ["values"] = new JsonArray(new JsonObject { ["kind"] = "value", ["key"] = G(valueGuid) }),
+    };
+
+    private static JsonObject RequiredSynFeature(int pathGuid, int valueGuid, int order, string polarity = "required") => new()
+    {
+        ["feature"] = SynFeature(pathGuid, valueGuid),
+        ["polarity"] = polarity,
+        ["order"] = order,
+        ["group"] = null,
+    };
+
+    [Fact]
+    public void LookupFeaturesV0540DiffsBeyondCapAndUpgradesTiedCandidateWithoutDuplicatingInRest()
+    {
+        var trace = new Trace()
+            .Authored("entry", 0x100)
+            .Allomorph("sal", 0x111, 0x100, 0x201);
+        var required = new JsonArray();
+        var actual = new JsonArray();
+        // First 9 features match (exceeding SentenceFeatureCap = 8); feature 10 clashes.
+        for (var i = 0; i < 9; i++)
+        {
+            var f = 100 + i * 2;
+            var v = 101 + i * 2;
+            trace.Authored("feature", f).Authored("value", v);
+            required.Add(RequiredSynFeature(f, v, i));
+            actual.Add(SynFeature(f, v));
+        }
+        trace.Authored("feature", 150).Authored("value", 151).Authored("value", 152);
+        required.Add(RequiredSynFeature(150, 151, 9));
+        actual.Add(SynFeature(150, 152));
+        var operands = new JsonObject
+        {
+            ["kind"] = "features", ["status"] = "captured",
+            ["required"] = required, ["actual"] = actual,
+        };
+        trace.Path(0, "intermediate", parent: null)
+            .Path(1, "rejected", firstReject: 0)
+            .Event(0, 1, "reject", "lookup", "lookup_features", operands,
+                ("subject", "entry", G(0x100)),
+                ("candidate", "allomorph", Key("allomorph", "sal")));
+
+        var projected = Project(trace.Completed());
+        var ev = projected.Paths.Single().EarliestRejection!;
+        Assert.Equal("entry", ev.Subject.Kind);
+        Assert.Contains($"Entry {Canon(0x100)} (allomorph {Canon(0x111)})", ev.Sentence, StringComparison.Ordinal);
+        Assert.Contains($"{Canon(150)} (required {Canon(151)}, had {Canon(152)})", ev.Sentence, StringComparison.Ordinal);
+        Assert.DoesNotContain(Canon(100), ev.Sentence, StringComparison.Ordinal);
+        var clash = Assert.Single(ev.FeatureClashes!);
+        Assert.Equal(new WhyNotFeature(Canon(150), Canon(151), Canon(152)), clash);
+        Assert.Equal(0, ev.FeatureClashesOmitted);
+
+        var parser = Expected(WhyNotFixtures.Report(WhyNotFixtures.NoMorphMatchWithGuids));
+        var upgraded = WhyNotTraceStops.Apply(parser, projected).Candidates[0].Rejection!;
+        Assert.Equal("feature_clash", upgraded.Kind);
+        Assert.Equal("trace_recorded", upgraded.Provenance);
+        Assert.Equal("allomorph", upgraded.Target!.Type);
+        Assert.Equal(G(0x111), upgraded.Target.FieldWorksGuid);
+        Assert.Equal([clash], upgraded.Features);
+        Assert.Equal(0, upgraded.FeaturesOmitted);
+        Assert.Contains($"{Canon(150)} (required {Canon(151)}, had {Canon(152)})", upgraded.Plain, StringComparison.Ordinal);
+        Assert.DoesNotContain("also recorded:", upgraded.Plain, StringComparison.Ordinal);
+
+        var untiedParser = Expected(WhyNotFixtures.Report(WhyNotFixtures.NoMorphMatch));
+        var untied = WhyNotTraceStops.Apply(untiedParser, projected).Candidates[0].Rejection!;
+        Assert.Equal("no_morph_match", untied.Kind);
+        Assert.Contains("(not tied to sal)", untied.Plain, StringComparison.Ordinal);
+        Assert.Contains($"{Canon(150)} (required {Canon(151)}, had {Canon(152)})", untied.Plain, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LookupFeaturesCapsStructuredClashesAtMaxFeaturesAndFallsBackWhenNoDiff()
+    {
+        var trace = new Trace().Authored("entry", 0x100).Allomorph("sal", 0x111, 0x100, 0x201);
+        var required = new JsonArray();
+        var actual = new JsonArray();
+        for (var i = 0; i < 10; i++)
+        {
+            var f = 200 + i * 3;
+            var vr = 201 + i * 3;
+            var va = 202 + i * 3;
+            trace.Authored("feature", f).Authored("value", vr).Authored("value", va);
+            required.Add(RequiredSynFeature(f, vr, i));
+            actual.Add(SynFeature(f, va));
+        }
+        trace.Path(0, "intermediate", parent: null)
+            .Path(1, "rejected", firstReject: 0)
+            .Event(0, 1, "reject", "lookup", "lookup_features",
+                new JsonObject { ["required"] = required, ["actual"] = actual },
+                ("subject", "entry", G(0x100)),
+                ("candidate", "allomorph", Key("allomorph", "sal")));
+
+        var projected = Project(trace.Completed());
+        var ev = projected.Paths.Single().EarliestRejection!;
+        Assert.Equal(WhyNotLimits.MaxFeatures, ev.FeatureClashes!.Count);
+        Assert.Equal(2, ev.FeatureClashesOmitted);
+        Assert.Contains("and 2 more", ev.Sentence, StringComparison.Ordinal);
+        var upgraded = WhyNotTraceStops.Apply(Expected(WhyNotFixtures.Report(WhyNotFixtures.NoMorphMatchWithGuids)), projected)
+            .Candidates[0].Rejection!;
+        Assert.Equal(WhyNotLimits.MaxFeatures, upgraded.Features.Count);
+        Assert.Equal(2, upgraded.FeaturesOmitted);
+
+        var matching = new Trace().Authored("entry", 0x100).Authored("feature", 300).Authored("value", 301)
+            .Path(0, "intermediate", parent: null).Path(1, "rejected", firstReject: 0)
+            .Event(0, 1, "reject", "lookup", "lookup_features",
+                new JsonObject
+                {
+                    ["required"] = new JsonArray(RequiredSynFeature(300, 301, 0)),
+                    ["actual"] = new JsonArray(SynFeature(300, 301)),
+                },
+                ("subject", "entry", G(0x100)));
+        var fallback = Project(matching.Completed()).Paths.Single().EarliestRejection!;
+        Assert.Null(fallback.FeatureClashes);
+        Assert.Contains($"(requires [{Canon(300)}={Canon(301)}]; has [{Canon(300)}={Canon(301)}])", fallback.Sentence, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LookupFeaturesTiesVariantCandidateThroughRelatedAllomorphMsaAndForm()
+    {
+        const int varEntry = 0x500;
+        const int varForm = 0x511;
+        const int mainMsa = 0x601;
+        const int otherMsa = 0x602;
+        var trace = new Trace()
+            .Authored("entry", varEntry)
+            .Authored("feature", 400).Authored("value", 401)
+            .Allomorph("var", varForm, varEntry, mainMsa)
+            .Path(0, "intermediate", parent: null)
+            .Path(1, "rejected", firstReject: 0)
+            .Event(0, 1, "reject", "lookup", "lookup_features",
+                new JsonObject
+                {
+                    ["required"] = new JsonArray(RequiredSynFeature(400, 401, 0)),
+                    ["actual"] = new JsonArray(),
+                },
+                ("subject", "entry", G(varEntry)),
+                ("candidate", "allomorph", Key("allomorph", "var")));
+
+        var baseCandidate = Expected(WhyNotFixtures.Report(WhyNotFixtures.NoMorphMatchWithGuids)).Candidates[0];
+        var variantCandidate = baseCandidate with
+        {
+            Index = 0, Candidate = "varMain",
+            Rejection = baseCandidate.Rejection! with
+            {
+                Morphs = [new WhyNotMorph("varMain", null, G(varEntry), G(mainMsa), G(varForm))],
+                Target = null,
+            },
+        };
+        var sameEntrySibling = baseCandidate with
+        {
+            Index = 1, Candidate = "varOther",
+            Rejection = baseCandidate.Rejection! with
+            {
+                Morphs = [new WhyNotMorph("varOther", null, G(varEntry), G(otherMsa), null)],
+                Target = null,
+            },
+        };
+        var response = Expected(WhyNotFixtures.Report(WhyNotFixtures.NoMorphMatchWithGuids)) with
+        {
+            Candidates = [variantCandidate, sameEntrySibling],
+        };
+
+        var results = WhyNotTraceStops.Apply(response, Project(trace.Completed())).Candidates;
+
+        Assert.Equal("feature_clash", results[0].Rejection!.Kind);
+        Assert.Equal(G(varForm), results[0].Rejection!.Target!.FieldWorksGuid);
+        Assert.Equal([new WhyNotFeature(Canon(400), Canon(401), "none")], results[0].Rejection!.Features);
+        Assert.Equal("no_morph_match", results[1].Rejection!.Kind);
+        Assert.Contains("(not tied to varOther)", results[1].Rejection!.Plain, StringComparison.Ordinal);
     }
 
     private sealed class CapturingInvoker(Func<PanGlossRequest, PanGlossOutcome> respond) : IPanGlossInvoker

@@ -425,10 +425,12 @@ internal sealed class FwdataLexicon
             FormsOf(entry, forms), [.. entry.Msas.Select(msa => (msa, msaClass.GetValueOrDefault(msa) ?? ""))],
             [.. entry.Senses.Select(id => (id, senses.GetValueOrDefault(id)?.Msa))],
             [.. (entry.Lexeme is null ? [] : new[] { entry.Lexeme }).Concat(entry.Alternates)],
-            [.. entry.EntryRefs.Select(id => entryRefs.GetValueOrDefault(id))
-                .Where(entryRef => entryRef is { RefType: SIL.LCModel.LexEntryRefTags.krtVariant })
-                .SelectMany(entryRef => entryRef!.Components)
-                .Distinct(StringComparer.OrdinalIgnoreCase)])).ToList();
+            entry.Senses.Count == 0
+                ? [.. entry.EntryRefs.Select(id => entryRefs.GetValueOrDefault(id))
+                    .Where(entryRef => entryRef is { RefType: SIL.LCModel.LexEntryRefTags.krtVariant })
+                    .SelectMany(entryRef => entryRef!.Components)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)]
+                : [])).ToList();
         return new FwdataLexicon
         {
             Analyses = rows, Allomorphs = allomorphs, Categories = allCategories, Forms = new LexiconForms(known, KnownIds(objectIds!)),

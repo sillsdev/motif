@@ -51,4 +51,32 @@ public sealed class WhyNotRecordedRenderTests
         Assert.Contains("other_gate at position 1 (derived).", text, StringComparison.Ordinal);
         Assert.Contains("Gate: disjunctive_allomorph.", text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void AFeatureClashRejectionRendersEachClashingFeatureAndTarget()
+    {
+        var response = new SIL.Motif.Contract.Responses.WhyNotResponse(
+            "w", "baseline", "pangloss.whynot", ["no_morph_match"],
+            [
+                new SIL.Motif.Contract.Responses.WhyNotCandidateResult(
+                    0, "sal", "rejected", null,
+                    new SIL.Motif.Contract.Responses.WhyNotRejection(
+                        "feature_clash",
+                        "Expected sal: on a path for this word, entry e1 (allomorph f1): feature clash on case (required nom, had acc).",
+                        0, "trace_recorded", [], 0,
+                        new SIL.Motif.Contract.Responses.WhyNotTarget("allomorph", "f1", "00000000-0000-0000-0000-000000000111", "00000000-0000-0000-0000-000000000111"),
+                        null, null,
+                        [new SIL.Motif.Contract.Responses.WhyNotFeature("case", "nom", "acc")],
+                        1, null),
+                    null, null),
+            ],
+            0, new SIL.Motif.Contract.Responses.WhyNotBound(1, 0, 0));
+
+        var text = WhyNotRenderer.Render(response);
+
+        Assert.Contains("feature_clash at position 0 (trace_recorded).", text, StringComparison.Ordinal);
+        Assert.Contains("Object: allomorph f1; FieldWorks: 00000000-0000-0000-0000-000000000111.", text, StringComparison.Ordinal);
+        Assert.Contains("Feature case: required nom, had acc.", text, StringComparison.Ordinal);
+        Assert.Contains("and 1 more feature clash(es); see --json.", text, StringComparison.Ordinal);
+    }
 }
