@@ -82,6 +82,9 @@ public static class TrialWorkflow
                     (mode == BaselineMode.Required || baseline.Refusal!.Code == RefusalCodes.ChangeRefreshRequired))
                     return CommandOutcome<TrialEnqueued>.Refused(baseline.Refusal!);
             }
+            var expectations = ResolveExpectations(request);
+            if (!expectations.Succeeded) return CommandOutcome<TrialEnqueued>.Refused(expectations.Refusal!);
+            request = expectations.Value!;
             // The words are the Affected Set, computed once the Baseline is current.
             TrialAffectedFreeze.BaselineRowRepair? repair = request.BaselineAssessmentIds is not null ? null
                 : (words, limits, screened) => TrialBaselines.MeasureMissingRows(request, words, managedRoot, parserPath, limits,
@@ -157,6 +160,36 @@ public static class TrialWorkflow
         }
         if (!queued.Succeeded) return CommandOutcome<TrialEnqueued>.Refused(queued.Refusal!);
         return CommandOutcome<TrialEnqueued>.Success(new TrialEnqueued(queued.Value!, warning));
+    }
+
+    private static CommandOutcome<EnqueueTrialRequest> ResolveExpectations(EnqueueTrialRequest request)
+    {
+        if (request.ExpectedLosses is not { Count: > 0 } &&
+            request.ExpectedGoldDoubled is not { Count: > 0 } &&
+            request.ExpectedCapped is not { Count: > 0 } &&
+            request.ExpectedGain is not { Count: > 0 } &&
+            request.ExpectedOpen is not { Count: > 0 })
+            return CommandOutcome<EnqueueTrialRequest>.Success(request);
+        var index = SIL.Motif.Commands.Queries.ScriptSpellingLookup.ReadIndex(request.FwDataPath);
+        if (index.IsEmpty) return CommandOutcome<EnqueueTrialRequest>.Success(request);
+        var rLoss = SIL.Motif.Commands.Queries.ScriptSpellingLookup.ResolveWordLines(index, request.ExpectedLosses);
+        if (!rLoss.Succeeded) return CommandOutcome<EnqueueTrialRequest>.Refused(rLoss.Refusal!);
+        var rGold = SIL.Motif.Commands.Queries.ScriptSpellingLookup.ResolveWordLines(index, request.ExpectedGoldDoubled);
+        if (!rGold.Succeeded) return CommandOutcome<EnqueueTrialRequest>.Refused(rGold.Refusal!);
+        var rCapped = SIL.Motif.Commands.Queries.ScriptSpellingLookup.ResolveWordLines(index, request.ExpectedCapped);
+        if (!rCapped.Succeeded) return CommandOutcome<EnqueueTrialRequest>.Refused(rCapped.Refusal!);
+        var rGain = SIL.Motif.Commands.Queries.ScriptSpellingLookup.ResolveWordLines(index, request.ExpectedGain);
+        if (!rGain.Succeeded) return CommandOutcome<EnqueueTrialRequest>.Refused(rGain.Refusal!);
+        var rOpen = SIL.Motif.Commands.Queries.ScriptSpellingLookup.ResolveWordLines(index, request.ExpectedOpen);
+        if (!rOpen.Succeeded) return CommandOutcome<EnqueueTrialRequest>.Refused(rOpen.Refusal!);
+        return CommandOutcome<EnqueueTrialRequest>.Success(request with
+        {
+            ExpectedLosses = rLoss.Value,
+            ExpectedGoldDoubled = rGold.Value,
+            ExpectedCapped = rCapped.Value,
+            ExpectedGain = rGain.Value,
+            ExpectedOpen = rOpen.Value,
+        });
     }
 
     private static Refusal Unavailable(string reason) => new(RefusalCodes.DifferenceNoBefore, FailureReason.Refused,

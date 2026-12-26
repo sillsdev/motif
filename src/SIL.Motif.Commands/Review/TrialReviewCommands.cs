@@ -180,6 +180,25 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         // A declaration on another build's Trial could authorize nothing.
         if (declares && TrialBuildCheck.RefuseJob(_database, _database.Project.FullFwDataPath, request.ProposalId, job.JobId, parserPath) is { } differs)
             return CommandOutcome<TrialReviewResult>.Refused(differs);
+        var (expectedLosses, expectedGoldDoubled, expectedCapped, expectedOpen) =
+            (request.ExpectedLosses, request.ExpectedGoldDoubled, request.ExpectedCapped, request.ExpectedOpen);
+        if (declares)
+        {
+            var index = SIL.Motif.Commands.Queries.ScriptSpellingLookup.ReadIndex(_database, _database.Project);
+            if (!index.IsEmpty)
+            {
+                var rLoss = SIL.Motif.Commands.Queries.ScriptSpellingLookup.ResolveWordLines(index, expectedLosses);
+                if (!rLoss.Succeeded) return CommandOutcome<TrialReviewResult>.Refused(rLoss.Refusal!);
+                var rGold = SIL.Motif.Commands.Queries.ScriptSpellingLookup.ResolveWordLines(index, expectedGoldDoubled);
+                if (!rGold.Succeeded) return CommandOutcome<TrialReviewResult>.Refused(rGold.Refusal!);
+                var rCapped = SIL.Motif.Commands.Queries.ScriptSpellingLookup.ResolveWordLines(index, expectedCapped);
+                if (!rCapped.Succeeded) return CommandOutcome<TrialReviewResult>.Refused(rCapped.Refusal!);
+                var rOpen = SIL.Motif.Commands.Queries.ScriptSpellingLookup.ResolveWordLines(index, expectedOpen);
+                if (!rOpen.Succeeded) return CommandOutcome<TrialReviewResult>.Refused(rOpen.Refusal!);
+                (expectedLosses, expectedGoldDoubled, expectedCapped, expectedOpen) =
+                    (rLoss.Value, rGold.Value, rCapped.Value, rOpen.Value);
+            }
+        }
         if (request.ExpectedDeclaredSets is { } expectedText)
         {
             var expectedSets = DeclaredWordSets.NormalizeDigest(expectedText);
@@ -197,8 +216,8 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         }
         try
         {
-            var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(job.JobId, request.ExpectedLosses,
-                request.ExpectedGoldDoubled, request.ExpectedCapped, request.DeclaredBy, request.ExpectedOpen), ct).ConfigureAwait(false);
+            var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(job.JobId, expectedLosses,
+                expectedGoldDoubled, expectedCapped, request.DeclaredBy, expectedOpen), ct).ConfigureAwait(false);
             return Read(new ReviewReadRequest(request.ProjectKey, request.ProposalId, ReportId: id.Value));
         }
         catch (ReviewReportMovedException exception)

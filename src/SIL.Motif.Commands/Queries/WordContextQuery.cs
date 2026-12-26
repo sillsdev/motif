@@ -30,6 +30,9 @@ public static class WordContextQuery
                 return Refused("word-context.baseline-changed", FailureReason.Refused,
                     "The Baseline changed before this word was read. Refresh the evidence and try again.");
             if (baseline is null) return CommandOutcome<WordContextResponse>.Success(new(word, false));
+            var resolved = ScriptSpellingLookup.ResolveWord(database, project, word);
+            if (!resolved.Succeeded) return CommandOutcome<WordContextResponse>.Refused(resolved.Refusal!);
+            word = resolved.Value!.Normalize(System.Text.NormalizationForm.FormD);
             if (!File.Exists(baseline.FwDataPath))
                 return Refused("word-context.baseline-unavailable", FailureReason.StoreInconsistent,
                     "The exact Baseline file is unavailable. Capture a new Baseline to read its analyses.");
