@@ -8,6 +8,11 @@ namespace SIL.Motif.Contract.Gdr;
 /// <param name="Name">The name, in NFC.</param>
 public sealed record GuideFrameEntry(string Kind, string Name);
 
+/// <summary>One paragraph of the Frame part, with whether its style already supplies a bullet.</summary>
+/// <param name="Text">The paragraph's text.</param>
+/// <param name="IsBulleted">True when a bulleted-list style supplies the bullet.</param>
+public sealed record GuideFrameParagraph(string Text, bool IsBulleted);
+
 /// <summary>
 /// The Frame part of a Grammar Guide: one bullet per grammar object it names, written as
 /// <c>- Noun (word class)</c>. A paragraph that does not end in a kind in brackets is prose and names nothing.
@@ -26,13 +31,20 @@ public sealed partial class GuideFrame
     public static GuideFrame Parse(IEnumerable<string> paragraphs)
     {
         ArgumentNullException.ThrowIfNull(paragraphs);
+        return Parse(paragraphs.Select(text => new GuideFrameParagraph(text, IsBulleted: false)));
+    }
+
+    /// <summary>Reads the entries from the styled paragraphs of the Frame part and its sections.</summary>
+    public static GuideFrame Parse(IEnumerable<GuideFrameParagraph> paragraphs)
+    {
+        ArgumentNullException.ThrowIfNull(paragraphs);
         var seen = new HashSet<GuideFrameEntry>();
         var entries = new List<GuideFrameEntry>();
         foreach (var paragraph in paragraphs)
         {
-            // Strip at most one bullet marker followed by whitespace so names like '-' or '-a' survive.
-            var line = paragraph.Trim();
-            if (line.Length >= 2 && line[0] is '-' or '*' or '•' && char.IsWhiteSpace(line[1]))
+            // Strip a leading bullet marker only when no bulleted-list style supplies the bullet.
+            var line = paragraph.Text.Trim();
+            if (!paragraph.IsBulleted && line.Length >= 2 && line[0] is '-' or '*' or '•' && char.IsWhiteSpace(line[1]))
                 line = line[1..].TrimStart();
             var match = EntryPattern().Match(line);
             if (!match.Success) continue;

@@ -59,6 +59,28 @@ public class GuideFrameTests
             frame.Entries);
     }
 
+    [Fact]
+    public void ABulletedParagraphKeepsLeadingBulletCharactersAsPartOfTheName()
+    {
+        var frame = GuideFrame.Parse([
+            new GuideFrameParagraph("- (phoneme)", IsBulleted: true),
+            new GuideFrameParagraph("* (phoneme)", IsBulleted: true),
+            new GuideFrameParagraph("• (phoneme)", IsBulleted: true),
+            new GuideFrameParagraph("Noun (word class)", IsBulleted: true),
+            new GuideFrameParagraph("- - (phoneme)", IsBulleted: false),
+            new GuideFrameParagraph("- (slot)", IsBulleted: false),
+        ]);
+
+        Assert.Equal(
+            [
+                new("phoneme", "-"),
+                new("phoneme", "*"),
+                new("phoneme", "•"),
+                new("word class", "Noun"),
+            ],
+            frame.Entries);
+    }
+
     [Theory]
     [InlineData("- (phoneme)")]
     [InlineData("* (phoneme)")]

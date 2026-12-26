@@ -8,6 +8,7 @@ using SIL.Motif.Contract.Gdr;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.RichText;
 using SIL.TextEditing;
 using SIL.TextEditing.LCModel;
 using SIL.TextEditing.Markdown;
@@ -52,22 +53,27 @@ public static class GdrReader
             ? Real(cache, first.Name)
             : null;
 
+    private static readonly string BulletedListStyle = MotifMarkdownStyles.Names().BulletedList;
+
     /// <summary>
     /// The text paragraphs of the Frame, the top-level Guide part titled <see cref="GdrTemplate.FramePartTitle"/>, and of the sections
     /// under it; null when the Guide has no Frame.
     /// </summary>
-    internal static IReadOnlyList<string>? FrameParagraphs(LcmCache cache)
+    internal static IReadOnlyList<GuideFrameParagraph>? FrameParagraphs(LcmCache cache)
     {
         var entries = Records(cache).ToArray();
         var frames = entries.Where(entry => entry.Parent is null && GuideFrame.IsFrameTitle(Real(cache, entry.Record.Name))).ToArray();
         if (frames.Length == 0) return null;
         var inside = frames.Select(entry => entry.Record.Guid).ToHashSet();
-        var paragraphs = new List<string>();
+        var paragraphs = new List<GuideFrameParagraph>();
         foreach (var entry in entries)
         {
             if (entry.Parent is { } parent && inside.Contains(parent.Guid)) inside.Add(entry.Record.Guid);
             if (!inside.Contains(entry.Record.Guid)) continue;
-            paragraphs.AddRange(entry.Record.DiscussionOA?.ParagraphsOS.OfType<IStTxtPara>().Select(p => p.Contents.Text ?? "") ?? []);
+            paragraphs.AddRange(entry.Record.DiscussionOA?.ParagraphsOS.OfType<IStTxtPara>()
+                .Select(p => new GuideFrameParagraph(
+                    p.Contents.Text ?? "",
+                    string.Equals(p.StyleName, BulletedListStyle, StringComparison.Ordinal))) ?? []);
         }
         return paragraphs;
     }

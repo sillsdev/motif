@@ -60,7 +60,7 @@ public sealed class GuideFrameCheckTests(PristineProjectFixture pristine)
     {
         var objects = Enumerable.Range(0, 500).Select(index => E("phoneme", "p" + index)).ToArray();
 
-        var (findings, coverage) = GuideFrameCheck.Compare(GuideFrame.Parse([]), objects);
+        var (findings, coverage) = GuideFrameCheck.Compare(GuideFrame.Parse(Array.Empty<string>()), objects);
 
         var json = JsonSerializer.Serialize(new { findings, coverage });
         Assert.True(json.Length < 2048, json.Length.ToString());
@@ -289,6 +289,20 @@ public sealed class GuideFrameCheckTests(PristineProjectFixture pristine)
         var unnamed = Assert.Single(unnamedFindings, item => item.Kind == "phoneme");
         Assert.Equal((GdrSyncCodes.FrameObjectUnnamed, "-"), (unnamed.Code, Assert.Single(unnamed.Subjects)));
         Assert.Contains(unnamedCoverage, item => item is { Kind: "Frame phoneme", Objects: 1, Covered: 0 });
+
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var paragraph = cache.ServiceLocator.GetInstance<ICmPossibilityListRepository>().AllInstances()
+                .Single(item => item.Name.get_String(cache.DefaultAnalWs).Text == GdrReader.ListName)
+                .PossibilitiesOS[0].DiscussionOA.ParagraphsOS.OfType<IStTxtPara>().Single();
+            var rules = TsStringUtils.MakePropsBldr();
+            rules.SetStrPropValue((int)FwTextPropType.ktptNamedStyle, "Bulleted List");
+            paragraph.StyleRules = rules.GetTextProps();
+        });
+
+        var (styledFindings, styledCoverage) = GuideFrameCheck.Check(cache);
+        Assert.DoesNotContain(styledFindings, item => item.Kind == "phoneme");
+        Assert.Contains(styledCoverage, item => item is { Kind: "Frame phoneme", Objects: 1, Covered: 1 });
     }
 
     [Fact]

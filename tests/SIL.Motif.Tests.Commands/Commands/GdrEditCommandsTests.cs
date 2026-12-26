@@ -1335,6 +1335,75 @@ public sealed class GdrEditCommandsTests(
         Assert.Equal(RefusalCodes.GdrMarkdownInvalid, refused.Refusal!.Code);
     }
 
+    [Fact]
+    public void AnEscapedBulletPhonemeInTheFramePassesGuideEditShowAndCheck()
+    {
+        string path;
+        using (var cache = pristine.NewScratch())
+        {
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var services = cache.ServiceLocator;
+                var ws = cache.DefaultAnalWs;
+                var set = services.GetInstance<IPhPhonemeSetFactory>().Create();
+                cache.LangProject.PhonologicalDataOA.PhonemeSetsOS.Add(set);
+                var phoneme = services.GetInstance<IPhPhonemeFactory>().Create();
+                set.PhonemesOC.Add(phoneme);
+                phoneme.Name.set_String(ws, "-");
+                var code = services.GetInstance<IPhCodeFactory>().Create();
+                phoneme.CodesOS.Add(code);
+                code.Representation.set_String(ws, "-");
+
+                var list = services.GetInstance<ICmPossibilityListFactory>().CreateUnowned(GdrReader.ListName, ws);
+                var sounds = services.GetInstance<ICmPossibilityFactory>().Create();
+                list.PossibilitiesOS.Add(sounds);
+                sounds.Abbreviation.set_String(ws, "GDR-1");
+                sounds.Name.set_String(ws, "Sounds and spelling");
+                var frame = services.GetInstance<ICmPossibilityFactory>().Create();
+                list.PossibilitiesOS.Add(frame);
+                frame.Abbreviation.set_String(ws, "GDR-2");
+                frame.Name.set_String(ws, "Frame");
+            });
+            path = cache.ProjectId.Path;
+            new FwDataProjectLoader().SavePrivate(cache);
+        }
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
+
+        var nested = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", "- - (phoneme)"), TestActors.Person);
+        Assert.False(nested.Succeeded);
+        Assert.Equal(RefusalCodes.GdrMarkdownInvalid, nested.Refusal!.Code);
+
+        var staged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", "- \\- (phoneme)\n- SeededNoun (word class)"), TestActors.Person);
+        Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        var applied = Apply(path);
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+        var recaptured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path));
+        Assert.True(recaptured.Succeeded, recaptured.Refusal?.Message);
+
+        var stored = GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-2"));
+        Assert.True(stored.Succeeded, stored.Refusal?.Message);
+        Assert.Equal(2, stored.Value!.Discussion.Count);
+        var paragraph = stored.Value.Discussion[0];
+        Assert.Equal("Bulleted List", paragraph.Style);
+        Assert.Equal("- (phoneme)", string.Concat(paragraph.Runs.Select(run => run.Text)));
+
+        var shown = GdrQuery.ShowMarkdown(new GdrShowRequest(path, "GDR-2"),
+            Path.GetFileNameWithoutExtension(path), TestActors.Person);
+        Assert.True(shown.Succeeded, shown.Refusal?.Message);
+        Assert.Contains(@"\- (phoneme)", shown.Value, StringComparison.Ordinal);
+
+        var roundTrip = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", shown.Value!), TestActors.Person);
+        Assert.True(roundTrip.Succeeded, roundTrip.Refusal?.Message);
+        Assert.Equal(0, roundTrip.Value!.OperationCount);
+        Assert.Empty(roundTrip.Value.Fields);
+
+        var checkedResult = GdrQuery.Check(new GdrCheckRequest(path, RunBlocks: false), TestActors.Person);
+        Assert.True(checkedResult.Succeeded, checkedResult.Refusal?.Message);
+        Assert.True(checkedResult.Value!.InSync,
+            string.Join("; ", checkedResult.Value.Findings.Select(f => $"{f.Code}: {f.Message}")));
+        Assert.Empty(checkedResult.Value.Findings);
+    }
+
     private string ProjectWithGdrs(Action<LcmCache>? alsoSeed = null)
     {
         if (alsoSeed is null) return shared.RestorePlain(pristine);
