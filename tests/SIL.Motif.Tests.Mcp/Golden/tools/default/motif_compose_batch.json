@@ -11144,6 +11144,10 @@
                         "null"
                       ],
                       "description": "Id of the class to set, or null to clear it."
+                    },
+                    "clearFeatures": {
+                      "type": "boolean",
+                      "description": "Optional boolean (default false). When true, clears the stem analysis\u0027s MsFeatures alongside the class edit."
                     }
                   },
                   "additionalProperties": false,
