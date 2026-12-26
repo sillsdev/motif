@@ -153,7 +153,7 @@ public static class TrialReviewReads
         string projectPath, string productVersion, string proposal, string job, TimeSpan timeout,
         CancellationToken cancellationToken = default, string? parserPath = null) =>
         JobWait.RunStoreWithinAsync(() => ReadJob(projectPath, productVersion, proposal, job, parserPath), job, timeout,
-            cancellationToken).GetAwaiter().GetResult();
+            cancellationToken, startsJob: true).GetAwaiter().GetResult();
 
     /// <summary>The words a report's rows name, when the report can list them.</summary>
     /// <param name="LostWords">Words that went from analysed to no analysis, or lost a confirmed reading.</param>
