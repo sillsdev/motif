@@ -161,9 +161,9 @@ public sealed class FormsQueryCommandTests
             var binding = ProjectStoreCommand.Run(path, "1.0", (database, _) =>
             {
                 using var connection = database.OpenConnection();
-                using var transaction = connection.BeginTransaction();
-                QuerySnapshotStore.BindBundle(connection, transaction, "first", "grammar", "retained");
-                transaction.Commit();
+                using var command = connection.CreateCommand();
+                command.CommandText = "UPDATE query_snapshot SET BundleId='retained' WHERE TrialId='first' AND GrammarHash='grammar';";
+                command.ExecuteNonQuery();
                 return CommandOutcome<string>.Success("ok");
             });
             Assert.True(binding.Succeeded, binding.Refusal?.Message);

@@ -950,8 +950,6 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
             Assert.Equal(serial!.Status, concurrent.Status);
             Assert.Equal(serial.Category, concurrent.Category);
             Assert.Equal(serial.ResultJson, concurrent.ResultJson);
-            Assert.Empty(new EvidenceArtifactPublisher(Path.Combine(_root, "worker"), _projectKey)
-                .ListWorkingDirectories());
             AssertNoBundleState(Path.Combine(_root, "worker"));
             Assert.True(unobserved.Count == 0, string.Join("\n", unobserved));
         }

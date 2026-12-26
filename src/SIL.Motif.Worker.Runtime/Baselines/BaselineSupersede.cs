@@ -9,13 +9,12 @@ namespace SIL.Motif.Worker.Baselines;
 
 /// <summary>What releasing a replaced Baseline removed, and whether any of it is still to do.</summary>
 /// <param name="Baselines">Baseline folders removed.</param>
-/// <param name="Bundles">Parsimony bundles removed.</param>
 /// <param name="Pending">The digests still to release because the lease or a store was not available.</param>
-public sealed record BaselineSupersedeResult(int Baselines, int Bundles, IReadOnlyList<string> Pending);
+public sealed record BaselineSupersedeResult(int Baselines, IReadOnlyList<string> Pending);
 
 /// <summary>
-/// Removes the published Baseline a new capture replaced, with the Parsimony bundles built on it, once the new
-/// Baseline's row has committed. Anything a Job, Dry Run, Receipt, Report, pin or another project still names stays.
+/// Removes the published Baseline a new capture replaced once the new Baseline's row has committed. Anything a
+/// Job, Dry Run, Receipt, Report, pin or another project still names stays.
 /// </summary>
 public static class BaselineSupersede
 {
@@ -27,16 +26,10 @@ public static class BaselineSupersede
         IReadOnlyCollection<string> digests, ProjectParseLease lease, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(lease);
-        if (digests.Count == 0) return new BaselineSupersedeResult(0, 0, []);
-        var bundles = 0;
-        var cleaner = new EvidenceRetentionCleaner(new EvidenceArtifactRepository(database), WorkspaceOwnership.Bootstrap(root));
-        foreach (var digest in digests)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            bundles += cleaner.CleanReplacedBaseline(projectKey, digest).DeletedBundleIds.Count;
-        }
+        _ = projectKey;
+        if (digests.Count == 0) return new BaselineSupersedeResult(0, []);
         var removed = UserDataSweep.ReleaseBaselines(root, database.FullPath, digests, cancellationToken, out var deferred);
-        return new BaselineSupersedeResult(removed, bundles, deferred ? [.. digests] : []);
+        return new BaselineSupersedeResult(removed, deferred ? [.. digests] : []);
     }
 
     /// <summary>

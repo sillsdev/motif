@@ -38,9 +38,8 @@ internal static class RetainedFacts
 
     public static ParsimonyJobHandler Handler(MotifDatabase database, BaselineRepository baselines, string projectKey,
         ProjectLocator project, RunnerOptions options, IPanGlossInvoker invoker,
-        IEvidencePublicationHooks? publicationHooks = null, Action<string>? factsIntegrity = null,
-        string? captureDir = null) =>
-        new(database, baselines, projectKey, project, options, invoker, publicationHooks,
+        Action<string>? factsIntegrity = null, string? captureDir = null) =>
+        new(database, baselines, projectKey, project, options, invoker,
             Checks(factsIntegrity, captureDir), FileDigestCache.Shared);
 
     public static ParsimonyCandidateEvidenceBuilder Builder(MotifDatabase database, string projectKey,
@@ -69,3 +68,25 @@ internal static class RetainedFacts
             "available", null, "", inputs.InputKind, inputs.Candidate);
     }
 }
+
+/// <summary>Test-only carrier for captured ephemeral Parsimony artifacts and their metadata.</summary>
+public sealed record ParsimonyBundleRecord(
+    string BundleId,
+    string BaselineTokenJson,
+    string EvidenceDirectory,
+    string GrammarFactsPath,
+    string EvidencePath,
+    string ModelFingerprint,
+    int GrammarFactsSchemaVersion,
+    string GrammarFactsSha256,
+    int EvidenceSchemaVersion,
+    string EvidenceSha256,
+    string CreatedUtc,
+    string ProjectKey = "",
+    string BaselineDigest = "",
+    string MaterialKey = "",
+    string State = "available",
+    string? UnavailableReason = null,
+    string BaselineRootDirectory = "",
+    string InputKind = "baseline",
+    string? CandidateIdentity = null);

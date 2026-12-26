@@ -25,57 +25,6 @@ public static class QuerySnapshotStore
         command.ExecuteNonQuery();
     }
 
-    /// <summary>Binds the snapshot to the retained evidence bundle for the same Trial and grammar.</summary>
-    public static void BindBundle(SqliteConnection connection, SqliteTransaction transaction,
-        string trialId, string grammarHash, string bundleId)
-    {
-        using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = "UPDATE query_snapshot SET BundleId=$bundle WHERE TrialId=$trial AND GrammarHash=$grammar";
-        command.Parameters.AddWithValue("$bundle", bundleId);
-        command.Parameters.AddWithValue("$trial", trialId);
-        command.Parameters.AddWithValue("$grammar", grammarHash);
-        command.ExecuteNonQuery();
-    }
-
-    /// <summary>Finds an available retained candidate bundle for the Trial's project and grammar.</summary>
-    public static string FindRetainedBundle(SqliteConnection connection, SqliteTransaction transaction,
-        string trialId, string grammarHash)
-    {
-        using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = "SELECT b.BundleId FROM ParsimonyBundles b JOIN Jobs j ON j.ProjectKey=b.ProjectKey " +
-            "WHERE j.JobId=$trial AND b.InputKind='candidate' AND b.State='available' AND b.ModelFingerprint=$grammar " +
-            "ORDER BY b.CreatedUtc DESC, b.BundleId DESC LIMIT 1";
-        command.Parameters.AddWithValue("$trial", trialId);
-        command.Parameters.AddWithValue("$grammar", grammarHash);
-        return command.ExecuteScalar() as string ?? "";
-    }
-
-    /// <summary>Binds the current matching Trial when its candidate bundle becomes available.</summary>
-    public static void BindPublishedBundle(SqliteConnection connection, SqliteTransaction transaction,
-        string projectKey, string grammarHash, string bundleId)
-    {
-        using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = "UPDATE query_snapshot SET BundleId=$bundle WHERE GrammarHash=$grammar AND " +
-            "EXISTS (SELECT 1 FROM Jobs WHERE JobId=query_snapshot.TrialId AND ProjectKey=$project)";
-        command.Parameters.AddWithValue("$bundle", bundleId);
-        command.Parameters.AddWithValue("$grammar", grammarHash);
-        command.Parameters.AddWithValue("$project", projectKey);
-        command.ExecuteNonQuery();
-    }
-
-    /// <summary>Prunes the rows when their bound evidence bundle is deleted.</summary>
-    public static void ClearForBundle(SqliteConnection connection, SqliteTransaction transaction, string bundleId)
-    {
-        using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = "SELECT 1 FROM query_snapshot WHERE BundleId=$bundle";
-        command.Parameters.AddWithValue("$bundle", bundleId);
-        if (command.ExecuteScalar() is not null) Clear(connection, transaction);
-    }
-
     /// <summary>Publishes rows unless a newer Trial already has retained rows.</summary>
     public static void ReplaceIfNewer(SqliteConnection connection, SqliteTransaction transaction, Stored snapshot)
     {

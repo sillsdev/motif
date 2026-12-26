@@ -2835,7 +2835,6 @@ public sealed class TrialJobHandlerTests : IDisposable
             clock.GetUtcNow().ToString("O"), TimeSpan.FromSeconds(2))!;
         var claim = new ClaimedJob(jobs, held);
         var assessor = new TrialArtifactAssessor(Path.Combine(_root, "commit-first-artifacts"));
-        CreateJobBundlePin(job.JobId);
         var (assessmentProxy, barrier) = AssessmentRepositoryBarrier.Create(_assessments);
         barrier.PauseAfterReturn = true;
         var handler = BuildHandler(lanes, assessor, assessments: assessmentProxy);
@@ -2846,7 +2845,6 @@ public sealed class TrialJobHandlerTests : IDisposable
         var dryRunJson = savedAtBoundary.DryRunJson;
         var resultJson = savedAtBoundary.ResultJson;
         var beforeLateCancellation = ReadAssessmentPublicationSnapshot();
-        var pinsAtBoundary = CountJobBundlePins(job.JobId);
         try
         {
             jobs.CancelActive(job.JobId);
@@ -2881,15 +2879,13 @@ public sealed class TrialJobHandlerTests : IDisposable
         Assert.Equal(1, final.Attempt);
         Assert.Null(outcome);
         Assert.Equal(beforeLateCancellation, afterLateCancellation);
-        Assert.Equal(0, pinsAtBoundary);
-        Assert.Equal(0, CountJobBundlePins(job.JobId));
         Assert.True(Directory.Exists(assessor.InvocationDirectory));
         Assert.True(Directory.Exists(TrialScratchPath.ForJob(job.JobId)));
         Assert.Single(jobs.ListAttempts(job.JobId));
     }
 
     [Fact]
-    public async Task AssessmentCollisionRollsBackCompletionAndPinReleaseAndDisposesArtifacts()
+    public async Task AssessmentCollisionRollsBackCompletionAndDisposesArtifacts()
     {
         using var lanes = new ProjectLaneRegistry(_ => _token);
         var proposalId = CanonicalId.Mint("proposal/");
@@ -2899,7 +2895,6 @@ public sealed class TrialJobHandlerTests : IDisposable
         var held = new JobClaims(_database).Claim(ProjectWorkspaceKey.Compute(_project), "runner-collision",
             DateTimeOffset.Parse("2026-08-29T01:00:00Z").ToString("O"), TimeSpan.FromMinutes(2))!;
         var claim = new ClaimedJob(_jobs, held);
-        CreateJobBundlePin(job.JobId);
         var assessor = new TrialArtifactAssessor(Path.Combine(_root, "collision-artifacts"),
             kinds: [AssessmentKind.Coverage]);
         var (assessmentProxy, barrier) = AssessmentRepositoryBarrier.Create(_assessments);
@@ -2915,7 +2910,6 @@ public sealed class TrialJobHandlerTests : IDisposable
         Assert.Equal(JobStatus.CompletedWithAssessmentFailure, outcome?.Status);
         Assert.Equal(JobStatus.Running, unchanged.Status);
         Assert.Null(unchanged.ResultJson);
-        Assert.Equal(1, CountJobBundlePins(job.JobId));
         Assert.Equal(before, after);
         Assert.Empty(_assessments.ListByProposal(proposalId));
         Assert.NotNull(assessor.InvocationDirectory);
@@ -3564,35 +3558,6 @@ public sealed class TrialJobHandlerTests : IDisposable
         Assert.True(reader.Read());
         return new AssessmentPublicationSnapshot(reader.GetInt64(0), reader.GetInt64(1),
             reader.IsDBNull(2) ? null : reader.GetString(2));
-    }
-
-    private void CreateJobBundlePin(string jobId)
-    {
-        using var connection = _database.OpenConnection();
-        using var command = connection.CreateCommand();
-        command.CommandText = "INSERT INTO ParsimonyBundles " +
-            "(BundleId, BaselineTokenJson, ProjectKey, BaselineDigest, MaterialKey, EvidenceDirectory, " +
-            "GrammarFactsPath, EvidencePath, BaselineRootDirectory, InputKind, CandidateIdentity, " +
-            "ModelFingerprint, GrammarFactsSchemaVersion, GrammarFactsSha256, EvidenceSchemaVersion, " +
-            "EvidenceSha256, CreatedUtc) VALUES ($bundle, '{}', $project, 'digest', 'material', 'evidence', " +
-            "'facts', 'evidence', 'baseline', 'baseline', NULL, 'model', 1, 'facts-hash', 1, 'evidence-hash', $created); " +
-            "INSERT INTO ParsimonyBundleReferences (BundleId, ReferenceKind, ReferenceId, CreatedUtc) " +
-            "VALUES ($bundle, 'job', $job, $created);";
-        command.Parameters.AddWithValue("$bundle", "bundle-" + Guid.NewGuid().ToString("N"));
-        command.Parameters.AddWithValue("$project", ProjectWorkspaceKey.Compute(_project));
-        command.Parameters.AddWithValue("$job", jobId);
-        command.Parameters.AddWithValue("$created", "2026-08-29T01:00:00.0000000+00:00");
-        command.ExecuteNonQuery();
-    }
-
-    private int CountJobBundlePins(string jobId)
-    {
-        using var connection = _database.OpenConnection();
-        using var command = connection.CreateCommand();
-        command.CommandText = "SELECT COUNT(*) FROM ParsimonyBundleReferences " +
-            "WHERE ReferenceKind = 'job' AND ReferenceId = $job;";
-        command.Parameters.AddWithValue("$job", jobId);
-        return Convert.ToInt32(command.ExecuteScalar());
     }
 
     private sealed record AssessmentPublicationSnapshot(long AssessmentCount, long InvocationCount,
