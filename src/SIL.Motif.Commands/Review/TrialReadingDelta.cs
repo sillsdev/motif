@@ -1401,28 +1401,32 @@ public static class TrialReadingDelta
 
     private sealed record ComparisonFlag(bool? Complete);
 
-    private static IReadOnlySet<string>? CollectTargetWords(MotifDatabase database, TrialHandle handle,
+    internal static IReadOnlySet<string>? CollectTargetWords(MotifDatabase database, TrialHandle handle,
         TrialExpectations? expectations, string? manifestDirectory)
     {
         if (expectations is null && manifestDirectory is null) return null;
         var words = new HashSet<string>(StringComparer.Ordinal);
+        void AddWord(string word)
+        {
+            if (string.IsNullOrEmpty(word)) return;
+            words.Add(word);
+            words.Add(word.Normalize(NormalizationForm.FormC));
+            words.Add(word.Normalize(NormalizationForm.FormD));
+        }
         var (declaredSets, _) = TrialCoverage.Resolve(database, database.Project);
         foreach (var set in declaredSets)
-            foreach (var w in set.Words) words.Add(w);
+            foreach (var w in set.Words) AddWord(w);
         if (expectations is not null)
         {
-            foreach (var w in expectations.GoldDoubledRows ?? []) words.Add(w.Split('\t', 2)[0].Trim());
+            foreach (var w in expectations.GoldDoubledRows ?? []) AddWord(w.Split('\t', 2)[0].Trim());
             foreach (var line in (expectations.RetiredRows ?? []).Concat(expectations.AddedRows ?? []))
                 if (ReadingManifestFormat.TryParseRow(line, out var rowWord, out _, out _))
-                {
-                    words.Add(rowWord);
-                    words.Add(rowWord.Normalize(NormalizationForm.FormD));
-                }
+                    AddWord(rowWord);
         }
         var jobFacts = JobDeclarations(database, handle);
-        foreach (var w in jobFacts.IntendedLosses) words.Add(w);
-        foreach (var w in jobFacts.GoldDoubled) words.Add(w.Split('\t', 2)[0].Trim());
-        foreach (var w in jobFacts.GainTargets) words.Add(w);
+        foreach (var w in jobFacts.IntendedLosses) AddWord(w);
+        foreach (var w in jobFacts.GoldDoubled) AddWord(w.Split('\t', 2)[0].Trim());
+        foreach (var w in jobFacts.GainTargets) AddWord(w);
         return words;
     }
 
