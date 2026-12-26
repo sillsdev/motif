@@ -61,10 +61,10 @@ public static class ProposalTexts
         else
         {
             var outcome = ProjectStoreCommand.ReadExisting(request.FwDataPath,
-                CommandOutcome<CheckedProposalText>.Success(ProposalTextChecker.Check(request.Text, null, null)),
-                (database, project) => CommandOutcome<CheckedProposalText>.Success(Check(database, project, request.Text)));
+                CommandOutcome<CheckedProposalText?>.Success(null),
+                (database, project) => CommandOutcome<CheckedProposalText?>.Success(Check(database, project, request.Text)));
             if (!outcome.Succeeded) return CommandOutcome<ProposalTextCheckResponse>.Refused(outcome.Refusal!);
-            checkedText = outcome.Value!;
+            checkedText = outcome.Value ?? ProposalTextChecker.Check(request.Text, null, null);
         }
 
         if (checkedText.ProjectUnavailable)

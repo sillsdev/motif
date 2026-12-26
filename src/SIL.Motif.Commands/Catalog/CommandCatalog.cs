@@ -2049,7 +2049,7 @@ public static class CommandCatalog
         {
             Cli = new CliCommandMetadata("Commands", "proposal", new[]
             {
-                "proposal rationale <proposalId> --project <fwdata> (--text <markdown> | --file <path|->) [--author <label>] [--person <name>] [--check] [--json]",
+                "proposal rationale <proposalId> --project <fwdata> (--text <markdown> | --file <path|->) [--author <label>] [--person <name>] [--json]",
                 "proposal rationale --check (--text <markdown> | --file <path|->) [--project <fwdata>] [--json]",
             })
             {
@@ -2062,7 +2062,7 @@ public static class CommandCatalog
                         new CliOptionSpec("file", CliOptionKind.Value, Placeholder: "<path|->")),
                     CliCommandSyntax.Opt("author", "<label>"),
                     CliCommandSyntax.Opt("person", "<name>"),
-                    CliCommandSyntax.Flag("check"),
+                    new CliSyntaxItem.Option(new CliOptionSpec("check", CliOptionKind.Flag, OmitFromUsage: true)),
                 ]),
             },
         },
