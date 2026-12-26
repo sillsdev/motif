@@ -266,6 +266,55 @@ public sealed class ReportProducerTests
             new CoverageReportProducer().Produce(Build("Coverage", ("motifa", true)), new ReportQuery(Word: "motifa"), NoAssessorRegistered));
     }
 
+    [Fact]
+    public void CorrectnessReportWithWord_MatchesNfcEquivalentAndSkipsUnrelatedMissingEvidence()
+    {
+        var producer = new CorrectnessReportProducer();
+        var composed = SIL.Motif.Tests.TestFixtures.CorrectnessFixture.Word("caf\u00e9", true);
+        var unrelated = new AssessedWord("broken", "no-analysis", []);
+        var assessment = new ReportableAssessment(
+            "assessment/1", "pangloss", "Correctness", ScopeJson,
+            "test", ["caf\u00e9", "broken"], "sha256:" + new string('b', 64), GrammarSha, [composed, unrelated]);
+
+        var fromDecomposed = producer.Produce(assessment, new ReportQuery(Word: "cafe\u0301"), NoAssessorRegistered);
+        Assert.Equal(1, fromDecomposed.TotalSearches);
+        Assert.Equal(1, fromDecomposed.CompletedSearches);
+        Assert.Contains("caf\u00e9:", fromDecomposed.Text, StringComparison.Ordinal);
+        Assert.Contains("Readings (1):", fromDecomposed.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("broken:", fromDecomposed.Text, StringComparison.Ordinal);
+
+        var decomposed = SIL.Motif.Tests.TestFixtures.CorrectnessFixture.Word("cafe\u0301", true);
+        var decomposedAssessment = assessment with { SelectionWords = ["cafe\u0301"], Words = [decomposed] };
+        var fromComposed = producer.Produce(decomposedAssessment, new ReportQuery(Word: "caf\u00e9"), NoAssessorRegistered);
+        Assert.Equal(1, fromComposed.TotalSearches);
+        Assert.Contains("cafe\u0301:", fromComposed.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReportProducers_RefuseUnsupportedWordAndTextFilters()
+    {
+        var coverageText = Assert.Throws<ReportRefusalException>(() =>
+            new CoverageReportProducer().Produce(Build("Coverage", ("motifa", true)), new ReportQuery(Text: "t1"), NoAssessorRegistered));
+        Assert.Equal("coverage", coverageText.Kind);
+        Assert.Contains("--text", coverageText.Message, StringComparison.Ordinal);
+
+        var correctnessText = Assert.Throws<ReportRefusalException>(() =>
+            new CorrectnessReportProducer().Produce(Build("Correctness", ("motifa", true)), new ReportQuery(Text: "t1"), NoAssessorRegistered));
+        Assert.Equal("correctness", correctnessText.Kind);
+        Assert.Contains("--text", correctnessText.Message, StringComparison.Ordinal);
+
+        var parsimony = new SIL.Motif.Host.Parsimony.ParsimonyReportProducer();
+        var parsimonyWord = Assert.Throws<ReportRefusalException>(() =>
+            parsimony.Produce(ReportInput.MissingCapability("Parsimony"), new ReportQuery(Word: "motifa"), NoAssessorRegistered));
+        Assert.Equal("parsimony", parsimonyWord.Kind);
+        Assert.Contains("--word", parsimonyWord.Message, StringComparison.Ordinal);
+
+        var parsimonyText = Assert.Throws<ReportRefusalException>(() =>
+            parsimony.Produce(ReportInput.MissingCapability("Parsimony"), new ReportQuery(Text: "t1"), NoAssessorRegistered));
+        Assert.Equal("parsimony", parsimonyText.Kind);
+        Assert.Contains("--text", parsimonyText.Message, StringComparison.Ordinal);
+    }
+
     private static ReportableAssessment Build(string kind, params (string Word, bool Analysed)[] words)
     {
         var assessedWords = words

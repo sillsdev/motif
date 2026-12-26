@@ -126,7 +126,7 @@ public abstract record ReportInput
     }
 }
 
-/// <summary>The optional narrowing a caller of <c>motif report</c> may supply; unused by every kind so far.</summary>
+/// <summary>The optional narrowing a caller of <c>motif report</c> may supply.</summary>
 public sealed record ReportQuery(string? Word = null, string? Text = null);
 
 /// <summary>One Report's rendered, storable form — what <c>Reports.RenderedText</c> keeps.</summary>

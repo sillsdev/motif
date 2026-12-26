@@ -162,6 +162,66 @@ public sealed class ReportCommandsTests : IDisposable
         Assert.DoesNotContain("motif41:", narrowed.Value.Text, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ACorrectnessReportNarrowedWithWord_MatchesNfcAndWritesOnlyNarrowedRowToOut()
+    {
+        var words = Enumerable.Range(0, 500)
+            .Select(i => (i == 42 ? "caf\u00e9" : $"motif{i}", i == 42))
+            .ToArray();
+        var assessmentId = RecordAssessment("Correctness", words);
+
+        var narrowed = ReportCommands.Produce(
+            new ProduceReportRequest(_project, ProductVersion, assessmentId, "correctness", "cafe\u0301", null),
+            TestActors.Person);
+        Assert.True(narrowed.Succeeded, narrowed.Refusal?.Message);
+        Assert.Equal(["caf\u00e9"], narrowed.Value!.SelectionWords);
+        Assert.Equal(1, narrowed.Value.TotalSearches);
+        Assert.Equal(1, narrowed.Value.CompletedSearches);
+        Assert.Contains("caf\u00e9:", narrowed.Value.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("motif0:", narrowed.Value.Text, StringComparison.Ordinal);
+
+        var file = Path.Combine(_root, "narrowed.md");
+        var written = ReportCommands.Produce(
+            new ProduceReportRequest(_project, ProductVersion, assessmentId, "correctness", "cafe\u0301", null, file),
+            TestActors.Person);
+        Assert.True(written.Succeeded, written.Refusal?.Message);
+        var content = File.ReadAllText(file);
+        Assert.Contains("caf\u00e9:", content, StringComparison.Ordinal);
+        Assert.DoesNotContain("motif0:", content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReportCliArgv_CorrectnessWithWordAndText_EmitsNarrowedJsonAndRefusesText()
+    {
+        var words = Enumerable.Range(0, 500)
+            .Select(i => (i == 42 ? "caf\u00e9" : $"motif{i}", i == 42))
+            .ToArray();
+        var assessmentId = RecordAssessment("Correctness", words);
+
+        var narrowed = CliInProcess.Run(_root, null, false,
+            "report", "--project", _project, "--assessment", assessmentId,
+            "--kind", "correctness", "--word", "cafe\u0301", "--json");
+        Assert.True(narrowed.ExitCode == 0, narrowed.Error);
+        using var json = System.Text.Json.JsonDocument.Parse(narrowed.Output);
+        Assert.Equal("correctness", json.RootElement.GetProperty("kind").GetString());
+        Assert.Equal(1, json.RootElement.GetProperty("totalSearches").GetInt32());
+        Assert.Equal(1, json.RootElement.GetProperty("completedSearches").GetInt32());
+        Assert.Equal(["caf\u00e9"],
+            json.RootElement.GetProperty("selectionWords").EnumerateArray().Select(e => e.GetString()!).ToArray());
+        var text = json.RootElement.GetProperty("text").GetString()!;
+        Assert.Contains("caf\u00e9:", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("motif0:", text, StringComparison.Ordinal);
+
+        var withText = CliInProcess.Run(_root, null, false,
+            "report", "--project", _project, "--assessment", assessmentId,
+            "--kind", "correctness", "--text", "some-text", "--json");
+        Assert.NotEqual(0, withText.ExitCode);
+        using var err = System.Text.Json.JsonDocument.Parse(withText.Error);
+        Assert.Equal("report.refused", err.RootElement.GetProperty("code").GetString());
+        Assert.Contains("--text", err.RootElement.GetProperty("message").GetString(),
+            StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("missing")]
     [InlineData("older")]

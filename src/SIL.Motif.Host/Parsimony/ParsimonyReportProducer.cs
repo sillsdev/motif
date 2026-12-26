@@ -25,6 +25,9 @@ public sealed class ParsimonyReportProducer : IReportProducer
         if (!string.IsNullOrWhiteSpace(query.Word))
             throw new ReportRefusalException(KindName,
                 "--word narrows a correctness report; a parsimony report covers the whole bundle.");
+        if (!string.IsNullOrWhiteSpace(query.Text))
+            throw new ReportRefusalException(KindName,
+                "--text is not supported by a parsimony report; a parsimony report covers the whole bundle.");
         if (input is not ReportInput.Parsimony parsimony)
             throw new ReportRefusalException(KindName,
                 "A Parsimony report needs a frozen Baseline evidence bundle, not an Assessment input.");
