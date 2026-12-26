@@ -273,7 +273,7 @@ internal sealed class EvidenceBundlePipeline
     }
 
     /// <summary>
-    /// Validates and renders one ephemeral Baseline run without staging or publishing any bundle files.
+    /// Validates and renders one ephemeral Parsimony run without staging or publishing any bundle files.
     /// </summary>
     public IReadOnlyList<RenderedMeasure> RenderEphemeral(ParsimonyReportInputs inputs, string factsPath,
         string evidencePath, IReadOnlyList<ReportableAssessment> assessments, IReadOnlyList<string> measureIds,
@@ -345,6 +345,7 @@ internal sealed class EvidenceBundlePipeline
                     response.Inputs.EvidenceScope != scope.Kind ||
                     !StringComparer.Ordinal.Equals(response.Inputs.SelectionSha256, expectedSelectionSha) ||
                     !response.Inputs.AssessmentIds.SequenceEqual(assessmentIds, StringComparer.Ordinal) ||
+                    response.Inputs.RetirementExpectationTranslation is not null ||
                     (!allowComparisonBefore && response.DispositionProjection is null))
                     continue;
                 if (bundleId is not null && !StringComparer.Ordinal.Equals(bundleId, response.Inputs.BundleId))

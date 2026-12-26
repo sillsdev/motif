@@ -1055,6 +1055,43 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
             proposalText: proposal);
         var first = Assert.IsType<JobOutcome>(firstOutcome);
         firstClaim.Transition(first.Status, first.Category, first.ResultJson);
+
+        var (secondOutcome, _, _) = await RunCandidateAsync((invoker, _) => invoker, proposalText: proposal,
+            existingParserPath: parserPath, translation: SampleRetirementTranslation());
+
+        var second = Assert.IsType<JobOutcome>(secondOutcome);
+        Assert.True(second.Status == JobStatus.Completed, second.ResultJson);
+        AssertBothSidesBuilt(CandidateCommands(parserPath));
+    }
+
+    [Fact]
+    public async Task APlainCandidateRunDoesNotReuseARetirementTranslationBeforeSide()
+    {
+        var proposal = DisableProhibitionProposal(_prohibitionGuid);
+        var (firstOutcome, firstClaim, parserPath) = await RunCandidateAsync((invoker, _) => invoker,
+            proposalText: proposal, translation: SampleRetirementTranslation());
+        var first = Assert.IsType<JobOutcome>(firstOutcome);
+        Assert.True(first.Status == JobStatus.Completed, first.ResultJson);
+        firstClaim.Transition(first.Status, first.Category, first.ResultJson);
+        var firstResponse = JsonSerializer.Deserialize<ParsimonyCandidateEvidenceResponse>(first.ResultJson!,
+            SIL.Motif.Contract.MotifJson.CreateOptions())!;
+        Assert.NotNull(firstResponse.Before.Inputs.RetirementExpectationTranslation);
+
+        var (secondOutcome, _, _) = await RunCandidateAsync((invoker, _) => invoker, proposalText: proposal,
+            existingParserPath: parserPath);
+
+        var second = Assert.IsType<JobOutcome>(secondOutcome);
+        Assert.True(second.Status == JobStatus.Completed, second.ResultJson);
+        AssertBothSidesBuilt(CandidateCommands(parserPath));
+        var secondResponse = JsonSerializer.Deserialize<ParsimonyCandidateEvidenceResponse>(second.ResultJson!,
+            SIL.Motif.Contract.MotifJson.CreateOptions())!;
+        Assert.Null(secondResponse.Before.Inputs.RetirementExpectationTranslation);
+        Assert.NotEqual(firstResponse.Before.ReportId, secondResponse.Before.ReportId);
+        AssertNoBundleState(Path.Combine(_root, "worker"));
+    }
+
+    private RetirementExpectationTranslation SampleRetirementTranslation()
+    {
         var digest = "sha256:" + new string('3', 64);
         FrozenExpectationSet Frozen() => new(_token, digest, digest, "revision-1", [], [], []);
         var mappings = new[]
@@ -1062,17 +1099,10 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
             new RetirementExpectationMapping(CanonicalId.Mint("form/").Value, CanonicalId.Mint("msa/").Value, null,
                 "stem", CanonicalId.Mint("form/").Value),
         };
-        var translation = new RetirementExpectationTranslation(Frozen(), Frozen(), mappings,
+        return new RetirementExpectationTranslation(Frozen(), Frozen(), mappings,
             [new RetirementBundleTextEffect(CanonicalId.Mint("bundle/").Value, new Dictionary<string, string>(),
                 new Dictionary<string, string>())],
             RetirementExpectationTranslationCodec.ComputeMappingDigest(mappings), digest, digest, digest);
-
-        var (secondOutcome, _, _) = await RunCandidateAsync((invoker, _) => invoker, proposalText: proposal,
-            existingParserPath: parserPath, translation: translation);
-
-        var second = Assert.IsType<JobOutcome>(secondOutcome);
-        Assert.True(second.Status == JobStatus.Completed, second.ResultJson);
-        AssertBothSidesBuilt(CandidateCommands(parserPath));
     }
 
     private static readonly HashSet<string> PerRun = new(

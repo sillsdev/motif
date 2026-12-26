@@ -74,7 +74,7 @@ public sealed class ParsimonyCandidateEvidenceBuilder
     /// <summary>Runs the two sides one after the other; only tests set it.</summary>
     internal bool RunSidesInSequence { get; set; }
 
-    /// <summary>Reconstructs a completed Dry Run on a private copy and stores paired evidence and Reports.</summary>
+    /// <summary>Reconstructs a completed Dry Run on a private copy and saves self-contained Reports using ephemeral evidence.</summary>
     public async Task<JobOutcome?> RunAsync(ClaimedJob claim, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(claim);
@@ -269,11 +269,11 @@ public sealed class ParsimonyCandidateEvidenceBuilder
         IReadOnlyList<RenderedMeasure> afterMeasures, QuerySnapshotStore.Stored? querySnapshot,
         string jobId, string claimToken, CancellationToken cancellationToken)
     {
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction();
         if (!Directory.Exists(source.RootDirectory))
             throw new FileNotFoundException("The exact source Baseline bundle is no longer available.",
                 source.RootDirectory);
-        using var connection = _database.OpenConnection();
-        using var transaction = connection.BeginTransaction();
         EvidenceBundlePipeline.EnsureClaimStillValid(connection, transaction, jobId, claimToken);
         if (beforeMeasures is not null)
             foreach (var measure in beforeMeasures)
