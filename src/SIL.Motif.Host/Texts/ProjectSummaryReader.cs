@@ -38,7 +38,7 @@ public static class ProjectSummaryReader
         var wordforms = LcmWordformCorpus.ExtractForms(cache)
             .Distinct(StringComparer.Ordinal).OrderBy(word => word, StringComparer.Ordinal).ToArray();
         var writingSystems = WritingSystemDisplayReader.Read(cache);
-        var hasOtherVernacular = writingSystems.Count(ws => ws.Kind == Contract.Responses.WritingSystemKind.Vernacular) > 1;
+        var hasOtherVernacular = cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Count > 1;
         var scriptWords = hasOtherVernacular ? ScriptWordIndex.Read(cache) : ScriptWordIndex.Empty;
         return new ProjectSummarySnapshot(words, texts.Sum(text => text.OccurrenceCount), wordformCount,
             inventory.LexemeCount, wordforms, texts)
