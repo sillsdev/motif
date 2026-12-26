@@ -173,6 +173,10 @@ public sealed class ScriptExpectAndQueryTests(PristineProjectFixture pristine) :
         Assert.True(eq.Succeeded, eq.Refusal?.Message);
         Assert.Equal($"form is {DefaultWord}", eq.Value);
 
+        var has = ScriptSpellingLookup.ResolveWhereWords(index, $"word has {ScriptWord}", "word");
+        Assert.True(has.Succeeded, has.Refusal?.Message);
+        Assert.Equal($"word has {DefaultWord}", has.Value);
+
         var nested = ScriptSpellingLookup.ResolveWhereWords(
             index, $"(form in {ScriptWord},{DefaultWord} and tokens > 2) or form not {ScriptWord}", "form");
         Assert.True(nested.Succeeded, nested.Refusal?.Message);
@@ -344,7 +348,7 @@ public sealed class ScriptExpectAndQueryTests(PristineProjectFixture pristine) :
     }
 
     [Fact]
-    public void ReadIndexSkipsCopyForSameScriptMultiVernacularBaselineAndFallsBackForLegacySummary()
+    public async Task ReadIndexSkipsCopyForSameScriptMultiVernacularBaselineAndFallsBackForLegacySummary()
     {
         var sameScript = Capture(withScript: true, otherTag: "qaa-Latn-x-alt");
         using (var db = ProjectMotifDatabase.Open(sameScript))
@@ -366,19 +370,45 @@ public sealed class ScriptExpectAndQueryTests(PristineProjectFixture pristine) :
             var wsKey = ProjectWorkspaceKey.Compute(db.Project);
             var evidence = new BaselineRepository(db).GetCurrentEvidence(wsKey)!;
             var stripped = evidence.Summary with { ScriptWords = null, ScriptWordsScanned = false };
-            using var connection = db.OpenConnection();
-            using var command = connection.CreateCommand();
-            command.CommandText = "UPDATE BaselineSummaries SET SummaryJson = $json WHERE ProjectKey = $key;";
-            command.Parameters.AddWithValue("$json", JsonSerializer.Serialize(stripped));
-            command.Parameters.AddWithValue("$key", wsKey);
-            command.ExecuteNonQuery();
+            using (var connection = db.OpenConnection())
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "UPDATE BaselineSummaries SET SummaryJson = $json WHERE ProjectKey = $key;";
+                command.Parameters.AddWithValue("$json", JsonSerializer.Serialize(stripped));
+                command.Parameters.AddWithValue("$key", wsKey);
+                command.ExecuteNonQuery();
+            }
+
+            var proposal = CanonicalId.Mint("proposal/");
+            const string jobId = "job/cap-only";
+            using (var connection = db.OpenConnection())
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "INSERT INTO Proposals (ProposalId, CurrentIntentDigest, Status) VALUES ($id, 'sha256:intent', 'proposed');";
+                command.Parameters.AddWithValue("$id", proposal.Value);
+                command.ExecuteNonQuery();
+            }
+            var inputs = new FrozenReviewInputs(wsKey, proposal.Value, "scope", "manifest", null, [], [],
+                [new ReviewPlannedCase("case-koba", "word-key", DefaultWord, "ws", null, [], [])]);
+            var digest = "sha256:" + new string('a', 64);
+            var baseline = new BaselineToken(wsKey, digest, "v1", "2026-01-01T00:00:00Z", digest);
+            var reference = ReviewInputArtifacts.Store(db, new ReviewInputArtifact(inputs, new Dictionary<string, byte[]>()) { Baseline = baseline });
+            var proposalJson = JsonSerializer.Serialize(new { contractVersions = new Dictionary<string, string>(), proposalId = proposal.Value, operations = Array.Empty<object>() });
+            var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference);
+            var resultJson = JsonSerializer.Serialize(new { build = TrialBuildCheck.Running(null) }, MotifJson.CreateOptions());
+            new JobRepository(db).RecordInterrupted(jobId, wsKey, "trial", JsonSerializer.Serialize(input, MotifJson.CreateOptions()),
+                resultJson, "2026-01-01T00:00:00Z", JobStatus.Completed);
+            var row = new ParseWordEvidence("pangloss.parse-analysis", 0, DefaultWord, 0, false, true, false, [], []);
+            var ledger = TrialReviewEvidence.Interrupt(new TrialReviewLedger(jobId, reference, [new("case-koba", DefaultWord, "analysed", row)], [], []),
+                inputs, "after", "cancelled");
+            await new TrialReviewPublisher(db).PublishAsync(new ReviewPublishRequest(jobId), ledger, CancellationToken.None);
 
             ScriptSpellingLookup.CopiesOpened = 0;
             var capOnly = TrialReadingDelta.Check(
-                new ReadTrialDeltaRequest(legacy, JobId: "job-none"),
+                new ReadTrialDeltaRequest(legacy, JobId: jobId),
                 new TrialExpectations(MaxDoubled: 0),
                 Actor.Person("cli:test"));
-            Assert.False(capOnly.Succeeded);
+            Assert.NotEqual(RefusalCodes.SelectionWordsUnresolved, capOnly.Refusal?.Code);
             Assert.Equal(0, ScriptSpellingLookup.CopiesOpened);
 
             ScriptSpellingLookup.CopiesOpened = 0;
@@ -393,14 +423,24 @@ public sealed class ScriptExpectAndQueryTests(PristineProjectFixture pristine) :
     [Fact]
     public void GuideAndReadingsSubjectsResolveScriptWordAndRefuseUnresolved()
     {
-        var path = Capture(withScript: true);
+        var path = Capture(withScript: true, seedGuideWord: true);
         var actor = Actor.Person("cli:test");
 
         var guideOk = SubjectQueryCommand.Run(new SubjectQueryRequest(path, "guide")
         {
             Where = $"word is {ScriptWord}",
+            Select = "number,word",
         }, actor);
         Assert.True(guideOk.Succeeded, guideOk.Refusal?.Message);
+        Assert.Equal("GDR-WORD", Assert.Single(guideOk.Value!["rows"]!.AsArray())!["number"]!.GetValue<string>());
+
+        var guideHasOk = SubjectQueryCommand.Run(new SubjectQueryRequest(path, "guide")
+        {
+            Where = $"word has {ScriptWord}",
+            Select = "number,word",
+        }, actor);
+        Assert.True(guideHasOk.Succeeded, guideHasOk.Refusal?.Message);
+        Assert.Equal("GDR-WORD", Assert.Single(guideHasOk.Value!["rows"]!.AsArray())!["number"]!.GetValue<string>());
 
         var guideBad = SubjectQueryCommand.Run(new SubjectQueryRequest(path, "guide")
         {
@@ -408,6 +448,13 @@ public sealed class ScriptExpectAndQueryTests(PristineProjectFixture pristine) :
         }, actor);
         Assert.False(guideBad.Succeeded);
         Assert.Equal(RefusalCodes.SelectionWordsUnresolved, guideBad.Refusal!.Code);
+
+        var guideHasBad = SubjectQueryCommand.Run(new SubjectQueryRequest(path, "guide")
+        {
+            Where = $"word has {ScriptOnly}",
+        }, actor);
+        Assert.False(guideHasBad.Succeeded);
+        Assert.Equal(RefusalCodes.SelectionWordsUnresolved, guideHasBad.Refusal!.Code);
 
         var readingsOk = ReadingsSubject.Run(new SubjectQueryRequest(path, "readings")
         {
@@ -620,12 +667,13 @@ public sealed class ScriptExpectAndQueryTests(PristineProjectFixture pristine) :
         Assert.Equal(RefusalCodes.SelectionWordsUnresolved, outcome.Refusal!.Code);
     }
 
-    private string Capture(bool withScript, string otherTag = OtherTag)
+    private string Capture(bool withScript, string otherTag = OtherTag, bool seedGuideWord = false)
     {
         Directory.CreateDirectory(_root);
         string path;
         using (var cache = pristine.NewScratch())
         {
+            Guid? seededWordformId = null;
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
                 var systems = cache.ServiceLocator.WritingSystems;
@@ -653,12 +701,18 @@ public sealed class ScriptExpectAndQueryTests(PristineProjectFixture pristine) :
                         var factory = cache.ServiceLocator.GetInstance<IWfiWordformFactory>();
                         var both = factory.Create(TsStringUtils.MakeString(DefaultWord, cache.DefaultVernWs));
                         both.Form.set_String(scriptWs.Handle, ScriptWord);
+                        seededWordformId = both.Guid;
                         factory.Create(TsStringUtils.MakeString(ScriptOnly, scriptWs.Handle));
                         foreach (var owner in new[] { "ownera", "ownerb" })
                             factory.Create(TsStringUtils.MakeString(owner, cache.DefaultVernWs)).Form.set_String(scriptWs.Handle, AmbiguousScript);
                     }
                 }
             });
+            if (seedGuideWord && seededWordformId is { } wordId)
+            {
+                SeededGdrs.Seed(cache);
+                SeededGdrs.SeedLinkedRecord(cache, "GDR-WORD", wordId);
+            }
             new FwDataProjectLoader().SavePrivate(cache);
             path = cache.ProjectId.Path;
         }

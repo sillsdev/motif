@@ -66,10 +66,11 @@ internal static class ScriptSpellingLookup
             var repository = new BaselineRepository(database);
             var workspaceKey = ProjectWorkspaceKey.Compute(project);
             var evidence = repository.GetCurrentEvidence(workspaceKey);
-            if (evidence is null || evidence.Summary.WritingSystems.Count(ws => ws.Kind == WritingSystemKind.Vernacular) <= 1)
-                return ScriptWordIndex.Empty;
+            if (evidence is null) return ScriptWordIndex.Empty;
             if (evidence.Summary.ScriptWords is { } stored) return stored;
             if (evidence.Summary.ScriptWordsScanned) return ScriptWordIndex.Empty;
+            if (evidence.Summary.WritingSystems.Count(ws => ws.Kind == WritingSystemKind.Vernacular) <= 1)
+                return ScriptWordIndex.Empty;
             var baseline = repository.GetCurrent(workspaceKey);
             if (baseline is null || !File.Exists(baseline.FwDataPath)) return ScriptWordIndex.Empty;
             using var copy = OpenCopy(baseline.FwDataPath);
@@ -222,7 +223,7 @@ internal static class ScriptSpellingLookup
     }
 
     /// <summary>
-    /// Resolves exact literal word predicates (<c>eq</c>, <c>ne</c>, <c>in</c>, <c>nin</c>) on <paramref name="wordColumn"/>
+    /// Resolves exact literal word predicates (<c>eq</c>, <c>ne</c>, <c>in</c>, <c>nin</c>, <c>has</c>) on <paramref name="wordColumn"/>
     /// inside a query <c>--where</c> expression. Unparseable expressions pass through unchanged so the caller emits its own error.
     /// </summary>
     internal static CommandOutcome<string?> ResolveWhereWords(ScriptWordIndex index, string? where, string wordColumn)
@@ -268,7 +269,7 @@ internal static class ScriptSpellingLookup
             case QueryField field when field.Field == wordColumn:
                 if (field.Op is QueryOps.Eq or QueryOps.Ne && field.Value is string text && !string.IsNullOrWhiteSpace(text))
                     words.Add(text.Trim().Normalize(NormalizationForm.FormD));
-                else if (field.Op is QueryOps.In or QueryOps.Nin && field.Value is string[] list)
+                else if (field.Op is QueryOps.In or QueryOps.Nin or QueryOps.Has && field.Value is string[] list)
                     foreach (var item in list)
                         if (!string.IsNullOrWhiteSpace(item)) words.Add(item.Trim().Normalize(NormalizationForm.FormD));
                 break;
@@ -287,7 +288,7 @@ internal static class ScriptSpellingLookup
                 QueryOps.Eq or QueryOps.Ne when field.Value is string text =>
                     map.TryGetValue(text.Trim().Normalize(NormalizationForm.FormD), out var target)
                         ? field with { Value = target } : field,
-                QueryOps.In or QueryOps.Nin when field.Value is string[] list =>
+                QueryOps.In or QueryOps.Nin or QueryOps.Has when field.Value is string[] list =>
                     field with { Value = list.Select(item =>
                         map.TryGetValue(item.Trim().Normalize(NormalizationForm.FormD), out var target) ? target : item).ToArray() },
                 _ => field,
