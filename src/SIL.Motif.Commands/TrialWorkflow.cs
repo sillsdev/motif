@@ -162,7 +162,7 @@ public static class TrialWorkflow
         return CommandOutcome<TrialEnqueued>.Success(new TrialEnqueued(queued.Value!, warning));
     }
 
-    private static CommandOutcome<EnqueueTrialRequest> ResolveExpectations(EnqueueTrialRequest request)
+    internal static CommandOutcome<EnqueueTrialRequest> ResolveExpectations(EnqueueTrialRequest request)
     {
         if (request.ExpectedLosses is not { Count: > 0 } &&
             request.ExpectedGoldDoubled is not { Count: > 0 } &&

@@ -98,7 +98,10 @@ public static class TrialReadingDelta
                 if (handle is null)
                     return request.JobId is { } missing ? CommandOutcome<ReadingDelta>.Refused(NoExport(database, request.ProjectPath, missing))
                         : Unavailable("No retained evidence matches this Trial.");
-                if (expectations is not null)
+                if (expectations is not null &&
+                    (expectations.RetiredRows is { Count: > 0 } ||
+                     expectations.AddedRows is { Count: > 0 } ||
+                     expectations.GoldDoubledRows is { Count: > 0 }))
                 {
                     var index = SIL.Motif.Commands.Queries.ScriptSpellingLookup.ReadIndex(database, project);
                     if (!index.IsEmpty)
