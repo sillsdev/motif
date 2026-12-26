@@ -279,7 +279,7 @@ public sealed class ReadinessTests
         var alone = Readiness.Evaluate(candidate, null, null, "same", false, droppedGrammar: unchecked_);
         var withStale = Readiness.Evaluate(candidate, null, "old", "new", false, droppedGrammar: unchecked_);
 
-        Assert.Equal("dropped grammar was not checked (no parser); try the Proposal again", Assert.Single(alone.Reasons));
+        Assert.Equal("dropped grammar was not checked (no parser); run a new Trial", Assert.Single(alone.Reasons));
         Assert.False(alone.HasDroppedGrammar);
         Assert.DoesNotContain(withStale.Reasons, reason => reason.Contains("not checked"));
     }

@@ -767,7 +767,7 @@ public static class CommandTextRenderer
         if (!dropped.Checked)
         {
             text.AppendLine("  Dropped grammar was not checked, so this Trial is not clean: " + dropped.NotCheckedReason +
-                " Try the Proposal again.");
+                " Run a new Trial.");
             return;
         }
         text.AppendLine(dropped.IsClean

@@ -35,5 +35,7 @@ public sealed class TrialReviewDroppedGrammarTextTests
 
         Assert.Contains("apply.not-ready", text);
         Assert.Contains("the parser could not start", text);
+        Assert.Contains("jobs show job/unchecked", text);
+        Assert.Contains("run a new Trial", text);
     }
 }
