@@ -628,10 +628,11 @@ public static partial class IssueCommands
             BeforeBaselineMove.Value?.Invoke();
             if (ProjectStoreCommand.LocateProject(path) is not { Succeeded: true, Value: { } project } ||
                 !MotifDatabase.Exists(ProjectDatabaseCatalog.DatabasePathFor(project), project)) return;
+            // Null when the files changed while they were hashed: someone else saved, so nothing moves.
+            if (ProgressSourceIdentity.Capture(path) is not { } after) return;
             var moved = ProjectStoreCommand.Run(path, productVersion, (database, _) =>
             {
-                new BaselineRepository(database).MoveSave(ProjectWorkspaceKey.Compute(project), before,
-                    ProgressSourceIdentity.Metadata(path));
+                new BaselineRepository(database).MoveSave(ProjectWorkspaceKey.Compute(project), before, after);
                 return CommandOutcome<string>.Success("");
             });
             if (!moved.Succeeded)

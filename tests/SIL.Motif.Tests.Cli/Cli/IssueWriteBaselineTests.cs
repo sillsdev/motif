@@ -41,6 +41,8 @@ public sealed class IssueWriteBaselineTests(PristineProjectFixture pristine) : A
 
         Assert.Equal(EvidenceFreshness.Current, CurrentEvidenceQuery.ReadCurrentEvidence(_fwDataPath).Value!.Freshness);
         Assert.Equal(File.GetLastWriteTimeUtc(_fwDataPath).Ticks, QuerySnapshotTicks());
+        Assert.True(ProgressQuery.Query(new ProgressRequest(_fwDataPath, new ProgressScope("texts")))
+            .Value!.Freshness.JudgementsCurrent);
         AssertDryRunAndTrialAccepted(id);
     }
 
