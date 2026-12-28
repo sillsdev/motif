@@ -75,7 +75,7 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
         Assert.False(answer.Value!.Green, answer.Value.Json);
         Assert.False(File.Exists(receipt), answer.Value.Json);
         var held = JsonNode.Parse(answer.Value.Json)!["gateHold"]!.GetValue<string>();
-        Assert.True(TrialGateEvaluation.HoldsOnMeasurement(held), held);
+        Assert.StartsWith("Holds: ", held, StringComparison.Ordinal);
     }
 
     [Fact]

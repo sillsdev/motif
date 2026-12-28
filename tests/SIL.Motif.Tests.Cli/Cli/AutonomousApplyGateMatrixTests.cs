@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract;
@@ -60,6 +61,7 @@ public sealed partial class AutonomousApplyGateMatrixTests
     [InlineData("parser-changed")]
     [InlineData("parser-missing")]
     [InlineData("pending-latest")]
+    [InlineData("unknown-hold-kind")]
     public void AutonomousApplyRequiresTheGateTrialsCurrentGreenGate(string scenario)
     {
         using var fixture = new SqliteProjectFixture();
@@ -85,6 +87,8 @@ public sealed partial class AutonomousApplyGateMatrixTests
         Assert.Contains("Trial", refusal.Message, StringComparison.Ordinal);
         Assert.Contains("--expect-loss", refusal.Message, StringComparison.Ordinal);
         Assert.Equal("proposed", proposals.Get(CanonicalId.Parse(proposalId)).Status);
+        if (scenario == "unknown-hold-kind")
+            Assert.Contains("could not be read", refusal.Message, StringComparison.Ordinal);
         if (scenario is "failed-latest" or "cancelled-latest" or "pending-latest")
         {
             var latest = TrialReviewReads.ReadStored(fwDataPath, new ReviewReadRequest("project", proposalId, Latest: true));
@@ -590,6 +594,18 @@ public sealed partial class AutonomousApplyGateMatrixTests
         };
         if (scenario == "legacy") report = report with { Gate = null, Losses = null, DeclaredGate = null };
         var json = JsonSerializer.Serialize(report, ReviewJson.Options);
+        if (scenario == "unknown-hold-kind")
+        {
+            // A green report whose only fault is a hold this build has no name for.
+            var saved = JsonAssert.Parse(json);
+            var holds = saved["gate"]!["holds"]!.AsArray();
+            Assert.Empty(holds);
+            holds.Add(new JsonObject
+            {
+                ["kind"] = "some-later-kind", ["count"] = 1, ["words"] = new JsonArray(), ["remedy"] = "x", ["waiver"] = null,
+            });
+            json = saved.ToJsonString();
+        }
         using var connection = database.OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = "UPDATE ReviewReports SET SummaryJson=$json,SummaryDigest=$hash WHERE ReportId=$id;";

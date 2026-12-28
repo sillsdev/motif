@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <None Update="HandAnalysis/reading-signature-vectors.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Golden/trial-gate-reasons.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

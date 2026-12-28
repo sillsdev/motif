@@ -38,7 +38,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
     /// <summary>Runs between building a report and storing it, so a test can publish in that window.</summary>
     internal static readonly AsyncLocal<Action?> BeforeStoringForTests = new();
 
-    private const string Algorithm = "review-v5";
+    private const string Algorithm = "review-v6";
 
     /// <summary>Lets a test publish as an earlier counting rule did.</summary>
     internal static readonly AsyncLocal<string?> AlgorithmForTests = new();

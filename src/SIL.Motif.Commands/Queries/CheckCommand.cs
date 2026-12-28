@@ -544,27 +544,37 @@ public static class CheckCommand
     // Each kind of hold, with its count: declaring one leaves the others.
     private static string? HoldsOf(TrialGateEvidence gate, ParserWorkChange work)
     {
-        var holds = new List<string>();
-        void Add(IReadOnlyList<string> words, string what, string remedy)
+        var holds = new List<TrialHold>();
+        void Add(IReadOnlyList<string> words, Func<IReadOnlyList<string>, TrialHold> hold)
         {
-            if (words.Count == 0) return;
-            var named = string.Join(", ", words.Take(TrialGateEvaluation.MaxNamedHeldWords));
-            var more = words.Count - TrialGateEvaluation.MaxNamedHeldWords;
-            holds.Add($"{words.Count} word(s) {what}: {named}{(more > 0 ? $" and {more} more" : "")}. {remedy}");
+            if (words.Count > 0) holds.Add(hold(words));
         }
 
-        Add(gate.HeldWords, "have a new competing reading",
-            "A Trial holds on each unless its --expect-gold-doubled file declares it.");
-        Add(gate.DoubledWords, "outside the approved words have a new double reading",
-            "A Trial holds on each unless its --expect-gold-doubled file declares it.");
-        Add(gate.HoldUndecidedWords, "may have a new second reading, but a reading has no exact identity",
-            "Approve the added reading to settle it.");
-        Add(gate.BaselineReplacedWords, "keep none of their readings and gain more",
-            "Keep a reading, drop the word from its gold set, or approve the replacing reading.");
-        if (work.OverLimit == true)
-            holds.Add(TrialGateEvaluation.WorkRise(work) +
-                " A Trial holds on it unless its --expect-work \"<reason>\" declares the rise.");
-        return holds.Count == 0 ? null : string.Join(" ", holds);
+        Add(gate.HeldWords, TrialGateEvaluation.HeldHold);
+        Add(gate.DoubledWords, TrialGateEvaluation.DoubledHold);
+        Add(gate.HoldUndecidedWords, TrialGateEvaluation.UnidentifiedHold);
+        Add(gate.BaselineReplacedWords, TrialGateEvaluation.ReplacedHold);
+        if (work.OverLimit == true) holds.Add(TrialGateEvaluation.WorkHold());
+
+        static string Named(TrialHold hold, string what, string remedy)
+        {
+            var more = hold.Count - hold.Words.Count;
+            return $"{hold.Count} word(s) {what}: {string.Join(", ", hold.Words)}{(more > 0 ? $" and {more} more" : "")}. {remedy}";
+        }
+
+        const string Declare = "A Trial holds on each unless its --expect-gold-doubled file declares it.";
+        return holds.Count == 0 ? null : string.Join(" ", holds.Select(hold => hold.Kind switch
+        {
+            TrialHoldKind.HeldWords => Named(hold, "have a new competing reading", Declare),
+            TrialHoldKind.DoubledWords => Named(hold, "outside the approved words have a new double reading", Declare),
+            TrialHoldKind.UnidentifiedReading => Named(hold, "may have a new second reading, but a reading has no exact identity",
+                "Approve the added reading to settle it."),
+            TrialHoldKind.BaselineReplaced => Named(hold, "keep none of their readings and gain more",
+                "Keep a reading, drop the word from its gold set, or approve the replacing reading."),
+            TrialHoldKind.ParserWork => TrialGateEvaluation.WorkRise(work) +
+                " A Trial holds on it unless its --expect-work \"<reason>\" declares the rise.",
+            _ => throw new InvalidOperationException("A check does not judge the hold " + hold.Kind + "."),
+        }));
     }
 
     private static CheckRows<T> Rows<T>(IReadOnlyList<T> rows) =>

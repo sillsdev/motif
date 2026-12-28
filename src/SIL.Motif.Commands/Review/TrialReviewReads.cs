@@ -72,27 +72,24 @@ public static class TrialReviewReads
     }
 
     // Only a green verdict changes state; the others already fail a script.
-    private static TrialGate? Gated(TrialGate? gate, DroppedGrammar dropped)
+    internal static TrialGate? Gated(TrialGate? gate, DroppedGrammar dropped)
     {
         if (gate is null || dropped.IsClean) return gate;
         var found = dropped.Introduced.Count > 0;
         var code = found ? RefusalCodes.ApplyDroppedGrammar : RefusalCodes.ApplyNotReady;
-        var kind = found
-            ? $"{dropped.Introduced.Count + dropped.OmittedFindings} dropped grammar finding(s) (report.droppedGrammar)"
-            : "1 grammar that was not checked (report.droppedGrammar)";
+        var count = found ? dropped.Introduced.Count + dropped.OmittedFindings : 1;
+        var hold = new TrialHold(found ? TrialHoldKind.DroppedGrammar : TrialHoldKind.UncheckedGrammar, count, [],
+            found ? "Change the Proposal so the parser keeps the whole grammar, then run a fresh Trial."
+                : "Run a fresh Trial whose grammar is checked.", null);
         if (gate.State != TrialGateState.Green)
-            return gate with
-            {
-                Reason = TrialGateEvaluation.AlsoHolds(gate.Reason, kind, $"Apply will also refuse this Proposal ({code})."),
-            };
+            return TrialGateEvaluation.AlsoHolds(gate, hold, $"Apply will also refuse this Proposal ({code}).");
         var detail = found
             ? $"Apply will refuse this Proposal ({code}): " +
               $"{Readiness.DescribeDroppedGrammar(dropped, brief: true)}. The word results are separate and unchanged by this."
             : $"Apply will refuse this Proposal ({code}): " + Readiness.DescribeUncheckedGrammar(dropped) + ".";
-        return gate with
+        return TrialGateEvaluation.AlsoHolds(gate, hold, detail) with
         {
             State = found ? TrialGateState.DroppedGrammar : TrialGateState.Unmeasured,
-            Reason = TrialGateEvaluation.AlsoHolds(null, kind, detail),
         };
     }
 

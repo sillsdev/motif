@@ -137,12 +137,34 @@ public sealed class ReviewWordListTests : IDisposable
         Assert.Equal(99, new ReviewReportRepository(_database).ReadManifest(again)!.Summary.Summary.Wordforms.Requested);
     }
 
-    private void Overstate(ReviewReportId id)
+    [Fact]
+    public async Task AReportSavedWithoutTypedHoldsKeepsItsReasonAndARefreshGivesThem()
+    {
+        TrialReviewPublisher.AlgorithmForTests.Value = "review-v5";
+        var old = await Publish();
+        TrialReviewPublisher.AlgorithmForTests.Value = null;
+        Rewrite(old, "json_remove(SummaryJson,'$.gate.holds','$.gate.reasonEndsWithRemedy')");
+        var repository = new ReviewReportRepository(_database);
+        var saved = repository.ReadManifest(old)!.Summary.Gate!;
+
+        var refreshed = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), Ledger());
+
+        Assert.NotEqual(TrialGateState.Green, saved.State);
+        Assert.Null(saved.Holds);
+        var gate = repository.ReadManifest(refreshed)!.Summary.Gate!;
+        Assert.NotEmpty(gate.Holds!);
+        Assert.Equal((saved.State, saved.Reason), (gate.State, gate.Reason));
+        Assert.Null(repository.ReadManifest(old)!.Summary.Gate!.Holds);
+    }
+
+    private void Overstate(ReviewReportId id) => Rewrite(id, "json_set(SummaryJson,'$.summary.wordforms.requested',99)");
+
+    private void Rewrite(ReviewReportId id, string change)
     {
         using var connection = _database.OpenConnection();
         using var command = connection.CreateCommand();
         command.Parameters.AddWithValue("$id", id.Value);
-        command.CommandText = "SELECT json_set(SummaryJson,'$.summary.wordforms.requested',99) FROM ReviewReports WHERE ReportId=$id;";
+        command.CommandText = "SELECT " + change + " FROM ReviewReports WHERE ReportId=$id;";
         var summary = Assert.IsType<string>(command.ExecuteScalar());
         command.CommandText = "UPDATE ReviewReports SET SummaryJson=$summary,SummaryDigest=$digest WHERE ReportId=$id;";
         command.Parameters.AddWithValue("$summary", summary);
