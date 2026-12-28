@@ -328,6 +328,7 @@ public static class JobCommands
                     ExpectedCapped = request.ExpectedCapped?.ToArray(),
                     ExpectedGain = request.ExpectedGain?.ToArray(),
                     ExpectedOpen = request.ExpectedOpen?.ToArray(),
+                    ExpectedWork = request.ExpectedWork,
                     NoBackground = request.NoBackground,
                     BudgetSeconds = request.BudgetSeconds,
                     Sample = request.Affected is not null ? TrialSampleKind.Affected : TrialSampleKind.Stratified,

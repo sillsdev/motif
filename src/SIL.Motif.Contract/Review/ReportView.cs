@@ -290,6 +290,14 @@ public sealed record ReportView(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? DeclaredCappedButParsed { get; init; }
 
+    /// <summary>The reason declared with <c>--expect-work</c> for parser work above the limit, which then does not hold the gate; null when none applies.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ExpectedWorkReason { get; init; }
+
+    /// <summary>The reason declared with <c>--expect-work</c> while parser work was not above the limit or not measured; a note, not a failure.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? UnusedWorkReason { get; init; }
+
     /// <summary>Words declared with <c>--expect-gain</c>, each with its status (<c>gained</c>, <c>not gained</c> or <c>already parsed</c>); reported only, they never change the gate.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<GainTarget>? GainTargets { get; init; }
@@ -1019,7 +1027,7 @@ public sealed record ParserWorkLeftOut(
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]
 public sealed record ParserWorkChange : FlagFacts
 {
-    /// <summary>The ratio of after to before past which <see cref="OverLimit"/> is true. It holds nothing.</summary>
+    /// <summary>The ratio of after to before past which <see cref="OverLimit"/> is true and a Trial holds.</summary>
     public const double Limit = 1.5;
 
     /// <summary>The most words <see cref="LargestIncreases"/> names.</summary>
@@ -1044,10 +1052,10 @@ public sealed record ParserWorkChange : FlagFacts
     /// <summary>After divided by before, such as 1.72; null when there is no before work to divide by.</summary>
     public double? Ratio { get; init; }
 
-    /// <summary>The ratio a limit would be judged by.</summary>
+    /// <summary>The ratio the limit is judged by.</summary>
     public double LimitRatio { get; init; } = Limit;
 
-    /// <summary>Whether a limit of <see cref="LimitRatio"/> would have been passed; null when that is not known: with no ratio, or
+    /// <summary>Whether the limit of <see cref="LimitRatio"/> was passed; null when that was not measured: with no ratio, or
     /// under the limit while a word that finished before was stopped after.</summary>
     public bool? OverLimit { get; init; }
 
@@ -1747,6 +1755,9 @@ public static class TrialDeclarationKinds
 
     /// <summary>Words meant to stay without a reading, from <c>--expect-open</c>.</summary>
     public const string Open = "open";
+
+    /// <summary>The reason for a meant rise in parser work, from <c>--expect-work</c>.</summary>
+    public const string ExpectedWork = "expected-work";
 }
 
 /// <summary>The lines one refresh declared on a finished Trial for one kind.</summary>

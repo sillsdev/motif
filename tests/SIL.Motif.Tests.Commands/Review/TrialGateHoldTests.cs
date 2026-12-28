@@ -571,6 +571,122 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
         Assert.Null(gate.Reason);
     }
 
+    // The same reading on both sides, so only the parser work differs.
+    private static ProposalCompareExports.FormSpec Worked(string form, long before, long after) =>
+        Word(form, [1], [1]) with
+        {
+            Rows = (ProposalCompareExports.SyntheticWord(form, parsed: true, before),
+                ProposalCompareExports.SyntheticWord(form, parsed: true, after)),
+        };
+
+    private static ReportView WorkReport(ProposalCompareExports.FormSpec[] forms, string? declared = null)
+    {
+        using var fixture = new SqliteProjectFixture();
+        var proposal = Publish(fixture.Project, forms, work: declared);
+        return Read(fixture.Project, proposal);
+    }
+
+    private static ReportView Read(string project, string proposal)
+    {
+        var read = TrialReviewReads.ReadJobAfterWait(project, MotifProductVersion.CurrentText, proposal, "job/held",
+            TimeSpan.FromMinutes(1));
+        Assert.True(read.Succeeded, read.Refusal?.Message);
+        return Assert.IsType<AvailableTrialResult>(read.Value).Report;
+    }
+
+    [Fact]
+    public void ParserWorkAboveTheLimitHoldsAndNamesTheRatioTheWordsAndBothWaysOn()
+    {
+        var report = WorkReport([Worked("slow", 100, 300), Worked("slower", 100, 400), Worked("kept", 200, 200)]);
+
+        Assert.Equal(TrialGateState.Unmeasured, report.Gate!.State);
+        Assert.Equal("Holds: 1 rise in parser work above the limit (report.summary.parserWork). " +
+            "Parser work rose to 2.25x (400 -> 900 over 3 word(s)), above the limit of 1.5x. " +
+            "Largest increases: slower 100 -> 400, slow 100 -> 300. " +
+            "Change the rule so the parser does less work, or declare the rise with --expect-work \"<reason>\": on this finished " +
+            "Trial with `motif proposal trial --project <fwdata> <proposalId> --refresh-report --expect-work \"<reason>\"`, " +
+            "which parses nothing again.", report.Gate.Reason);
+        Assert.Null(report.ExpectedWorkReason);
+        Assert.Null(report.UnusedWorkReason);
+    }
+
+    [Theory]
+    [InlineData(150)]
+    [InlineData(140)]
+    public void ParserWorkAtOrUnderTheLimitHoldsNothing(long after)
+    {
+        var report = WorkReport([Worked("word", 100, after)]);
+
+        Assert.Equal(TrialGateState.Green, report.Gate!.State);
+        Assert.False(report.Summary.ParserWork.OverLimit);
+    }
+
+    [Fact]
+    public void ARiseDeclaredWhenTheTrialStartedIsReportedAndHoldsNothing()
+    {
+        var report = WorkReport([Worked("slow", 100, 400)], declared: "the new rule is meant to search more");
+
+        Assert.Equal(TrialGateState.Green, report.Gate!.State);
+        Assert.Equal("the new rule is meant to search more", report.ExpectedWorkReason);
+        Assert.Null(report.UnusedWorkReason);
+        AssertMatchesSchema(JsonSerializer.Serialize(report, ReviewJson.Options), "ReportView", "expectedWorkReason");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ADeclarationWithNoRiseAboveTheLimitIsReportedAsUnused(bool measured)
+    {
+        var report = WorkReport([measured ? Worked("word", 100, 120) : Word("word", [1], [1])], declared: "expected to search more");
+
+        Assert.Equal(TrialGateState.Green, report.Gate!.State);
+        Assert.Null(report.ExpectedWorkReason);
+        Assert.Equal("expected to search more", report.UnusedWorkReason);
+        AssertMatchesSchema(JsonSerializer.Serialize(report, ReviewJson.Options), "ReportView", "unusedWorkReason");
+    }
+
+    [Fact]
+    public void ParserWorkThatWasNotMeasuredHoldsNothingAndTheReportSaysSo()
+    {
+        var report = WorkReport([Word("word", [1], [1])]);
+
+        Assert.Equal(TrialGateState.Green, report.Gate!.State);
+        Assert.Equal(0, report.Summary.ParserWork.WordsCompared);
+        Assert.Contains("parser work was not measured",
+            Assert.Single(report.Limitations, item => item.Code == "work-unavailable").Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ARiseDeclaredOnTheFinishedTrialClearsTheHoldWithoutAParse()
+    {
+        using var fixture = new SqliteProjectFixture();
+        var proposal = Publish(fixture.Project, [Worked("slow", 100, 400)]);
+
+        var refreshed = ProposalTrialReads.Run(new ProposalTrialRequest(fixture.Project, proposal, RefreshReport: true,
+            ExpectWork: "the new rule is meant to search more"), TestActors.Person);
+
+        Assert.True(refreshed.Succeeded, refreshed.Refusal?.Message);
+        var summary = JsonNode.Parse(refreshed.Value!.Json)!;
+        Assert.Equal("green", summary["gate"]!["state"]!.GetValue<string>());
+        Assert.True(summary["workRiseDeclared"]!.GetValue<bool>());
+        Assert.Equal("expected-work", summary["laterDeclarations"]![0]!["kind"]!.GetValue<string>());
+        var report = Read(fixture.Project, proposal);
+        Assert.Equal("the new rule is meant to search more", report.ExpectedWorkReason);
+        var later = Assert.Single(report.LaterDeclarations!);
+        Assert.Equal(["the new rule is meant to search more"], later.Lines);
+        Assert.Empty(later.NotMeasured);
+        AssertMatchesSchema(JsonSerializer.Serialize(report, ReviewJson.Options), "ReportView", "laterDeclarations");
+    }
+
+    [Fact]
+    public void ABlankReasonForAWorkRiseIsRefused()
+    {
+        var refused = ProposalTrialReads.Validate(
+            new ProposalTrialRequest("project.fwdata", "proposal/x", RefreshReport: true, ExpectWork: "  "), TestActors.Person);
+
+        Assert.Equal("--expect-work needs a reason.", refused?.Message);
+    }
+
     private static Func<FrozenReviewInputs, FrozenReviewInputs> Gold(params string[] words) => inputs => inputs with
     {
         Cases = [.. inputs.Cases.Select(planned => words.Contains(planned.Word)
@@ -650,13 +766,13 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
     private static string Publish(string project, ProposalCompareExports.FormSpec[] forms, string[]? canary = null,
         TrialAffected? affected = null, bool freeze = false,
         Func<FrozenReviewInputs, FrozenReviewInputs>? memberships = null, string[]? open = null, string[]? capped = null,
-        string[]? doubled = null)
+        string[]? doubled = null, string? work = null)
     {
         var proposal = "";
         var result = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, located) =>
         {
             proposal = ProposalCompareExports.AddTrial(database, located, forms, jobId: "job/held", canaryWords: canary,
-                affected: affected, expectedOpen: open, expectedCapped: capped, expectedGoldDoubled: doubled, freeze: freeze
+                affected: affected, expectedOpen: open, expectedCapped: capped, expectedGoldDoubled: doubled, expectedWork: work, freeze: freeze
                     ? inputs => WithDeclaredSets(located, inputs)
                     : memberships);
             ProposalCompareExports.RecordCurrentBaseline(database, located);

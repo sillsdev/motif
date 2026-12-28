@@ -90,6 +90,32 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
         }
     }
 
+    [Theory]
+    [InlineData(150, TrialGateState.Green)]
+    [InlineData(151, TrialGateState.Unmeasured)]
+    public void CheckAndATrialAgreeOnParserWork(long after, TrialGateState expected)
+    {
+        var (project, readings) = Project();
+        string[] words = [SeededProject.AnalysedWordForm, SeededProject.UnanalysedWordForm];
+        string[] side = ["approved", "plain"];
+        (long Before, long After) work = (100, after);
+
+        var check = Check(project, words, readings, side, side, work);
+        var trial = TrialOf(project, words, readings, side, side, work);
+
+        Assert.Equal(expected, check.Verdict);
+        Assert.Equal(expected, trial.State);
+        if (expected == TrialGateState.Green)
+        {
+            Assert.Null(check.Hold);
+            return;
+        }
+        const string rise = "Parser work rose to 1.51x (200 -> 302 over 2 word(s)), above the limit of 1.5x.";
+        Assert.Contains(rise, check.Hold, StringComparison.Ordinal);
+        Assert.Contains("--expect-work", check.Hold, StringComparison.Ordinal);
+        Assert.Contains(rise, trial.Reason, StringComparison.Ordinal);
+    }
+
     // The one difference from the Trial: a word the Draft did not leave without a reading does not fail a check.
     [Theory]
     [InlineData("")]
@@ -174,7 +200,7 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
 
     // The parser answers the first batch with the readings before and the second with those after.
     private static CheckResponse Check(string project, string[] words, Dictionary<string, ParseMorph[]> readings,
-        string[] before, string[] after)
+        string[] before, string[] after, (long Before, long After)? work = null)
     {
         var batches = 0;
         var invoker = new FakeInvoker
@@ -182,9 +208,12 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
             Respond = request =>
             {
                 var batch = Assert.IsType<PanGlossRequest.Batch>(request);
-                var side = batches++ == 0 ? before : after;
+                var first = batches++ == 0;
+                var side = first ? before : after;
                 Directory.CreateDirectory(batch.WorkDirectory!);
-                File.WriteAllText(Path.Combine(batch.WorkDirectory!, "out.tsv"), "");
+                var steps = first ? work?.Before : work?.After;
+                File.WriteAllLines(Path.Combine(batch.WorkDirectory!, "out.tsv"), steps is null ? [] : batch.Words.Select((word, index) =>
+                    $"{index}\t{word}\t1\tok\t-\t{steps}"));
                 File.WriteAllLines(Path.Combine(batch.WorkDirectory!, "analyses.jsonl"), batch.Words.Select((word, index) =>
                     JsonSerializer.Serialize(Evidence(index, word, side[Array.IndexOf(words, word)], readings),
                         new JsonSerializerOptions(JsonSerializerDefaults.Web))));
@@ -198,7 +227,7 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
     }
 
     private TrialGate TrialOf(string path, string[] words, Dictionary<string, ParseMorph[]> readings, string[] before,
-        string[] after)
+        string[] after, (long Before, long After)? work = null)
     {
         IReadOnlyList<ReviewAssertion> approved;
         ParseWordEvidence[] oldRows, newRows;
@@ -218,7 +247,10 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
         AssessedWord Row(ParseWordEvidence row) =>
             new(row.Word, row.Analyses.Count > 0 ? "analysed" : "no-analysis", []) { Morphology = row };
         var forms = words.Select((word, index) => new ProposalCompareExports.FormSpec(word, [], [])
-            { Rows = (Row(oldRows[index]), Row(newRows[index])) }).ToArray();
+            {
+                Rows = (Row(oldRows[index]) with { ParserWork = work?.Before },
+                    Row(newRows[index]) with { ParserWork = work?.After }),
+            }).ToArray();
         string proposal = null!;
         Assert.True(ProjectStoreCommand.Run(fixture.Project, MotifProductVersion.CurrentText, (database, project) =>
         {

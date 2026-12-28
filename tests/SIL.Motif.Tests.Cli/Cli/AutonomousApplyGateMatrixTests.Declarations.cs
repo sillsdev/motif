@@ -62,6 +62,24 @@ public sealed partial class AutonomousApplyGateMatrixTests
     }
 
     [Fact]
+    public void AWorkRiseHeldThenDeclaredOnTheSavedTrialApplies()
+    {
+        using var trial = DeclarableTrial.Record("work");
+        var (refusal, _) = trial.Check();
+        Assert.Contains("Parser work rose to 4.00x", refusal, StringComparison.Ordinal);
+        Assert.Contains("--expect-work", refusal, StringComparison.Ordinal);
+
+        var run = trial.Refresh(more: ["--expect-work", "the new rule is meant to search more"]);
+
+        Assert.True(run.ExitCode == 0, run.Output + run.Error);
+        var waiver = trial.Green();
+        Assert.Equal("the new rule is meant to search more", waiver.ExpectedWork);
+        var echo = AutonomousTrialGate.EchoOf(waiver)!;
+        Assert.Equal("the new rule is meant to search more", echo.ExpectedWork);
+        Assert.Equal(waiver.DeclaredSetsDigest, echo.Digest);
+    }
+
+    [Fact]
     public void ARefreshOfOneKindKeepsTheOtherKindsAndReplacesItsOwn()
     {
         using var trial = DeclarableTrial.Record("doubled+capped");

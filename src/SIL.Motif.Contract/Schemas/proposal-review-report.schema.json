@@ -550,6 +550,8 @@
         "declaredOpenButRead": { "type": "array", "items": { "type": "string" } },
         "expectedCappedWords": { "type": "array", "items": { "type": "string" } },
         "lossDeclarations": { "$ref": "#/$defs/TrialLossDeclarations" },
+        "expectedWorkReason": { "type": "string" },
+        "unusedWorkReason": { "type": "string" },
         "laterDeclarations": { "type": "array", "items": { "$ref": "#/$defs/TrialLaterDeclaration" } },
         "judgedUtc": { "type": "string" },
         "regressions": { "$ref": "#/$defs/TrialRegressions" },
@@ -4109,7 +4111,7 @@
     "TrialLaterDeclaration": {
       "type": "object",
       "properties": {
-        "kind": { "enum": ["loss", "gold-doubled", "expected-capped", "open"] },
+        "kind": { "enum": ["loss", "gold-doubled", "expected-capped", "open", "expected-work"] },
         "declaredBy": { "type": "string" },
         "declaredUtc": { "type": "string" },
         "lines": { "type": "array", "items": { "type": "string" } },

@@ -26,10 +26,11 @@ namespace SIL.Motif.Worker.Runtime.Review;
 /// <param name="ExpectedCapped">Words declared now as expected to stop on a parser budget; null when none.</param>
 /// <param name="DeclaredBy">The identity making these declarations; needed when there are any.</param>
 /// <param name="ExpectedOpen">Lines of word, TAB and reason declared now as words meant to stay without a reading; null when none.</param>
+/// <param name="ExpectedWork">The reason declared now for parser work above the limit; null when none.</param>
 /// <remarks>Each kind given replaces that kind on the newest report; the queued Trial's declarations always stand.</remarks>
 public sealed record ReviewPublishRequest(string JobId, IReadOnlyList<string>? ExpectedLosses = null,
     IReadOnlyList<string>? ExpectedGoldDoubled = null, IReadOnlyList<string>? ExpectedCapped = null, string? DeclaredBy = null,
-    IReadOnlyList<string>? ExpectedOpen = null);
+    IReadOnlyList<string>? ExpectedOpen = null, string? ExpectedWork = null);
 
 /// <summary>Produces a frozen report from the exact input and evidence retained by one Trial.</summary>
 public sealed class TrialReviewPublisher(MotifDatabase database)
@@ -425,7 +426,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             limitations.Add(new Limitation("sets-omitted", ["evidence"], "Some configured review sets were omitted.", inputs.OmittedSetIds));
         if (work.WordsCompared == 0)
             limitations.Add(new Limitation("work-unavailable", ["wordforms"],
-                "No word finished its search before and after, so parser work is not compared.", []));
+                "No word finished its search before and after, so parser work was not measured and nothing holds on it.", []));
         if (!hasWarnings)
             limitations.Add(new Limitation("warnings-unavailable", ["warnings"], "Paired warning evidence is unavailable.", []));
         if (parsimony is null)
@@ -475,6 +476,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var openWords = unread.Where(word => !declaredOpen.ContainsKey(word.Normalize(System.Text.NormalizationForm.FormC))).ToArray();
         var openWaived = unread.Where(word => declaredOpen.ContainsKey(word.Normalize(System.Text.NormalizationForm.FormC)))
             .Select(word => word + "\t" + declaredOpen[word.Normalize(System.Text.NormalizationForm.FormC)]).ToArray();
+        var workReason = input.ExpectedWork ??
+            LaterDeclarations.Lines(later, TrialDeclarationKinds.ExpectedWork).FirstOrDefault();
+        var overWork = summary.ParserWork is { OverLimit: true };
         var report = new ReportView("motif.proposal-review-report", 1, "pending", digest, DetailLevel.Summary,
             pins, new Freshness(FreshnessRelation.Unknown, ["freshness-not-checked"]), summary, evidence,
             limitations, DetailAvailability.Available, [], null, null, null, [])
@@ -486,6 +490,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             OpenWaivedWords = openWaived.Length == 0 ? null : openWaived,
             DeclaredOpenButRead = openButRead.Count == 0 ? null : [.. openButRead],
             ExpectedCappedWords = named.ExpectedCappedWords is { Count: > 0 } capped ? capped : null,
+            ExpectedWorkReason = overWork ? workReason : null, UnusedWorkReason = overWork ? null : workReason,
             GainTargets = named.GainTargetRows,
             DeclaredCappedButParsed = named.DeclaredCappedButParsed is { Count: > 0 } parsed ? parsed : null, DeclaredGate = inputs.DeclaredGate,
             Sample = input.Sample, SampleWords = input.SampleWords, WordListDigest = input.WordListDigest,
