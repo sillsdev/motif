@@ -316,7 +316,10 @@ public static class MotifIssueReader
                 Questions = ReadParagraphs(text, record.FurtherQuestionsOA, QuestionHead, true, record.Guid, number, findings, writeMarkdown),
                 RawData = data,
             };
-            if (!MotifIssueData.TryParse(data, out var parsed, out var problem))
+            // A published copy keeps an issue without its data, which is no damage.
+            if (data.Length == 0)
+                raw.Data = new MotifIssueData(new Dictionary<string, string>());
+            else if (!MotifIssueData.TryParse(data, out var parsed, out var problem))
             {
                 raw.DataProblem = problem;
                 findings.Add(new MotifIssueFinding(MotifIssueFindingKinds.DataMalformed, [raw.Guid],

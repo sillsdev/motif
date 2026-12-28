@@ -3497,6 +3497,16 @@
     "description": "Creates Motif's reserved judgment and issue fields and the \"Motif issue\" record type (and a Notebook if the project has none) in a FieldWorks project after explicit confirmation. It sets the active parser to HC when the project names none. It does not add a judgment, an issue or a writing system.",
     "source": "Hand-written from the project initialization contract and command behavior."
   },
+  "project publish": {
+    "title": "Copy a project for publication",
+    "description": "Writes a copy of a project without its issues; the working project is only read. --keep-label keeps the issues with that label, with only number, title, status and description. The Motif store, settings, corpora, backups and linked files are not copied.",
+    "source": "Hand-written from the publication contract and command behavior."
+  },
+  "project publish-check": {
+    "title": "Check a copy before publishing",
+    "description": "Reads a project file and reports which issues it holds, and whether any holds more than number, title, status and description.",
+    "source": "Hand-written from the publication contract and command behavior."
+  },
   "project tag": {
     "title": "Read a project tag",
     "description": "Reads the tag Motif stores for this project on this machine, or sets one with --set. When the vernacular language code is already used, Motif uses the folder name (lowercased, other characters turned into '-', cut to 10 characters, and numbered when that clashes); any tag must start with a lowercase letter, use lowercase letters, digits and '-', and be at most 10 characters.",

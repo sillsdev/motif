@@ -237,6 +237,8 @@ phonology-examples save: motif phonology-examples save --project <fwdata> --file
 phonology-examples show: motif phonology-examples show --project <fwdata> <revisionId> [--limit <1-100>] [--cursor <c>] [--json]
 progress: motif progress --project <fwdata> [--texts <guid,guid> | --source <id>] [--detail summary|passages] [--limit <n>] [--cursor <cursor>] [--since-revision <revision>] [--json]
 project copy: motif project copy --project <fwdata> --to <new-fwdata> [--with-store] [--json]
+project publish: motif project publish --project <fwdata> --to <new-fwdata> [--keep-label <label>] [--json]
+project publish-check: motif project publish-check --project <fwdata> [--json]
 project export: motif project export --project <fwdata> --out <file.fwbackup|folder> [--comment <text>] [--include-configuration] [--include-linked-files] [--include-supporting-files] [--include-spell-check] [--include-send-receive] [--force] [--json]
 project initialize: motif project initialize --project <fwdata> --confirm "Initialize this project to work with Motif Proposals, setting its parser to HermitCrab if it names none?" [--json]
 project tag: motif project tag --project <fwdata> [--json] OR motif project tag --set <new-tag> --project <fwdata> [--json]

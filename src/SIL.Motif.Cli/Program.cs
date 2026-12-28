@@ -624,7 +624,7 @@ try
 
     // A named project is upserted into the machine store (ADR 0023 decision 4), never by a Read verb.
     if (flags.TryGetValue("project", out var projectForRegistry) && command?.Agent != AgentClass.Read &&
-        commandName is not ("project initialize" or "project copy" or "project tag" or "project tag --set" or "store relocate" or "hand-analysis check") &&
+        commandName is not ("project initialize" or "project copy" or "project publish" or "project tag" or "project tag --set" or "store relocate" or "hand-analysis check") &&
         !(commandName == "proposal rationale" && flags.ContainsKey("check")))
     {
         var recordFailure = RecordKnownProject(projectForRegistry, ResolveRoot());
@@ -3857,6 +3857,25 @@ try
                 result = RenderCommand(ProjectCopyCommand.Copy(new ProjectCopyRequest(
                     copyParsed.GetValue("project")!, copyParsed.GetValue("to")!,
                     copyParsed.GetFlag("with-store")), actor));
+                break;
+            }
+            if (positionals is ["publish"])
+            {
+                var publishParsed = CliOptionParser.Parse(SyntaxFor("project publish"), rest, commandWordCount: 1);
+                if (!publishParsed.Ok)
+                    return Usage(UsageLineFor("project publish"), asJson);
+                result = RenderCommand(ProjectPublishCommand.Publish(new ProjectPublishRequest(
+                    publishParsed.GetValue("project")!, publishParsed.GetValue("to")!,
+                    publishParsed.GetValue("keep-label")), actor));
+                break;
+            }
+            if (positionals is ["publish-check"])
+            {
+                var publishCheckParsed = CliOptionParser.Parse(SyntaxFor("project publish-check"), rest, commandWordCount: 1);
+                if (!publishCheckParsed.Ok)
+                    return Usage(UsageLineFor("project publish-check"), asJson);
+                result = RenderCommand(ProjectPublishCommand.Check(
+                    new ProjectPublishCheckRequest(publishCheckParsed.GetValue("project")!)));
                 break;
             }
             if (positionals is ["export"])

@@ -789,6 +789,7 @@
   "issue.data-malformed": {"why": "The issue's data text in the project does not follow the format (a key twice, an unknown key, an empty value), so Motif will not rewrite it. Open the issue in FieldWorks and correct the Motif data field.", "source": "Hand-written from the issue design."},
   "issue.schema-missing": {"why": "The project has no Motif issue fields yet. Run project initialize with FieldWorks closed, then repeat the call.", "source": "Hand-written from the issue design."},
   "author-lexical-entry.duplicate": {"why": "Add a sense to the existing entry with compose-add-sense, or change the gloss, slot, inflection class, feature or environment if this is a different morpheme; the refusal names each existing entry and whether it is in the project, a Draft or a Proposal. When an unapplied Draft or Proposal holds it, the details carry pendingProposal (its id) and withdrawCommand (the withdraw command to run); withdraw it and compose again, though withdraw may itself be refused for a record you do not own.", "source": "Hand-written from the duplicate entry check."},
+  "project.publish-unsafe": {"why": "Some Notebook record is shaped so that Motif could publish an issue's text or lose a person's. The message names it; put it right in FieldWorks, then publish again.", "source": "Hand-written from the publication design."},
   "cli.store-busy": {
     "why": "Another process held a Motif store locked past the busy timeout, so the command did not finish. Wait a moment.",
     "source": "Hand-written from Refusals.Host.cs."

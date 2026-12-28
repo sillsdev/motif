@@ -1,0 +1,340 @@
+using System.Text;
+using System.Text.RegularExpressions;
+using SIL.LCModel;
+using SIL.LCModel.Core.Cellar;
+using SIL.LCModel.Core.KernelInterfaces;
+using SIL.LCModel.Infrastructure;
+
+namespace SIL.Motif.LiveHost.Issues;
+
+/// <summary>A kept issue whose text names issues that the copy does not hold.</summary>
+public sealed record MotifIssueMention(string Issue, IReadOnlyList<string> Names);
+
+/// <summary>What leaving issues out of a project did.</summary>
+/// <param name="LeftOut">How many issue records were removed.</param>
+/// <param name="Kept">The ids of the kept issues.</param>
+/// <param name="ParentLeftOut">The kept issues whose parent was removed.</param>
+/// <param name="Mentions">The kept issues whose title or description names a removed issue.</param>
+/// <param name="RemovedGuids">The removed records and everything they owned, none of which the saved file may name.</param>
+public sealed record MotifIssuePublication(
+    int LeftOut, IReadOnlyList<string> Kept, IReadOnlyList<string> ParentLeftOut,
+    IReadOnlyList<MotifIssueMention> Mentions, IReadOnlySet<Guid> RemovedGuids);
+
+/// <summary>One issue a project file holds, and what it holds besides the fields a published copy may keep.</summary>
+public sealed record MotifPublishedIssue(string Id, string Title, IReadOnlyList<string> OtherFields);
+
+/// <summary>Every issue a project holds, and the records that hold issue fields without a number.</summary>
+public sealed record MotifPublishedIssues(IReadOnlyList<MotifPublishedIssue> Issues, IReadOnlyList<Guid> Unnumbered);
+
+/// <summary>The project's records cannot be cut down safely, so no copy may be published.</summary>
+public sealed class MotifPublishUnsafeException(string message) : Exception(message);
+
+/// <summary>
+/// Cuts the issues of a private project copy down to what may be published. What a kept issue holds is an allowlist:
+/// every other field of its record is emptied, so a field added later is not published.
+/// </summary>
+public static class MotifIssuePublisher
+{
+    private const string FieldPrefix = "MotifIssue";
+
+    private static readonly Regex Mention = new(@"\bBI-(\d+)\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
+    private static readonly Regex GuidText = new(
+        "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", RegexOptions.CultureInvariant);
+
+    private static readonly Regex ExternalLink = new(" externalLink=\"([^\"]*)\"", RegexOptions.CultureInvariant);
+
+    private sealed record Fields(int[] Number, int[] Status, int[] Data, int[] Parent, int[] All);
+
+    private sealed record Found(IRnGenericRec Record, string Number)
+    {
+        public string Id => "BI-" + Number;
+    }
+
+    /// <summary>Removes every issue without <paramref name="keepLabel"/> and empties the other fields of the kept ones.</summary>
+    /// <exception cref="MotifPublishUnsafeException">A record is shaped so that cutting it would lose or publish a person's text.</exception>
+    public static MotifIssuePublication LeaveOut(LcmCache cache, string? keepLabel)
+    {
+        ArgumentNullException.ThrowIfNull(cache);
+        var state = MotifIssueSchema.Inspect(cache);
+        if (state is MotifIssueSchemaState.Incompatible or MotifIssueSchemaState.Ambiguous)
+            throw new MotifPublishUnsafeException(
+                $"The project's Motif issue fields are {state.ToString().ToLowerInvariant()}, so Motif cannot tell which records are issues.");
+        var fields = ResolveFields(cache);
+        var (issues, unnumbered) = Scan(cache, fields);
+        if (unnumbered.Count > 0)
+            throw new MotifPublishUnsafeException(
+                $"{unnumbered.Count} Notebook record(s) hold Motif issue fields but no issue number ({string.Join(", ", unnumbered.Take(5))}). " +
+                "In FieldWorks, give each one its number or clear its Motif issue fields.");
+        var notebook = cache.LangProject.ResearchNotebookOA;
+        foreach (var issue in issues)
+            if (issue.Record.SubRecordsOS.Count > 0 || issue.Record.Owner != notebook)
+                throw new MotifPublishUnsafeException(
+                    $"{issue.Id} has records below it, or is itself below a record. In FieldWorks, move them so that the issue is a " +
+                    "top-level record without subrecords.");
+
+        var kept = issues.Where(issue => keepLabel is not null && Labels(cache, fields, issue.Record).Contains(keepLabel, StringComparer.Ordinal))
+            .ToList();
+        var removed = issues.Except(kept).ToList();
+        var keptNumbers = kept.Select(issue => issue.Number).ToHashSet(StringComparer.Ordinal);
+        var leftNumbers = removed.Select(issue => issue.Number).Where(number => !keptNumbers.Contains(number)).ToHashSet(StringComparer.Ordinal);
+        var removedRecords = removed.Select(issue => issue.Record.Guid).ToHashSet();
+        var removedGuids = new HashSet<Guid>(removedRecords);
+        foreach (var issue in removed)
+            removedGuids.UnionWith(issue.Record.AllOwnedObjects.Select(owned => owned.Guid));
+
+        var parentLeftOut = kept
+            .Where(issue => Guid.TryParse(Text(cache, issue.Record, fields.Parent), out var parent) && removedRecords.Contains(parent))
+            .Select(issue => issue.Id).ToList();
+        var mentions = new List<MotifIssueMention>();
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            foreach (var issue in removed) issue.Record.Delete();
+            foreach (var issue in kept)
+            {
+                Cut(cache, fields, issue.Record);
+                var text = (issue.Record.Title?.Text ?? "") + "\n" + string.Join("\n",
+                    Paragraphs(issue.Record.DescriptionOA).Select(paragraph => paragraph.Contents?.Text ?? ""));
+                var names = Mention.Matches(text).Select(match => match.Groups[1].Value).Where(leftNumbers.Contains)
+                    .Distinct(StringComparer.Ordinal).Select(number => "BI-" + number).ToList();
+                if (names.Count > 0) mentions.Add(new MotifIssueMention(issue.Id, names));
+            }
+        });
+        return new MotifIssuePublication(removed.Count, kept.Select(issue => issue.Id).ToList(), parentLeftOut, mentions, removedGuids);
+    }
+
+    /// <summary>Takes out of a saved project file every hyperlink to a removed record, keeping its text.</summary>
+    /// <returns>How many links were taken out.</returns>
+    /// <exception cref="MotifPublishUnsafeException">The file still names a removed record afterwards.</exception>
+    public static int RemoveLinks(string fwDataPath, IReadOnlySet<Guid> removed)
+    {
+        ArgumentNullException.ThrowIfNull(removed);
+        if (removed.Count == 0) return 0;
+        bool Names(string text) => GuidText.Matches(text).Any(match => removed.Contains(Guid.Parse(match.Value)));
+        var links = 0;
+        var left = 0;
+        var cut = fwDataPath + ".cut";
+        var encoding = new UTF8Encoding(false);
+        using (var reader = new StreamReader(fwDataPath, encoding, detectEncodingFromByteOrderMarks: false))
+        using (var writer = new StreamWriter(cut, false, encoding))
+        {
+            var line = new StringBuilder();
+            while (ReadWithEnding(reader, line))
+            {
+                var text = ExternalLink.Replace(line.ToString(), link =>
+                {
+                    if (!Names(link.Groups[1].Value)) return link.Value;
+                    links++;
+                    return "";
+                });
+                if (Names(text)) left++;
+                writer.Write(text);
+            }
+        }
+        if (left > 0)
+            throw new MotifPublishUnsafeException(
+                $"{left} line(s) of the project still name a removed issue record in something other than a hyperlink.");
+        File.Move(cut, fwDataPath, overwrite: true);
+        return links;
+    }
+
+    // A line with its own ending, so the file's line breaks and byte order mark pass through unchanged.
+    private static bool ReadWithEnding(StreamReader reader, StringBuilder line)
+    {
+        line.Clear();
+        int next;
+        while ((next = reader.Read()) >= 0)
+        {
+            line.Append((char)next);
+            if (next == '\n') break;
+        }
+        return line.Length > 0;
+    }
+
+    /// <summary>Reports the issues the project holds and what each holds beyond number, title, status and description.</summary>
+    public static MotifPublishedIssues Inspect(LcmCache cache)
+    {
+        ArgumentNullException.ThrowIfNull(cache);
+        var fields = ResolveFields(cache);
+        var (issues, unnumbered) = Scan(cache, fields);
+        var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
+        var found = issues.Select(issue =>
+        {
+            var record = issue.Record;
+            var other = OtherFields(cache, fields, record).Where(flid => HoldsValue(cache, record, flid))
+                .Select(metadata.GetFieldName).ToList();
+            if (Paragraphs(record.DescriptionOA).Any(IsClosure)) other.Add("closing note");
+            return new MotifPublishedIssue(issue.Id, record.Title?.Text ?? "", other);
+        }).ToList();
+        return new MotifPublishedIssues(found, unnumbered);
+    }
+
+    private static Fields ResolveFields(LcmCache cache)
+    {
+        var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
+        var named = metadata.GetFieldIds()
+            .Where(flid => metadata.GetFieldName(flid).StartsWith(FieldPrefix, StringComparison.Ordinal) &&
+                metadata.GetOwnClsName(flid) == MotifIssueSchema.DeclaringClass &&
+                (CellarPropertyType)metadata.GetFieldType(flid) == CellarPropertyType.String)
+            .ToList();
+        int[] Of(string name) => named.Where(flid => metadata.GetFieldName(flid) == name).ToArray();
+        return new Fields(Of(MotifIssueSchema.NumberField), Of(MotifIssueSchema.StatusField), Of(MotifIssueSchema.DataField),
+            Of(MotifIssueSchema.ParentField), named.ToArray());
+    }
+
+    // Every record, not only the top-level ones: a person can drag an issue under another record in FieldWorks.
+    private static (List<Found> Issues, List<Guid> Unnumbered) Scan(LcmCache cache, Fields fields)
+    {
+        var issues = new List<Found>();
+        var unnumbered = new List<Guid>();
+        foreach (var record in cache.ServiceLocator.GetInstance<IRnGenericRecRepository>().AllInstances())
+        {
+            var number = Text(cache, record, fields.Number);
+            if (number.Length > 0) issues.Add(new Found(record, number));
+            else if (fields.All.Any(flid => Text(cache, record, [flid]).Length > 0)) unnumbered.Add(record.Guid);
+        }
+        return (issues.OrderBy(issue => issue.Number.Length).ThenBy(issue => issue.Number, StringComparer.Ordinal).ToList(), unnumbered);
+    }
+
+    private static string Text(LcmCache cache, IRnGenericRec record, int[] flids) =>
+        flids.Select(flid => cache.DomainDataByFlid.get_StringProp(record.Hvo, flid)?.Text)
+            .FirstOrDefault(text => !string.IsNullOrEmpty(text))?.Trim() ?? "";
+
+    private static string[] Labels(LcmCache cache, Fields fields, IRnGenericRec record) =>
+        MotifIssueData.TryParse(Text(cache, record, fields.Data), out var data, out _) && data.Values.TryGetValue("labels", out var labels)
+            ? labels.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            : [];
+
+    private static IEnumerable<IStTxtPara> Paragraphs(IStText? text) => text?.ParagraphsOS.OfType<IStTxtPara>() ?? [];
+
+    private static bool IsClosure(IStTxtPara paragraph) =>
+        (paragraph.Contents?.Text ?? "").StartsWith(MotifIssueWriter.ClosurePrefix, StringComparison.Ordinal);
+
+    // Everything a record holds except the title, description, number and status, and what FieldWorks needs to show it.
+    private static IEnumerable<int> OtherFields(LcmCache cache, Fields fields, IRnGenericRec record)
+    {
+        var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
+        var allowed = new HashSet<int>(fields.Number.Concat(fields.Status))
+        {
+            RnGenericRecTags.kflidTitle, RnGenericRecTags.kflidDescription, RnGenericRecTags.kflidType,
+            RnGenericRecTags.kflidDateCreated, RnGenericRecTags.kflidDateModified,
+        };
+        // Field ids below 1000 are CmObject's own: owner, class and the like.
+        return metadata.GetFields(record.ClassID, true, (int)CellarPropertyTypeFilter.All)
+            .Where(flid => flid >= 1000 && !allowed.Contains(flid) && !metadata.get_IsVirtual(flid))
+            .ToList();
+    }
+
+    private static bool HoldsValue(LcmCache cache, IRnGenericRec record, int flid)
+    {
+        var data = (ISilDataAccessManaged)cache.DomainDataByFlid;
+        var hvo = record.Hvo;
+        switch ((CellarPropertyType)cache.MetaDataCacheAccessor.GetFieldType(flid))
+        {
+            case CellarPropertyType.String:
+                return !string.IsNullOrEmpty(data.get_StringProp(hvo, flid)?.Text);
+            case CellarPropertyType.MultiString:
+            case CellarPropertyType.MultiUnicode:
+                var multi = data.get_MultiStringProp(hvo, flid);
+                return Enumerable.Range(0, multi.StringCount).Any(i => !string.IsNullOrEmpty(multi.GetStringFromIndex(i, out _)?.Text));
+            case CellarPropertyType.Unicode:
+                return !string.IsNullOrEmpty(data.get_UnicodeProp(hvo, flid));
+            case CellarPropertyType.OwningAtomic:
+            case CellarPropertyType.ReferenceAtomic:
+                return data.get_ObjectProp(hvo, flid) > 0;
+            case CellarPropertyType.OwningCollection:
+            case CellarPropertyType.OwningSequence:
+            case CellarPropertyType.ReferenceCollection:
+            case CellarPropertyType.ReferenceSequence:
+                return data.get_VecSize(hvo, flid) > 0;
+            case CellarPropertyType.Integer:
+                return data.get_IntProp(hvo, flid) != 0;
+            case CellarPropertyType.Boolean:
+                return data.get_BooleanProp(hvo, flid);
+            case CellarPropertyType.Time:
+                return data.get_TimeProp(hvo, flid) != 0;
+            case CellarPropertyType.Guid:
+                return data.get_GuidProp(hvo, flid) != Guid.Empty;
+            case CellarPropertyType.GenDate:
+                return !data.get_GenDateProp(hvo, flid).IsEmpty;
+            default:
+                return true;
+        }
+    }
+
+    private static void Empty(LcmCache cache, IRnGenericRec record, int flid)
+    {
+        var data = (ISilDataAccessManaged)cache.DomainDataByFlid;
+        var hvo = record.Hvo;
+        switch ((CellarPropertyType)cache.MetaDataCacheAccessor.GetFieldType(flid))
+        {
+            case CellarPropertyType.String:
+                data.SetString(hvo, flid, null);
+                break;
+            case CellarPropertyType.MultiString:
+            case CellarPropertyType.MultiUnicode:
+                var multi = data.get_MultiStringProp(hvo, flid);
+                var writingSystems = Enumerable.Range(0, multi.StringCount).Select(i =>
+                {
+                    multi.GetStringFromIndex(i, out var ws);
+                    return ws;
+                }).ToList();
+                foreach (var ws in writingSystems) data.SetMultiStringAlt(hvo, flid, ws, null);
+                break;
+            case CellarPropertyType.Unicode:
+                data.set_UnicodeProp(hvo, flid, null);
+                break;
+            case CellarPropertyType.OwningAtomic:
+            case CellarPropertyType.ReferenceAtomic:
+                data.SetObjProp(hvo, flid, 0);
+                break;
+            case CellarPropertyType.OwningCollection:
+            case CellarPropertyType.OwningSequence:
+            case CellarPropertyType.ReferenceCollection:
+            case CellarPropertyType.ReferenceSequence:
+                data.Replace(hvo, flid, 0, data.get_VecSize(hvo, flid), [], 0);
+                break;
+            case CellarPropertyType.Integer:
+                data.SetInt(hvo, flid, 0);
+                break;
+            case CellarPropertyType.Boolean:
+                data.SetBoolean(hvo, flid, false);
+                break;
+            case CellarPropertyType.Time:
+                data.SetTime(hvo, flid, 0);
+                break;
+            case CellarPropertyType.Guid:
+                data.SetGuid(hvo, flid, Guid.Empty);
+                break;
+            case CellarPropertyType.GenDate:
+                data.SetGenDate(hvo, flid, default);
+                break;
+            default:
+                throw new MotifPublishUnsafeException($"An issue record holds field {flid}, which Motif cannot empty.");
+        }
+    }
+
+    private static void Cut(LcmCache cache, Fields fields, IRnGenericRec record)
+    {
+        foreach (var flid in OtherFields(cache, fields, record))
+            if (HoldsValue(cache, record, flid)) Empty(cache, record, flid);
+        record.TypeRA = cache.ServiceLocator.ObjectRepository.TryGetObject(MotifIssueSchema.RecordTypeGuid, out var type)
+            ? (ICmPossibility)type
+            : null;
+
+        // New paragraphs hold only the text and style: no segments, notes or translations of the old ones.
+        var description = Paragraphs(record.DescriptionOA).TakeWhile(paragraph => !IsClosure(paragraph))
+            .Select(paragraph => (paragraph.Contents, paragraph.StyleRules)).ToList();
+        record.DescriptionOA = null;
+        if (description.Count == 0) return;
+        var text = cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
+        record.DescriptionOA = text;
+        foreach (var (contents, styleRules) in description)
+        {
+            var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+            text.ParagraphsOS.Add(paragraph);
+            paragraph.Contents = contents;
+            if (styleRules is not null) paragraph.StyleRules = styleRules;
+        }
+    }
+}
