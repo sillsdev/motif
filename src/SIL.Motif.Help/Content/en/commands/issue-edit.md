@@ -10,7 +10,7 @@ motif issue edit BI-12 --project <fwdata> --title "Plural -ti after vowel stems"
 
 `--rung-tried 1,2` records the lower rungs of the mechanism ladder that were tried. An issue that `finalize` filed by itself carries the mark `filedBy: finalize`, which lets a published list leave it out; the mark stays through edits until you clear it with `--clear-filed-by`.
 
-An issue cannot become part of itself or of anything below it. Positions are whole numbers; --at renumbers only the siblings that must move. An agent may change only the issues it created, and is refused with `issue.not-yours` for others; it may still add a note with `issue comment`. An agent's `--intent` is refused the same way when the issue already has intent text, because it cannot tell a person's additions from its own; add a note instead.
+An issue cannot become part of itself or of anything below it. Positions are whole numbers; --at renumbers only the siblings that must move, and an agent's is refused with `issue.not-yours` when one of those is not an issue it created. An agent may change only the issues it created, and is refused with `issue.not-yours` for others; it may still add a note with `issue comment`. An agent's `--intent` is refused the same way when the issue already has intent text, because it cannot tell a person's additions from its own; add a note instead.
 
 Agents (MCP and `--autonomous`) must add `--interpretation <text>`: one line on how they read the request and what they did. It is kept as a dated note on the issue and a call without it is refused with `issue.interpretation-required`. A person's CLI call needs none. An MCP caller's identity includes its session, so an agent in a new session is refused `issue.not-yours` on issues it filed in an earlier one.
 

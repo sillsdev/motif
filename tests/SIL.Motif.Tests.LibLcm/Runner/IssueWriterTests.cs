@@ -454,6 +454,23 @@ public sealed class IssueWriterTests : IDisposable
     }
 
     [Fact]
+    public void AnAgentMayNotRenumberAPersonsIssuesByAskingForAPlace()
+    {
+        var project = NewProject();
+        Add(project, "A person's first");
+        Add(project, "A person's second");
+
+        As = Agent;
+        Assert.Equal("issue.not-yours", Code(IssueCommands.Add(
+            new AddIssueRequest(project, V, "First place", At: 1, Interpretation: "filed"), As)));
+        Ok(IssueCommands.Add(new AddIssueRequest(project, V, "Appended", Interpretation: "filed"), As));
+        Assert.Equal("issue.not-yours", Code(IssueCommands.Edit(
+            new EditIssueRequest(project, V, "BI-3", At: 1, Interpretation: "moved"), As)));
+
+        Assert.Equal([1, 2, 3], new[] { "BI-1", "BI-2", "BI-3" }.Select(id => Show(project, id).Position));
+    }
+
+    [Fact]
     public void AWriteRefusedBecauseAnotherProgramHoldsTheProjectFileLeavesTheNumbersAloneAndWritesOnceItIsFree()
     {
         var project = NewProject();

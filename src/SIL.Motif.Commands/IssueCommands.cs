@@ -63,7 +63,9 @@ public static partial class IssueCommands
             Put(data, "labels", Join(Names(request.Labels), ", "));
             Put(data, "links", Join(links, ", "));
             var by = author.By;
+            var placed = Places(editor);
             var created = editor.Add(new MotifIssueNew(request.Title, Clean(request.Intent), parent, request.At, by, author.Session, data));
+            if (request.At is not null) LeftInPlace(editor, placed, created.Guid, author);
             foreach (var token in links.Where(t => Guid.TryParse(SplitToken(t).Target, out _)))
                 editor.SeeAlso(created.Guid, Guid.Parse(SplitToken(token).Target), add: true);
             Record(editor, created.Guid, request.Interpretation, by);
@@ -108,8 +110,12 @@ public static partial class IssueCommands
             }
             editor.Edit(node.Guid, request.Title, request.Intent, data, by);
             if (request.Parent is not null || request.NoParent || request.At is not null)
+            {
+                var placed = Places(editor);
                 editor.Move(node.Guid, request.Parent is null ? null : editor.Find(request.Parent).Guid,
                     request.Parent is not null || request.NoParent, request.At);
+                if (request.At is not null) LeftInPlace(editor, placed, node.Guid, author);
+            }
             Record(editor, node.Guid, request.Interpretation, by);
             return Shown(editor, node.Guid, $"Changed {node.DisplayId}.");
         });
@@ -369,6 +375,17 @@ public static partial class IssueCommands
             : null;
 
     // An agent changes only issues it filed; a person may change any.
+    private static Dictionary<Guid, string?> Places(MotifIssueEditor editor) =>
+        editor.Tree.All.ToDictionary(node => node.Guid, node => (string?)node.Position);
+
+    // Thrown inside the write's unit of work, so a refused renumbering leaves nothing behind.
+    private static void LeftInPlace(MotifIssueEditor editor, Dictionary<Guid, string?> before, Guid written, IssueAuthor author)
+    {
+        if (!author.IsAgent) return;
+        foreach (var node in editor.Tree.All.Where(node => node.Guid != written))
+            if (before.TryGetValue(node.Guid, out var position) && position != node.Position) Mine(node, author);
+    }
+
     private static void Mine(MotifIssueNode node, IssueAuthor author)
     {
         if (IsMine(node, author)) return;
