@@ -190,7 +190,7 @@ public static class ProjectJobHandlers
     // The kinds whose handlers publish no parser wait themselves.
     private static readonly string[] SilentWaitKinds = [PhonologyCheckJobHandler.JobKind, BaselineSummaryJob.JobKind];
 
-    /// <summary>Gives a handler a job's patience for the parser, and reports its waits when it does not itself.</summary>
+    /// <summary>Gives a handler a job's parser patience, reporting waits it would not report.</summary>
     private static JobRunnerLoop.Handler WaitingAsJob(string kind, JobRunnerLoop.Handler handler)
     {
         var reporting = SilentWaitKinds.Contains(kind) ? ReportingSlotWaits(kind, handler) : handler;
