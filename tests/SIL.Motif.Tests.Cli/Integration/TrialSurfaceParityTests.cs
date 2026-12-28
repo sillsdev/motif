@@ -268,7 +268,13 @@ public sealed class TrialSurfaceParityPart3Tests : TrialSurfaceParityBase
             Assert.StartsWith("Holds: ", reason, StringComparison.Ordinal);
             Assert.EndsWith(before["reason"]!.GetValue<string>(), reason, StringComparison.Ordinal);
             now["reason"] = before["reason"]!.DeepClone();
+            // The gate now carries its holds as typed data, which the old golden predates.
+            Assert.NotEmpty(now["holds"]!.AsArray());
+            now.AsObject().Remove("holds");
+            now.AsObject().Remove("reasonEndsWithRemedy");
         }
+        // Reports that carry typed holds have a newer algorithm version.
+        reportLine["report"]!["pins"]!["algorithmVersion"] = oldReport["report"]!["pins"]!["algorithmVersion"]!.DeepClone();
         // Parser work and summary.warnings.added are newer report fields absent from the old golden.
         foreach (var report in new[] { oldReport["report"]!, reportLine["report"]! })
         {

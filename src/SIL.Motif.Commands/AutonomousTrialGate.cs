@@ -154,11 +154,10 @@ internal static class AutonomousTrialGate
         checkedTrial = null;
         var key = ProjectWorkspaceKey.Compute(project);
         string? jobId = null, declaredSets = null;
-        Refusal Refuse(string reason) => new(RefusalCodes.ApplyTrialGate, FailureReason.Refused,
+        Refusal Refuse(string reason, bool remedyGiven = false) => new(RefusalCodes.ApplyTrialGate, FailureReason.Refused,
             "Autonomous Apply requires the newest gating Trial of this Proposal revision and project state to have a green gate. " +
             reason + (declaredSets is null ? "" : " The Trial gated declared sets " + declaredSets + ".") +
-            (reason.EndsWith(TrialGateEvaluation.NoLossWaiverRemedy, StringComparison.Ordinal) ||
-             reason.EndsWith(TrialGateEvaluation.CanaryRemedy, StringComparison.Ordinal) ? "" :
+            (remedyGiven ? "" :
                 " Review the Trial's named losses, held second readings, stopped words, words without a reading and any rise in parser work. If each is intended, declare it with " +
                 "'proposal trial --refresh-report [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-open <file>] [--expect-work <reason>]', " +
                 "which rebuilds the gate from the retained evidence without a new parse and excuses only what is named. " +
@@ -223,7 +222,8 @@ internal static class AutonomousTrialGate
                     available.Report.ExpectedWorkReason is not null ||
                     available.Report.LaterDeclarations is { Count: > 0 })) waived = WaiverOf(available.Report, gate);
                 if (gate.State != TrialGateState.Green)
-                    return Refuse("The newest Trial's gate is " + gate.State.Name() + ": " + (gate.Reason ?? "Read the Trial report."));
+                    return Refuse("The newest Trial's gate is " + gate.State.Name() + ": " + (gate.Reason ?? "Read the Trial report."),
+                        TrialGateEvaluation.ReasonGivesItsRemedy(gate));
                 checkedTrial = (job.JobId, gate.State.Name());
                 return null;
             }

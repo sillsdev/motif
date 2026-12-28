@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using Xunit;
@@ -89,10 +90,85 @@ public sealed class TrialGateReasonTextTests
         Assert.Equal("11158712c6ee0631681e4ca6a46c7b6abd55fc82a304bd67d02d27d86bb5a5be", Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString()))));
     }
 
-    private static string Line(string names)
+    [Fact]
+    public void TheTypedHoldsAnswerAsTheReasonOfAReportSavedWithoutThemDoes()
+    {
+        foreach (var first in Holds)
+            foreach (var second in Holds)
+            {
+                var gate = Gate(first.Name + " " + second.Name);
+                var saved = gate with { Holds = null, ReasonEndsWithRemedy = null };
+                var names = first.Name + " " + second.Name;
+
+                Assert.True((gate.State == TrialGateState.Green) == (gate.Holds!.Count == 0), names);
+                Assert.True(TrialGateEvaluation.HoldsOnMeasurement(saved) == TrialGateEvaluation.HoldsOnMeasurement(gate), names);
+                Assert.True(TrialGateEvaluation.HoldsOnUnjudgedOpenWords(saved) ==
+                    TrialGateEvaluation.HoldsOnUnjudgedOpenWords(gate), names);
+                Assert.True(TrialGateEvaluation.ReasonGivesItsRemedy(saved) == TrialGateEvaluation.ReasonGivesItsRemedy(gate), names);
+            }
+    }
+
+    [Fact]
+    public void EveryKindTheReportCanHaveIsTypedWithItsCountAndASampleOfWords()
+    {
+        var gate = Gate(string.Join(' ', Holds.Select(hold => hold.Name).Where(name => name is not ("lost" or "lost-expected" or "no-words"))));
+        var held = gate.Holds!.Single(hold => hold.Kind == TrialHoldKind.HeldWords);
+
+        Assert.Equal(Enum.GetValues<TrialHoldKind>().Except(
+                [TrialHoldKind.LostWords, TrialHoldKind.NoMeasuredWords, TrialHoldKind.StoppedWords, TrialHoldKind.DroppedGrammar,
+                    TrialHoldKind.UncheckedGrammar]),
+            gate.Holds!.Select(hold => hold.Kind).Order());
+        Assert.Equal(25, held.Count);
+        Assert.Equal(TrialGateEvaluation.MaxNamedHeldWords, held.Words.Count);
+        Assert.Equal("--expect-gold-doubled", held.Waiver);
+        Assert.Equal(TrialHoldKind.LostWords, Assert.Single(Gate("lost").Holds!).Kind);
+        Assert.Equal(TrialHoldKind.NoMeasuredWords, Assert.Single(Gate("no-words").Holds!).Kind);
+        Assert.Equal("--expect-capped", Assert.Single(Gate("stopped-budget").Holds!).Waiver);
+        Assert.Null(Assert.Single(Gate("stopped").Holds!).Waiver);
+    }
+
+    [Fact]
+    public void AGateSavedWithoutTypedHoldsReadsAndWritesWithoutThem()
+    {
+        const string Saved = """{"state":"unmeasured","reason":"Holds: x.","lostWords":0,"expectedLosses":[],"unexpectedLosses":[],"stoppedWords":[]}""";
+
+        var gate = JsonSerializer.Deserialize<TrialGate>(Saved, ReviewJson.Options)!;
+
+        Assert.Null(gate.Holds);
+        Assert.Equal(Saved, JsonSerializer.Serialize(gate, ReviewJson.Options));
+        var typed = Gate("open lost");
+        var round = JsonSerializer.Deserialize<TrialGate>(JsonSerializer.Serialize(typed, ReviewJson.Options), ReviewJson.Options)!;
+        Assert.Equal(typed.Holds!.Select(hold => hold.Kind), round.Holds!.Select(hold => hold.Kind));
+    }
+
+    [Fact]
+    public void AHoldAddedToAGateLeadsItsListAndOnlyAGateThatSavedItsHoldsKeepsAList()
+    {
+        var added = new TrialHold(TrialHoldKind.UncheckedGrammar, 1, [], "Run a fresh Trial.", null);
+        var held = Gate("open");
+
+        var typed = TrialGateEvaluation.AlsoHolds(held, added, "Detail.");
+        var saved = TrialGateEvaluation.AlsoHolds(held with { Holds = null, ReasonEndsWithRemedy = null }, added, "Detail.");
+        var green = TrialGateEvaluation.AlsoHolds(Gate(""), added, "Detail.");
+
+        const string Entry = "1 grammar that was not checked (report.droppedGrammar)";
+        Assert.Equal("Holds: " + Entry + "; " + held.Reason!["Holds: ".Length..] + " Detail.", typed.Reason);
+        Assert.Equal(typed.Reason, saved.Reason);
+        Assert.Equal([TrialHoldKind.UncheckedGrammar, TrialHoldKind.OpenWords], typed.Holds!.Select(hold => hold.Kind));
+        Assert.Null(saved.Holds);
+        Assert.Equal("Holds: " + Entry + ". Detail.", green.Reason);
+        Assert.Equal(TrialHoldKind.UncheckedGrammar, Assert.Single(green.Holds!).Kind);
+    }
+
+    private static TrialGate Gate(string names)
     {
         var facts = Build(names);
-        var gate = TrialGateEvaluation.GateOf(new AvailableTrialResult(facts.Report), facts.Expected, facts.Words);
+        return TrialGateEvaluation.GateOf(new AvailableTrialResult(facts.Report), facts.Expected, facts.Words);
+    }
+
+    private static string Line(string names)
+    {
+        var gate = Gate(names);
         return $"[{names}] {gate.State.Name()}: {gate.Reason}\n";
     }
 

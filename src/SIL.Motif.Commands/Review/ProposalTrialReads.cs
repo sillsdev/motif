@@ -273,13 +273,13 @@ public static class ProposalTrialReads
             new Refusal(RefusalCodes.DifferenceNoTrial, FailureReason.NotFound, "The Proposal has no saved Trial report to check."));
         var (expectations, problem) = Expectations(request);
         if (problem is not null) return new(null, null, false, false, problem);
-        var gate = ((AvailableTrialResult)read.Value).Gate?.Reason;
+        var gate = ((AvailableTrialResult)read.Value).Gate;
         // Expected rows and limits say nothing about a word with no reading, so a check cannot pass over its hold.
         var open = report.OpenWords is { Count: > 0 } words ? TrialGateEvaluation.OpenReason(words)
-            : TrialGateEvaluation.HoldsOnUnjudgedOpenWords(gate) ? gate : null;
+            : TrialGateEvaluation.HoldsOnUnjudgedOpenWords(gate) ? gate!.Reason : null;
         // Nor do they say how much the parser had to search.
         var work = TrialGateEvaluation.UndeclaredWorkRise(report) is { } rise ? TrialGateEvaluation.WorkReason(rise) : null;
-        var holds = new[] { TrialGateEvaluation.HoldsOnMeasurement(gate) ? gate : null, open, work }.OfType<string>()
+        var holds = new[] { TrialGateEvaluation.HoldsOnMeasurement(gate) ? gate!.Reason : null, open, work }.OfType<string>()
             .Distinct(StringComparer.Ordinal).ToArray();
         var gateHold = holds.Length == 0 ? null : string.Join(" ", holds);
         var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(request.ProjectPath, JobId: report.Pins.TrialJobId), expectations!, actor,

@@ -48,13 +48,22 @@ public static class TrialGateEvaluation
     private const string UncomparableCanary = " canary word(s) could not be compared with their Baseline analyses: ";
 
     /// <summary>
-    /// Whether a gate reason holds the Trial for what was or was not measured: no words at all, a limited max-words run, or a canary word.
-    /// Expected rows and limits on readings say nothing about any of them, so a check cannot pass over such a gate.
+    /// Whether a gate holds the Trial for what was or was not measured: no words at all, a canary word, or a limited
+    /// max-words run that the reason explains. Expected rows and limits on readings say nothing about any of them, so a
+    /// check cannot pass over such a gate.
     /// </summary>
-    /// <param name="reason">The reason of a gate made by <see cref="GateOf"/>.</param>
-    public static bool HoldsOnMeasurement(string? reason) => reason is not null &&
-        (reason.Contains(NothingMeasured, StringComparison.Ordinal) || reason.Contains(LimitedTrialPrefix, StringComparison.Ordinal) ||
-         reason.Contains(ChangedCanary, StringComparison.Ordinal) || reason.Contains(UncomparableCanary, StringComparison.Ordinal));
+    public static bool HoldsOnMeasurement(TrialGate? gate)
+    {
+        if (gate?.Holds is { } holds)
+            return holds.Any(hold => hold.Kind is TrialHoldKind.NoCorpusWords or TrialHoldKind.ChangedCanaryWords
+                       or TrialHoldKind.UncomparableCanaryWords) ||
+                   holds.Where(hold => Precedence.Contains(hold.Kind)).MinBy(hold => Rank(hold.Kind))?.Kind ==
+                   TrialHoldKind.MaxWords;
+        // A report saved without typed holds has only its sentence to go by.
+        return gate?.Reason is { } reason &&
+            (reason.Contains(NothingMeasured, StringComparison.Ordinal) || reason.Contains(LimitedTrialPrefix, StringComparison.Ordinal) ||
+             reason.Contains(ChangedCanary, StringComparison.Ordinal) || reason.Contains(UncomparableCanary, StringComparison.Ordinal));
+    }
 
     private static string CanaryReason(IReadOnlyList<string> words, string what)
     {
@@ -422,10 +431,12 @@ public static class TrialGateEvaluation
         Named(words) + ". Declare an intended budget stop with --expect-capped, or parse them with a larger limit, " +
         NoLossWaiverRemedy;
 
-    /// <summary>Whether a gate reason names words with no reading whose parse did not finish.</summary>
-    /// <param name="reason">The reason of a gate made by <see cref="GateOf"/>.</param>
-    public static bool HoldsOnUnjudgedOpenWords(string? reason) =>
-        reason is not null && reason.Contains(UnjudgedOpen, StringComparison.Ordinal);
+    /// <summary>Whether a gate holds words with no reading whose parse did not finish.</summary>
+    public static bool HoldsOnUnjudgedOpenWords(TrialGate? gate) =>
+        gate?.Holds is { } holds
+            ? holds.Any(hold => hold.Kind == TrialHoldKind.UnjudgedOpenWords)
+            // A report saved without typed holds has only its sentence to go by.
+            : gate?.Reason?.Contains(UnjudgedOpen, StringComparison.Ordinal) == true;
 
     /// <summary>The gate reason for words with no reading: names them and the two commands that clear the hold.</summary>
     /// <param name="open">The open words of the report.</param>
