@@ -226,10 +226,10 @@ public static class MotifIssuePublisher
             .ToList();
     }
 
-    private static bool HoldsValue(LcmCache cache, IRnGenericRec record, int flid)
+    private static bool HoldsValue(LcmCache cache, ICmObject target, int flid)
     {
         var data = (ISilDataAccessManaged)cache.DomainDataByFlid;
-        var hvo = record.Hvo;
+        var hvo = target.Hvo;
         switch ((CellarPropertyType)cache.MetaDataCacheAccessor.GetFieldType(flid))
         {
             case CellarPropertyType.String:
@@ -263,10 +263,10 @@ public static class MotifIssuePublisher
         }
     }
 
-    private static void Empty(LcmCache cache, IRnGenericRec record, int flid)
+    private static void Empty(LcmCache cache, ICmObject target, int flid)
     {
         var data = (ISilDataAccessManaged)cache.DomainDataByFlid;
-        var hvo = record.Hvo;
+        var hvo = target.Hvo;
         switch ((CellarPropertyType)cache.MetaDataCacheAccessor.GetFieldType(flid))
         {
             case CellarPropertyType.String:
@@ -311,7 +311,7 @@ public static class MotifIssuePublisher
                 data.SetGenDate(hvo, flid, default);
                 break;
             default:
-                throw new MotifPublishUnsafeException($"An issue record holds field {flid}, which Motif cannot empty.");
+                throw new MotifPublishUnsafeException($"An issue holds field {flid}, which Motif cannot empty.");
         }
     }
 
@@ -323,19 +323,22 @@ public static class MotifIssuePublisher
             ? (ICmPossibility)type
             : null;
 
-        // New paragraphs hold only the text and style: no segments, notes or translations of the old ones.
-        var description = Paragraphs(record.DescriptionOA).TakeWhile(paragraph => !IsClosure(paragraph))
-            .Select(paragraph => (paragraph.Contents, paragraph.StyleRules)).ToList();
-        record.DescriptionOA = null;
-        if (description.Count == 0) return;
-        var text = cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
-        record.DescriptionOA = text;
-        foreach (var (contents, styleRules) in description)
-        {
-            var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
-            text.ParagraphsOS.Add(paragraph);
-            paragraph.Contents = contents;
-            if (styleRules is not null) paragraph.StyleRules = styleRules;
-        }
+        var description = record.DescriptionOA;
+        if (description is null) return;
+        foreach (var paragraph in Paragraphs(description).SkipWhile(paragraph => !IsClosure(paragraph)).ToList())
+            description.ParagraphsOS.Remove(paragraph);
+        // The text and style stay; segments, notes, translations and tags do not.
+        KeepOnly(cache, description, StTextTags.kflidParagraphs);
+        foreach (var paragraph in Paragraphs(description).ToList())
+            KeepOnly(cache, paragraph, StTxtParaTags.kflidContents, StParaTags.kflidStyleRules);
+    }
+
+    private static void KeepOnly(LcmCache cache, ICmObject target, params int[] kept)
+    {
+        var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
+        foreach (var flid in metadata.GetFields(target.ClassID, true, (int)CellarPropertyTypeFilter.All))
+            if (flid >= 1000 && !kept.Contains(flid) && !metadata.get_IsVirtual(flid) &&
+                (CellarPropertyType)metadata.GetFieldType(flid) != CellarPropertyType.Time && HoldsValue(cache, target, flid))
+                Empty(cache, target, flid);
     }
 }
