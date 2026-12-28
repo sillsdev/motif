@@ -151,7 +151,7 @@ public sealed partial class PendingTrialArgvTests
         var again = InCommandJobs.Trial(new EnqueueTrialRequest(path, MotifProductVersion.CurrentText, draftId),
             new InCommandRun(root, shared.PrepareParser()), BaselineMode.BestEffort, CancellationToken.None);
         Assert.True(again.Succeeded, again.Refusal?.Message);
-        // Discarding refuses while any Trial of the Draft is unfinished, as deleting a withdrawn Proposal does.
+        // Every Trial of the Draft has to have ended for this to succeed.
         var discarded = ProposalCommands.DiscardDraft(new DiscardDraftRequest(path, MotifProductVersion.CurrentText,
             PendingChanges.DraftName), TestActors.Person);
         Assert.True(discarded.Succeeded, discarded.Refusal?.Message);
