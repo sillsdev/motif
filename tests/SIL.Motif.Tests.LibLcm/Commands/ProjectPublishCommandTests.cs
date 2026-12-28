@@ -87,7 +87,7 @@ public sealed class ProjectPublishCommandTests : IDisposable
         var tree = MotifIssueReader.Read(cache);
         Assert.Empty(tree.Findings);
         var kept = Assert.Single(tree.Roots);
-        Assert.Equal(("BI-2", "done"), (kept.DisplayId, kept.Status));
+        Assert.Equal(("BI-2", "dropped"), (kept.DisplayId, kept.Status));
     }
 
     [Fact]
