@@ -37,7 +37,9 @@ public sealed class FakePanGlossBatchTests : IDisposable
         var result = Run("batch", project, words, "--out", outPath, "--word-timeout-ms", "1000", "--threads", "1");
 
         Assert.True(result.ExitCode == 0, result.FailureDetails);
-        var rows = File.ReadAllText(outPath).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        // One thread writes a STARTED row before each word; the result rows are the ones Motif reads.
+        var rows = File.ReadAllText(outPath).Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Where(line => !line.TrimEnd('\r').EndsWith("\tSTARTED", StringComparison.Ordinal)).ToArray();
         Assert.Equal(2, rows.Length);
         Assert.Equal(["0", "motifa", "3", "ok", "motifa-sig"], rows[0].TrimEnd('\r').Split('\t'));
         Assert.Equal(["1", "zzz", "3", "ok", "-"], rows[1].TrimEnd('\r').Split('\t'));

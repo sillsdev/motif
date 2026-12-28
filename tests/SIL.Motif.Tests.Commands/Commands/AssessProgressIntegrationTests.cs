@@ -19,7 +19,7 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class AssessProgressIntegrationTests(PristineProjectFixture pristine)
 {
     [Fact]
-    public async Task BudgetStopsTheParserRecordsCountsAndPublishesNoAssessment()
+    public async Task BudgetStopKeepsFinishedWordsWhenAnalysesArriveWithRowsAsInPanGloss1823()
     {
         using var project = new WalkthroughProject(pristine);
         var parser = FakeParser.CopyRecordingInvocations(project.ManagedRoot);
@@ -28,6 +28,7 @@ public sealed class AssessProgressIntegrationTests(PristineProjectFixture pristi
         {
             streamProgress = true,
             holdEachWordUntil = release,
+            analysesWithRowsAsInPanGloss1823 = true,
             words = new[]
             {
                 new { word = "a-fast", outcome = "complete", elapsedMs = 10 },
@@ -36,6 +37,7 @@ public sealed class AssessProgressIntegrationTests(PristineProjectFixture pristi
         });
         using var stop = new CancellationTokenSource();
         var secondStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        File.WriteAllText(release + ".0", string.Empty);
         AssessCommand.BudgetStopForTests.Value = stop.Token;
         try
         {
@@ -44,12 +46,10 @@ public sealed class AssessProgressIntegrationTests(PristineProjectFixture pristi
                     new SelectionRequest(false, [], ["a-fast", "b-held"], false, null)),
                 project.ManagedRoot, parser, progress =>
                 {
-                    if (progress is { Stage: AssessmentStage.Parsing, CurrentWord: "a-fast" })
-                        File.WriteAllText(release + ".0", string.Empty);
-                    if (progress is { Stage: AssessmentStage.Parsing, Completed: 1, CurrentWord: "b-held" })
+                    if (progress is { Stage: AssessmentStage.Parsing, Completed: 1 })
                         secondStarted.TrySetResult();
                 }, CancellationToken.None));
-            await Wait.Bound(secondStarted.Task, "the second word to start parsing", TimeSpan.FromSeconds(60));
+            await Wait.Bound(secondStarted.Task, "the first word's row", TimeSpan.FromSeconds(60));
             stop.Cancel();
             var outcome = await Wait.Bound(run, "the budget-stopped assessment to finish", TimeSpan.FromSeconds(60));
             Assert.False(outcome.Succeeded);
@@ -76,7 +76,7 @@ public sealed class AssessProgressIntegrationTests(PristineProjectFixture pristi
     }
 
     [Fact]
-    public async Task StoppedAssessResumesOnlyRemainingWordsSavesCombinedAssessmentAndDeletesResumeFile()
+    public async Task StoppedAssessResumesRemainingWordsWhenAnalysesArriveWithRowsAsInPanGloss1823()
     {
         using var project = new WalkthroughProject(pristine);
         var parser = FakeParser.CopyRecordingInvocations(project.ManagedRoot);
@@ -87,6 +87,7 @@ public sealed class AssessProgressIntegrationTests(PristineProjectFixture pristi
         {
             streamProgress = true,
             holdEachWordUntil = release,
+            analysesWithRowsAsInPanGloss1823 = true,
             words = new[]
             {
                 new { word = "a-fast", outcome = "complete", elapsedMs = 10 },
@@ -95,6 +96,7 @@ public sealed class AssessProgressIntegrationTests(PristineProjectFixture pristi
         });
         using var stop = new CancellationTokenSource();
         var secondStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        File.WriteAllText(release + ".0", string.Empty);
         AssessCommand.BudgetStopForTests.Value = stop.Token;
         try
         {
@@ -104,12 +106,10 @@ public sealed class AssessProgressIntegrationTests(PristineProjectFixture pristi
                     PerWordLimitMs: 700, PerWordParserWorkLimit: new SIL.Motif.Contract.Assess.ParserWorkLimit(500)),
                 project.ManagedRoot, parser, progress =>
                 {
-                    if (progress is { Stage: AssessmentStage.Parsing, CurrentWord: "a-fast" })
-                        File.WriteAllText(release + ".0", string.Empty);
-                    if (progress is { Stage: AssessmentStage.Parsing, Completed: 1, CurrentWord: "b-held" })
+                    if (progress is { Stage: AssessmentStage.Parsing, Completed: 1 })
                         secondStarted.TrySetResult();
                 }, CancellationToken.None));
-            await Wait.Bound(secondStarted.Task, "the second word to start parsing", TimeSpan.FromSeconds(60));
+            await Wait.Bound(secondStarted.Task, "the first word's row", TimeSpan.FromSeconds(60));
             stop.Cancel();
             var stopped = await Wait.Bound(firstRun, "the first assessment to stop", TimeSpan.FromSeconds(60));
             Assert.False(stopped.Succeeded);
@@ -190,9 +190,9 @@ public sealed class AssessProgressIntegrationTests(PristineProjectFixture pristi
         {
             var run = Task.Run(() => TrialWorkflow.Enqueue(request, project.ManagedRoot, parser,
                 BaselineMode.BestEffort, CancellationToken.None));
-            // The first word's row is held back until released, and the stop waits for the second word to be reached.
+            // The stop waits for the first word's row; the second word is still held.
             File.WriteAllText(release + ".0", string.Empty);
-            await Wait.ForAsync(() => run.IsCompleted || HasStarted(project.ManagedRoot, "1\tb-held"), TimeSpan.FromSeconds(60));
+            await Wait.ForAsync(() => run.IsCompleted || HasRow(project.ManagedRoot, "0\ta-fast\t"), TimeSpan.FromSeconds(60));
             stop.Cancel();
             var queued = await Wait.Bound(run, "the budget-stopped before side to finish", TimeSpan.FromSeconds(60));
 
@@ -210,12 +210,12 @@ public sealed class AssessProgressIntegrationTests(PristineProjectFixture pristi
         }
     }
 
-    private static bool HasStarted(string root, string row) =>
+    private static bool HasRow(string root, string row) =>
         Directory.EnumerateFiles(root, "out.tsv", SearchOption.AllDirectories).Any(path =>
         {
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var reader = new StreamReader(stream);
-            return reader.ReadToEnd().Contains(row + "\tSTARTED", StringComparison.Ordinal);
+            return reader.ReadToEnd().Contains(row, StringComparison.Ordinal);
         });
 
     [Fact]
@@ -236,7 +236,6 @@ public sealed class AssessProgressIntegrationTests(PristineProjectFixture pristi
                 new { word = "d-held", outcome = "complete", elapsedMs = 12 },
             },
         });
-        var firstStarted = new TaskCompletionSource<AssessmentProgress>(TaskCreationOptions.RunContinuationsAsynchronously);
         var firstCompleted = new TaskCompletionSource<AssessmentProgress>(TaskCreationOptions.RunContinuationsAsynchronously);
         var stoppedRows = new TaskCompletionSource<AssessmentProgress>(TaskCreationOptions.RunContinuationsAsynchronously);
         var run = Task.Run(() => AssessCommand.Assess(
@@ -245,23 +244,19 @@ public sealed class AssessProgressIntegrationTests(PristineProjectFixture pristi
                 PerWordLimitMs: 700, PerWordParserWorkLimit: new SIL.Motif.Contract.Assess.ParserWorkLimit(123)),
             project.ManagedRoot, parser, progress =>
             {
-                if (progress is { Stage: AssessmentStage.Parsing, Completed: 0, CurrentWord: "a-fast" })
-                    firstStarted.TrySetResult(progress);
-                if (progress is { Stage: AssessmentStage.Parsing, Completed: 1, CurrentWord: "b-capped" })
+                if (progress is { Stage: AssessmentStage.Parsing, Completed: 1 })
                     firstCompleted.TrySetResult(progress);
-                if (progress is { Stage: AssessmentStage.Parsing, Completed: 3, CurrentWord: "d-held" })
+                if (progress is { Stage: AssessmentStage.Parsing, Completed: 3 })
                     stoppedRows.TrySetResult(progress);
             }, CancellationToken.None));
 
         try
         {
-            var started = await Wait.Bound(firstStarted.Task, "the first word to start parsing");
-            Assert.Equal(4, started.Total);
-            Assert.Equal(700, started.PerWordLimitMs);
             File.WriteAllText(release + ".0", string.Empty);
-            var oneDone = await Wait.Bound(firstCompleted.Task, "the second word to start parsing", TimeSpan.FromSeconds(20));
+            var oneDone = await Wait.Bound(firstCompleted.Task, "the first word's row", TimeSpan.FromSeconds(20));
             Assert.Equal(1, oneDone.Completed);
-            Assert.Equal("b-capped", oneDone.CurrentWord);
+            Assert.Equal(4, oneDone.Total);
+            Assert.Equal(700, oneDone.PerWordLimitMs);
             File.WriteAllText(release + ".1", string.Empty);
             File.WriteAllText(release + ".2", string.Empty);
             var threeDone = await Wait.Bound(stoppedRows.Task, "the stopped words to be reported", TimeSpan.FromSeconds(20));

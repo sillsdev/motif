@@ -304,7 +304,7 @@ public sealed class PanGlossInvokerTests : IClassFixture<PanGlossInvokerTests.Sh
     }
 
     [Fact]
-    public async Task BatchReportsTheCurrentWordBeforeTheNextOneCompletes()
+    public async Task AOneThreadBatchReportsTheCurrentWordBeforeTheNextOneCompletes()
     {
         var project = Project("batch-progress");
         var release = Path.Combine(_root, "release-word");
@@ -315,6 +315,8 @@ public sealed class PanGlossInvokerTests : IClassFixture<PanGlossInvokerTests.Sh
         var outcome = await invoker.RunAsync(new PanGlossRequest.Batch(project,
             ["one", "two"], TimeSpan.FromSeconds(1))
         {
+            // Several threads name no current word.
+            ThreadCount = 1,
             OnProgress = progress =>
             {
                 seen.Enqueue(progress);
