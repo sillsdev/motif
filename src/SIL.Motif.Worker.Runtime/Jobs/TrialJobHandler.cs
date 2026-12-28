@@ -837,6 +837,9 @@ internal sealed class TrialJobHandler
                             Parsimony = parsimony?.Comparison,
                         },
                     MotifJson.CreateOptions());
+                // Held from before the job reads as completed, so a waiting command reads this report and builds none.
+                using var reportTurn = review is null ? null
+                    : Runtime.Review.TrialReportTurn.TryTake(claim.Database.FullPath, claim.JobId, null, cancellationToken);
                 try
                 {
                     _assessments.RecordBatchForClaim(records, claim.JobId, claim.CapturedClaimToken!, completionJson);
@@ -911,6 +914,7 @@ internal sealed class TrialJobHandler
                         ReportTrialMaintenanceFailure(claim.JobId, "publish Trial review report", exception);
                     }
                 }
+                reportTurn?.Dispose();
                 // Advisory follow-on work: whatever it does, the committed Trial stays as it is.
                 try { AfterCommit?.Invoke(claim, baseline.Token); }
                 catch (Exception exception) { ReportTrialMaintenanceFailure(claim.JobId, "queue Parsimony", exception); }

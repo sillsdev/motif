@@ -1543,7 +1543,9 @@ try
                 {
                     var reportStarted = System.Diagnostics.Stopwatch.GetTimestamp();
                     var trialReview = TrialReviewReads.ReadJobAfterWait(
-                        trialProject, CliProductVersion(), trialProposalId, trialJobId, trialWaitTimeout, cancellationToken);
+                        trialProject, CliProductVersion(), trialProposalId, trialJobId, trialWaitTimeout, cancellationToken,
+                        reportWait: trialParsed.HasOption("wait-timeout-ms") && !waitForTerminal ? trialWaitTimeout : null,
+                        onProgress: Progress);
                     var shownReview = TrialCostCli.Apply(trialReview, trialCostTop);
                     if (asJson) shownReview = ProposalTrialReads.WithAlerts(trialProject, shownReview);
                     var rendered = RenderCommand(shownReview);
