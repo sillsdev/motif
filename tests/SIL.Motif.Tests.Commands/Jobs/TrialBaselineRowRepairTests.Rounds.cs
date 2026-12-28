@@ -37,21 +37,27 @@ public sealed partial class TrialBaselineRowRepairTests
     public async Task EveryLaterTrialsBeforeSideParsesNoWordsAsTheEstimatedTimeLimitMoves(string scope)
     {
         foreach (var form in new[] { "lambda", "sigma" }) AddWordform(form);
+        var affectsWords = scope == "auto";
+        int[] limits = [80_000, 740_000, 290_000, 740_000, 290_000];
+        // A gloss change marks no word, so the "auto" rounds each delete the lexeme form of an entry of their own.
+        var doomed = affectsWords ? AddStemEntries(limits.Length) : [];
         var universe = Universe();
         FakeParser.WriteGrammarDigest(_parser, new string('b', 64));
         var version = MotifProductVersion.CurrentText;
         // The estimate follows the newest run's rate, which on a real machine moves with its load.
-        int[] limits = [80_000, 740_000, 290_000, 740_000, 290_000];
         var parsedBefore = new List<string>();
         for (var round = 1; round <= limits.Length; round++)
         {
-            // The third change reaches no word; every other one reaches a different word.
-            using var screen = AffectedSubject.Source.Set(() =>
-                round == 3 ? new AllNoSource() : new AllNoSource(universe[round % universe.Count]));
+            // The same two words every round, so each round's Before words are the last round's After words.
+            using var screen = AffectedSubject.Source.Set(() => new AllNoSource(universe[1], universe[2]));
             var name = "round-" + round;
             Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, version, name, name), TestActors.Person).Succeeded);
-            Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, version, name,
-                CanonicalId.FromGuid(_seed.FirstSenseId).Value, "en", "gloss " + round), TestActors.Person).Succeeded);
+            if (affectsWords)
+                Assert.True(ProposalCommands.AddDeleteLexemeForm(new AddDeleteLexemeFormRequest(_fwDataPath, version, name,
+                    CanonicalId.FromGuid(doomed[round - 1]).Value), TestActors.Person).Succeeded);
+            else
+                Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, version, name,
+                    CanonicalId.FromGuid(_seed.FirstSenseId).Value, "en", "gloss " + round), TestActors.Person).Succeeded);
             DraftRationale.Author(_fwDataPath, name, name, "Why " + name + " is right.");
             var finalized = ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, version, name));
             Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
@@ -72,8 +78,28 @@ public sealed partial class TrialBaselineRowRepairTests
             Assert.True(applied.Value!.Receipt!.BeforeEvidence!.Bound, applied.Value.Receipt.BeforeEvidence.Reason);
         }
 
-        Assert.True(parsedBefore.Skip(1).All(line => line.Contains(" 0 parsed", StringComparison.Ordinal)),
-            string.Join("\n", parsedBefore));
+        Assert.True(parsedBefore.Skip(1).All(line => line.Contains(" 0 parsed", StringComparison.Ordinal) &&
+            !line.Contains(" 0 words reused", StringComparison.Ordinal)), string.Join("\n", parsedBefore));
+    }
+
+    private IReadOnlyList<Guid> AddStemEntries(int count)
+    {
+        var added = new List<Guid>();
+        Edit(cache =>
+        {
+            var services = cache.ServiceLocator;
+            var stem = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphStem);
+            for (var index = 0; index < count; index++)
+            {
+                var entry = services.GetInstance<ILexEntryFactory>().Create();
+                var form = services.GetInstance<IMoStemAllomorphFactory>().Create();
+                entry.LexemeFormOA = form;
+                form.MorphTypeRA = stem;
+                form.Form.set_String(cache.DefaultVernWs, TsStringUtils.MakeString("doomed" + index, cache.DefaultVernWs));
+                added.Add(entry.Guid);
+            }
+        });
+        return added;
     }
 
     private void StoreRateFor(int limitMilliseconds)

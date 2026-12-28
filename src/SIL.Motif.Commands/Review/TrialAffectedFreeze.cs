@@ -82,7 +82,8 @@ internal static class TrialAffectedFreeze
             if (baseline is null || !File.Exists(baseline.FwDataPath))
                 return CommandOutcome<EnqueueTrialRequest>.Success(request with { Scope = null });
             // The limits the Trial runs under, frozen once: the budget rule and the parse read the same ones.
-            var limits = request.Limits ?? JobCommands.ResolveTrialLimits(database, project, null, parserPath)?.Limits;
+            var resolved = request.Limits is null ? JobCommands.ResolveTrialLimits(database, project, null, parserPath) : null;
+            var limits = request.Limits ?? resolved?.Limits;
             string intent;
             string? failure = null;
             try { intent = ProposalIntent(database, request.ProposalId); }
@@ -233,7 +234,8 @@ internal static class TrialAffectedFreeze
             var words = canary.Words.Count == 0 ? forms : [.. forms.Concat(canary.Words).Order(StringComparer.Ordinal)];
             return CommandOutcome<EnqueueTrialRequest>.Success(request with
             {
-                Scope = null, Words = words, Limits = parserPath is null ? request.Limits : limits, FrozenSelection = frozenDefault, Affected = affected, Canary = canary.Record, CanaryWords = canary.Words,
+                Scope = null, Words = words, Limits = parserPath is null ? request.Limits : limits,
+                AdoptedNetDetail = resolved?.Detail ?? request.AdoptedNetDetail, FrozenSelection = frozenDefault, Affected = affected, Canary = canary.Record, CanaryWords = canary.Words,
             });
         });
     }

@@ -312,7 +312,7 @@ public static class JobCommands
                 ? JobWordLists.Store(database, words) : null;
             var canaryList = request.CanaryWords is { Count: > 0 } canaryWords ? JobWordLists.Store(database, canaryWords) : null;
             var input = new TrialJobInput(proposalJson, null, wordList is null ? words : null, request.AllWords, prerequisites,
-                request.Limits ?? ResolveTrialLimits(database, project, null, null)?.Limits,
+                request.Limits ?? ResolveTrialLimits(database, project, null, parserPath)?.Limits,
                 request.BaselineAssessmentIds, request.NegativeWords, WordList: wordList,
                 ReviewInputs: request.ReviewInputs, ReviewBaselines: request.ReviewBaselines,
                 ReviewBeforeStopCode: request.ReviewBeforeStopCode,
