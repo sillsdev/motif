@@ -144,7 +144,7 @@ internal static class SubjectQueryCli
             text.Append(CultureInfo.InvariantCulture, $"# wrote {receipt["rows"]}{(total is null ? "" : " of " + total.ToJsonString())} rows to {receipt["path"]} ({receipt["format"]}) {receipt["sha256"]}\n");
         if (answer["expectations"] is JsonObject expectations)
         {
-            text.Append(CultureInfo.InvariantCulture, $"# expectations: {(expectations["met"]!.GetValue<bool>() ? "met" : "not met")}, {expectations["undeclared"]} undeclared of lost {expectations["lost"]!["words"]}, changed {expectations["changed"]!["words"]}, doubled {expectations["doubled"]!["words"]}\n");
+            text.Append(CultureInfo.InvariantCulture, $"# expectations: {(expectations["met"]!.GetValue<bool>() ? "met" : "not met")}, {expectations["undeclared"]} undeclared of lost {expectations["lost"]!["words"]}, changed {expectations["changed"]!["words"]}, doubled {expectations["doubled"]!["words"]}{(expectations["partial"] is { } only ? "; " + only.GetValue<string>() : "")}\n");
             foreach (var word in expectations["undeclaredWords"] as JsonArray ?? [])
                 text.Append(CultureInfo.InvariantCulture, $"# undeclared {word!["changeKind"]}: {word["form"]} ({word["tokens"]} tokens)\n");
         }

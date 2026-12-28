@@ -252,7 +252,7 @@
       },
       "max_words": {
         "type": "string",
-        "description": "words, entries with in: most words to parse, or \u0027all\u0027. Without it a file: list is parsed completely and other sources take [parser] max-words, default 1000. A cut answer has partial and no totals."
+        "description": "words, entries with in: most words to parse, or \u0027all\u0027. Without it a file: list is parsed completely and other sources take [parser] max-words, default 1000. A cut answer has partial and no totals. A large named list is parsed inside the call, at the parser\u0027s speed: run a very large list from the command line."
       },
       "batch": {
         "type": "array",

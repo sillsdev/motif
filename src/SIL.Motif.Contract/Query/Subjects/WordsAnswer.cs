@@ -87,7 +87,7 @@ public static class WordsAnswer
     /// <summary>
     /// The subject's answer for the engine's: <paramref name="header"/> first, then the blocks of counts as the engine wrote them, then
     /// every row or group, unpaged and in the engine's order. An answer that <c>maxWords</c> cut starts with <c>partial</c> and holds no
-    /// <c>total</c>, <c>totals</c> or other count of types and tokens over the whole list; each group still counts its own words.
+    /// <c>total</c>, <c>totals</c> or other count of types and tokens over the whole list; <c>partial</c> says group counts may cover parsed words only.
     /// </summary>
     /// <param name="engine">The engine's response as JSON.</param>
     /// <param name="group">The group columns as the subject spells them; empty for a row read.</param>
@@ -98,7 +98,8 @@ public static class WordsAnswer
         var cut = (engine["maxWords"] ?? header["maxWords"]) is JsonObject budget && budget["limited"]?.GetValue<bool>() == true ? budget : null;
         if (cut is not null)
         {
-            answer = new JsonObject { ["partial"] = PartialNote(cut["parsed"]!.GetValue<int>(), cut["total"]!.GetValue<int>(), "totals") };
+            answer = new JsonObject { ["partial"] = PartialNote(cut["parsed"]!.GetValue<int>(), cut["total"]!.GetValue<int>(),
+                group.Count > 0 ? "totals; group counts may cover parsed words only" : "totals") };
             foreach (var (key, value) in header) answer[key] = value?.DeepClone();
         }
         Copy(engine, "corpus", answer);

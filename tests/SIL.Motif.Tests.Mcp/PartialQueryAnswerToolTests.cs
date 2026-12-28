@@ -9,6 +9,21 @@ namespace SIL.Motif.Tests.Mcp;
 public sealed class PartialQueryAnswerToolTests
 {
     [Fact]
+    public void APartialLineNamesTheArgumentThisToolTakes()
+    {
+        var answer = new JsonObject
+        {
+            ["partial"] = "4 of 12 words parsed; no totals. For all: --max-words all",
+            ["attested"] = new JsonObject { ["partial"] = "For all: --max-words all" },
+        };
+
+        SubjectQueryTool.NameMaxWords(answer);
+
+        Assert.Equal("4 of 12 words parsed; no totals. For all: max_words=all", answer["partial"]!.GetValue<string>());
+        Assert.Equal("For all: max_words=all", answer["attested"]!["partial"]!.GetValue<string>());
+    }
+
+    [Fact]
     public void APageOfAPartialAnswerNamesNoTotal()
     {
         var line = SubjectQueryTool.MoreRows(new JsonObject { ["partial"] = "4 of 12 words parsed", ["nextCursor"] = "5" });

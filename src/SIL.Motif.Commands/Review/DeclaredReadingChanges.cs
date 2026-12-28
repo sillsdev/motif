@@ -154,7 +154,11 @@ public sealed class DeclaredReadingChanges
             .Select(row => (JsonNode)new JsonObject { ["form"] = row.Form, ["tokens"] = row.Tokens, ["changeKind"] = row.Kind })]);
         block["undeclared"] = undeclaredCount;
         block["unjudged"] = unjudged;
-        if (notParsed > 0) block["notParsed"] = notParsed;
+        if (notParsed > 0)
+        {
+            block["notParsed"] = notParsed;
+            block["partial"] = "counts cover parsed words only";
+        }
         block["gained"] = gained;
         block["met"] = undeclaredCount == 0 && notParsed == 0;
         return block;

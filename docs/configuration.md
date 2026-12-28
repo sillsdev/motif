@@ -78,7 +78,7 @@ A project's corpus is its Sources of kind corpus or word-list (the "Motif Source
 
 A word list the call names with `--in file:<words>` is parsed completely, whatever the project sets; only the call's own `--max-words` cuts it. A Guide claim (`guide check --claims`) also parses every word of its block.
 
-A query answer that was cut starts with `partial` (in text, the first line), such as `1,000 of 15,627 words parsed; no totals. For all: --max-words all`. It holds no `total`, `totals` or other count of types and tokens over the whole list, and `query entries --in` leaves out each allomorph's `attested` counts. Each group of `--group` still counts its own words.
+A query answer that was cut starts with `partial` (in text, the first line), such as `1,000 of 15,627 words parsed; no totals. For all: --max-words all`. It holds no `total`, `totals` or other count of types and tokens over the whole list, and `query entries --in` leaves out each allomorph's `attested` counts. With `--group`, `partial` also says that group counts may cover parsed words only; an expectations block says its counts cover parsed words only. Over MCP, `partial` names `max_words`. `query entries --max-words` without `--in` is refused.
 
 ```toml
 [parser]

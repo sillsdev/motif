@@ -89,7 +89,7 @@ public sealed record AllomorphAttestation(IReadOnlyDictionary<string, AllomorphC
             var outcome = engine is null ? CorpusQueryCommand.Forms(request, actor, JobRunnerLaunchOptions.ResolveParserPath(), cancellationToken, (Action<string>?)null) : engine(request);
             if (!outcome.Succeeded) return CommandOutcome<AllomorphAttestation>.Refused(outcome.Refusal!);
             var response = outcome.Value!;
-            var parsed = response.Rows.Where(row => row.Parse is { State: not (RowParse.Absent or ReadingStates.NotParsed) }).ToList();
+            var parsed = response.Rows.Where(row => row.Parse is { State: not (RowParse.Absent or ReadingStates.NotParsed or ReadingStates.Failed) }).ToList();
             var counts = Count(parsed.Select(row => (row.Tokens, row.Parse!.Readings)));
             var header = new JsonObject();
             if (response.MaxWords is { Limited: true } cut) header["partial"] = WordsAnswer.PartialNote(cut.Parsed, cut.Total, "attested counts");
