@@ -827,6 +827,7 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
 
         Assert.False(refused.Succeeded);
         Assert.Contains("--expect-lost-reading line 1", refused.Refusal!.Message, StringComparison.Ordinal);
+        Assert.Contains("Example line: walked\t", refused.Refusal.Message, StringComparison.Ordinal);
     }
 
     // The declared set's own word is measured too, so only the change under test can hold.

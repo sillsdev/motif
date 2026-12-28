@@ -71,6 +71,8 @@ public static class LostReadingCauses
     // For a reading whose parts carry no id at all.
     private const string ReadingKind = "@reading";
 
+    private const string Example = "Example line: walked\tthe old reading was wrong";
+
     /// <summary>Whether what a line names is a cause and not a word.</summary>
     public static bool IsCause(string what) => what.Length > 0 && what[0] == CauseMark;
 
@@ -110,10 +112,10 @@ public static class LostReadingCauses
             var parts = line.Split('\t', 2);
             var what = parts[0].Trim().Normalize(System.Text.NormalizationForm.FormC);
             if (parts.Length != 2 || what.Length == 0 || string.IsNullOrWhiteSpace(parts[1]) || parts[1].Trim() == ReasonPlaceholder)
-                return (result, $"{input} line {index + 1}: each line is a word or a cause, a TAB and a reason, and the reason is required.");
+                return (result, $"{input} line {index + 1}: each line is a word or a cause, a TAB and a reason, and the reason is required. {Example}");
             var split = what.IndexOf(':', StringComparison.Ordinal);
             if (IsCause(what) && (split < 0 || split == what.Length - 1 || (what[..split] != ReadingKind && !Kinds.Any(item => item.Kind == what[..split]))))
-                return (result, $"{input} line {index + 1}: a cause is @allomorph:, @msa:, @entry: or @inflection-type: and an id.");
+                return (result, $"{input} line {index + 1}: a cause is @allomorph:, @msa:, @entry: or @inflection-type: and an id. {Example}");
             result.Add((what, parts[1].Trim()));
         }
         return (result, null);
