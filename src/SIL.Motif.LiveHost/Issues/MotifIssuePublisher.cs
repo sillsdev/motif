@@ -242,7 +242,8 @@ public static class MotifIssuePublisher
                 return !string.IsNullOrEmpty(data.get_UnicodeProp(hvo, flid));
             case CellarPropertyType.OwningAtomic:
             case CellarPropertyType.ReferenceAtomic:
-                return data.get_ObjectProp(hvo, flid) > 0;
+                var held = data.get_ObjectProp(hvo, flid);
+                return held > 0 && (OwnedText(cache, target, held) is not { } heldText || heldText.ParagraphsOS.Count > 0);
             case CellarPropertyType.OwningCollection:
             case CellarPropertyType.OwningSequence:
             case CellarPropertyType.ReferenceCollection:
@@ -262,6 +263,9 @@ public static class MotifIssuePublisher
                 return true;
         }
     }
+
+    private static IStText? OwnedText(LcmCache cache, ICmObject owner, int hvo) =>
+        cache.ServiceLocator.ObjectRepository.GetObject(hvo) is IStText text && text.Owner == owner ? text : null;
 
     private static void Empty(LcmCache cache, ICmObject target, int flid)
     {
@@ -287,7 +291,9 @@ public static class MotifIssuePublisher
                 break;
             case CellarPropertyType.OwningAtomic:
             case CellarPropertyType.ReferenceAtomic:
-                data.SetObjProp(hvo, flid, 0);
+                // LibLCM refuses to drop a record's text, so it stays with no paragraphs.
+                if (OwnedText(cache, target, data.get_ObjectProp(hvo, flid)) is { } text) text.ParagraphsOS.Clear();
+                else data.SetObjProp(hvo, flid, 0);
                 break;
             case CellarPropertyType.OwningCollection:
             case CellarPropertyType.OwningSequence:
