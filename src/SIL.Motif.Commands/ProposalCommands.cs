@@ -533,11 +533,15 @@ public static partial class ProposalCommands
         });
     }
 
-    public static CommandOutcome<ProposalFinalizedResponse> Finalize(FinalizeRequest request) => Finalize(request, ProposalTexts.Check);
+    /// <summary>Finalizes the Draft, then tracks the Proposal in the project's issues as <paramref name="actor"/>.</summary>
+    public static CommandOutcome<ProposalFinalizedResponse> Finalize(FinalizeRequest request, Actor actor) =>
+        Finalize(request, actor, ProposalTexts.Check);
 
     /// <summary>Finalizes with <paramref name="check"/> as the Rationale check, which a test may interleave a write with.</summary>
-    internal static CommandOutcome<ProposalFinalizedResponse> Finalize(FinalizeRequest request, ProposalTexts.TextCheck check)
+    internal static CommandOutcome<ProposalFinalizedResponse> Finalize(FinalizeRequest request, Actor actor,
+        ProposalTexts.TextCheck check)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
             try

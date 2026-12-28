@@ -56,7 +56,7 @@ public sealed class BlackRecordFinalizeTests : IDisposable
             TestActors.Person);
 
     private CommandOutcome<ProposalFinalizedResponse> Finalize(string draft) =>
-        ProposalCommands.Finalize(new FinalizeRequest(Project, V, draft));
+        ProposalCommands.Finalize(new FinalizeRequest(Project, V, draft), TestActors.Person);
 
     // Adds an operation of any kind straight to the Draft, as an older composer or a hand edit could have left it.
     private void InjectOperation(string draftName, string kind)
@@ -258,7 +258,7 @@ public sealed class BlackRecordFinalizeTests : IDisposable
         GlossDraft("declined");
 
         var withdrawn = ProposalCommands.Finalize(new FinalizeRequest(Project, V, "declined", null,
-            new FinalizeMove([ManifestStatus.Proposed], ManifestStatus.Withdrawn)));
+            new FinalizeMove([ManifestStatus.Proposed], ManifestStatus.Withdrawn)), TestActors.Person);
 
         Assert.True(withdrawn.Succeeded, withdrawn.Refusal?.Message);
         Assert.Empty(BacklogCommands.List(new ListBacklogRequest(Project, V)).Value!.Items);
@@ -323,7 +323,7 @@ public sealed class BlackRecordFinalizeTests : IDisposable
         GlossDraft("stale");
         Assert.True(Black("stale", rung: 1, section: "2").Succeeded);
 
-        var refused = ProposalCommands.Finalize(new FinalizeRequest(Project, V, "stale", "not-the-revision"));
+        var refused = ProposalCommands.Finalize(new FinalizeRequest(Project, V, "stale", "not-the-revision"), TestActors.Person);
 
         Assert.False(refused.Succeeded);
         Assert.Empty(BacklogCommands.List(new ListBacklogRequest(Project, V)).Value!.Items);

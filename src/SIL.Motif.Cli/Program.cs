@@ -1092,7 +1092,7 @@ try
                 return Usage("Usage: motif finalize --project <fwdata> --draft <name>", asJson);
             result = RenderProposal(
                 ProposalCommands.Finalize(new FinalizeRequest(finalizeParsed.GetValue("project")!,
-                    CliProductVersion(), finalizeParsed.GetValue("draft")!)));
+                    CliProductVersion(), finalizeParsed.GetValue("draft")!), actor));
             break;
 
         case "discard-draft":
@@ -3326,7 +3326,7 @@ try
                         Given("blocked-by"), Given("found-during"), Given("follow-up-of"), Given("resolved-by"), Given("guide"),
                         Given("needs-decision"), Given("ask"), Given("interpretation"), Given("person")), actor));
                     break;
-                case "issue unlink":
+                default: // issue unlink, the last name the check above admits
                     result = RenderCommand(IssueCommands.Unlink(new UnlinkIssueRequest(issueProject, CliProductVersion(), issueId,
                         Given("blocked-by"), Given("found-during"), Given("follow-up-of"), Given("resolved-by"), Given("guide"),
                         Given("needs-decision"), Given("answer"), Given("interpretation"), Given("person")), actor));

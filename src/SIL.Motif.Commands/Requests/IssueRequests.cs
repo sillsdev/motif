@@ -68,6 +68,7 @@ public sealed record ShowIssueRequest(string FwDataPath, string ProductVersion, 
 /// <param name="RungTried">The tried rungs, replacing the issue's list; null leaves it.</param>
 /// <param name="ClearFiledBy">Remove the mark that <c>proposal finalize</c> filed the issue, once it has become a planned one.</param>
 /// <param name="Interpretation">Required from an agent: how it read the request and what it did; recorded as a dated comment on the issue.</param>
+/// <param name="Person">A person's name to record on the write; an agent cannot give it.</param>
 public sealed record EditIssueRequest(
     string FwDataPath, string ProductVersion, string ItemId, string? Title = null, string? Intent = null, string? Scope = null,
     string? Parent = null, bool NoParent = false, int? At = null, int? Rung = null, string? Guide = null,
@@ -84,6 +85,7 @@ public sealed record EditIssueRequest(
 /// <param name="MergedInto">With a drop: the item this one was merged into.</param>
 /// <param name="Cascade">Also close the open children, dropping each with the same reason.</param>
 /// <param name="Interpretation">Required from an agent: how it read the request and what it did; recorded as a dated comment on the issue.</param>
+/// <param name="Person">A person's name to record on the write; an agent cannot give it.</param>
 public sealed record CloseIssueRequest(
     string FwDataPath, string ProductVersion, string ItemId, bool Done = false, string? Answer = null, string? Guide = null, string? Drop = null,
     string? SupersededBy = null, string? MergedInto = null, bool Cascade = false, string? Interpretation = null,
@@ -94,6 +96,7 @@ public sealed record CloseIssueRequest(
 /// <param name="ItemId">The item, as <c>BI-n</c>.</param>
 /// <param name="Labels">Labels to put on the item: one word each, such as area:verb.</param>
 /// <param name="Interpretation">Required from an agent: how it read the request and what it did; recorded as a dated comment on the issue.</param>
+/// <param name="Person">A person's name to record on the write; an agent cannot give it.</param>
 public sealed record AddIssueLabelRequest(string FwDataPath, string ProductVersion, string ItemId, IReadOnlyList<string> Labels, string? Interpretation = null,
     string? Person = null);
 
@@ -102,6 +105,7 @@ public sealed record AddIssueLabelRequest(string FwDataPath, string ProductVersi
 /// <param name="ItemId">The item, as <c>BI-n</c>.</param>
 /// <param name="Labels">Labels to take off the item.</param>
 /// <param name="Interpretation">Required from an agent: how it read the request and what it did; recorded as a dated comment on the issue.</param>
+/// <param name="Person">A person's name to record on the write; an agent cannot give it.</param>
 public sealed record RemoveIssueLabelRequest(string FwDataPath, string ProductVersion, string ItemId, IReadOnlyList<string> Labels, string? Interpretation = null,
     string? Person = null);
 
@@ -116,6 +120,7 @@ public sealed record RemoveIssueLabelRequest(string FwDataPath, string ProductVe
 /// <param name="NeedsDecision">The role that has to decide, such as <c>owner</c>; needs <paramref name="Question"/>.</param>
 /// <param name="Question">With needs-decision: the question the role decides.</param>
 /// <param name="Interpretation">Required from an agent: how it read the request and what it did; recorded as a dated comment on the issue.</param>
+/// <param name="Person">A person's name to record on the write; an agent cannot give it.</param>
 public sealed record LinkIssueRequest(
     string FwDataPath, string ProductVersion, string ItemId, string? BlockedBy = null, string? FoundDuring = null,
     string? FollowUpOf = null, string? ResolvedBy = null, string? Guide = null, string? NeedsDecision = null, string? Question = null,
@@ -132,6 +137,7 @@ public sealed record LinkIssueRequest(
 /// <param name="NeedsDecision">The role whose decision is now made; <c>any</c> or empty clears every open one.</param>
 /// <param name="Answer">With needs-decision: the decision, recorded on the cleared link.</param>
 /// <param name="Interpretation">Required from an agent: how it read the request and what it did; recorded as a dated comment on the issue.</param>
+/// <param name="Person">A person's name to record on the write; an agent cannot give it.</param>
 public sealed record UnlinkIssueRequest(
     string FwDataPath, string ProductVersion, string ItemId, string? BlockedBy = null, string? FoundDuring = null,
     string? FollowUpOf = null, string? ResolvedBy = null, string? Guide = null, string? NeedsDecision = null, string? Answer = null,
@@ -141,4 +147,5 @@ public sealed record UnlinkIssueRequest(
 /// <param name="ProductVersion">The Motif product version, recorded with the call.</param>
 /// <param name="ItemId">The issue, as <c>BI-n</c>; any issue, not only the caller's own.</param>
 /// <param name="Text">The comment, kept as a dated paragraph in the issue's Discussion.</param>
+/// <param name="Person">A person's name to record on the write; an agent cannot give it.</param>
 public sealed record CommentIssueRequest(string FwDataPath, string ProductVersion, string ItemId, string Text, string? Person = null);

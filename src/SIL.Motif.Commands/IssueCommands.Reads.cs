@@ -203,8 +203,7 @@ public static partial class IssueCommands
         return ordered;
     }
 
-    // Adds each resolving Proposal's state, Trial and Apply record from the store. A resolves link a Proposal holds
-    // (proposal link --resolves) counts beside the issue's own resolved-by one.
+    // Adds each resolving Proposal's state from the store; its own resolves link counts beside resolved-by.
     private static IReadOnlyList<IssueView> WithProposals(string fwDataPath, ProjectLocator project, IReadOnlyList<IssueView> views)
     {
         var items = new Dictionary<string, IssueProposalItem>(StringComparer.Ordinal);

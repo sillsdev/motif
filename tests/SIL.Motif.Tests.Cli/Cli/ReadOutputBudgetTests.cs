@@ -119,7 +119,7 @@ public sealed class ReadOutputBudgetTests(
                 new SetRationaleRequest(path, version, created.Value!.ProposalId, "A rationale for " + name));
             Assert.True(rationale.Succeeded, rationale.Refusal?.Message);
             DraftRationale.Black(path, name);
-            var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, version, name));
+            var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, version, name), TestActors.Person);
             Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         }
 

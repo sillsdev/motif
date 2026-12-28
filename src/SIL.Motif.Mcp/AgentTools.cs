@@ -965,7 +965,7 @@ internal static class AgentTools
             false,
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.Finalize(new FinalizeRequest(
-                c.ProjectPath, c.ProductVersion, a.Required("draft"), a.Optional("expected_revision"))),
+                c.ProjectPath, c.ProductVersion, a.Required("draft"), a.Optional("expected_revision")), c.Actor),
                 r => $"Proposal {r.ProposalId} is ready for the linguist to review in Motif. Tell them its label."))) { Requests = [typeof(FinalizeRequest)] },
 
         new("motif_withdraw_proposal",

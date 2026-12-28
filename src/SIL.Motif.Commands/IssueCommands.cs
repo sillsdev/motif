@@ -478,13 +478,12 @@ public static partial class IssueCommands
     private static CommandOutcome<IssueResponse> Write(string fwDataPath, string undoText, Func<MotifIssueEditor, IssueResponse> work) =>
         WriteProject(fwDataPath, undoText, work, _ => true);
 
-    // Opens the project, runs every edit as one unit of work, saves it when the result says something changed, and turns
-    // a refusal into the outcome.
+    // One unit of work on the open project, saved only when the result changed something.
     private static CommandOutcome<T> WriteProject<T>(string fwDataPath, string undoText, Func<MotifIssueEditor, T> work, Func<T, bool> changed)
         where T : class
     {
         if (string.IsNullOrWhiteSpace(fwDataPath)) return Invalid<T>("A project path is required.");
-        var path = Path.GetFullPath(fwDataPath);
+        var path = MachineScope.FullPath(fwDataPath);
         if (!File.Exists(path))
             return Refused<T>("project.not-found", FailureReason.NotFound, $"Project file not found: '{Path.GetFileName(path)}'.");
         // Held from before the load to after the save, so no other writer's numbers or save slip between them.
@@ -496,7 +495,7 @@ public static partial class IssueCommands
         return ProjectStoreCommand.RunOperation(path, () =>
         {
             var loader = new FwDataProjectLoader();
-            using var cache = loader.LoadCache(path);
+            using var cache = loader.LoadCacheForWrite(path, lease);
             T response;
             try
             {

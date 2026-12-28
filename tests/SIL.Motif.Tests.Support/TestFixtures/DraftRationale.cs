@@ -40,7 +40,7 @@ internal static class DraftRationale
     public static CommandOutcome<ProposalFinalizedResponse> Finalize(FinalizeRequest request)
     {
         EnsureBlack(request.FwDataPath, request.ProductVersion, request.DraftName);
-        return ProposalCommands.Finalize(request);
+        return ProposalCommands.Finalize(request, TestActors.Person);
     }
 
     /// <summary>Gives a Draft the fixture Black record unless it already has one.</summary>

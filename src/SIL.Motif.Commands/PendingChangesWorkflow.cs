@@ -225,7 +225,7 @@ public static class PendingChangesWorkflow
         if (identity.DraftName is { } draftName)
         {
             var finalized = ProposalCommands.Finalize(new FinalizeRequest(target.ProjectPath, version, draftName,
-                identity.Revision));
+                identity.Revision), target.Actor);
             if (!finalized.Succeeded)
             {
                 if (finalized.Refusal?.Code == "draft.revision-conflict")
