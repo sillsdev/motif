@@ -484,6 +484,43 @@ public sealed class ParserWaitProgressTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task AJobWithNoWaitReportingOfItsOwnSaysItIsWaitingForAParserSlot()
+    {
+        var claim = CreateClaim();
+        var slotNames = UniqueSlotNames("handler");
+        using var firstSlot = new WorkerMutexOwner(slotNames[0], machineWide: true);
+        using var secondSlot = new WorkerMutexOwner(slotNames[1], machineWide: true);
+        Assert.True(firstSlot.TryAcquire());
+        Assert.True(secondSlot.TryAcquire());
+        using var queue = new MachinePanGlossQueue(slotNames);
+        using var cancellation = new CancellationTokenSource();
+        var failedAcquisition = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        queue.SlotWaitStarted = _ => failedAcquisition.TrySetResult();
+        var handler = ProjectJobHandlers.ReportingSlotWaits("phonology-check", async (_, token) =>
+        {
+            await queue.RunAsync("phonology-check", (_, _) => Task.FromResult(1), token);
+            return null;
+        });
+
+        var pending = handler(claim, cancellation.Token);
+        try
+        {
+            await Wait.Bound(failedAcquisition.Task, "the queue reported a failed slot acquisition");
+            var waiting = JsonSerializer.Deserialize<JobStageProgress>(
+                _jobs.Get(claim.JobId)!.ProgressJson!, MotifJson.CreateOptions())!;
+            Assert.Equal("waiting-for-parser-slot", waiting.Stage);
+            Assert.StartsWith("phonology-check", waiting.Detail, StringComparison.Ordinal);
+        }
+        finally
+        {
+            cancellation.Cancel();
+            firstSlot.Release();
+            secondSlot.Release();
+            await Wait.Bound(Task.WhenAny(pending), "the cancelled job ended");
+        }
+    }
+
     /// <summary>Reports the parser slots as unheld.</summary>
     private static string? NoHolder() => null;
 

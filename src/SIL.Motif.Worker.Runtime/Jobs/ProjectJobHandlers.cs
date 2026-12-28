@@ -123,16 +123,16 @@ public static class ProjectJobHandlers
             [DryRunKind] = (job, token) => dryRun.RunAsync(job, project, token),
             [ParsimonyKind] = (job, token) => new ParsimonyJobHandler(database, baselines, workspaceKey,
                 project, options, invoker).RunAsync(job, token),
-            [PhonologyCheckJobHandler.JobKind] = (job, token) =>
-                new PhonologyCheckJobHandler(database, baselines, workspaceKey, invoker).RunAsync(job, token),
+            [PhonologyCheckJobHandler.JobKind] = ReportingSlotWaits(PhonologyCheckJobHandler.JobKind, (job, token) =>
+                new PhonologyCheckJobHandler(database, baselines, workspaceKey, invoker).RunAsync(job, token)),
             [ParsimonyCandidateEvidenceBuilder.JobKind] = (job, token) =>
                 new ParsimonyCandidateEvidenceBuilder(database, workspaceKey, project, options, invoker, lanes)
                     .RunAsync(job, token),
         };
 
         if (options.ParserPath is { } parserPath)
-            handlers[BaselineSummaryJob.JobKind] = (_, token) =>
-                BaselineSummaryJob.RunAsync(baselines, workspaceKey, invoker, parserPath, token);
+            handlers[BaselineSummaryJob.JobKind] = ReportingSlotWaits(BaselineSummaryJob.JobKind, (_, token) =>
+                BaselineSummaryJob.RunAsync(baselines, workspaceKey, invoker, parserPath, token));
 
         var interruptedLedgers = new System.Collections.Concurrent.ConcurrentDictionary<string, TrialReviewLedger>(StringComparer.Ordinal);
         var publishOomJobs = new System.Collections.Concurrent.ConcurrentDictionary<string, byte>(StringComparer.Ordinal);
@@ -186,6 +186,15 @@ public static class ProjectJobHandlers
         }
         catch (System.Text.Json.JsonException) { return false; }
     }
+
+    /// <summary>Gives a job that publishes no parser wait of its own the "waiting-for-parser-slot" progress.</summary>
+    internal static JobRunnerLoop.Handler ReportingSlotWaits(string stage, JobRunnerLoop.Handler handler) =>
+        async (job, token) =>
+        {
+            var wait = job.ObserveParserWait(new JobStageProgress(stage, 1, 1, stage));
+            using var observed = SIL.Motif.Host.PanGloss.PanGlossSlotWait.ObserveAdmissionWaits(wait.Observe);
+            return await handler(job, token).ConfigureAwait(false);
+        };
 
     /// <summary>Builds a Trial handler, or null when the parser or root is not usable.</summary>
     private static TrialJobHandler? TryBuildTrialHandler(MotifDatabase database, BaselineRepository baselines,
