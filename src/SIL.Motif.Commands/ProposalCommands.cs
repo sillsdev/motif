@@ -2303,9 +2303,8 @@ public static partial class ProposalCommands
         var beforeFacts = assessments.ReadWordReuseFacts(before.AssessmentId);
         if (beforeFacts?.Words is not { } parsedWords)
             return Unbound(missingWordsReason);
-        var expectations = ApprovedExpectationsDigest.Compute(ApprovedMorphologyReader.Read(current,
-            ApprovedMorphologyReader.FormsOf(parsedWords)));
-        if (!string.Equals(expectations, invocation.ApprovedExpectationsSha256, StringComparison.Ordinal))
+        var approved = ApprovedMorphologyReader.Read(current, ApprovedMorphologyReader.FormsOf(parsedWords));
+        if (!ApprovedExpectationsDigest.Matches(invocation.ApprovedExpectationsSha256, approved))
             return Unbound("the applied project's approved expectations differ from the Trial's after-evidence");
         var digest = BaselineSemanticDigest.Compute(current);
         var identity = new BaselineSemanticIdentity(baseline.ProjectIdentity, digest, baseline.ProjectionVersion);

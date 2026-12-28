@@ -159,6 +159,9 @@ internal static class ObjectMarks
             case IStText text:
                 Words(cache, text, found);
                 return;
+            case SIL.LCModel.IText document:
+                if (document.ContentsOA is { } contents) Words(cache, contents, found);
+                return;
             case IStTxtPara or ISegment:
                 Climb(cache, obj, found, mode, seen);
                 return;

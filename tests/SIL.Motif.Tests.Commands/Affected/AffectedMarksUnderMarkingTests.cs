@@ -259,6 +259,75 @@ public sealed class AffectedMarksUnderMarkingTests(PristineProjectFixture pristi
         Assert.Equal(["mbwa", "sita"], marks.Words);
     }
 
+    // A Text only the after side holds, and the create operation that names its parts.
+    private static (OperationEnvelope Create, IStText Contents) NewText(LcmCache after, string words)
+    {
+        var paragraph = TextParagraph(after, words);
+        var contents = (IStText)paragraph.Owner;
+        var text = (IText)contents.Owner;
+        var create = new OperationEnvelope(CanonicalId.Mint("op/"), "texts/langProject/createTexts",
+            entityId: CanonicalId.FromGuid(text.Guid), target: CanonicalId.FromGuid(after.LangProject.Guid),
+            after: JsonSerializer.SerializeToElement(new
+            {
+                contents = Id(contents.Guid), paragraphs = new[] { new { id = Id(paragraph.Guid) } },
+            }));
+        return (create, contents);
+    }
+
+    [Fact]
+    public void ANewTextNamesExactlyTheWordsStandingInIt()
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        var (create, _) = NewText(after, "sita mbwa kuku");
+
+        var marks = AffectedMarks.Compute([create], before, after);
+
+        Assert.Equal(OperationDisposition.DirectWords, Single(marks).Disposition);
+        var set = AffectedSet.Compute(AffectedSet.Universe(["nyumba"], []), marks, null);
+        Assert.Null(set.WholeCorpusReason);
+        Assert.Equal(["kuku", "mbwa", "sita"], set.Rows.Select(row => row.Form));
+    }
+
+    [Fact]
+    public void AParagraphAppendedToANewTextNamesOnlyTheTextsWords()
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        var (create, contents) = NewText(after, "sita");
+        IStTxtPara appended = null!;
+        Edit(after, () =>
+        {
+            appended = after.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+            contents.ParagraphsOS.Add(appended);
+            appended.Contents = TsStringUtils.MakeString("mbwa", after.DefaultVernWs);
+        });
+        var append = new OperationEnvelope(CanonicalId.Mint("op/"), "system/stText/createParagraphs",
+            entityId: CanonicalId.FromGuid(appended.Guid), target: CanonicalId.FromGuid(contents.Guid),
+            after: JsonSerializer.SerializeToElement(new { }));
+
+        var marks = AffectedMarks.Compute([create, append], before, after);
+
+        Assert.Empty(marks.Unmarkable);
+        Assert.Equal(["mbwa", "sita"], marks.DirectWords);
+    }
+
+    [Fact]
+    public void ANewTextBesideAGrammarChangeKeepsTheGrammarChangesOwnMarks()
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        var (create, _) = NewText(after, "sita");
+        var grammar = Op("grammar/moForm/setForm", pristine.Seed.FirstLexemeFormId, after: new { ws = "x", text = "y" });
+        var alone = AffectedMarks.Compute([grammar], before, after);
+
+        var both = AffectedMarks.Compute([grammar, create], before, after);
+
+        Assert.Empty(both.Unmarkable);
+        Assert.Equal(alone.QueriesJson(after: true), both.QueriesJson(after: true));
+        Assert.Equal(["sita"], both.DirectWords);
+    }
+
     [Fact]
     public void AGuideSectionEditNamesNoWordsFromItsProseOrFences()
     {
@@ -383,7 +452,7 @@ public sealed class AffectedMarksUnderMarkingTests(PristineProjectFixture pristi
         return (section, prose);
     }
 
-    private IStTxtPara TextParagraph(LcmCache cache, string words, Guid? paragraphGuid = null)
+    private static IStTxtPara TextParagraph(LcmCache cache, string words, Guid? paragraphGuid = null)
     {
         IStTxtPara paragraph = null!;
         Edit(cache, () =>

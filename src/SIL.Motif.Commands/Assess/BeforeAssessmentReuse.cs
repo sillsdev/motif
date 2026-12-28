@@ -147,8 +147,8 @@ internal static class BeforeAssessmentReuse
             var version = check.Version;
             if (version == "unavailable") return new(null, check.Reason is { } why
                 ? ParserExecutableIdentity.ReuseOff(why, "Assessment") : "the parser version is unavailable");
-            var expected = ApprovedExpectationsDigest.Compute(ApprovedMorphologyReader.Read(cache,
-                ApprovedMorphologyReader.FormsOf(scope.ParsedWords)));
+            var approved = ApprovedMorphologyReader.Read(cache, ApprovedMorphologyReader.FormsOf(scope.ParsedWords));
+            var digest = ApprovedExpectationsDigest.Compute(approved);
             var primaryKind = PrimaryKind(scope.Collect);
             var (bound, candidates) = BoundFirst(database, assessments, baseline, primaryKind);
             var any = false;
@@ -173,6 +173,8 @@ internal static class BeforeAssessmentReuse
                     retried = "a stored word was measured again under a different second-pass work limit";
                     continue;
                 }
+                var stamped = record.Invocation?.ApprovedExpectationsSha256;
+                var expected = ApprovedExpectationsDigest.Matches(stamped, approved) ? stamped : digest;
                 var why = HeaderRefusal(record, parserHash, version, cache, scope, expected, selection);
                 if (why is not null)
                 {
@@ -287,9 +289,9 @@ internal static class BeforeAssessmentReuse
                 var detail = assessments.ReadWordReuseFacts(record.AssessmentId, wanted);
                 if (detail is null) continue;
                 // The stored digest covers the run's own rows, so the current approvals are read over those same words.
-                if (scope.Collect.Contains(AssessmentKind.Correctness) && invocation.ApprovedExpectationsSha256 !=
-                    ApprovedExpectationsDigest.Compute(ApprovedMorphologyReader.Read(cache,
-                        ApprovedMorphologyReader.FormsOf(detail.Words))))
+                if (scope.Collect.Contains(AssessmentKind.Correctness) && !ApprovedExpectationsDigest.Matches(
+                    invocation.ApprovedExpectationsSha256,
+                    ApprovedMorphologyReader.Read(cache, ApprovedMorphologyReader.FormsOf(detail.Words))))
                     continue;
                 var served = detail.CompleteWords!;
                 var ids = new List<string> { record.AssessmentId };

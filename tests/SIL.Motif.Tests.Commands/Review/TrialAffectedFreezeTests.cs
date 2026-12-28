@@ -282,6 +282,47 @@ public sealed class TrialAffectedFreezeTests(PristineProjectFixture pristine)
         }
     }
 
+    [Fact]
+    public void AProposalThatAddsOneTextWithANewWordTrialsJustThoseWords()
+    {
+        string projectPath, ws;
+        using (var cache = pristine.NewScratch())
+        {
+            ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
+            SeededProject.SeedText(cache, pristine.Seed);
+            SIL.Motif.Tests.Scripture.SeededSourceList.RegisterWords(cache, cache.ProjectId.Path, SeededProject.FirstForm, "elsewhere");
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().Save(cache);
+            projectPath = cache.ProjectId.Path;
+        }
+        var version = SIL.Motif.Host.MotifProductVersion.CurrentText;
+        var root = Directory.CreateTempSubdirectory("motif-freeze-text-").FullName;
+        try
+        {
+            Assert.True(SIL.Motif.Commands.Baselines.BaselineCaptureCommand.Capture(new SIL.Motif.Commands.Baselines.BaselineCaptureRequest(projectPath), root).Succeeded);
+            Assert.True(ProposalCommands.New(new NewDraftRequest(projectPath, version, "text", "text"), TestActors.Person).Succeeded);
+            var authored = ProposalCommands.ComposeAuthorText(new(projectPath, version, "text", System.Text.Json.JsonSerializer.Serialize(new
+            {
+                title = "Decisions", ws, paragraphs = new[] { new { segments = new[] { new[] { "newword" } } } },
+            })), TestActors.Person);
+            Assert.True(authored.Succeeded, authored.Refusal?.Message);
+            DraftRationale.Author(projectPath, "text", "text", "Why text is right.");
+            var finalized = DraftRationale.Finalize(new FinalizeRequest(projectPath, version, "text"));
+            Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+
+            var frozen = TrialAffectedFreeze.Freeze(new EnqueueTrialRequest(projectPath, version, finalized.Value!.ProposalId), null, null, CancellationToken.None);
+
+            Assert.True(frozen.Succeeded, frozen.Refusal?.Message);
+            Assert.Null(frozen.Value!.Affected!.WholeCorpusReason);
+            Assert.Equal(1, frozen.Value.Affected.Count);
+            // The canary adds words from outside the set, so only the rest are the set itself.
+            Assert.Equal(["newword"], frozen.Value.Words!.Except(frozen.Value.CanaryWords ?? []));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData(null, 0, "screen-skipped:cost")]
     [InlineData("affected", 1, "baseline-rows-missing")]
