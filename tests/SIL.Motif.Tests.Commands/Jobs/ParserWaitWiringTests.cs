@@ -73,6 +73,7 @@ public sealed class ParserWaitWiringTests(PristineProjectFixture pristine)
         var checkJob = jobs.Get(check.Value!.JobId)!;
         Assert.Equal((JobStatus.Failed, JobFailureCategory.SlotsBusy), (checkJob.Status, checkJob.FailureCategory));
         Assert.Contains("The slots stayed busy.", checkJob.ResultJson);
+        Assert.DoesNotContain("A Trial reuses words", checkJob.ResultJson);
         Assert.DoesNotContain("assessmentId", checkJob.ResultJson);
     }
 

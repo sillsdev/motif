@@ -3402,6 +3402,7 @@ public sealed partial class TrialJobHandlerTests : IDisposable
         Assert.Equal(JobStatus.Failed, finished.Status);
         Assert.Contains("\"pangloss.slots-busy\"", finished.ResultJson);
         Assert.Contains("motif jobs requeue", finished.ResultJson);
+        Assert.Contains("A Trial reuses words it finished parsing", finished.ResultJson);
     }
 
     private JobRecord CreateTrialJob(string proposalJson, IReadOnlyList<string>? words = null, bool allWords = false,
