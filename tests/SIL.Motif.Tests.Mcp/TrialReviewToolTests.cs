@@ -107,8 +107,10 @@ public sealed class TrialReviewToolTests
             }
 
             // An earlier job that has not ended is reported at once: no runner is started and it is left queued.
-            Assert.Equal("job.wait-timeout", outcome.Refusal?.Code);
-            Assert.Equal(jobId, outcome.Refusal!.Facts["jobId"]);
+            Assert.Null(outcome.Refusal);
+            Assert.Equal(jobId, outcome.Value!["job"]!.GetValue<string>());
+            Assert.Equal("queued", outcome.Value!["status"]!.GetValue<string>());
+            Assert.Contains("Call " + tool + " again", outcome.Next);
             Assert.Equal(0, runner.Starts);
             Assert.Equal(JobStatus.Queued.ToString(), status.Value);
         }

@@ -1619,7 +1619,7 @@ internal static class AgentTools
             if (!ran.Succeeded) return ToolOutcome.Refused(ran.Refusal!);
             job = ran.Value!.JobId;
         }
-        if (StillRunning(context, "motif_dry_run", proposal, job) is { } unfinished) return unfinished;
+        if (StillRunning(context, "motif_dry_run", JobCommands.DryRunKind, proposal, job) is { } unfinished) return unfinished;
         // The job has ended, so this wait only waits out a store another process is writing.
         var waited = await Task.Run(() => JobCommands.WaitForDryRun(new WaitForDryRunRequest(
             context.ProjectPath, context.ProductVersion, proposal, job, JobCommands.DefaultWaitTimeout), cancellation));
@@ -1649,9 +1649,11 @@ internal static class AgentTools
     }
 
     // The answer for a job another command or runner has not finished, or null once there is a result to read.
-    private static ToolOutcome? StillRunning(ServerContext context, string tool, string proposal, string job)
+    private static ToolOutcome? StillRunning(ServerContext context, string tool, string kind, string proposal,
+        string job)
     {
-        var shown = JobCommands.Show(new ShowJobRequest(context.ProjectPath, job, context.ProductVersion));
+        var shown = JobCommands.ShowForProposal(
+            new ShowJobRequest(context.ProjectPath, job, context.ProductVersion), kind, proposal);
         if (!shown.Succeeded) return ToolOutcome.Refused(shown.Refusal!);
         if (shown.Value!.Status is not { } status || JobStateMachine.IsTerminal(status)) return null;
         return ToolOutcome.Ok(new JsonObject { ["job"] = job, ["status"] = JobStatusJson.ToWire(status) },
@@ -1751,7 +1753,7 @@ internal static class AgentTools
             affectedNote = queued.Value.AffectedNote;
             parserWarning = queued.Value.ParserWarning;
         }
-        if (StillRunning(context, "motif_trial", proposal, job) is { } unfinished) return unfinished;
+        if (StillRunning(context, "motif_trial", JobCommands.TrialKind, proposal, job) is { } unfinished) return unfinished;
         var waited = await Task.Run(() => JobCommands.WaitForJob(
             new WaitForJobRequest(context.ProjectPath, job, context.ProductVersion, JobCommands.DefaultWaitTimeout),
             cancellationToken: cancellation, trialProposal: proposal));

@@ -670,6 +670,12 @@ public static class JobCommands
     public static CommandOutcome<JobStatusResponse> Show(ShowJobRequest request) =>
         Contention.RunStoreOutcome(Contention.Budgets.StoreRetry, () => ReadShow(request));
 
+    /// <summary><see cref="Show"/>, refused unless the job is a Trial or Dry Run of this project's Proposal.</summary>
+    public static CommandOutcome<JobStatusResponse> ShowForProposal(ShowJobRequest request, string kind,
+        string proposalId) =>
+        Contention.RunStoreOutcome(Contention.Budgets.StoreRetry,
+            () => ReadStatus(request, validateOwner: true, kind, proposalId, trackExecution: false));
+
     private static CommandOutcome<JobStatusResponse> ReadShow(ShowJobRequest request) =>
         ReadStatus(request, validateOwner: false, expectedKind: null, expectedProposal: null, trackExecution: false);
 
