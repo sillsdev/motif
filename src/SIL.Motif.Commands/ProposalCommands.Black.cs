@@ -232,7 +232,7 @@ public static partial class ProposalCommands
 
     // Records the finalized Proposal on the issue it resolves, or files one for it, in the FieldWorks project.
     private static (string? ItemId, bool Filed, string? Problem) TrackInIssues(MotifDatabase database, ProposalRecord draftRecord,
-        DraftDocument draft, BlackRecordView black, string fwDataPath, Actor actor)
+        DraftDocument draft, BlackRecordView black, string fwDataPath, string productVersion, Actor actor)
     {
         IReadOnlyList<string> Linked()
         {
@@ -242,7 +242,7 @@ public static partial class ProposalCommands
                 .Select(link => link.Ref).ToList();
         }
         var mechanism = black.Kind == BlackRecords.Mechanism;
-        return IssueCommands.TrackFinalized(fwDataPath, new IssueCommands.FinalizedProposal(
+        return IssueCommands.TrackFinalized(fwDataPath, productVersion, new IssueCommands.FinalizedProposal(
             draftRecord.ProposalId.Value, draft.Label!.Trim(),
             $"{ChangeVocabulary.Summary(draft.Operations)}. {BlackRecords.Describe(black)}.", black.Rung,
             BlackRecords.TriedRungs(black), black.Section is null ? null : $"Black {black.Section}", mechanism, Linked), actor);

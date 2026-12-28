@@ -25,7 +25,8 @@ public static partial class IssueCommands
     /// Records a finalized Proposal in the project: its rung on the open issues it resolves, or a new issue when it resolves
     /// none. The Proposal is already finalized, so every failure comes back as a problem to repair and never as a throw.
     /// </summary>
-    internal static (string? ItemId, bool Filed, string? Problem) TrackFinalized(string fwDataPath, FinalizedProposal proposal, Actor actor)
+    internal static (string? ItemId, bool Filed, string? Problem) TrackFinalized(string fwDataPath, string productVersion,
+        FinalizedProposal proposal, Actor actor)
     {
         var author = IssueAuthor.From(actor, null);
         string? known = null;
@@ -47,7 +48,7 @@ public static partial class IssueCommands
                 }
                 else if (linked.Count > 0) return (null, false, NotInProject(saved, proposal, linked, author));
             }
-            var outcome = WriteProject(fwDataPath, "Track Motif Proposal", editor => Track(editor, proposal, linked, author),
+            var outcome = WriteProject(fwDataPath, productVersion, "Track Motif Proposal", editor => Track(editor, proposal, linked, author),
                 tracked => tracked.Changed);
             if (outcome.Succeeded) return (outcome.Value!.ItemId, outcome.Value.Filed, outcome.Value.Problem);
             reason = outcome.Refusal!.Message;

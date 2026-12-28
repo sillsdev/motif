@@ -747,6 +747,43 @@ public sealed class BaselineRepository
         return true;
     }
 
+    /// <summary>
+    /// Moves what recorded the project file's save in <paramref name="before"/> to its save in <paramref name="after"/>,
+    /// for a write that changed nothing a Baseline measures. A record of any other save is left as it is, so it stays stale.
+    /// </summary>
+    internal void MoveSave(string projectKey, ProgressFileStamp[] before, ProgressFileStamp[] after)
+    {
+        // A writing system saved with the write is grammar, so then nothing moves.
+        if (!before.Where(file => file.Name != "project").SequenceEqual(after.Where(file => file.Name != "project"))) return;
+        var was = before.Single(file => file.Name == "project").LastWriteTicks;
+        var now = after.Single(file => file.Name == "project").LastWriteTicks;
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.Parameters.AddWithValue("$project", projectKey);
+        command.Parameters.AddWithValue("$saved", new DateTimeOffset(now, TimeSpan.Zero).ToString("O", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("$was", was);
+        command.Parameters.AddWithValue("$now", now);
+        if (ReadCurrent(connection, transaction, projectKey)?.SourceLastWriteUtc.UtcTicks == was)
+        {
+            command.CommandText = "UPDATE Baselines SET SourceLastWriteUtc = $saved WHERE ProjectKey = $project;";
+            command.ExecuteNonQuery();
+        }
+        command.CommandText = "SELECT SourceIdentityJson FROM ProgressState WHERE Id = 1;";
+        var identity = ProgressSourceIdentity.Parse(command.ExecuteScalar() as string);
+        if (identity is not null && identity.Files.SequenceEqual(before))
+        {
+            command.CommandText = "UPDATE ProgressState SET SourceLastWriteUtc = $saved, SourceIdentityJson = $identity " +
+                "WHERE Id = 1;";
+            command.Parameters.AddWithValue("$identity", (identity with { Files = after }).Serialize());
+            command.ExecuteNonQuery();
+        }
+        command.CommandText = "UPDATE query_snapshot SET SourceWriteTicks = $now WHERE SourceWriteTicks = $was;";
+        command.ExecuteNonQuery();
+        transaction.Commit();
+    }
+
     private static void AddParameters(SqliteCommand command, string projectKey,
         BaselinePublication publication, DateTimeOffset publishedUtc, DateTimeOffset sourceLastWriteUtc)
     {

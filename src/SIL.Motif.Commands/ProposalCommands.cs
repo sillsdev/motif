@@ -660,7 +660,8 @@ public static partial class ProposalCommands
 
                 // The Proposal is committed by now, so a failure to track it must not read as a refused finalize.
                 (string? ItemId, bool Filed, string? Problem) tracked = black is null
-                    ? default : TrackInIssues(database, draftRecord, draft, black, request.FwDataPath, actor);
+                    ? default : TrackInIssues(database, draftRecord, draft, black, request.FwDataPath,
+                        request.ProductVersion, actor);
                 return CommandOutcome<ProposalFinalizedResponse>.Success(new ProposalFinalizedResponse(
                     request.DraftName, draft.ProposalId, intentDigest, envelope.Operations.Count,
                     finalization == DraftFinalizationResult.Amended, tracked.ItemId, tracked.Filed, tracked.Problem));

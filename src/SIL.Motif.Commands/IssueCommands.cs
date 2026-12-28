@@ -7,7 +7,10 @@ using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Store;
 using SIL.Motif.LiveHost.Issues;
+using SIL.Motif.Worker.Baselines;
+using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
 using SIL.Motif.Contract.Settings;
 
@@ -48,7 +51,7 @@ public static partial class IssueCommands
             return Invalid<IssueResponse>($"A citation may not contain '{CiteSeparator}': {badCite}");
         if (NeedsInterpretation(request.Interpretation, author) is { } needs) return needs.As<IssueResponse>();
         var added = false;
-        var outcome = WriteProject(request.FwDataPath, "Add Motif issue", editor =>
+        var outcome = WriteProject(request.FwDataPath, request.ProductVersion, "Add Motif issue", editor =>
         {
             if (request.Number is { } asked && editor.Tree.All.Where(node => node.Number == asked).ToList() is { Count: > 0 } holders)
             {
@@ -148,7 +151,7 @@ public static partial class IssueCommands
         if (request.Guide is not null && !GuidePattern.IsMatch(request.Guide.Trim()))
             return Invalid<IssueResponse>("A Guide section id looks like GDR-48.");
         if (NeedsInterpretation(request.Interpretation, author) is { } needs) return needs.As<IssueResponse>();
-        return Write(request.FwDataPath, "Edit Motif issue", editor =>
+        return Write(request.FwDataPath, request.ProductVersion, "Edit Motif issue", editor =>
         {
             var node = editor.Find(request.ItemId);
             Mine(node, author);
@@ -204,7 +207,7 @@ public static partial class IssueCommands
         if (request.SupersededBy is not null && request.MergedInto is not null)
             return Invalid<IssueResponse>("Give superseded-by or merged-into, not both.");
         if (NeedsInterpretation(request.Interpretation, author) is { } needs) return needs.As<IssueResponse>();
-        return Write(request.FwDataPath, "Close Motif issue", editor =>
+        return Write(request.FwDataPath, request.ProductVersion, "Close Motif issue", editor =>
         {
             var node = editor.Find(request.ItemId);
             Mine(node, author);
@@ -248,7 +251,7 @@ public static partial class IssueCommands
         if (labels.Count == 0) return Invalid<IssueResponse>("Name at least one label.");
         if (BadLabel(labels) is { } bad) return bad.As<IssueResponse>();
         if (NeedsInterpretation(request.Interpretation, author) is { } needs) return needs.As<IssueResponse>();
-        return Write(request.FwDataPath, "Label Motif issue", editor =>
+        return Write(request.FwDataPath, request.ProductVersion, "Label Motif issue", editor =>
         {
             var node = editor.Find(request.ItemId);
             Mine(node, author);
@@ -269,7 +272,7 @@ public static partial class IssueCommands
         var labels = Names(request.Labels);
         if (labels.Count == 0) return Invalid<IssueResponse>("Name at least one label.");
         if (NeedsInterpretation(request.Interpretation, author) is { } needs) return needs.As<IssueResponse>();
-        return Write(request.FwDataPath, "Unlabel Motif issue", editor =>
+        return Write(request.FwDataPath, request.ProductVersion, "Unlabel Motif issue", editor =>
         {
             var node = editor.Find(request.ItemId);
             Mine(node, author);
@@ -307,7 +310,7 @@ public static partial class IssueCommands
             proposalId = FindProposal(request.FwDataPath, value);
             if (proposalId is null && (kind == IssueLinkKinds.ResolvedBy || !LooksExternal(value))) return NotFound<IssueResponse>(value);
         }
-        return Write(request.FwDataPath, "Link Motif issue", editor =>
+        return Write(request.FwDataPath, request.ProductVersion, "Link Motif issue", editor =>
         {
             var node = editor.Find(request.ItemId);
             Mine(node, author);
@@ -370,7 +373,7 @@ public static partial class IssueCommands
             return Invalid<IssueResponse>("Give one link to remove: blocked-by, found-during, follow-up-of, resolved-by, guide or needs-decision.");
         var (kind, value) = (given[0].Kind, given[0].Value.Trim());
         if (NeedsInterpretation(request.Interpretation, author) is { } needs) return needs.As<IssueResponse>();
-        return Write(request.FwDataPath, "Unlink Motif issue", editor =>
+        return Write(request.FwDataPath, request.ProductVersion, "Unlink Motif issue", editor =>
         {
             var node = editor.Find(request.ItemId);
             Mine(node, author);
@@ -417,7 +420,7 @@ public static partial class IssueCommands
         if (IssueAuthor.Refuse(actor, request.Person) is { } badPerson) return badPerson.As<IssueResponse>();
         var author = IssueAuthor.From(actor, request.Person);
         if (string.IsNullOrWhiteSpace(request.Text)) return Invalid<IssueResponse>("A comment needs text.");
-        return Write(request.FwDataPath, "Comment on Motif issue", editor =>
+        return Write(request.FwDataPath, request.ProductVersion, "Comment on Motif issue", editor =>
         {
             var node = editor.Find(request.ItemId);
             editor.Comment(node.Guid, author.IsAgent ? "Interpretation" : "Comment", author.By, request.Text);
@@ -569,11 +572,12 @@ public static partial class IssueCommands
         return outcome.Succeeded && outcome.Value is { Length: > 0 } id ? id : null;
     }
 
-    private static CommandOutcome<IssueResponse> Write(string fwDataPath, string undoText, Func<MotifIssueEditor, IssueResponse> work) =>
-        WriteProject(fwDataPath, undoText, work, _ => true);
+    private static CommandOutcome<IssueResponse> Write(string fwDataPath, string productVersion, string undoText, Func<MotifIssueEditor, IssueResponse> work) =>
+        WriteProject(fwDataPath, productVersion, undoText, work, _ => true);
 
     // One unit of work on the open project, saved only when the result changed something.
-    private static CommandOutcome<T> WriteProject<T>(string fwDataPath, string undoText, Func<MotifIssueEditor, T> work, Func<T, bool> changed)
+    private static CommandOutcome<T> WriteProject<T>(string fwDataPath, string productVersion, string undoText,
+        Func<MotifIssueEditor, T> work, Func<T, bool> changed)
         where T : class
     {
         if (string.IsNullOrWhiteSpace(fwDataPath)) return Invalid<T>("A project path is required.");
@@ -593,6 +597,8 @@ public static partial class IssueCommands
         {
             var loader = new FwDataProjectLoader { KeepWritingSystemsInProject = true };
             using var cache = loader.LoadCacheForWrite(path, lease);
+            // Read while the open project keeps FieldWorks out, and before anything is saved.
+            var before = ProgressSourceIdentity.Metadata(path);
             T response;
             try
             {
@@ -602,9 +608,40 @@ public static partial class IssueCommands
             {
                 return CommandOutcome<T>.Refused(new Refusal(refusal.Code, ReasonOf(refusal.Code), refusal.Message, refusal.Facts?.ToDictionary(p => p.Key, p => p.Value)));
             }
-            if (changed(response)) loader.Save(cache, path);
+            if (changed(response))
+            {
+                loader.Save(cache, path);
+                MoveBaselineSave(path, productVersion, before);
+            }
             return CommandOutcome<T>.Success(response);
         });
+    }
+
+    /// <summary>Runs after an issue write has saved the project and before the store records that save.</summary>
+    internal static readonly TestHook<Action> BeforeBaselineMove = new();
+
+    // Issue records are outside the Baseline digest, so what matched the file before the write still does.
+    private static void MoveBaselineSave(string path, string productVersion, ProgressFileStamp[] before)
+    {
+        try
+        {
+            BeforeBaselineMove.Value?.Invoke();
+            if (ProjectStoreCommand.LocateProject(path) is not { Succeeded: true, Value: { } project } ||
+                !MotifDatabase.Exists(ProjectDatabaseCatalog.DatabasePathFor(project), project)) return;
+            var moved = ProjectStoreCommand.Run(path, productVersion, (database, _) =>
+            {
+                new BaselineRepository(database).MoveSave(ProjectWorkspaceKey.Compute(project), before,
+                    ProgressSourceIdentity.Metadata(path));
+                return CommandOutcome<string>.Success("");
+            });
+            if (!moved.Succeeded)
+                ProjectDiagnosticLog.Append(path, "An issue write left the Baseline stale: " + moved.Refusal!.Message);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // The issue is saved; a Baseline left behind is stale and a capture repairs it.
+            ProjectDiagnosticLog.Append(path, "An issue write left the Baseline stale.", exception);
+        }
     }
 
     private static FailureReason ReasonOf(string code) => code switch
