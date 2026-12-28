@@ -144,6 +144,7 @@ public static class ProjectStoreCommand
         return RunOperation(fwDataPath, () =>
         {
             if (!MotifDatabase.Exists(path, project)) return absent;
+            using var named = PanGlossSlotWait.NameProject(project.FullFwDataPath);
             var database = MotifDatabase.OpenExistingReadOnly(path, project);
             var transferred = false;
             try
@@ -336,6 +337,7 @@ public static class ProjectStoreCommand
             return CommandOutcome<T>.Refused(StoreRefusal(exception, "project.store-io", fwDataPath));
         }
 
+        using var named = PanGlossSlotWait.NameProject(project.FullFwDataPath);
         var transferred = false;
         var enclosing = Active.Value;
         var published = share && plain

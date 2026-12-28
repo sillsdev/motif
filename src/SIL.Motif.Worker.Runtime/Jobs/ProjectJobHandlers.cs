@@ -35,6 +35,14 @@ public static class ProjectJobHandlers
     /// <summary>The job kind that measures a Parsimony Report from the current Baseline.</summary>
     public const string ParsimonyKind = ParsimonyJobHandler.JobKind;
 
+    /// <summary>Gives the parser runs of <paramref name="handler"/> a project to record when nothing else names one.</summary>
+    internal static JobRunnerLoop.Handler NamingProject(string projectPath, JobRunnerLoop.Handler handler) =>
+        async (job, token) =>
+        {
+            using var named = SIL.Motif.Host.PanGloss.PanGlossSlotWait.NameProject(projectPath);
+            return await handler(job, token).ConfigureAwait(false);
+        };
+
     /// <summary>
     /// Queues the Baseline's Parsimony summary as soon as a Capture (Baseline refresh) completes. Advisory: a store
     /// or file error never fails the Capture.
@@ -139,6 +147,9 @@ public static class ProjectJobHandlers
             };
             handlers[TrialJobHandler.TrialKind] = (job, token) => trial.RunAsync(job, project, token);
         }
+
+        foreach (var kind in handlers.Keys.ToArray())
+            handlers[kind] = NamingProject(project.FullFwDataPath, handlers[kind]);
 
         var loop = new JobRunnerLoop(new JobClaims(database, parserKey: ParserIdentity.KeyOf(options.ParserPath)), workspaceKey, ownerId: ownerId,
             lease: options.Lease, poll: TimeSpan.Zero, handlers: handlers);
