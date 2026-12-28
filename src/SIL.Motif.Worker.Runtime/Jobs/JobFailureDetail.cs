@@ -59,6 +59,7 @@ internal static class JobFailureDetail
 
     internal static string? Code(Exception exception) => Category(exception) switch
     {
+        _ when exception is AssessorUnavailableException { SlotsBusyDetail: not null } => RefusalCodes.PanGlossSlotsBusy,
         JobFailureCategory.ParserKilled => RefusalCodes.AssessParserKilled,
         JobFailureCategory.OutOfMemory => RefusalCodes.AssessOutOfMemory,
         JobFailureCategory.SlotsBusy => RefusalCodes.PanGlossSlotsBusy,
