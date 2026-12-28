@@ -19,6 +19,13 @@ public sealed record ProjectSummarySnapshot(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool ScriptWordsScanned { get; init; }
 
+    /// <summary>The <see cref="ActiveParser"/> value for ParserParameters that cannot be read.</summary>
+    public const string UnreadableParser = "unreadable";
+
+    /// <summary>The parser FieldWorks runs, or <see cref="UnreadableParser"/>; null when the summary did not record it.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? ActiveParser { get; init; }
+
     [System.Text.Json.Serialization.JsonRequired]
     public IReadOnlyDictionary<string, string?> WordWritingSystems { get; init; } = new Dictionary<string, string?>();
 

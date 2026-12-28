@@ -18,6 +18,8 @@ motif project create --into ./projects --name Sample --vernacular qaa --vernacul
 
 The new project is intentionally empty: it has no phonemes, parts of speech, features, lexicon entries, or texts yet. It does include an empty phoneme set with FieldWorks' reserved word (`#`) and morpheme (`+`) boundary markers, because the parser cannot compile a grammar without `+`.
 
+The project's active parser is `HC` (HermitCrab), so FieldWorks parses the grammar you build with the same engine Motif uses.
+
 ## Word-forming characters (`--word-forming`)
 
 `--word-forming` writes single, visible characters (no whitespace or control characters) into the vernacular writing system's LDML `main` character set, which FieldWorks and Motif's corpus tokenizer both consult before Unicode letter classes.

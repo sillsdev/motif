@@ -128,7 +128,7 @@ public sealed class ProjectInitializationRecoveryTests : IClassFixture<ProjectIn
         }
     }
 
-    private const string Confirmation = "Initialize this project to work with Motif Proposals?";
+    private const string Confirmation = "Initialize this project to work with Motif Proposals, setting its parser to HermitCrab if it names none?";
     private const string CrashChildVariable = "MOTIF_INITIALIZATION_CRASH_CHILD";
     private const string CrashProjectVariable = "MOTIF_INITIALIZATION_CRASH_PROJECT";
     private const string CrashWorkerRootVariable = "MOTIF_INITIALIZATION_CRASH_WORKER_ROOT";

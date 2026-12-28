@@ -1,4 +1,5 @@
 using SIL.Motif.Host;
+using SIL.Motif.Runner.Operations;
 using SIL.Motif.Projection;
 using System.Globalization;
 using System.Text;
@@ -116,6 +117,9 @@ public static class ProjectCreateCommand
                     ConfigureVernacular(cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem,
                         request.VernacularName, wordForming);
                     SeedBoundaryMarkers(cache);
+                    var morphology = cache.LangProject.MorphologicalDataOA;
+                    morphology.ParserParameters = ActiveParserParameters.Write(
+                        morphology.ParserParameters, ActiveParserParameters.HermitCrab);
                 });
                 cache.ServiceLocator.WritingSystemManager.Save();
                 loader.Save(cache, fwDataPath);

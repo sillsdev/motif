@@ -27,7 +27,7 @@ namespace SIL.Motif.Commands;
 /// <summary>Requires the newest Trial's current green gate for Autonomous Apply (ADR 0017 and ADR 0021).</summary>
 internal static class AutonomousTrialGate
 {
-    // Guide-, Notes-, writing-system-add- or Source-registration-only Proposals lose no word: no Trial gates them.
+    // Proposals that can lose no word, such as Guide-only or HC-setting-only ones: no Trial gates them.
     internal static bool ExemptProposal(ProjectLocator project, ProposalRecord proposal) =>
         proposal.ProposalJson is { } json && ExemptOperations(project, ProposalJsonParser.Parse(json).Operations);
 
@@ -45,6 +45,7 @@ internal static class AutonomousTrialGate
     internal static bool ExemptOperations(ProjectLocator project, IReadOnlyList<OperationEnvelope> operations)
     {
         if (operations.Count > 0 && operations.All(operation => ParseNeutralSourceKinds.Contains(operation.Kind))) return true;
+        if (ActiveParserOnlyProposal.Matches(operations)) return true;
         if (WritingSystemAddOnlyReadiness.OnlyAddsWritingSystems(operations))
             return WritingSystemAddOnlyReadiness.LandsAfterAnExistingVernacular(project);
         if (operations.All(operation => operation.Kind != EditTextNotesOperationKinds.Set) &&
@@ -57,6 +58,12 @@ internal static class AutonomousTrialGate
             sections.Add(SIL.Motif.Runner.Operations.OperationSlotRegistry.ByGuid(created.EntityId!.Value).Value);
         return GuideNotesOnlyProposal.ExemptionFor(operations, sections) is not null;
     }
+
+    /// <summary>Adds to a gate refusal of an Apply that asked for no Trial that asking does not lift the gate.</summary>
+    internal static Refusal ExplainNoTrial(Refusal refusal) => refusal.Code != RefusalCodes.ApplyTrialGate ? refusal :
+        new Refusal(refusal.Code, refusal.Reason, refusal.Message +
+            " --no-trial only chooses which Dry Run is applied; it does not lift this gate for an agent.",
+            refusal.Facts, refusal.ParserDiagnostic);
 
     /// <summary>Whether the loaded live project still has the semantic state a Baseline recorded.</summary>
     internal static bool LiveMatchesBaseline(LcmCache live, SIL.Motif.Contract.Baselines.BaselineToken baseline) =>

@@ -1721,6 +1721,7 @@ internal static class AgentTools
         var wait = TimeSpan.FromSeconds(Math.Clamp(args.Int("wait_seconds", 40), 1, 300));
         var job = args.Optional("job");
         string? affectedNote = null;
+        string? parserWarning = null;
         if (job is not null && (args.Has("scope") || args.Has("max_words") || args.Has("negative_words") || args.Has("expect_loss") || args.Has("expect_gold_doubled") || args.Has("expect_capped") || args.Has("expect_gain") || args.Has("expect_open") || args.Has("expect_work") || args.Has("no_background")))
             return ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument, "A resumed Trial cannot change its inputs.");
         long? waitedMs = null;
@@ -1749,6 +1750,7 @@ internal static class AgentTools
             job = queued.Value!.Job.JobId;
             waitedMs = queued.Value.Job.WaitedMs;
             affectedNote = queued.Value.AffectedNote;
+            parserWarning = queued.Value.ParserWarning;
         }
         var waited = await Task.Run(() => JobCommands.WaitForJob(
             new WaitForJobRequest(context.ProjectPath, job, context.ProductVersion, wait, waitForTerminal), context.StartRunner,
@@ -1761,6 +1763,7 @@ internal static class AgentTools
             : answer with { Next = affectedNote + (answer.Next is null ? "" : " " + answer.Next) };
         // A Trial that queued behind another parse says how long, beside the report.
         if (waitedMs is { } waitedFor && withNote.Value is JsonObject reportObject) reportObject["waitedMs"] = waitedFor;
+        if (parserWarning is not null && withNote.Value is JsonObject warned) warned["parserWarning"] = parserWarning;
         return withNote;
     }
 

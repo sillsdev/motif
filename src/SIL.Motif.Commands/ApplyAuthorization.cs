@@ -196,7 +196,8 @@ internal static class ApplyAuthorization
                 ProseOnlyProposalReadiness.ExemptionFor(content, boundDryRun.ExpectedEffects, operation =>
                     operation.Target is { } target && gdrTitles.Value.Contains(target.Value)) ??
                 SourceOnlyProposalReadiness.ExemptionFor(content, boundDryRun.ExpectedEffects) ??
-                WritingSystemAddOnlyReadiness.ExemptionFor(content, boundDryRun.ExpectedEffects);
+                WritingSystemAddOnlyReadiness.ExemptionFor(content, boundDryRun.ExpectedEffects) ??
+                (ActiveParserOnlyProposal.Matches(content.Operations) ? ActiveParserOnlyProposal.ExemptionReason : null);
         var changedWords = ProposalCommands.ChangedWords(content);
 
         // The current Assessment and whether it sits on the current Baseline do not depend on the candidate.

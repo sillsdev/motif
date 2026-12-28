@@ -169,6 +169,32 @@ public sealed class CheckRealParserTests : IDisposable
         Assert.Equal(0, outcome.Value.Gained.Total);
     }
 
+    // Trials and check parse with HermitCrab whatever the project names, so a parser-only change needs no Trial.
+    [RealParserFact]
+    public void TheActiveParserSettingChangesNoReading()
+    {
+        var (path, words) = Sample("synthetic-bantu");
+        var readings = new[] { "XAmple", "HC", null }.Select(named =>
+        {
+            using (var lease = ProjectApplyLease.TryAcquire(path)!)
+            {
+                var loader = new FwDataProjectLoader();
+                using var cache = loader.LoadCacheForWrite(path, lease);
+                var morphology = cache.LangProject.MorphologicalDataOA;
+                var xml = System.Xml.Linq.XElement.Parse("<ParserParameters />");
+                if (named is not null) xml.Add(new System.Xml.Linq.XElement("ActiveParser", named));
+                SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor,
+                    () => morphology.ParserParameters = xml.ToString());
+                loader.Save(cache);
+            }
+            return Readings(path, words);
+        }).ToArray();
+
+        Assert.Contains(readings[0].Values, value => value.Length > 0);
+        Assert.Equal(readings[0], readings[1]);
+        Assert.Equal(readings[0], readings[2]);
+    }
+
     private void AssertSameAsSaved((string Path, IReadOnlyList<string> Words) sample,
         Func<LcmCache, IReadOnlyList<OperationEnvelope>> compose, bool changes)
     {
