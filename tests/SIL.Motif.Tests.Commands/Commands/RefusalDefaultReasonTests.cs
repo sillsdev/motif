@@ -103,6 +103,7 @@ public sealed class RefusalDefaultReasonTests
         ["agent.human-name"] = "reason not determinable statically: an operation failure raised in the runner with the code leading its message, which carries no FailureReason",
         ["issue.cycle"] = "reason not determinable statically: MotifIssueWriteException carries the code chosen at each write site and the command maps it to a reason",
         ["issue.data-malformed"] = "reason not determinable statically: MotifIssueWriteException carries the code chosen at each write site and the command maps it to a reason",
+        ["issue.number-taken"] = "reason not determinable statically: MotifIssueWriteException carries the code chosen at each write site and the command maps it to a reason",
         ["issue.parent-open-child"] = "reason not determinable statically: MotifIssueWriteException carries the code chosen at each write site and the command maps it to a reason",
         ["issue.schema-missing"] = "reason not determinable statically: MotifIssueWriteException carries the code chosen at each write site and the command maps it to a reason",
         ["agent.identity-conflict"] = "reason not determinable statically: an operation failure raised in the runner with the code leading its message, which carries no FailureReason",

@@ -694,15 +694,7 @@ public sealed class BlackRecordFinalizeTests : IDisposable
     [Fact]
     public void AnAgentsFinalizeLeavesAnotherPersonsIssueAlone()
     {
-        var drafted = ProposalCommands.New(new NewDraftRequest(Project, V, "theirs", "Gloss theirs"), TestActors.Agent);
-        Assert.True(drafted.Succeeded, drafted.Refusal?.Message);
-        var glossed = ProposalCommands.AddSetGloss(
-            new AddSetGlossRequest(Project, V, "theirs", _senseTarget, "en", "hello"), TestActors.Agent);
-        Assert.True(glossed.Succeeded, glossed.Refusal?.Message);
-        var id = ProposalCommands.Show(new ShowProposalRequest(Project, V, "theirs"), TestActors.Agent).Value!.ProposalId;
-        Assert.True(ProposalTexts.SetRationale(new SetRationaleRequest(Project, V, id, "Changes a gloss.")).Succeeded);
-        Assert.True(ProposalCommands.SetBlackRecord(new SetBlackRecordRequest(Project, V, "theirs", 3, "3.1", ["1:a", "2:b"]),
-            TestActors.Agent).Succeeded);
+        var id = ReadyDraft("theirs");
         AddIssue("A person's plan");
         Assert.True(ProposalMetaCommands.LinkProposal(new LinkProposalRequest(Project, V, id, Resolves: "BI-1"),
             TestActors.Person).Succeeded);
