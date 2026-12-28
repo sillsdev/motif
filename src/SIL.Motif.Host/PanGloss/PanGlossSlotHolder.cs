@@ -35,6 +35,14 @@ internal sealed record PanGlossSlotHolder(
         return MotifDataPaths.MachineDataFile(Path.GetFileName(lockPath) + ".holder");
     }
 
+    /// <summary>The record files of a slot set: one for each slot a single run may hold, the first also for both.</summary>
+    internal static IReadOnlyList<string> PathsFor(IReadOnlyList<string> slotNames) =>
+        slotNames.Select(name => PathFor([name])).ToArray();
+
+    /// <summary>The first live holder any of <paramref name="paths"/> names, or null.</summary>
+    internal static PanGlossSlotHolder? ReadAny(IReadOnlyList<string> paths) =>
+        paths.Select(path => Read(path)).FirstOrDefault(holder => holder is not null);
+
     private const int ReplaceAttempts = 10;
     private static readonly TimeSpan ReplaceRetryDelay = TimeSpan.FromMilliseconds(20);
 

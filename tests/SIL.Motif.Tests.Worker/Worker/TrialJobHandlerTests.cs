@@ -1932,10 +1932,10 @@ public sealed partial class TrialJobHandlerTests : IDisposable
     {
         var parserPath = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "trial-parser-wait"));
         var slotNames = UniqueParserSlotNames("trial-wait");
-        using var firstSlot = new WorkerMutexOwner(slotNames[0], machineWide: true);
-        using var secondSlot = new WorkerMutexOwner(slotNames[1], machineWide: true);
-        Assert.True(firstSlot.TryAcquire());
-        Assert.True(secondSlot.TryAcquire());
+        // A grammar read waits only behind the small lane.
+        using var smallSlot = new WorkerMutexOwner(
+            SIL.Motif.Host.MachineScope.PanGlossSmallLane(slotNames), machineWide: true);
+        Assert.True(smallSlot.TryAcquire());
 
         using var cancellation = new CancellationTokenSource();
         using var queue = new MachinePanGlossQueue(slotNames);

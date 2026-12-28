@@ -29,6 +29,18 @@ public static class PanGlossMemoryLimit
     /// </summary>
     public const double SmallFraction = 0.15;
 
+    /// <summary>
+    /// How many whole-corpus runs the machine lets hold the parser at once: 1, or 2 when the operator says so. Throws
+    /// when the value is anything else.
+    /// </summary>
+    internal static int ParallelBatches() => MotifSettings.Text(MotifSettings.ParserBatches)?.Trim() switch
+    {
+        null or "" or "1" => 1,
+        "2" => 2,
+        var other => throw new PanGlossMemoryLimitSettingException(
+            $"{MotifSettings.ParserBatches} is '{other}'. Use 1, one whole-corpus parser run at a time, or 2."),
+    };
+
     private const ulong BytesPerGibibyte = 1024UL * 1024 * 1024;
 
     private static readonly (string Suffix, ulong Scale)[] Suffixes =
@@ -40,9 +52,13 @@ public static class PanGlossMemoryLimit
     public static ulong? FromEnvironment() => FromEnvironment(PanGlossJobClass.Batch);
 
     /// <summary>The ceiling the environment asks for on <paramref name="jobClass"/>; null means none. Throws when the value is invalid.</summary>
-    public static ulong? FromEnvironment(PanGlossJobClass jobClass) =>
-        Resolve(MotifSettings.Text(MotifSettings.ParserMemoryLimit), PhysicalMemoryBytes(),
-            jobClass == PanGlossJobClass.Small ? SmallFraction : DefaultFraction);
+    public static ulong? FromEnvironment(PanGlossJobClass jobClass)
+    {
+        // Read for both lanes, so any parser run refuses a wrong value. Two batches split one share.
+        var batches = ParallelBatches();
+        return Resolve(MotifSettings.Text(MotifSettings.ParserMemoryLimit), PhysicalMemoryBytes(),
+            jobClass == PanGlossJobClass.Small ? SmallFraction : DefaultFraction / batches);
+    }
 
     /// <summary>The memory the runtime reports as available to this process before Motif sets its own GC heap limit; total physical memory when unconfined.</summary>
     public static ulong PhysicalMemoryBytes() =>
@@ -73,7 +89,7 @@ public static class PanGlossMemoryLimit
         throw new PanGlossMemoryLimitSettingException(
             $"{MotifSettings.ParserMemoryLimit} is '{setting}', which is not a memory limit. Use a number of bytes such as 12884901888, " +
             "a number with a binary suffix such as 12GiB or 512MiB (KiB, MiB, GiB and TiB), or none to remove the " +
-            "limit. Unset, the limit is 75% of the memory available to Motif for a batch job (15% for a small-lane job).");
+            "limit. Unset, the limit is 75% of the memory available to Motif for a batch job (37.5% with two batches at once; 15% for a small-lane job).");
     }
 
     /// <summary>A byte count in gibibytes, for a message a person reads.</summary>

@@ -119,7 +119,7 @@ public sealed class GrammarCheckParserSlotTests : IDisposable
             _slotHeld.SetResult();
             await _releaseSlot.Task;
             return 0;
-        }, CancellationToken.None);
+        }, CancellationToken.None, jobClass: PanGlossJobClass.Small);
         await Wait.Bound(_slotHeld.Task, "the other run to hold the parser slot");
         return holder;
     }

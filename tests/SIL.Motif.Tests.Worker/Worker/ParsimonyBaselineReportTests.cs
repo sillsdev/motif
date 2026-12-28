@@ -3170,10 +3170,10 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         await PublishBaselineAsync(_pristine);
         var parserPath = FactsParser(_pristine.Seed);
         var slotNames = UniqueParserSlotNames("parsimony-import-wait");
-        using var firstSlot = new WorkerMutexOwner(slotNames[0], machineWide: true);
-        using var secondSlot = new WorkerMutexOwner(slotNames[1], machineWide: true);
-        Assert.True(firstSlot.TryAcquire());
-        Assert.True(secondSlot.TryAcquire());
+        // A grammar read waits only behind the small lane.
+        using var smallSlot = new WorkerMutexOwner(
+            SIL.Motif.Host.MachineScope.PanGlossSmallLane(slotNames), machineWide: true);
+        Assert.True(smallSlot.TryAcquire());
 
         using var cancellation = new CancellationTokenSource();
         using var queue = new MachinePanGlossQueue(slotNames);

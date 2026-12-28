@@ -6,6 +6,7 @@ using System.Threading;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Contract.Jobs;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host.Output;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Processes;
@@ -104,8 +105,10 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
     /// <summary>The most such a Batch's words times its per-word limit may come to.</summary>
     internal static readonly TimeSpan SmallBatchTimeLimit = TimeSpan.FromMinutes(90);
 
-    /// <summary>Single-word reads and small word-set batches are small; the rest are batch work.</summary>
+    /// <summary>Reads of the grammar or of a few words are small; parsing a corpus is batch work.</summary>
     /// <remarks>
+    /// Batch work is a large word-set Batch, every screen, a grammar check that compares all stored analyses, and a
+    /// generation of more than <see cref="SmallBatchWordLimit"/> lines, as each of those grows with the corpus.
     /// A word-set Batch is small only when its caller records admissions, so the overlap is never silent, and either
     /// the command's own word list is short (<see cref="PanGlossSlotWait.CollectForWords"/>) or the batch is within
     /// <see cref="SmallBatchWordLimit"/> and <see cref="SmallBatchTimeLimit"/>. How long it then holds the lane is
@@ -117,7 +120,11 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
             (log.SmallByList || batch.PerWordLimit is { } limit && batch.Words.Count <= SmallBatchWordLimit &&
                 limit.TotalMilliseconds * batch.Words.Count <= SmallBatchTimeLimit.TotalMilliseconds) =>
             PanGlossJobClass.Small,
-        PanGlossRequest.Trace or PanGlossRequest.RejectionTrace or PanGlossRequest.WhyNot => PanGlossJobClass.Small,
+        PanGlossRequest.Trace or PanGlossRequest.RejectionTrace or PanGlossRequest.WhyNot or
+            PanGlossRequest.Import or PanGlossRequest.ImportDigest or PanGlossRequest.Facts or
+            PanGlossRequest.PhonologyExamples => PanGlossJobClass.Small,
+        PanGlossRequest.GrammarHealth { StoredAnalyses: not StoredAnalysisComparison.All } => PanGlossJobClass.Small,
+        PanGlossRequest.GenerateRequests { Lines.Count: <= SmallBatchWordLimit } => PanGlossJobClass.Small,
         _ => PanGlossJobClass.Batch,
     };
 
@@ -134,9 +141,19 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
         var early = Prepare(ref request, label, wallClockCap, out var cap);
         if (early is not null) return early;
         var jobClass = JobClassFor(request);
-        return jobClass == PanGlossJobClass.Small && request is PanGlossRequest.Batch batch
-            ? await RunSmallBatchAsync(batch, label, cap, wallClockCap, cancellationToken).ConfigureAwait(false)
-            : await AdmitAsync(request, label, cap, jobClass, cancellationToken).ConfigureAwait(false);
+        if (jobClass == PanGlossJobClass.Small && request is PanGlossRequest.Batch batch)
+            return await RunSmallBatchAsync(batch, label, cap, wallClockCap, cancellationToken).ConfigureAwait(false);
+        var outcome = await AdmitAsync(request, label, cap, jobClass, cancellationToken).ConfigureAwait(false);
+        // A big grammar can need more than the small lane allows; these have no finished words to keep.
+        if (jobClass == PanGlossJobClass.Small && request is PanGlossRequest.GrammarHealth or PanGlossRequest.ImportDigest
+                or PanGlossRequest.PhonologyExamples or PanGlossRequest.GenerateRequests or PanGlossRequest.Import
+                or PanGlossRequest.Facts &&
+            LeftSmallLane(outcome, boundReached: false, dispatched: true) is { } why)
+        {
+            Tell($"motif: the parser run {why}, so it runs again in the whole-corpus lane.");
+            return await AdmitAsync(request, label, cap, PanGlossJobClass.Batch, cancellationToken).ConfigureAwait(false);
+        }
+        return outcome;
     }
 
     private async Task<PanGlossOutcome> AdmitAsync(PanGlossRequest request, string label, TimeSpan cap,

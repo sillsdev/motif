@@ -39,6 +39,9 @@ internal sealed class MachineSlotLease : IDisposable
     /// <summary>The job id recorded against this slot for as long as it is held.</summary>
     public string JobId { get; }
 
+    /// <summary>The record that names this lease's holder to whoever waits.</summary>
+    internal string HolderPath { get; init; } = "";
+
     /// <summary>How long admission waited after its first failed attempt; zero when the slots were free.</summary>
     internal TimeSpan Waited { get; set; }
 

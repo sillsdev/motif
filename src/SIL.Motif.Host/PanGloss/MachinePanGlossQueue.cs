@@ -25,7 +25,9 @@ public enum PanGlossJobClass
 /// The slots are machine-wide by default. Test processes can set
 /// <c>MOTIF_MACHINE_SCOPE</c> to isolate their slots; child processes inherit that scope.
 /// A <see cref="PanGlossJobClass.Batch"/> job is admitted in its queue's submission order and holds every capacity
-/// lock for its full run. A <see cref="PanGlossJobClass.Small"/> job queues apart from it and holds only the one
+/// lock for its full run, or any one of them when <see cref="PanGlossMemoryLimit.ParallelBatches"/> is 2, so two run
+/// at once; a job that takes every lock still excludes those.
+/// A <see cref="PanGlossJobClass.Small"/> job queues apart from it and holds only the one
 /// small-lane lock, so one small job runs beside a batch and the others wait only for each other.
 /// Independent queues using the same lock names therefore cannot run parser jobs together; acquiring
 /// every name also coordinates with workers that lease one name per job (pinned by
@@ -40,7 +42,7 @@ public sealed class MachinePanGlossQueue : IDisposable
 
     private static readonly AsyncLocal<HeldBatchLease?> AmbientBatchLease = new();
 
-    private readonly string _holderPath;
+    private readonly IReadOnlyList<string> _batchHolderPaths;
     private readonly ConcurrentDictionary<int, string> _slotOwnership = new();
     private readonly object _gate = new();
     private readonly Lane _batchLane;
@@ -62,10 +64,10 @@ public sealed class MachinePanGlossQueue : IDisposable
             throw new ArgumentException("At least one machine slot name is required.", nameof(slotNames));
         if (slotNames.Distinct(StringComparer.Ordinal).Count() != slotNames.Count)
             throw new ArgumentException("Machine slot names must be unique.", nameof(slotNames));
-        _holderPath = PanGlossSlotHolder.PathFor(slotNames);
-        _batchLane = new Lane(slotNames, PanGlossJobClass.Batch, _holderPath);
+        _batchHolderPaths = PanGlossSlotHolder.PathsFor(slotNames);
+        _batchLane = new Lane(slotNames, PanGlossJobClass.Batch, _batchHolderPaths);
         IReadOnlyList<string> small = [MachineScope.PanGlossSmallLane(slotNames)];
-        _smallLane = new Lane(small, PanGlossJobClass.Small, PanGlossSlotHolder.PathFor(small));
+        _smallLane = new Lane(small, PanGlossJobClass.Small, PanGlossSlotHolder.PathsFor(small));
         _batchLane.Runner = RunLaneAsync(_batchLane);
         _smallLane.Runner = RunLaneAsync(_smallLane);
     }
@@ -143,6 +145,8 @@ public sealed class MachinePanGlossQueue : IDisposable
             OnSmallLane = onSmallLane,
             Log = PanGlossSlotWait.CurrentLog,
             Output = InvocationOutput.Capture(),
+            // Read here: the lane's own flow began before the caller set anything.
+            OneSlot = jobClass == PanGlossJobClass.Batch && PanGlossMemoryLimit.ParallelBatches() > 1,
         };
         if (AmbientBatchLease.Value is { } held && ReferenceEquals(held.Queue, this))
         {
@@ -286,7 +290,7 @@ public sealed class MachinePanGlossQueue : IDisposable
             try
             {
                 lease = await AcquireMachineCapacityAsync(lane, job.JobId, linked.Token, job.OnAdmissionWait,
-                    job.WaitObserver, job.Scope, job.Waiter, job.Output)
+                    job.WaitObserver, job.Scope, job.Waiter, job.OneSlot, job.Output)
                     .ConfigureAwait(false);
             }
             catch (PanGlossSlotsBusyException exception)
@@ -307,7 +311,7 @@ public sealed class MachinePanGlossQueue : IDisposable
                 job.Fail(exception);
                 continue;
             }
-            var releasesLease = !(job.HeldLease is { } held && held.TryAttach(lease, _holderPath, job.Output));
+            var releasesLease = !(job.HeldLease is { } held && held.TryAttach(lease, job.Output));
             _ = RunAdmittedJobAsync(job, lease, linked, lane, releasesLease: releasesLease);
         }
     }
@@ -322,7 +326,7 @@ public sealed class MachinePanGlossQueue : IDisposable
                 ? JobFactory()
                 : PanGlossContainment.CreateJob(PanGlossMemoryLimit.FromEnvironment(jobClass));
             JobAdmitted?.Invoke(cpuJob);
-            var overlap = jobClass == PanGlossJobClass.Small ? new OverlapSampler(_holderPath) : null;
+            var overlap = jobClass == PanGlossJobClass.Small ? new OverlapSampler(_batchHolderPaths) : null;
             var recorded = 0;
             // The entry is logged before the caller's task completes, so a caller reading the log sees its own run.
             void Record()
@@ -361,7 +365,7 @@ public sealed class MachinePanGlossQueue : IDisposable
                     try
                     {
                         // Delete the record before releasing slots so a successor keeps its record.
-                        PanGlossSlotHolder.Delete(lane.HolderPath, Environment.ProcessId, line => NotifyWarning(line, job.Output));
+                        PanGlossSlotHolder.Delete(lease.HolderPath, Environment.ProcessId, line => NotifyWarning(line, job.Output));
                         try { lease.Dispose(); }
                         catch (Exception exception)
                         {
@@ -381,7 +385,7 @@ public sealed class MachinePanGlossQueue : IDisposable
 
     private async Task<MachineSlotLease> AcquireMachineCapacityAsync(Lane lane, string jobId, CancellationToken cancellationToken,
         Action<bool>? onAdmissionWait, Action<bool>? waitObserver, PanGlossSlotWait.Scope? scope, PanGlossWaiter waiter,
-        object? output)
+        bool oneSlot, object? output)
     {
         // One owner per slot per wait: ownership is per-thread, and per-poll owners would churn threads.
         var slotNames = lane.SlotNames;
@@ -404,16 +408,23 @@ public sealed class MachinePanGlossQueue : IDisposable
                 var acquired = new List<int>(slotNames.Count);
                 for (var i = 0; i < owners.Count; i++)
                 {
-                    if (!owners[i].TryAcquire()) break;
-                    acquired.Add(i);
+                    if (owners[i].TryAcquire())
+                    {
+                        acquired.Add(i);
+                        if (oneSlot) break;
+                    }
+                    else if (!oneSlot) break;
                 }
-                if (acquired.Count == owners.Count)
+                if (acquired.Count == (oneSlot ? 1 : owners.Count))
                 {
-                    var lease = new MachineSlotLease(owners, acquired, jobId,
-                        lane.JobClass == PanGlossJobClass.Batch ? released => _slotOwnership.TryRemove(released, out _) : null);
+                    var taken = acquired.Select(index => owners[index]).ToArray();
+                    foreach (var unused in owners.Except(taken)) unused.Dispose();
+                    var lease = new MachineSlotLease(taken, acquired, jobId,
+                        lane.JobClass == PanGlossJobClass.Batch ? released => _slotOwnership.TryRemove(released, out _) : null)
+                        { HolderPath = lane.HolderPaths[acquired[0]] };
                     if (lane.JobClass == PanGlossJobClass.Batch)
                         foreach (var index in acquired) _slotOwnership[index] = jobId;
-                    PanGlossSlotHolder.Record(lane.HolderPath, scope?.Purpose ?? jobId, scope?.ProjectPath ?? "");
+                    PanGlossSlotHolder.Record(lease.HolderPath, scope?.Purpose ?? jobId, scope?.ProjectPath ?? "");
                     transferred = true;
                     if (waitReported)
                     {
@@ -436,7 +447,7 @@ public sealed class MachinePanGlossQueue : IDisposable
                 if (Waited() >= nextHolderCheck && Waited() >= NoticeDelay)
                 {
                     nextHolderCheck = Waited() + TimeSpan.FromMilliseconds(500);
-                    var holder = PanGlossSlotHolder.Read(lane.HolderPath);
+                    var holder = PanGlossSlotHolder.ReadAny(lane.HolderPaths);
                     if (reporter.Observe(Waited(), holder, DateTime.UtcNow, lane.JobClass) is { } notice)
                         NotifyNotice(notice, output);
                 }
@@ -445,7 +456,7 @@ public sealed class MachinePanGlossQueue : IDisposable
                 if (given is { } deadline ? System.Diagnostics.Stopwatch.GetTimestamp() >= deadline
                         : Waited() >= PanGlossSlotWait.PatienceOf(waiter))
                     throw new PanGlossSlotsBusyException(PanGlossSlotsBusyException.MessageFor(
-                        Waited(), PanGlossSlotHolder.Read(lane.HolderPath), DateTime.UtcNow, callerSetTheWait: given is not null,
+                        Waited(), PanGlossSlotHolder.ReadAny(lane.HolderPaths), DateTime.UtcNow, callerSetTheWait: given is not null,
                         waiter));
                 await Task.Delay(SlotPollInterval, clock, cancellationToken).ConfigureAwait(false);
             }
@@ -531,16 +542,16 @@ public sealed class MachinePanGlossQueue : IDisposable
     private sealed class OverlapSampler
     {
         private static readonly TimeSpan Interval = TimeSpan.FromMilliseconds(100);
-        private readonly string _holderPath;
+        private readonly IReadOnlyList<string> _holderPaths;
         private readonly CancellationTokenSource _stop = new();
         private readonly Task _loop;
         private readonly TimeProvider _clock = TimingLanes.Current.Clock;
         private long _last;
         private TimeSpan _overlapped;
 
-        internal OverlapSampler(string holderPath)
+        internal OverlapSampler(IReadOnlyList<string> holderPaths)
         {
-            _holderPath = holderPath;
+            _holderPaths = holderPaths;
             _last = _clock.GetTimestamp();
             // The watch samples once more when stopped, so the tail of the run is counted.
             _loop = TimingLanes.Current.Watch("overlap", Interval, () => { Sample(); return true; }, _stop.Token,
@@ -558,17 +569,17 @@ public sealed class MachinePanGlossQueue : IDisposable
         private void Sample()
         {
             var now = _clock.GetTimestamp();
-            if (PanGlossSlotHolder.Read(_holderPath) is not null)
+            if (PanGlossSlotHolder.ReadAny(_holderPaths) is not null)
                 _overlapped += _clock.GetElapsedTime(_last, now);
             _last = now;
         }
     }
 
-    private sealed class Lane(IReadOnlyList<string> slotNames, PanGlossJobClass jobClass, string holderPath)
+    private sealed class Lane(IReadOnlyList<string> slotNames, PanGlossJobClass jobClass, IReadOnlyList<string> holderPaths)
     {
         public IReadOnlyList<string> SlotNames { get; } = slotNames;
         public PanGlossJobClass JobClass { get; } = jobClass;
-        public string HolderPath { get; } = holderPath;
+        public IReadOnlyList<string> HolderPaths { get; } = holderPaths;
         public LinkedList<QueuedJob> Queue { get; } = new();
         public SemaphoreSlim Signal { get; } = new(0);
         public Task? Runner { get; set; }
@@ -596,6 +607,7 @@ public sealed class MachinePanGlossQueue : IDisposable
         public Action? OnSmallLane { get; init; }
         public PanGlossAdmissionLog? Log { get; init; }
         public object? Output { get; init; }
+        public bool OneSlot { get; init; }
         public CancellationTokenRegistration Registration { get; set; }
 
         /// <summary>How the caller's task settles, run once the admitted job's record and slots are released.</summary>
@@ -621,16 +633,14 @@ public sealed class MachinePanGlossQueue : IDisposable
         public bool Disposed { get; private set; }
         public bool IsDisposed { get { lock (Gate) return Disposed; } }
         public bool HasActiveLease { get { lock (Gate) return !Disposed && Lease is not null; } }
-        private string? _holderPath;
         private object? _output;
 
-        public bool TryAttach(MachineSlotLease lease, string holderPath, object? output)
+        public bool TryAttach(MachineSlotLease lease, object? output)
         {
             lock (Gate)
             {
                 if (Disposed || Lease is not null) return false;
                 Lease = lease;
-                _holderPath = holderPath;
                 _output = output;
                 return true;
             }
@@ -647,7 +657,6 @@ public sealed class MachinePanGlossQueue : IDisposable
         {
             await SerialGate.WaitAsync().ConfigureAwait(false);
             MachineSlotLease? lease;
-            string? holderPath;
             object? output;
             try
             {
@@ -656,7 +665,6 @@ public sealed class MachinePanGlossQueue : IDisposable
                     if (Disposed) return;
                     Disposed = true;
                     lease = Lease;
-                    holderPath = _holderPath;
                     output = _output;
                     Lease = null;
                 }
@@ -670,7 +678,7 @@ public sealed class MachinePanGlossQueue : IDisposable
             {
                 try
                 {
-                    PanGlossSlotHolder.Delete(holderPath!, Environment.ProcessId, line => NotifyWarning(line, output));
+                    PanGlossSlotHolder.Delete(lease.HolderPath, Environment.ProcessId, line => NotifyWarning(line, output));
                 }
                 finally
                 {

@@ -154,7 +154,7 @@ public static class PanGlossSlotWait
 
     /// <summary>One line naming whoever holds the given slot set, or null when no live holder is recorded.</summary>
     internal static string? DescribeHolder(IReadOnlyList<string> slotNames) =>
-        PanGlossSlotHolder.Read(PanGlossSlotHolder.PathFor(slotNames))?.Describe(DateTime.UtcNow);
+        PanGlossSlotHolder.ReadAny(PanGlossSlotHolder.PathsFor(slotNames))?.Describe(DateTime.UtcNow);
 
     private sealed class Restore(Scope? previous) : IDisposable
     {

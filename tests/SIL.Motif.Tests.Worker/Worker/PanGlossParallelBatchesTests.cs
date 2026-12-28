@@ -1,0 +1,157 @@
+using SIL.Motif.Contract.Settings;
+using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Tests.TestFixtures;
+using Xunit;
+
+namespace SIL.Motif.Tests.Worker;
+
+/// <summary>The machine setting that lets two whole-corpus runs hold the parser at once, one slot each.</summary>
+public sealed class PanGlossParallelBatchesTests : IDisposable
+{
+    private readonly string[] _slots;
+
+    public PanGlossParallelBatchesTests()
+    {
+        var name = "MotifParallelBatchTest-" + Guid.NewGuid().ToString("N");
+        _slots = [name + "-0", name + "-1"];
+    }
+
+    public void Dispose()
+    {
+        foreach (var path in PanGlossSlotHolder.PathsFor(_slots))
+            if (File.Exists(path)) File.Delete(path);
+    }
+
+    [Fact]
+    public async Task TwoRunsShareTheMachineAndAThirdWaits()
+    {
+        using var first = new Run(_slots, "2");
+        using var second = new Run(_slots, "2");
+        await Wait.Bound(first.Started, "the first run holds a slot");
+        await Wait.Bound(second.Started, "the second run holds the other slot");
+        using var third = new Run(_slots, "2");
+
+        await Wait.Bound(third.Waiting, "the third run waits");
+        Assert.False(third.Started.IsCompleted);
+
+        await first.FinishAsync();
+        await Wait.Bound(third.Started, "the third run takes the freed slot");
+        await second.FinishAsync();
+        await third.FinishAsync();
+    }
+
+    [Theory]
+    [InlineData("1", "2")]
+    [InlineData("2", "1")]
+    [InlineData(null, null)]
+    public async Task ARunThatTakesBothSlotsNeverOverlapsAnother(string? holding, string? waiting)
+    {
+        using var first = new Run(_slots, holding);
+        await Wait.Bound(first.Started, "the first run holds its slots");
+        using var second = new Run(_slots, waiting);
+
+        await Wait.Bound(second.Waiting, "the second run waits");
+        Assert.False(second.Started.IsCompleted);
+
+        await first.FinishAsync();
+        await Wait.Bound(second.Started, "the second run takes the freed slots");
+        await second.FinishAsync();
+    }
+
+    [Fact]
+    public async Task ARunThatEndsLeavesTheOtherHoldersRecord()
+    {
+        var records = PanGlossSlotHolder.PathsFor(_slots);
+        using var first = new Run(_slots, "2");
+        await Wait.Bound(first.Started, "the first run holds a slot");
+        using var second = new Run(_slots, "2");
+        await Wait.Bound(second.Started, "the second run holds the other slot");
+        Assert.All(records, path => Assert.True(File.Exists(path), path));
+
+        await first.FinishAsync();
+
+        Assert.False(File.Exists(records[0]));
+        Assert.NotNull(PanGlossSlotHolder.ReadAny(records));
+        await second.FinishAsync();
+        Assert.Null(PanGlossSlotHolder.ReadAny(records));
+    }
+
+    [Fact]
+    public async Task AHeldBatchLeaseKeepsOneSlotAndLeavesTheOther()
+    {
+        using var env = MotifSettings.Push((MotifSettings.ParserBatches, "2"));
+        using var leasing = new MachinePanGlossQueue(_slots);
+        await using (leasing.BeginBatchLeaseScope())
+        {
+            await leasing.RunAsync("first phase", (_, _) => Task.FromResult(0), CancellationToken.None);
+            using var other = new Run(_slots, "2");
+            await Wait.Bound(other.Started, "another run takes the other slot");
+            await Wait.Bound(leasing.RunAsync("second phase", (_, _) => Task.FromResult(0), CancellationToken.None),
+                "the second phase runs on the held slot");
+            await other.FinishAsync();
+        }
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("3")]
+    [InlineData("two")]
+    public void AnyOtherValueIsRefused(string value)
+    {
+        using var env = MotifSettings.Push((MotifSettings.ParserBatches, value));
+
+        var refused = Assert.Throws<PanGlossMemoryLimitSettingException>(
+            () => PanGlossMemoryLimit.FromEnvironment(PanGlossJobClass.Batch));
+
+        Assert.Contains("MOTIF_PARSER_BATCHES", refused.Message);
+        Assert.Contains(value, refused.Message);
+    }
+
+    [Fact]
+    public void TwoBatchesShareOneBatchsMemory()
+    {
+        using var env = MotifSettings.Push((MotifSettings.ParserMemoryLimit, null), (MotifSettings.ParserBatches, "2"));
+        var physical = PanGlossMemoryLimit.PhysicalMemoryBytes();
+
+        Assert.Equal(PanGlossMemoryLimit.Resolve(null, physical, PanGlossMemoryLimit.DefaultFraction / 2),
+            PanGlossMemoryLimit.FromEnvironment(PanGlossJobClass.Batch));
+        Assert.Equal(PanGlossMemoryLimit.Resolve(null, physical, PanGlossMemoryLimit.SmallFraction),
+            PanGlossMemoryLimit.FromEnvironment(PanGlossJobClass.Small));
+    }
+
+    // A batch that holds its slots until told to finish, as another process with its own setting would.
+    private sealed class Run : IDisposable
+    {
+        private readonly MachinePanGlossQueue _queue;
+        private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _waiting = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource<int> _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly Task _running;
+
+        internal Run(string[] slots, string? batches)
+        {
+            using var env = MotifSettings.Push((MotifSettings.ParserBatches, batches));
+            _queue = new MachinePanGlossQueue(slots);
+            _running = _queue.RunAsync("corpus", (_, _) =>
+            {
+                _started.TrySetResult();
+                return _release.Task;
+            }, CancellationToken.None, waiting => { if (waiting) _waiting.TrySetResult(); });
+        }
+
+        internal Task Started => _started.Task;
+        internal Task Waiting => _waiting.Task;
+
+        internal Task FinishAsync()
+        {
+            _release.TrySetResult(0);
+            return Wait.Bound(_running, "the run ended");
+        }
+
+        public void Dispose()
+        {
+            _release.TrySetResult(0);
+            _queue.Dispose();
+        }
+    }
+}
