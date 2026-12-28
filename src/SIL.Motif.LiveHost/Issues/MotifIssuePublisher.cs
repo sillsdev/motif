@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using SIL.LCModel;
+using SIL.LCModel.Application;
 using SIL.LCModel.Core.Cellar;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Infrastructure;
