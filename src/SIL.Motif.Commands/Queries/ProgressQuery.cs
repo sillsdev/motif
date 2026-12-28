@@ -72,7 +72,8 @@ public static class ProgressQuery
                     var scopeRows = ProgressRepository.ReadTexts(connection, transaction, selected, null, null, true);
                     if (scopeRows.Count != selected.Count)
                         return Refused(RefusalCodes.ProgressTextNotFound, FailureReason.NotFound,
-                            "One or more requested Texts are absent from the saved Progress projection.");
+                            "One or more requested Texts are absent from the saved Progress projection. " +
+                            "A Text in the Genre \"Motif\" is in no count, so it is never there.");
                     aggregate = new ScopeAggregate(ProgressProjectionBuilder.Aggregate(scopeRows.Select(row => row.Text)),
                         Excluded(scopeRows.Select(row => row.Text)), scopeRows.Count);
                     lock (ScopeLock)

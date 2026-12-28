@@ -33,7 +33,13 @@ public static class LcmWordformCorpus
     {
         if (cache is null) throw new ArgumentNullException(nameof(cache));
 
-        foreach (var wordform in Texts.CountedTexts.Wordforms(cache))
+        return FormsOf(Texts.CountedTexts.Wordforms(cache));
+    }
+
+    /// <summary>The non-empty default vernacular surface form of each of <paramref name="wordforms"/>.</summary>
+    public static IEnumerable<string> FormsOf(IEnumerable<IWfiWordform> wordforms)
+    {
+        foreach (var wordform in wordforms)
         {
             var form = wordform.Form.VernacularDefaultWritingSystem?.Text;
             if (!string.IsNullOrEmpty(form))

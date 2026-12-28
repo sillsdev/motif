@@ -10,11 +10,13 @@ using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Corpus;
+using SIL.Motif.Host.Sources;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Texts;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Baselines;
+using SIL.Motif.Worker.Sources;
 using SIL.Motif.Worker.Store;
 using Xunit;
 
@@ -53,6 +55,47 @@ public sealed class MotifTextsNotEvidenceTests(PristineProjectFixture pristine)
 
         Assert.NotEqual(before, Counts(cache));
         Assert.Contains(OnlyInTheNewText, WordQueryResolver.Resolve(WordQueryResolver.AllWordformsQueryText, cache));
+    }
+
+    [Fact]
+    public void AWordAPersonApprovedStaysInAllWordformsWhenItStandsOnlyInAMotifText()
+    {
+        using var cache = pristine.NewScratch();
+        var added = AddText(cache, OnlyInTheNewText);
+        Do(cache, () => added.GenresRC.Add(Genre(cache, CountedTexts.MotifGenreId, "Motif")));
+        Assert.DoesNotContain(OnlyInTheNewText, WordQueryResolver.Resolve(WordQueryResolver.AllWordformsQueryText, cache));
+
+        Do(cache, () =>
+        {
+            var wordform = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances()
+                .Single(word => word.Form.VernacularDefaultWritingSystem?.Text == OnlyInTheNewText);
+            var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
+            wordform.AnalysesOC.Add(analysis);
+            cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, SIL.LCModel.Opinions.approves);
+        });
+
+        Assert.Contains(OnlyInTheNewText, WordQueryResolver.Resolve(WordQueryResolver.AllWordformsQueryText, cache));
+    }
+
+    [Fact]
+    public void TheFieldWorksTextsSourceHoldsNoMotifText()
+    {
+        var fwDataPath = pristine.CopyProjectFile();
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(fwDataPath);
+        var seeded = SeededProject.SeedText(cache, pristine.Seed);
+        var added = AddText(cache, OnlyInTheNewText);
+        Do(cache, () => added.GenresRC.Add(Genre(cache, CountedTexts.MotifGenreId, "Motif")));
+        new FwDataProjectLoader().SavePrivate(cache);
+        using var database = MotifDatabase.OpenOwned(fwDataPath + ".motif.db",
+            new ProjectLocator(fwDataPath, Path.GetFileNameWithoutExtension(fwDataPath)),
+            MotifSchema.CurrentSchema, new Version(1, 0));
+
+        Assert.True(FieldWorksTextsIndex.Build(database, cache,
+            cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id,
+            ProgressSourceIdentity.Capture(fwDataPath)!));
+
+        var passage = Assert.Single(new SourceIndexRepository(database).ReadPassages(FieldWorksTextsIndex.SourceId));
+        Assert.Equal(seeded.TextId.ToString("D"), passage.PassageId);
     }
 
     [Fact]
@@ -148,7 +191,7 @@ public sealed class MotifTextsNotEvidenceTests(PristineProjectFixture pristine)
     }
 
     // A Text of one paragraph, using the project's wordform where it has one, as a parsed paragraph does.
-    private static IText AddText(LcmCache cache, params string[] words)
+    internal static IText AddText(LcmCache cache, params string[] words)
     {
         var services = cache.ServiceLocator;
         IText text = null!;
@@ -172,7 +215,7 @@ public sealed class MotifTextsNotEvidenceTests(PristineProjectFixture pristine)
     private static IWfiWordform Wordform(LcmCache cache, string form) =>
         cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create(TsStringUtils.MakeString(form, cache.DefaultVernWs));
 
-    private static ICmPossibility Genre(LcmCache cache, Guid id, string name)
+    internal static ICmPossibility Genre(LcmCache cache, Guid id, string name)
     {
         var services = cache.ServiceLocator;
         cache.LangProject.GenreListOA ??= services.GetInstance<ICmPossibilityListFactory>().Create();
@@ -181,6 +224,6 @@ public sealed class MotifTextsNotEvidenceTests(PristineProjectFixture pristine)
         return genre;
     }
 
-    private static void Do(LcmCache cache, Action action) =>
+    internal static void Do(LcmCache cache, Action action) =>
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => action());
 }

@@ -40,13 +40,13 @@ public static class ProjectSummaryReader
         var words = texts.SelectMany(text => text.OccurrencesByWord.Keys)
             .Distinct(StringComparer.Ordinal).Count();
         var inventory = ProjectGrammarInventoryReader.Read(cache);
-        var wordformCount = CountedTexts.Wordforms(cache).Count();
-        var wordforms = LcmWordformCorpus.ExtractForms(cache)
+        var counted = CountedTexts.Wordforms(cache).ToArray();
+        var wordforms = LcmWordformCorpus.FormsOf(counted)
             .Distinct(StringComparer.Ordinal).OrderBy(word => word, StringComparer.Ordinal).ToArray();
         var writingSystems = WritingSystemDisplayReader.Read(cache);
         var hasOtherVernacular = cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Count > 1;
         var scriptWords = hasOtherVernacular ? ScriptWordIndex.Read(cache) : ScriptWordIndex.Empty;
-        return new ProjectSummarySnapshot(words, texts.Sum(text => text.OccurrenceCount), wordformCount,
+        return new ProjectSummarySnapshot(words, texts.Sum(text => text.OccurrenceCount), counted.Length,
             inventory.LexemeCount, wordforms, texts)
         { UncountedTexts = uncounted.Length == 0 ? null : uncounted,
             WritingSystems = writingSystems, WordWritingSystems = ReadWordWritingSystems(cache),

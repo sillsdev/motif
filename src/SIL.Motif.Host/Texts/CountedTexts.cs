@@ -23,8 +23,9 @@ public static class CountedTexts
         cache.ServiceLocator.GetInstance<ITextRepository>().AllInstances().Where(Counts);
 
     /// <summary>
-    /// Every wordform of the project except one whose only places are in Texts that are not evidence. A wordform that
-    /// stands in no Text is included.
+    /// Every wordform of the project except one whose only places are in Texts that are not evidence and no analysis of
+    /// which a person approved, since losing that reading must still be seen. A wordform that stands in no Text is
+    /// included.
     /// </summary>
     public static IEnumerable<IWfiWordform> Wordforms(LcmCache cache)
     {
@@ -39,6 +40,7 @@ public static class CountedTexts
                 if (analysis.Wordform is { } wordform) places.Add(wordform.Guid);
         }
         onlyMotif.ExceptWith(elsewhere);
-        return wordforms.Where(wordform => !onlyMotif.Contains(wordform.Guid));
+        return wordforms.Where(wordform =>
+            !onlyMotif.Contains(wordform.Guid) || wordform.HumanApprovedAnalyses.Any());
     }
 }

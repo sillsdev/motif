@@ -9,6 +9,7 @@ using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Texts;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Baselines;
@@ -114,6 +115,26 @@ public sealed class WordformsQueryTests(PristineProjectFixture pristine) : IDisp
         Assert.Equal("correct", Item(all["Lisan"], "spelling-status"));
         Assert.Equal("undecided", Item(all["kaonan"], "spelling-status"));
         Assert.Equal("3", Item(all["kaonan"], "tokens"));
+    }
+
+    [Fact]
+    public void APlaceInAMotifTextIsNotAToken()
+    {
+        using var fixture = new TrialsTests.ProjectFixture(_root);
+        var path = InstallBaseline(fixture);
+        var loader = new FwDataProjectLoader();
+        using (var cacheLease = ProjectApplyLease.TryAcquire(path)!)
+        using (var cache = loader.LoadCacheForWrite(path, cacheLease))
+        {
+            var added = MotifTextsNotEvidenceTests.AddText(cache, "kaonan");
+            MotifTextsNotEvidenceTests.Do(cache, () => added.GenresRC.Add(
+                MotifTextsNotEvidenceTests.Genre(cache, CountedTexts.MotifGenreId, "Motif")));
+            loader.Save(cache);
+        }
+
+        var word = Run(fixture, new QueryCondition("form", "is", "kaonan")).Result.Items!.Single();
+
+        Assert.Equal("3", Item(word, "tokens"));
     }
 
     [Fact]
