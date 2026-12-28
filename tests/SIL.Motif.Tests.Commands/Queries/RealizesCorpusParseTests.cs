@@ -9,6 +9,7 @@ using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Host.Timing;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
@@ -868,6 +869,39 @@ public sealed class RealizesCorpusParseTests : IDisposable
                 Assert.Contains("s ago", notice);
                 Assert.Contains("you are waiting 1 of 1", notice);
             });
+            Assert.Equal(0, index.Builds);
+        }
+        finally { holderProcess.Stop(); }
+    }
+
+    [Fact]
+    public void AWaiterIsRefusedAfterTwoMinutesOfAnotherQuerysBuild()
+    {
+        var cache = Directory.CreateDirectory(Path.Combine(_folder, "cache")).FullName;
+        if (!File.Exists(Grammar)) File.WriteAllText(Grammar, "grammar one");
+        var index = new RecordedIndex();
+        string[] words = ["tikas", "itkas"];
+        var path = Path.Combine(cache, KeyOf(Grammar, words, index));
+        using var holderProcess = StartHolder();
+        try
+        {
+            using var held = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            File.WriteAllText(path + ".holder", Holder(holderProcess.Id, 120, 5000));
+            using var lane = new SteppedWaitLane();
+            using var installed = TimingLanes.Use(lane);
+            using var guard = new CancellationTokenSource(Wait.Default);
+            void Hear(string notice)
+            {
+                if (notice.Contains("another query is building")) lane.Advance(TimeSpan.FromSeconds(121));
+            }
+
+            var refusal = Assert.Throws<QueryRefusalException>(() =>
+                RealizesParseIndexCache.GetOrBuild(cache, Grammar, words, index, Hear, guard.Token, "Tamil",
+                    waiting: BuildWaiting.Default with { PollEvery = TimeSpan.FromMilliseconds(5) }));
+
+            Assert.Equal(RefusalCodes.QueryParseIndexBusy, refusal.Refusal.Code);
+            Assert.Contains("after 120 s", refusal.Message);
+            Assert.Contains($"pid {holderProcess.Id}", refusal.Message);
             Assert.Equal(0, index.Builds);
         }
         finally { holderProcess.Stop(); }

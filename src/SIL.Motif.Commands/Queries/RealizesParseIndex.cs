@@ -1749,6 +1749,9 @@ internal static class RealizesParseIndexCache
 /// </summary>
 internal sealed record BuildWaiting(TimeSpan NoticeEvery, TimeSpan PollEvery, bool NoWait = false)
 {
+    /// <summary>The longest a query waits for another's build before it is refused.</summary>
+    public TimeSpan Patience { get; init; } = PanGlossSlotWait.WatchedPatience;
+
     /// <summary>A notice every 30 s, the lock tried twice a second.</summary>
     public static BuildWaiting Default { get; } = new(TimeSpan.FromSeconds(30), TimeSpan.FromMilliseconds(500));
 }
@@ -1790,7 +1793,7 @@ internal sealed class BuildLock : IDisposable
     }
 
     /// <summary>
-    /// Waits for the lock for as long as it takes, or not at all when told not to wait; the caller's token ends the wait. A holder that died freed the OS lock, so it is taken
+    /// Waits for the lock as long as <paramref name="waiting"/> allows, or not at all when told not to wait; the caller's token ends the wait. A holder that died freed the OS lock, so it is taken
     /// over, and the notice says so. Null when the folder will not let a lock file be made, and the build then goes ahead without one.
     /// </summary>
     public static BuildLock? Acquire(string indexPath, string grammarPath, string? project, int total, Action<string> notice, BuildWaiting waiting,
@@ -1800,6 +1803,8 @@ internal sealed class BuildLock : IDisposable
         var holderPath = indexPath + ".holder";
         var ticket = indexPath + ".wait." + Environment.ProcessId;
         var nextNotice = DateTime.MinValue;
+        var clock = SIL.Motif.Host.Timing.TimingLanes.Current.Clock;
+        var waitStart = clock.GetTimestamp();
         try
         {
             while (true)
@@ -1826,6 +1831,10 @@ internal sealed class BuildLock : IDisposable
                         notice(WaitingNotice(ReadLiveHolder(holderPath), indexPath));
                         nextNotice = DateTime.UtcNow + waiting.NoticeEvery;
                     }
+                    if (clock.GetElapsedTime(waitStart) >= waiting.Patience)
+                        throw Busy(string.Create(CultureInfo.InvariantCulture,
+                            $"another query was still building this parse index after {waiting.Patience.TotalSeconds:0} s; retry when it finishes"),
+                            ReadLiveHolder(holderPath), indexPath);
                     Thread.Sleep(waiting.PollEvery);
                 }
                 catch (IOException exception)
