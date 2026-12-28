@@ -2980,7 +2980,7 @@
   },
   "dry-run": {
     "title": "Dry Run a Proposal",
-    "description": "Runs a Dry Run of a Draft or finalized Proposal on a throwaway copy of its Baseline and prints operation counts, warnings, the Baseline hash and the effects-file path. Its effects are bound to that content and project state. Entry merges that keep equal-text forms apart raise a dry-run.kept-apart warning and appear in effectsSummary.keptApart (count, entry pairs, differing fields). Add --effects for the full terminal list.",
+    "description": "Runs a Dry Run of a Draft or finalized Proposal on a throwaway copy of its Baseline and prints operation counts, warnings, the Baseline hash and the effects-file path; --effects also lists every effect in the terminal. Its effects are bound to that content and project state. Entry merges that keep equal-text forms apart raise a dry-run.kept-apart warning and appear in effectsSummary.keptApart (count, entry pairs, differing fields).",
     "source": "The shared command catalog and typed request contract."
   },
   "evidence export": {

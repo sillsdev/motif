@@ -1,6 +1,6 @@
 {
   "name": "motif_dry_run",
-  "description": "Dry Run a Proposal. Runs a Dry Run of a Draft or finalized Proposal on a throwaway copy of its Baseline and prints operation counts, warnings, the Baseline hash and the effects-file path. Its effects are bound to that content and project state. Entry merges that keep equal-text forms apart raise a dry-run.kept-apart warning and appear in effectsSummary.keptApart (count, entry pairs, differing fields). Add --effects for the full terminal list.\nCommand: dry-run. Agent class: Evaluate.\nproposal: The exact canonical Proposal identity.",
+  "description": "Dry Run a Proposal. Runs a Dry Run of a Draft or finalized Proposal on a throwaway copy of its Baseline and prints operation counts, warnings, the Baseline hash and the effects-file path; --effects also lists every effect in the terminal. Its effects are bound to that content and project state. Entry merges that keep equal-text forms apart raise a dry-run.kept-apart warning and appear in effectsSummary.keptApart (count, entry pairs, differing fields).\nCommand: dry-run. Agent class: Evaluate.\nproposal: The exact canonical Proposal identity.",
   "inputSchema": {
     "type": "object",
     "properties": {
