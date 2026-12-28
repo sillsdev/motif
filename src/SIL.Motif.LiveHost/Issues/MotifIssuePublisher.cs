@@ -297,6 +297,9 @@ public static class MotifIssuePublisher
                 break;
             case CellarPropertyType.OwningCollection:
             case CellarPropertyType.OwningSequence:
+                while (data.get_VecSize(hvo, flid) > 0)
+                    cache.ServiceLocator.ObjectRepository.GetObject(data.get_VecItem(hvo, flid, 0)).Delete();
+                break;
             case CellarPropertyType.ReferenceCollection:
             case CellarPropertyType.ReferenceSequence:
                 data.Replace(hvo, flid, 0, data.get_VecSize(hvo, flid), [], 0);
