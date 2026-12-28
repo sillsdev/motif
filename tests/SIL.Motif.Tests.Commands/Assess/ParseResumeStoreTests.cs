@@ -168,6 +168,15 @@ public sealed class ParseResumeStoreTests : IDisposable
     }
 
     [Fact]
+    public void ADifferentPerWordTimeLimitHasItsOwnKey()
+    {
+        var oneSecond = new PanGlossRequest.Batch(Path.Combine(_root, "a.fwdata"), ["w"], TimeSpan.FromSeconds(1));
+        var twoSeconds = new PanGlossRequest.Batch(Path.Combine(_root, "a.fwdata"), ["w"], TimeSpan.FromSeconds(2));
+
+        Assert.NotEqual(ParseResumeStore.Key("sha", "exe", oneSecond), ParseResumeStore.Key("sha", "exe", twoSeconds));
+    }
+
+    [Fact]
     public void EmptyAndForeignFilesCanBeOverwrittenByKeep()
     {
         var key = HexKey('f');

@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.IO.Compression;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -27,7 +26,7 @@ internal sealed record LoadedResume(
     bool WarningsKnown = false);
 
 /// <summary>
-/// Keeps the words a stopped parse had finished, one file per grammar, parser and work limit, beside the project
+/// Keeps the words a stopped parse had finished, one file per <see cref="ParseInputs"/>, beside the project
 /// store. The files are not Assessments: no store row names them and no result is read from them directly.
 /// </summary>
 internal static class ParseResumeStore
@@ -51,11 +50,9 @@ internal static class ParseResumeStore
         public bool WarningsKnown { get; init; }
     }
 
-    /// <summary>Names the inputs that can change an answer; time limits are left out.</summary>
+    /// <summary>Names the <see cref="ParseInputs"/> rows are kept under.</summary>
     internal static string Key(string grammarSha256, string executableSha256, PanGlossRequest.Batch batch) =>
-        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', grammarSha256,
-            executableSha256, (batch.PerWordParserWorkLimit ?? ParserWorkLimit.Default).ToArgument(),
-            batch.CollectMorphSpans ? "spans" : "plain"))));
+        ParseInputs.Of(grammarSha256, executableSha256, batch).Key;
 
     internal static string PathFor(string folder, string key)
     {

@@ -151,6 +151,210 @@ public sealed class PanGlossSmallLaneTests : IDisposable
         Assert.Equal(PanGlossJobClass.Small, Assert.Single(admissions!.Entries).JobClass);
     }
 
+    [Theory]
+    [InlineData("parser", "output")]
+    [InlineData("project", "output")]
+    [InlineData("parser", "artifacts")]
+    [InlineData("project", "artifacts")]
+    public async Task AChangeWhileTheRestWaitsParsesEveryWordAgain(string changed, string shape)
+    {
+        using var moved = new WaitingRest(_slots);
+        await StopAfterTwoWords(moved, shape);
+        File.AppendAllText(changed == "parser" ? _parser : _project, " ");
+
+        var completed = await moved.FinishAsync();
+
+        Assert.Equal(["one,two,three,four", "one,two,three,four"], File.ReadAllLines(_words));
+        Assert.Equal(4, Rows(completed, shape).Length);
+        Assert.Contains(moved.Notices, notice => notice.Contains("all 4 words are parsed again"));
+    }
+
+    [Fact]
+    public async Task AChangeWhileTheRestIsParsedParsesEveryWordAgain()
+    {
+        var started = Path.Combine(_root, "rest-started");
+        var release = Path.Combine(_root, "rest-release");
+        using var moved = new WaitingRest(_slots);
+        await StopAfterTwoWords(moved, "output",
+            new { holdUntilPath = release, startedPath = started, batchWordsLogPath = _words });
+        var finishing = moved.FinishAsync();
+        await Wait.UntilAsync(() => File.Exists(started), "the rest started");
+        File.AppendAllText(_project, " ");
+        File.WriteAllText(release, "");
+
+        var completed = await finishing;
+
+        Assert.Equal(["one,two,three,four", "three,four", "one,two,three,four"], File.ReadAllLines(_words));
+        Assert.Equal(4, Rows(completed, "output").Length);
+        Assert.Contains(moved.Notices, notice => notice.Contains("all 4 words are parsed again"));
+    }
+
+    [Fact]
+    public async Task AMovedBatchReportsItsPartialRowsAndKeepsTheFinishedWordsForAResume()
+    {
+        var resume = Path.Combine(_root, "resume");
+        var partial = new List<string>();
+        using var moved = new WaitingRest(_slots);
+        await StopAfterTwoWords(moved, "artifacts", resume: resume,
+            onPartial: rows => partial.AddRange(rows.Select(row => row.Word)));
+
+        var completed = await moved.FinishAsync();
+
+        Assert.Equal(["one,two,three,four", "three,four"], File.ReadAllLines(_words));
+        Assert.Equal(4, Rows(completed, "artifacts").Length);
+        Assert.Equal(["one", "two"], partial);
+        var key = ParseResumeStore.Key(BatchInvocationEvidence.DigestFile(_project),
+            BatchInvocationEvidence.DigestFile(_parser), moved.Request);
+        Assert.Equal(FourWords.Order(), ParseResumeStore.Read(resume, key).Select(row => row.Word).Order());
+    }
+
+    [Fact]
+    public async Task ABatchJoinsTheWordsItFinishedBeforeItRanOutOfMemory()
+    {
+        FakeParser.BehaveInPhasesBesideExecutable(_parser, "batch",
+            new
+            {
+                streamProgress = true, analysesWithRowsAsInPanGloss1823 = true, failAfterWords = 2, exitCode = 1,
+                standardError = "Out of memory.", batchWordsLogPath = _words,
+            },
+            new { streamProgress = true, analysesWithRowsAsInPanGloss1823 = true, batchWordsLogPath = _words });
+        using var queue = new MachinePanGlossQueue(_slots);
+        using var invoker = new PanGlossInvoker(_parser, queue);
+        using var admissions = PanGlossSlotWait.CollectForWords(FourWords.Length);
+        var folder = Path.Combine(_root, "memory");
+        Directory.CreateDirectory(folder);
+
+        var outcome = await invoker.RunAsync(new PanGlossRequest.Batch(_project, FourWords, TimeSpan.FromSeconds(1))
+        { CollectAnalyses = true, WorkDirectory = folder }, "check", CancellationToken.None);
+
+        Assert.True(outcome is PanGlossOutcome.Completed, outcome.Message);
+        Assert.Equal(["one,two,three,four", "three,four"], File.ReadAllLines(_words));
+        Assert.Equal(4, BatchTsvParser.ReadFile(Path.Combine(folder, "out.tsv")).Count());
+        Assert.Equal([PanGlossJobClass.Small, PanGlossJobClass.Batch],
+            admissions!.Entries.Select(entry => entry.JobClass));
+    }
+
+    [Fact]
+    public async Task ACancelArrivingWithTheTimeBoundMovesNothing()
+    {
+        var release = Path.Combine(_root, "release");
+        var started = Path.Combine(_root, "started");
+        FakeParser.BehaveBesideExecutable(_parser, new { holdUntilPath = release, startedPath = started, batchWordsLogPath = _words });
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var installed = TimingLanes.Use(lane);
+        using var output = InvocationOutput.Begin(null, NoticeMode.Collect);
+        using var queue = new MachinePanGlossQueue(_slots);
+        using var invoker = new PanGlossInvoker(_parser, queue);
+        using var admissions = PanGlossSlotWait.CollectForWords(FourWords.Length);
+        using var cancel = new CancellationTokenSource();
+        var running = invoker.RunAsync(new PanGlossRequest.Batch(_project, FourWords, TimeSpan.FromSeconds(1)),
+            "check", cancel.Token);
+        await Wait.UntilAsync(() => File.Exists(started), "the parser started");
+
+        // A millisecond short of the bound, so the cancel and the bound arrive together.
+        lane.Advance(TimeSpan.FromMinutes(10) - TimeSpan.FromMilliseconds(1));
+        cancel.Cancel();
+        lane.Advance(TimeSpan.FromMilliseconds(1));
+
+        Assert.IsType<PanGlossOutcome.Cancelled>(await Wait.Bound(running, "the batch was cancelled"));
+        Assert.Single(File.ReadAllLines(_words));
+        Assert.Equal(PanGlossJobClass.Small, Assert.Single(admissions!.Entries).JobClass);
+        Assert.Empty(output.Notices);
+    }
+
+    // Stops a four-word batch in the small lane after two words, with the whole-corpus lane held so the rest waits.
+    private async Task StopAfterTwoWords(WaitingRest rest, string shape, object? restBehaviour = null, string? resume = null,
+        Action<IReadOnlyList<SIL.Motif.Contract.Responses.ParseWordEvidence>>? onPartial = null)
+    {
+        var release = Path.Combine(_root, "release");
+        File.WriteAllText(release + ".0", "");
+        File.WriteAllText(release + ".1", "");
+        object Streaming() => new
+        {
+            streamProgress = true, analysesWithRowsAsInPanGloss1823 = true, holdEachWordUntil = release,
+            batchWordsLogPath = _words,
+        };
+        FakeParser.BehaveBesideExecutable(_parser, Streaming());
+        var invoker = rest.Own(new PanGlossInvoker(_parser, rest.Queue));
+        var twoFinished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        rest.Request = new PanGlossRequest.Batch(_project, FourWords, TimeSpan.FromSeconds(1),
+            ArtifactDirectory: shape == "artifacts" ? Path.Combine(_root, "moved") : null)
+        {
+            CollectAnalyses = true,
+            StreamOutputs = shape == "artifacts",
+            KeepStoppedRowsIn = resume,
+            OnPartial = onPartial,
+            OnAdmissionWait = isWaiting => { if (isWaiting) waiting.TrySetResult(); },
+            OnProgress = progress => { if (progress.Completed >= 2) twoFinished.TrySetResult(); },
+        };
+        rest.Running = invoker.RunAsync(rest.Request, "check", CancellationToken.None);
+        await Wait.Bound(twoFinished.Task, "two words finished");
+        rest.Lane.Advance(TimeSpan.FromMinutes(10));
+        await Wait.Bound(waiting.Task, "the rest waits for the whole-corpus lane");
+        // The first run is over, so every word of the next one is released.
+        File.WriteAllText(release + ".2", "");
+        File.WriteAllText(release + ".3", "");
+        FakeParser.BehaveBesideExecutable(_parser, restBehaviour ?? Streaming());
+    }
+
+    private static string[] Rows(PanGlossOutcome.Completed completed, string shape) =>
+        [.. (shape == "artifacts" ? File.ReadAllText(completed.BatchEvidence!.TsvPath!) : completed.Output)
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries).Where(row => row.Split('\t').Length >= 5)];
+
+    // What a stopped batch's rest waits behind, and what the test reads once it has run.
+    private sealed class WaitingRest : IDisposable
+    {
+        private readonly SteppedLane _lane = new(DateTimeOffset.UnixEpoch);
+        private readonly IDisposable _installed;
+        private readonly IInvocationOutputScope _output = InvocationOutput.Begin(null, NoticeMode.Collect);
+        private readonly IDisposable? _admissions = PanGlossSlotWait.CollectForWords(FourWords.Length);
+        private readonly MachinePanGlossQueue _holderQueue;
+        private readonly TaskCompletionSource<int> _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly Task _holder;
+        private PanGlossInvoker? _invoker;
+
+        internal WaitingRest(string[] slots)
+        {
+            _installed = TimingLanes.Use(_lane);
+            _holderQueue = new MachinePanGlossQueue(slots);
+            _holder = _holderQueue.RunAsync("corpus", (_, _) => _release.Task, CancellationToken.None);
+            Queue = new MachinePanGlossQueue(slots);
+        }
+
+        internal MachinePanGlossQueue Queue { get; }
+        internal SteppedLane Lane => _lane;
+        internal PanGlossRequest.Batch Request { get; set; } = null!;
+        internal Task<PanGlossOutcome> Running { get; set; } = null!;
+        internal IEnumerable<string> Notices => _output.Notices.Select(notice => notice.Text);
+
+        internal PanGlossInvoker Own(PanGlossInvoker invoker) => _invoker = invoker;
+
+        internal async Task<PanGlossOutcome.Completed> FinishAsync()
+        {
+            _release.TrySetResult(0);
+            // A queued job looks for a free slot on the test's clock.
+            await Wait.UntilAsync(() => Running.IsCompleted, "the moved batch finished",
+                between: () => _lane.Advance(TimeSpan.FromMilliseconds(100)));
+            var outcome = await Running;
+            await Wait.Bound(_holder, "the whole-corpus lane was released");
+            Assert.True(outcome is PanGlossOutcome.Completed, outcome.Message);
+            return (PanGlossOutcome.Completed)outcome;
+        }
+
+        public void Dispose()
+        {
+            _release.TrySetResult(0);
+            _invoker?.Dispose();
+            Queue.Dispose();
+            _holderQueue.Dispose();
+            _admissions?.Dispose();
+            _output.Dispose();
+            _installed.Dispose();
+            _lane.Dispose();
+        }
+    }
+
     private sealed record FourWordRun(string[] Rows, string[] Analyses, string? WordsSha256,
         PanGlossJobClass[] Lanes);
 

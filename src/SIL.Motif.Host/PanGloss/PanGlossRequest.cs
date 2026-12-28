@@ -114,6 +114,12 @@ public abstract record PanGlossRequest
 
         internal string? SharedArtifactDirectory { get; init; }
 
+        /// <summary>
+        /// Asked once the run's inputs are known and before the parser starts, with null when they cannot be read;
+        /// answers the words to parse.
+        /// </summary>
+        internal Func<ParseInputs?, IReadOnlyList<string>>? WordsFor { get; init; }
+
         /// <summary>Set while the batch holds the small lane: stops the parser when the lane's time is up.</summary>
         internal CancellationToken LaneBound { get; init; }
 

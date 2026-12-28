@@ -31,7 +31,7 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
         string.Equals(Path.GetExtension(path), ".fwdata", StringComparison.OrdinalIgnoreCase);
 
     // A project's identity includes its writing-system LDML; a backup or snapshot is one self-contained file.
-    private static string SourceDigest(string path) =>
+    internal static string SourceDigest(string path) =>
         IsFwData(path) ? BatchInvocationEvidence.DigestSource(path) : BatchInvocationEvidence.DigestFile(path);
 
     private static void CopySource(string from, string to, bool isFwData)
@@ -531,6 +531,14 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
                             ResumeKey = ParseResumeStore.Key(importedSnapshot?.SnapshotSha256 ?? sourceDigest,
                                 executableDigest, batch),
                         };
+                }
+                if (request is PanGlossRequest.Batch { WordsFor: { } wordsFor } laneBatch)
+                {
+                    var inputs = executableDigest is null
+                        ? ParseInputs.TryRead(executable, laneBatch)
+                        : ParseInputs.Of(laneBatch.ImportedSnapshot?.SnapshotSha256 ?? sourceDigest!, executableDigest,
+                            laneBatch);
+                    request = laneBatch with { Words = wordsFor(inputs) };
                 }
                 if (retained && request is PanGlossRequest.Facts facts)
                     sourceDigest = BatchInvocationEvidence.DigestFile(facts.SnapshotPath);

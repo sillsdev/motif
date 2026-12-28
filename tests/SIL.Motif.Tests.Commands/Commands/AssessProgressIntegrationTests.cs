@@ -120,7 +120,7 @@ public sealed class AssessProgressIntegrationTests(PristineProjectFixture pristi
             using (var database = ProjectMotifDatabase.Open(project.FwDataPath))
                 Assert.Empty(new AssessmentRepository(database).ListByKind("Coverage"));
 
-            // Second attempt with the same grammar, parser, and work limit (and a different per-word time limit).
+            // Second attempt with the same grammar, parser and limits.
             AssessCommand.BudgetStopForTests.Value = null;
             FakeParser.BehaveBesideExecutable(parser, new
             {
@@ -136,7 +136,7 @@ public sealed class AssessProgressIntegrationTests(PristineProjectFixture pristi
             var secondRun = AssessCommand.Assess(
                 new AssessRequest(project.FwDataPath,
                     new SelectionRequest(false, [], ["a-fast", "b-held"], false, null),
-                    PerWordLimitMs: 1200, PerWordParserWorkLimit: new SIL.Motif.Contract.Assess.ParserWorkLimit(500)),
+                    PerWordLimitMs: 700, PerWordParserWorkLimit: new SIL.Motif.Contract.Assess.ParserWorkLimit(500)),
                 project.ManagedRoot, parser, null, CancellationToken.None);
 
             Assert.True(secondRun.Succeeded, secondRun.Refusal?.Message);

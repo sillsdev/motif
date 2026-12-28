@@ -1134,7 +1134,8 @@ public sealed class PanGlossAssessorTests : IDisposable
 
     private void SeedResumeRow(string storePath, string parserPath, string grammarPath,
         ParserWorkLimit workLimit, IReadOnlyList<(string Word, string Status, int ElapsedMs, bool Capped, bool TimedOut)> rows,
-        string? grammarWarnings = null, bool warningsKnown = true, string? executableVersion = "fake-version")
+        string? grammarWarnings = null, bool warningsKnown = true, string? executableVersion = "fake-version",
+        int perWordMs = 700)
     {
         var runDir = Directory.CreateTempSubdirectory("resume-seed-").FullName;
         try
@@ -1155,7 +1156,8 @@ public sealed class PanGlossAssessorTests : IDisposable
                     analyses = Array.Empty<object>(),
                     unavailable = Array.Empty<string>(),
                 }) + "\n")));
-            var probe = new PanGlossRequest.Batch(grammarPath, rows.Select(r => r.Word).ToArray(), null, workLimit);
+            var probe = new PanGlossRequest.Batch(grammarPath, rows.Select(r => r.Word).ToArray(),
+                TimeSpan.FromMilliseconds(perWordMs), workLimit);
             var key = ParseResumeStore.Key(
                 BatchInvocationEvidence.DigestSource(grammarPath),
                 BatchInvocationEvidence.DigestFile(parserPath),
@@ -1188,7 +1190,8 @@ public sealed class PanGlossAssessorTests : IDisposable
         var grammarPath = Path.Combine(_candidate, "project.fwdata");
         var workLimit = new ParserWorkLimit(500);
         var resumeFolder = MotifDataPaths.ParseResume(storePath);
-        var probe = new PanGlossRequest.Batch(grammarPath, ["alpha", "beta", "gamma"], null, workLimit);
+        var probe = new PanGlossRequest.Batch(grammarPath, ["alpha", "beta", "gamma"],
+            TimeSpan.FromMilliseconds(700), workLimit);
         var key = ParseResumeStore.Key(
             BatchInvocationEvidence.DigestSource(grammarPath),
             BatchInvocationEvidence.DigestFile(parser),
@@ -1314,7 +1317,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "full-resume-parser"));
         var grammarPath = Path.Combine(_candidate, "project.fwdata");
         var workLimit = new ParserWorkLimit(500);
-        SeedResumeRow(storePath, parser, grammarPath, workLimit, [("alpha", "ok", 4, false, false), ("beta", "ok", 8, false, false)]);
+        SeedResumeRow(storePath, parser, grammarPath, workLimit, [("alpha", "ok", 4, false, false), ("beta", "ok", 8, false, false)], perWordMs: 900);
 
         using var inner = RealFakeInvoker(parser);
         var invoker = new RecordingBatchWordsInvoker(inner);
@@ -1349,7 +1352,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         var grammarPath = Path.Combine(_candidate, "project.fwdata");
         var workLimit = new ParserWorkLimit(500);
         SeedResumeRow(storePath, parser, grammarPath, workLimit, [("alpha", "ok", 4, false, false)],
-            grammarWarnings: Warning, warningsKnown: true);
+            grammarWarnings: Warning, warningsKnown: true, perWordMs: 900);
 
         using var inner = RealFakeInvoker(parser);
         var invoker = new RecordingBatchWordsInvoker(inner);
@@ -1382,7 +1385,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         var grammarPath = Path.Combine(_candidate, "project.fwdata");
         var workLimit = new ParserWorkLimit(500);
         SeedResumeRow(storePath, parser, grammarPath, workLimit, [("alpha", "ok", 4, false, false)],
-            warningsKnown: true, executableVersion: "1.2.3");
+            warningsKnown: true, executableVersion: "1.2.3", perWordMs: 900);
 
         using var inner = RealFakeInvoker(parser);
         var invoker = new UnavailableVersionInvoker(inner);
@@ -1398,7 +1401,7 @@ public sealed class PanGlossAssessorTests : IDisposable
 
         // Also reject when ReadExecutableVersion() returns null and saved metadata says "unavailable".
         SeedResumeRow(storePath, parser, grammarPath, workLimit, [("alpha", "ok", 4, false, false)],
-            warningsKnown: true, executableVersion: "unavailable");
+            warningsKnown: true, executableVersion: "unavailable", perWordMs: 900);
         var nullVersionInvoker = new UnavailableVersionInvoker(inner, reportedVersion: null);
         var secondAssessor = new PanGlossAssessor(paths, nullVersionInvoker);
 
@@ -1439,7 +1442,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         var grammarPath = Path.Combine(_candidate, "project.fwdata");
         var workLimit = new ParserWorkLimit(500);
         SeedResumeRow(storePath, parser, grammarPath, workLimit, [("alpha", "ok", 4, false, false)],
-            warningsKnown: false);
+            warningsKnown: false, perWordMs: 900);
 
         using var inner = RealFakeInvoker(parser);
         var invoker = new RecordingBatchWordsInvoker(inner);
@@ -1542,7 +1545,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         var key = ParseResumeStore.Key(
             BatchInvocationEvidence.DigestSource(grammarPath),
             BatchInvocationEvidence.DigestFile(parser),
-            new PanGlossRequest.Batch(grammarPath, ["alpha", "beta"], null, workLimit));
+            new PanGlossRequest.Batch(grammarPath, ["alpha", "beta"], TimeSpan.FromMilliseconds(700), workLimit));
         File.WriteAllBytes(ParseResumeStore.PathFor(folder, key), [0x01, 0x02, 0x03]);
 
         using var inner = RealFakeInvoker(parser);
