@@ -1997,8 +1997,7 @@ public sealed partial class TrialJobHandlerTests : IDisposable
         finally
         {
             cancellation.Cancel();
-            firstSlot.Release();
-            secondSlot.Release();
+            smallSlot.Release();
             if (pending is not null)
             {
                 try { await Wait.Bound(pending, "the queued run settled"); }

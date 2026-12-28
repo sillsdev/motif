@@ -3218,8 +3218,7 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         finally
         {
             cancellation.Cancel();
-            firstSlot.Release();
-            secondSlot.Release();
+            smallSlot.Release();
             if (pending is not null)
             {
                 try { await pending.WaitAsync(TimeSpan.FromSeconds(60)); }
