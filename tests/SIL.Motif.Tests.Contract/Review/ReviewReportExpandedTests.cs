@@ -402,7 +402,7 @@ public sealed class ReviewReportExpandedTests
         Assert.Equal("guide.no-records", Assert.Single(round.Summary.GdrSync!.Findings).Code);
     }
 
-    private static ReportView CreateReport()
+    internal static ReportView CreateReport()
     {
         var report = (ReportView)Create(typeof(ReportView));
         return report with
