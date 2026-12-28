@@ -468,6 +468,11 @@ internal static class Program
                 { AutoFlush = true };
         for (var index = 0; index < words.Count; index++)
         {
+            if (behaviour.FailAfterWords == index)
+            {
+                Console.Error.WriteLine(behaviour.StandardError);
+                return behaviour.ExitCode;
+            }
             if (sequential && answers[index]?.Outcome != "not-parsed")
                 writer.WriteLine($"{index}\t{words[index]}\tSTARTED");
             if (behaviour.StreamProgress)
@@ -1167,6 +1172,7 @@ internal static class Program
         public string? HoldUntilPath { get; init; }
         // A streamed batch stays on word i until a file named this path plus ".i" exists.
         public string? HoldEachWordUntil { get; init; }
+        public int? FailAfterWords { get; init; }
         public string? BatchWordsLogPath { get; init; }
         public string? ProcessIdPath { get; init; }
         public string? StandardError { get; init; }

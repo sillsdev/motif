@@ -168,6 +168,15 @@ public sealed class ParseResumeStoreTests : IDisposable
     }
 
     [Fact]
+    public void ADifferentPerWordTimeLimitKeepsTheSameKey()
+    {
+        var oneSecond = new PanGlossRequest.Batch(Path.Combine(_root, "a.fwdata"), ["w"], TimeSpan.FromSeconds(1));
+        var twoSeconds = new PanGlossRequest.Batch(Path.Combine(_root, "a.fwdata"), ["w"], TimeSpan.FromSeconds(2));
+
+        Assert.Equal(ParseResumeStore.Key("sha", "exe", oneSecond), ParseResumeStore.Key("sha", "exe", twoSeconds));
+    }
+
+    [Fact]
     public void EmptyAndForeignFilesCanBeOverwrittenByKeep()
     {
         var key = HexKey('f');
@@ -204,6 +213,42 @@ public sealed class ParseResumeStoreTests : IDisposable
         Assert.All(rows, row => Assert.Null(row.StoppedBy));
     }
 
+    [Theory]
+    [InlineData("append")]
+    [InlineData("first-flush")]
+    [InlineData("keep")]
+    [InlineData("keep-preferring-existing")]
+    public void AFinishedRowSavedAfterATimeStoppedOneReplacesIt(string written)
+    {
+        var key = HexKey('7');
+        var appending = false;
+        WriteValidRun([("slow", "TIMEOUT", 700, false, true, false)]);
+        var stopped = ReadRun("time-limit", timedOut: true);
+        Assert.True(ParseResumeStore.AppendCheckpoint(Folder, key, [stopped], ref appending));
+        WriteValidRun([("slow", "ok", 900, false, false, false)]);
+        if (written is "append" or "first-flush")
+        {
+            var initialized = written == "append" && appending;
+            Assert.True(ParseResumeStore.AppendCheckpoint(Folder, key, [ReadRun(null, timedOut: false)], ref initialized));
+        }
+        else ParseResumeStore.Keep(Folder, key, _root, ["slow"], preferExisting: written == "keep-preferring-existing");
+
+        AssertFinished();
+        // A rewrite of the whole file keeps the finished row.
+        WriteValidRun([("other", "ok", 1, false, false, false)]);
+        ParseResumeStore.Keep(Folder, key, _root, ["other"], preferExisting: true);
+        AssertFinished();
+
+        void AssertFinished() => Assert.Equal(900,
+            ParseResumeStore.TryLoad(Folder, key, ["slow"]).Rows["slow"].Row.ElapsedMs);
+    }
+
+    private KeptParse ReadRun(string? stoppedBy, bool timedOut)
+    {
+        using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(_root, "analyses.jsonl")));
+        return new KeptParse("slow", stoppedBy, timedOut ? 700 : 900, document.RootElement.Clone());
+    }
+
     private void WriteValidRun(IReadOnlyList<(string Word, string Status, int ElapsedMs, bool Capped, bool TimedOut, bool InvalidShape)> rows)
     {
         File.WriteAllText(Path.Combine(_root, "out.tsv"), string.Concat(rows.Select((row, i) =>
@@ -232,11 +277,9 @@ public sealed class ParseResumeStoreTests : IDisposable
         ParseResumeStore.Keep(Folder, key, _root, ["done", "slow"]);
 
         var loaded = ParseResumeStore.TryLoad(Folder, key, ["done", "slow", "missing"]).Rows;
-        Assert.Equal(["done", "slow"], loaded.Keys.Order());
+        Assert.Equal(["done"], loaded.Keys);
         Assert.Equal(SIL.Motif.Host.Parser.WordOutcome.NoAnalysis, loaded["done"].Row.Outcome);
         Assert.Equal(5, loaded["done"].Row.ElapsedMs);
-        Assert.Equal(SIL.Motif.Host.Parser.WordOutcome.TimedOut, loaded["slow"].Row.Outcome);
-        Assert.Equal(700, loaded["slow"].Row.ElapsedMs);
 
         Assert.Empty(ParseResumeStore.TryLoad(Folder, HexKey('3'), ["done", "slow"]).Rows);
     }
@@ -260,7 +303,7 @@ public sealed class ParseResumeStoreTests : IDisposable
         using (var writer = new StreamWriter(zip, new UTF8Encoding(false)))
         {
             writer.WriteLine(JsonSerializer.Serialize(new { Kind = ParseResumeStore.Kind, Note = "test", Key = mismatchedKey }));
-            writer.WriteLine("{\"Word\":\"badstop\",\"StoppedBy\":\"time-limit\",\"ElapsedMs\":5,\"Analysis\":{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"index\":0,\"word\":\"badstop\",\"elapsedMs\":5,\"capped\":false,\"timedOut\":false,\"invalidShape\":false,\"analyses\":[],\"unavailable\":[]}}");
+            writer.WriteLine("{\"Word\":\"badstop\",\"StoppedBy\":\"work-limit\",\"ElapsedMs\":5,\"Analysis\":{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"index\":0,\"word\":\"badstop\",\"elapsedMs\":5,\"capped\":false,\"timedOut\":false,\"invalidShape\":false,\"analyses\":[],\"unavailable\":[]}}");
             writer.WriteLine("{\"Word\":\"badelapsed\",\"StoppedBy\":null,\"ElapsedMs\":99,\"Analysis\":{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"index\":0,\"word\":\"badelapsed\",\"elapsedMs\":5,\"capped\":false,\"timedOut\":false,\"invalidShape\":false,\"analyses\":[],\"unavailable\":[]}}");
             writer.WriteLine("{\"Word\":\"good\",\"StoppedBy\":null,\"ElapsedMs\":5,\"Analysis\":{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"index\":0,\"word\":\"good\",\"elapsedMs\":5,\"capped\":false,\"timedOut\":false,\"invalidShape\":false,\"analyses\":[],\"unavailable\":[]}}");
         }

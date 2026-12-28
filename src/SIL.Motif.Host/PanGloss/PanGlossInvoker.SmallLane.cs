@@ -10,8 +10,8 @@ namespace SIL.Motif.Host.PanGloss;
 
 /// <summary>
 /// A batch in the small lane holds it for a bounded time and under a small memory ceiling. One that passes either is
-/// stopped, and the words it had not finished run as whole-corpus work under the same limits, so the answers are
-/// those of an uninterrupted run.
+/// stopped, and the words it had not finished run as whole-corpus work under the same limits. Its finished words are
+/// joined to theirs only when both parts had equal <see cref="ParseInputs"/>; otherwise every word is parsed again.
 /// </summary>
 public sealed partial class PanGlossInvoker
 {
@@ -24,13 +24,24 @@ public sealed partial class PanGlossInvoker
         var finished = new FinishedRows(batch);
         var held = false;
         var dispatched = false;
+        ParseInputs? started = null;
         PanGlossOutcome first;
         try
         {
             var attempt = batch with
             {
                 LaneBound = bound.Token,
-                OnLaneStop = finished.Read,
+                OnLaneStop = folder => finished.Read(folder),
+                WordsFor = inputs =>
+                {
+                    if (batch.WordsIfStale?.Invoke(inputs) is { } all)
+                    {
+                        batch = batch with { Words = all };
+                        finished = new FinishedRows(batch);
+                    }
+                    started = inputs;
+                    return batch.Words;
+                },
                 OnDispatched = (words, executableDigest) =>
                 {
                     dispatched = true;
@@ -55,18 +66,43 @@ public sealed partial class PanGlossInvoker
         }
         var done = batch.Words.Count - remaining.Length;
         TellLaneMove(why, done, remaining.Length);
+        var output = InvocationOutput.Capture();
+        var unfinished = remaining.Select(index => batch.Words[index]).ToArray();
+        ParseInputs? resumed = null;
         var rest = batch with
         {
-            Words = remaining.Select(index => batch.Words[index]).ToArray(),
+            Words = unfinished,
+            WordsFor = done == 0 ? null : inputs =>
+            {
+                resumed = inputs;
+                var all = batch.WordsIfStale?.Invoke(inputs);
+                if (all is null && started is not null && started == inputs) return unfinished;
+                done = 0;
+                if (all is not null) batch = batch with { Words = all };
+                else
+                {
+                    using var scope = InvocationOutput.Reinstate(output);
+                    TellDropped(batch.Words.Count);
+                }
+                return batch.Words;
+            },
             OnProgress = batch.OnProgress is { } progress
                 ? current => progress(current with { Completed = done + current.Completed, Total = batch.Words.Count })
                 : null,
         };
         PanGlossRequest next = rest;
-        if (Prepare(ref next, label, wallClockCap, out var restCap) is { } early) return early;
-        var outcome = await AdmitAsync(next, label, restCap, PanGlossJobClass.Batch, cancellationToken)
+        if (Prepare(ref next, label, wallClockCap, out _) is { } early) return early;
+        // The whole batch's deadline, as every word may have to be parsed again.
+        var outcome = await AdmitAsync(next, label, cap, PanGlossJobClass.Batch, cancellationToken)
             .ConfigureAwait(false);
         if (done == 0 || outcome is not PanGlossOutcome.Completed completed) return outcome;
+        // A run that stages no evidence has no check of its own that its files held still until it ended.
+        if (batch.ArtifactDirectory is null && ParseInputs.TryRead(_executable!, batch) != resumed)
+        {
+            TellDropped(batch.Words.Count);
+            return await AdmitAsync(batch, label, cap, PanGlossJobClass.Batch, cancellationToken)
+                .ConfigureAwait(false);
+        }
         try { return finished.Merge(completed, remaining); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
             or JsonException)
@@ -93,10 +129,14 @@ public sealed partial class PanGlossInvoker
         _ => null,
     };
 
-    private static void TellLaneMove(string why, int done, int remaining)
+    private static void TellLaneMove(string why, int done, int remaining) => Tell(string.Create(CultureInfo.InvariantCulture,
+        $"motif: the parse {why}, so it goes on in the whole-corpus lane: {done} words finished, {remaining} to parse."));
+
+    internal static void TellDropped(int words) => Tell(string.Create(CultureInfo.InvariantCulture,
+        $"motif: the parser or the project changed or could not be read, so all {words} words are parsed again."));
+
+    private static void Tell(string line)
     {
-        var line = string.Create(CultureInfo.InvariantCulture,
-            $"motif: the parse {why}, so it goes on in the whole-corpus lane: {done} words finished, {remaining} to parse.");
         if (InvocationOutput.Capture() is null) Trace.TraceInformation(line);
         else InvocationOutput.Notice(NoticeKinds.Info, line);
     }
