@@ -255,6 +255,7 @@ public static class GenerateBatchQuery
         }
         var found = new Dictionary<int, IReadOnlyList<string>>();
         var finished = false;
+        var parserBusy = false;
         if (probes.Any(p => p is not null))
         {
             var probePath = Path.Combine(scratch, "order-probe.jsonl");
@@ -263,6 +264,7 @@ public static class GenerateBatchQuery
                 "generate-batch-order", cancellationToken, WallClockFor(probes.Count(p => p is not null), request.TimeoutMs))
                 .GetAwaiter().GetResult();
             finished = outcome is PanGlossOutcome.Completed;
+            parserBusy = outcome is PanGlossOutcome.Unavailable { SlotsBusy: true };
             var plan = new Planned(probes, [], false);
             if (File.Exists(probePath))
                 foreach (var text in File.ReadLines(probePath))
@@ -287,7 +289,9 @@ public static class GenerateBatchQuery
                 };
             }
             else if (swapped[index] is not null && !finished)
-                yield return row with { Cause = row.Cause! with { Message = row.Cause.Message + " The reverse-order probe did not finish, so the order was not checked." } };
+                yield return row with { Cause = row.Cause! with { Message = row.Cause.Message + (parserBusy
+                    ? " Parser busy, so the order was not checked."
+                    : " The reverse-order probe did not finish, so the order was not checked.") } };
             else yield return row;
         }
     }

@@ -76,6 +76,25 @@ public sealed class TrialParsimonyRunTests
         Assert.Equal(1, invoker.Calls);
     }
 
+    [Fact]
+    public async Task ASavedSideLeftWaitingByBusySlotsSaysTheParserWasBusy()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(TestTempDirectory.RunRoot, Guid.NewGuid().ToString("N")));
+        var project = Path.Combine(folder.FullName, "p.fwdata");
+        File.WriteAllText(project, "<languageproject />");
+        var rulings = new HumanJudgmentLineageProjection("p", "available", "", "s", "d", [], [], []);
+        var invoker = new FakeInvoker
+        {
+            Respond = _ => new PanGlossOutcome.Unavailable("The slots stayed busy.") { SlotsBusy = true },
+        };
+
+        var result = await new TrialParsimonyRun(invoker, Path.Combine(folder.FullName, "pangloss")).RunAsync("job/1",
+            new TrialParsimonySides(project, new BaselineToken("p", "sha256:" + new string('a', 64), "1", "2026-01-01T00:00:00Z", "sha256:" + new string('b', 64)),
+                rulings, project, rulings), 0, CancellationToken.None);
+
+        Assert.Equal("parser busy: The slots stayed busy.", result.Comparison.NotAvailableReason);
+    }
+
     private sealed class TimingOutInvoker : IPanGlossInvoker
     {
         public int Calls { get; private set; }
