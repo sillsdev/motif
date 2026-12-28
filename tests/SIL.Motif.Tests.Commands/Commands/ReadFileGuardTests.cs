@@ -234,9 +234,6 @@ public sealed class ReadFileGuardTests : IDisposable
             new FormsTransduceRequest(_projectPath, "a", "b", null, ConverterRules: _secretFile), TestActors.Mcp);
         Assert.Equal(RefusalCodes.ReadInputOutsideAllowedRoots, transduce.Refusal!.Code);
 
-        var backlog = BacklogCommands.Import(new ImportBacklogRequest(_projectPath, "1.0", _secretFile), TestActors.Mcp);
-        Assert.Equal(RefusalCodes.ReadInputOutsideAllowedRoots, backlog.Refusal!.Code);
-
         var lexicon = SIL.Motif.Commands.Lexicon.LexiconDocumentImport.Run(
             new LexiconDocumentImportRequest(_projectPath, _secretFile), TestActors.Mcp);
         Assert.Equal(RefusalCodes.ReadInputOutsideAllowedRoots, lexicon.Refusal!.Code);

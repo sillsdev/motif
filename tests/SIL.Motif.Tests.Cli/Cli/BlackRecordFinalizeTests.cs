@@ -5,6 +5,8 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
+using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.LiveHost.Issues;
 using SIL.Motif.Projection.Store;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Store;
@@ -14,7 +16,7 @@ namespace SIL.Motif.Tests.Cli;
 
 /// <summary>
 /// A Proposal is not finalized without a Black record, a stated exemption is
-/// checked against its operations, and every finalized Proposal is tracked by a Backlog item.
+/// checked against its operations, and every finalized Proposal is tracked by an issue in the project.
 /// </summary>
 [Collection(LcmCacheParallelCollections.Group3)]
 public sealed class BlackRecordFinalizeTests : IDisposable
@@ -29,6 +31,8 @@ public sealed class BlackRecordFinalizeTests : IDisposable
         Directory.CreateDirectory(_root);
         using var scratch = pristine.NewScratch();
         _project = scratch.ProjectId.Path;
+        MotifIssueSchema.Create(scratch);
+        new FwDataProjectLoader().SavePrivate(scratch);
         _senseTarget = CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value;
     }
 
@@ -82,8 +86,38 @@ public sealed class BlackRecordFinalizeTests : IDisposable
         Assert.Equal(1, command.ExecuteNonQuery());
     }
 
-    private BacklogItemView Item(string id) =>
-        BacklogCommands.Show(new ShowBacklogItemRequest(Project, V, id)).Value!.Item;
+    private IssueView Item(string id)
+    {
+        var shown = IssueCommands.Show(new ShowIssueRequest(Project, V, id));
+        Assert.True(shown.Succeeded, shown.Refusal?.Message);
+        return shown.Value!.Item;
+    }
+
+    private IReadOnlyList<IssueView> Issues(bool withoutFinalizeFiled = false) =>
+        IssueCommands.List(new ListIssuesRequest(Project, V, WithoutFinalizeFiled: withoutFinalizeFiled)).Value!.Items;
+
+    private void Plan(string proposalId, int rung)
+    {
+        Assert.True(IssueCommands.Add(new AddIssueRequest(Project, V, "Plan", Rung: rung), TestActors.Person).Succeeded);
+        Assert.True(ProposalMetaCommands.LinkProposal(new LinkProposalRequest(Project, V, proposalId, Resolves: "BI-1"),
+            TestActors.Person).Succeeded);
+    }
+
+    // A finalize that succeeds but cannot write the issue: the problem says why and how to repair it.
+    private string FinalizeUntracked(string draft, string id)
+    {
+        var before = File.ReadAllBytes(Project);
+        var finalized = Finalize(draft);
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        Assert.Null(finalized.Value!.TrackedBy);
+        Assert.False(finalized.Value.ItemFiled);
+        Assert.Contains($"proposal link {id} --project <fwdata> --resolves", finalized.Value.TrackingProblem, StringComparison.Ordinal);
+        Assert.Contains("motif issue add --project <fwdata>", finalized.Value.TrackingProblem, StringComparison.Ordinal);
+        Assert.Equal(before, File.ReadAllBytes(Project));
+        using var database = ProjectMotifDatabase.Open(Project);
+        Assert.Equal(ManifestStatus.Proposed, new ProposalRepository(database).Get(CanonicalId.Parse(id)).Status);
+        return finalized.Value.TrackingProblem!;
+    }
 
     [Fact]
     public void FinalizeRefusesAProposalWithNoBlackRecordAndSaysWhatToAdd()
@@ -183,7 +217,7 @@ public sealed class BlackRecordFinalizeTests : IDisposable
     }
 
     [Fact]
-    public void AFinalizeThatPassesFilesATrackingItemCarryingTheRungsAndLinksItWithResolves()
+    public void AFinalizeThatPassesFilesAnIssueMarkedFiledByFinalizeCarryingTheRungs()
     {
         var id = GlossDraft("track");
         Assert.True(Black("track", rung: 3, section: "3.1", tried: ["1:attaches to every verb", "2:no sound conditions it"]).Succeeded);
@@ -198,13 +232,15 @@ public sealed class BlackRecordFinalizeTests : IDisposable
         Assert.Equal([1, 2], item.RungTried);
         Assert.Equal(["Black 3.1"], item.Cites);
         Assert.Contains("rung 3", item.Intent, StringComparison.Ordinal);
-        Assert.Contains(item.Links, link => link.Kind == "resolves" && link.Ref == id);
-        var listed = BacklogCommands.List(new ListBacklogRequest(Project, V)).Value!.Items.Single();
-        Assert.Equal([1, 2], listed.RungTried);
+        Assert.Contains(item.Links, link => link.Kind == "resolved-by" && link.Ref == id);
+        Assert.Equal("finalize", item.FiledBy);
+        Assert.Equal("cli", item.CreatedBy.Split(':')[0]);
+        Assert.Equal("finalize", Assert.Single(Issues()).FiledBy);
+        Assert.Empty(Issues(withoutFinalizeFiled: true));
     }
 
     [Fact]
-    public void AnExemptionIsTrackedToo_WithNoRungOnItsItem()
+    public void AnExemptionIsTrackedToo_WithNoRungOnItsIssue()
     {
         GlossDraft("gl");
         Assert.True(Black("gl", notApplicable: "glosses", reason: "Fixes one gloss").Succeeded);
@@ -219,11 +255,10 @@ public sealed class BlackRecordFinalizeTests : IDisposable
     }
 
     [Fact]
-    public void AProposalThatResolvesAPlannedItemFilesNothingAndWritesTheRecordOntoThatItem()
+    public void AProposalThatResolvesAPlannedIssueFilesNothingAndWritesTheRecordOntoThatIssue()
     {
         var id = GlossDraft("planned");
-        Assert.True(BacklogCommands.Add(new AddBacklogItemRequest(Project, V, "Plan", Rung: 5), TestActors.Person).Succeeded);
-        Assert.True(BacklogCommands.LinkProposal(new LinkProposalRequest(Project, V, id, Resolves: "BI-1"), TestActors.Person).Succeeded);
+        Plan(id, rung: 5);
         Assert.True(Black("planned", rung: 2, section: "3.1", tried: ["1:no category separates them"]).Succeeded);
 
         var finalized = Finalize("planned");
@@ -234,11 +269,12 @@ public sealed class BlackRecordFinalizeTests : IDisposable
         var item = Item("BI-1");
         Assert.Equal(2, item.Rung);
         Assert.Equal([1], item.RungTried);
-        Assert.Single(BacklogCommands.List(new ListBacklogRequest(Project, V)).Value!.Items);
+        Assert.Single(Issues());
+        Assert.Null(item.FiledBy);
     }
 
     [Fact]
-    public void AmendingAProposalKeepsItsRecordAndFilesNoSecondItem()
+    public void AmendingAProposalKeepsItsRecordAndFilesNoSecondIssue()
     {
         var id = GlossDraft("amend");
         Assert.True(Black("amend", rung: 1, section: "2").Succeeded);
@@ -249,7 +285,7 @@ public sealed class BlackRecordFinalizeTests : IDisposable
 
         Assert.True(again.Succeeded, again.Refusal?.Message);
         Assert.False(again.Value!.ItemFiled);
-        Assert.Single(BacklogCommands.List(new ListBacklogRequest(Project, V)).Value!.Items);
+        Assert.Single(Issues());
     }
 
     [Fact]
@@ -261,7 +297,7 @@ public sealed class BlackRecordFinalizeTests : IDisposable
             new FinalizeMove([ManifestStatus.Proposed], ManifestStatus.Withdrawn)), TestActors.Person);
 
         Assert.True(withdrawn.Succeeded, withdrawn.Refusal?.Message);
-        Assert.Empty(BacklogCommands.List(new ListBacklogRequest(Project, V)).Value!.Items);
+        Assert.Empty(Issues());
     }
 
     [Fact]
@@ -283,11 +319,10 @@ public sealed class BlackRecordFinalizeTests : IDisposable
     }
 
     [Fact]
-    public void AnExemptionLeavesTheRungALaneSetOnAPlannedItem()
+    public void AnExemptionLeavesTheRungSetOnAPlannedIssue()
     {
         var id = GlossDraft("keeps");
-        Assert.True(BacklogCommands.Add(new AddBacklogItemRequest(Project, V, "Plan", Rung: 5), TestActors.Person).Succeeded);
-        Assert.True(BacklogCommands.LinkProposal(new LinkProposalRequest(Project, V, id, Resolves: "BI-1"), TestActors.Person).Succeeded);
+        Plan(id, rung: 5);
         Assert.True(Black("keeps", notApplicable: "glosses", reason: "One gloss").Succeeded);
 
         Assert.True(Finalize("keeps").Succeeded);
@@ -296,25 +331,115 @@ public sealed class BlackRecordFinalizeTests : IDisposable
     }
 
     [Fact]
-    public void AFinalizeThatCannotFileItsItemStillSucceedsAndSaysHowToTrackTheProposal()
+    public void AFinalizeOfAProjectHeldByAnApplyIsStillDoneAndSaysHowToTrackTheProposalAfterTheWait()
     {
-        var id = GlossDraft("untracked");
-        Assert.True(Black("untracked", rung: 1, section: "2").Succeeded);
-        // The next item's id is already taken, so filing it breaks a key constraint.
-        Assert.True(BacklogCommands.Add(new AddBacklogItemRequest(Project, V, "Taken"), TestActors.Person).Succeeded);
-        using (var database = ProjectMotifDatabase.Open(Project))
-        using (var connection = database.OpenConnection())
-        using (var command = connection.CreateCommand())
-        {
-            command.CommandText = "UPDATE BacklogItems SET Seq = 0;";
-            Assert.Equal(1, command.ExecuteNonQuery());
-        }
+        var id = GlossDraft("busy");
+        Assert.True(Black("busy", rung: 1, section: "2").Succeeded);
 
-        var finalized = Finalize("untracked");
+        using var lease = ProjectApplyLease.TryAcquire(Project);
+        Assert.NotNull(lease);
+        var attempts = 0;
+        using var hook = ProjectApplyLease.WaitAttemptHook.Set(() => attempts++);
+        FinalizeUntracked("busy", id);
+
+        Assert.True(attempts > 1, $"the write did not wait for the lease ({attempts} attempts)");
+    }
+
+    [Fact]
+    public void AFinalizeWhileAnotherProgramHasTheProjectFileOpenIsStillDone()
+    {
+        var id = GlossDraft("open");
+        Assert.True(Black("open", rung: 1, section: "2").Succeeded);
+
+        var bytes = File.ReadAllBytes(Project);
+        using (new FileStream(Project, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            var finalized = Finalize("open");
+            Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+            Assert.Null(finalized.Value!.TrackedBy);
+            Assert.Contains($"proposal link {id}", finalized.Value.TrackingProblem, StringComparison.Ordinal);
+        }
+        Assert.Equal(bytes, File.ReadAllBytes(Project));
+    }
+
+    [Fact]
+    public void AFinalizeOfAProjectWithoutTheIssueFieldsIsStillDoneAndSaysWhy()
+    {
+        using (var cache = FwDataProjectLoader.AdoptPrivateProject(new FwDataProjectLoader().LoadCache(Project)))
+        {
+            var metadata = (SIL.LCModel.Infrastructure.IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
+            var flids = metadata.GetFieldIds().Where(flid => metadata.GetFieldName(flid).StartsWith("MotifIssue", StringComparison.Ordinal)).ToList();
+            SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor,
+                () => flids.ForEach(metadata.DeleteCustomField));
+            new FwDataProjectLoader().Save(cache, Project);
+        }
+        var id = GlossDraft("plain");
+        Assert.True(Black("plain", rung: 1, section: "2").Succeeded);
+
+        var problem = FinalizeUntracked("plain", id);
+
+        Assert.Contains("project initialize", problem, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RepairingByHandThenFinalizingTheProposalAgainMakesNoSecondIssue()
+    {
+        var id = GlossDraft("repair");
+        Assert.True(Black("repair", rung: 1, section: "2").Succeeded);
+        using (ProjectApplyLease.TryAcquire(Project))
+            FinalizeUntracked("repair", id);
+
+        Plan(id, rung: 1);
+        Assert.True(ProposalCommands.Reopen(new ReopenRequest(Project, V, "repair-again", id), TestActors.Person).Succeeded);
+        var again = Finalize("repair-again");
+
+        Assert.True(again.Succeeded, again.Refusal?.Message);
+        Assert.False(again.Value!.ItemFiled);
+        Assert.Equal("BI-1", again.Value.TrackedBy);
+        Assert.Single(Issues());
+    }
+
+    [Fact]
+    public void AFinalizeWhosePlannedIssueAlreadySaysItAllDoesNotSaveTheProject()
+    {
+        var id = GlossDraft("same");
+        Plan(id, rung: 1);
+        Assert.True(Black("same", rung: 1, section: "2").Succeeded);
+        var before = File.ReadAllBytes(Project);
+
+        var finalized = Finalize("same");
 
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
-        Assert.Null(finalized.Value!.TrackedBy);
-        Assert.Contains($"proposal link {id} --resolves", finalized.Value.TrackingProblem, StringComparison.Ordinal);
+        Assert.Equal("BI-1", finalized.Value!.TrackedBy);
+        Assert.Null(finalized.Value.TrackingProblem);
+        Assert.Equal(before, File.ReadAllBytes(Project));
+    }
+
+    [Fact]
+    public void TheFiledByMarkStaysThroughAnEditUntilItIsCleared()
+    {
+        GlossDraft("mark");
+        Assert.True(Black("mark", rung: 1, section: "2").Succeeded);
+        var filed = Finalize("mark").Value!.TrackedBy!;
+
+        Assert.True(IssueCommands.Edit(new EditIssueRequest(Project, V, filed, Title: "A planned issue"), TestActors.Person).Succeeded);
+        Assert.Equal("finalize", Item(filed).FiledBy);
+
+        Assert.True(IssueCommands.Edit(new EditIssueRequest(Project, V, filed, ClearFiledBy: true), TestActors.Person).Succeeded);
+        Assert.Null(Item(filed).FiledBy);
+        Assert.Single(Issues(withoutFinalizeFiled: true));
+    }
+
+    [Fact]
+    public void AnAgentsFinalizeFilesTheIssueAsAnAgent()
+    {
+        GlossDraft("agent");
+        Assert.True(Black("agent", rung: 1, section: "2").Succeeded);
+
+        var finalized = ProposalCommands.Finalize(new FinalizeRequest(Project, V, "agent"), TestActors.Agent);
+
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        Assert.StartsWith("cli-agent", Item(finalized.Value!.TrackedBy!).CreatedBy, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -326,9 +451,9 @@ public sealed class BlackRecordFinalizeTests : IDisposable
         var refused = ProposalCommands.Finalize(new FinalizeRequest(Project, V, "stale", "not-the-revision"), TestActors.Person);
 
         Assert.False(refused.Succeeded);
-        Assert.Empty(BacklogCommands.List(new ListBacklogRequest(Project, V)).Value!.Items);
+        Assert.Empty(Issues());
         Assert.True(Finalize("stale").Succeeded);
-        Assert.Single(BacklogCommands.List(new ListBacklogRequest(Project, V)).Value!.Items);
+        Assert.Single(Issues());
     }
 
     [Fact]

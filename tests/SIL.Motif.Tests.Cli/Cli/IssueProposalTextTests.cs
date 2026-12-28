@@ -4,8 +4,8 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Cli;
 
-/// <summary>The line <c>backlog show</c> prints for a Proposal.</summary>
-public sealed class BacklogProposalTextTests
+/// <summary>The line <c>issue show</c> prints for a Proposal.</summary>
+public sealed class IssueProposalTextTests
 {
     [Theory]
     [InlineData("", "autonomous", "applied autonomously")]
@@ -14,7 +14,7 @@ public sealed class BacklogProposalTextTests
     [InlineData("Grace", "autonomous", "applied by Grace (autonomous)")]
     public void AnAppliedProposalNamesWhoAppliedItAndAReadableTime(string user, string mode, string words)
     {
-        var proposal = new BacklogProposalItem("id", null, "Stems", "applied", "applied", null, null, null, user,
+        var proposal = new IssueProposalItem("id", null, "Stems", "applied", "applied", null, null, null, user,
             "20261223T123818Z", mode, null);
         var text = Render(proposal);
 
@@ -24,7 +24,7 @@ public sealed class BacklogProposalTextTests
     [Fact]
     public void AStandingReadFromATrialStillSavedIsNotCalledTheOneAtApply()
     {
-        var proposal = new BacklogProposalItem("id", null, "Stems", "applied", "applied",
+        var proposal = new IssueProposalItem("id", null, "Stems", "applied", "applied",
             new TrialStanding(TrialStandingKind.NeedsAnotherTry, null), "job/tried", null, "Grace", "20261223T123818Z", "person", null);
 
         var text = Render(proposal);
@@ -36,7 +36,7 @@ public sealed class BacklogProposalTextTests
     [Fact]
     public void AReceiptTrialWithoutAGateStillReadsAsTheOneWhenApplied()
     {
-        var proposal = new BacklogProposalItem("id", null, "Stems", "applied", "applied",
+        var proposal = new IssueProposalItem("id", null, "Stems", "applied", "applied",
             new TrialStanding(TrialStandingKind.Current, null), "job/at-apply",
             new DateTimeOffset(2026, 12, 24, 10, 0, 0, TimeSpan.Zero), "", "20261224T100500Z", "autonomous", null)
             { TrialFromReceipt = true };
@@ -50,7 +50,7 @@ public sealed class BacklogProposalTextTests
     [Fact]
     public void AnAppliedProposalWithoutATrialSaysNoneRecordedNotNotTriedYet()
     {
-        var proposal = new BacklogProposalItem("id", null, "Guide", "applied", "applied",
+        var proposal = new IssueProposalItem("id", null, "Guide", "applied", "applied",
             new TrialStanding(TrialStandingKind.NotTried, null), null, null, "", "20261224T100500Z", "autonomous", null);
 
         var text = Render(proposal);
@@ -63,25 +63,26 @@ public sealed class BacklogProposalTextTests
     [Fact]
     public void RenderListShowsTotalsGroupsLabelsAndActiveBlockers()
     {
-        var item = new BacklogItemView(
+        var item = new IssueView(
             "BI-2", "Fix suffix", null, null, null, [], null, null, [], [], false, null, 1,
             ["layer:rules", "area:verb"], "open", null, null, true, null, null, null, null, null,
             [
-                new BacklogLinkItem("blocked-by", "BI-1", false, null, false, null),
-                new BacklogLinkItem("blocked-by", "BI-9", false, null, true, null),
+                new IssueLinkItem("blocked-by", "BI-1", false, null, false, null),
+                new IssueLinkItem("blocked-by", "BI-9", false, null, true, null),
             ],
-            [], null, "person", null, "2026-12-24T10:00:00Z", "person", "2026-12-24T10:00:00Z");
-        var response = new BacklogListResponse([item], 5, "cursor-1")
+            [], null, "person", null, "2026-12-24T10:00:00Z", "person", "2026-12-24T10:00:00Z",
+            2, "record", null, null, [], []);
+        var response = new IssueListResponse([item], 5, "cursor-1")
         {
             OpenTotal = 4,
             BlockedTotal = 2,
             GroupBy = "layer:",
-            Groups = [new BacklogGroupCount("layer:rules", 2, 2, 1, 0), new BacklogGroupCount("none", 3, 2, 1, 1)],
+            Groups = [new IssueGroupCount("layer:rules", 2, 2, 1, 0), new IssueGroupCount("none", 3, 2, 1, 1)],
         };
 
-        var text = BacklogRenderer.RenderList(response);
+        var text = IssueRenderer.RenderList(response);
 
-        Assert.Contains("Backlog items 1 of 5 (4 open, 2 blocked):", text, StringComparison.Ordinal);
+        Assert.Contains("Issues 1 of 5 (4 open, 2 blocked):", text, StringComparison.Ordinal);
         Assert.Contains("Groups (layer:):", text, StringComparison.Ordinal);
         Assert.Contains("layer:rules  2 (2 open, 1 blocked)", text, StringComparison.Ordinal);
         Assert.Contains("(layer:rules, area:verb)", text, StringComparison.Ordinal);
@@ -90,7 +91,8 @@ public sealed class BacklogProposalTextTests
         Assert.Contains("More: --cursor cursor-1", text, StringComparison.Ordinal);
     }
 
-    private static string Render(BacklogProposalItem proposal) => BacklogRenderer.RenderItem(new BacklogItemResponse(
-        new BacklogItemView("BI-1", "Gloss", null, null, null, [], null, null, [], [], false, null, 1, [],
-            "closed", null, "done", false, null, null, null, null, null, [], [], null, "", null, "", "", "") { Proposals = [proposal] }));
+    private static string Render(IssueProposalItem proposal) => IssueRenderer.RenderItem(new IssueResponse(
+        new IssueView("BI-1", "Gloss", null, null, null, [], null, null, [], [], false, null, 1, [],
+            "closed", null, "done", false, null, null, null, null, null, [], [], null, "", null, "", "", "",
+            1, "record", null, null, [], []) { Proposals = [proposal] }));
 }

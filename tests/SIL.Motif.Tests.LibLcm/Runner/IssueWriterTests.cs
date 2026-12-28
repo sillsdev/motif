@@ -815,6 +815,25 @@ public sealed class IssueWriterTests : IDisposable
         Assert.Equal("issue.invalid", Code(IssueCommands.Edit(new EditIssueRequest(project, V, "BI-1", RungTried: [0]), As)));
     }
 
+    [Fact]
+    public void AProposalsBlockedByLinkClearsWhenItsIssueCloses()
+    {
+        var project = NewProject();
+        Add(project, "Blocker");
+        var id = CanonicalId.Mint();
+        using (var database = ProjectMotifDatabase.Open(project))
+            new ProposalRepository(database).CreateDraft("waits", id,
+                $$"""{"proposalId":"{{id.Value}}","contractVersions":{},"requires":[],"operations":[]}""", "cli:test");
+        var blocked = ProposalMetaCommands.LinkProposal(new LinkProposalRequest(project, V, "waits", BlockedBy: "BI-1"), TestActors.Person);
+        Assert.True(blocked.Value!.Proposal.Blocked, blocked.Refusal?.Message);
+
+        Ok(IssueCommands.Close(new CloseIssueRequest(project, V, "BI-1", Done: true), As));
+        var after = ProposalMetaCommands.LinkProposal(new LinkProposalRequest(project, V, "waits", Guide: "GDR-1"), TestActors.Person);
+
+        Assert.False(after.Value!.Proposal.Blocked);
+        Assert.True(after.Value.Proposal.Links.Single(l => l.Kind == "blocked-by").Cleared);
+    }
+
     private static MotifIssueNew New(string title, IReadOnlyDictionary<string, string>? data = null) =>
         new(title, null, null, null, "test", null, data ?? new Dictionary<string, string>());
 }

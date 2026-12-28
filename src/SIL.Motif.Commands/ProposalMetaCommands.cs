@@ -149,16 +149,19 @@ public static class ProposalMetaCommands
         var repository = new BacklogRepository(database);
         var links = repository.AllLinks().ToLookup(link => link.OwnerId, StringComparer.OrdinalIgnoreCase);
         var labels = repository.AllItemLabels();
+        // Read only when a link names an issue as a blocker, which clears when that issue is closed.
+        var tree = new Lazy<MotifIssueTree?>(() => IssueCommands.TryReadTree(database.Project));
         return id =>
         {
-            var views = links[id].Select(LinkView).ToList();
+            var views = links[id].Select(link => LinkView(link, tree)).ToList();
             return new ProposalMetaView(id, labels[id].ToList(), views, views.Any(link => link.Kind == BacklogLinkKinds.BlockedBy && !link.Cleared));
         };
     }
 
-    private static IssueLinkItem LinkView(BacklogLinkRow link) => new(link.Kind, link.Ref,
+    private static IssueLinkItem LinkView(BacklogLinkRow link, Lazy<MotifIssueTree?> tree) => new(link.Kind, link.Ref,
         link.Kind is BacklogLinkKinds.BlockedBy or BacklogLinkKinds.FoundDuring or BacklogLinkKinds.FollowUpOf && !ItemPattern.IsMatch(link.Ref),
-        link.Text, link.ClearedUtc is not null, link.Answer);
+        link.Text, link.ClearedUtc is not null || (link.Kind == BacklogLinkKinds.BlockedBy && ItemPattern.IsMatch(link.Ref) &&
+            Find(tree.Value, link.Ref) is { } blocker && MotifIssueStatuses.IsClosed(blocker.Status)), link.Answer);
 
     // The Proposal a name or id means, or a refusal: not found, or not the caller's own over MCP.
     private static Refusal? OwnProposal(MotifDatabase database, BacklogRepository repository, string name, Actor actor, out string id)

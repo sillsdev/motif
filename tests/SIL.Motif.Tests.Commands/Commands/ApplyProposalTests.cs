@@ -10,10 +10,12 @@ using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Settings;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Analysis;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Store;
 using Xunit;
@@ -204,6 +206,106 @@ public sealed class ApplyProposalTests(
 
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         Assert.True(applied.Value!.Applied);
+    }
+
+    // A project with issue fields, a Baseline over it, and two finalizable Drafts, returning the first one's id.
+    private async Task<(string Path, string First)> TrackedProject()
+    {
+        var (path, pending) = await TriedPendingChange("tracked");
+        // A waiting pending change would block the single-Proposal Apply below.
+        Assert.True(PendingChanges.Remove(new RemovePendingChangeRequest(path, ProductVersion, pending.Revision,
+            pending.Changes.Single().ChangeId), TestActors.Person).Succeeded);
+        using (var cache = FwDataProjectLoader.AdoptPrivateProject(new FwDataProjectLoader().LoadCache(path)))
+        {
+            SIL.Motif.LiveHost.Issues.MotifIssueSchema.Create(cache);
+            new FwDataProjectLoader().Save(cache, path);
+        }
+        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path));
+        Assert.True(captured.Succeeded, captured.Refusal?.Message);
+        var ids = new List<string>();
+        foreach (var (name, gloss) in new[] { ("first", "hello"), ("second", "goodbye") })
+        {
+            Assert.True(ProposalCommands.New(new NewDraftRequest(path, ProductVersion, name, "Gloss " + name), TestActors.Person).Succeeded);
+            Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, ProductVersion, name,
+                CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, "en", gloss), TestActors.Person).Succeeded);
+            DraftRationale.Author(path, name, "Gloss " + name, "Changes a gloss.");
+            ids.Add(ProposalCommands.Show(new ShowProposalRequest(path, ProductVersion, name), TestActors.Person).Value!.ProposalId);
+        }
+        return (path, ids[0]);
+    }
+
+    private static void FinalizeAndFileAnIssue(string path, string draft)
+    {
+        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, ProductVersion, draft), TestActors.Person);
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        Assert.True(finalized.Value!.ItemFiled, finalized.Value.TrackingProblem);
+    }
+
+    private async Task AssertTrialStillCurrentAndApplies(string path, string proposalId, string parserPath)
+    {
+        // The standing is read against the parser this process finds, so it must be the one that ran the Trial.
+        using var found = AmbientEnvironment.Push(new Dictionary<string, string?> { [SIL.Motif.Host.Parser.PanGlossExecutable.PathVariable] = parserPath });
+        var shown = IssueCommands.Show(new ShowIssueRequest(path, ProductVersion, "BI-1"));
+        Assert.True(shown.Succeeded, shown.Refusal?.Message);
+        var standing = Assert.Single(shown.Value!.Item.Proposals!).Trial;
+        Assert.True(standing?.Kind == TrialStandingKind.Current, $"{standing}");
+
+        var applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
+            new ApplyProposalRequest(path, proposalId, null, TestActors.Person), parserPath: parserPath)),
+            "Apply to apply the proposal", StepBound);
+
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+        Assert.True(applied.Value!.Applied);
+        Assert.True(applied.Value.Receipt!.BeforeEvidence?.Bound, applied.Value.Receipt.BeforeEvidence?.Reason);
+    }
+
+    [Fact]
+    public async Task FinalizingAnotherProposalWritesAnIssueAndLeavesATriedProposalCurrentAndApplicable()
+    {
+        var (path, first) = await TrackedProject();
+        FinalizeAndFileAnIssue(path, "first");
+        await using (var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(RootFor(path), template.ParserPath)))
+        {
+            await DraftTrials.RunAsync(path, first, [TemplateWord], runner);
+            await Wait.Bound(runner.WhenIdleAsync(), "the in-process runner to go idle", StepBound);
+        }
+        var before = File.ReadAllBytes(path);
+        FinalizeAndFileAnIssue(path, "second");
+
+        Assert.NotEqual(before, File.ReadAllBytes(path));
+        await AssertTrialStillCurrentAndApplies(path, first, template.ParserPath);
+    }
+
+    [Fact]
+    public async Task FinalizingAnotherProposalWhileATrialRunsLeavesThatTrialValid()
+    {
+        var (path, first) = await TrackedProject();
+        FinalizeAndFileAnIssue(path, "first");
+        var folder = Path.Combine(Path.GetDirectoryName(path)!, "held-parser");
+        Directory.CreateDirectory(folder);
+        var parser = FakeParser.Copy(folder);
+        FakeParser.WriteGrammarDigest(parser, new string('b', 64));
+        var started = Path.Combine(folder, "started");
+        var release = Path.Combine(folder, "release");
+        FakeParser.BehaveBesideExecutable(parser, new
+        {
+            subcommands = new Dictionary<string, object>
+            {
+                ["batch"] = new { startedPath = started, holdUntilPath = release, holdTimeoutMs = 120_000 },
+            },
+        });
+        await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(RootFor(path), parser));
+        var trial = DraftTrials.RunAsync(path, first, [TemplateWord], runner);
+        await Wait.ForAsync(() => File.Exists(started) || trial.IsCompleted, Wait.Default);
+        Assert.False(trial.IsCompleted);
+
+        FinalizeAndFileAnIssue(path, "second");
+        Assert.False(trial.IsCompleted);
+        File.WriteAllText(release, "");
+        await Wait.Bound(trial, "the held Trial to finish", StepBound);
+        await Wait.Bound(runner.WhenIdleAsync(), "the in-process runner to go idle", StepBound);
+
+        await AssertTrialStillCurrentAndApplies(path, first, parser);
     }
 
     [Fact]
