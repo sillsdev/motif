@@ -291,7 +291,7 @@ public static class MotifIssuePublisher
                 break;
             case CellarPropertyType.OwningAtomic:
             case CellarPropertyType.ReferenceAtomic:
-                // LibLCM refuses to drop a record's text, so it stays with no paragraphs.
+                // A record's text object may not be null, only empty.
                 if (OwnedText(cache, target, data.get_ObjectProp(hvo, flid)) is { } text) text.ParagraphsOS.Clear();
                 else data.SetObjProp(hvo, flid, 0);
                 break;
