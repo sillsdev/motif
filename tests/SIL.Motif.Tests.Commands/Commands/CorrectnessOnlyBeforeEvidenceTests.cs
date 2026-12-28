@@ -13,6 +13,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Settings;
 using SIL.Motif.Host;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Assess;
@@ -21,6 +22,7 @@ using SIL.Motif.Host.Config;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Projection.Store;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Baselines;
@@ -279,6 +281,7 @@ public sealed class CorrectnessOnlyBeforeEvidenceTests(PristineProjectFixture pr
         var report = applied.Value!.BeforeEvidence!;
         Assert.False(report.Bound);
         Assert.Contains("no Trial after-evidence to bind", report.Reason, StringComparison.Ordinal);
+        Assert.True(report.NoTrial);
         Assert.DoesNotContain("coverage assessment", report.Reason, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -472,6 +475,113 @@ public sealed class CorrectnessOnlyBeforeEvidenceTests(PristineProjectFixture pr
         Assert.True(queued);
         Assert.Null(record);
         Assert.Contains("no correctness measurement", incomplete, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ApplyBindsBeforeEvidenceWhileEveryParserSlotIsHeld()
+    {
+        const string word = "held-slots-word";
+        var parser = NewParser();
+        var (path, pending, _) = await RunTriedProposalAsync(word, parser, ["Correctness"]);
+
+        TrialLimits limits;
+        CommandOutcome<ApplyPendingResult> applied;
+        // A scope of its own, so that holding its slots makes no other test wait.
+        using (AmbientEnvironment.Push(new Dictionary<string, string?>
+        {
+            [MotifSettings.MachineScope] = "held-slots-" + Guid.NewGuid().ToString("N"),
+        }))
+        {
+            using var holder = new MachinePanGlossQueue();
+            var release = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var held = new[] { PanGlossJobClass.Batch, PanGlossJobClass.Small }.Select(jobClass =>
+            {
+                var admitted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var run = holder.RunAsync("holder", (_, _) => { admitted.SetResult(); return release.Task; },
+                    CancellationToken.None, jobClass: jobClass);
+                return (admitted.Task, Run: run);
+            }).ToArray();
+            try
+            {
+                await Wait.Bound(Task.WhenAll(held.Select(lane => lane.Task)), "both parser lanes to be held", StepBound);
+                applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
+                    new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: parser)),
+                    "Apply to return while every parser slot is held", TimeSpan.FromMinutes(1));
+            }
+            finally
+            {
+                release.SetResult(0);
+                await Wait.Bound(Task.WhenAll(held.Select(lane => lane.Run)), "the held lanes to end", StepBound);
+            }
+        }
+
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+        var evidence = applied.Value!.Receipt!.BeforeEvidence!;
+        Assert.True(evidence.Bound, evidence.Reason);
+
+        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path));
+        Assert.True(captured.Succeeded, captured.Refusal?.Message);
+        using (var database = ProjectMotifDatabase.Open(path))
+        {
+            var scope = ScopeCodec.ReadTrial(new AssessmentRepository(database).Get(evidence.AssessmentId!).ScopeJson, "test");
+            limits = new TrialLimits(scope.PerWordLimit, scope.PerWordParserWorkLimit);
+        }
+        var reused = TrialBaselines.Assess(path, [word], RootFor(path), parser, CancellationToken.None, limits);
+        Assert.True(reused.Succeeded, reused.Refusal?.Message);
+        Assert.Equal([evidence.AssessmentId!], reused.Value!.AssessmentIds);
+    }
+
+    [Fact]
+    public async Task AFailedDigestReadLeavesTheApplySucceededAndItsEvidenceUnbound()
+    {
+        var parser = NewParser();
+        var (path, pending, _) = await RunTriedProposalAsync("failed-digest-word", parser, ["Correctness"]);
+        FakeParser.BehaveBesideExecutable(parser,
+            new { subcommands = new { import = new { mode = "fail", standardError = "the digest was refused" } } });
+
+        var applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
+            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: parser)),
+            "Apply to finish", StepBound);
+
+        AssertAppliedButUnbound(path, pending, applied, "the digest was refused");
+        Assert.Contains("the digest was refused", File.ReadAllText(ProjectDiagnosticLog.PathFor(path)),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CancellingTheDigestReadAfterTheCommitLeavesTheApplySucceeded()
+    {
+        var parser = NewParser();
+        var (path, pending, _) = await RunTriedProposalAsync("cancelled-digest-word", parser, ["Correctness"]);
+        var heartbeat = Path.Combine(_root, "digest-heartbeat");
+        FakeParser.BehaveBesideExecutable(parser,
+            new { subcommands = new { import = new { heartbeatPath = heartbeat } } });
+        using var cancellation = new CancellationTokenSource();
+
+        var applying = Task.Run(() => PendingChangesWorkflow.Apply(
+            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person),
+            cancellation.Token, parser));
+        await Wait.UntilAsync(() => File.Exists(heartbeat) || applying.IsCompleted, "the digest read to start", StepBound);
+        Assert.False(applying.IsCompleted, "the Apply ended before it read a digest");
+        cancellation.Cancel();
+        var applied = await Wait.Bound(applying, "Apply to return after the cancel", TimeSpan.FromMinutes(1));
+
+        AssertAppliedButUnbound(path, pending, applied, "cancelled");
+        var log = ProjectDiagnosticLog.PathFor(path);
+        Assert.DoesNotContain("could not be bound", File.Exists(log) ? File.ReadAllText(log) : "",
+            StringComparison.Ordinal);
+    }
+
+    private static void AssertAppliedButUnbound(string path, PendingChangesSnapshot pending,
+        CommandOutcome<ApplyPendingResult> applied, string reason)
+    {
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+        var evidence = applied.Value!.Receipt!.BeforeEvidence!;
+        Assert.False(evidence.Bound);
+        Assert.Contains(reason, evidence.Reason, StringComparison.Ordinal);
+        using var database = ProjectMotifDatabase.Open(path);
+        Assert.Equal(ManifestStatus.Applied,
+            new ProposalRepository(database).Get(CanonicalId.Parse(pending.DraftId!)).Status);
     }
 
     private string NewParser()

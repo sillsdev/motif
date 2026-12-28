@@ -75,6 +75,10 @@ public sealed record BeforeEvidenceReport(
     [property: JsonPropertyName("reason"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reason = null)
 {
     public static BeforeEvidenceReport Unbound(string reason) => new(false, Reason: reason);
+
+    /// <summary>True when the Apply had no Trial evidence to keep, so nothing was lost by not binding.</summary>
+    [JsonIgnore]
+    public bool NoTrial { get; init; }
 }
 
 /// <summary>The declared sets an Apply used, as recorded on the gate Trial, with a digest over them.</summary>

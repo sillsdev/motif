@@ -950,11 +950,13 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
     /// <param name="label">The parser invocation label.</param>
     /// <param name="cancellationToken">Cancels the parser run.</param>
     /// <param name="environmentSet">Optional environment overrides for the parser process.</param>
+    /// <param name="cap">The longest the run may take; null allows a query's safety net.</param>
     internal static (string Digest, bool Whole) ReadGrammarDigest(string executable, string grammarPath, string label,
-        CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? environmentSet = null)
+        CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? environmentSet = null,
+        TimeSpan? cap = null)
     {
         var answered = Run(executable, new PanGlossRequest.ImportDigest(grammarPath) { EnvironmentSet = environmentSet },
-            label, "grammar digest", ParseRunLimits.SecondPassFallbackNet, cancellationToken);
+            label, "grammar digest", cap ?? ParseRunLimits.SecondPassFallbackNet, cancellationToken);
         try
         {
             using var document = JsonDocument.Parse(answered.Output);

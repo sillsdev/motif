@@ -222,8 +222,8 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
 
     /// <summary>
     /// Runs one request at once, contained and recorded as <see cref="RunAsync"/> does, but takes no machine slot and
-    /// does not read the parser's <c>--describe</c>. It is for the parse index alone, so that a query does not wait
-    /// behind a running Trial or Assess; the caller checks the parser's version.
+    /// does not read the parser's <c>--describe</c>. It is for the parse index and grammar digest reads, so that a query
+    /// or a committed Apply does not wait behind a running Trial or Assess; the caller checks the parser's version.
     /// </summary>
     internal static async Task<PanGlossOutcome> RunUnadmittedAsync(string executable, PanGlossRequest request, string label,
         CancellationToken cancellationToken, TimeSpan wallClockCap)

@@ -198,16 +198,20 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
     }
 
     [Fact]
-    public void OnlyTheParseIndexRunsPanGlossWithoutAMachineSlot()
+    public void OnlyTheParseIndexAndDigestReadsRunPanGlossWithoutAMachineSlot()
     {
         var source = Path.Combine(RepoPaths.FindRepoRoot(), "src");
-        var naming = Directory.EnumerateFiles(source, "*.cs", SearchOption.AllDirectories)
+        IEnumerable<string> Naming(string text) => Directory.EnumerateFiles(source, "*.cs", SearchOption.AllDirectories)
             .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
-            .SelectMany(file => Enumerable.Repeat(Path.GetFileName(file),
-                File.ReadAllText(file).Split("RunUnadmittedAsync").Length - 1))
+            .SelectMany(file => Enumerable.Repeat(Path.GetFileName(file), File.ReadAllText(file).Split(text).Length - 1))
             .Order(StringComparer.Ordinal);
-        // The declaration and the one call.
-        Assert.Equal(["PanGlossInvoker.cs", "RealizesParseIndex.cs"], naming);
+
+        // The declaration and the one call, which serves the parse index and the digest read.
+        Assert.Equal(["PanGlossInvoker.cs", "RealizesParseIndex.cs"], Naming("RunUnadmittedAsync"));
+        // The digest read's declaration and three callers: the parse index, Apply and an earlier save's comparison.
+        Assert.Equal(["EarlierSave.cs", "ProposalCommands.cs", "RealizesParseIndex.cs", "RealizesParseIndex.cs"],
+            Naming("ReadGrammarDigest("));
+        Assert.Equal(TimeSpan.FromMinutes(2), PanGlossGrammarDigest.DefaultTimeout);
     }
 
     [RequiresNonWindowsTheory]

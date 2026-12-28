@@ -1522,10 +1522,11 @@ public static partial class ProposalCommands
             "`motif baseline capture --project \"" + fwDataPath + "\"`." };
     }
 
-    internal static CommandOutcome<ApplyProjection> ApplyWithinLease(ApplyRequest request, ProjectApplyLease? lease) =>
+    internal static CommandOutcome<ApplyProjection> ApplyWithinLease(ApplyRequest request, ProjectApplyLease? lease,
+        CancellationToken cancellationToken = default) =>
         ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
             BuildApplyProjection(database, project, request.ProposalId, request.Actor, lease, request.Force, request.Attribution,
-                request.NoBackground));
+                request.NoBackground, cancellationToken));
 
     /// <summary>Lets a test give the calling flow its own loader to control the save; other flows are unaffected.</summary>
     internal static AsyncLocal<Func<FwDataProjectLoader>?> ApplyLoaderOverride { get; } = new();
@@ -2140,24 +2141,32 @@ public static partial class ProposalCommands
 
     private static (VerifiedBeforeBinding? Verified, BeforeEvidenceReport Failure) VerifyBeforeAssessment(
         AssessmentRepository assessments, CanonicalId proposalId, string expectedIntentDigest,
-        AssessmentRecord candidate, LcmCache current, string appliedFwDataPath, string? parserPath)
+        AssessmentRecord candidate, LcmCache current, string appliedFwDataPath, string? parserPath,
+        CancellationToken cancellationToken, Action<Exception> recordFailure)
     {
+        // The change is already committed and receipted, so nothing here may fail the Apply.
         try
         {
             return VerifyBeforeAssessmentCore(assessments, proposalId, expectedIntentDigest,
-                candidate, current, appliedFwDataPath, parserPath);
+                candidate, current, appliedFwDataPath, parserPath, cancellationToken);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
-            JsonException or ArgumentException or InvalidDataException or InvalidOperationException or
-            ReportRefusalException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+            return (null, BeforeEvidenceReport.Unbound(
+                "binding was cancelled after the change was applied, while confirming the applied grammar"));
+        }
+        catch (Exception exception)
+        {
+            try { recordFailure(exception); }
+            catch (Exception) { /* A log that cannot be written must not fail a committed Apply. */ }
             return (null, BeforeEvidenceReport.Unbound("binding failed: " + exception.Message));
         }
     }
 
     private static (VerifiedBeforeBinding? Verified, BeforeEvidenceReport Failure) VerifyBeforeAssessmentCore(
         AssessmentRepository assessments, CanonicalId proposalId, string expectedIntentDigest,
-        AssessmentRecord candidate, LcmCache current, string appliedFwDataPath, string? parserPath)
+        AssessmentRecord candidate, LcmCache current, string appliedFwDataPath, string? parserPath,
+        CancellationToken cancellationToken)
     {
         static (VerifiedBeforeBinding?, BeforeEvidenceReport) Unbound(string reason) =>
             (null, BeforeEvidenceReport.Unbound(reason));
@@ -2238,10 +2247,10 @@ public static partial class ProposalCommands
             ? invocation.GrammarDigestSemantics == PanGlossInterfaceVersions.GrammarDigestSemantics &&
                 PanGlossGrammarDigest.IsDigest(invocation.GrammarDigest)
                 ? invocation.GrammarDigest : null
-            : PanGlossGrammarDigest.Read(parserPath, invocation.SourcePath!, "apply-trial-source-digest");
+            : ReadAppliedDigest(parserPath, invocation.SourcePath!, "apply-trial-source-digest", cancellationToken);
         if (expectedGrammarDigest is null)
             return Unbound("the Trial's after-state grammar digest is unavailable or uses another rule");
-        var appliedGrammarDigest = PanGlossGrammarDigest.Read(parserPath, appliedFwDataPath, "apply-project-digest");
+        var appliedGrammarDigest = ReadAppliedDigest(parserPath, appliedFwDataPath, "apply-project-digest", cancellationToken);
         if (appliedGrammarDigest is null)
             return Unbound("the applied project's grammar digest could not be read");
         if (!string.Equals(appliedGrammarDigest, expectedGrammarDigest, StringComparison.Ordinal))
@@ -2258,6 +2267,15 @@ public static partial class ProposalCommands
         return (new VerifiedBeforeBinding(identity, assessmentIds,
             before.Selection.Words.Count, invocation.PerWordTimeoutMs, before.AssessmentId),
             BeforeEvidenceReport.Unbound("binding did not complete"));
+    }
+
+    // No machine slot, because Apply holds the project lease; null for a partial grammar.
+    private static string? ReadAppliedDigest(string parserPath, string path, string label,
+        CancellationToken cancellationToken)
+    {
+        var (digest, whole) = SIL.Motif.Commands.Queries.PanGlossIndexBuilder.ReadGrammarDigest(
+            parserPath, path, label, cancellationToken, cap: PanGlossGrammarDigest.DefaultTimeout);
+        return whole ? digest : null;
     }
 
     private static bool ShouldFailBindForTest(string fwDataPath) =>
@@ -2292,7 +2310,8 @@ public static partial class ProposalCommands
 
     internal static CommandOutcome<ApplyProjection> BuildApplyProjection(
         MotifDatabase database, ProjectLocator project, string proposalId, Actor actor, ProjectApplyLease? lease,
-        bool force = false, ApplyAttribution? attribution = null, bool noBackground = false)
+        bool force = false, ApplyAttribution? attribution = null, bool noBackground = false,
+        CancellationToken cancellationToken = default)
     {
         LcmCache? cache = null;
         var receiptRecorded = false;
@@ -2629,7 +2648,8 @@ public static partial class ProposalCommands
                 });
                 BeforeEvidenceReport? beforeEvidence;
                 if (candidate is null)
-                    beforeEvidence = BeforeEvidenceReport.Unbound("the Apply had no Trial after-evidence to bind");
+                    beforeEvidence = BeforeEvidenceReport.Unbound("the Apply had no Trial after-evidence to bind")
+                        with { NoTrial = true };
                 else if (!candidateMatchedBaselineBeforeApply)
                     beforeEvidence = BeforeEvidenceReport.Unbound("the live project differed from the Trial's Baseline before Apply");
                 else
@@ -2637,7 +2657,9 @@ public static partial class ProposalCommands
                     var expectedIntentDigest = IntentDigest.Compute(envelope);
                     var bindParserPath = PanGlossExecutable.TryLocate();
                     var (verified, failure) = VerifyBeforeAssessment(assessments, canonicalId,
-                        expectedIntentDigest, candidate, cache, project.FullFwDataPath, bindParserPath);
+                        expectedIntentDigest, candidate, cache, project.FullFwDataPath, bindParserPath,
+                        cancellationToken, exception => ProjectDiagnosticLog.Append(project.FullFwDataPath,
+                            $"Apply of Proposal {id} completed, but its Before evidence could not be bound.", exception));
                     beforeEvidence = failure;
                     if (verified is not null)
                         TryPostApplyStep("Before Assessment binding", bindNext, () =>
