@@ -1,6 +1,6 @@
 {
   "name": "motif_finalize_proposal",
-  "description": "Finalize a Proposal. Finalizes a Draft as an immutable Proposal revision for a person to review. The Draft needs both a short label and a Rationale, and must not leave an Active corpus, word-list or non-word Source without a path. Evidence for unchanged content on the same Baseline remains current.\nCommand: finalize. Agent class: Draft.\nDraftName: The name of the Draft being authored.\nExpectedRevision: The required Draft revision for this write.",
+  "description": "Finalize a Proposal. Finalizes a Draft as an immutable Proposal revision for a person to review; the Draft needs both a short label and a Rationale, and must not leave an Active corpus, word-list or non-word Source without a path. Evidence for unchanged content on the same Baseline remains current. It also tracks the Proposal as an issue, which writes and saves the project; when FieldWorks has it open the Proposal is still finalized and trackingProblem says how to repair the tracking.\nCommand: finalize. Agent class: Draft.\nDraftName: The name of the Draft being authored.\nExpectedRevision: The required Draft revision for this write.",
   "inputSchema": {
     "type": "object",
     "properties": {
