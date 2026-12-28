@@ -187,10 +187,14 @@ public sealed class ProposalTextCheckerTests
     public void RecheckedFindingLinesAfterInsertedBlankLinesMapBackToOriginalInput()
     {
         // End-to-end: pass 1 reads "- ```python" inside the paragraph; pass 2 reads it as a list item with a fence.
-        var checkedText = ProposalTextChecker.Check("Intro.\n- ```python\n  x\n  ```", null, null);
-        Assert.NotEmpty(checkedText.Findings);
-        Assert.Equal("Intro.\n- ```python\n  x\n  ```", checkedText.Text);
-        Assert.Equal(2, checkedText.Findings[0].Line);
+        const string input = "Intro.\n- ```python\n  x";
+        var spaced = ProposalTextChecker.Check("Intro.\n\n- ```python\n  x", null, null);
+        Assert.Equal(3, Assert.Single(spaced.Findings).Line);
+
+        var checkedText = ProposalTextChecker.Check(input, null, null);
+
+        Assert.Equal(input, checkedText.Text);
+        Assert.Equal(2, Assert.Single(checkedText.Findings).Line);
 
         // Multiple inserted blank lines above a finding subtract each inserted line.
         var remapped = ProposalTextChecker.RemapLines(

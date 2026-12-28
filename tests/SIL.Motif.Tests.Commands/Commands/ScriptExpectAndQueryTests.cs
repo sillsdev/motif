@@ -396,8 +396,10 @@ public sealed class ScriptExpectAndQueryTests(PristineProjectFixture pristine) :
             var proposalJson = JsonSerializer.Serialize(new { contractVersions = new Dictionary<string, string>(), proposalId = proposal.Value, operations = Array.Empty<object>() });
             var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference);
             var resultJson = JsonSerializer.Serialize(new { build = TrialBuildCheck.Running(null) }, MotifJson.CreateOptions());
-            new JobRepository(db).RecordInterrupted(jobId, wsKey, "trial", JsonSerializer.Serialize(input, MotifJson.CreateOptions()),
-                resultJson, "2026-01-01T00:00:00Z", JobStatus.Completed);
+            var jobs = new JobRepository(db);
+            jobs.Create(jobId, wsKey, "trial", JsonSerializer.Serialize(input, MotifJson.CreateOptions()), "2026-01-01T00:00:00Z");
+            jobs.Transition(jobId, JobStatus.Running);
+            jobs.Transition(jobId, JobStatus.Completed, resultJson);
             var row = new ParseWordEvidence("pangloss.parse-analysis", 0, DefaultWord, 0, false, true, false, [], []);
             var ledger = TrialReviewEvidence.Interrupt(new TrialReviewLedger(jobId, reference, [new("case-koba", DefaultWord, "analysed", row)], [], []),
                 inputs, "after", "cancelled");
