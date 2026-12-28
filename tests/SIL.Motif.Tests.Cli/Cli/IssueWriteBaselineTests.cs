@@ -62,8 +62,7 @@ public sealed class IssueWriteBaselineTests(PristineProjectFixture pristine) : A
         Assert.Equal("change.refresh-required", DryRunRefusal(id));
     }
 
-    // A process that dies between saving the project and moving the stamp leaves the Baseline stale, never wrong,
-    // and the next capture repairs it.
+    // A process that dies before moving the stamp leaves the Baseline stale, never wrong; a capture repairs it.
     [Fact]
     public void AWriteStoppedBeforeTheStampMovesIsRepairedByACapture()
     {

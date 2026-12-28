@@ -636,7 +636,7 @@ public static partial class IssueCommands
                 return CommandOutcome<string>.Success("");
             });
             if (!moved.Succeeded)
-                ProjectDiagnosticLog.Append(path, "An issue write left the Baseline stale: " + moved.Refusal!.Message);
+                ProjectDiagnosticLog.AppendLine(path, "An issue write left the Baseline stale: " + moved.Refusal!.Message);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
