@@ -628,6 +628,20 @@ public sealed class ApplyPromotionGatingAndSweepTests
     }
 
     [Fact]
+    public void ADeclaredCauseOfLostReadingsReachesTheReceiptWithItsWordCountAndChangesTheDigest()
+    {
+        var group = new SIL.Motif.Contract.Review.TrialLostCause("allomorph:a", 7, ["gamma"], 1, "retired");
+        var digest = AutonomousTrialGate.DeclaredSetsDigest("sha256:abc", [], [], lostReadings: [group]);
+        var stored = new SIL.Motif.Model.Receipts.TrialGateWaiver("review-report/1", "sha256:abc", [], LostReadings: [group]);
+
+        var echo = AutonomousTrialGate.EchoOf(stored)!;
+
+        Assert.Equal((7L, "retired"), (echo.LostReadings![0].WordCount, echo.LostReadings[0].Reason));
+        Assert.Equal(digest, echo.Digest);
+        Assert.NotEqual(AutonomousTrialGate.DeclaredSetsDigest("sha256:abc", [], []), digest);
+    }
+
+    [Fact]
     public void AutonomousApplyRequiresADeclaredGateAndShowsExactToml()
     {
         var id = UsePlainMeasured();
