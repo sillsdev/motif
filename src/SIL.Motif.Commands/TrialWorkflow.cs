@@ -58,6 +58,9 @@ public sealed record TrialEnqueued(JobEnqueuedResponse Job, string? BaselineWarn
 /// </summary>
 public static class TrialWorkflow
 {
+    /// <summary>Observes the flow as the before side starts.</summary>
+    internal static readonly AsyncLocal<Action?> BeforeSideForTests = new();
+
     /// <summary>
     /// Queues <paramref name="request"/> with its Baseline Assessments. A request that already names
     /// <see cref="EnqueueTrialRequest.BaselineAssessmentIds"/> is queued as it stands.
@@ -100,6 +103,10 @@ public static class TrialWorkflow
                     (mode == BaselineMode.Required || baseline.Refusal!.Code == RefusalCodes.ChangeRefreshRequired))
                     return CommandOutcome<TrialEnqueued>.Refused(baseline.Refusal!);
             }
+            // The Baseline and the queue for this project's parse do not use up the wait for a parser slot.
+            using var beforeWait = SIL.Motif.Host.PanGloss.PanGlossSlotWait.BeginRenewingDeadline(
+                "trial before-assess", request.FwDataPath);
+            BeforeSideForTests.Value?.Invoke();
             var expectations = ResolveExpectations(request);
             if (!expectations.Succeeded) return CommandOutcome<TrialEnqueued>.Refused(expectations.Refusal!);
             request = expectations.Value!;
