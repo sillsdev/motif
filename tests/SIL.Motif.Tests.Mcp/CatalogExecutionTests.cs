@@ -31,7 +31,7 @@ public sealed class CatalogExecutionTests
     {
         var trial = AgentTools.All.Single(tool => tool.Name == "motif_trial");
         var wait = AgentTools.All.Single(tool => tool.Name == "motif_jobs_wait");
-        Assert.Contains(typeof(WaitForJobRequest), trial.Requests);
+        Assert.Contains(typeof(EnqueueTrialRequest), trial.Requests);
         Assert.DoesNotContain(typeof(JobsWaitRequest), trial.Requests);
         Assert.Contains(typeof(JobsWaitRequest), wait.Requests);
     }

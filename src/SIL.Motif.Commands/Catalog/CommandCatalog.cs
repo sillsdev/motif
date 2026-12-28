@@ -1821,7 +1821,7 @@ public static class CommandCatalog
 
 
         // JobCommands
-        new CommandDescriptor("dry-run", typeof(EnqueueDryRunRequest), typeof(JobEnqueuedResponse), CommandSurface.Released, AgentClass.Evaluate)
+        new CommandDescriptor("dry-run", typeof(EnqueueDryRunRequest), typeof(DryRunProjection), CommandSurface.Released, AgentClass.Evaluate)
         {
             NeverRecapturesBaseline = true,
             Cli = CliCommandMetadata.FromSyntax("Commands", "dry-run", new CliCommandSyntax(
@@ -1829,50 +1829,10 @@ public static class CommandCatalog
                 [
                     CliCommandSyntax.Opt("project", "<fwdata>", required: true),
                     CliCommandSyntax.Pos("<proposalId>", required: true),
-                    CliCommandSyntax.Flag("wait"),
-                ])),
-        },
-        new CommandDescriptor("dry-run --wait", typeof(WaitForDryRunRequest), typeof(DryRunProjection), CommandSurface.Released, AgentClass.Evaluate)
-        {
-            NeverRecapturesBaseline = true,
-            Cli = CliCommandMetadata.FromSyntax("Commands", "dry-run", new CliCommandSyntax(
-                "dry-run",
-                [
-                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
-                    CliCommandSyntax.Pos("<proposalId>", required: true),
-                    CliCommandSyntax.Flag("wait", required: true),
-                    CliCommandSyntax.Flag("wait-terminal"),
-                    CliCommandSyntax.Opt("wait-timeout-ms", "<ms>"),
-                    CliCommandSyntax.Flag("no-background"),
                     CliCommandSyntax.Flag("effects"),
                 ])),
         },
-        new CommandDescriptor("trial", typeof(EnqueueTrialRequest), typeof(JobEnqueuedResponse), CommandSurface.Released, AgentClass.Evaluate)
-        {
-            Cli = CliCommandMetadata.FromSyntax("Commands", "trial", new CliCommandSyntax(
-                "trial",
-                [
-                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
-                    CliCommandSyntax.Pos("<proposalId>", required: true),
-                    CliCommandSyntax.Opt("scope", "auto|affected|all"),
-                    CliCommandSyntax.Opt("max-words", "<N|all>"),
-                    CliCommandSyntax.Opt("max-seconds", "<seconds>"),
-                    CliCommandSyntax.Nested(false,
-                        new CliOptionSpec("wait", CliOptionKind.Flag),
-                        new CliOptionSpec("wait-terminal", CliOptionKind.Flag),
-                        new CliOptionSpec("wait-timeout-ms", CliOptionKind.Value, Placeholder: "<ms>"),
-                        new CliOptionSpec("no-background", CliOptionKind.Flag),
-                        new CliOptionSpec("expect-loss", CliOptionKind.Value, Placeholder: "<file>"),
-                        new CliOptionSpec("expect-gold-doubled", CliOptionKind.Value, Placeholder: "<file>"),
-                        new CliOptionSpec("expect-capped", CliOptionKind.Value, Placeholder: "<file>"),
-                        new CliOptionSpec("expect-gain", CliOptionKind.Value, Placeholder: "<file>"),
-                        new CliOptionSpec("expect-open", CliOptionKind.Value, Placeholder: "<file>"),
-                        new CliOptionSpec("expect-work", CliOptionKind.Value, Placeholder: "<reason>"),
-                        new CliOptionSpec("cost-top", CliOptionKind.Value, Placeholder: "<n>"),
-                        new CliOptionSpec("verbose", CliOptionKind.Flag)),
-                ])),
-        },
-        new CommandDescriptor("trial --wait", typeof(WaitForJobRequest), typeof(JobStatusResponse), CommandSurface.Released, AgentClass.Evaluate)
+        new CommandDescriptor("trial", typeof(EnqueueTrialRequest), typeof(JobStatusResponse), CommandSurface.Released, AgentClass.Evaluate)
         {
             NeverRecapturesBaseline = true,
             Cli = CliCommandMetadata.FromSyntax("Commands", "trial", new CliCommandSyntax(
@@ -1883,10 +1843,7 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("scope", "auto|affected|all"),
                     CliCommandSyntax.Opt("max-words", "<N|all>"),
                     CliCommandSyntax.Opt("max-seconds", "<seconds>"),
-                    CliCommandSyntax.Flag("wait", required: true),
-                    CliCommandSyntax.Flag("wait-terminal"),
                     CliCommandSyntax.Opt("wait-timeout-ms", "<ms>"),
-                    CliCommandSyntax.Flag("no-background"),
                     CliCommandSyntax.Opt("expect-loss", "<file>"),
                     CliCommandSyntax.Opt("expect-gold-doubled", "<file>"),
                     CliCommandSyntax.Opt("expect-capped", "<file>"),

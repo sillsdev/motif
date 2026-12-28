@@ -172,9 +172,9 @@ public sealed class EvidenceSetReadsTests : IDisposable
     [Fact]
     public void TrialAdviceFillsTheCallAndQuotesAPathWithSpaces()
     {
-        Assert.Equal("motif trial --project \"C:\\My Projects\\Koro.fwdata\" p-1 --wait",
+        Assert.Equal("motif trial --project \"C:\\My Projects\\Koro.fwdata\" p-1",
             TrialAdvice.Command("C:\\My Projects\\Koro.fwdata", "p-1"));
-        Assert.Equal("No Trial is recorded for this Proposal. Run: motif trial --project <fwdata> p-1 --wait", TrialAdvice.None(null, "p-1"));
+        Assert.Equal("No Trial is recorded for this Proposal. Run: motif trial --project <fwdata> p-1", TrialAdvice.None(null, "p-1"));
     }
 
     [Fact]

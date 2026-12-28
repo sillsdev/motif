@@ -56,7 +56,7 @@ public sealed class CaptureBaselineNoBackgroundToolTests(PristineProjectFixture 
     public void NoBackgroundIsOneSharedFieldOnEveryToolThatTakesIt()
     {
         var tools = MotifMcpServer.Expose(ToolProfile.Load("full"));
-        foreach (var name in new[] { "motif_capture_baseline", "motif_assess", "motif_dry_run", "motif_trial" })
+        foreach (var name in new[] { "motif_capture_baseline", "motif_assess" })
         {
             var tool = tools.Single(candidate => candidate.Name == name);
             Assert.True(tool.Tool.InputSchema["properties"]!.AsObject().ContainsKey("no_background"), name);

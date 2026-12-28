@@ -21,7 +21,7 @@ internal static class CliFlagCheck
     // Interpreted: it scans the usage lines once per process, which costs less than compiling it.
     private static readonly Regex FlagWord = new(@"(?<![\w-])--([a-z][a-z0-9-]*)");
 
-    /// <summary>The command words before its first flag, so <c>dry-run --wait</c> joins <c>dry-run</c>.</summary>
+    /// <summary>The command words before its first flag, so a flag form joins its command.</summary>
     private static string Family(string commandName) =>
         string.Join(' ', commandName.Split(' ').TakeWhile(word => !word.StartsWith("--", StringComparison.Ordinal)));
 
@@ -105,7 +105,7 @@ internal static class CliFlagCheck
     private static readonly (string Family, Func<string, bool> Matches, Func<string, string> Remedy)[] RejectedFlags =
     [
         ("apply", flag => flag.StartsWith("expect-", StringComparison.Ordinal) || flag.StartsWith("max-doubled", StringComparison.Ordinal),
-            flag => $"Apply uses the sets declared on its gate Trial. Declare --{flag} on the Trial: 'motif trial ... --wait --expect-loss <file> " +
+            flag => $"Apply uses the sets declared on its gate Trial. Declare --{flag} on the Trial: 'motif trial ... --expect-loss <file> " +
                 "--expect-gold-doubled <file> --expect-capped <file> --expect-gain <file> --expect-open <file> --expect-work <reason>', or afterwards 'motif proposal trial --project <fwdata> " +
                 "<proposalId> --refresh-report [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-open <file>] [--expect-work <reason>]', then run apply again."),
         ("trial", flag => flag is "all-words" or "review-set" or "no-base-sample" or "touched" or "siblings",

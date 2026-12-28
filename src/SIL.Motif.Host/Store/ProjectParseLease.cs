@@ -89,5 +89,13 @@ public sealed class ProjectParseLease : IDisposable
         owner?.Dispose();
     }
 
+    /// <summary>Moves the admission to a new holder; releasing or disposing this one then does nothing.</summary>
+    internal ProjectParseLease? Transfer()
+    {
+        var owner = _owner;
+        _owner = null;
+        return owner is null ? null : new ProjectParseLease(_dataSource, owner);
+    }
+
     public void Dispose() => Release();
 }

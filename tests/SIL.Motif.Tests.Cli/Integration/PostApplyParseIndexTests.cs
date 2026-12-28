@@ -126,7 +126,7 @@ public sealed class PostApplyParseIndexTests(ITestOutputHelper output)
 
                 var query = new[] { "query", "words", "--in", "corpus:" + corpus, "--project", project };
                 await Succeeds([.. query, "--at", proposal, "--vs", "baseline", "--json"]);
-                await Succeeds("dry-run", proposal, "--project", project, "--wait", "--wait-timeout-ms", "60000", "--json");
+                await Succeeds("dry-run", proposal, "--project", project, "--json");
                 await Succeeds("apply", "--proposal", proposal, "--project", project, "--force", "--json");
                 string[] atBaseline = [.. query, "--at", "baseline", "--where", "parse.state not none", "--json"];
                 var stale = await Run(atBaseline);

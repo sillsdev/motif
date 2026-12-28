@@ -263,6 +263,9 @@ internal sealed class TrialJobHandler
     /// <summary>Called once a Trial has committed, with the Baseline it measured; its failures are only reported.</summary>
     internal Action<ClaimedJob, BaselineToken>? AfterCommit { get; set; }
 
+    /// <summary>The parse admission the caller already holds, which the handler then releases.</summary>
+    internal Func<SIL.Motif.Host.Store.ProjectParseLease?>? TakeHeldParseLease { get; set; }
+
     /// <summary>Compares the candidate's Parsimony with the Baseline's; null compares nothing.</summary>
     internal TrialParsimonyRun? Parsimony { get; set; }
 
@@ -465,14 +468,19 @@ internal sealed class TrialJobHandler
         phases.AddRange(TrialJobInput.Parse(claim.Job.InputJson).CliPhases);
         phases.Add(TrialPhaseNames.QueueWait, (DateTimeOffset.UtcNow - DateTimeOffset.Parse(claim.Job.CreatedUtc,
             System.Globalization.CultureInfo.InvariantCulture)).TotalSeconds);
-        var leaseWait = Contention.AwaitParseLease(
-            claim.Database,
-            Contention.Budgets.ProjectParseHandover(),
-            CancellationToken.None);
-        if (leaseWait is ContentionWait<SIL.Motif.Host.Store.ProjectParseLease>.Refused refused)
-            return new JobOutcome(JobStatus.Failed, JobFailureCategory.Unknown,
-                JsonSerializer.Serialize(new { detail = refused.Refusal.Message }));
-        using var parseLease = ((ContentionWait<SIL.Motif.Host.Store.ProjectParseLease>.Held)leaseWait).Lease;
+        var heldLease = TakeHeldParseLease?.Invoke();
+        if (heldLease is null)
+        {
+            var leaseWait = Contention.AwaitParseLease(
+                claim.Database,
+                Contention.Budgets.ProjectParseHandover(),
+                CancellationToken.None);
+            if (leaseWait is ContentionWait<SIL.Motif.Host.Store.ProjectParseLease>.Refused refused)
+                return new JobOutcome(JobStatus.Failed, JobFailureCategory.Unknown,
+                    JsonSerializer.Serialize(new { detail = refused.Refusal.Message }));
+            heldLease = ((ContentionWait<SIL.Motif.Host.Store.ProjectParseLease>.Held)leaseWait).Lease;
+        }
+        using var parseLease = heldLease;
         var workspaceKey = ProjectWorkspaceKey.Compute(project);
         if (!StringComparer.Ordinal.Equals(claim.Job.Kind, TrialKind) ||
             !StringComparer.Ordinal.Equals(claim.Job.ProjectKey, workspaceKey))
@@ -633,6 +641,13 @@ internal sealed class TrialJobHandler
             else
             {
                 droppedGrammar = DroppedGrammar.NotChecked("No grammar check is configured for this Trial.");
+            }
+            // Without the snapshot, finished words are keyed by the candidate file, which each run rebuilds.
+            if (assessor is PanGlossAssessor && importedSnapshot is null)
+            {
+                ReportRerunParsesAll();
+                grammarCheckWarning = string.Join(" ", new[] { grammarCheckWarning, NoSnapshotWarning }
+                    .Where(text => !string.IsNullOrEmpty(text)));
             }
             TrialParsimonyResult? parsimony = null;
             if (candidate.Rulings is { } rulings)
@@ -1265,6 +1280,15 @@ internal sealed class TrialJobHandler
     private static void ReportTrialMaintenanceFailure(string jobId, string action, Exception exception)
     {
         try { InvocationOutput.Notice(NoticeKinds.Warning, $"warning: Trial '{jobId}' could not {action}: {exception}"); }
+        catch (Exception) { }
+    }
+
+    internal const string NoSnapshotWarning = "Reuse is off: the grammar check left no grammar snapshot, " +
+        "so running this Trial again would parse all words again.";
+
+    private static void ReportRerunParsesAll()
+    {
+        try { InvocationOutput.Notice(NoticeKinds.Warning, "warning: " + NoSnapshotWarning); }
         catch (Exception) { }
     }
 

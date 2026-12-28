@@ -24,7 +24,7 @@ This is the one route page for the whole switch. It takes two Drafts, because `f
    motif compose-add-vernacular-writing-system --project language.fwdata --draft add-latin --intent '{"ws":"ta-Latn","name":"Tamil (phonemic)"}'
    motif proposal rationale <proposalId> --project language.fwdata --text "Adds ta-Latn so the grammar can be written in a phonemic script"
    motif finalize --project language.fwdata --draft add-latin
-   motif dry-run --project language.fwdata <proposalId> --wait
+   motif dry-run --project language.fwdata <proposalId>
    ```
 2. A person applies it, with no `--force` and no Trial: a Draft that only adds writing systems changes nothing the parser reads, so Apply needs no Correctness Assessment. It still needs the bound Dry Run above (`apply.dry-run-missing` otherwise).
    ```sh
@@ -60,7 +60,7 @@ This is the one route page for the whole switch. It takes two Drafts, because `f
    ```sh
    motif compose-retire-phoneme --project language.fwdata --draft to-latin --intent '{"phoneme":"<pulli id>","dropReferences":true}'
    ```
-9. Write the Rationale, finalize, and read the Dry Run (`motif dry-run --project language.fwdata <proposalId> --wait`) and Trial (`motif trial --project language.fwdata <proposalId> --wait`). Compare the parse of the same words before and after by wordform; the converted words are different strings, so compare the counts of words that parse, not their text.
+9. Write the Rationale, finalize, and read the Dry Run (`motif dry-run --project language.fwdata <proposalId>`) and Trial (`motif trial --project language.fwdata <proposalId>`). Compare the parse of the same words before and after by wordform; the converted words are different strings, so compare the counts of words that parse, not their text.
 10. A person applies the Proposal. Apply needs a Correctness Assessment from the Trial, or `--force` for a reason a person accepts; without one it refuses with `apply.not-ready` naming what is missing.
     ```sh
     motif apply --proposal <proposalId> --project language.fwdata

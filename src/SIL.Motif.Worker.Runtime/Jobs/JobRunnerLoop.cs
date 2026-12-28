@@ -96,7 +96,12 @@ public sealed class JobRunnerLoop
     internal Task RunClaimedAsync(JobRecord claimed, CancellationToken cancellationToken) =>
         RunOneAsync(claimed, cancellationToken);
 
-    private async Task RunOneAsync(JobRecord claimed, CancellationToken cancellationToken)
+    /// <summary>As above, for a job whose execution lock the caller already holds and this releases.</summary>
+    internal Task RunClaimedAsync(JobRecord claimed, WorkerMutexOwner heldExecution,
+        CancellationToken cancellationToken) => RunOneAsync(claimed, cancellationToken, heldExecution);
+
+    private async Task RunOneAsync(JobRecord claimed, CancellationToken cancellationToken,
+        WorkerMutexOwner? heldExecution = null)
     {
         if (!_handlers.TryGetValue(claimed.Kind, out var handler))
         {
@@ -114,7 +119,7 @@ public sealed class JobRunnerLoop
         using var cleanupScope = PanGlossCleanupScope.Use(cleanup);
         var heartbeat = HeartbeatAsync(claimed, beating.Token, linked,
             () => Interlocked.Exchange(ref claimLost, 1));
-        WorkerMutexOwner? execution = null;
+        var execution = heldExecution;
         ClaimedJob? job = null;
         using var memoryCommand = SIL.Motif.Host.MemoryBudget.Command("job " + claimed.Kind);
         try
@@ -129,7 +134,7 @@ public sealed class JobRunnerLoop
             };
             if (JobClaims.TracksExecution(claimed.Kind))
             {
-                execution = JobClaims.ExecutionLock(job.Database.FullPath, claimed.JobId);
+                execution ??= JobClaims.ExecutionLock(job.Database.FullPath, claimed.JobId);
                 while (!execution.TryAcquire())
                     await Task.Delay(TimeSpan.FromMilliseconds(200), linked.Token).ConfigureAwait(false);
                 var current = new JobRepository(job.Database).Get(claimed.JobId);
@@ -156,7 +161,8 @@ public sealed class JobRunnerLoop
         catch (OperationCanceledException)
         {
             if (Volatile.Read(ref claimLost) == 0 && PersistCleanup())
-                FinishWithDetail(claimed, JobStatus.Cancelled, JobFailureCategory.Cancellation, "The runner stopped.");
+                FinishWithDetail(claimed, JobStatus.Cancelled, JobFailureCategory.Cancellation,
+                    heldExecution is null ? "The runner stopped." : "The command was cancelled before the job finished.");
         }
         catch (Exception exception)
         {

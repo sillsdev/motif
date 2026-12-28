@@ -680,7 +680,7 @@ public sealed class CliOptionParserTests : IDisposable
             "report", "report --list-kinds",
             "parsimony revise", "parsimony retract", "parsimony negative confirm", "parsimony negative retract",
             "selection set-parsimony", "word read-state",
-            "dry-run", "dry-run --wait", "trial", "trial --wait",
+            "dry-run", "trial",
             "proposals", "proposal picture show", "proposal link", "proposal unlink", "proposal black",
             "hypothesis test", "hypothesis link",
             "backlog close", "backlog link", "backlog unlink",
@@ -689,7 +689,7 @@ public sealed class CliOptionParserTests : IDisposable
         [
             "apply --all-pending", "apply --proposal",
             "parsimony revise", "parsimony retract", "parsimony negative confirm", "parsimony negative retract",
-            "dry-run", "dry-run --wait", "trial", "trial --wait",
+            "dry-run", "trial",
         ];
         foreach (var name in all)
             Assert.NotNull(CommandCatalog.Find(name)?.Cli?.Syntax);
@@ -759,12 +759,7 @@ public sealed class CliOptionParserTests : IDisposable
         var dryRunNoBg = CliInProcess.Run(_root, null, true,
             "dry-run", "p", "--project", "p.fwdata", "--no-background", "--json");
         Assert.NotEqual(0, dryRunNoBg.ExitCode);
-        Assert.Contains("--no-background needs --wait", dryRunNoBg.Error, StringComparison.Ordinal);
-
-        var trialExpectNoWait = CliInProcess.Run(_root, null, true,
-            "trial", "p", "--project", "p.fwdata", "--expect-loss", "loss.txt", "--json");
-        Assert.NotEqual(0, trialExpectNoWait.ExitCode);
-        Assert.Contains("--expect-loss needs --wait", trialExpectNoWait.Error, StringComparison.Ordinal);
+        Assert.Contains("always waits", dryRunNoBg.Error, StringComparison.Ordinal);
 
         var badRung = CliInProcess.Run(_root, null, true,
             "proposal", "black", "P1", "--project", "p.fwdata", "--rung", "abc", "--json");

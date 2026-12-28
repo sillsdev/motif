@@ -565,10 +565,12 @@ try
     // Pinned by `ASuccessfulJsonVerbPrintsExactlyOneDocumentAndPickKeepsTheNamedFields`.
     var pickSpec = flags.Remove("pick", out var pickValue) ? pickValue : null;
     var positionals = parsedPositionals;
+    // Trial and Dry Run run inside the command, so there is nothing to wait for or to leave behind.
+    if (verb is "dry-run" or "trial" && AlwaysWaitsRefusal(verb, flags) is { } alwaysWaits)
+        return Usage(alwaysWaits, flags.ContainsKey("json") || asJson);
     var waitForTerminal = flags.ContainsKey("wait-terminal");
-    if (waitForTerminal && !(verb is "dry-run" or "trial" && flags.ContainsKey("wait")) &&
-        !(verb == "jobs" && positionals.FirstOrDefault() == "wait"))
-        return Usage("Use --wait-terminal with dry-run --wait, trial --wait, or jobs wait.", asJson);
+    if (waitForTerminal && !(verb == "jobs" && positionals.FirstOrDefault() == "wait"))
+        return Usage("Use --wait-terminal with jobs wait.", asJson);
     if (flags.ContainsKey("latest") && !(verb == "proposal" && positionals.FirstOrDefault() == "trial"))
         return Usage("Use --latest with proposal trial.", asJson);
     namedProject = flags.TryGetValue("project", out var flaggedProject) ? flaggedProject
@@ -581,10 +583,10 @@ try
     // A switch that promises nothing commits after the command returns must never be ignored or half-read.
     if (flags.Keys.Any(key => key.StartsWith("no-background", StringComparison.Ordinal)) &&
         (flags.Keys.Any(key => key.StartsWith("no-background", StringComparison.Ordinal) && key != "no-background") ||
-         verb is not ("baseline" or "assess" or "dry-run" or "trial" or "apply") ||
+         verb is not ("baseline" or "assess" or "apply") ||
          (verb == "baseline" && positionals.FirstOrDefault() != "capture")))
-        return Usage("--no-background is a switch without a value, taken by baseline capture, assess, dry-run, " +
-            "trial and apply.", flags.ContainsKey("json") || asJson);
+        return Usage("--no-background is a switch without a value, taken by baseline capture, assess and apply.",
+            flags.ContainsKey("json") || asJson);
     if (command is not null && !commandPolicy.IsAvailable(command))
         return RefuseUnavailableCommand(commandName, flags.ContainsKey("json"), error, command);
     if (command is not null && ProposalCommands.AgentHumanOnlyRefusal(command, actor) is { } personOnly)
@@ -1335,55 +1337,32 @@ try
             break;
 
         case "dry-run":
-            var dryRunHasWait = rest.TakeWhile(token => token != "--").Contains("--wait", StringComparer.Ordinal);
-            var dryRunParsed = CliOptionParser.Parse(
-                SyntaxFor(dryRunHasWait ? "dry-run --wait" : "dry-run"), rest, enforceGroups: false);
+            var dryRunParsed = CliOptionParser.Parse(SyntaxFor("dry-run"), rest, enforceGroups: false);
             if (!dryRunParsed.Ok)
-            {
-                if (!dryRunHasWait && rest.TakeWhile(token => token != "--").Contains("--effects", StringComparer.Ordinal))
-                    return Usage("Usage: motif dry-run --project <fwdata> <proposalId> --wait [--effects] [--json]", asJson);
-                if (!dryRunHasWait && rest.TakeWhile(token => token != "--").Contains("--no-background", StringComparer.Ordinal))
-                    return Usage("--no-background needs --wait: the Dry Run is the foreground work, and the command " +
-                        "returns only once it has ended. Usage: motif dry-run --project <fwdata> <proposalId> --wait " +
-                        "[--no-background] [--json]", asJson);
-                return Usage(
-                    "Usage: motif dry-run --project <fwdata> <proposalId> [--wait] [--no-background] [--json]", asJson);
-            }
+                return Usage("Usage: motif dry-run --project <fwdata> <proposalId> [--effects] [--json]", asJson);
             var dryRunProject = dryRunParsed.GetValue("project")!;
             var dryRunProposalId = dryRunParsed.Positionals[0];
-            var dryRunWaitTimeout = JobCommands.DefaultWaitTimeout;
-            if (dryRunHasWait && ParseWaitTimeoutValue(dryRunParsed.GetValue("wait-timeout-ms"),
-                "Usage: motif dry-run --project <fwdata> <proposalId> --wait " +
-                "[--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--effects] [--json]", asJson, out dryRunWaitTimeout) is { } dryRunUsage)
-                return dryRunUsage;
-            result = WaitWithConsoleCancellation(dryRunHasWait, token =>
+            result = RunWithConsoleCancellation(token =>
             {
-                var enqueued = JobCommands.EnqueueDryRun(
-                    new EnqueueDryRunRequest(dryRunProject, CliProductVersion(), dryRunProposalId,
-                        dryRunHasWait && dryRunParsed.GetFlag("no-background")));
-                if (!enqueued.Succeeded) return RenderCommand(enqueued, successAsJson: false);
-                if (!dryRunHasWait)
-                {
-                    startRunner(dryRunProject, Warn);
-                    return RenderCommand(enqueued, successAsJson: false);
-                }
-                var dryRunJobId = enqueued.Value!.JobId;
-                var warnings = RunnerWarnings.Once(Warn);
+                var ran = InCommandJobs.DryRun(
+                    new EnqueueDryRunRequest(dryRunProject, CliProductVersion(), dryRunProposalId),
+                    new InCommandRun(ResolveRoot(), JobRunnerLaunchOptions.ResolveParserPath()), token);
+                if (!ran.Succeeded) return RenderCommand(ran, successAsJson: false);
+                var dryRunJobId = ran.Value!.JobId;
+                if (token.IsCancellationRequested)
+                    return RenderCommand(CancelledInCommand<JobEnqueuedResponse>(
+                        "The Dry Run was cancelled. Run `motif dry-run` again to start it over.", dryRunJobId));
                 var waited = JobCommands.WaitForDryRun(
                     new WaitForDryRunRequest(dryRunProject, CliProductVersion(), dryRunProposalId, dryRunJobId,
-                        dryRunWaitTimeout, waitForTerminal), token,
-                    wakeRunner: () => startRunner(dryRunProject, warnings), reportStall: Progress,
-                    wakeImmediately: true);
+                        JobCommands.DefaultWaitTimeout), CancellationToken.None);
                 return RenderCommand(WriteDryRunEffectsArtifact(waited, dryRunProject, dryRunJobId),
-                    includeEffects: dryRunHasWait && dryRunParsed.GetFlag("effects"));
+                    includeEffects: dryRunParsed.GetFlag("effects"));
             });
             break;
 
         case "trial":
-            const string TrialUsage = "Usage: motif trial --project <fwdata> <proposalId> [--scope auto|affected|all] [--max-words <N|all>] [--max-seconds <seconds>] [--wait] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-gain <file>] [--cost-top <n>] [--json]";
-            var trialHasWait = rest.TakeWhile(token => token != "--").Contains("--wait", StringComparer.Ordinal);
-            var trialParsed = CliOptionParser.Parse(
-                SyntaxFor(trialHasWait ? "trial --wait" : "trial"), rest, enforceGroups: false);
+            const string TrialUsage = "Usage: motif trial --project <fwdata> <proposalId> [--scope auto|affected|all] [--max-words <N|all>] [--max-seconds <seconds>] [--wait-timeout-ms <ms>] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-gain <file>] [--expect-open <file>] [--expect-work <reason>] [--cost-top <n>] [--verbose] [--json]";
+            var trialParsed = CliOptionParser.Parse(SyntaxFor("trial"), rest, enforceGroups: false);
             if (!trialParsed.Ok)
                 return Usage(TrialUsage, asJson);
             var trialProject = trialParsed.GetValue("project")!;
@@ -1413,8 +1392,6 @@ try
             IReadOnlyList<string>? expectedLosses = null;
             if (trialParsed.TryGetValue("expect-loss", out var expectLossPath))
             {
-                if (!trialHasWait)
-                    return Usage("--expect-loss needs --wait: the gate is read when the Trial completes.", asJson);
                 if (GuardInputRead(expectLossPath, trialProject, "expect-loss") is { } lossRefused)
                 {
                     result = RenderCommand(CommandOutcome<object>.Refused(lossRefused));
@@ -1431,8 +1408,6 @@ try
             IReadOnlyList<string>? expectedGoldDoubled = null;
             if (trialParsed.TryGetValue("expect-gold-doubled", out var goldDoubledPath))
             {
-                if (!trialHasWait)
-                    return Usage("--expect-gold-doubled needs --wait: the gate is read when the Trial completes.", asJson);
                 if (GuardInputRead(goldDoubledPath, trialProject, "expect-gold-doubled") is { } doubledRefused)
                 {
                     result = RenderCommand(CommandOutcome<object>.Refused(doubledRefused));
@@ -1445,8 +1420,6 @@ try
             IReadOnlyList<string>? expectedOpen = null;
             if (trialParsed.TryGetValue("expect-open", out var openPath))
             {
-                if (!trialHasWait)
-                    return Usage("--expect-open needs --wait: the gate is read when the Trial completes.", asJson);
                 if (GuardInputRead(openPath, trialProject, "expect-open") is { } openRefused)
                 {
                     result = RenderCommand(CommandOutcome<object>.Refused(openRefused));
@@ -1457,15 +1430,11 @@ try
                 expectedOpen = openLines;
             }
             var expectedWork = trialParsed.GetValue("expect-work");
-            if (expectedWork is not null && !trialHasWait)
-                return Usage("--expect-work needs --wait: the gate is read when the Trial completes.", asJson);
             if (TrialGateEvaluation.WorkReasonProblem(expectedWork) is { } reasonProblem)
                 return Usage(reasonProblem, asJson);
             IReadOnlyList<string>? expectedCapped = null;
             if (trialParsed.TryGetValue("expect-capped", out var expectCappedPath))
             {
-                if (!trialHasWait)
-                    return Usage("--expect-capped needs --wait: the gate is read when the Trial completes.", asJson);
                 if (GuardInputRead(expectCappedPath, trialProject, "expect-capped") is { } cappedRefused)
                 {
                     result = RenderCommand(CommandOutcome<object>.Refused(cappedRefused));
@@ -1482,8 +1451,6 @@ try
             IReadOnlyList<string>? expectedGain = null;
             if (trialParsed.TryGetValue("expect-gain", out var expectGainPath))
             {
-                if (!trialHasWait)
-                    return Usage("--expect-gain needs --wait: the targets are reported when the Trial completes.", asJson);
                 if (GuardInputRead(expectGainPath, trialProject, "expect-gain") is { } gainRefused)
                 {
                     result = RenderCommand(CommandOutcome<object>.Refused(gainRefused));
@@ -1497,48 +1464,41 @@ try
                 }
                 expectedGain = gainList.Value!;
             }
-            if (trialParsed.GetFlag("no-background") && !trialHasWait)
-                return Usage("--no-background needs --wait: the Trial is the foreground work, and the command " +
-                    "returns only once it has ended.", asJson);
             var trialWaitTimeout = JobCommands.DefaultWaitTimeout;
-            if (trialHasWait && ParseWaitTimeoutValue(trialParsed.GetValue("wait-timeout-ms"),
-                "Usage: motif trial --project <fwdata> <proposalId> [--scope auto|affected|all] [--max-words <N|all>] " +
-                "--wait [--max-seconds <seconds>] [--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-gain <file>] [--expect-open <file>] [--expect-work <reason>] [--cost-top <n>] [--verbose] [--json]", asJson, out trialWaitTimeout) is { } trialUsage)
+            if (ParseWaitTimeoutValue(trialParsed.GetValue("wait-timeout-ms"), TrialUsage, asJson,
+                out trialWaitTimeout) is { } trialUsage)
                 return trialUsage;
             var trialResultExit = 0;
-            var trialWarnings = RunnerWarnings.Once(Warn);
             result = RunWithConsoleCancellation(cancellationToken =>
             {
                 using var slotWait = SIL.Motif.Host.PanGloss.PanGlossSlotWait.Begin("trial before-assess", trialProject,
-                    trialHasWait && trialParsed.HasOption("wait-timeout-ms") ? trialWaitTimeout : null);
-                var queued = TrialWorkflow.Enqueue(
+                    trialParsed.HasOption("wait-timeout-ms") ? trialWaitTimeout : null);
+                var keptWords = InCommandJobs.CountWordsKeptFrom(trialProject);
+                var queued = InCommandJobs.Trial(
                     new EnqueueTrialRequest(
-                        trialProject, CliProductVersion(), trialProposalId, trialParsed.GetValue("scope"),
-                        NoBackground: trialHasWait && trialParsed.GetFlag("no-background"))
+                        trialProject, CliProductVersion(), trialProposalId, trialParsed.GetValue("scope"))
                     { BudgetSeconds = trialBudgetSeconds, MaxWords = trialMaxWords, ExpectedLosses = expectedLosses, ExpectedGoldDoubled = expectedGoldDoubled, ExpectedCapped = expectedCapped, ExpectedGain = expectedGain, ExpectedOpen = expectedOpen, ExpectedWork = expectedWork },
-                    ResolveRoot(), null, BaselineMode.BestEffort, cancellationToken,
-                    // A waiting Trial needs a runner; once admitted its cold start overlaps the pre-queue work.
-                    onAdmitted: trialHasWait ? () => startRunner(trialProject, trialWarnings) : null,
+                    new InCommandRun(ResolveRoot(), JobRunnerLaunchOptions.ResolveParserPath()),
+                    BaselineMode.BestEffort, cancellationToken,
+                    onQueued: frozen =>
+                    {
+                        if (frozen.AffectedNote is { } affectedNote)
+                            Note(affectedNote);
+                        if (frozen.BaselineWarning is { } reason)
+                            Warn("warning: the Trial has no Baseline Assessment, so `difference produce` will refuse it: " +
+                                reason);
+                        if (frozen.ParserWarning is { } parserWarning)
+                            Warn("warning: " + parserWarning);
+                    },
                     onProgress: Progress);
+                if (cancellationToken.IsCancellationRequested)
+                    return RenderCommand(CancelledTrial(keptWords(), queued.Value?.Job.JobId));
                 if (!queued.Succeeded)
                     return RenderCommand(CommandOutcome<JobEnqueuedResponse>.Refused(queued.Refusal!), successAsJson: false);
-                if (queued.Value!.AffectedNote is { } affectedNote)
-                    Note(affectedNote);
-                if (queued.Value!.BaselineWarning is { } reason)
-                    Warn(
-                        "warning: the Trial has no Baseline Assessment, so `difference produce` will refuse it: " + reason);
-                if (queued.Value!.ParserWarning is { } parserWarning)
-                    Warn("warning: " + parserWarning);
-                if (!trialHasWait)
-                {
-                    startRunner(trialProject, Warn);
-                    return RenderCommand(CommandOutcome<JobEnqueuedResponse>.Success(queued.Value.Job), successAsJson: false);
-                }
-                var trialJobId = queued.Value.Job.JobId;
+                var trialJobId = queued.Value!.Job.JobId;
                 var waited = JobCommands.WaitForJob(
-                    new WaitForJobRequest(trialProject, trialJobId, CliProductVersion(), trialWaitTimeout, waitForTerminal),
-                    () => startRunner(trialProject, trialWarnings), Progress, cancellationToken,
-                    trialProposal: trialProposalId, wakeImmediately: true);
+                    new WaitForJobRequest(trialProject, trialJobId, CliProductVersion(), trialWaitTimeout),
+                    cancellationToken: CancellationToken.None, trialProposal: trialProposalId);
                 if (waited.Value is { Status: SIL.Motif.Contract.Jobs.JobStatus.Completed })
                 {
                     var reportStarted = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -4568,6 +4528,28 @@ static string JobsUsage() =>
 static T WaitWithConsoleCancellation<T>(bool waitForTerminal, Func<CancellationToken, T> wait) =>
     waitForTerminal ? RunWithConsoleCancellation(wait) : wait(CancellationToken.None);
 
+/// <summary>The usage refusal for a removed wait option, or null when none was given.</summary>
+static string? AlwaysWaitsRefusal(string verb, IReadOnlyDictionary<string, string> flags)
+{
+    string[] removed = verb == "trial"
+        ? ["wait", "wait-terminal", "no-background"]
+        : ["wait", "wait-terminal", "wait-timeout-ms", "no-background"];
+    var given = removed.Where(flags.ContainsKey).Select(name => "--" + name).ToArray();
+    return given.Length == 0 ? null
+        : $"`motif {verb}` always waits for its result and leaves nothing running, so " +
+          string.Join(", ", given) + (given.Length == 1 ? " is not an option." : " are not options.") +
+          " Run it again without " + (given.Length == 1 ? "it." : "them.");
+}
+
+static CommandOutcome<T> CancelledInCommand<T>(string message, string? jobId) where T : class? =>
+    CommandOutcome<T>.Refused(new Refusal(RefusalCodes.AssessmentCancelled, FailureReason.Cancelled, message,
+        jobId is null ? null : new Dictionary<string, string>(StringComparer.Ordinal) { ["jobId"] = jobId }));
+
+static CommandOutcome<SIL.Motif.Contract.Jobs.JobStatusResponse> CancelledTrial(int keptWords, string? jobId) =>
+    CancelledInCommand<SIL.Motif.Contract.Jobs.JobStatusResponse>(
+        $"The Trial was cancelled. It kept {keptWords} finished {(keptWords == 1 ? "word" : "words")} for a rerun " +
+        "of `motif trial` to reuse.", jobId);
+
 static T RunWithConsoleCancellation<T>(Func<CancellationToken, T> run)
 {
     using var cancellation = new CancellationTokenSource();
@@ -4585,8 +4567,9 @@ static T RunWithConsoleCancellation<T>(Func<CancellationToken, T> run)
         OnSignal(130);
     };
     Console.CancelKeyPress += handler;
-    // SIGTERM cancels as Ctrl-C does, so the parser children die with the command.
-    using var terminate = RegisterTerminate(() => OnSignal(143));
+    // SIGTERM and a closed window cancel as Ctrl-C does, so the parser children die with the command.
+    using var terminate = RegisterSignal(System.Runtime.InteropServices.PosixSignal.SIGTERM, () => OnSignal(143));
+    using var hangUp = RegisterSignal(System.Runtime.InteropServices.PosixSignal.SIGHUP, () => OnSignal(129));
     try
     {
         return run(cancellation.Token);
@@ -4597,11 +4580,11 @@ static T RunWithConsoleCancellation<T>(Func<CancellationToken, T> run)
     }
 }
 
-static IDisposable? RegisterTerminate(Action onSignal)
+static IDisposable? RegisterSignal(System.Runtime.InteropServices.PosixSignal signal, Action onSignal)
 {
     try
     {
-        return System.Runtime.InteropServices.PosixSignalRegistration.Create(System.Runtime.InteropServices.PosixSignal.SIGTERM, context =>
+        return System.Runtime.InteropServices.PosixSignalRegistration.Create(signal, context =>
         {
             context.Cancel = true;
             onSignal();

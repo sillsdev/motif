@@ -48,6 +48,9 @@ public sealed class InterruptibleCli : IDisposable
     /// <summary>Sends SIGTERM, as a harness or a unit stop does; Unix only.</summary>
     public bool Terminate() => !HostPlatform.IsWindows && !_child.HasExited && UnixNative.Kill(_child.Id, UnixTerminateSignal) == 0;
 
+    /// <summary>Sends SIGHUP, as a closed terminal does; Unix only.</summary>
+    public bool HangUp() => !HostPlatform.IsWindows && !_child.HasExited && UnixNative.Kill(_child.Id, 1) == 0;
+
     public async Task WaitForExitAsync()
     {
         await _child.Exited.ConfigureAwait(false);

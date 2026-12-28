@@ -248,7 +248,7 @@ internal static class StructuralWhatIf
         return new Plan(step, id, kind, StructuralPrecision.Candidate, note, reading => reading.Any(morph => list.Any(item => item.Matches(morph))));
     }
 
-    private const string NeedsTrial = "run a Trial: finalize the Draft with `motif finalize --project <fwdata> --draft <name>` if it is not a Proposal, then `motif trial --project <fwdata> <proposalId> --wait`";
+    private const string NeedsTrial = "run a Trial: finalize the Draft with `motif finalize --project <fwdata> --draft <name>` if it is not a Proposal, then `motif trial --project <fwdata> <proposalId>`";
 
     private const string GainsNote = "it lists words that may lose a reading and none that would gain one, because the stored parse holds no reading the Baseline lacks";
 

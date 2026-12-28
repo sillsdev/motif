@@ -267,7 +267,7 @@ public static class ProposalTrialReads
         if (report.OpenWords is null && report.OpenWaivedWords is null) return Refuse(new Refusal(
             RefusalCodes.TrialOpenWordsNotRecorded, FailureReason.Refused,
             "This Trial's report does not record which words have no reading, so no list can be written. Run the Trial again: " +
-            "motif trial --project <fwdata> " + report.Pins.ProposalId + " --wait"));
+            "motif trial --project <fwdata> " + report.Pins.ProposalId));
         var lines = (report.OpenWaivedWords ?? [])
             .Concat((report.OpenWords ?? []).Select(word => word + "\tno reading before or after"))
             .Order(StringComparer.Ordinal).ToArray();

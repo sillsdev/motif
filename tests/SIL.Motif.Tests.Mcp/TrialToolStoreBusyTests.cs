@@ -64,7 +64,7 @@ public sealed class TrialToolStoreBusyTests(PristineProjectFixture pristine)
         var entry = AgentTools.All.Single(item => item.Name == "motif_trial");
         var args = new JsonObject
         {
-            ["proposal"] = created.Value.ProposalId, ["job"] = queued.Value!.Job.JobId, ["wait_seconds"] = 60,
+            ["proposal"] = created.Value.ProposalId, ["job"] = queued.Value!.Job.JobId,
         };
 
         // The runner's write lock outlasts the store's busy timeout and is released once the read has been refused.

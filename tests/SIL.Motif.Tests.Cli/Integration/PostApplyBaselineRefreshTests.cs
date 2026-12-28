@@ -57,7 +57,7 @@ public sealed class PostApplyBaselineRefreshTests(PristineProjectFixture pristin
         }
 
         async Task<(int ExitCode, string Output, string Error)> DryRun(string id) =>
-            await Run("dry-run", id, "--project", path, "--wait", "--wait-timeout-ms", "30000", "--json");
+            await Run("dry-run", id, "--project", path, "--json");
 
         async Task AssertWarningsNotRun()
         {

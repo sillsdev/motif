@@ -29,9 +29,9 @@ public sealed class ReadVerbScopeWiringTests : IDisposable
         // A new verb may write the store until it is listed here.
         var expected = new[]
         {
-            "check", "dry-run", "dry-run --wait", "explain", "grammar check", "jobs cancel", "jobs move", "jobs requeue",
+            "check", "dry-run", "explain", "grammar check", "jobs cancel", "jobs move", "jobs requeue",
             "parsimony --dry-run", "parsimony --dry-run --wait", "parsimony --measure all --wait", "parsimony --wait",
-            "trial --wait",
+            "trial",
         };
         var actual = CommandCatalog.All.Where(command => command.Agent != AgentClass.Read && command.NeverRecapturesBaseline)
             .Select(command => command.Name).Order(StringComparer.Ordinal).ToArray();

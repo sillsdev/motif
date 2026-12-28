@@ -112,9 +112,9 @@ public sealed class TwoWritingSystemApplyRealParserTests(PristineProjectFixture 
             var finalized = DraftRationale.Finalize(new FinalizeRequest(path, ProductVersion, draft));
             Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
             var proposal = finalized.Value!.ProposalId;
-            await Succeeds(runner, "dry-run", "--project", path, proposal, "--wait");
+            await Succeeds(runner, "dry-run", "--project", path, proposal);
             // The Trial exits non-zero for the loss; its records are what Apply judges.
-            await RunAsync(runner, "trial", "--project", path, proposal, "--wait", "--wait-timeout-ms", "180000");
+            await RunAsync(runner, "trial", "--project", path, proposal, "--wait-timeout-ms", "180000");
 
             using (var database = ProjectMotifDatabase.Open(path))
                 Assert.Equal(2, new AssessmentRepository(database).ListByProposal(CanonicalId.Parse(proposal))

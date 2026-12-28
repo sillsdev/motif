@@ -8,7 +8,7 @@ public static class TrialAdvice
 {
     /// <summary>The command that records a Trial for <paramref name="proposalId"/> and waits for its report.</summary>
     public static string Command(string? fwDataPath, string proposalId) =>
-        "motif trial --project " + ProjectArg(fwDataPath) + " " + proposalId + " --wait";
+        "motif trial --project " + ProjectArg(fwDataPath) + " " + proposalId;
 
     /// <summary><paramref name="lead"/>, then the command that records the Trial.</summary>
     /// <param name="lead">What the verb could not do, as a sentence that does not name the command.</param>

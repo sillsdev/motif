@@ -297,6 +297,17 @@ internal static class ParseResumeStore
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return false; }
     }
 
+    /// <summary>Every finished word kept in <paramref name="folder"/>, with the key it is kept under.</summary>
+    internal static HashSet<(string Key, string Word)> KeptWords(string folder)
+    {
+        if (!HasFiles(folder)) return [];
+        return Directory.EnumerateFiles(folder, "*" + Extension)
+            .Select(file => Path.GetFileName(file)[..^Extension.Length])
+            .Where(key => key.Length > 0 && key.All(Uri.IsHexDigit))
+            .SelectMany(key => EnumerateKept(folder, key).Select(kept => (key, kept.Word)))
+            .ToHashSet();
+    }
+
     /// <summary>The rows kept under <paramref name="key"/>; a missing, expired, foreign or damaged file has none.</summary>
     internal static IReadOnlyList<KeptParse> Read(string folder, string key) => EnumerateKept(folder, key).ToArray();
 

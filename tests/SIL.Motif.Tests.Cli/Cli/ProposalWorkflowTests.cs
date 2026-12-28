@@ -159,7 +159,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         async Task<(string? Frozen, string? Reported)> Trial(params string[] more)
         {
             var run = await CliInProcess.RunDrainingAsync(CliProcess.CreateStartInfo(_workerRoot, FakeParser.ExecutablePath,
-                false, ["trial", "--project", _fwDataPath, created.Value!.ProposalId, "--wait", "--json", .. more]));
+                false, ["trial", "--project", _fwDataPath, created.Value!.ProposalId, "--json", .. more]));
             Assert.True(run.ExitCode == 0, run.Error + run.Output);
             var jobId = JobProgress.LatestJobId(_fwDataPath, JobCommands.TrialKind)!;
             var read = TrialReviewReads.ReadJobAfterWait(_fwDataPath, MotifProductVersion.CurrentText, created.Value.ProposalId, jobId, TimeSpan.FromMinutes(1));

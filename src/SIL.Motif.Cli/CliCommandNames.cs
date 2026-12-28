@@ -66,8 +66,6 @@ internal static class CliCommandNames
         "project tag" => flags.ContainsKey("set") ? "project tag --set" : prefix,
         "current set" => flags.ContainsKey("clear") ? "current set --clear" : prefix,
         "report" => flags.ContainsKey("list-kinds") ? "report --list-kinds" : prefix,
-        "dry-run" => flags.ContainsKey("wait") ? "dry-run --wait" : prefix,
-        "trial" => flags.ContainsKey("wait") ? "trial --wait" : prefix,
         "parsimony" => flags.ContainsKey("rule-attempts") ? "parsimony --rule-attempts"
             : flags.ContainsKey("dry-run")
                 ? (flags.ContainsKey("wait") ? "parsimony --dry-run --wait" : "parsimony --dry-run")

@@ -91,8 +91,7 @@ public sealed class TrialReviewToolTests
                 new JobRepository(database).Create(jobId, key, kind, input, JobTimestamp.FormatUtc(DateTimeOffset.UtcNow));
                 return CommandOutcome<string>.Success(jobId);
             }).Succeeded);
-            var args = new JsonObject { ["proposal"] = proposal, ["job"] = jobId,
-                ["wait_terminal"] = true, ["wait_seconds"] = 1 };
+            var args = new JsonObject { ["proposal"] = proposal, ["job"] = jobId };
             var entry = AgentTools.All.Single(entry => entry.Name == tool);
 
             var outcome = await entry.Run(context, new ToolArgs(args, entry.ArgumentNames), CancellationToken.None);
@@ -107,22 +106,11 @@ public sealed class TrialReviewToolTests
                 return;
             }
 
-            Assert.Equal(JobStatus.Cancelled.ToString(), status.Value);
+            // An earlier job that has not ended is reported at once: no runner is started and it is left queued.
             Assert.Equal("job.wait-timeout", outcome.Refusal?.Code);
-            var refusal = RefusalMapper.ToResult(outcome.Refusal!);
-            Assert.True(refusal.IsError);
-            var envelope = refusal.StructuredContent!.Value;
-            Assert.Equal("Busy", envelope.GetProperty("reason").GetString());
-            var facts = envelope.GetProperty("facts");
-            Assert.Equal(jobId, facts.GetProperty("jobId").GetString());
-            Assert.Equal("cancelled", facts.GetProperty("status").GetString());
-            Assert.Equal("true", facts.GetProperty("terminal").GetString());
-            Assert.Equal("complete", facts.GetProperty("cleanup").GetString());
-            var next = envelope.GetProperty("next").GetString()!;
-            Assert.Contains("Start a new job", next);
-            Assert.DoesNotContain("call again", next, StringComparison.OrdinalIgnoreCase);
-            Assert.EndsWith("Next: " + next,
-                Assert.IsType<ModelContextProtocol.Protocol.TextContentBlock>(Assert.Single(refusal.Content)).Text);
+            Assert.Equal(jobId, outcome.Refusal!.Facts["jobId"]);
+            Assert.Equal(0, runner.Starts);
+            Assert.Equal(JobStatus.Queued.ToString(), status.Value);
         }
         finally { Directory.Delete(root, recursive: true); }
     }

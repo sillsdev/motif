@@ -42,6 +42,9 @@ public sealed class JobVerbArgvTests(PristineProjectFixture pristine) : IDisposa
         }
     }
 
+    // Set by a test whose command runs its own Trial, which needs a parser that reads this fixture's grammar.
+    private string? _parser;
+
     // A real project with a registered corpus (empty so no parse is needed) and no Baseline.
     private string SeededTrialProject()
     {
@@ -77,72 +80,6 @@ public sealed class JobVerbArgvTests(PristineProjectFixture pristine) : IDisposa
         Assert.Equal(2, result.ExitCode);
         Assert.Equal(FailureReason.NotFound, Envelope(result.Error).Reason);
         Assert.Equal("proposal.not-found", Envelope(result.Error).Code);
-    }
-
-    [Fact]
-    public void DryRunWaitTimesOutWithADistinctFailureWhenNothingClaimsTheJob()
-    {
-        var proposalId = FinalizeOneOperationProposal();
-
-        var result = Run($"dry-run --project \"{Project}\" {proposalId} --wait --wait-timeout-ms 300");
-
-        Assert.NotEqual(0, result.ExitCode);
-        Assert.Contains("Timed out after", result.Error);
-        Assert.Contains("jobs show", result.Error);
-        Assert.DoesNotContain("cancellation", result.Error, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Theory]
-    [InlineData("dry-run")]
-    [InlineData("trial")]
-    public void AWaitThatTimesOutSaysTheJobKeepsRunningAndNamesTheCommandThatResumesTheWait(string verb)
-    {
-        var project = verb == "trial" ? SeededTrialProject() : Project;
-        var proposalId = FinalizeOneOperationProposal(project);
-
-        var result = Run($"{verb} --project \"{project}\" {proposalId} --wait --wait-timeout-ms 0 --json");
-
-        Assert.Equal(3, result.ExitCode);
-        var refusal = Envelope(result.Error[result.Error.IndexOf('{')..]);
-        Assert.Equal("job.wait-timeout", refusal.Code);
-        Assert.Contains("not a failed", refusal.Message, StringComparison.Ordinal);
-        Assert.Contains("jobs wait " + refusal.Detail!["jobId"] + " --project", refusal.Message, StringComparison.Ordinal);
-        Assert.Equal("true", refusal.Detail["startsJob"]);
-        Assert.Contains("jobs wait " + refusal.Detail["jobId"] + " --project", refusal.Next, StringComparison.Ordinal);
-        Assert.DoesNotContain("Repeat this command", refusal.Next, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("motif " + verb, refusal.Next, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
-    public void DryRunWaitWithZeroTimeoutReturnsATypedRefusal()
-    {
-        var proposalId = FinalizeOneOperationProposal();
-
-        var result = Run($"dry-run --project \"{Project}\" {proposalId} --wait --wait-timeout-ms 0 --json");
-
-        Assert.Equal(3, result.ExitCode);
-        Assert.Equal("job.wait-timeout", Envelope(result.Error).Code);
-        Assert.Equal(FailureReason.Busy, Envelope(result.Error).Reason);
-    }
-
-    [Theory]
-    [InlineData("dry-run")]
-    [InlineData("trial")]
-    public void TerminalWaitCancelsTheExactQueuedJobBeforeReturning(string verb)
-    {
-        var project = verb == "trial" ? SeededTrialProject() : Project;
-        var unrelated = Enqueue(project);
-        var proposal = FinalizeOneOperationProposal(project);
-        var result = Run($"{verb} --project \"{project}\" {proposal} --wait --wait-terminal --wait-timeout-ms 0 --json");
-
-        Assert.Equal(3, result.ExitCode);
-        var refusal = Envelope(result.Error[result.Error.IndexOf('{')..]);
-        Assert.Equal("job.wait-timeout", refusal.Code);
-        using var database = ProjectMotifDatabase.Open(project);
-        var jobs = new JobRepository(database);
-        Assert.Equal(JobStatus.Cancelled, jobs.Get(refusal.Detail!["jobId"])!.Status);
-        Assert.Equal("cancelled", refusal.Detail["status"]);
-        Assert.Equal(JobStatus.Queued, jobs.Get(unrelated)!.Status);
     }
 
     [Fact]
@@ -226,18 +163,10 @@ public sealed class JobVerbArgvTests(PristineProjectFixture pristine) : IDisposa
         Assert.Equal("cancelled", refusal.Detail["status"]);
     }
 
-    [Theory]
-    [InlineData("dry-run")]
-    [InlineData("trial")]
-    public void MalformedWaitTimeoutReturnsUsageBeforeStartingWork(string verb)
+    [Fact]
+    public void MalformedWaitTimeoutReturnsUsageBeforeStartingWork()
     {
-        var arguments = verb switch
-        {
-            "dry-run" => $"dry-run --project \"{Project}\" agent_AAECAwQFBgcICQoLDA0ODw " +
-                "--wait --wait-timeout-ms invalid --json",
-            _ => $"trial --project \"{Project}\" agent_AAECAwQFBgcICQoLDA0ODw " +
-                "--wait --wait-timeout-ms invalid --json",
-        };
+        var arguments = $"trial --project \"{Project}\" agent_AAECAwQFBgcICQoLDA0ODw --wait-timeout-ms invalid --json";
 
         var result = Run(arguments);
 
@@ -247,43 +176,43 @@ public sealed class JobVerbArgvTests(PristineProjectFixture pristine) : IDisposa
     }
 
     [Fact]
-    public void EnqueueingATrialOfAFinalizedProposalPrintsAJobIdAndSucceeds()
+    public void ATrialOfAFinalizedProposalRunsItsJobAndReportsTheGate()
     {
+        _parser = FakeParser.ExecutablePath;
         var project = SeededTrialProject();
         var proposalId = FinalizeOneOperationProposal(project);
 
         var result = Run($"trial --project \"{project}\" {proposalId}");
 
-        Assert.Equal(0, result.ExitCode);
+        // The corpus holds no words, so the finished Trial holds and the command exits with the gate's code.
+        Assert.Equal(2, result.ExitCode);
         Assert.Contains("warning: the Trial has no Baseline Assessment", result.Error, StringComparison.Ordinal);
         Assert.Contains("affected: 0 of 0 words", result.Error, StringComparison.Ordinal);
-        Assert.False(string.IsNullOrWhiteSpace(result.Output));
-
-        var jobId = result.Output.Trim();
-        var shown = Run($"jobs show {jobId} --project \"{project}\" --json");
-        Assert.Equal(0, shown.ExitCode);
-        using var document = JsonDocument.Parse(shown.Output);
-        Assert.Equal("trial", document.RootElement.GetProperty("kind").GetString());
+        Assert.Contains("No text was measured", result.Error, StringComparison.Ordinal);
+        AssertTrialCompleted(project);
     }
 
     [Fact]
     public void TrialScopeAllRequestsTheWholeCorpusAndSaysWhy()
     {
+        _parser = FakeParser.ExecutablePath;
         var project = SeededTrialProject();
         var proposalId = FinalizeOneOperationProposal(project);
         var defaultRun = Run($"trial --project \"{project}\" {proposalId}");
         var allRun = Run($"trial --project \"{project}\" {proposalId} --scope all");
         var badRun = Run($"trial --project \"{project}\" {proposalId} --scope some");
 
-        Assert.True(defaultRun.ExitCode == 0, $"Expected exit code 0; got {defaultRun.ExitCode}.{Environment.NewLine}{defaultRun.Error}");
-        Assert.True(allRun.ExitCode == 0, $"Expected exit code 0; got {allRun.ExitCode}.{Environment.NewLine}{allRun.Error}");
+        // Both finish and hold on the empty corpus, which is the gate's exit code and not a usage error.
+        Assert.Contains("No text was measured", defaultRun.Error, StringComparison.Ordinal);
+        Assert.Contains("No text was measured", allRun.Error, StringComparison.Ordinal);
         Assert.NotEqual(0, badRun.ExitCode);
         Assert.Contains("--scope takes 'auto'", badRun.Error, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void EnqueueingATrialOfAnUncommittedDraftPrintsAJobIdAndSucceeds()
+    public void ATrialOfAnUncommittedDraftRunsItsJob()
     {
+        _parser = FakeParser.ExecutablePath;
         var project = SeededTrialProject();
         var created = Run($"new --project \"{project}\" --draft d2");
         Assert.Equal(0, created.ExitCode);
@@ -295,8 +224,8 @@ public sealed class JobVerbArgvTests(PristineProjectFixture pristine) : IDisposa
 
         var result = Run($"trial --project \"{project}\" {proposalId}");
 
-        Assert.Equal(0, result.ExitCode);
-        Assert.False(string.IsNullOrWhiteSpace(result.Output));
+        Assert.Equal(2, result.ExitCode);
+        AssertTrialCompleted(project);
     }
 
     [Fact]
@@ -307,6 +236,13 @@ public sealed class JobVerbArgvTests(PristineProjectFixture pristine) : IDisposa
         Assert.Equal(2, result.ExitCode);
         Assert.Equal(FailureReason.NotFound, Envelope(result.Error).Reason);
         Assert.Contains("not found", result.Error);
+    }
+
+    private static void AssertTrialCompleted(string project)
+    {
+        var jobId = JobProgress.LatestJobId(project, JobCommands.TrialKind);
+        Assert.NotNull(jobId);
+        Assert.Equal(JobStatus.Completed, JobProgress.Read(project, jobId).Status);
     }
 
     private string FinalizeOneOperationProposal(string? project = null)
@@ -470,6 +406,8 @@ public sealed class JobVerbArgvTests(PristineProjectFixture pristine) : IDisposa
         // This suite asserts on the queue with nothing claiming it; a real kicked runner would race it.
         start.Environment[MotifSettings.WorkerRoot] = _root;
         start.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
+        if (_parser is not null)
+            start.Environment[SIL.Motif.Host.Parser.PanGlossExecutable.PathVariable] = _parser;
         return start;
     }
 

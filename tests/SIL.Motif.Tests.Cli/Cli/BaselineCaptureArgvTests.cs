@@ -86,8 +86,6 @@ public sealed class BaselineCaptureArgvTests : IDisposable
     [Theory]
     [InlineData("baseline capture --project x.fwdata --no-background=false")]
     [InlineData("assess --project x.fwdata --no-background=false")]
-    [InlineData("dry-run --project x.fwdata P --wait --no-background=false")]
-    [InlineData("trial --project x.fwdata P --wait --no-background=0")]
     [InlineData("apply --project x.fwdata --no-background=false")]
     [InlineData("baseline refresh-please --project x.fwdata --no-background")]
     public void ANoBackgroundValueIsRefusedNotTreatedAsTrue(string command)
@@ -96,17 +94,6 @@ public sealed class BaselineCaptureArgvTests : IDisposable
 
         Assert.Equal(1, result.ExitCode);
         Assert.Contains("--no-background is a switch without a value", result.Error, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData("dry-run --project x.fwdata P --no-background")]
-    [InlineData("trial --project x.fwdata P --no-background")]
-    public void ForegroundDryRunAndTrialNeedWait(string command)
-    {
-        var result = Run(command);
-
-        Assert.Equal(1, result.ExitCode);
-        Assert.Contains("--no-background needs --wait", result.Error, StringComparison.Ordinal);
     }
 
     [Theory]

@@ -21,7 +21,7 @@ Every command takes `--project <p>.fwdata`; there is no current project.
    [references/find-project.md](references/find-project.md)
 2. **Draft.** `motif new --draft <name>`, one `compose-*` verb per change, `motif proposal rationale`.
    [references/draft.md](references/draft.md)
-3. **Trial and gate.** `motif dry-run`, `motif trial --wait`, then `motif proposal trial` to read it.
+3. **Trial and gate.** `motif dry-run`, `motif trial`, then `motif proposal trial` to read it.
    [references/trial-and-gate.md](references/trial-and-gate.md)
 4. **Revise.** `motif remove-operations`, the replacement `compose-*`, then Dry Run and Trial again.
    [references/revise.md](references/revise.md)

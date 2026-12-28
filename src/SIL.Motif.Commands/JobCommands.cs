@@ -59,7 +59,7 @@ public static class JobCommands
     /// <summary>The durable kind a queued Trial carries.</summary>
     public const string TrialKind = "trial";
 
-    /// <summary><c>--wait</c>'s default bound before it gives up and reports the job still unfinished.</summary>
+    /// <summary>The default bound of a wait for a job before it reports the job still unfinished.</summary>
     public static readonly TimeSpan DefaultWaitTimeout = Contention.Budgets.JobWaitDefaultTimeout;
 
     // A Dry Run or Trial measures the stored Baseline; one older than the saved project would test the old grammar.
@@ -119,9 +119,10 @@ public static class JobCommands
             var input = new DryRunJobInput(DryRunJobInput.CurrentSchemaVersion,
                 FrozenProposalRevision.Create(proposalJson), prerequisites, source) { NoBackground = request.NoBackground };
             var jobs = new JobRepository(database);
-            var jobId = CanonicalId.Mint("job/").Value;
             var inputJson = JsonSerializer.Serialize(input, MotifJson.CreateOptions());
-            var created = jobs.Create(jobId, workspaceKey, DryRunKind, inputJson, NowStamp());
+            var created = request.Claim is { } claim
+                ? jobs.CreateClaimed(workspaceKey, DryRunKind, inputJson, NowStamp(), claim)
+                : jobs.Create(CanonicalId.Mint("job/").Value, workspaceKey, DryRunKind, inputJson, NowStamp());
             return CommandOutcome<JobEnqueuedResponse>.Success(
                 new JobEnqueuedResponse(created.JobId, DryRunKind, workspaceKey));
         });
@@ -259,7 +260,7 @@ public static class JobCommands
                     "The Proposal changed after its review inputs were captured. Queue the Trial again."));
 
             var jobs = new JobRepository(database);
-            var jobId = CanonicalId.Mint("job/").Value;
+            var jobId = request.Claim?.JobId ?? CanonicalId.Mint("job/").Value;
             var workspaceKey = ProjectWorkspaceKey.Compute(project);
             if (StaleBaselineRefusal(project, new BaselineRepository(database).GetCurrentPublished(workspaceKey), "Trial")
                 is { } staleBaseline)
@@ -346,7 +347,8 @@ public static class JobCommands
             var inputJson = JsonSerializer.Serialize(input, MotifJson.CreateOptions());
             var stamped = JobParserPin.Stamp(inputJson, parserPath);
             if (stop is null)
-                return QueueTrial(jobs, record, jobId, workspaceKey, stamped, request.BaselineAssessmentIds, admission);
+                return QueueTrial(jobs, record, jobId, workspaceKey, stamped, request.BaselineAssessmentIds, admission,
+                    request.Claim);
             var status = stop.Reason == FailureReason.StoppedByBudget ? JobStatus.StoppedByBudget :
                 stop.Reason == FailureReason.Cancelled ? JobStatus.Cancelled : JobStatus.Failed;
             try
@@ -412,14 +414,14 @@ public static class JobCommands
     // The job is inserted only if the Proposal, or the Draft the Trial was read from, still exists in that write.
     internal static CommandOutcome<JobEnqueuedResponse> QueueTrial(JobRepository jobs, ProposalRecord record,
         string jobId, string workspaceKey, string stampedInput, IReadOnlyList<string>? requiredAssessments,
-        ProjectParseLease? admission = null)
+        ProjectParseLease? admission = null, InCommandClaim? claim = null)
     {
         try
         {
             var created = jobs.CreateTrial(jobId, workspaceKey, stampedInput, NowStamp(), requiredAssessments,
                 record.ProposalId, record.DraftName, admission,
                 record.DraftName is null ? null : record.ProposalJson,
-                record.DraftName is null ? record.IntentDigest : null);
+                record.DraftName is null ? record.IntentDigest : null, claim);
             return CommandOutcome<JobEnqueuedResponse>.Success(
                 new JobEnqueuedResponse(created.JobId, TrialKind, workspaceKey));
         }
@@ -721,8 +723,10 @@ public static class JobCommands
             var (trialProgress, stageProgress) = DecodeProgress(JobCleanupProgress.PublicProgress(job.ProgressJson));
             if (JobStateMachine.IsTerminal(job.Status) && stageProgress?.Stage == "waiting-for-parser-slot")
                 stageProgress = null;
-            var lost = HasLostItsClaim(job);
-            var shown = lost && !trackExecution ? StatusAfterRecovery(job, new BaselineRepository(database)) : job.Status;
+            var abandoned = InCommandClaim.IsAbandoned(database, job);
+            var lost = !abandoned && HasLostItsClaim(job);
+            var shown = abandoned ? JobStatus.Interrupted
+                : lost && !trackExecution ? StatusAfterRecovery(job, new BaselineRepository(database)) : job.Status;
             return CommandOutcome<JobStatusResponse>.Success(new JobStatusResponse(job.JobId, job.ProjectKey, true,
                 job.Kind, shown, job.Attempt, job.UpdatedUtc, job.CancellationRequested, job.FailureCategory,
                 job.Version, entry.Value.QueueOrder)
