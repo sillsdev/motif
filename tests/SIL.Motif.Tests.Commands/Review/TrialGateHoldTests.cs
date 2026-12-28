@@ -770,7 +770,8 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
     [InlineData(new[] { 1, 3 })]
     public void AGoldWordThatLosesAReadingAndKeepsAnotherHoldsEvenAtAnEqualCount(int[] after)
     {
-        var report = ReportOf([Word("w", [1, 2], after)], Gold("w"));
+        using var fixture = new SqliteProjectFixture();
+        var report = ReadHeld(fixture.Project, PublishGold(fixture.Project, Word("w", [1, 2], after)));
 
         var hold = Assert.Single(report.Report.Gate!.Holds!, item => item.Kind == TrialHoldKind.LostGoldReadings);
         Assert.Equal("--expect-lost-reading", hold.Waiver);
@@ -793,9 +794,8 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
     public void OneDeclaredCauseClearsEveryWordThatLostItAndNoOtherCauseAndNoLostWord()
     {
         using var fixture = new SqliteProjectFixture();
-        var proposal = Publish(fixture.Project,
-            [Word("one", [1, 2], [1]), Word("two", [3, 2], [3]), Word("other", [1, 4], [1]), Word("gone", [2], [])],
-            memberships: Gold("one", "two", "other", "gone"));
+        var proposal = PublishGold(fixture.Project,
+            Word("one", [1, 2], [1]), Word("two", [3, 2], [3]), Word("other", [1, 4], [1]), Word("gone", [2], []));
         var first = ReadHeld(fixture.Project, proposal);
         var shared = Assert.Single(Holding(first), group => group.WordCount == 2);
         Assert.Equal(["one", "two"], shared.Words);
@@ -818,7 +818,7 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
     public void ALineThatNamesNoCauseIsRefused()
     {
         using var fixture = new SqliteProjectFixture();
-        var proposal = Publish(fixture.Project, [Word("w", [1, 2], [1])], memberships: Gold("w"));
+        var proposal = PublishGold(fixture.Project, Word("w", [1, 2], [1]));
         var file = Path.Combine(fixture.Root, "lost.txt");
         File.WriteAllLines(file, ["w\tintended"]);
 
@@ -827,6 +827,13 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
 
         Assert.False(refused.Succeeded);
         Assert.Contains("--expect-lost-reading line 1", refused.Refusal!.Message, StringComparison.Ordinal);
+    }
+
+    // The declared set's own word is measured too, so only the change under test can hold.
+    private static string PublishGold(string project, params ProposalCompareExports.FormSpec[] forms)
+    {
+        DeclareSets(project, 1);
+        return Publish(project, [.. forms, Word("same", [9], [9])], freeze: true);
     }
 
     private static AvailableTrialResult ReadHeld(string project, string proposal)

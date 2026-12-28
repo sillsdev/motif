@@ -432,7 +432,7 @@ public sealed class TrialGateEvidenceTests
                 null, []),
             new ReadingMorpheme(Canonical(affix), listed.Length == 1 ? Canonical(listed[0]) : null,
                 listed.Length == 1 ? [] : [.. listed.Select(Canonical)],
-                listed.Length == 1 ? ReadingSenseStatus.Resolved : ReadingSenseStatus.Unresolved, Canonical(affix + 100),
+                listed.Length == 1 ? ReadingSenseStatus.Resolved : ReadingSenseStatus.Ambiguous, Canonical(affix + 100),
                 Canonical(affix + 200), null, false, null, []),
         ]);
         return new(signature.Id, side, IdentityState.Exact,

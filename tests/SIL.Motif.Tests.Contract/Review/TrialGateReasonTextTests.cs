@@ -127,18 +127,21 @@ public sealed class TrialGateReasonTextTests
     [Fact]
     public void EveryKindTheReportCanHaveIsTypedWithItsCountAndASampleOfWords()
     {
-        var gate = Gate(string.Join(' ', Holds.Select(hold => hold.Name).Where(name => name is not ("lost" or "lost-expected" or "no-words"))));
+        var gate = Gate(string.Join(' ', Holds.Select(hold => hold.Name).Where(name => name is not ("lost" or "lost-expected" or "no-words" or "lost-reading"))));
         var held = gate.Holds!.Single(hold => hold.Kind == TrialHoldKind.HeldWords);
 
         Assert.Equal(Enum.GetValues<TrialHoldKind>().Except(
                 [TrialHoldKind.LostWords, TrialHoldKind.NoMeasuredWords, TrialHoldKind.StoppedWords, TrialHoldKind.DroppedGrammar,
-                    TrialHoldKind.UncheckedGrammar]),
+                    TrialHoldKind.UncheckedGrammar, TrialHoldKind.LostGoldReadings]),
             gate.Holds!.Select(hold => hold.Kind).Order());
         Assert.Equal(25, held.Count);
         Assert.Equal(TrialGateEvaluation.MaxNamedHeldWords, held.Words.Count);
         Assert.Equal("--expect-gold-doubled", held.Waiver);
         Assert.Equal(TrialHoldKind.LostWords, Assert.Single(Gate("lost").Holds!).Kind);
         Assert.Equal(TrialHoldKind.NoMeasuredWords, Assert.Single(Gate("no-words").Holds!).Kind);
+        // A report that judges lost readings names its losses, so this kind never sits beside unnamed lost words.
+        var lostReading = Assert.Single(Gate("lost-reading").Holds!);
+        Assert.Equal((TrialHoldKind.LostGoldReadings, "--expect-lost-reading"), (lostReading.Kind, lostReading.Waiver));
         Assert.Equal("--expect-capped", Assert.Single(Gate("stopped-budget").Holds!).Waiver);
         Assert.Null(Assert.Single(Gate("stopped").Holds!).Waiver);
     }
