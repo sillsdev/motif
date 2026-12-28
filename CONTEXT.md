@@ -430,7 +430,7 @@ A judgement by a person or by the Motif assistant on one analysis, in FieldWorks
 _Avoid_: rejected, grade, verdict, no opinion, status
 
 **Attestation**:
-The Motif assistant's approving evaluation of one analysis that no person has decided, recorded by the Motif assistant agent, a non-human FieldWorks agent kept apart from a person's Opinion as FieldWorks keeps the parser's apart. For a word FieldWorks does not hold, it is kept in the Motif store. It is never protected as approved: losing an attested reading is an Alert, not a regression, until a person Promotes it. "Attested" names only this tier; a person's Approved analysis is an **approved** word, never an attested one.
+The Motif assistant's approving evaluation of one analysis that no person has decided, recorded by the Motif assistant agent, a non-human FieldWorks agent kept apart from a person's Opinion as FieldWorks keeps the parser's apart. For a corpus word, its record is a paragraph in the Source's Decisions Text. It is never protected as approved: losing an attested reading is an Alert, not a regression, until a person Promotes it. "Attested" names only this tier; a person's Approved analysis is an **approved** word, never an attested one.
 It is about a reading, not a place: the machine's choice at one place is a **Pick**, never an Attestation.
 _Avoid_: Assistant Opinion, agent approval, AI opinion, draft opinion
 
@@ -443,7 +443,7 @@ The Motif assistant's disapproving evaluation of one analysis that no person has
 _Avoid_: Assistant Disapproval, agent rejection, AI veto, flag
 
 **Promote**:
-A person adopts Attestations or Objections as their own Opinions (Approved or Disapproved), one at a time or a signature group at a time. Each becomes a person's Opinion in FieldWorks, and a word FieldWorks does not hold enters its Source's Decisions Text.
+A person adopts Attestations or Objections as their own Opinions (Approved or Disapproved), one at a time or a signature group at a time. Each becomes a person's Opinion in FieldWorks. A corpus word is already in its Source's Decisions Text, where a new paragraph records the person's decision.
 _Avoid_: Endorse, accept, ratify
 
 **Approve** (an Occurrence):
@@ -1092,7 +1092,7 @@ A named, reusable question over one or more Sources whose answers a person reads
 _Avoid_: Recipe, corpus group, approval rule, run
 
 **Decisions Text**:
-A Source's permanent Motif Text, `Motif · Decisions · <source>` in the Genre "Motif". It holds, in their sentences, the words people decided about that no human Text holds, each with a note pointing back to its place in the Source. A decision adds its word in the same Apply, and only a person removes a paragraph. It splits into a new Text at 2,000 paragraphs, and it also receives the pinned paragraphs of a retired Exhibit or a dissolved Corrections Text.
+A Source's permanent Motif Text, `Motif · Decisions · <source>` in the Genre "Motif", and the record of every decision about the Source's words, a person's or an agent's. Each decision is one paragraph: the word, in its sentence where one is known, a Text Markup Tag naming the decision, and a note saying who decided, why, and where the word stands in the Source. No count reads it. Only a person removes a paragraph. It splits into a new Text at 2,000 paragraphs, and it also receives the pinned paragraphs of a retired Exhibit or a dissolved Corrections Text.
 _Avoid_: bucket, decisions harvester, archive, hypothesis ledger (a different thing)
 
 **Exhibit**:
@@ -1125,7 +1125,7 @@ _Avoid_: token, Wordform (for the instance), analysis, word place, Source place
 **Disposition**:
 A word type's final state in a Corpus: approved, parsed, or decided to need no analysis, such as punctuation, a
 numeral or a misspelling. A Corpus is done when every word type in it has a Disposition. Decisions about non-words
-live in the Motif store, project-wide and keyed by word type (NFD form), so one decision covers the type in every Corpus. The word types are counted with the FieldWorks-rule tokeniser, and the Source index
+live in the Decisions Texts and hold project-wide by word type (NFD form), so one decision covers the type in every Corpus. The word types are counted with the FieldWorks-rule tokeniser, and the Source index
 uses the same one. A person's choice on a Parsimony recommendation is a **Ruling**, not a Disposition.
 _Avoid_: word state, word ledger, status, Ruling
 

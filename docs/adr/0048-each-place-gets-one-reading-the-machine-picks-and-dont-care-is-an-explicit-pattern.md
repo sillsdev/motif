@@ -57,7 +57,7 @@ Also settled by the owner: a translation is its own Source, linked to the origin
 
 - ADR 0044: a pattern was made to excuse doubled words and to be matched by morpheme identity. It now also says what one item counts as, and alignment uses it (D3 above). Its matching, staleness and approval rules are unchanged. ADR 0044 carries a pointer here.
 - CONTEXT.md: **Ambiguity Pattern** gains the counting and alignment sentence; **Pick** is new; **Attestation** says it is about a reading and is not a Pick; **Accounted-for** says a Pick never accounts for a doubled word.
-- ADR 0024 D16 says the Motif store holds the assistant's opinions on words FieldWorks does not hold. A Pick is not such an opinion; it lives in Motif's data too, as its own kind of record. D16 is unchanged.
+- ADR 0024 D16 puts every decision about a word into the FieldWorks project, the assistant's too. A Pick is not such a decision; it lives in Motif's data too, as its own kind of record. D16 is unchanged.
 
 ## Not decided
 
