@@ -1191,6 +1191,7 @@ public static class PendingChanges
             return readings.Select((reading, position) =>
             {
                 var index = reading.SourceIndex ?? position;
+                if (morphology.ReadingPositions is { } rows) index = rows.TakeWhile(row => row != index).Count();
                 var key = ProjectAnalysisKey.For(morphology.Analyses[index]);
                 var match = stored.FirstOrDefault(item => item.Key == key);
                 return new ReviewAnalysis(reading,

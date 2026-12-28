@@ -133,8 +133,9 @@ public sealed record ParserReading(IReadOnlyList<ParserReadingMorph> Morphs)
     public ApprovedMorphology? Identity { get; init; }
 
     /// <summary>
-    /// The position of this reading among the parser's emitted analyses, which the Assessment's morphology and
-    /// reading grades are indexed by; <see langword="null"/> when the reading was not reordered.
+    /// This reading's row among the parser's emitted analyses, the first one where the parser repeats it. A stored
+    /// result holds each reading once, so read from one it is the place among those, which its reading grades
+    /// follow; <see langword="null"/> when the reading was not reordered.
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int? SourceIndex { get; init; }

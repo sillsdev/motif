@@ -718,8 +718,8 @@ public sealed class GrammarCoverageStoreTests : IDisposable
         var summary = store.Build(database, "before", basis);
         Assert.Equal(3, summary.ProvedOccurrences.Analysed);
         Assert.Equal(0, summary.ProvedOccurrences.Ambiguous);
-        Assert.Equal(3, summary.UnknownOccurrences.Ambiguous);
-        Assert.Equal(3, summary.Aggregate.OccurrenceBuckets.Unmeasured);
+        Assert.Equal(0, summary.UnknownOccurrences.Ambiguous);
+        Assert.Equal(0, summary.Aggregate.OccurrenceBuckets.Unmeasured);
     }
 
     private ProjectLocator Project => new(Path.Combine(_root, "test.fwdata"), "test");

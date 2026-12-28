@@ -35,7 +35,11 @@ public static class ParserReadingReader
                 Signature = analysis.Signature,
             })
             .ToArray();
-        return ReadingOrder.Order(cache, evidence.Analyses, mapped, closedCategories ?? ReadingOrder.ClosedCategories(cache));
+        var ordered = ReadingOrder.Order(cache, evidence.Analyses, mapped,
+            closedCategories ?? ReadingOrder.ClosedCategories(cache));
+        return evidence.ReadingPositions is { } rows
+            ? ordered.Select(reading => reading with { SourceIndex = rows[reading.SourceIndex!.Value] }).ToArray()
+            : ordered;
     }
 
     /// <summary>The categories nothing in the project builds on, which order closed-class readings first.</summary>
