@@ -140,9 +140,9 @@ public sealed class CheckCommandTests(PristineProjectFixture pristine) : IDispos
     }
 
     [Theory]
-    [InlineData(500, true)]
-    [InlineData(501, false)]
-    public void ACheckIsSmallByItsWholeWordListNotByOneBatch(int count, bool small)
+    [InlineData(501)]
+    [InlineData(1000)]
+    public void EveryCheckIsSmallWhateverOneBatchOfItNames(int count)
     {
         var path = pristine.CopyProjectFile();
         Assert.True(ProposalCommands.New(new(path, Version, "check-size", "Nothing"), TestActors.Person).Succeeded);
@@ -161,7 +161,7 @@ public sealed class CheckCommandTests(PristineProjectFixture pristine) : IDispos
         CheckCommand.Run(new CheckRequest(path, "check-size", [.. Enumerable.Range(0, count).Select(i => "w" + i)]),
             "pangloss", CancellationToken.None, invoker);
 
-        Assert.Equal([small], lanes);
+        Assert.Equal([true], lanes);
     }
 
     [Fact]

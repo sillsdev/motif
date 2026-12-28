@@ -21,6 +21,9 @@ public sealed class PanGlossAdmissionLog : IDisposable
 
     internal PanGlossAdmissionLog(PanGlossAdmissionLog? previous) => _previous = previous;
 
+    /// <summary>Whether the command's own word list is short enough that each of its batches starts in the small lane.</summary>
+    internal bool SmallByList { get; set; }
+
     /// <summary>The admissions recorded so far, in completion order.</summary>
     public IReadOnlyList<PanGlossAdmission> Entries => _entries.ToArray();
 

@@ -114,6 +114,14 @@ public abstract record PanGlossRequest
 
         internal string? SharedArtifactDirectory { get; init; }
 
+        /// <summary>Set while the batch holds the small lane: stops the parser when the lane's time is up.</summary>
+        internal CancellationToken LaneBound { get; init; }
+
+        /// <summary>
+        /// Receives the run's folder, before it is deleted, when the parser was stopped or failed without a result.
+        /// </summary>
+        internal Action<string>? OnLaneStop { get; init; }
+
         /// <summary>Where an interrupted batch's finished words are kept; needs <see cref="ArtifactDirectory"/>.</summary>
         internal string? KeepStoppedRowsIn { get; init; }
 

@@ -63,8 +63,9 @@ public sealed class MachinePanGlossQueue : IDisposable
         if (slotNames.Distinct(StringComparer.Ordinal).Count() != slotNames.Count)
             throw new ArgumentException("Machine slot names must be unique.", nameof(slotNames));
         _holderPath = PanGlossSlotHolder.PathFor(slotNames);
-        _batchLane = new Lane(slotNames, recordsHolder: true);
-        _smallLane = new Lane([MachineScope.PanGlossSmallLane(slotNames)], recordsHolder: false);
+        _batchLane = new Lane(slotNames, PanGlossJobClass.Batch, _holderPath);
+        IReadOnlyList<string> small = [MachineScope.PanGlossSmallLane(slotNames)];
+        _smallLane = new Lane(small, PanGlossJobClass.Small, PanGlossSlotHolder.PathFor(small));
         _batchLane.Runner = RunLaneAsync(_batchLane);
         _smallLane.Runner = RunLaneAsync(_smallLane);
     }
@@ -89,6 +90,11 @@ public sealed class MachinePanGlossQueue : IDisposable
 
     /// <summary>The least time between two notices.</summary>
     internal TimeSpan NoticeRepeat { get; set; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// The longest one batch holds the small lane after admission; its unfinished words then queue as whole-corpus work.
+    /// </summary>
+    internal TimeSpan SmallLaneBound { get; set; } = TimeSpan.FromMinutes(10);
 
     /// <summary>Observes the first failed slot acquisition for each job.</summary>
     internal Action<string>? SlotWaitStarted { get; set; }
@@ -117,10 +123,11 @@ public sealed class MachinePanGlossQueue : IDisposable
     /// <param name="onAdmissionWait">Receives one balanced pair after an actual failed slot acquisition.</param>
     /// <param name="jobClass">The lane to queue in; defaults to the batch lane.</param>
     /// <param name="words">The words the invocation names, for the admission log.</param>
+    /// <param name="onSmallLane">Runs when the job is admitted to the small lane, and not under held batch slots.</param>
     /// <returns>The invocation result, or its cancellation or failure.</returns>
     public Task<T> RunAsync<T>(string jobId, Func<PanGlossContainmentJob, CancellationToken, Task<T>> work,
         CancellationToken cancellationToken, Action<bool>? onAdmissionWait = null,
-        PanGlossJobClass jobClass = PanGlossJobClass.Batch, int words = 0)
+        PanGlossJobClass jobClass = PanGlossJobClass.Batch, int words = 0, Action? onSmallLane = null)
     {
         if (string.IsNullOrWhiteSpace(jobId))
             throw new ArgumentException("Required.", nameof(jobId));
@@ -132,6 +139,7 @@ public sealed class MachinePanGlossQueue : IDisposable
             WaitObserver = PanGlossSlotWait.CurrentWaitObserver,
             Lane = jobClass == PanGlossJobClass.Small ? _smallLane : _batchLane,
             Words = words,
+            OnSmallLane = onSmallLane,
             Log = PanGlossSlotWait.CurrentLog,
             Output = InvocationOutput.Capture(),
         };
@@ -308,22 +316,22 @@ public sealed class MachinePanGlossQueue : IDisposable
     {
         try
         {
-            var jobClass = lane.RecordsHolder ? PanGlossJobClass.Batch : PanGlossJobClass.Small;
+            var jobClass = lane.JobClass;
             using var cpuJob = JobFactory is not null
                 ? JobFactory()
                 : PanGlossContainment.CreateJob(PanGlossMemoryLimit.FromEnvironment(jobClass));
             JobAdmitted?.Invoke(cpuJob);
-            var overlap = lane.RecordsHolder ? null : new OverlapSampler(_holderPath);
+            var overlap = jobClass == PanGlossJobClass.Small ? new OverlapSampler(_holderPath) : null;
             var recorded = 0;
             // The entry is logged before the caller's task completes, so a caller reading the log sees its own run.
             void Record()
             {
                 if (Interlocked.Exchange(ref recorded, 1) == 1) return;
                 var overlapped = overlap?.Stop() ?? TimeSpan.Zero;
-                job.Log?.Add(new PanGlossAdmission(job.JobId,
-                    lane.RecordsHolder ? PanGlossJobClass.Batch : PanGlossJobClass.Small, job.Words,
+                job.Log?.Add(new PanGlossAdmission(job.JobId, jobClass, job.Words,
                     waitedOverride ?? lease.Waited, overlapped));
             }
+            if (jobClass == PanGlossJobClass.Small) job.OnSmallLane?.Invoke();
             using var outputScope = InvocationOutput.Reinstate(job.Output);
             try { await job.ExecuteAsync(cpuJob, linked.Token, Record).ConfigureAwait(false); }
             finally { Record(); }
@@ -352,8 +360,7 @@ public sealed class MachinePanGlossQueue : IDisposable
                     try
                     {
                         // Delete the record before releasing slots so a successor keeps its record.
-                        if (lane.RecordsHolder)
-                            PanGlossSlotHolder.Delete(_holderPath, Environment.ProcessId, line => NotifyWarning(line, job.Output));
+                        PanGlossSlotHolder.Delete(lane.HolderPath, Environment.ProcessId, line => NotifyWarning(line, job.Output));
                         try { lease.Dispose(); }
                         catch (Exception exception)
                         {
@@ -401,13 +408,10 @@ public sealed class MachinePanGlossQueue : IDisposable
                 if (acquired.Count == owners.Count)
                 {
                     var lease = new MachineSlotLease(owners, acquired, jobId,
-                        lane.RecordsHolder ? released => _slotOwnership.TryRemove(released, out _) : null);
-                    if (lane.RecordsHolder)
-                    {
+                        lane.JobClass == PanGlossJobClass.Batch ? released => _slotOwnership.TryRemove(released, out _) : null);
+                    if (lane.JobClass == PanGlossJobClass.Batch)
                         foreach (var index in acquired) _slotOwnership[index] = jobId;
-                        PanGlossSlotHolder.Record(_holderPath,
-                            scope?.Purpose ?? jobId, scope?.ProjectPath ?? "");
-                    }
+                    PanGlossSlotHolder.Record(lane.HolderPath, scope?.Purpose ?? jobId, scope?.ProjectPath ?? "");
                     transferred = true;
                     if (waitReported)
                     {
@@ -430,14 +434,14 @@ public sealed class MachinePanGlossQueue : IDisposable
                 if (Waited() >= nextHolderCheck && Waited() >= NoticeDelay)
                 {
                     nextHolderCheck = Waited() + TimeSpan.FromMilliseconds(500);
-                    var holder = PanGlossSlotHolder.Read(_holderPath);
-                    if (reporter.Observe(Waited(), holder, DateTime.UtcNow) is { } notice)
+                    var holder = PanGlossSlotHolder.Read(lane.HolderPath);
+                    if (reporter.Observe(Waited(), holder, DateTime.UtcNow, lane.JobClass) is { } notice)
                         NotifyNotice(notice, output);
                 }
                 // The scope's deadline is a Stopwatch timestamp made where no lane is known, so it stays on the real clock.
                 if (scope?.DeadlineTimestamp is { } deadline && System.Diagnostics.Stopwatch.GetTimestamp() >= deadline)
                     throw new PanGlossSlotsBusyException(PanGlossSlotsBusyException.MessageFor(
-                        Waited(), PanGlossSlotHolder.Read(_holderPath), DateTime.UtcNow));
+                        Waited(), PanGlossSlotHolder.Read(lane.HolderPath), DateTime.UtcNow));
                 await Task.Delay(SlotPollInterval, clock, cancellationToken).ConfigureAwait(false);
             }
         }
@@ -555,10 +559,11 @@ public sealed class MachinePanGlossQueue : IDisposable
         }
     }
 
-    private sealed class Lane(IReadOnlyList<string> slotNames, bool recordsHolder)
+    private sealed class Lane(IReadOnlyList<string> slotNames, PanGlossJobClass jobClass, string holderPath)
     {
         public IReadOnlyList<string> SlotNames { get; } = slotNames;
-        public bool RecordsHolder { get; } = recordsHolder;
+        public PanGlossJobClass JobClass { get; } = jobClass;
+        public string HolderPath { get; } = holderPath;
         public LinkedList<QueuedJob> Queue { get; } = new();
         public SemaphoreSlim Signal { get; } = new(0);
         public Task? Runner { get; set; }
@@ -582,6 +587,7 @@ public sealed class MachinePanGlossQueue : IDisposable
         public LinkedListNode<QueuedJob>? Node { get; set; }
         public Lane Lane { get; init; } = null!;
         public int Words { get; init; }
+        public Action? OnSmallLane { get; init; }
         public PanGlossAdmissionLog? Log { get; init; }
         public object? Output { get; init; }
         public CancellationTokenRegistration Registration { get; set; }
