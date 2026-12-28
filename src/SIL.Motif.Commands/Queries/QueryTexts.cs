@@ -3,6 +3,7 @@ using SIL.LCModel;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.Texts;
 using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Commands.Queries;
@@ -29,6 +30,7 @@ internal sealed record QueryTexts(IReadOnlySet<Guid>? Ids, string From, string? 
     internal static CommandOutcome<QueryTexts> Resolve(LcmCache cache, string projectPath, NamedSelectionRecord? saved, IReadOnlyList<Guid>? explicitIds)
     {
         var all = cache.ServiceLocator.GetInstance<ITextRepository>().AllInstances().Select(text => text.Guid).ToHashSet();
+        var counted = CountedTexts.All(cache).Select(text => text.Guid).ToHashSet();
         if (explicitIds is { Count: > 0 })
         {
             var ordered = explicitIds.Distinct().OrderBy(id => id.ToString("D"), StringComparer.Ordinal).ToArray();
@@ -36,8 +38,8 @@ internal sealed record QueryTexts(IReadOnlySet<Guid>? Ids, string From, string? 
                 : CommandOutcome<QueryTexts>.Success(new QueryTexts(ordered.ToHashSet(), "explicit", null, ordered));
         }
         if (saved is null || saved.TextIds.Count == 0 && saved.ExcludedTextIds.Count == 0)
-            return CommandOutcome<QueryTexts>.Success(new QueryTexts(null, "all", saved?.Name, [.. all.OrderBy(id => id.ToString("D"), StringComparer.Ordinal)]));
-        var effective = saved.EffectiveTextIds(() => all);
+            return CommandOutcome<QueryTexts>.Success(new QueryTexts(null, "all", saved?.Name, [.. counted.OrderBy(id => id.ToString("D"), StringComparer.Ordinal)]));
+        var effective = saved.EffectiveTextIds(() => counted);
         return Missing(saved.TextIds.Where(id => !saved.ExcludedTextIds.Contains(id)), all, $"The default Selection '{saved.Name}' names ", projectPath) is { } stale
             ? CommandOutcome<QueryTexts>.Refused(stale)
             : CommandOutcome<QueryTexts>.Success(new QueryTexts(effective.ToHashSet(), "default-selection", saved.Name, effective));

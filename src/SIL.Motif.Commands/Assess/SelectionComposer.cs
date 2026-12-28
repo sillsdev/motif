@@ -68,7 +68,7 @@ public static class SelectionComposer
         var excludedTextIds = (request.ExcludedTextIds ?? []).Distinct()
             .OrderBy(textId => textId.ToString("D"), StringComparer.Ordinal).ToArray();
         var textIds = SelectionTexts.Effective(request.TextIds, excludedTextIds,
-            () => cache.ServiceLocator.GetInstance<ITextRepository>().AllInstances().Select(text => text.Guid)).ToArray();
+            () => CountedTexts.All(cache).Select(text => text.Guid)).ToArray();
         if (textIds.Length > 0)
         {
             var fromTexts = ReadChosenTextWordforms(cache, textIds, out var missingTextId);

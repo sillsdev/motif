@@ -183,8 +183,7 @@ internal static class TrialAffectedFreeze
                         }
                         try
                         {
-                            var textIds = before.Cache.ServiceLocator.GetInstance<ITextRepository>()
-                                .AllInstances().Select(t => t.Guid).ToArray();
+                            var textIds = CountedTexts.All(before.Cache).Select(t => t.Guid).ToArray();
                             if (textIds.Length > 0)
                             {
                                 var merged = new Dictionary<string, long>(StringComparer.Ordinal);

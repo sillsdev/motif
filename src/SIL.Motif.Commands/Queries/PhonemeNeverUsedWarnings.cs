@@ -95,7 +95,7 @@ internal static class PhonemeNeverUsedWarnings
         }
         foreach (var entry in cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances())
             foreach (var form in entry.AllAllomorphs) Add(form.Form);
-        foreach (var wordform in cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances()) Add(wordform.Form);
+        foreach (var wordform in SIL.Motif.Host.Texts.CountedTexts.Wordforms(cache)) Add(wordform.Form);
         foreach (var environment in cache.LangProject.PhonologicalDataOA.EnvironmentsOS)
             if (environment.StringRepresentation?.Text is { Length: > 0 } pattern) all.Append(pattern).Append('\n');
         return all.ToString().Normalize(NormalizationForm.FormD);

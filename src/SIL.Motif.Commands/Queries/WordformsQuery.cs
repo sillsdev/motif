@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Texts;
 using SIL.LCModel;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
@@ -88,7 +89,7 @@ internal static class WordformsQuery
     private static List<QueryRow> Read(LcmCache cache, Dictionary<string, (string Intended, string Note)> evidence)
     {
         var occurrences = new Dictionary<Guid, int>();
-        foreach (var segment in cache.ServiceLocator.GetInstance<ISegmentRepository>().AllInstances())
+        foreach (var segment in cache.ServiceLocator.GetInstance<ISegmentRepository>().AllInstances().Where(CountedTexts.Counts))
             foreach (var analysis in segment.AnalysesRS)
                 if (analysis.Wordform is { } wordform)
                     occurrences[wordform.Guid] = occurrences.GetValueOrDefault(wordform.Guid) + 1;

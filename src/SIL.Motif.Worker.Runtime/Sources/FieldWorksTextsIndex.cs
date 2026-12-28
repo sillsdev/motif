@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using SIL.Motif.Host.Texts;
 using SIL.LCModel;
 using SIL.LCModel.DomainServices;
 using SIL.Motif.Host.Analysis;
@@ -57,7 +58,7 @@ internal static class FieldWorksTextsIndex
         var reader = new TextReader(cache, writingSystem);
         var staged = new HashSet<string>(StringComparer.Ordinal);
         var first = true;
-        foreach (var text in cache.ServiceLocator.GetInstance<ITextRepository>().AllInstances()
+        foreach (var text in CountedTexts.All(cache)
                      .OrderBy(text => text.Guid.ToString("D"), StringComparer.Ordinal))
         {
             cancellationToken.ThrowIfCancellationRequested();

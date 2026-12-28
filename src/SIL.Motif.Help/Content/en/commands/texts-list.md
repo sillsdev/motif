@@ -14,7 +14,7 @@ motif texts list --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --json
 
 ## What it prints
 
-Human output lists each Text's title, interlinearization percentage, and GUID. JSON returns those details. A project with no Baseline is refused with `baseline.missing`, and the refusal names `baseline capture`.
+Human output lists each Text's title, interlinearization percentage, and GUID. JSON returns those details. A Text of the Genre "Motif" is one Motif wrote itself: no count includes it, so it is listed apart under `notCounted`, with its total and at most 20 titles and GUIDs. A project with no Baseline is refused with `baseline.missing`, and the refusal names `baseline capture`.
 
 ## Paging
 

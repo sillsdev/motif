@@ -11,6 +11,16 @@ public sealed record ProjectSummarySnapshot(
     IReadOnlyList<string> Wordforms,
     IReadOnlyList<ProjectTextSummary> Texts)
 {
+    /// <summary>
+    /// The Texts that are not evidence (<see cref="CountedTexts"/>), kept apart from <c>Texts</c> so that only a
+    /// caller that names one reads it. Null when the project has none.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<ProjectTextSummary>? UncountedTexts { get; init; }
+
+    /// <summary>Every Text of the project, for finding a Text a caller names by its id.</summary>
+    public IEnumerable<ProjectTextSummary> EveryText() => Texts.Concat(UncountedTexts ?? []);
+
     /// <summary>How spellings in the non-default vernacular writing systems map back to wordform default spellings; null when the project has nothing to resolve.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public ScriptWordIndex? ScriptWords { get; init; }

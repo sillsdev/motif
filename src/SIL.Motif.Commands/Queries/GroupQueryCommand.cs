@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Texts;
 using SIL.LCModel;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Commands;
@@ -118,7 +119,9 @@ public static class GroupQueryCommand
         var forms = new Dictionary<Guid, (string Form, string State)>();
         var staleParagraphs = 0;
         var misspelled = 0;
-        foreach (var text in cache.ServiceLocator.GetInstance<ITextRepository>().AllInstances().Where(text => onlyTexts is null || onlyTexts.Contains(text.Guid)))
+        var read = onlyTexts is null ? CountedTexts.All(cache)
+            : cache.ServiceLocator.GetInstance<ITextRepository>().AllInstances().Where(text => onlyTexts.Contains(text.Guid));
+        foreach (var text in read)
             foreach (var paragraph in text.ContentsOA?.ParagraphsOS.OfType<IStTxtPara>() ?? Enumerable.Empty<IStTxtPara>())
             {
                 if (!paragraph.ParseIsCurrent) staleParagraphs++;

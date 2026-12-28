@@ -468,7 +468,7 @@ public static class AssessCommand
                         var freqTextIds = composition.Descriptor.TextIds.Count > 0
                             ? composition.Descriptor.TextIds
                             : composition.Descriptor.AllWordforms
-                                ? baselineReader.Cache.ServiceLocator.GetInstance<ITextRepository>().AllInstances().Select(t => t.Guid).ToArray()
+                                ? CountedTexts.All(baselineReader.Cache).Select(t => t.Guid).ToArray()
                                 : [];
                         if (freqTextIds.Count > 0)
                             wordFrequencies = TextOccurrenceReader.Read(baselineReader.Cache, freqTextIds)

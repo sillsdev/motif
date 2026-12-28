@@ -55,7 +55,9 @@ public static class EvidenceProjectionBuilder
 
         var texts = new List<EvidenceText>();
         var occurrences = new List<EvidenceOccurrence>();
-        foreach (var text in textProjection.Texts)
+        var named = scopeBinding.Selection?.TextIds.ToHashSet() ?? [];
+        var readTexts = textProjection.Texts.Where(text => !text.NotCounted || named.Contains(text.TextId)).ToArray();
+        foreach (var text in readTexts)
         {
             texts.Add(new EvidenceText(text.TextId, text.Title, text.TitleWritingSystem));
             foreach (var line in text.Lines)
@@ -70,7 +72,7 @@ public static class EvidenceProjectionBuilder
                 }
             }
         }
-        var segments = textProjection.Texts.SelectMany(text => text.Lines.Select(line => new EvidenceSegment(
+        var segments = readTexts.SelectMany(text => text.Lines.Select(line => new EvidenceSegment(
             text.TextId, line.ParagraphId, line.SegmentId, line.Number, line.Sentence,
             line.SentenceWritingSystem, line.ParseIsCurrent))).ToArray();
         var orderedWordforms = wordforms.Values.OrderBy(item => item.Guid.ToString("D"), StringComparer.Ordinal).ToArray();

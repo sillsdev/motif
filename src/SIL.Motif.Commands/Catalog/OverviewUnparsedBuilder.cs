@@ -66,7 +66,7 @@ internal static class OverviewUnparsedBuilder
     {
         if (summary is null || chosenTextIds is not { Count: > 0 }) return null;
         var chosen = chosenTextIds.ToHashSet();
-        var texts = summary.Texts.Where(text => chosen.Contains(text.TextId)).ToArray();
+        var texts = summary.EveryText().Where(text => chosen.Contains(text.TextId)).ToArray();
         return (texts.Sum(text => text.DigitOccurrenceCount), texts.Sum(text => text.OtherWritingSystemOccurrenceCount));
     }
 

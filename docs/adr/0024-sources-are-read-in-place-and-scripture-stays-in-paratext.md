@@ -205,7 +205,7 @@ Rules:
 - A decision that belongs to no Source goes into `Motif · Decisions · project`.
 - A word that stands in a human Text gets its paragraph too, because an agent's decision has no other lasting record.
 - A public copy leaves out the sentences whose licence forbids republishing and keeps the bare word.
-- **No count reads a Text in the Genre "Motif":** no frequency, coverage, default Selection or held-out check. Its words are counted in their Source. A human Text is any Text not in this Genre. The Genre item is created by the first Apply that needs it.
+- **No count reads a Text in the Genre "Motif":** no frequency, coverage, default Selection or held-out check. Its words are counted in their Source. A human Text is any Text not in this Genre. The Genre item is created by the first Apply that needs it, with a fixed ID, and the ID alone says that a Text is Motif's: renaming or translating the Genre changes nothing, and another Genre named "Motif" is a human one.
 
 **Not measured yet:** what many thousand paragraphs do to Trial and Apply time and to FieldWorks itself. A trial on a copy of a small project comes before any lane loads its decisions.
 

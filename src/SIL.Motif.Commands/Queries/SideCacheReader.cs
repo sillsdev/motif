@@ -3,6 +3,7 @@ using SIL.LCModel;
 using SIL.LCModel.DomainServices;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Query;
+using SIL.Motif.Host.Texts;
 using SIL.Motif.Projection;
 
 namespace SIL.Motif.Commands.Queries;
@@ -123,7 +124,7 @@ internal static class SideCacheReader
     private static Dictionary<string, int> ReadWords(LcmCache cache)
     {
         var tokens = new Dictionary<Guid, int>();
-        foreach (var text in cache.ServiceLocator.GetInstance<ITextRepository>().AllInstances())
+        foreach (var text in CountedTexts.All(cache))
             foreach (var paragraph in text.ContentsOA?.ParagraphsOS.OfType<IStTxtPara>() ?? Enumerable.Empty<IStTxtPara>())
                 foreach (var occurrence in SegmentServices.GetAnalysisOccurrences(paragraph))
                 {
@@ -137,7 +138,7 @@ internal static class SideCacheReader
                     if (wordform is not null) tokens[wordform.Guid] = tokens.GetValueOrDefault(wordform.Guid) + 1;
                 }
         var words = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var wordform in cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances().OrderBy(word => word.Guid))
+        foreach (var wordform in CountedTexts.Wordforms(cache).OrderBy(word => word.Guid))
         {
             var form = WritingSystemTextReader.First(cache, wordform.Form).Text.Normalize(NormalizationForm.FormC);
             if (form.Length == 0) continue;
