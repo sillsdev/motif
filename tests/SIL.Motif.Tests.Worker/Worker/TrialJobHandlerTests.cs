@@ -3374,6 +3374,36 @@ public sealed partial class TrialJobHandlerTests : IDisposable
         return assessmentId;
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ATrialWhoseParserSlotsStayBusyFailsAsSlotsBusy(bool atTheGrammarCheck)
+    {
+        const string busy = "The parser slots stayed busy.";
+        var busyInvoker = new FakeInvoker
+        {
+            Respond = _ => new PanGlossOutcome.Unavailable(busy) { SlotsBusy = true },
+        };
+        var proposalId = CanonicalId.Mint("proposal/");
+        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "busy slots");
+        SaveCommittedProposal(proposalId, proposalJson);
+        using var lanes = new ProjectLaneRegistry(_ => _token);
+        var assessor = atTheGrammarCheck
+            ? new FakeAssessor("pangloss", [AssessmentKind.Correctness])
+            : new FakeAssessor("pangloss", [AssessmentKind.Correctness], rawForScope: (_, _, _) =>
+                throw new AssessorUnavailableException("pangloss", busy) { SlotsBusyDetail = busy });
+        var handler = BuildHandler(lanes, assessor, grammarHealth: atTheGrammarCheck
+            ? (path, name, _, token) => TrialGrammarCheck.RunAsync(busyInvoker, "trial-grammar:test",
+                StoredAnalysisComparison.Off, path, name, token)
+            : null);
+
+        var finished = RunAndFinish(handler, CreateTrialJob(proposalJson, ["motifa"]));
+
+        Assert.Equal(JobStatus.Failed, finished.Status);
+        Assert.Contains("\"pangloss.slots-busy\"", finished.ResultJson);
+        Assert.Contains("motif jobs requeue", finished.ResultJson);
+    }
+
     private JobRecord CreateTrialJob(string proposalJson, IReadOnlyList<string>? words = null, bool allWords = false,
         string? createdUtc = null, bool startRunning = true, JobWordList? wordList = null,
         ReviewInputReference? reviewInputs = null, string? beforePartial = null, string? exportRevision = null, TrialBuild? build = null, int? budgetSeconds = null,
