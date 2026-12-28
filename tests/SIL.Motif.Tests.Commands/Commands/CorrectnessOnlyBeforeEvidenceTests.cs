@@ -281,6 +281,7 @@ public sealed class CorrectnessOnlyBeforeEvidenceTests(PristineProjectFixture pr
         var report = applied.Value!.BeforeEvidence!;
         Assert.False(report.Bound);
         Assert.Contains("no Trial after-evidence to bind", report.Reason, StringComparison.Ordinal);
+        Assert.True(report.NoTrial);
         Assert.DoesNotContain("coverage assessment", report.Reason, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -543,6 +544,8 @@ public sealed class CorrectnessOnlyBeforeEvidenceTests(PristineProjectFixture pr
             "Apply to finish", StepBound);
 
         AssertAppliedButUnbound(path, pending, applied, "the digest was refused");
+        Assert.Contains("the digest was refused", File.ReadAllText(ProjectDiagnosticLog.PathFor(path)),
+            StringComparison.Ordinal);
     }
 
     [Fact]
@@ -564,6 +567,9 @@ public sealed class CorrectnessOnlyBeforeEvidenceTests(PristineProjectFixture pr
         var applied = await Wait.Bound(applying, "Apply to return after the cancel", TimeSpan.FromMinutes(1));
 
         AssertAppliedButUnbound(path, pending, applied, "cancelled");
+        var log = ProjectDiagnosticLog.PathFor(path);
+        Assert.DoesNotContain("could not be bound", File.Exists(log) ? File.ReadAllText(log) : "",
+            StringComparison.Ordinal);
     }
 
     private static void AssertAppliedButUnbound(string path, PendingChangesSnapshot pending,

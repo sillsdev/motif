@@ -382,6 +382,22 @@ public sealed class ProjectionRenderingTests
     }
 
     [Fact]
+    public void Apply_SaysTheTrialsResultsWereNotKeptOnlyWhenATrialsBindingFailed()
+    {
+        var applied = new ApplyProjection("proposal/1", false, "Applied.", [], "sha256:" + new string('5', 64),
+            new AppliedLogEntrySummary("8f14e45f-ceea-467e-9432-a0eb92c2a92a", "20260101T000000Z", "an-agent",
+                "deadbeef", "person", ""));
+        string Text(BeforeEvidenceReport? evidence) =>
+            CommandTextRenderer.Render(applied with { BeforeEvidence = evidence });
+        var normal = Text(null);
+
+        Assert.Equal(normal, Text(new BeforeEvidenceReport(true, 1)));
+        Assert.Equal(normal, Text(BeforeEvidenceReport.Unbound("no Trial") with { NoTrial = true }));
+        Assert.Contains("not kept as the new Before side: binding failed: no answer. The next Trial",
+            Text(BeforeEvidenceReport.Unbound("binding failed: no answer.")), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Apply_RenderingIsPureAndDeterministic()
     {
         var projection = new ApplyProjection(

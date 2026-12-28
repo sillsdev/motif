@@ -2138,7 +2138,7 @@ public static partial class ProposalCommands
     private static (VerifiedBeforeBinding? Verified, BeforeEvidenceReport Failure) VerifyBeforeAssessment(
         AssessmentRepository assessments, CanonicalId proposalId, string expectedIntentDigest,
         AssessmentRecord candidate, LcmCache current, string appliedFwDataPath, string? parserPath,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Action<Exception> recordFailure)
     {
         // The change is already committed and receipted, so nothing here may fail the Apply.
         try
@@ -2146,13 +2146,15 @@ public static partial class ProposalCommands
             return VerifyBeforeAssessmentCore(assessments, proposalId, expectedIntentDigest,
                 candidate, current, appliedFwDataPath, parserPath, cancellationToken);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             return (null, BeforeEvidenceReport.Unbound(
                 "binding was cancelled after the change was applied, while confirming the applied grammar"));
         }
         catch (Exception exception)
         {
+            try { recordFailure(exception); }
+            catch (Exception) { /* A log that cannot be written must not fail a committed Apply. */ }
             return (null, BeforeEvidenceReport.Unbound("binding failed: " + exception.Message));
         }
     }
@@ -2642,7 +2644,8 @@ public static partial class ProposalCommands
                 });
                 BeforeEvidenceReport? beforeEvidence;
                 if (candidate is null)
-                    beforeEvidence = BeforeEvidenceReport.Unbound("the Apply had no Trial after-evidence to bind");
+                    beforeEvidence = BeforeEvidenceReport.Unbound("the Apply had no Trial after-evidence to bind")
+                        with { NoTrial = true };
                 else if (!candidateMatchedBaselineBeforeApply)
                     beforeEvidence = BeforeEvidenceReport.Unbound("the live project differed from the Trial's Baseline before Apply");
                 else
@@ -2651,7 +2654,8 @@ public static partial class ProposalCommands
                     var bindParserPath = PanGlossExecutable.TryLocate();
                     var (verified, failure) = VerifyBeforeAssessment(assessments, canonicalId,
                         expectedIntentDigest, candidate, cache, project.FullFwDataPath, bindParserPath,
-                        cancellationToken);
+                        cancellationToken, exception => ProjectDiagnosticLog.Append(project.FullFwDataPath,
+                            $"Apply of Proposal {id} completed, but its Before evidence could not be bound.", exception));
                     beforeEvidence = failure;
                     if (verified is not null)
                         TryPostApplyStep("Before Assessment binding", bindNext, () =>

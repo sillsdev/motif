@@ -420,6 +420,10 @@ public static class CommandTextRenderer
         else
         {
             sb.AppendLine($"Applied Proposal {projection.ProposalId}.");
+            if (projection.BeforeEvidence is { Bound: false, NoTrial: false } lost)
+                sb.AppendLine("  The change is applied, but the Trial's results were not kept as the new Before side: " +
+                    $"{lost.Reason?.ReplaceLineEndings(" ").TrimEnd(' ', '.')}. The next Trial measures that side " +
+                    "again. Nothing to do, and no Apply to repeat.");
             sb.AppendLine($"  {projection.ResultNote}");
         }
 
