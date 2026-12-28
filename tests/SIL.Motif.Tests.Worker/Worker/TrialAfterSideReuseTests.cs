@@ -21,6 +21,6 @@ public sealed class TrialAfterSideReuseTests : IDisposable
         _fixture.AssertRebuiltCandidatesShareOneGrammarSnapshotAsync();
 
     [RealParserFact]
-    public Task AKilledAfterParseResendsOnlyUnfinishedWordsWhenAnalysesArriveWithRowsAsInPanGloss1823() =>
+    public Task AKilledAfterParseResendsOnlyUnfinishedWords() =>
         _fixture.AssertKilledTrialReusesCheckpointedAfterWordsAsync();
 }

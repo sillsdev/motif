@@ -65,14 +65,13 @@ public sealed class PanGlossSmallLaneTests : IDisposable
     [InlineData("output")]
     [InlineData("work-folder")]
     [InlineData("artifacts")]
-    public async Task PastItsBoundOnlyUnfinishedWordsMoveOnceAnalysesArriveWithRowsAsInPanGloss1823(string shape)
+    public async Task PastItsBoundOnlyUnfinishedWordsMove(string shape)
     {
         var release = Path.Combine(_root, "release");
         for (var index = 0; index < FourWords.Length; index++) File.WriteAllText(release + "." + index, "");
         FakeParser.BehaveBesideExecutable(_parser, new
         {
             streamProgress = true, holdEachWordUntil = release, batchWordsLogPath = _words,
-            analysesWithRowsAsInPanGloss1823 = true,
         });
         var whole = await RunFour(shape, "whole", _ => { });
         File.Delete(_words);
@@ -91,7 +90,6 @@ public sealed class PanGlossSmallLaneTests : IDisposable
             notice.Contains("2 words finished, 2 to parse"));
     }
 
-    // PanGloss with several threads writes analyses only when the whole batch is done.
     [Fact]
     public async Task AStoppedBatchThatHadWrittenNoAnalysesParsesEveryWordAgain()
     {
@@ -214,10 +212,10 @@ public sealed class PanGlossSmallLaneTests : IDisposable
         FakeParser.BehaveInPhasesBesideExecutable(_parser, "batch",
             new
             {
-                streamProgress = true, analysesWithRowsAsInPanGloss1823 = true, failAfterWords = 2, exitCode = 1,
+                streamProgress = true, failAfterWords = 2, exitCode = 1,
                 standardError = "Out of memory.", batchWordsLogPath = _words,
             },
-            new { streamProgress = true, analysesWithRowsAsInPanGloss1823 = true, batchWordsLogPath = _words });
+            new { streamProgress = true, batchWordsLogPath = _words });
         using var queue = new MachinePanGlossQueue(_slots);
         using var invoker = new PanGlossInvoker(_parser, queue);
         using var admissions = PanGlossSlotWait.CollectForWords(FourWords.Length);
@@ -271,7 +269,7 @@ public sealed class PanGlossSmallLaneTests : IDisposable
         File.WriteAllText(release + ".1", "");
         object Streaming() => new
         {
-            streamProgress = true, analysesWithRowsAsInPanGloss1823 = true, holdEachWordUntil = release,
+            streamProgress = true, holdEachWordUntil = release,
             batchWordsLogPath = _words,
         };
         FakeParser.BehaveBesideExecutable(_parser, Streaming());

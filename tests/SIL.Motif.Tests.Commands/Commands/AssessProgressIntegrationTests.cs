@@ -19,7 +19,7 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class AssessProgressIntegrationTests(PristineProjectFixture pristine)
 {
     [Fact]
-    public async Task BudgetStopKeepsFinishedWordsWhenAnalysesArriveWithRowsAsInPanGloss1823()
+    public async Task BudgetStopKeepsFinishedWords()
     {
         using var project = new WalkthroughProject(pristine);
         var parser = FakeParser.CopyRecordingInvocations(project.ManagedRoot);
@@ -28,7 +28,6 @@ public sealed class AssessProgressIntegrationTests(PristineProjectFixture pristi
         {
             streamProgress = true,
             holdEachWordUntil = release,
-            analysesWithRowsAsInPanGloss1823 = true,
             words = new[]
             {
                 new { word = "a-fast", outcome = "complete", elapsedMs = 10 },
@@ -76,7 +75,7 @@ public sealed class AssessProgressIntegrationTests(PristineProjectFixture pristi
     }
 
     [Fact]
-    public async Task StoppedAssessResumesRemainingWordsWhenAnalysesArriveWithRowsAsInPanGloss1823()
+    public async Task StoppedAssessResumesRemainingWords()
     {
         using var project = new WalkthroughProject(pristine);
         var parser = FakeParser.CopyRecordingInvocations(project.ManagedRoot);
@@ -87,7 +86,6 @@ public sealed class AssessProgressIntegrationTests(PristineProjectFixture pristi
         {
             streamProgress = true,
             holdEachWordUntil = release,
-            analysesWithRowsAsInPanGloss1823 = true,
             words = new[]
             {
                 new { word = "a-fast", outcome = "complete", elapsedMs = 10 },

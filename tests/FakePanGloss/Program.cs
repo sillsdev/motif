@@ -454,13 +454,12 @@ internal static class Program
             ? new FakeWord(word, "not-parsed", ElapsedMs: 0)
             : behaviour.Words.FirstOrDefault(item => item.Word == word)).ToArray();
 
-    // One thread streams STARTED rows and analyses; several hold every analysis to the end (ParserRunContract).
+    // Only one thread streams STARTED rows (ParserRunContract).
     private static int WriteBatch(Behaviour behaviour, IReadOnlyList<FakeWord?> answers, IReadOnlyList<string> words,
         string outPath, string? analysesPath, bool sequential, bool workColumns)
     {
         var rows = BatchTsv(answers, words, workColumns).Split('\n', StringSplitOptions.RemoveEmptyEntries);
         var morphology = BatchMorphology(answers, words).Split('\n');
-        var analysesWithRows = sequential || behaviour.AnalysesWithRowsAsInPanGloss1823;
         using var stream = new FileStream(outPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite);
         using var writer = new StreamWriter(stream) { AutoFlush = true };
         using var analyses = analysesPath is null ? null
@@ -485,11 +484,9 @@ internal static class Program
                 else Thread.Sleep(behaviour.DelayMilliseconds);
             }
             // Before its row, so a reader that sees the row finds the analysis.
-            if (analysesWithRows) analyses?.WriteLine(morphology[index]);
+            analyses?.WriteLine(morphology[index]);
             writer.WriteLine(rows[index]);
         }
-        if (!analysesWithRows)
-            foreach (var line in morphology.Take(words.Count)) analyses?.WriteLine(line);
         return 0;
     }
 
@@ -1160,8 +1157,6 @@ internal static class Program
         // Facts only: a pause before the first heartbeat, standing in for a loaded host's slow process start.
         public int StartupDelayMilliseconds { get; init; }
         public bool StreamProgress { get; init; }
-        // Not today's parser: sillsdev/PanGloss#1823 will write each analysis line with its result row.
-        public bool AnalysesWithRowsAsInPanGloss1823 { get; init; }
         public string? RetryStandardError { get; init; }
         public string? FirstPassStandardError { get; init; }
         public string? HeartbeatPath { get; init; }

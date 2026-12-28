@@ -40,8 +40,7 @@ up to 500 words with a per-word limit and words times limit of at most 90 minute
 lane for at most 10 minutes after admission, and runs there under the small-job memory ceiling. When it passes
 either, its parser is stopped and the words without a finished row and analysis queue as whole-corpus work under the
 same limits; the rows are joined in the batch's word order, so answers and evidence are those of an uninterrupted
-run, and the caller is told. PanGloss 0.54.0 with several threads writes analyses only when a batch ends, so there a
-stopped batch parses all of its words again. Each lane records its own holder, and a wait names that lane's. One user worker orders projects through the durable queue;
+run, and the caller is told. PanGloss writes each word's analysis before its row, on one thread or several. Each lane records its own holder, and a wait names that lane's. One user worker orders projects through the durable queue;
 ordering across users is unspecified. A caller cannot bypass admission because a verb seems quick.
 Two things take no slot, both through the parse index's unadmitted run: its `import` and `batch` for a query, which run
 beside a Trial or assessment, and `import --digest`, which Apply runs after its commit while it holds the project and
