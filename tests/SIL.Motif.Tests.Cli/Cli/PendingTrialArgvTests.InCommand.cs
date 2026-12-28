@@ -1,11 +1,9 @@
 using System.Text.Json;
 using SIL.Motif.Commands;
-using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Projects;
-using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Installation;
 using SIL.Motif.Host.Store;
@@ -133,7 +131,7 @@ public sealed partial class PendingTrialArgvTests
     }
 
     [Fact]
-    public async Task ATrialKilledWhileItWaitedForItsBaselineLeavesAProposalThatCanBeTriedAndDeleted()
+    public async Task ATrialKilledWhileItWaitedForItsBaselineLeavesADraftThatCanBeTriedAndDiscarded()
     {
         var (path, root, draftId) = shared.RestorePending(pristine);
         var parser = shared.PrepareParser();
@@ -147,17 +145,16 @@ public sealed partial class PendingTrialArgvTests
         using (var database = OpenStore(path))
             new JobRepository(database).Transition(killed.JobId, JobStatus.WaitingForBaseline, killed.Version);
 
-        Assert.Equal(JobStatus.Interrupted, JobProgress.Read(path, killed.JobId).Status);
-        Assert.True(ProposalCommands.Finalize(new FinalizeRequest(path, MotifProductVersion.CurrentText,
-            PendingChanges.DraftName))
-            .Succeeded);
+        var recorded = StoredJob(path, JobCommands.TrialKind);
+        Assert.Equal(killed.JobId, recorded.JobId);
+        Assert.Equal(JobStatus.Interrupted, recorded.Status);
         var again = InCommandJobs.Trial(new EnqueueTrialRequest(path, MotifProductVersion.CurrentText, draftId),
             new InCommandRun(root, shared.PrepareParser()), BaselineMode.BestEffort, CancellationToken.None);
         Assert.True(again.Succeeded, again.Refusal?.Message);
-        var withdrawn = ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(path, draftId), TestActors.Person);
-        Assert.True(withdrawn.Succeeded, withdrawn.Refusal?.Message);
-        var deleted = ProposalLifecycleCommand.Delete(new DeleteProposalRequest(path, draftId));
-        Assert.True(deleted.Succeeded, deleted.Refusal?.Message);
+        // Discarding refuses while any Trial of the Draft is unfinished, as deleting a withdrawn Proposal does.
+        var discarded = ProposalCommands.DiscardDraft(new DiscardDraftRequest(path, MotifProductVersion.CurrentText,
+            PendingChanges.DraftName), TestActors.Person);
+        Assert.True(discarded.Succeeded, discarded.Refusal?.Message);
     }
 
     [Fact]
