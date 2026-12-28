@@ -63,7 +63,9 @@ public sealed class SlotsBusyRouteTests(PristineProjectFixture pristine) : IDisp
         Directory.CreateDirectory(_root);
         var plan = new GenerateBatchQuery.Planned(
             [new GenerateBatchQuery.PlannedLine(1, "a", "00000000-0000-0000-0000-000000000001",
-                "00000000-0000-0000-0000-000000000002", null, [["00000000-0000-0000-0000-000000000003"]])], [], false);
+                null, "00000000-0000-0000-0000-000000000002",
+                [[new ResolvedMorpheme("00000000-0000-0000-0000-000000000003",
+                    "00000000-0000-0000-0000-000000000004", "MoInflAffMsa", "-s")]])], [], false);
 
         Busy(GenerateBatchQuery.Generate(new GenerateBatchRequest("p", "b", Path.Combine(_root, "out.jsonl")),
             TestActors.Person, Invoker(), "0.35.6", "g.fwdata", "sha256:ab", "baseline", plan, CancellationToken.None));
