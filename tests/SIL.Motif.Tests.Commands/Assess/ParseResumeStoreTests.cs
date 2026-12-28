@@ -456,4 +456,54 @@ public sealed class ParseResumeStoreTests : IDisposable
         Assert.True(reparsed.Screened);
         Assert.Equal(0L, reparsed.ParserWork);
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(64)]
+    public void ACheckpointCutOffAnywhereGivesOnlyWordsAsWrittenAndTheNextOneKeepsThem(int zeroTail)
+    {
+        var key = HexKey('d');
+        string[] words = ["one", "two", "three", "four"];
+        var initialized = false;
+        Assert.True(ParseResumeStore.AppendCheckpoint(Folder, key, [Kept("one", 11), Kept("two", 12)], ref initialized));
+        Assert.True(ParseResumeStore.AppendCheckpoint(Folder, key, [Kept("three", 13), Kept("four", 14)], ref initialized));
+        var path = ParseResumeStore.PathFor(Folder, key);
+        var whole = File.ReadAllBytes(path);
+        var written = ParseResumeStore.TryLoad(Folder, key, words).Rows
+            .ToDictionary(row => row.Key, row => row.Value.AnalysisJson);
+        Assert.Equal(words.Order(), written.Keys.Order());
+
+        var partly = 0;
+        for (var length = 0; length < whole.Length; length++)
+        {
+            // Power loss can leave the file short, or its length kept and the unwritten tail zeroed.
+            File.WriteAllBytes(path, [.. whole.AsSpan(0, length), .. new byte[zeroTail]]);
+            var loaded = ParseResumeStore.TryLoad(Folder, key, words).Rows;
+            Assert.All(loaded, row => Assert.Equal(written[row.Key], row.Value.AnalysisJson));
+            if (loaded.Count is > 0 and < 4) partly++;
+        }
+        Assert.True(partly > 0, "No cut left part of the file usable.");
+
+        File.WriteAllBytes(path, whole.AsSpan(0, whole.Length - 12).ToArray());
+        var good = ParseResumeStore.TryLoad(Folder, key, words).Rows.Keys.ToArray();
+        var restarted = false;
+        Assert.True(ParseResumeStore.AppendCheckpoint(Folder, key, [Kept("five", 15)], ref restarted));
+        Assert.Equal(good.Append("five").Order(),
+            ParseResumeStore.TryLoad(Folder, key, [.. words, "five"]).Rows.Keys.Order());
+    }
+
+    private static KeptParse Kept(string word, int elapsedMs) => new(word, null, elapsedMs,
+        JsonSerializer.SerializeToElement(new
+        {
+            schema = "pangloss.parse-analysis",
+            schemaVersion = 1,
+            index = 0,
+            word,
+            elapsedMs,
+            capped = false,
+            timedOut = false,
+            invalidShape = false,
+            analyses = Array.Empty<object>(),
+            unavailable = Array.Empty<string>(),
+        }));
 }

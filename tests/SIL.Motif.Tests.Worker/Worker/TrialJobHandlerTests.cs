@@ -62,7 +62,7 @@ namespace SIL.Motif.Tests.Worker;
 /// Proposal it measures, and a Draft with no committed revision still produces citable Assessments.
 /// </summary>
 [Collection(LcmCacheTestCollection.Name)]
-public sealed class TrialJobHandlerTests : IDisposable
+public sealed partial class TrialJobHandlerTests : IDisposable
 {
     private readonly string _root =
         MachineScope.Scratch("SIL.Motif.TrialJobHandlerTests", Guid.NewGuid().ToString("N"));
@@ -3478,7 +3478,9 @@ public sealed class TrialJobHandlerTests : IDisposable
         Func<string, string, Action<bool>?, CancellationToken, Task<GrammarCheckResponse?>>? grammarHealth = null,
         IAssessmentRepository? assessments = null,
         Func<BaselineCheckIdentityResult>? baselineCheckIdentity = null,
-        string? workerRoot = null)
+        string? workerRoot = null,
+        Func<string, string, string, Action<bool>?, CancellationToken, Task<GrammarCheckResponse?>>?
+            grammarHealthWithSnapshot = null)
     {
         var catalog = new AssessorCatalog(new[] { assessor });
         var factory = new ScratchCacheFactory(_loader);
@@ -3495,7 +3497,7 @@ public sealed class TrialJobHandlerTests : IDisposable
             (scratch, plan, _) => Task.FromResult(ProposalDryRunner.Run(scratch!, plan)),
             prepareForAssessment ?? DefaultPrepareForAssessment, workerRoot ?? _root,
             ParserPath, grammarHealth,
-            baselineCheckIdentity: baselineCheckIdentity);
+            grammarHealthWithSnapshot: grammarHealthWithSnapshot, baselineCheckIdentity: baselineCheckIdentity);
     }
 
     private sealed class TrialArtifactAssessor : IAssessor
