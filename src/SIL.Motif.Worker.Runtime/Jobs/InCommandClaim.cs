@@ -64,7 +64,7 @@ internal sealed class InCommandClaim : IDisposable
                 jobs.Transition(jobId, JobStatus.Interrupted, job.Version, JobFailureCategory.Cancellation,
                     "{\"detail\":\"The command that ran this job stopped before it finished.\"}");
             }
-            catch (InvalidOperationException)
+            catch (InvalidOperationException) when (jobs.Get(jobId) is { } now && JobStateMachine.IsTerminal(now.Status))
             {
                 // Another command recorded it first.
             }

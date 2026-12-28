@@ -13,9 +13,11 @@ public sealed class JobStateMachine
             [JobStatus.Queued] = new HashSet<JobStatus>
                 { JobStatus.WaitingForBaseline, JobStatus.WaitingForProjectHost, JobStatus.Running, JobStatus.Failed, JobStatus.Cancelled },
             [JobStatus.WaitingForBaseline] = new HashSet<JobStatus>
-                { JobStatus.Queued, JobStatus.Running, JobStatus.Failed, JobStatus.Cancelled, JobStatus.StoppedByBudget },
+                { JobStatus.Queued, JobStatus.Running, JobStatus.Failed, JobStatus.Cancelled, JobStatus.Interrupted,
+                    JobStatus.StoppedByBudget },
             [JobStatus.WaitingForProjectHost] = new HashSet<JobStatus>
-                { JobStatus.Queued, JobStatus.Running, JobStatus.Failed, JobStatus.Cancelled, JobStatus.StoppedByBudget },
+                { JobStatus.Queued, JobStatus.Running, JobStatus.Failed, JobStatus.Cancelled, JobStatus.Interrupted,
+                    JobStatus.StoppedByBudget },
             [JobStatus.Running] = new HashSet<JobStatus>
                 { JobStatus.WaitingForBaseline, JobStatus.Completed, JobStatus.CompletedDryRunOnly,
                     JobStatus.CompletedWithAssessmentFailure, JobStatus.Failed, JobStatus.Cancelled, JobStatus.Interrupted, JobStatus.StoppedByBudget },
