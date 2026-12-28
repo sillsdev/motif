@@ -31,7 +31,7 @@ internal static class ScriptSpellingLookup
     }
 
     /// <summary>
-    /// Whether the stored Baseline summary lists more than one vernacular writing system. A missing or unreadable summary
+    /// Whether the stored Baseline summary records more than one vernacular writing system, current or not. A missing or unreadable summary
     /// answers false so the lookup never fails the answer.
     /// </summary>
     internal static bool HasOtherVernacular(MotifDatabase database, ProjectLocator project)
@@ -39,7 +39,8 @@ internal static class ScriptSpellingLookup
         try
         {
             var evidence = new BaselineRepository(database).GetCurrentEvidence(ProjectWorkspaceKey.Compute(project));
-            return evidence is not null && evidence.Summary.WritingSystems.Count(ws => ws.Kind == WritingSystemKind.Vernacular) > 1;
+            return evidence is not null && (evidence.Summary.ScriptWordsScanned ||
+                evidence.Summary.WritingSystems.Count(ws => ws.Kind == WritingSystemKind.Vernacular) > 1);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -225,8 +226,11 @@ internal static class ScriptSpellingLookup
     /// <summary>
     /// Resolves exact literal word predicates (<c>eq</c>, <c>ne</c>, <c>in</c>, <c>nin</c>, <c>has</c>) on <paramref name="wordColumn"/>
     /// inside a query <c>--where</c> expression. Unparseable expressions pass through unchanged so the caller emits its own error.
+    /// With <paramref name="keepNamed"/> a predicate matches the named spelling as well as the default one, for rows read from
+    /// a word list that may be written in either.
     /// </summary>
-    internal static CommandOutcome<string?> ResolveWhereWords(ScriptWordIndex index, string? where, string wordColumn)
+    internal static CommandOutcome<string?> ResolveWhereWords(ScriptWordIndex index, string? where, string wordColumn,
+        bool keepNamed = false)
     {
         if (string.IsNullOrWhiteSpace(where) || index.IsEmpty) return CommandOutcome<string?>.Success(where);
         if (!QueryExprText.TryParse(where, out var expr, out _)) return CommandOutcome<string?>.Success(where);
@@ -247,7 +251,7 @@ internal static class ScriptSpellingLookup
             }
         }
         if (!changed) return CommandOutcome<string?>.Success(where);
-        return CommandOutcome<string?>.Success(QueryExprText.Print(RewriteWhereWords(expr, wordColumn, map)));
+        return CommandOutcome<string?>.Success(QueryExprText.Print(RewriteWhereWords(expr, wordColumn, map, keepNamed)));
     }
 
     private static void CollectWhereWords(QueryExpr expr, string wordColumn, List<string> words)
@@ -276,25 +280,33 @@ internal static class ScriptSpellingLookup
         }
     }
 
-    private static QueryExpr RewriteWhereWords(QueryExpr expr, string wordColumn, IReadOnlyDictionary<string, string> map) =>
-        expr switch
+    private static QueryExpr RewriteWhereWords(QueryExpr expr, string wordColumn, IReadOnlyDictionary<string, string> map,
+        bool keepNamed)
+    {
+        QueryExpr Rewrite(QueryExpr item) => RewriteWhereWords(item, wordColumn, map, keepNamed);
+        string[] Spellings(string named) =>
+            !map.TryGetValue(named.Trim().Normalize(NormalizationForm.FormD), out var target) ? [named]
+            : keepNamed ? [named, target] : [target];
+        return expr switch
         {
-            QueryAnd and => new QueryAnd([.. and.Items.Select(item => RewriteWhereWords(item, wordColumn, map))]),
-            QueryOr or => new QueryOr([.. or.Items.Select(item => RewriteWhereWords(item, wordColumn, map))]),
-            QueryNot not => new QueryNot(RewriteWhereWords(not.Item, wordColumn, map)),
-            QueryVs vs => new QueryVs(RewriteWhereWords(vs.Item, wordColumn, map)),
+            QueryAnd and => new QueryAnd([.. and.Items.Select(Rewrite)]),
+            QueryOr or => new QueryOr([.. or.Items.Select(Rewrite)]),
+            QueryNot not => new QueryNot(Rewrite(not.Item)),
+            QueryVs vs => new QueryVs(Rewrite(vs.Item)),
             QueryField field when field.Field == wordColumn => field.Op switch
             {
-                QueryOps.Eq or QueryOps.Ne when field.Value is string text =>
-                    map.TryGetValue(text.Trim().Normalize(NormalizationForm.FormD), out var target)
-                        ? field with { Value = target } : field,
+                QueryOps.Eq or QueryOps.Ne when field.Value is string text => Spellings(text) switch
+                {
+                    [var only] => only == text ? field : field with { Value = only },
+                    var both => field with { Op = field.Op == QueryOps.Eq ? QueryOps.In : QueryOps.Nin, Value = both },
+                },
                 QueryOps.In or QueryOps.Nin or QueryOps.Has when field.Value is string[] list =>
-                    field with { Value = list.Select(item =>
-                        map.TryGetValue(item.Trim().Normalize(NormalizationForm.FormD), out var target) ? target : item).ToArray() },
+                    field with { Value = list.SelectMany(Spellings).ToArray() },
                 _ => field,
             },
             _ => expr,
         };
+    }
 }
 
 /// <summary>The refusal for named words that cannot be moved to a default spelling.</summary>

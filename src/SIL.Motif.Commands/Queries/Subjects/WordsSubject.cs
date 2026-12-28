@@ -322,7 +322,7 @@ internal static class WordsSubject
         }
         if (!string.IsNullOrWhiteSpace(request.Where) && !string.IsNullOrWhiteSpace(request.ProjectPath))
         {
-            var resolvedWhere = ScriptSpellingLookup.ResolveWhereWords(ScriptWords(), request.Where, "form");
+            var resolvedWhere = ScriptSpellingLookup.ResolveWhereWords(ScriptWords(), request.Where, "form", keepNamed: true);
             if (!resolvedWhere.Succeeded) return CommandOutcome<JsonObject>.Refused(resolvedWhere.Refusal!);
             if (resolvedWhere.Value != request.Where) request = request with { Where = resolvedWhere.Value };
         }

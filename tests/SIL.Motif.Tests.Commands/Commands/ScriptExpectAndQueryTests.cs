@@ -288,7 +288,8 @@ public sealed class ScriptExpectAndQueryTests(PristineProjectFixture pristine) :
             Where = $"form is {ScriptWord}",
         }, null, actor, CancellationToken.None, engine: FakeEngine);
         Assert.True(okWhere.Succeeded, okWhere.Refusal?.Message);
-        Assert.Equal($"form is {DefaultWord}", seen!.Where);
+        Assert.Equal($"form in {ScriptWord},{DefaultWord}".Normalize(NormalizationForm.FormD),
+            seen!.Where!.Normalize(NormalizationForm.FormD));
 
         var badWhere = WordsSubject.Run(new SubjectQueryRequest(path, "words")
         {
@@ -345,6 +346,37 @@ public sealed class ScriptExpectAndQueryTests(PristineProjectFixture pristine) :
         }, null, actor, CancellationToken.None, engine: FakeEngine);
         Assert.False(badGold.Succeeded);
         Assert.Equal(RefusalCodes.SelectionWordsUnresolved, badGold.Refusal!.Code);
+    }
+
+    [Theory]
+    [InlineData(ScriptWord)]
+    [InlineData(DefaultWord)]
+    public void AFormFilterStillMatchesAWordListWrittenAsTheFilterNamesIt(string spelling)
+    {
+        var path = Capture(withScript: true);
+        var corpus = Path.Combine(_root, "script-corpus.txt");
+        File.WriteAllText(corpus, spelling + "\n", Encoding.UTF8);
+
+        var outcome = WordsSubject.Run(new SubjectQueryRequest(path, "words")
+        {
+            In = "file:" + corpus,
+            Where = $"form is {ScriptWord}",
+        }, null, Actor.Person("cli:test"), CancellationToken.None);
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var row = Assert.Single(outcome.Value!["rows"]!.AsArray())!;
+        Assert.Equal(spelling.Normalize(NormalizationForm.FormC), row["form"]!.GetValue<string>().Normalize(NormalizationForm.FormC));
+    }
+
+    [Fact]
+    public void ALookupOpensACopyForAScriptWritingSystemThatIsNotCurrent()
+    {
+        var path = Capture(withScript: true, scriptIsCurrent: false);
+        using var db = ProjectMotifDatabase.Open(path);
+
+        using var copy = ScriptSpellingLookup.OpenIfNeeded(db, db.Project, path);
+
+        Assert.Equal(DefaultWord.Normalize(NormalizationForm.FormD), ScriptSpellingLookup.Resolve(copy, ScriptWord).Word);
     }
 
     [Fact]
@@ -669,7 +701,8 @@ public sealed class ScriptExpectAndQueryTests(PristineProjectFixture pristine) :
         Assert.Equal(RefusalCodes.SelectionWordsUnresolved, outcome.Refusal!.Code);
     }
 
-    private string Capture(bool withScript, string otherTag = OtherTag, bool seedGuideWord = false)
+    private string Capture(bool withScript, string otherTag = OtherTag, bool seedGuideWord = false,
+        bool scriptIsCurrent = true)
     {
         Directory.CreateDirectory(_root);
         string path;
@@ -697,7 +730,7 @@ public sealed class ScriptExpectAndQueryTests(PristineProjectFixture pristine) :
                     systems.DefaultVernacularWritingSystem.Script = new ScriptSubtag("Latn");
                     cache.ServiceLocator.WritingSystemManager.GetOrSet(otherTag, out var scriptWs);
                     systems.VernacularWritingSystems.Add(scriptWs);
-                    systems.CurrentVernacularWritingSystems.Add(scriptWs);
+                    if (scriptIsCurrent) systems.CurrentVernacularWritingSystems.Add(scriptWs);
                     if (otherTag == OtherTag)
                     {
                         var factory = cache.ServiceLocator.GetInstance<IWfiWordformFactory>();
