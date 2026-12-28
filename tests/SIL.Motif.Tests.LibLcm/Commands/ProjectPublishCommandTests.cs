@@ -179,14 +179,18 @@ public sealed class ProjectPublishCommandTests : IDisposable
             owned = issues["BI-1"].AllOwnedObjects.Select(item => item.Guid).Append(parent).ToList();
             var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
             var data = metadata.GetFieldIds().Single(id => metadata.GetFieldName(id) == MotifIssueSchema.DataField);
-            foreach (var issue in issues.Values)
+            foreach (var (id, issue) in issues)
             {
                 var held = cache.DomainDataByFlid.get_StringProp(issue.Hvo, data).Text;
-                cache.DomainDataByFlid.SetString(issue.Hvo, data, Ts(cache, held + "\nsession: zzsessionname\neffect: zzeffect"));
+                Assert.True(MotifIssueData.TryParse(held, out var parsed, out var problem), problem);
+                var values = new Dictionary<string, string>(parsed.Values) { ["session"] = "zzsessionname", ["effect"] = "zzeffect" };
+                if (id == "BI-2")
+                {
+                    values["rung"] = "3";
+                    values["links"] = "found-during=zzproposallink";
+                }
+                cache.DomainDataByFlid.SetString(issue.Hvo, data, Ts(cache, MotifIssueData.Serialize(values)));
             }
-            var kept = cache.DomainDataByFlid.get_StringProp(issues["BI-2"].Hvo, data).Text;
-            cache.DomainDataByFlid.SetString(issues["BI-2"].Hvo, data,
-                Ts(cache, kept.Replace("\nsession:", "\nrung: 3\nsession:") + "\nlinks: found-during=zzproposallink"));
 
             var person = cache.ServiceLocator.GetInstance<IRnGenericRecFactory>().Create(Guid.NewGuid());
             cache.LangProject.ResearchNotebookOA.RecordsOC.Add(person);
