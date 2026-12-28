@@ -18,8 +18,11 @@ public sealed record TrialReviewObservation(string CaseKey, string Word, string 
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<ParseWordEvidence>? ExpandedForms { get; init; }
 
+    // The evidence a gate may judge; a killed parser leaves none.
+    internal ParseWordEvidence? Judged => Outcome == ReviewCaseClassifier.KilledOutcome ? null : Morphology;
+
     /// <summary>Independent producer-attributed reasons that this case did not complete.</summary>
-    public IReadOnlyList<string> StopReasons =>
+    public IReadOnlyList<string> StopReasons => Outcome == ReviewCaseClassifier.KilledOutcome ? [ReviewCaseClassifier.KilledReason] :
         (Morphology?.TimedOut == true || Outcome == "timed-out" ? new[] { "time-limit" } : [])
         // A word that hit both limits is stored as timed out. The time reason keeps it from counting as capped only.
         .Concat(Outcome == "capped" || ParseEnding.Of(Outcome, Morphology) is { HitTimeLimit: true, HitWorkLimit: true }
@@ -29,7 +32,8 @@ public sealed record TrialReviewObservation(string CaseKey, string Word, string 
         .Concat(Morphology?.InvalidShape == true ? ["invalid-evidence"] : []).ToArray();
 
     /// <summary>Distinguishes incomplete search and unavailable detail from a complete observation.</summary>
-    public Completion Completion => StopReasons.Count != 0 || Morphology?.Capped == true ? Completion.Stopped :
+    public Completion Completion => Outcome == ReviewCaseClassifier.KilledOutcome ? Completion.NotMeasured :
+        StopReasons.Count != 0 || Morphology?.Capped == true ? Completion.Stopped :
         Morphology is null || Outcome == "skipped" && !Morphology.InvalidShape ? Completion.Unavailable :
             Morphology.Unavailable.Count != 0 ? Completion.Unavailable : Completion.Complete;
 }
@@ -216,10 +220,10 @@ public static class TrialReviewEvidence
 
     internal static bool IsWordComplete(AssessedWord? row)
     {
-        if (row?.Morphology is not { } morphology) return false;
+        if (row?.Morphology is not { } morphology || row.Outcome == ReviewCaseClassifier.KilledOutcome) return false;
         if (ReviewCaseClassifier.InventoryRejected(morphology, row.Word)) return true;
         return ReviewCaseClassifier.Observe(morphology, row.Word).Complete &&
-               row.Outcome is not ("timed-out" or "memory-capped" or "capped" or "killed" or "skipped" or "stopped");
+               row.Outcome is not ("timed-out" or "memory-capped" or "capped" or "skipped" or "stopped");
     }
 
     internal static bool OutranksWord(AssessedWord candidate, AssessedWord? held) =>

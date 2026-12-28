@@ -27,7 +27,10 @@ public static class ReviewCaseClassifier
         !HasPositiveExpectation(item.Memberships, item.Assertions);
 
     /// <summary>Returns only observed losses; an unfinished search cannot prove an absence.</summary>
-    public static ReviewCaseDelta Compare(ReviewCaseFacts facts)
+    public static ReviewCaseDelta Compare(ReviewCaseFacts facts) => Compare(facts, null, null);
+
+    /// <summary>Compares the two sides, using each word's stored outcome for what its evidence cannot say.</summary>
+    public static ReviewCaseDelta Compare(ReviewCaseFacts facts, string? beforeOutcome, string? afterOutcome)
     {
         ArgumentNullException.ThrowIfNull(facts);
         var keyed = !string.IsNullOrWhiteSpace(facts.CaseKey) && !string.IsNullOrWhiteSpace(facts.WordKey);
@@ -36,6 +39,9 @@ public static class ReviewCaseClassifier
                 false, false, false, [], [], facts.Memberships, ["case-identity-unavailable"]);
         // A word without a project identity is still parsed and measured; only assertion matching needs the identity.
         if (!facts.IdentityAvailable) facts = facts with { Assertions = [] };
+        // A killed parser's output is not a measurement, however complete it looks.
+        if (beforeOutcome == KilledOutcome) facts = facts with { Before = null };
+        if (afterOutcome == KilledOutcome) facts = facts with { After = null };
         var before = Observe(facts.Before, facts.Word);
         var after = Observe(facts.After, facts.Word);
         // A grammar that cannot segment a word has no Reading of it, so nothing on that side can be lost.
@@ -101,8 +107,8 @@ public static class ReviewCaseClassifier
             limitations.Distinct(StringComparer.Ordinal).ToArray())
         {
             NewlyRejectedNegative = newlyRejectedNegative,
-            Before = SideFacts(facts.Before, before, facts.Assertions, beforeRejected),
-            After = SideFacts(facts.After, after, facts.Assertions, inventoryRejected, facts.Retargeted),
+            Before = SideFacts(facts.Before, beforeOutcome, before, facts.Assertions, beforeRejected),
+            After = SideFacts(facts.After, afterOutcome, after, facts.Assertions, inventoryRejected, facts.Retargeted),
             Assertions = facts.Assertions,
             AssertionsCaptured = true,
             Changed = before.Complete && after.Complete && readingIdentityAvailable
@@ -114,7 +120,7 @@ public static class ReviewCaseClassifier
     private static IEnumerable<string> ReadingIds(IEnumerable<ParseAnalysis> readings) =>
         readings.Select(reading => reading.Signature!.Id).Order(StringComparer.Ordinal);
 
-    private static ReviewCaseSideFacts SideFacts(ParseWordEvidence? evidence,
+    private static ReviewCaseSideFacts SideFacts(ParseWordEvidence? evidence, string? outcome,
         (IReadOnlyList<ParseAnalysis> Readings, bool Complete) observed, IReadOnlyList<ReviewAssertion> assertions, bool inventoryRejected = false,
         IReadOnlyDictionary<string, ApprovedMorphology>? retargeted = null)
     {
@@ -134,15 +140,23 @@ public static class ReviewCaseClassifier
             else unknown.Add(assertion.Id);
         }
         var reasons = new List<string>();
-        if (evidence?.Capped == true) reasons.Add("work-limit");
+        if (evidence?.Capped == true) reasons.Add(outcome == "memory-capped" ? "memory-limit" : "work-limit");
         if (evidence?.TimedOut == true) reasons.Add("time-limit");
+        if (outcome == KilledOutcome) reasons.Add(KilledReason);
         if (evidence is not null && !observed.Complete && reasons.Count == 0) reasons.Add("invalid-evidence");
         var completion = evidence is null ? Completion.NotMeasured : observed.Complete ? Completion.Complete :
             evidence.Capped || evidence.TimedOut ? Completion.Stopped : Completion.Unavailable;
         bool? parsed = observed.Readings.Count > 0 ? true : observed.Complete || inventoryRejected ? false : null;
         return new ReviewCaseSideFacts(completion, parsed, reasons, matched, missing, unknown)
-        { StopDetails = observed.Complete ? null : InvalidDetails(evidence) };
+        {
+            Outcome = outcome == KilledOutcome ? outcome : null,
+            StopDetails = observed.Complete ? null : InvalidDetails(evidence, outcome),
+        };
     }
+
+    internal const string KilledOutcome = "killed";
+
+    internal const string KilledReason = "parser-killed";
 
     internal static IReadOnlyList<string> InvalidDetails(ParseWordEvidence? evidence, string? outcome = null)
     {

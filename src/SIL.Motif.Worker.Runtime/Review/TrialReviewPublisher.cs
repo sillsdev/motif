@@ -318,8 +318,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                     }
                 }
             }
-            var beforeMorph = before.GetValueOrDefault(item.CaseKey)?.Morphology;
-            var afterMorph = after.GetValueOrDefault(item.CaseKey)?.Morphology;
+            var beforeMorph = before.GetValueOrDefault(item.CaseKey)?.Judged;
+            var afterMorph = after.GetValueOrDefault(item.CaseKey)?.Judged;
             retirement.Add(item, beforeMorph, afterMorph);
             partialLosses.Add(item, beforeMorph, afterMorph);
             var beforeRejected = Rejected(before.GetValueOrDefault(item.CaseKey));
@@ -519,7 +519,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             obs is not null && (obs.Completion == Completion.Complete || Rejected(obs));
 
         static bool ExpComplete(ParseWordEvidence? exp) =>
-            exp is not null && !exp.TimedOut && !exp.Capped && !exp.InvalidShape && exp.Refusal is null;
+            exp is not null && TrialReviewEvidence.IsWordComplete(TrialReviewEvidence.PartialWord(exp));
 
         var expandedCount = 0;
         var beforeDispatchedCount = 0;
@@ -704,7 +704,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 Evidence(b), Evidence(a), item.Assertions, item.Memberships)
             { IdentityAvailable = !string.IsNullOrWhiteSpace(item.CaseKey) && !string.IsNullOrWhiteSpace(item.WordKey) &&
                 !string.IsNullOrWhiteSpace(item.WritingSystemId), Retargeted = Retargeted(retargets, item.Assertions) };
-            var delta = ReviewCaseClassifier.Compare(facts);
+            var delta = ReviewCaseClassifier.Compare(facts, b?.Outcome, a?.Outcome);
             var readings = Readings(item.Assertions, b, Side.Before).Concat(Readings(item.Assertions, a, Side.After)).ToArray();
             yield return delta with { Attested = item.Attested, Before = SideState(delta.Before, b), After = SideState(delta.After, a),
                 Readings = ReadingsCaptured(b) && ReadingsCaptured(a) && (b?.Morphology is not null || a?.Morphology is not null)
@@ -721,7 +721,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             .ToDictionary(item => item.Id, item => item.Morphology!, StringComparer.Ordinal);
 
     private static bool Rejected(TrialReviewObservation? observation) =>
-        observation is not null && ReviewCaseClassifier.InventoryRejected(observation.Morphology, observation.Word);
+        observation is not null && ReviewCaseClassifier.InventoryRejected(observation.Judged, observation.Word);
 
     private static bool ReadingsCaptured(TrialReviewObservation? observation) => observation?.Morphology is null ||
         observation.Morphology is { InvalidShape: false, Refusal: null, Analyses: { } analyses } &&
@@ -736,7 +736,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
     internal static IEnumerable<ReadingRow> Readings(IReadOnlyList<ReviewAssertion> assertions,
         TrialReviewObservation? observation, Side side)
     {
-        if (observation?.Morphology is not { InvalidShape: false, Refusal: null, Analyses: { } analyses }) yield break;
+        if (observation?.Judged is not { InvalidShape: false, Refusal: null, Analyses: { } analyses }) yield break;
         foreach (var analysis in analyses.Where(ReviewCaseClassifier.Exact))
         {
             var signature = analysis.Signature;
