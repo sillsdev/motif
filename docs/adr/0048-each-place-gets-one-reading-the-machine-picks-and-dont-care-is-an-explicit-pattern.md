@@ -18,7 +18,7 @@ An Occurrence has one reading, and the same word may mean different things in di
 
 The machine decides every place. No set of undecided words waits for a person. When evidence is thin it still picks the best reading and marks the pick weak, and weak picks are reviewed first. That holds for thin evidence, not for evidence against every reading: then the machine answers "none of these fits" (D6). A **Pick** is the machine's answer at one Occurrence: one reading, or "none of these fits" (new term, CONTEXT.md).
 
-A Pick is not an Opinion, an Attestation or an Objection. An Attestation or Objection is about a reading (an analysis), cites the Grammar Guide, and lives where D16 of ADR 0024 puts it (FieldWorks for a word it holds, the Motif store otherwise). A Pick is about one place and lives in Motif's own data, which can be recomputed. A Pick is shown and counted apart from a person's approval, and a person's choice always wins.
+A Pick is not an Opinion, an Attestation or an Objection. An Attestation or Objection is about a reading (an analysis), cites the Grammar Guide, and lives in the FieldWorks project, where D16 of ADR 0024 puts it. A Pick is about one place and lives in Motif's own data, which can be recomputed. A Pick is shown and counted apart from a person's approval, and a person's choice always wins.
 
 **A Pick never makes a doubled word accounted for.** The doubled-word rule in CONTEXT.md (accounted for when all its readings are approved or attested, or an applied Ambiguity Pattern covers its variation) does not change, and a Pick is none of those. So a Pick cannot hide a grammar fault. Two readings of one word that differ only because the lexicon has a duplicate entry, or that carry the same gloss, stay on the unaccounted list while the Pick supplies a reading for counts and for reading the text. Giving each such word a likely cause on that list is a proposal, not decided.
 
@@ -51,13 +51,13 @@ FieldWorks keeps what people decide: Ambiguity Patterns, Guide sections, and peo
 
 ### D8. Translation and alignment
 
-Also settled by the owner: a translation is its own Source, linked to the original by the Segment IDs they share (ADR 0024 D19); pairing the ranges of two Bibles uses Machine's `AlignRows` with default options; scripture inside FieldWorks Texts is not supported.
+Also settled by the owner: a translation is its own Source, linked to the original by the Segment IDs they share (ADR 0024 D19); pairing the ranges of two Bibles uses Machine's `AlignRows` with default options; scripture inside FieldWorks Texts is not supported. Scripture is not read from FieldWorks Texts; the sentences copied into a Decisions Text are never a Source or a Segment of scripture.
 
 ## Amendments to other documents
 
 - ADR 0044: a pattern was made to excuse doubled words and to be matched by morpheme identity. It now also says what one item counts as, and alignment uses it (D3 above). Its matching, staleness and approval rules are unchanged. ADR 0044 carries a pointer here.
 - CONTEXT.md: **Ambiguity Pattern** gains the counting and alignment sentence; **Pick** is new; **Attestation** says it is about a reading and is not a Pick; **Accounted-for** says a Pick never accounts for a doubled word.
-- ADR 0024 D16 says the Motif store holds the assistant's opinions on words FieldWorks does not hold. A Pick is not such an opinion; it lives in Motif's data too, as its own kind of record. D16 is unchanged.
+- ADR 0024 D16 puts every decision about a word into the FieldWorks project, the assistant's too. A Pick is not such a decision; it lives in Motif's data too, as its own kind of record. D16 is unchanged.
 
 ## Not decided
 
