@@ -89,7 +89,7 @@ public sealed class SlotsBusyRouteTests(PristineProjectFixture pristine) : IDisp
 
     private static FakeInvoker Invoker() => new() { Respond = _ => Outcome() };
 
-    private static void Busy<T>(CommandOutcome<T> outcome)
+    private static void Busy<T>(CommandOutcome<T> outcome) where T : class
     {
         Assert.Equal(RefusalCodes.PanGlossSlotsBusy, outcome.Refusal?.Code);
         Assert.Equal(Told, outcome.Refusal!.Message);
