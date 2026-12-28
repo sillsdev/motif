@@ -122,6 +122,10 @@ internal static class StoppedWordRetryRunner
                 .ConfigureAwait(false);
             lease = (outcome as PanGlossOutcome.Completed)?.ArtifactLease;
             if (outcome is PanGlossOutcome.Cancelled) throw new OperationCanceledException(cancellationToken);
+            // A busy slot fails the run; recorded as a failed retry, the words would stay stopped for good.
+            if (outcome is PanGlossOutcome.Unavailable { SlotsBusy: true })
+                throw new AssessorUnavailableException(PanGlossAssessor.AssessorName, outcome.Message)
+                    { SlotsBusyDetail = outcome.Message };
             if (outcome is PanGlossOutcome.MemoryLimit or PanGlossOutcome.Refused
                 { FailureCategory: JobFailureCategory.ParserKilled or JobFailureCategory.OutOfMemory } or
                 PanGlossOutcome.Incomplete { WordsUnparsed: true })
