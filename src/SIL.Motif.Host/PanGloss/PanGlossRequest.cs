@@ -120,6 +120,12 @@ public abstract record PanGlossRequest
         /// </summary>
         internal Func<ParseInputs?, IReadOnlyList<string>>? WordsFor { get; init; }
 
+        /// <summary>
+        /// Asked as <see cref="WordsFor"/> is, and only when that is unset: answers, once, every word to parse instead
+        /// when rows the result was to join are no longer of these inputs, and otherwise null.
+        /// </summary>
+        internal Func<ParseInputs?, IReadOnlyList<string>?>? WordsIfStale { get; init; }
+
         /// <summary>Set while the batch holds the small lane: stops the parser when the lane's time is up.</summary>
         internal CancellationToken LaneBound { get; init; }
 

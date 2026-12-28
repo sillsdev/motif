@@ -532,13 +532,18 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
                                 executableDigest, batch),
                         };
                 }
-                if (request is PanGlossRequest.Batch { WordsFor: { } wordsFor } laneBatch)
+                if (request is PanGlossRequest.Batch laneBatch && (laneBatch.WordsFor ?? (object?)laneBatch.WordsIfStale) is not null)
                 {
                     var inputs = executableDigest is null
                         ? ParseInputs.TryRead(executable, laneBatch)
                         : ParseInputs.Of(laneBatch.ImportedSnapshot?.SnapshotSha256 ?? sourceDigest!, executableDigest,
                             laneBatch);
-                    request = laneBatch with { Words = wordsFor(inputs) };
+                    request = laneBatch with
+                    {
+                        Words = laneBatch.WordsFor is { } wordsFor
+                            ? wordsFor(inputs)
+                            : laneBatch.WordsIfStale!(inputs) ?? laneBatch.Words,
+                    };
                 }
                 if (retained && request is PanGlossRequest.Facts facts)
                     sourceDigest = BatchInvocationEvidence.DigestFile(facts.SnapshotPath);

@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
+using SIL.Motif.Host.Output;
 using SIL.Motif.Host.Analysis;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Platform;
@@ -313,8 +314,9 @@ public sealed class PanGlossAssessor : IAssessor
             string? executableDigest = null;
             string? expectedFwDataDigest = null;
             var loaded = new LoadedResume(new Dictionary<string, ResumedParse>(StringComparer.Ordinal));
+            ParseInputs? loadedUnder = null;
             if (requestedWords.Length > 0 && ParseResumeStore.HasFiles(resumeDir))
-                (resumeKey, executableDigest, expectedFwDataDigest, loaded) = TryLoadResumed(
+                (loadedUnder, resumeKey, executableDigest, expectedFwDataDigest, loaded) = TryLoadResumed(
                     resumeDir!, wordsScope, requestedWords, source, importedSnapshot);
             var resumed = loaded.Rows;
             var remaining = resumed.Count > 0
@@ -369,10 +371,28 @@ public sealed class PanGlossAssessor : IAssessor
                     SharedArtifactDirectory = _retainArtifacts ? _paths.SharedArtifactDirectory : null,
                     OnSourcePublished = digest => publishedSource = digest,
                     OnSharedArtifactPublished = key => _paths.RecordSharedSourceOwner(key) };
+            TimeSpan? deadline = null;
+            if (resumedCount > 0)
+            {
+                // The deadline allows for every word, as the kept rows may have to be parsed again.
+                deadline = PanGlossInvoker.ResolveWallClockCap(batch with { Words = requestedWords }, null);
+                var output = InvocationOutput.Capture();
+                batch = batch with
+                {
+                    WordsIfStale = inputs =>
+                    {
+                        if (resumedCount == 0 || inputs == loadedUnder) return null;
+                        resumedCount = 0;
+                        using var scope = InvocationOutput.Reinstate(output);
+                        PanGlossInvoker.TellDropped(requestedWords.Length);
+                        return requestedWords;
+                    },
+                };
+            }
             // Hold acquired batch slots across the first pass, screen, and retry phases.
             await using var batchLease = (_invoker as PanGlossInvoker)?.BeginBatchLeaseScope();
             var outcome = await _invoker.RunAsync(batch,
-                "assess:batch", cancellationToken).ConfigureAwait(false);
+                "assess:batch", cancellationToken, deadline).ConfigureAwait(false);
             artifactLease = (outcome as PanGlossOutcome.Completed)?.ArtifactLease;
             if (artifactLease is not null)
                 artifactLease.OnDiscarded = () =>
@@ -445,7 +465,7 @@ public sealed class PanGlossAssessor : IAssessor
                 ? ParseResumeStore.MergeWarnings(loaded.GrammarWarnings, extractedWarnings)
                 : extractedWarnings;
             evidence = evidence with { GrammarWarnings = mergedWarnings };
-            var retryFirstBatch = resumedCount > 0 ? batch with { Words = requestedWords } : batch;
+            var retryFirstBatch = batch with { Words = requestedWords };
             StoppedWordRetryRunner.Outcome? retried = null;
             // Stopped words run again under a longer limit, or the second-pass limits; the record names each.
             if (evidence.AnalysesPath is not null && evidence.AnalysesSha256 is not null)
@@ -462,7 +482,8 @@ public sealed class PanGlossAssessor : IAssessor
                 if (retried is not null)
                     evidence = retried.Evidence;
             }
-            if (resumeDir is not null && resumeKey is null)
+            // Named from what parsed: kept rows that were dropped had another key.
+            if (resumeDir is not null)
                 resumeKey = ParseResumeStore.Key(
                     importedSnapshot?.SnapshotSha256 ?? evidence.SourceBytesSha256,
                     evidence.ExecutableBytesSha256, batch);
@@ -477,7 +498,7 @@ public sealed class PanGlossAssessor : IAssessor
         }
     }
 
-    private (string? Key, string? ExecutableDigest, string? SourceDigest, LoadedResume Loaded) TryLoadResumed(
+    private (ParseInputs? Inputs, string? Key, string? ExecutableDigest, string? SourceDigest, LoadedResume Loaded) TryLoadResumed(
         string resumeDir, AssessmentScope.Words wordsScope, string[] requestedWords, string source,
         PanGlossImportedSnapshot? importedSnapshot)
     {
@@ -487,19 +508,20 @@ public sealed class PanGlossAssessor : IAssessor
         try
         {
             executableDigest = _invoker.ExecutableSha256;
-            if (executableDigest is null) return (null, null, null, empty);
+            if (executableDigest is null) return (null, null, null, null, empty);
             fwDataDigest = _sourceDigest(source);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            return (null, null, null, empty);
+            return (null, null, null, null, empty);
         }
         var keySourceDigest = importedSnapshot?.SnapshotSha256 ?? fwDataDigest;
         var probeBatch = new PanGlossRequest.Batch(
             source, requestedWords, wordsScope.PerWordLimit, wordsScope.PerWordParserWorkLimit)
             { ScreenFirst = true };
-        var key = ParseResumeStore.Key(keySourceDigest, executableDigest, probeBatch);
-        return (key, executableDigest, fwDataDigest, ParseResumeStore.TryLoad(resumeDir, key, requestedWords));
+        var inputs = ParseInputs.Of(keySourceDigest, executableDigest, probeBatch);
+        return (inputs, inputs.Key, executableDigest, fwDataDigest,
+            ParseResumeStore.TryLoad(resumeDir, inputs.Key, requestedWords));
     }
 
     private async Task<ParsedBatch> AssembleFullyResumedAsync(

@@ -31,9 +31,14 @@ public sealed partial class PanGlossInvoker
             var attempt = batch with
             {
                 LaneBound = bound.Token,
-                OnLaneStop = finished.Read,
+                OnLaneStop = folder => finished.Read(folder),
                 WordsFor = inputs =>
                 {
+                    if (batch.WordsIfStale?.Invoke(inputs) is { } all)
+                    {
+                        batch = batch with { Words = all };
+                        finished = new FinishedRows(batch);
+                    }
                     started = inputs;
                     return batch.Words;
                 },
@@ -70,10 +75,15 @@ public sealed partial class PanGlossInvoker
             WordsFor = done == 0 ? null : inputs =>
             {
                 resumed = inputs;
-                if (started is not null && started == inputs) return unfinished;
+                var all = batch.WordsIfStale?.Invoke(inputs);
+                if (all is null && started is not null && started == inputs) return unfinished;
                 done = 0;
-                using var scope = InvocationOutput.Reinstate(output);
-                TellDropped(batch.Words.Count);
+                if (all is not null) batch = batch with { Words = all };
+                else
+                {
+                    using var scope = InvocationOutput.Reinstate(output);
+                    TellDropped(batch.Words.Count);
+                }
                 return batch.Words;
             },
             OnProgress = batch.OnProgress is { } progress
@@ -122,7 +132,7 @@ public sealed partial class PanGlossInvoker
     private static void TellLaneMove(string why, int done, int remaining) => Tell(string.Create(CultureInfo.InvariantCulture,
         $"motif: the parse {why}, so it goes on in the whole-corpus lane: {done} words finished, {remaining} to parse."));
 
-    private static void TellDropped(int words) => Tell(string.Create(CultureInfo.InvariantCulture,
+    internal static void TellDropped(int words) => Tell(string.Create(CultureInfo.InvariantCulture,
         $"motif: the parser or the project changed or could not be read, so all {words} words are parsed again."));
 
     private static void Tell(string line)

@@ -1,8 +1,10 @@
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
+using SIL.Motif.Host.Output;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
+using SIL.Motif.Host.Timing;
 using SIL.Motif.Commands.Assess;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Tests.TestFixtures;
@@ -1114,6 +1116,102 @@ public sealed class PanGlossAssessorTests : IDisposable
             label == "assess:retry-stopped"
                 ? Task.FromResult<PanGlossOutcome>(new PanGlossOutcome.Cancelled())
                 : inner.RunAsync(request, label, cancellationToken, wallClockCap);
+    }
+
+    [Theory]
+    [InlineData("parser", "before-the-parse")]
+    [InlineData("project", "before-the-parse")]
+    [InlineData("parser", "before-a-parse-that-moves")]
+    [InlineData("project", "before-a-parse-that-moves")]
+    [InlineData("parser", "while-the-rest-waits")]
+    [InlineData("project", "while-the-rest-waits")]
+    public async Task AChangeAfterTheKeptRowsWereLoadedParsesEveryWordAgain(string changed, string when)
+    {
+        var storePath = Path.Combine(_root, "stale.motif.db");
+        var paths = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(Path.Combine(_root, "worker-stale")), storePath);
+        var parser = FakeParser.Copy(Path.Combine(_root, "stale-parser"));
+        var log = Path.Combine(_root, "stale-words.log");
+        var release = Path.Combine(_root, "stale-release");
+        var moves = when != "before-the-parse";
+        // The words of the small lane's parse that finish before its time is up.
+        var finishedFirst = when == "while-the-rest-waits" ? 1 : 2;
+        for (var index = 0; index < (moves ? finishedFirst : 3); index++) File.WriteAllText(release + "." + index, "");
+        FakeParser.BehaveBesideExecutable(parser, new
+        {
+            streamProgress = true, analysesWithRowsAsInPanGloss1823 = true, holdEachWordUntil = release,
+            batchWordsLogPath = log,
+        });
+        var grammarPath = Path.Combine(_candidate, "project.fwdata");
+        var workLimit = new ParserWorkLimit(500);
+        SeedResumeRow(storePath, parser, grammarPath, workLimit, [("alpha", "ok", 4, false, false)]);
+        string Key() => ParseResumeStore.Key(BatchInvocationEvidence.DigestSource(grammarPath),
+            BatchInvocationEvidence.DigestFile(parser),
+            new PanGlossRequest.Batch(grammarPath, ["alpha"], null, workLimit));
+        var loadedKey = Key();
+        void Change() => File.AppendAllText(changed == "parser" ? parser : grammarPath, " ");
+
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var installed = TimingLanes.Use(lane);
+        using var output = InvocationOutput.Begin(null, NoticeMode.Collect);
+        using var admissions = moves ? PanGlossSlotWait.CollectForWords(3) : null;
+        var slot = "MotifAssessorStale-" + Guid.NewGuid().ToString("N");
+        using var holderQueue = new MachinePanGlossQueue([slot + "-0", slot + "-1"]);
+        var free = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var holder = moves ? holderQueue.RunAsync("corpus", (_, _) => free.Task, CancellationToken.None) : Task.CompletedTask;
+        using var inner = new PanGlossInvoker(parser, new MachinePanGlossQueue([slot + "-0", slot + "-1"]));
+        var assessor = new PanGlossAssessor(paths,
+            when == "while-the-rest-waits" ? inner : new ChangingInvoker(inner, Change));
+        var enough = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var running = assessor.ProduceAsync(
+            new AssessmentScope.Words(["alpha", "beta", "gamma"], [AssessmentKind.Coverage], TimeSpan.FromSeconds(1), workLimit),
+            _candidate, progress => { if (progress.Completed >= 2) enough.TrySetResult(); },
+            isWaiting => { if (isWaiting) waiting.TrySetResult(); }, CancellationToken.None);
+        if (moves)
+        {
+            await Wait.Bound(enough.Task, "the small lane's parse finished some words");
+            lane.Advance(TimeSpan.FromMinutes(10));
+            await Wait.Bound(waiting.Task, "the rest waits for the whole-corpus lane");
+            if (when == "while-the-rest-waits") Change();
+            for (var index = 0; index < 3; index++) File.WriteAllText(release + "." + index, "");
+            free.SetResult(0);
+        }
+        await Wait.UntilAsync(() => running.IsCompleted, "the parse finished",
+            between: () => lane.Advance(TimeSpan.FromMilliseconds(100)));
+        var produced = await running;
+        await Wait.Bound(holder, "the whole-corpus lane was released");
+
+        string[] expected = when switch
+        {
+            "before-the-parse" => ["alpha,beta,gamma"],
+            "before-a-parse-that-moves" => ["alpha,beta,gamma", "gamma"],
+            _ => ["beta,gamma", "alpha,beta,gamma"],
+        };
+        Assert.Equal(expected, File.ReadAllLines(log));
+        Assert.Equal(0, Assert.IsType<BatchInvocationEvidence>(produced[0].Invocation).ResumedWords);
+        Assert.Contains(output.Notices, notice => notice.Text.Contains("all 3 words are parsed again"));
+        Assert.NotEqual(loadedKey, Key());
+        Assert.Equal(Key(), produced[0].ParseResumeKey);
+        // The old key holds only what was parsed before the change.
+        string[] before = when == "while-the-rest-waits" ? ["alpha", "beta"] : ["alpha"];
+        Assert.Equal(before,
+            ParseResumeStore.Read(MotifDataPaths.ParseResume(storePath), loadedKey).Select(row => row.Word).Order());
+    }
+
+    // Changes a file after the assessor has loaded its kept rows and before the parser reads anything.
+    private sealed class ChangingInvoker(IPanGlossInvoker inner, Action change) : IPanGlossInvoker
+    {
+        public string? ExecutableSha256 => inner.ExecutableSha256;
+        public string? ExecutablePath => inner.ExecutablePath;
+        public string? ReadExecutableVersion() => inner.ReadExecutableVersion();
+
+        public Task<PanGlossOutcome> RunAsync(PanGlossRequest request, string label,
+            CancellationToken cancellationToken, TimeSpan? wallClockCap = null)
+        {
+            change();
+            return inner.RunAsync(request, label, cancellationToken, wallClockCap);
+        }
     }
 
     private sealed class RecordingBatchWordsInvoker(IPanGlossInvoker inner) : IPanGlossInvoker
