@@ -99,7 +99,8 @@ public static class SubjectQueryCommand
         {
             if (SubjectRunner.SourceRefusal(ToQuery(request)) is { } noForms) return CommandOutcome<JsonObject>.Refused(noForms);
             if (!SubjectRunner.AtIsRead(request.At, out var refusal)) return CommandOutcome<JsonObject>.Refused(refusal!);
-            var counted = AllomorphAttestation.Collect(request.ProjectPath, request.At, request.In!, ReadSubjects.Entries, actor, cancellationToken);
+            var counted = AllomorphAttestation.Collect(request.ProjectPath, request.At, request.In!, ReadSubjects.Entries, actor, cancellationToken,
+                maxWords: request.MaxWords);
             if (!counted.Succeeded) return CommandOutcome<JsonObject>.Refused(counted.Refusal!);
             attested = counted.Value;
         }

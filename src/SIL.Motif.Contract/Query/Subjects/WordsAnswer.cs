@@ -80,9 +80,14 @@ public static class WordsAnswer
         return text.ToString();
     }
 
+    /// <summary>The first line of an answer whose words were not all parsed: what was parsed, what is left out and how to get it all.</summary>
+    public static string PartialNote(int parsed, int total, string leftOut) =>
+        string.Create(CultureInfo.InvariantCulture, $"{parsed:N0} of {total:N0} words parsed; no {leftOut}. For all: --max-words all");
+
     /// <summary>
     /// The subject's answer for the engine's: <paramref name="header"/> first, then the blocks of counts as the engine wrote them, then
-    /// every row or group, unpaged and in the engine's order.
+    /// every row or group, unpaged and in the engine's order. An answer that <c>maxWords</c> cut starts with <c>partial</c> and holds no
+    /// <c>total</c>, <c>totals</c> or other count of types and tokens over the whole list; each group still counts its own words.
     /// </summary>
     /// <param name="engine">The engine's response as JSON.</param>
     /// <param name="group">The group columns as the subject spells them; empty for a row read.</param>
@@ -90,10 +95,19 @@ public static class WordsAnswer
     public static JsonObject Reshape(JsonObject engine, IReadOnlyList<string> group, JsonObject header)
     {
         var answer = header;
+        var cut = (engine["maxWords"] ?? header["maxWords"]) is JsonObject budget && budget["limited"]?.GetValue<bool>() == true ? budget : null;
+        if (cut is not null)
+        {
+            answer = new JsonObject { ["partial"] = PartialNote(cut["parsed"]!.GetValue<int>(), cut["total"]!.GetValue<int>(), "totals") };
+            foreach (var (key, value) in header) answer[key] = value?.DeepClone();
+        }
         Copy(engine, "corpus", answer);
         Copy(engine, "states", answer);
-        answer["total"] = engine["matched"]?.DeepClone();
-        Copy(engine, "totals", answer);
+        if (cut is null)
+        {
+            answer["total"] = engine["matched"]?.DeepClone();
+            Copy(engine, "totals", answer);
+        }
         Copy(engine, "readingsInfo", answer);
         if (engine["baselineInfo"] is { } vsInfo) answer["vsInfo"] = vsInfo.DeepClone();
         Copy(engine, "maxWords", answer);
@@ -117,6 +131,13 @@ public static class WordsAnswer
             answer["approved"] = Without(approved, "words");
             rows = (approved["words"] as JsonArray ?? []).Select(word => Words(word!.AsObject(), "word"));
         }
+        if (cut is not null)
+        {
+            DropCounts(answer["whatIf"]);
+            DropCounts(answer["whatIfDraft"]);
+            (answer["whatIfDraft"] as JsonObject)?.Remove("wordTypes");
+            (answer["approved"] as JsonObject)?.Remove("totals");
+        }
         if (group.Count > 0)
         {
             var groups = new JsonArray();
@@ -127,6 +148,17 @@ public static class WordsAnswer
         }
         else answer["rows"] = new JsonArray([.. rows]);
         return answer;
+    }
+
+    // Removes every {types, tokens} count below the node.
+    private static void DropCounts(JsonNode? node)
+    {
+        if (node is JsonArray array)
+            foreach (var item in array) DropCounts(item);
+        if (node is not JsonObject block) return;
+        foreach (var (key, value) in block.ToList())
+            if (value is JsonObject { Count: 2 } count && count.ContainsKey("types") && count.ContainsKey("tokens")) block.Remove(key);
+            else DropCounts(value);
     }
 
     private static void Copy(JsonObject from, string key, JsonObject to)

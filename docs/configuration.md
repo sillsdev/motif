@@ -74,7 +74,11 @@ A project's corpus is its Sources of kind corpus or word-list (the "Motif Source
 
 ## Parser word limit
 
-`[parser] max-words` sets how many words a normal `query words` or `assess` run parses before leaving the rest marked `not-parsed`. It accepts a positive whole number or `"all"` (also written `all`) to parse every word; when unset it defaults to `1000` for `query words` and `assess`, while `trial` stays unlimited unless `[parser] max-words` or `--max-words` is set. `--max-words <N|all>` on `query words`, `assess` or `trial` overrides it for one run.
+`[parser] max-words` sets how many words a normal `query words`, `query entries --in` or `assess` run parses before leaving the rest marked `not-parsed`. It accepts a positive whole number or `"all"` (also written `all`) to parse every word; when unset it defaults to `1000` for `query words` and `assess`, while `trial` stays unlimited unless `[parser] max-words` or `--max-words` is set. `--max-words <N|all>` on `query words`, `query entries --in`, `assess` or `trial` overrides it for one run.
+
+A word list the call names with `--in file:<words>` is parsed completely, whatever the project sets; only the call's own `--max-words` cuts it. A Guide claim (`guide check --claims`) also parses every word of its block.
+
+A query answer that was cut starts with `partial` (in text, the first line), such as `1,000 of 15,627 words parsed; no totals. For all: --max-words all`. It holds no `total`, `totals` or other count of types and tokens over the whole list, and `query entries --in` leaves out each allomorph's `attested` counts. Each group of `--group` still counts its own words.
 
 ```toml
 [parser]

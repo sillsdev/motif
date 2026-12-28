@@ -119,7 +119,11 @@ internal static class SubjectQueryCli
     internal static string RenderText(JsonObject answer, IReadOnlyDictionary<string, string> flags, IReadOnlyList<string> positionals)
     {
         var text = new StringBuilder();
-        text.Append(CultureInfo.InvariantCulture, $"# {answer["subject"]} at {answer["at"]}: {answer["total"]} matched\n");
+        if (answer["partial"] is { } partial) text.Append("# ").Append(partial.GetValue<string>()).Append('\n');
+        var total = answer["total"];
+        text.Append(CultureInfo.InvariantCulture, $"# {answer["subject"]} at {answer["at"]}");
+        if (total is not null) text.Append(CultureInfo.InvariantCulture, $": {total} matched");
+        text.Append('\n');
         if (answer["warnings"] is JsonArray warnings)
             foreach (var warning in warnings) text.Append("# warning: ").Append(warning!.GetValue<string>()).Append('\n');
         if (answer["maxWords"] is JsonObject maxWords && maxWords["limited"]?.GetValue<bool>() == true)
@@ -137,7 +141,7 @@ internal static class SubjectQueryCli
         if ((answer["screenCost"] as JsonObject)?["line"] is { } screenLine)
             text.Append("# ").Append(screenLine.GetValue<string>()).Append('\n');
         if (answer["out"] is JsonObject receipt)
-            text.Append(CultureInfo.InvariantCulture, $"# wrote {receipt["rows"]} of {answer["total"]} rows to {receipt["path"]} ({receipt["format"]}) {receipt["sha256"]}\n");
+            text.Append(CultureInfo.InvariantCulture, $"# wrote {receipt["rows"]}{(total is null ? "" : " of " + total.ToJsonString())} rows to {receipt["path"]} ({receipt["format"]}) {receipt["sha256"]}\n");
         if (answer["expectations"] is JsonObject expectations)
         {
             text.Append(CultureInfo.InvariantCulture, $"# expectations: {(expectations["met"]!.GetValue<bool>() ? "met" : "not met")}, {expectations["undeclared"]} undeclared of lost {expectations["lost"]!["words"]}, changed {expectations["changed"]!["words"]}, doubled {expectations["doubled"]!["words"]}\n");
