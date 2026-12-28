@@ -137,7 +137,8 @@ public static class TrialGateEvaluation
             yield return "1 rise in parser work above the limit (report.summary.parserWork)";
     }
 
-    private static ParserWorkChange? UndeclaredWorkRise(ReportView report) =>
+    /// <summary>The rise in parser work above the limit that no reason declares, or null.</summary>
+    public static ParserWorkChange? UndeclaredWorkRise(ReportView report) =>
         report.Summary?.ParserWork is { OverLimit: true } work && report.ExpectedWorkReason is null ? work : null;
 
     // No report list holds these words, and a check reads measurement holds from here.
@@ -268,6 +269,18 @@ public static class TrialGateEvaluation
             return new TrialGate(TrialGateState.Unmeasured, WorkReason(rise), lostCount, matched, [], stopped);
         return new TrialGate(TrialGateState.Green, null, lostCount, matched, [], []);
     }
+
+    /// <summary>The longest reason <c>--expect-work</c> takes, in characters.</summary>
+    public const int MaxWorkReasonLength = 2000;
+
+    /// <summary>Why <paramref name="reason"/> cannot declare a rise in parser work, naming the input, or null.</summary>
+    public static string? WorkReasonProblem(string? reason, string input = "--expect-work") => reason switch
+    {
+        null => null,
+        _ when string.IsNullOrWhiteSpace(reason) => $"{input} needs a reason.",
+        _ when reason.Length > MaxWorkReasonLength => $"The {input} reason can be at most {MaxWorkReasonLength} characters.",
+        _ => null,
+    };
 
     /// <summary>The most held words the gate reason names; the rest are counted and read from the report.</summary>
     public const int MaxNamedHeldWords = 20;

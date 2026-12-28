@@ -51,6 +51,21 @@ public sealed class BatchResumeCheckpointerTests : IDisposable
     }
 
     [Fact]
+    public void ACheckpointKeepsEachWordsParserWork()
+    {
+        Directory.CreateDirectory(RunDirectory);
+        var key = HexKey('f');
+        var checkpointer = new BatchResumeCheckpointer(new ManualClock(), ResumeFolder, key, RunDirectory, ["alpha"],
+            minNewRows: 1, interval: TimeSpan.FromSeconds(30));
+        AppendUtf8(Path.Combine(RunDirectory, "out.tsv"), "0\talpha\t5\tok\t-\t4200\n");
+        AppendUtf8(Path.Combine(RunDirectory, "analyses.jsonl"), AnalysisLine(0, "alpha"));
+
+        Assert.True(checkpointer.Check());
+
+        Assert.Equal(4200L, ParseResumeStore.TryLoad(ResumeFolder, key, ["alpha"]).Rows["alpha"].Row.ParserWork);
+    }
+
+    [Fact]
     public void CheckpointsPersistCompletedRowsAndAppendSubsequentChunks()
     {
         Directory.CreateDirectory(RunDirectory);

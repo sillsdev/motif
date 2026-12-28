@@ -579,6 +579,63 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
                 ProposalCompareExports.SyntheticWord(form, parsed: true, after)),
         };
 
+    private static ProposalCompareExports.FormSpec FirstParsed(string form, long after) =>
+        Word(form, [], [1]) with
+        {
+            Rows = (ProposalCompareExports.SyntheticWord(form, parsed: false, 0, screened: true),
+                ProposalCompareExports.SyntheticWord(form, parsed: true, after)),
+        };
+
+    [Theory]
+    [InlineData(100, false)]
+    [InlineData(200, true)]
+    public void WordsParsedForTheFirstTimeAddNoRiseAndCostlierParsedWordsStillHold(long kept, bool holds)
+    {
+        var report = WorkReport([Worked("kept", 100, kept), FirstParsed("new-one", 900), FirstParsed("new-two", 900)]);
+
+        var work = report.Summary!.ParserWork!;
+        Assert.Equal((1, 2, (bool?)holds), (work.WordsCompared, work.LeftOut.Screened, work.OverLimit));
+    }
+
+    [Fact]
+    public void WithOnlyScreenedWordsParserWorkIsNotMeasured()
+    {
+        var report = WorkReport([FirstParsed("new-one", 900)]);
+
+        Assert.Null(report.Summary!.ParserWork!.OverLimit);
+        Assert.Contains(report.Limitations, item => item.Code == "work-unavailable");
+    }
+
+    [Fact]
+    public void ATrialHeldOnlyForParserWorkIsNotGreenToACheckAndWritesNoReceipt()
+    {
+        using var fixture = new SqliteProjectFixture();
+        var proposal = Publish(fixture.Project, [Worked("slow", 100, 400)]);
+        var receipt = Path.Combine(fixture.Root, "receipt.json");
+
+        var answer = ProposalTrialReads.Run(
+            new ProposalTrialRequest(fixture.Project, proposal, MaxDoubled: 9, WriteReceipt: receipt), TestActors.Person);
+
+        Assert.True(answer.Succeeded, answer.Refusal?.Message);
+        Assert.False(answer.Value!.Green, answer.Value.Json);
+        Assert.False(File.Exists(receipt), answer.Value.Json);
+        var held = JsonNode.Parse(answer.Value.Json)!["gateHold"]!.GetValue<string>();
+        Assert.Contains("Parser work rose to 4.00x", held, StringComparison.Ordinal);
+        Assert.Contains("--expect-work", held, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AReasonForAWorkRiseHasALengthLimit()
+    {
+        using var fixture = new SqliteProjectFixture();
+        var proposal = Publish(fixture.Project, [Worked("slow", 100, 400)]);
+        Refusal? Declare(int length) => ProposalTrialReads.Run(new ProposalTrialRequest(fixture.Project, proposal,
+            RefreshReport: true, ExpectWork: new string('r', length)), TestActors.Person).Refusal;
+
+        Assert.Contains("2000 characters", Declare(2001)?.Message ?? "accepted", StringComparison.Ordinal);
+        Assert.Null(Declare(2000));
+    }
+
     private static ReportView WorkReport(ProposalCompareExports.FormSpec[] forms, string? declared = null)
     {
         using var fixture = new SqliteProjectFixture();

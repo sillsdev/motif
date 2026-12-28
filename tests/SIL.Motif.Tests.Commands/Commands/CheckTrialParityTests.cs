@@ -116,6 +116,19 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
         Assert.Contains(rise, trial.Reason, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void CheckAndATrialLeaveAWordTheScreenRejectedOutOfParserWork()
+    {
+        var (project, readings) = Project();
+        string[] words = [SeededProject.AnalysedWordForm, SeededProject.UnanalysedWordForm];
+
+        var check = Check(project, words, readings, ["approved", ""], ["approved", "plain"], (100, 400),
+            screenedBefore: SeededProject.UnanalysedWordForm);
+
+        Assert.Equal((1, 1), (check.ParserWork.Words, check.ParserWork.LeftOut.Screened));
+        Assert.Equal((100L, 400L), (check.ParserWork.Before, check.ParserWork.After));
+    }
+
     // The one difference from the Trial: a word the Draft did not leave without a reading does not fail a check.
     [Theory]
     [InlineData("")]
@@ -200,7 +213,7 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
 
     // The parser answers the first batch with the readings before and the second with those after.
     private static CheckResponse Check(string project, string[] words, Dictionary<string, ParseMorph[]> readings,
-        string[] before, string[] after, (long Before, long After)? work = null)
+        string[] before, string[] after, (long Before, long After)? work = null, string? screenedBefore = null)
     {
         var batches = 0;
         var invoker = new FakeInvoker
@@ -213,9 +226,14 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
                 Directory.CreateDirectory(batch.WorkDirectory!);
                 var steps = first ? work?.Before : work?.After;
                 File.WriteAllLines(Path.Combine(batch.WorkDirectory!, "out.tsv"), steps is null ? [] : batch.Words.Select((word, index) =>
-                    $"{index}\t{word}\t1\tok\t-\t{steps}"));
+                    first && word == screenedBefore ? $"{index}\t{word}\t0\tSCREENED\t-\t0"
+                        : $"{index}\t{word}\t1\tok\t-\t{steps}"));
                 File.WriteAllLines(Path.Combine(batch.WorkDirectory!, "analyses.jsonl"), batch.Words.Select((word, index) =>
-                    JsonSerializer.Serialize(Evidence(index, word, side[Array.IndexOf(words, word)], readings),
+                    JsonSerializer.Serialize(Evidence(index, word, side[Array.IndexOf(words, word)], readings) with
+                        {
+                            Screened = first && word == screenedBefore,
+                            ElapsedMs = first && word == screenedBefore ? 0 : 1,
+                        },
                         new JsonSerializerOptions(JsonSerializerDefaults.Web))));
                 return new PanGlossOutcome.Completed(string.Empty, string.Empty, TimeSpan.Zero);
             },

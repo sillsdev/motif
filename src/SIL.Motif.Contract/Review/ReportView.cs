@@ -1008,15 +1008,16 @@ public sealed record ParserWorkWord(
 /// <param name="NoBaseline">The before side did not parse the word.</param>
 /// <param name="NotMeasured">The after side did not parse the word.</param>
 /// <param name="NoCount">A side recorded no parser work for the word.</param>
+/// <param name="Screened">The sound screen rejected the word on a side, so that side never searched it.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ParserWorkLeftOut(
     [property: JsonRequired] int Stopped, [property: JsonRequired] int StoppedOnlyAfter,
     [property: JsonRequired] int NoAnswer, [property: JsonRequired] int NoBaseline,
-    [property: JsonRequired] int NotMeasured, [property: JsonRequired] int NoCount)
+    [property: JsonRequired] int NotMeasured, [property: JsonRequired] int NoCount, int Screened = 0)
 {
     /// <summary>Every word left out.</summary>
     [JsonIgnore]
-    public int Total => Stopped + StoppedOnlyAfter + NoAnswer + NoBaseline + NotMeasured + NoCount;
+    public int Total => Stopped + StoppedOnlyAfter + NoAnswer + NoBaseline + NotMeasured + NoCount + Screened;
 }
 
 /// <summary>

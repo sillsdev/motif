@@ -232,17 +232,18 @@ public static class TrialReviewTextRenderer
         {
             (left.Stopped, "stopped by a limit"), (left.NoAnswer, "without an answer"), (left.NoBaseline, "not parsed before"),
             (left.NotMeasured, "not parsed after"), (left.NoCount, "without a work count"),
+            (left.Screened, "screened out on a side"),
         }.Where(item => item.Count > 0).Select(item => $"{item.Count:N0} {item.Why}").ToArray();
         var leftOut = reasons.Length == 0 ? "" : "; left out: " + string.Join(", ", reasons);
         if (left.StoppedOnlyAfter > 0)
             leftOut += $"; {left.StoppedOnlyAfter:N0} finished before and stopped after, so the change costs more than this shows";
         if (work.GrammarLoadedInPart) leftOut += "; the grammar loaded in part";
-        if (work.WordsCompared == 0)
+        if (work.WordsCompared == 0 || work.Ratio is null)
         {
             text.AppendLine("Parser work: not measured" + leftOut + ".");
             return;
         }
-        var ratio = work.Ratio is { } value ? value.ToString("0.00", CultureInfo.InvariantCulture) + "x" : "no ratio";
+        var ratio = work.Ratio.Value.ToString("0.00", CultureInfo.InvariantCulture) + "x";
         var limitRatio = work.LimitRatio.ToString("0.0#", CultureInfo.InvariantCulture);
         var limit = work.OverLimit is { } over
             ? (over ? $"; above the limit of {limitRatio}" : $"; within the limit of {limitRatio}")

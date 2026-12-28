@@ -12,7 +12,8 @@ using SIL.Motif.Host.Parser;
 namespace SIL.Motif.Host.PanGloss;
 
 /// <summary>One word a stopped parse finished with: what the parser wrote, and which limit stopped it, if one did.</summary>
-internal sealed record KeptParse(string Word, string? StoppedBy, int ElapsedMs, JsonElement Analysis);
+internal sealed record KeptParse(string Word, string? StoppedBy, int ElapsedMs, JsonElement Analysis,
+    long? ParserWork = null);
 
 /// <summary>A validated kept word ready to merge into a resumed batch.</summary>
 internal sealed record ResumedParse(WordAnalysis Row, ParseWordEvidence Morphology, string AnalysisJson);
@@ -35,7 +36,8 @@ internal static class ParseResumeStore
     {
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
-    internal const string Kind = "motif-parse-resume";
+    // Rows of the earlier kind hold no parser work, so their files are not read.
+    internal const string Kind = "motif-parse-resume-work";
     internal static readonly TimeSpan MaxAge = TimeSpan.FromDays(7);
     internal const long MaxBytes = 200L * 1024 * 1024;
     internal const string Extension = ".jsonl.gz";
@@ -146,7 +148,8 @@ internal static class ParseResumeStore
                             var index = root.GetProperty("index").GetInt32();
                             if (rows.TryGetValue(index, out var row) && index >= 0 && index < words.Count &&
                                 row.Word == words[index] && root.GetProperty("word").GetString() == row.Word)
-                                kept = new KeptParse(row.Word, StoppedBy(row.Outcome, root), row.ElapsedMs, root.Clone());
+                                kept = new KeptParse(row.Word, StoppedBy(row.Outcome, root), row.ElapsedMs, root.Clone(),
+                                    row.ParserWork);
                         }
                         catch (Exception exception) when (exception is JsonException or KeyNotFoundException
                             or InvalidOperationException) { }
@@ -345,7 +348,7 @@ internal static class ParseResumeStore
             {
                 Morphology = morph,
                 Screened = morph.Screened,
-                ParserWork = morph.Screened ? 0 : null,
+                ParserWork = morph.Screened ? 0 : kept.ParserWork,
             };
             loaded[kept.Word] = new ResumedParse(row, morph, raw);
         }
@@ -522,9 +525,9 @@ internal static class ParseResumeStore
             _ => throw new ArgumentOutOfRangeException(nameof(row)),
         };
         var signature = row.Outcome == WordOutcome.Analysed && row.Signature == "-" ? "analysed" : row.Signature;
-        return row.Screened
-            ? string.Create(CultureInfo.InvariantCulture, $"{index}\t{row.Word}\t{row.ElapsedMs}\t{status}\t{signature}\t0")
-            : string.Create(CultureInfo.InvariantCulture, $"{index}\t{row.Word}\t{row.ElapsedMs}\t{status}\t{signature}");
+        var line = string.Create(CultureInfo.InvariantCulture, $"{index}\t{row.Word}\t{row.ElapsedMs}\t{status}\t{signature}");
+        var work = row.Screened ? 0 : row.ParserWork;
+        return work is { } steps ? line + "\t" + steps.ToString(CultureInfo.InvariantCulture) : line;
     }
 
     /// <summary>Rewrites the row's <c>index</c> member so merged <c>analyses.jsonl</c> lines stay sequential.</summary>
@@ -674,15 +677,16 @@ internal static class ParseResumeStore
         }
     }
 
-    private static Dictionary<int, (string Word, WordOutcome Outcome, int ElapsedMs)> ReadTsvRows(string path)
+    private static Dictionary<int, (string Word, WordOutcome Outcome, int ElapsedMs, long? ParserWork)> ReadTsvRows(
+        string path)
     {
-        var rows = new Dictionary<int, (string Word, WordOutcome Outcome, int ElapsedMs)>();
+        var rows = new Dictionary<int, (string Word, WordOutcome Outcome, int ElapsedMs, long? ParserWork)>();
         foreach (var line in TerminatedLines(path))
         {
             try
             {
                 foreach (var row in BatchTsvParser.Parse(line))
-                    rows[row.Index] = (row.Word, row.Outcome, row.ElapsedMs);
+                    rows[row.Index] = (row.Word, row.Outcome, row.ElapsedMs, row.ParserWork);
             }
             catch (InvalidOperationException) { }
         }

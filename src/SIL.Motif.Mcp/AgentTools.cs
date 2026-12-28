@@ -1734,8 +1734,9 @@ internal static class AgentTools
             if (stayOpen.Count > 0 && SIL.Motif.Contract.Review.CompetingParse.ParseWaivers(stayOpen, "--expect-open").Error is { } openProblem)
                 return ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument, openProblem);
             var meantWork = args.Optional("expect_work");
-            if (args.Has("expect_work") && string.IsNullOrWhiteSpace(meantWork))
-                return ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument, "expect_work needs a reason.");
+            if (args.Has("expect_work") &&
+                TrialGateEvaluation.WorkReasonProblem(meantWork ?? "", "expect_work") is { } workProblem)
+                return ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument, workProblem);
             var request = new EnqueueTrialRequest(context.ProjectPath, context.ProductVersion, proposal,
                 Scope: args.Optional("scope"), NegativeWords: negatives, NoBackground: args.Flag("no_background"))
                 { MaxWords = args.Optional("max_words"), ExpectedLosses = args.List("expect_loss"),

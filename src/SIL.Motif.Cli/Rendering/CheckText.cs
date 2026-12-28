@@ -56,6 +56,7 @@ internal static class CheckText
             (work.LeftOut.StoppedOnlyAfter, "finished before and stopped after"), (work.LeftOut.Stopped, "stopped by a limit"),
             (work.LeftOut.NoAnswer, "without an answer"), (work.LeftOut.NoBaseline, "not parsed before"),
             (work.LeftOut.NotMeasured, "not parsed after"), (work.LeftOut.NoCount, "without a work count"),
+            (work.LeftOut.Screened, "screened out on a side"),
         }.Where(item => item.Count > 0).Select(item => $"{item.Count} {item.Why}").ToArray();
         var leftOut = reasons.Length == 0 ? "" : "; left out: " + string.Join(", ", reasons);
         var inPart = work.GrammarLoadedInPart ? "; the grammar loaded in part" : "";

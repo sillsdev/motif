@@ -5,8 +5,8 @@ namespace SIL.Motif.Worker.Store;
 
 /// <summary>
 /// The one sum of parser work before and after a change, which a Trial's report and <c>motif check</c> both use. It adds
-/// only the words with an answer on both sides from a search no limit stopped, and counts every other word under why it
-/// was left out.
+/// only the words both sides searched to an answer that no limit stopped, and counts every other word under why it was
+/// left out. A word the sound screen rejected was not searched, so parsing it for the first time is not a rise.
 /// </summary>
 public static class ParserWorkSum
 {
@@ -16,8 +16,9 @@ public static class ParserWorkSum
     /// <param name="AtLimit">The limit that stopped it was the work limit.</param>
     /// <param name="NoAnswer">No limit stopped it and the parser still gave no answer.</param>
     /// <param name="InPart">The grammar this side parsed with loaded only in part.</param>
+    /// <param name="Screened">The sound screen rejected the word, so this side did not search it.</param>
     public readonly record struct Side(long? Work, bool Stopped, bool AtLimit = false, bool NoAnswer = false,
-        bool InPart = false)
+        bool InPart = false, bool Screened = false)
     {
         /// <summary>Whether the search finished with an answer.</summary>
         public bool Finished => !Stopped && !NoAnswer;
@@ -27,14 +28,15 @@ public static class ParserWorkSum
     public static ParserWorkChange Of(IEnumerable<(string Word, Side? Before, Side? After)> words)
     {
         int compared = 0, increased = 0, stopped = 0, stoppedOnlyAfter = 0, noAnswer = 0, noBaseline = 0, notMeasured = 0,
-            noCount = 0;
+            noCount = 0, screened = 0;
         var inPart = false;
         decimal before = 0, after = 0;
         var larger = new List<ParserWorkWord>();
         foreach (var (word, old, now) in words)
         {
             inPart |= old is { InPart: true } || now is { InPart: true };
-            if (old is { Finished: true } && now is { Stopped: true }) stoppedOnlyAfter++;
+            if (old is { Screened: true } || now is { Screened: true }) screened++;
+            else if (old is { Finished: true } && now is { Stopped: true }) stoppedOnlyAfter++;
             else if (old is { Stopped: true } || now is { Stopped: true }) stopped++;
             else if (old is { NoAnswer: true } || now is { NoAnswer: true }) noAnswer++;
             else if (now is null) notMeasured++;
@@ -61,7 +63,7 @@ public static class ParserWorkSum
             WorkAfter = (long)Math.Min(after, long.MaxValue),
             Ratio = before > 0 ? (double)(after / before) : null,
             OverLimit = over,
-            LeftOut = new ParserWorkLeftOut(stopped, stoppedOnlyAfter, noAnswer, noBaseline, notMeasured, noCount),
+            LeftOut = new ParserWorkLeftOut(stopped, stoppedOnlyAfter, noAnswer, noBaseline, notMeasured, noCount, screened),
             GrammarLoadedInPart = inPart,
             LargestIncreases = larger.OrderByDescending(item => item.After - item.Before)
                 .ThenBy(item => item.Word, StringComparer.Ordinal).Take(ParserWorkChange.ListedWords).ToArray(),

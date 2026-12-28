@@ -516,7 +516,8 @@ public static class CheckCommand
             var noAnswer = !stopped && (evidence is null || !ReviewCaseClassifier.InventoryRejected(evidence, form) &&
                 (evidence.InvalidShape || evidence.Refusal is not null ||
                  !evidence.Unavailable.All(BatchInvocationEvidence.IsUnsupportedGrammarWarning)));
-            return new ParserWorkSum.Side(answer.Work, stopped, NoAnswer: noAnswer, InPart: answer.Warnings.Count > 0);
+            return new ParserWorkSum.Side(answer.Work, stopped, NoAnswer: noAnswer, InPart: answer.Warnings.Count > 0,
+                Screened: evidence is { Screened: true });
         }
         var sum = ParserWorkSum.Of(casing.Expand(words).Words
             .Select(form => (form, SideOf(before, form), SideOf(after, form))));

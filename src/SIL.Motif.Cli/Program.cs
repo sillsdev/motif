@@ -1459,8 +1459,8 @@ try
             var expectedWork = trialParsed.GetValue("expect-work");
             if (expectedWork is not null && !trialHasWait)
                 return Usage("--expect-work needs --wait: the gate is read when the Trial completes.", asJson);
-            if (expectedWork is not null && string.IsNullOrWhiteSpace(expectedWork))
-                return Usage("--expect-work needs a reason.", asJson);
+            if (TrialGateEvaluation.WorkReasonProblem(expectedWork) is { } reasonProblem)
+                return Usage(reasonProblem, asJson);
             IReadOnlyList<string>? expectedCapped = null;
             if (trialParsed.TryGetValue("expect-capped", out var expectCappedPath))
             {

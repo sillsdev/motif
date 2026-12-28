@@ -64,8 +64,8 @@ public static class ProposalTrialReads
         string?[] named = [request.JobId, request.ReportId, request.Out, request.Select, request.ExpectLoss, request.ExpectDeclaredSets,
             request.ExpectRetired, request.ExpectAdded, request.ExpectGoldDoubled, request.ExpectCapped, request.ExpectOpen, request.WriteReceipt];
         if (named.Any(value => value is not null && string.IsNullOrWhiteSpace(value))) return Bad("A selector, file or digest cannot be blank.");
-        if (request.ExpectWork is not null && string.IsNullOrWhiteSpace(request.ExpectWork))
-            return Bad("--expect-work needs a reason.", "expect-work");
+        if (TrialGateEvaluation.WorkReasonProblem(request.ExpectWork) is { } workProblem)
+            return Bad(workProblem, "expect-work");
         if (request.Latest && (request.JobId is not null || request.ReportId is not null || request.Limit is not null || request.Out is not null ||
                 request.Select is not null || request.RefreshReport || request.ExpectLoss is not null || request.ExpectDeclaredSets is not null ||
                 request.ExpectCapped is not null || request.ExpectOpen is not null || request.ExpectWork is not null || request.AsksForCheck() || request.KeepCase || request.WriteReceipt is not null))
@@ -277,7 +277,9 @@ public static class ProposalTrialReads
         // Expected rows and limits say nothing about a word with no reading, so a check cannot pass over its hold.
         var open = report.OpenWords is { Count: > 0 } words ? TrialGateEvaluation.OpenReason(words)
             : TrialGateEvaluation.HoldsOnUnjudgedOpenWords(gate) ? gate : null;
-        var holds = new[] { TrialGateEvaluation.HoldsOnMeasurement(gate) ? gate : null, open }.OfType<string>()
+        // Nor do they say how much the parser had to search.
+        var work = TrialGateEvaluation.UndeclaredWorkRise(report) is { } rise ? TrialGateEvaluation.WorkReason(rise) : null;
+        var holds = new[] { TrialGateEvaluation.HoldsOnMeasurement(gate) ? gate : null, open, work }.OfType<string>()
             .Distinct(StringComparer.Ordinal).ToArray();
         var gateHold = holds.Length == 0 ? null : string.Join(" ", holds);
         var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(request.ProjectPath, JobId: report.Pins.TrialJobId), expectations!, actor,

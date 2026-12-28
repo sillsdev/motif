@@ -426,7 +426,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             limitations.Add(new Limitation("sets-omitted", ["evidence"], "Some configured review sets were omitted.", inputs.OmittedSetIds));
         if (work.WordsCompared == 0)
             limitations.Add(new Limitation("work-unavailable", ["wordforms"],
-                "No word finished its search before and after, so parser work was not measured and nothing holds on it.", []));
+                "No word was searched to the end both before and after, so parser work was not measured and nothing holds on it.", []));
         if (!hasWarnings)
             limitations.Add(new Limitation("warnings-unavailable", ["warnings"], "Paired warning evidence is unavailable.", []));
         if (parsimony is null)
