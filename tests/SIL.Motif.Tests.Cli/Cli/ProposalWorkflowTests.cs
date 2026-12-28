@@ -176,6 +176,34 @@ public sealed class ProposalWorkflowTests : IDisposable
     }
 
     [Fact]
+    public async Task ATrialsReportIsBuiltOnceWhileTheCommandWaitsForItsAnswer()
+    {
+        using var parser = SIL.Motif.Contract.Settings.AmbientEnvironment.Push(new Dictionary<string, string?>
+            { [SIL.Motif.Host.Parser.PanGlossExecutable.PathVariable] = FakeParser.ExecutablePath });
+        const string draft = "one-report";
+        var created = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draft, draft), TestActors.Person);
+        Assert.True(created.Succeeded, created.Refusal?.Message);
+        Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, draft,
+            CanonicalId.FromGuid(_seed.FirstSenseId).Value, "en", "first"), TestActors.Person).Succeeded);
+        var builds = 0;
+        // Keeps the first build unfinished long after the job reads as completed.
+        TrialReviewPublisher.BeforeStoringForTests.Value = () =>
+        {
+            if (Interlocked.Increment(ref builds) == 1) Thread.Sleep(TimeSpan.FromSeconds(10));
+        };
+        (int ExitCode, string Output, string Error) run;
+        try
+        {
+            run = await CliInProcess.RunDrainingAsync(CliProcess.CreateStartInfo(_workerRoot, FakeParser.ExecutablePath,
+                false, ["trial", "--project", _fwDataPath, created.Value!.ProposalId, "--wait", "--json"]));
+        }
+        finally { TrialReviewPublisher.BeforeStoringForTests.Value = null; }
+
+        Assert.True(run.ExitCode == 0, run.Error + run.Output);
+        Assert.Equal(1, builds);
+    }
+
+    [Fact]
     public void ListShowsOpenProposalsUnlessAskedForClosedOnes()
     {
         string Finalized(string name)
