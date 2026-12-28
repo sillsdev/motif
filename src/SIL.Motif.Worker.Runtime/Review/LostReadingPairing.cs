@@ -1,4 +1,5 @@
 using SIL.Motif.Contract.HandAnalysis;
+using SIL.Motif.Contract.Review;
 
 namespace SIL.Motif.Worker.Runtime.Review;
 
