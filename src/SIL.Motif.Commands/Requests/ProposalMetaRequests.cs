@@ -3,7 +3,7 @@ namespace SIL.Motif.Commands.Requests;
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
 /// <param name="ProposalId">A Draft name or the exact canonical identity of a Draft or finalized Proposal.</param>
-/// <param name="Labels">Labels to put on the Proposal; each must be defined with <c>backlog label define</c>.</param>
+/// <param name="Labels">Labels to put on the Proposal.</param>
 public sealed record AddProposalLabelRequest(string FwDataPath, string ProductVersion, string ProposalId, IReadOnlyList<string> Labels);
 
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
