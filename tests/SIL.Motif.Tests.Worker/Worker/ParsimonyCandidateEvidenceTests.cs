@@ -444,6 +444,29 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
         return _jobs.Get(trial.JobId)!;
     }
 
+    [Fact]
+    public async Task CandidateFactsLeftWaitingByBusySlotsFailAsSlotsBusy()
+    {
+        var (outcome, _, _) = await RunCandidateAsync((invoker, _) => new BusyFactsInvoker(invoker));
+
+        Assert.Equal((JobStatus.Failed, JobFailureCategory.SlotsBusy), (outcome!.Status, outcome.Category));
+        Assert.Contains("pangloss.slots-busy", outcome.ResultJson, StringComparison.Ordinal);
+    }
+
+    private sealed class BusyFactsInvoker(IPanGlossInvoker inner) : IPanGlossInvoker
+    {
+        public string? ExecutableSha256 => inner.ExecutableSha256;
+        public string? ExecutablePath => inner.ExecutablePath;
+        public string? ReadExecutableVersion() => inner.ReadExecutableVersion();
+
+        public Task<PanGlossOutcome> RunAsync(PanGlossRequest request, string label,
+            CancellationToken cancellationToken, TimeSpan? wallClockCap = null) =>
+            request is PanGlossRequest.GrammarHealth
+                ? Task.FromResult<PanGlossOutcome>(
+                    new PanGlossOutcome.Unavailable("The slots stayed busy.") { SlotsBusy = true })
+                : inner.RunAsync(request, label, cancellationToken, wallClockCap);
+    }
+
     private async Task<(JobOutcome? Outcome, ClaimedJob Claim, string ParserPath)> RunCandidateAsync(
         Func<PanGlossInvoker, string, IPanGlossInvoker> wrapInvoker, string? proposalText = null,
         Func<JobRecord, string, JobRecord>? sourceOf = null, bool baselineReportFirst = false,

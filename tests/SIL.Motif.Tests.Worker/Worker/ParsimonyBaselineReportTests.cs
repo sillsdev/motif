@@ -410,6 +410,25 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
     }
 
     [Fact]
+    public async Task FactsLeftWaitingByBusySlotsFailTheReportAsSlotsBusy()
+    {
+        await PublishBaselineAsync(_pristine);
+        var invoker = new FakeInvoker
+        {
+            Respond = _ => new PanGlossOutcome.Unavailable("The slots stayed busy.") { SlotsBusy = true },
+        };
+        var job = CreateJob("P-adhoc-duplicate");
+        var handler = RetainedFacts.Handler(_database, _baselines, _projectKey, _project,
+            new RunnerOptions { Root = Path.Combine(_root, "busy-worker"), ParserPath = FactsParser(_pristine.Seed) },
+            invoker);
+
+        var outcome = await handler.RunAsync(Claim(job.JobId), CancellationToken.None);
+
+        Assert.Equal((JobStatus.Failed, JobFailureCategory.SlotsBusy), (outcome!.Status, outcome.Category));
+        Assert.Contains("pangloss.slots-busy", outcome.ResultJson, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ReplacingTheParserWhileProducingFactsRefuses()
     {
         await PublishBaselineAsync(_pristine);

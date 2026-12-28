@@ -240,11 +240,13 @@ public sealed class ParsimonyJobHandler
         PanGlossOutcome.Refused refused => refused.FailureCategory,
         PanGlossOutcome.MemoryLimit => JobFailureCategory.OutOfMemory,
         PanGlossOutcome.Cancelled => JobFailureCategory.Cancellation,
+        PanGlossOutcome.Unavailable { SlotsBusy: true } => JobFailureCategory.SlotsBusy,
         _ => JobFailureCategory.Infrastructure,
     };
 
     private static JobOutcome Failure(JobFailureCategory category, string detail) =>
-        new(JobStatus.Failed, category, JsonSerializer.Serialize(new { detail }));
+        category == JobFailureCategory.SlotsBusy ? JobFailureDetail.SlotsBusy(detail)
+            : new(JobStatus.Failed, category, JsonSerializer.Serialize(new { detail }));
 }
 
 public sealed record ParsimonyJobInput(
