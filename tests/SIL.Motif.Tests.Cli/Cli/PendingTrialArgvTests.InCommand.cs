@@ -59,14 +59,18 @@ public sealed partial class PendingTrialArgvTests
     }
 
     [Fact]
-    public async Task ATrialRunAgainAfterItWasCancelledSendsOnlyTheUnfinishedWords()
+    public async Task ACancelledTrialRunAgainSendsOnlyUnfinishedWordsWhenAnalysesArriveWithRowsAsInPanGloss1823()
     {
         var (path, root, draftId) = shared.RestorePending(pristine);
         var parser = shared.PrepareParser();
         var release = Path.Combine(root, "release");
         var wordsLog = Path.Combine(root, "words.log");
-        var plain = new { batchWordsLogPath = wordsLog };
-        var held = new { batchWordsLogPath = wordsLog, streamProgress = true, holdEachWordUntil = release };
+        var plain = new { batchWordsLogPath = wordsLog, analysesWithRowsAsInPanGloss1823 = true };
+        var held = new
+        {
+            batchWordsLogPath = wordsLog, streamProgress = true, holdEachWordUntil = release,
+            analysesWithRowsAsInPanGloss1823 = true,
+        };
         // Each side parses the counterexamples, then the other words; the after side's first batch is held.
         FakeParser.BehaveInPhasesBesideExecutable(parser, "batch", plain, plain, held, plain);
         var request = new EnqueueTrialRequest(path, MotifProductVersion.CurrentText, draftId, Scope: "all",
@@ -142,19 +146,17 @@ public sealed partial class PendingTrialArgvTests
         var killed = StoredJob(path, JobCommands.TrialKind, write: false);
         using (var database = OpenStore(path))
             new JobRepository(database).Transition(killed.JobId, JobStatus.WaitingForBaseline, killed.Version);
-        var draft = ProjectStoreCommand.Run(path, MotifProductVersion.CurrentText, (database, _) =>
-            CommandOutcome<DraftRecordName>.Success(new(new ProposalRepository(database).GetDraft(draftId)
-                .ProposalId.Value))).Value!.ProposalId;
 
         Assert.Equal(JobStatus.Interrupted, JobProgress.Read(path, killed.JobId).Status);
-        Assert.True(ProposalCommands.Finalize(new FinalizeRequest(path, MotifProductVersion.CurrentText, draftId))
+        Assert.True(ProposalCommands.Finalize(new FinalizeRequest(path, MotifProductVersion.CurrentText,
+            PendingChanges.DraftName))
             .Succeeded);
-        var again = InCommandJobs.Trial(new EnqueueTrialRequest(path, MotifProductVersion.CurrentText, draft),
+        var again = InCommandJobs.Trial(new EnqueueTrialRequest(path, MotifProductVersion.CurrentText, draftId),
             new InCommandRun(root, shared.PrepareParser()), BaselineMode.BestEffort, CancellationToken.None);
         Assert.True(again.Succeeded, again.Refusal?.Message);
-        var withdrawn = ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(path, draft), TestActors.Person);
+        var withdrawn = ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(path, draftId), TestActors.Person);
         Assert.True(withdrawn.Succeeded, withdrawn.Refusal?.Message);
-        var deleted = ProposalLifecycleCommand.Delete(new DeleteProposalRequest(path, draft));
+        var deleted = ProposalLifecycleCommand.Delete(new DeleteProposalRequest(path, draftId));
         Assert.True(deleted.Succeeded, deleted.Refusal?.Message);
     }
 
@@ -253,8 +255,6 @@ public sealed partial class PendingTrialArgvTests
         return ProjectStoreCommand.Run(path, MotifProductVersion.CurrentText,
             (database, _) => CommandOutcome<JobRecord>.Success(new JobRepository(database).Get(jobId))).Value!;
     }
-
-    private sealed record DraftRecordName(string ProposalId);
 
     private static SIL.Motif.Host.Store.MotifDatabase OpenStore(string path) =>
         new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, MotifProductVersion.Current).OpenOwned(Locate(path));
