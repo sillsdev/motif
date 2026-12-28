@@ -468,7 +468,8 @@ public static class MotifIssueReader
     private static List<Raw> SortSiblings(List<Raw> siblings, List<MotifIssueFinding> findings, Guid parent)
     {
         var where = parent == Guid.Empty ? "at the top level" : $"under {parent}";
-        var missing = siblings.Where(s => s.Pos is null).ToArray();
+        // A published copy keeps neither position nor data.
+        var missing = siblings.Where(s => s.Pos is null && (s.Position.Length > 0 || s.RawData.Length > 0)).ToArray();
         if (missing.Length > 0)
             findings.Add(new MotifIssueFinding(MotifIssueFindingKinds.PositionMissing,
                 missing.OrderBy(Order, Comparer).Select(s => s.Guid).ToArray(),
