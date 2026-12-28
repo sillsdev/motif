@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract;
@@ -596,10 +597,14 @@ public sealed partial class AutonomousApplyGateMatrixTests
         if (scenario == "unknown-hold-kind")
         {
             // A green report whose only fault is a hold this build has no name for.
-            Assert.Contains("\"holds\":[]", json, StringComparison.Ordinal);
-            json = json.Replace("\"holds\":[]",
-                "\"holds\":[{\"kind\":\"some-later-kind\",\"count\":1,\"words\":[],\"remedy\":\"x\",\"waiver\":null}]",
-                StringComparison.Ordinal);
+            var saved = JsonAssert.Parse(json);
+            var holds = saved["gate"]!["holds"]!.AsArray();
+            Assert.Empty(holds);
+            holds.Add(new JsonObject
+            {
+                ["kind"] = "some-later-kind", ["count"] = 1, ["words"] = new JsonArray(), ["remedy"] = "x", ["waiver"] = null,
+            });
+            json = saved.ToJsonString();
         }
         using var connection = database.OpenConnection();
         using var command = connection.CreateCommand();
