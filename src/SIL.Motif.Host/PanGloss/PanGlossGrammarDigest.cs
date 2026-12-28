@@ -9,7 +9,7 @@ namespace SIL.Motif.Host.PanGloss;
 /// </summary>
 public static partial class PanGlossGrammarDigest
 {
-    private static readonly TimeSpan DefaultTimeout = TimeSpan.FromMinutes(2);
+    internal static readonly TimeSpan DefaultTimeout = TimeSpan.FromMinutes(2);
 
     /// <summary>Whether <paramref name="value"/> is a lowercase SHA-256 grammar digest (<c>sha256:</c> + 64 hex chars).</summary>
     public static bool IsDigest(string? value) => value is not null && DigestPattern().IsMatch(value);
@@ -40,11 +40,6 @@ public static partial class PanGlossGrammarDigest
             return null;
         }
     }
-
-    /// <summary>Reads the whole grammar digest of <paramref name="sourcePath"/> synchronously.</summary>
-    public static string? Read(string parserPath, string sourcePath,
-        string label = "grammar-digest", CancellationToken cancellationToken = default, TimeSpan? timeout = null) =>
-        ReadAsync(parserPath, sourcePath, label, cancellationToken, timeout).GetAwaiter().GetResult();
 
     [GeneratedRegex("^sha256:[0-9a-f]{64}$")]
     private static partial Regex DigestPattern();

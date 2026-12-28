@@ -197,7 +197,8 @@ public static class PendingChangesWorkflow
         if (released.Value!.AlreadyInAppliedLog || released.Value.AlreadyApplied)
         {
             var retry = ApplyLeased(new ApplyRequest(target.ProjectPath, version,
-                identity.ProposalId, target.Actor, target.Force, target.Attribution, target.NoBackground), lease);
+                identity.ProposalId, target.Actor, target.Force, target.Attribution, target.NoBackground), lease,
+                cancellationToken);
             return retry.Succeeded
                 ? CommandOutcome<ApplyPendingResult>.Success(ApplyPendingResult.AppliedWith(retry.Value!, identity.Summary!))
                 : CommandOutcome<ApplyPendingResult>.Refused(retry.Refusal!);
@@ -242,7 +243,7 @@ public static class PendingChangesWorkflow
         if (unbound is not null) return ReopenAfterRefusal(target.ProjectPath, identity, unbound);
 
         var applied = ApplyLeased(new ApplyRequest(target.ProjectPath, version, proposalId, target.Actor, target.Force,
-            target.Attribution, target.NoBackground), lease);
+            target.Attribution, target.NoBackground), lease, cancellationToken);
         if (applied.Succeeded)
             return CommandOutcome<ApplyPendingResult>.Success(ApplyPendingResult.AppliedWith(applied.Value!,
                 identity.Summary!));
@@ -252,9 +253,10 @@ public static class PendingChangesWorkflow
     }
 
     // A store handle used after it closed is a Motif defect; the caller gets the CLI's unexpected-error refusal.
-    private static CommandOutcome<ApplyProjection> ApplyLeased(ApplyRequest request, ProjectApplyLease? lease)
+    private static CommandOutcome<ApplyProjection> ApplyLeased(ApplyRequest request, ProjectApplyLease? lease,
+        CancellationToken cancellationToken)
     {
-        try { return ProposalCommands.ApplyWithinLease(request, lease); }
+        try { return ProposalCommands.ApplyWithinLease(request, lease, cancellationToken); }
         catch (ObjectDisposedException ex)
         {
             return CommandOutcome<ApplyProjection>.Refused(new Refusal(HostRefusalCodes.CliUnexpected,

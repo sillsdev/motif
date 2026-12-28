@@ -43,10 +43,14 @@ same limits; the rows are joined in the batch's word order, so answers and evide
 run, and the caller is told. PanGloss 0.54.0 with several threads writes analyses only when a batch ends, so there a
 stopped batch parses all of its words again. Each lane records its own holder, and a wait names that lane's. One user worker orders projects through the durable queue;
 ordering across users is unspecified. A caller cannot bypass admission because a verb seems quick.
-The one exception is the parse index's `import` and `batch` for a query, which run beside a Trial or
-assessment: in seven days of invocation records, waiting would have stalled about one query in seven for a median of
+Two things take no slot, both through the parse index's unadmitted run: its `import` and `batch` for a query, which run
+beside a Trial or assessment, and `import --digest`, which Apply runs after its commit while it holds the project and
+which also compares an earlier save's grammar. Apply's read keeps a two-minute cap and the small-job memory ceiling; on
+two large grammars one read took under a second of CPU and 200 MiB of memory, and a read that fails or is cancelled only
+leaves the Before evidence unbound. For queries the reason is that in seven days of invocation records, waiting would have stalled about one query in seven for a median of
 11 minutes, while a query and an assessment together were sampled at no more than 1.6 GiB and no memory kill fell in an
-overlap. `PanGlossIndexBuilderPrepareTests.OnlyTheParseIndexRunsPanGlossWithoutAMachineSlot` pins the single caller. Export a candidate's
+overlap. `PanGlossIndexBuilderPrepareTests.OnlyTheParseIndexAndDigestReadsRunPanGlossWithoutAMachineSlot` pins the
+callers. Export a candidate's
 private interchange inputs, build fresh engines for Proposal Assessments, retain results/bounded logs rather than
 engines, and delete ephemeral exports on completion or startup recovery.
 
