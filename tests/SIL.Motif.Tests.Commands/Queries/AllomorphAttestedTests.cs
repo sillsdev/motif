@@ -69,7 +69,7 @@ public sealed class AllomorphAttestedTests(PristineProjectFixture pristine)
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal("partial", outcome.Value!.First().Key);
-        Assert.All(outcome.Value["rows"]!.AsArray().SelectMany(row => row!["forms"]!.AsArray()), form => Assert.False(form!.AsObject().ContainsKey("attested")));
+        Assert.All(outcome.Value!["rows"]!.AsArray().SelectMany(row => row!["forms"]!.AsArray()), form => Assert.False(form!.AsObject().ContainsKey("attested")));
     }
 
     // PanGloss names a form by D-form guid; the rows name it by canonical id.
