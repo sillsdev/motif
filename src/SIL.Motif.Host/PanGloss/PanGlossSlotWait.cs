@@ -80,7 +80,7 @@ public static class PanGlossSlotWait
     /// <summary>The same for an MCP call, because its client gives up.</summary>
     internal static readonly TimeSpan McpPatience = TimeSpan.FromMinutes(2);
 
-    /// <summary>The same for a job the background runner runs, a Trial among them.</summary>
+    /// <summary>The same for a job the background runner runs, and for a command's own Trial.</summary>
     internal static readonly TimeSpan JobPatience = TimeSpan.FromHours(6);
 
     private static readonly AsyncLocal<PanGlossWaiter> AmbientWaiter = new();

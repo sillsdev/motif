@@ -77,8 +77,10 @@ public sealed class ParserWaitWiringTests(PristineProjectFixture pristine)
         Assert.DoesNotContain("assessmentId", checkJob.ResultJson);
     }
 
-    [Fact]
-    public void ATrialsBeforeSideStartedByAnMcpCallWaitsAsThatCall()
+    [Theory]
+    [InlineData(true, PanGlossWaiter.McpCall)]
+    [InlineData(false, PanGlossWaiter.Job)]
+    public void ATrialsBeforeSideWaitsAsAJobDoesUnlessAnMcpCallStartedIt(bool fromMcp, object expected)
     {
         using var projectFiles = new WalkthroughProject(pristine);
         Assert.True(BaselineCaptureCommand.Capture(
@@ -93,7 +95,7 @@ public sealed class ParserWaitWiringTests(PristineProjectFixture pristine)
         Assert.True(edited.Succeeded, edited.Refusal?.Message);
         PanGlossWaiter? seen = null;
 
-        using var call = PanGlossSlotWait.WaitAsMcpCall();
+        using var call = fromMcp ? PanGlossSlotWait.WaitAsMcpCall() : null;
         var queued = TrialWorkflow.Enqueue(new EnqueueTrialRequest(projectFiles.FwDataPath,
             MotifProductVersion.CurrentText, created.Value!.ProposalId, Words: [SeededProject.FirstForm]), _ =>
         {
@@ -102,6 +104,6 @@ public sealed class ParserWaitWiringTests(PristineProjectFixture pristine)
                 new Refusal("test.stop", FailureReason.Refused, "Not measured."));
         }, BaselineMode.Required);
 
-        Assert.True(seen == PanGlossWaiter.McpCall, $"The before side waited as {seen}: {queued.Refusal?.Message}");
+        Assert.True(seen == (PanGlossWaiter)expected, $"The before side waited as {seen}: {queued.Refusal?.Message}");
     }
 }
