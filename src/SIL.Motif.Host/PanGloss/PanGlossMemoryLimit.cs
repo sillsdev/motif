@@ -54,7 +54,7 @@ public static class PanGlossMemoryLimit
     /// <summary>The ceiling the environment asks for on <paramref name="jobClass"/>; null means none. Throws when the value is invalid.</summary>
     public static ulong? FromEnvironment(PanGlossJobClass jobClass)
     {
-        // Read for both lanes, so any parser run refuses a wrong value. Two batches split one share.
+        // Read for both lanes, so a wrong value stops any parser run. Two batches split one share.
         var batches = ParallelBatches();
         return Resolve(MotifSettings.Text(MotifSettings.ParserMemoryLimit), PhysicalMemoryBytes(),
             jobClass == PanGlossJobClass.Small ? SmallFraction : DefaultFraction / batches);

@@ -19,7 +19,7 @@ public enum PanGlossJobClass
 }
 
 /// <summary>
-/// Admits one PanGloss job at a time per lane across worker processes against shared capacity locks.
+/// Admits PanGloss jobs against capacity locks shared across worker processes, one at a time per lane in each queue.
 /// </summary>
 /// <remarks>
 /// The slots are machine-wide by default. Test processes can set
@@ -29,7 +29,7 @@ public enum PanGlossJobClass
 /// at once; a job that takes every lock still excludes those.
 /// A <see cref="PanGlossJobClass.Small"/> job queues apart from it and holds only the one
 /// small-lane lock, so one small job runs beside a batch and the others wait only for each other.
-/// Independent queues using the same lock names therefore cannot run parser jobs together; acquiring
+/// Unless two batches are allowed, independent queues using the same lock names cannot run batches together; acquiring
 /// every name also coordinates with workers that lease one name per job (pinned by
 /// `RunAsync_AcrossTwoQueuesNeverExceedsOneAdmittedJob` and
 /// `RunAsync_AcrossProcessesWaitsUntilEveryMachineSlotIsReleased`).

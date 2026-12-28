@@ -74,7 +74,7 @@ public static class MotifSettings
         "The memory ceiling for one parser process: a size such as 4GiB, a byte count, or none.");
 
     public static readonly Setting ParserBatches = Operator("MOTIF_PARSER_BATCHES",
-        "How many whole-corpus parser runs the machine allows at once: 1 (the default) or 2, each then held to half the batch memory ceiling.");
+        "How many whole-corpus parser runs the machine allows at once: 1 (the default) or 2. With 2 each gets half the batch memory ceiling, or the whole MOTIF_PARSER_MEMORY_LIMIT when that is set. Set it for every Motif process on the machine and restart running workers (motif worker stop); a process at 1, or an older build, needs both slots and may wait a long time while others run at 2.");
 
     public static readonly Setting MemoryBudget = Operator("MOTIF_MEMORY_BUDGET",
         "Replaces the 1 GB budget for the managed memory of a Motif process, for diagnosis: a size such as 2G or a byte count. It applies when a process starts; an already-running worker keeps its starting budget until stopped with `motif worker stop`, and launching with a different `MOTIF_MEMORY_BUDGET` prints a warning. On macOS arm64 the .NET 10 runtime ignores the limit after it is set, so there the budget is not enforced and every invocation that sets this variable prints a warning saying so.");
