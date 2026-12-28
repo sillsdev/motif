@@ -132,6 +132,18 @@ internal static class ScriptSpellingLookup
     /// Resolves the word column of plain or tab-delimited lines (<c>word</c>, <c>word\treason</c>, <c>word\tanalysisId</c>,
     /// <c>word\tcount</c>) to NFD default spellings, preserving the rest of each line verbatim. Blank lines pass through unchanged.
     /// </summary>
+    // A cause is no word, so only the word lines are resolved; a resolved line keeps its place among them.
+    internal static CommandOutcome<IReadOnlyList<string>?> ResolveLostReadingLines(ScriptWordIndex index,
+        IReadOnlyList<string>? lines)
+    {
+        if (lines is null) return CommandOutcome<IReadOnlyList<string>?>.Success(null);
+        var words = lines.Where(line => !SIL.Motif.Contract.Review.LostReadingCauses.IsCause(line.Trim())).ToArray();
+        var resolved = ResolveWordLines(index, words);
+        if (!resolved.Succeeded) return resolved;
+        return CommandOutcome<IReadOnlyList<string>?>.Success(
+            [.. lines.Where(line => SIL.Motif.Contract.Review.LostReadingCauses.IsCause(line.Trim())), .. resolved.Value ?? []]);
+    }
+
     internal static CommandOutcome<IReadOnlyList<string>?> ResolveWordLines(ScriptWordIndex index, IReadOnlyList<string>? lines)
     {
         if (lines is null || lines.Count == 0 || index.IsEmpty) return CommandOutcome<IReadOnlyList<string>?>.Success(lines);

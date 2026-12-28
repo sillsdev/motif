@@ -342,9 +342,21 @@
         "omittedWords": { "type": "integer", "minimum": 0, "maximum": 9007199254740991, "description": "Words the two word lists leave out because the read bounded them." },
         "retirementAttestation": { "$ref": "#/$defs/TrialRetirementAttestation" },
         "partialLosses": { "$ref": "#/$defs/TrialPartialLosses" },
-        "lostGoldReadings": { "type": "array", "items": { "$ref": "#/$defs/TrialLostCause" }, "description": "Readings lost from gold words that keep another, by cause. Absent on a report made before this was judged." }
+        "lostGoldReadings": { "type": "array", "items": { "$ref": "#/$defs/TrialLostCause" }, "description": "Readings lost from gold words that keep another, by cause. Absent on a report made before this was judged." },
+        "declaredLostReadings": { "type": "array", "items": { "$ref": "#/$defs/TrialDeclaredReadings" } },
+        "unmatchedLostReadingLines": { "type": "array", "items": { "type": "string" } }
       },
       "required": ["newNoParseWords", "newApprovedLossWords", "newlyLostReadings"],
+      "additionalProperties": false
+    },
+    "TrialDeclaredReadings": {
+      "type": "object",
+      "properties": {
+        "word": { "type": "string" },
+        "oldReadings": { "type": "array", "items": { "type": "string" } },
+        "newReadings": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["word", "oldReadings", "newReadings"],
       "additionalProperties": false
     },
     "TrialLostCause": {

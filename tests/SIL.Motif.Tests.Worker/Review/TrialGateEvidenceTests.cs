@@ -173,19 +173,19 @@ public sealed class TrialGateEvidenceTests
             Row(Side.After, "k", false), Row(Side.After, "b", false), Row(Side.After, "c", false))));
 
     [Fact]
-    public void AGoldWordWhoseEveryReadingIsReplacedByMoreIsHeldAndNamesTheLostReading()
+    public void AGoldWordWhoseEveryReadingIsReplacedByMoreIsNotHeldAsASecondReading()
     {
         var evidence = new TrialGateEvidence();
         evidence.Add(Case("w", false, "reference", Row(Side.Before, "a", false), Row(Side.After, "b", false), Row(Side.After, "c", false)),
             new HashSet<string> { "set" });
-        Assert.Equal(["w"], evidence.HeldWords);
+        Assert.Empty(evidence.HeldWords);
         Assert.False(evidence.HoldIdentityUnavailable);
         Assert.Empty(evidence.HoldUndecidedWords);
     }
 
     // A V->N derivation replaces the Baseline reading, all signed.
     [Fact]
-    public void ADerivationThatReplacesTheOnlyBaselineReadingHoldsTheWordAndIsNotUnidentified()
+    public void ADerivationThatReplacesTheOnlyBaselineReadingIsNotASecondReadingNorUnidentified()
     {
         static ReadingRow Derived(Side side, string digest) =>
             new(digest, side, IdentityState.Exact, [new Morph(Ids("stem"), Ids("msa"), [], "", ""), new Morph(Ids("nag"), Ids("derivational-msa"), [], "", ""),
@@ -193,7 +193,7 @@ public sealed class TrialGateEvidenceTests
         var evidence = new TrialGateEvidence();
         evidence.Add(Case("Fylkajođiheaddji", false, "regression", Row(Side.Before, "old", false),
             Derived(Side.After, "n1"), Derived(Side.After, "n2"), Derived(Side.After, "n3")), new HashSet<string> { "set" });
-        Assert.Equal(["Fylkajođiheaddji"], evidence.HeldWords);
+        Assert.Empty(evidence.HeldWords);
         Assert.False(evidence.HoldIdentityUnavailable);
     }
 
@@ -456,7 +456,7 @@ public sealed class TrialGateEvidenceTests
             .LostCauses([]);
 
         var shared = lost.Causes[0];
-        Assert.Equal(("allomorph:" + Canonical(210), 2L, 1L), (shared.Cause, shared.WordCount, shared.ApprovedWordCount));
+        Assert.Equal(("@allomorph:" + Canonical(210), 2L, 1L), (shared.Cause, shared.WordCount, shared.ApprovedWordCount));
         Assert.Equal(["a", "b"], lost.Held);
     }
 
@@ -465,11 +465,26 @@ public sealed class TrialGateEvidenceTests
     {
         var lost = Gathered(Case("a", false, "reference",
                 Affixed(Side.Before, 10), Affixed(Side.Before, 20), Affixed(Side.Before, 30), Affixed(Side.After, 30)))
-            .LostCauses([("entry:" + Canonical(10), "meant")]);
+            .LostCauses([("@entry:" + Canonical(10), "meant")]);
 
         Assert.Equal(["a"], lost.Held);
         Assert.Empty(lost.Covered);
         Assert.Equal(["meant", null], lost.Causes.Select(group => group.Reason));
+    }
+
+    [Fact]
+    public void AWordLineCoversThatWordAloneAndALineThatMatchesNothingIsNamed()
+    {
+        var lost = Gathered(
+            Case("a", false, "reference", Affixed(Side.Before, 10), Affixed(Side.Before, 20), Affixed(Side.After, 20)),
+            Case("b", false, "reference", Affixed(Side.Before, 10), Affixed(Side.Before, 20), Affixed(Side.After, 20)))
+            .LostCauses([("a", "meant"), ("nowhere", "meant"), ("@msa:" + Canonical(999), "meant")]);
+
+        Assert.Equal(["a"], lost.Covered);
+        Assert.Equal(["b"], lost.Held);
+        Assert.Equal(["@msa:" + Canonical(999), "nowhere"], lost.Unmatched);
+        var declared = Assert.Single(lost.Declared);
+        Assert.Equal((2, 1), (declared.OldReadings.Count, declared.NewReadings.Count));
     }
 
     [Fact]

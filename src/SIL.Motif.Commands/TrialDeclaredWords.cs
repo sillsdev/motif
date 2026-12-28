@@ -13,7 +13,7 @@ public static class TrialDeclaredWords
 
     /// <summary>The distinct declared words, in declaration order: the loss words, the gold-doubled words, the capped words, the gain targets, then the open words.</summary>
     public static IReadOnlyList<string> Of(IEnumerable<string>? expectedLosses, IEnumerable<string>? expectedGoldDoubled, IEnumerable<string>? expectedCapped = null, IEnumerable<string>? expectedGain = null,
-        IEnumerable<string>? expectedOpen = null)
+        IEnumerable<string>? expectedOpen = null, IEnumerable<string>? expectedLostReadings = null)
     {
         var words = new List<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -27,6 +27,8 @@ public static class TrialDeclaredWords
         foreach (var line in expectedCapped ?? []) Add(line.Split('\t', 2)[0]);
         foreach (var line in expectedGain ?? []) Add(line.Split('\t', 2)[0]);
         foreach (var line in expectedOpen ?? []) Add(line.Split('\t', 2)[0]);
+        foreach (var line in expectedLostReadings ?? [])
+            if (!SIL.Motif.Contract.Review.LostReadingCauses.IsCause(line.Trim())) Add(line.Split('\t', 2)[0]);
         return words;
     }
 

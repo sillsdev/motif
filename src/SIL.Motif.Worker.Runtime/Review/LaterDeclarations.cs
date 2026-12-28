@@ -65,12 +65,12 @@ internal static class LaterDeclarations
         if (causeError is not null) throw new TrialGoldDoubledWaiversUnreadableException(causeError);
         if (request.ExpectedLostReadings is not null)
         {
-            var lines = causes.Select(item => item.Cause + "\t" + item.Reason).Except(queued.ExpectedLostReadings ?? [], StringComparer.Ordinal)
+            var lines = causes.Select(item => item.What + "\t" + item.Reason).Except(queued.ExpectedLostReadings ?? [], StringComparer.Ordinal)
                 .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
             if (!Lines(result, TrialDeclarationKinds.LostReading).SequenceEqual(lines, StringComparer.Ordinal))
             {
                 result.RemoveAll(item => item.Kind == TrialDeclarationKinds.LostReading);
-                // A cause names no word, so nothing of it can be left unmeasured.
+                // A line that matches nothing is named by the report itself.
                 if (lines.Length > 0)
                     result.Add(new TrialLaterDeclaration(TrialDeclarationKinds.LostReading,
                         request.DeclaredBy ?? throw new InvalidOperationException("A declaration needs the identity that makes it."),

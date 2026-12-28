@@ -520,7 +520,8 @@ public static class JobCommands
     /// <summary>The frozen default words plus the declared words, each listed once.</summary>
     private static string[] AddDeclaredWords(EnqueueTrialRequest request, IEnumerable<string> defaultWords)
     {
-        var declared = TrialDeclaredWords.Of(request.ExpectedLosses, request.ExpectedGoldDoubled, request.ExpectedCapped, request.ExpectedGain, request.ExpectedOpen)
+        var declared = TrialDeclaredWords.Of(request.ExpectedLosses, request.ExpectedGoldDoubled, request.ExpectedCapped, request.ExpectedGain, request.ExpectedOpen,
+            request.ExpectedLostReadings)
             .Select(word => word.Normalize(System.Text.NormalizationForm.FormD));
         return [.. TrialDeclaredWords.Merge(defaultWords, declared)];
     }

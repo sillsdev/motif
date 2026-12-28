@@ -335,7 +335,8 @@ internal static class TrialAffectedFreeze
         foreach (var word in DeclaredGateWords.Collect(configuration, project, new NamedSelectionRepository(database)))
             result.Add(AffectedSet.Normalize(word));
         foreach (var word in TrialDeclaredWords.Of(request.ExpectedLosses, request.ExpectedGoldDoubled,
-                     request.ExpectedCapped, request.ExpectedGain, request.ExpectedOpen))
+                     request.ExpectedCapped, request.ExpectedGain, request.ExpectedOpen,
+            request.ExpectedLostReadings))
             result.Add(AffectedSet.Normalize(word));
         if (request.NegativeWords is not null)
             foreach (var word in request.NegativeWords)

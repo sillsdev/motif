@@ -10,6 +10,7 @@ internal sealed class TrialGateEvidence
     private readonly HashSet<string> _doubled = new(StringComparer.Ordinal);
     private readonly HashSet<string> _undecided = new(StringComparer.Ordinal);
     private readonly List<(string Word, ReadingSignature Lost, bool Approved, IReadOnlyList<ReadingSignature> Remaining)> _lost = [];
+    private readonly Dictionary<string, (SortedSet<string> Old, SortedSet<string> New)> _lostWordReadings = new(StringComparer.Ordinal);
     private readonly HashSet<string> _noParse = new(StringComparer.Ordinal);
     private readonly HashSet<string> _approved = new(StringComparer.Ordinal);
     private readonly List<TrialLostReading> _readings = [];
@@ -192,8 +193,12 @@ internal sealed class TrialGateEvidence
             _held.Add(item.Word);
         else if (before.Length > 0 && morePossible && CompetingParse.Gains(unapprovedBefore, mostAfter))
         {
-            if (novelUnsignedBefore.Length == 0 && novelUnsignedAfter.Length == 0) _held.Add(item.Word);
-            else _undecided.Add(item.Word);
+            // Held: one Baseline Reading kept, all signed. A word that keeps none is held for its lost readings.
+            var keepsOne = exactBefore.Any(old => exactAfter.Any(now =>
+                now.IdentityDigest == old.IdentityDigest || SameMorphemesIgnoringFeatures(old, now)));
+            var allSigned = novelUnsignedBefore.Length == 0 && novelUnsignedAfter.Length == 0;
+            if (keepsOne && allSigned) _held.Add(item.Word);
+            else if (!allSigned) _undecided.Add(item.Word);
         }
     }
 
@@ -213,39 +218,60 @@ internal sealed class TrialGateEvidence
             if (after.Any(now => !HasExactIdentity(now) && rows.Any(old => SameMorphology(old, now))))
                 _undecided.Add(word);
             else
+            {
                 _lost.Add((word, lost, rows.Any(row => row.ExpectationIds.Any(approved.Contains)), remaining));
+                if (!_lostWordReadings.TryGetValue(word, out var readings))
+                    _lostWordReadings[word] = readings = (new SortedSet<string>(StringComparer.Ordinal),
+                        new SortedSet<string>(StringComparer.Ordinal));
+                readings.Old.UnionWith(Signed(before).Select(reading => reading.Id));
+                readings.New.UnionWith(remaining.Select(reading => reading.Id));
+            }
         }
     }
 
     /// <summary>
-    /// The lost readings of gold words by cause under <paramref name="declared"/>: the declared groups first, then those
-    /// nothing covers, most words first. <c>Held</c> names the words with an uncovered loss and <c>Covered</c> the words
-    /// whose every loss is declared.
+    /// The lost readings of gold words under <paramref name="declared"/>: the declared lines first, then the causes nothing
+    /// covers, approved and most words first. A line naming the word wins over one naming a cause.
     /// </summary>
-    internal (IReadOnlyList<TrialLostCause> Causes, IReadOnlyList<string> Held, IReadOnlyList<string> Covered) LostCauses(
-        IReadOnlyList<(string Cause, string Reason)> declared)
+    internal LostReadings LostCauses(IReadOnlyList<(string What, string Reason)> declared)
     {
-        var groups = new Dictionary<(string Cause, string? Reason), (SortedSet<string> Words, HashSet<string> Approved)>();
+        static string Spelling(string word) => word.Normalize(System.Text.NormalizationForm.FormC);
+        var groups = new Dictionary<(string What, string? Reason), (SortedSet<string> Words, HashSet<string> Approved)>();
         var held = new SortedSet<string>(StringComparer.Ordinal);
+        var named = new SortedSet<string>(StringComparer.Ordinal);
+        var matched = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (word, lost, approved, remaining) in _lost)
         {
-            var match = declared.FirstOrDefault(item => LostReadingCauses.Contains(lost, item.Cause));
-            var key = match.Cause is null ? (LostReadingCauses.Of(lost, remaining), (string?)null) : (match.Cause, match.Reason);
-            if (match.Cause is null) held.Add(word);
+            var matches = declared.Where(item => LostReadingCauses.IsCause(item.What)
+                ? LostReadingCauses.Contains(lost, item.What) : item.What == Spelling(word)).ToArray();
+            matched.UnionWith(matches.Select(item => item.What));
+            var match = matches.OrderBy(item => LostReadingCauses.IsCause(item.What)).FirstOrDefault();
+            var key = match.What is null ? (LostReadingCauses.Of(lost, remaining), (string?)null) : (match.What, match.Reason);
+            if (match.What is null) held.Add(word);
+            else named.Add(word);
             if (!groups.TryGetValue(key, out var group))
                 groups[key] = group = (new SortedSet<string>(StringComparer.Ordinal), new HashSet<string>(StringComparer.Ordinal));
             group.Words.Add(word);
             if (approved) group.Approved.Add(word);
         }
         var causes = groups
-            .Select(pair => new TrialLostCause(pair.Key.Cause, pair.Value.Words.Count,
+            .Select(pair => new TrialLostCause(pair.Key.What, pair.Value.Words.Count,
                 pair.Value.Words.Take(TrialGateEvaluation.MaxNamedHeldWords).ToArray(), pair.Value.Approved.Count, pair.Key.Reason))
             .OrderByDescending(group => group.Reason is not null).ThenByDescending(group => group.ApprovedWordCount)
             .ThenByDescending(group => group.WordCount).ThenBy(group => group.Cause, StringComparer.Ordinal).ToArray();
-        var covered = _lost.Select(item => item.Word).Where(word => !held.Contains(word)).Distinct(StringComparer.Ordinal)
-            .Order(StringComparer.Ordinal).ToArray();
-        return (causes, [.. held], covered);
+        return new LostReadings(causes, [.. held], named.Where(word => !held.Contains(word)).ToArray(),
+            named.Select(word => new TrialDeclaredReadings(word, [.. _lostWordReadings[word].Old], [.. _lostWordReadings[word].New]))
+                .ToArray(),
+            declared.Select(item => item.What).Where(what => !matched.Contains(what)).Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal).ToArray());
     }
+
+    /// <summary>
+    /// <c>Held</c> names the words with an uncovered loss, <c>Covered</c> those whose every loss is declared, and
+    /// <c>Unmatched</c> what the declared lines name that matched nothing.
+    /// </summary>
+    internal sealed record LostReadings(IReadOnlyList<TrialLostCause> Causes, IReadOnlyList<string> Held,
+        IReadOnlyList<string> Covered, IReadOnlyList<TrialDeclaredReadings> Declared, IReadOnlyList<string> Unmatched);
 
     private static ReadingRow[] DistinctMorphology(IEnumerable<ReadingRow> readings)
     {

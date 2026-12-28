@@ -778,7 +778,7 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
         var cause = Assert.Single(hold.Causes!);
         Assert.Equal((1L, 0L), (cause.WordCount, cause.ApprovedWordCount));
         Assert.Equal(["w"], cause.Words);
-        Assert.Contains(cause.Cause + "<TAB><reason>", report.Report.Gate.Reason, StringComparison.Ordinal);
+        Assert.Contains(cause.Cause + "\t<reason>", report.Report.Gate.Reason, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -820,7 +820,7 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
         using var fixture = new SqliteProjectFixture();
         var proposal = PublishGold(fixture.Project, Word("w", [1, 2], [1]));
         var file = Path.Combine(fixture.Root, "lost.txt");
-        File.WriteAllLines(file, ["w\tintended"]);
+        File.WriteAllLines(file, ["w\t<reason>"]);
 
         var refused = ProposalTrialReads.Run(
             new ProposalTrialRequest(fixture.Project, proposal, RefreshReport: true, ExpectLostReading: file), TestActors.Person);

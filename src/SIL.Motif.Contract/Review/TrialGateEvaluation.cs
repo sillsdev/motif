@@ -170,7 +170,7 @@ public static class TrialGateEvaluation
             $"{group.WordCount} word(s), ") + (group.ApprovedWordCount > 0
                 ? string.Create(CultureInfo.InvariantCulture, $"APPROVED reading lost on {group.ApprovedWordCount}")
                 : "no approved reading lost") + " (" + string.Join(", ", group.Words.Take(3)) + "), declare with the line \"" +
-            group.DeclarationLine("<reason>").Replace("\t", "<TAB>", StringComparison.Ordinal) + "\"");
+            group.DeclarationLine(LostReadingCauses.ReasonPlaceholder) + "\"");
         var more = causes.Count - MaxNamedLostCauses;
         return words.Count + " gold word(s) lost a reading: " + string.Join("; ", named) +
             (more > 0 ? "; and " + more + " more cause(s)" : "") +

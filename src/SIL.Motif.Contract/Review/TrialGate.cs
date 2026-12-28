@@ -217,6 +217,14 @@ public sealed record TrialLosses(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<TrialLostCause>? LostGoldReadings { get; init; }
 
+    /// <summary>The old and new readings of each word with a declared lost reading; absent when none was declared.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<TrialDeclaredReadings>? DeclaredLostReadings { get; init; }
+
+    /// <summary>What the declared lines name that matched no lost reading; absent when every line matched.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? UnmatchedLostReadingLines { get; init; }
+
     /// <summary>
     /// The distinct spellings affected by any measured loss. A retirement row that matched no frozen expectation records
     /// a waived word's lost copy; it is not itself a confirmed loss and adds no word.

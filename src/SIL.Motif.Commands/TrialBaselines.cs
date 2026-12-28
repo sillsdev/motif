@@ -196,7 +196,8 @@ public static class TrialBaselines
         }
         // Declared words join the sample after the caps, so none is trimmed.
         if (!request.AllWords && words is not null &&
-            TrialDeclaredWords.Of(request.ExpectedLosses, request.ExpectedGoldDoubled, request.ExpectedCapped, request.ExpectedGain, request.ExpectedOpen) is { Count: > 0 } declared)
+            TrialDeclaredWords.Of(request.ExpectedLosses, request.ExpectedGoldDoubled, request.ExpectedCapped, request.ExpectedGain, request.ExpectedOpen,
+            request.ExpectedLostReadings) is { Count: > 0 } declared)
         {
             words = [.. TrialDeclaredWords.Merge(words, declared.Select(word => word.Normalize(System.Text.NormalizationForm.FormD)))];
             request = request with { Words = words };
@@ -363,7 +364,8 @@ public static class TrialBaselines
     /// <summary>Supplied Baseline Assessments fix the before words, so a declared word they do not hold cannot be measured; null when each is held.</summary>
     internal static Refusal? UnmeasuredDeclared(EnqueueTrialRequest request)
     {
-        var declared = TrialDeclaredWords.Of(request.ExpectedLosses, request.ExpectedGoldDoubled, request.ExpectedCapped, request.ExpectedGain, request.ExpectedOpen);
+        var declared = TrialDeclaredWords.Of(request.ExpectedLosses, request.ExpectedGoldDoubled, request.ExpectedCapped, request.ExpectedGain, request.ExpectedOpen,
+            request.ExpectedLostReadings);
         if (declared.Count == 0) return null;
         var held = ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) =>
         {

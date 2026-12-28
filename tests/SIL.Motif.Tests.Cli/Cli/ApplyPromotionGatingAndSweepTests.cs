@@ -630,7 +630,7 @@ public sealed class ApplyPromotionGatingAndSweepTests
     [Fact]
     public void ADeclaredCauseOfLostReadingsReachesTheReceiptWithItsWordCountAndChangesTheDigest()
     {
-        var group = new SIL.Motif.Contract.Review.TrialLostCause("allomorph:a", 7, ["gamma"], 1, "retired");
+        var group = new SIL.Motif.Contract.Review.TrialLostCause("@allomorph:a", 7, ["gamma"], 1, "retired");
         var digest = AutonomousTrialGate.DeclaredSetsDigest("sha256:abc", [], [], lostReadings: [group]);
         var stored = new SIL.Motif.Model.Receipts.TrialGateWaiver("review-report/1", "sha256:abc", [], LostReadings: [group]);
 

@@ -50,8 +50,8 @@ public sealed class TrialGateReasonTextTests
                 {
                     LostGoldReadings =
                     [
-                        new TrialLostCause("allomorph:a1", 2, ["r", "s"], 1, null),
-                        new TrialLostCause("msa:m1", 1, ["r"], 0, "meant"),
+                        new TrialLostCause("@allomorph:a1", 2, ["r", "s"], 1, null),
+                        new TrialLostCause("@msa:m1", 1, ["r"], 0, "meant"),
                     ],
                 },
             },
