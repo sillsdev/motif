@@ -78,19 +78,13 @@ internal static class BeforeAssessmentReuse
             var storedKind = kind ?? (collect is not null ? PrimaryKind(collect) : AssessmentKind.Coverage.ToStoredKind());
             var parserHash = BatchInvocationEvidence.DigestFile(parserPath);
             var assessments = new AssessmentRepository(database);
-            var bound = new BeforeAssessmentBindingRepository(database).Find(baseline.SemanticIdentity, storedKind);
-            var candidates = assessments.ListRecentBaselineHeaders(storedKind, 50).ToList();
-            // Apply-bound evidence leads: reuse needs the limit of the evidence it will take.
-            if (bound is not null && assessments.GetHeader(bound) is { } promoted)
-            {
-                candidates.RemoveAll(item => item.AssessmentId == bound);
-                candidates.Insert(0, promoted);
-            }
+            // Apply-bound evidence leads, longest limit first: that limit lets every bound run serve.
+            var (bound, candidates) = BoundFirst(database, assessments, baseline, storedKind, longestLimitFirst: true);
             foreach (var record in candidates)
             {
                 if (record.Assessor != PanGlossAssessor.AssessorName) continue;
                 var token = JsonSerializer.Deserialize<BaselineToken>(record.BaselineToken, MotifJson.CreateOptions());
-                var isBound = record.AssessmentId == bound;
+                var isBound = bound.Contains(record.AssessmentId);
                 var sameBaseline = baseline.HasSameSemanticIdentity(token);
                 if (!isBound && !sameBaseline) continue;
                 var storedCollect = collect is null ? [] : ScopeCodec.ReadTrial(record.ScopeJson, "reuse").Collect;
@@ -132,8 +126,8 @@ internal static class BeforeAssessmentReuse
     internal sealed record ReuseDecision(string? AssessmentId, string? Refusal);
 
     /// <summary>
-    /// Finds earlier evidence that serves this measurement. Precedence: the before-assessment the last Apply bound to this
-    /// Baseline is tried first, then the newest baseline headers; a newer header never displaces a valid bound one. Every
+    /// Finds earlier evidence that serves this measurement. Precedence: the before-assessments the last Apply bound to this
+    /// Baseline are tried first, then the newest baseline headers; a newer header never displaces a valid bound one. Every
     /// candidate must share the grammar (same Baseline identity), parser bytes and version, grammar export format,
     /// expectations, work limit and word list, and every one of its words must have completed. A per-word time limit
     /// smaller than or equal to the current one is accepted because each stored word completed inside it, so it would
@@ -156,13 +150,7 @@ internal static class BeforeAssessmentReuse
             var expected = ApprovedExpectationsDigest.Compute(ApprovedMorphologyReader.Read(cache,
                 ApprovedMorphologyReader.FormsOf(scope.ParsedWords)));
             var primaryKind = PrimaryKind(scope.Collect);
-            var bound = new BeforeAssessmentBindingRepository(database).Find(baseline.SemanticIdentity, primaryKind);
-            var candidates = assessments.ListRecentBaselineHeaders(primaryKind, 50).ToList();
-            if (bound is not null && assessments.GetHeader(bound) is { } promoted)
-            {
-                candidates.RemoveAll(item => item.AssessmentId == bound);
-                candidates.Insert(0, promoted);
-            }
+            var (bound, candidates) = BoundFirst(database, assessments, baseline, primaryKind);
             var any = false;
             string? retried = null;
             foreach (var record in candidates)
@@ -170,7 +158,7 @@ internal static class BeforeAssessmentReuse
                 cancellationToken.ThrowIfCancellationRequested();
                 if (record.Assessor != PanGlossAssessor.AssessorName) continue;
                 var token = JsonSerializer.Deserialize<BaselineToken>(record.BaselineToken, MotifJson.CreateOptions());
-                var isBound = record.AssessmentId == bound;
+                var isBound = bound.Contains(record.AssessmentId);
                 var otherSave = !isBound && !baseline.HasSameSemanticIdentity(token);
                 if (otherSave && earlierSave?.SameGrammar(record, token, baseline, cancellationToken) != true) continue;
                 any = true;
@@ -278,13 +266,7 @@ internal static class BeforeAssessmentReuse
             var version = ParserExecutableIdentity.CheckVersion(parserPath, fresh: true).Version;
             if (version == "unavailable") return null;
             var primaryKind = PrimaryKind(scope.Collect);
-            var bound = new BeforeAssessmentBindingRepository(database).Find(baseline.SemanticIdentity, primaryKind);
-            var candidates = assessments.ListRecentBaselineHeaders(primaryKind, 50).ToList();
-            if (bound is not null && assessments.GetHeader(bound) is { } promoted)
-            {
-                candidates.RemoveAll(item => item.AssessmentId == bound);
-                candidates.Insert(0, promoted);
-            }
+            var (bound, candidates) = BoundFirst(database, assessments, baseline, primaryKind);
             var wanted = scope.ParsedWords.ToHashSet(StringComparer.Ordinal);
             if (wanted.Count == 0) return null;
             var qualified = new List<PartialReuseCandidate>();
@@ -293,7 +275,7 @@ internal static class BeforeAssessmentReuse
                 cancellationToken.ThrowIfCancellationRequested();
                 if (record.Assessor != PanGlossAssessor.AssessorName) continue;
                 var token = JsonSerializer.Deserialize<BaselineToken>(record.BaselineToken, MotifJson.CreateOptions());
-                var otherSave = record.AssessmentId != bound && !baseline.HasSameSemanticIdentity(token);
+                var otherSave = !bound.Contains(record.AssessmentId) && !baseline.HasSameSemanticIdentity(token);
                 if (otherSave && earlierSave?.SameGrammar(record, token, baseline, cancellationToken) != true) continue;
                 if (record.Invocation?.StoppedWordRetry is { SecondPassWorkLimit: null } ||
                     !SecondPassAgrees(record.Invocation, scope.SecondPass)) continue;
@@ -340,8 +322,9 @@ internal static class BeforeAssessmentReuse
                 if (served.Count == 0 ||
                     otherSave && (!earlierSave!.SameOpinions(assessments, record.AssessmentId, baseline, cache) ||
                         separateCorrectness is not null && !earlierSave.SameOpinions(assessments, separateCorrectness, baseline, cache))) continue;
-                var isBound = record.AssessmentId == bound;
-                if (served.Count == wanted.Count && (isBound || !qualified.Any(item => item.IsBound)))
+                var isBound = bound.Contains(record.AssessmentId);
+                // A run that covers everything stands alone only when no newer bound run serves any word.
+                if (served.Count == wanted.Count && !qualified.Any(item => item.IsBound))
                     return new PartialReuse(ids, served);
                 qualified.Add(new PartialReuseCandidate(ids, served, isBound));
             }
@@ -355,6 +338,22 @@ internal static class BeforeAssessmentReuse
         {
             return null;
         }
+    }
+
+    /// <summary>The candidate headers, every Apply-bound one before the recent standalone ones.</summary>
+    private static (HashSet<string> Bound, List<AssessmentRecord> Candidates) BoundFirst(MotifDatabase database,
+        AssessmentRepository assessments, BaselineToken baseline, string kind, bool longestLimitFirst = false)
+    {
+        IEnumerable<AssessmentRecord> promoted = new BeforeAssessmentBindingRepository(database)
+            .FindAll(baseline.SemanticIdentity, kind)
+            .Select(assessments.GetHeader)
+            .OfType<AssessmentRecord>()
+            .ToArray();
+        if (longestLimitFirst)
+            promoted = promoted.OrderByDescending(record => record.Invocation?.PerWordTimeoutMs ?? 0).ToArray();
+        var bound = promoted.Select(record => record.AssessmentId).ToHashSet(StringComparer.Ordinal);
+        return (bound, [.. promoted, .. assessments.ListRecentBaselineHeaders(kind, 50)
+            .Where(record => !bound.Contains(record.AssessmentId))]);
     }
 
     private static bool EvidenceIntact(AssessmentRecord record, BatchInvocationEvidence invocation) =>

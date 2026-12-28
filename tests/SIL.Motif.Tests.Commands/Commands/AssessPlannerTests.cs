@@ -246,6 +246,11 @@ public sealed class AssessPlannerTests
         var wanted = new HashSet<string>(["alpha", "beta"], StringComparer.Ordinal);
 
         // Same count as wanted, but misses "beta" and carries an extra unrelated word.
+        var newerBoundHoldsOne = AssessPlanner.SelectPartialReuse(wanted,
+            [new(["newer"], new HashSet<string>([wanted.First()], StringComparer.Ordinal), true),
+                new(["older"], new HashSet<string>(wanted, StringComparer.Ordinal), true)]);
+        Assert.Equal(["newer", "older"], newerBoundHoldsOne!.AssessmentIds);
+
         var sameCountMismatch = AssessPlanner.SelectPartialReuse(wanted,
         [
             new PartialReuseCandidate(["a-1"], new HashSet<string>(["alpha", "extra"], StringComparer.Ordinal), IsBound: false),

@@ -392,9 +392,13 @@ public sealed class ProjectionRenderingTests
         var normal = Text(null);
 
         Assert.Equal(normal, Text(new BeforeEvidenceReport(true, 1)));
-        Assert.Equal(normal, Text(BeforeEvidenceReport.Unbound("no Trial") with { NoTrial = true }));
+        Assert.Equal(normal, Text(BeforeEvidenceReport.NotBound("no Trial") with { NoTrial = true }));
         Assert.Contains("not kept as the new Before side: binding failed: no answer. The next Trial",
-            Text(BeforeEvidenceReport.Unbound("binding failed: no answer.")), StringComparison.Ordinal);
+            Text(BeforeEvidenceReport.NotBound("binding failed: no answer.")), StringComparison.Ordinal);
+        var partly = Text(new BeforeEvidenceReport(true, 1, Unbound: [new("assessment/two", 3, "parser changed.")]));
+        Assert.Contains("some of the Trial's results were not kept as the new Before side: " +
+            "assessment/two (3 words): parser changed. The next Trial measures those words again.",
+            partly, StringComparison.Ordinal);
     }
 
     [Fact]
