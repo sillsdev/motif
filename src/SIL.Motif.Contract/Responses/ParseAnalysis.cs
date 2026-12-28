@@ -133,9 +133,8 @@ public sealed record ParserReading(IReadOnlyList<ParserReadingMorph> Morphs)
     public ApprovedMorphology? Identity { get; init; }
 
     /// <summary>
-    /// This reading's row among the parser's emitted analyses, the first one where the parser repeats it. A stored
-    /// result holds each reading once, so read from one it is the place among those, which its reading grades
-    /// follow; <see langword="null"/> when the reading was not reordered.
+    /// This reading's place among the word's distinct readings as the parser emitted them, which its reading
+    /// grades follow; <see langword="null"/> when the reading was not reordered.
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int? SourceIndex { get; init; }

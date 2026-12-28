@@ -189,7 +189,8 @@ internal sealed class GrammarCoverageAssessment
                 InflType = morph.InflType is { } type ? (Guid?)Guid.Parse(type) : null,
             }))).Distinct(StringComparer.Ordinal).Take(2).Count();
         if (paths >= 2) return true;
-        // Equal morph-bundle paths can still carry distinct features outside this evidence shape.
+        // Rows equal in everything the parser reports arrive here as one reading, though they can come from different
+        // derivations (#2525). Rows that share this path and differ elsewhere leave the answer unknown.
         return complete && paths == 1 && nativePaths.Length == 1 ? false : null;
     }
 

@@ -38,6 +38,8 @@ Both human output and JSON begin with `counts`: how many words were measured, ho
 
 JSON returns the Baseline, Selection, and Assessment results. Each word's `comparison` carries its standing, outcome, stable `meaningCode`, headline, detail, completion flag and tone, plus matched analysis identities and their individual opinions, missing Approved analyses, rebuilt Disapproved analyses and extra readings. Display wording is not a grouping identity. Each word also carries `workSharePercent`, the percentage (0-100, two decimal places) of the run's total parser work that word used, whether it finished or stopped at the limit; it is never a count. If any word in the run has no count, no word has `workSharePercent`.
 
+In a word's `readings`, a reading the parser repeats is listed once. `sourceIndex` is the reading's place among the word's distinct readings in the order the parser gave them, not its row in the parser's output, and `readingGrades` run in that order.
+
 The comparison's `availability` distinguishes `Available` (analysis identities were compared), `RecordedGradesOnly` (recorded reading grades are known, but matched analysis identities are unknown), and `Unavailable` (no morphology comparison was recorded or reconstructed). Unavailable evidence is not a known empty set. An incomplete search makes no claim that an Approved or undecided analysis was not built. No grammar verdict is inferred from the measurements.
 
 ## Lowercase forms

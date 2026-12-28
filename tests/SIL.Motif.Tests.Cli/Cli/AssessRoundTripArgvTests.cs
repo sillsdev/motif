@@ -351,8 +351,8 @@ public sealed class AssessRoundTripArgvTests : IClassFixture<AssessRoundTripArgv
                 .Select((reading, index) => (Index: reading.TryGetProperty("sourceIndex", out var source)
                     ? source.GetInt32() : index, Signature: reading.GetProperty("signature").Deserialize<ReadingSignature>()))
                 .OrderBy(reading => reading.Index).ToArray();
-            // The second row repeats the first, so it is read once and the others keep their rows.
-            Assert.Equal([0, 2, 3], readings.Select(reading => reading.Index));
+            // The second row repeats the first, so it is read once and the places count the distinct readings.
+            Assert.Equal([0, 1, 2], readings.Select(reading => reading.Index));
             var stored = word.GetProperty("storedAnalyses").EnumerateArray().ToArray();
             Assert.Equal(2, stored.Length);
             Assert.Equal(stored[0].GetProperty("morphs")[0].GetProperty("gloss").GetString(),
