@@ -1025,12 +1025,48 @@ person declares it explicitly with `MOTIF_AUTONOMOUS=1` or `--autonomous`, apart
 _Avoid_: developer commands, developer surface, agent commands
 
 **Gate**:
-The project's own verdict on a Trial, declared once in its configuration: **green** when no declared word was lost
-and every declared word was measured, **loss** when a new word failure or a lost confirmed reading was found, and
-**unmeasured** when a word that parsed before was stopped by a budget or timeout. A new second reading on an
-approved word is held for review and keeps the Gate from being green; so is a gold word that retires a reading, keeps at least one Baseline reading and nets more, when every reading has an exact identity, and `--expect-gold-doubled` waives either. Only a reading without an exact identity leaves the hold undecided and the Gate unmeasured (`reading-hold-identity-unavailable`). A word whose every reading has an identity but that keeps no Baseline reading and gains more leaves the Gate unmeasured with `reading-baseline-replaced`; both limitations name their words in evidenceRefs. A Trial is also **unmeasured** when its Texts and corpus hold no words, and when a canary word that had an analysis in the Baseline changed it. An approved or gold word with no reading before or after the change holds the Gate unless `--expect-open` declares it; that declaration excuses no lost reading, stopped parse or unmeasured word. A project that registers no corpus is refused a Trial (`corpus.no-source`). `apply --autonomous` refuses without a green Gate. The Trial review
-report itself still gives people no verdict ([ADR 0021](docs/adr/0021-a-trial-review-report-has-three-levels-and-no-verdict.md) D16).
+The project's own verdict on a Trial, declared once in its configuration: **green** when nothing below holds it,
+**loss** when a measured word lost its analysis or a confirmed reading and nobody declared that loss, and
+**unmeasured** when something else holds it. A loss outranks unmeasured. It holds for:
+
+- a lost word or a lost confirmed reading, or a loss that cannot be named;
+- evidence that is missing: no words measured, or none in the Texts and corpus; a word with no parse in the Baseline;
+  a run limited to some of its words; a run that was interrupted or left a required word unmeasured;
+- a word that had an analysis in the Baseline and was stopped by a budget or timeout;
+- a canary word that changed or cannot be compared;
+- on an approved or gold word, a new competing reading, a possible one whose identity is unknown, or every Baseline
+  reading replaced by more readings;
+- on any other word, a new double reading;
+- an approved or gold word with no reading, unless it is declared to stay so;
+- a declared word set that was not fully measured or that the new phoneme inventory rejects entirely, or a never-form
+  that newly parses;
+- the gain gate or a Parsimony measure that the project has set to hold;
+- parser work that rose past its limit with no declared reason.
+
+A declaration excuses only what it names: a word declared to stay open is not excused for a lost reading or a stopped
+parse. A project that registers no corpus is refused a Trial. `apply --autonomous` refuses without a green Gate. The Trial
+review report itself still gives people no verdict
+([ADR 0021](docs/adr/0021-a-trial-review-report-has-three-levels-and-no-verdict.md) D16). What the Gate will hold for, and
+whom it stops, is decided in [ADR 0051](docs/adr/0051-each-words-result-is-decided-once.md).
 _Avoid_: verdict (for people), pass/fail, quality gate, gain gate (a different, advisory check)
+
+**Gate hold**:
+One reason a **Gate** is not green. A Trial can have several at once. It is not a **Hold**, which is the verdict on a
+change tested with Episodes.
+_Avoid_: hold (on its own), blocker, failure, red flag (a report's observed regression)
+
+**Lost word**:
+A word that parsed before a change and gets no parse after it.
+_Avoid_: lost reading, failed word, regression
+
+**Lost reading**:
+A reading a word had before a change and no longer has after it. The word may still parse.
+_Avoid_: lost word, lost parse, changed word
+
+**Not measured**:
+A word, on one side of a comparison, for which there is no finished answer: it was not parsed, or its search was stopped
+before it finished. It shows neither a loss nor that nothing was lost.
+_Avoid_: failed, lost, no parse, unchanged
 
 **Text**:
 FieldWorks' term, kept for FieldWorks' meaning: an interlinearised document **in the language project**.
@@ -1253,6 +1289,7 @@ _Avoid_: variant, config, condition, branch
 **Hold**:
 The verdict on a change whose evidence does not settle it: it is not shipped, and the record says what
 evidence would settle it. Running more Episodes until a change wins is not a way out of Hold.
+Not a **Gate hold**, which is one reason a Trial's Gate is not green.
 _Avoid_: inconclusive pass, soft accept, neutral
 
 **Oracle**:

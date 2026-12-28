@@ -46,6 +46,7 @@ One line per ADR, with its status, then the crosswalk from earlier file numbers.
 - [0048](0048-each-place-gets-one-reading-the-machine-picks-and-dont-care-is-an-explicit-pattern.md) Each place gets one reading, the machine picks, and "don't care" is an explicit pattern. Accepted; describes a decision, nothing built.
 - [0049](0049-deployable-tech-lives-in-pangloss-and-grammar-building-lives-in-motif.md) Deployable tech lives in PanGloss; grammar building lives in Motif. Accepted.
 - [0050](0050-each-cost-has-one-limit-that-warns.md) Each cost has one limit that warns and only goes down. Accepted, 2026-12-22.
+- [0051](0051-each-words-result-is-decided-once.md) Each word's result is decided once. Accepted, 2026-12-28; a decision, the code follows in slices.
 
 ## Historical crosswalk
 
