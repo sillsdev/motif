@@ -1,3 +1,4 @@
+using System.Globalization;
 using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Contract.Review;
@@ -132,7 +133,13 @@ public static class TrialGateEvaluation
             yield return words.UnjudgedOpenWords.Count + " word(s) with no reading whose parse did not finish (named below)";
         if (report.OpenWords is { Count: > 0 } open)
             yield return open.Count + " approved or gold word(s) with no reading (report.openWords)";
+        if (UndeclaredWorkRise(report) is not null)
+            yield return "1 rise in parser work above the limit (report.summary.parserWork)";
     }
+
+    /// <summary>The rise in parser work above the limit that no reason declares, or null.</summary>
+    public static ParserWorkChange? UndeclaredWorkRise(ReportView report) =>
+        report.Summary?.ParserWork is { OverLimit: true } work && report.ExpectedWorkReason is null ? work : null;
 
     // No report list holds these words, and a check reads measurement holds from here.
     private static IEnumerable<string> UnlistedDetails(AvailableTrialResult result, GateWords words)
@@ -258,8 +265,22 @@ public static class TrialGateEvaluation
             return new TrialGate(TrialGateState.Unmeasured, OpenReason(open), lostCount, matched, [], stopped);
         if (result.Report.DoubledWords is { Count: > 0 } doubled)
             return new TrialGate(TrialGateState.Unmeasured, DoubledReason(doubled), lostCount, matched, [], stopped);
+        if (UndeclaredWorkRise(result.Report) is { } rise)
+            return new TrialGate(TrialGateState.Unmeasured, WorkReason(rise), lostCount, matched, [], stopped);
         return new TrialGate(TrialGateState.Green, null, lostCount, matched, [], []);
     }
+
+    /// <summary>The longest reason <c>--expect-work</c> takes, in characters.</summary>
+    public const int MaxWorkReasonLength = 2000;
+
+    /// <summary>Why <paramref name="reason"/> cannot declare a rise in parser work, naming the input, or null.</summary>
+    public static string? WorkReasonProblem(string? reason, string input = "--expect-work") => reason switch
+    {
+        null => null,
+        _ when string.IsNullOrWhiteSpace(reason) => $"{input} needs a reason.",
+        _ when reason.Length > MaxWorkReasonLength => $"The {input} reason can be at most {MaxWorkReasonLength} characters.",
+        _ => null,
+    };
 
     /// <summary>The most held words the gate reason names; the rest are counted and read from the report.</summary>
     public const int MaxNamedHeldWords = 20;
@@ -284,6 +305,24 @@ public static class TrialGateEvaluation
         " (read all in row.report.doubledWords of `motif proposal trial --project <fwdata> <proposalId> --out <file.jsonl> --select report`). " +
         "Narrow the change so they gain none, or declare the deliberate ones with --expect-gold-doubled <file> (word<TAB>reason lines): " +
         "on this finished Trial with `motif proposal trial --project <fwdata> <proposalId> --refresh-report --expect-gold-doubled <file>`, " +
+        "which parses nothing again.";
+
+    /// <summary>How far parser work rose past the limit: the ratio, the sums and the words with the largest increases.</summary>
+    /// <param name="work">A sum whose <see cref="ParserWorkChange.OverLimit"/> is true.</param>
+    public static string WorkRise(ParserWorkChange work)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        return string.Create(CultureInfo.InvariantCulture,
+            $"Parser work rose to {work.Ratio:0.00##}x ({work.WorkBefore} -> {work.WorkAfter} over {work.WordsCompared} word(s)), above the limit of {work.LimitRatio}x. Largest increases: ") +
+            string.Join(", ", work.LargestIncreases.Select(word =>
+                string.Create(CultureInfo.InvariantCulture, $"{word.Word} {word.Before} -> {word.After}"))) + ".";
+    }
+
+    /// <summary>The gate reason for parser work above the limit: how far it rose and both ways to go on.</summary>
+    /// <param name="work">A sum whose <see cref="ParserWorkChange.OverLimit"/> is true.</param>
+    public static string WorkReason(ParserWorkChange work) =>
+        WorkRise(work) + " Change the rule so the parser does less work, or declare the rise with --expect-work \"<reason>\": " +
+        "on this finished Trial with `motif proposal trial --project <fwdata> <proposalId> --refresh-report --expect-work \"<reason>\"`, " +
         "which parses nothing again.";
 
     private static string Named(IReadOnlyList<string> words)

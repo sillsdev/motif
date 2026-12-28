@@ -776,7 +776,7 @@ internal static class WordLayers
             (row.Ending & Incomplete) != 0, (row.Ending & Capped) != 0, (row.Ending & TimedOut) != 0,
             (row.Ending & InvalidShape) != 0, (row.Ending & Unfinished) != 0, row.LowercaseOf,
             corrected.Contains(row.JudgementId), stored, counted.Count,
-            identified ? SetOf(row.Readings, counted) : null);
+            identified ? SetOf(row.Readings, counted) : null, (row.Ending & Screened) != 0);
     }
 
     // A hash of the counted readings' bytes, in byte order so that the parser's order does not matter.
@@ -1263,7 +1263,7 @@ internal static class WordLayers
 /// </param>
 internal sealed record LayerFacts(string Word, string Outcome, int? ElapsedMs, long? ParserWork, bool IsIncomplete,
     bool Capped, bool TimedOut, bool InvalidShape, bool Unfinished, string? LowercaseOf, bool HasCorrectness,
-    int StoredReadings, int Readings, UInt128? ReadingSet);
+    int StoredReadings, int Readings, UInt128? ReadingSet, bool ScreenedOut = false);
 
 /// <summary>
 /// A word two layers hold differently, with the classes of <c>ReadingDeltaBuilder</c> that its counts decide. Doubled

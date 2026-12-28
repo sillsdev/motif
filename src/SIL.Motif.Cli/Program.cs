@@ -1456,6 +1456,11 @@ try
                 if (openLines is null) return Usage(openProblem!, asJson);
                 expectedOpen = openLines;
             }
+            var expectedWork = trialParsed.GetValue("expect-work");
+            if (expectedWork is not null && !trialHasWait)
+                return Usage("--expect-work needs --wait: the gate is read when the Trial completes.", asJson);
+            if (TrialGateEvaluation.WorkReasonProblem(expectedWork) is { } reasonProblem)
+                return Usage(reasonProblem, asJson);
             IReadOnlyList<string>? expectedCapped = null;
             if (trialParsed.TryGetValue("expect-capped", out var expectCappedPath))
             {
@@ -1498,7 +1503,7 @@ try
             var trialWaitTimeout = JobCommands.DefaultWaitTimeout;
             if (trialHasWait && ParseWaitTimeoutValue(trialParsed.GetValue("wait-timeout-ms"),
                 "Usage: motif trial --project <fwdata> <proposalId> [--scope auto|affected|all] [--max-words <N|all>] " +
-                "--wait [--max-seconds <seconds>] [--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-gain <file>] [--expect-open <file>] [--cost-top <n>] [--verbose] [--json]", asJson, out trialWaitTimeout) is { } trialUsage)
+                "--wait [--max-seconds <seconds>] [--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-gain <file>] [--expect-open <file>] [--expect-work <reason>] [--cost-top <n>] [--verbose] [--json]", asJson, out trialWaitTimeout) is { } trialUsage)
                 return trialUsage;
             var trialResultExit = 0;
             var trialWarnings = RunnerWarnings.Once(Warn);
@@ -1510,7 +1515,7 @@ try
                     new EnqueueTrialRequest(
                         trialProject, CliProductVersion(), trialProposalId, trialParsed.GetValue("scope"),
                         NoBackground: trialHasWait && trialParsed.GetFlag("no-background"))
-                    { BudgetSeconds = trialBudgetSeconds, MaxWords = trialMaxWords, ExpectedLosses = expectedLosses, ExpectedGoldDoubled = expectedGoldDoubled, ExpectedCapped = expectedCapped, ExpectedGain = expectedGain, ExpectedOpen = expectedOpen },
+                    { BudgetSeconds = trialBudgetSeconds, MaxWords = trialMaxWords, ExpectedLosses = expectedLosses, ExpectedGoldDoubled = expectedGoldDoubled, ExpectedCapped = expectedCapped, ExpectedGain = expectedGain, ExpectedOpen = expectedOpen, ExpectedWork = expectedWork },
                     ResolveRoot(), null, BaselineMode.BestEffort, cancellationToken,
                     // A waiting Trial needs a runner; once admitted its cold start overlaps the pre-queue work.
                     onAdmitted: trialHasWait ? () => startRunner(trialProject, trialWarnings) : null,

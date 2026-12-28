@@ -870,6 +870,7 @@ internal static class AgentTools
                 ("expect_loss", Schema.StringArray("Words the change intends to lose, frozen when the Trial is queued. They are reported in the saved gate and do not make it a loss; any other lost word does. A resumed Trial cannot change them."), false),
                 ("expect_gold_doubled", Schema.StringArray("Words allowed to gain a Reading, each as the word, a tab and the reason, frozen when the Trial is queued. They are reported and do not hold the report. A resumed Trial cannot change them."), false),
                 ("expect_open", Schema.StringArray("Approved or gold words meant to stay without a reading, each as the word, a tab and the reason, frozen when the Trial is queued. They are reported and do not hold the report; a lost reading, a stopped parse or an unmeasured word is never excused. A resumed Trial cannot change them."), false),
+                ("expect_work", Schema.String("Why the change is meant to raise parser work above 1.5 times what it was, frozen when the Trial is queued. It is reported and the rise then does not hold the report. A resumed Trial cannot change it."), false),
                 ("expect_capped", Schema.StringArray("Words expected to stop on a parser budget, frozen when the Trial is queued. A declared word stopped at either budget (the work limit or the memory limit) is excused. Each is always measured; one that stops on a budget is reported as expected-capped with the limit it hit (work-limit or memory-limit; a word stopped for several reasons shows them joined, such as memory-limit+work-limit) and does not fail the gate, one that parses within the budgets is reported as declared-capped-but-parsed, and any other word that stops on a budget still fails. A resumed Trial cannot change them."), false),
                 ("expect_gain", Schema.StringArray("Words the change is meant to gain, frozen when the Trial is queued. Each is always measured, whatever the sample, and reported in gainTargets as gained, not gained or already parsed, by the same rule as the Reading delta's gained class (no Reading before, one after). They are reported only and never hold the report. A resumed Trial cannot change them."), false),
                 ("no_background", Schema.Boolean("True keeps the Trial foreground only: any Baseline recapture runs inline and no Parsimony job is queued after the Trial commits, so nothing commits after the tool returns. Not with job."), false),
@@ -889,7 +890,7 @@ internal static class AgentTools
                     ["Words"] = null, ["AllWords"] = null,
                     ["ExpectedDraftRevision"] = null, ["Limits"] = null, ["BaselineAssessmentIds"] = null,
                     ["BudgetSeconds"] = null,
-                    ["ExpectedLosses"] = "expect_loss", ["ExpectedGoldDoubled"] = "expect_gold_doubled", ["ExpectedCapped"] = "expect_capped", ["ExpectedGain"] = "expect_gain", ["ExpectedOpen"] = "expect_open", ["NoBackground"] = "no_background",
+                    ["ExpectedLosses"] = "expect_loss", ["ExpectedGoldDoubled"] = "expect_gold_doubled", ["ExpectedCapped"] = "expect_capped", ["ExpectedGain"] = "expect_gain", ["ExpectedOpen"] = "expect_open", ["ExpectedWork"] = "expect_work", ["NoBackground"] = "no_background",
                     ["ProjectKey"] = null, ["EffectiveDetail"] = null, ["EffectiveSide"] = null,
                 } },
 
@@ -1720,7 +1721,7 @@ internal static class AgentTools
         var wait = TimeSpan.FromSeconds(Math.Clamp(args.Int("wait_seconds", 40), 1, 300));
         var job = args.Optional("job");
         string? affectedNote = null;
-        if (job is not null && (args.Has("scope") || args.Has("max_words") || args.Has("negative_words") || args.Has("expect_loss") || args.Has("expect_gold_doubled") || args.Has("expect_capped") || args.Has("expect_gain") || args.Has("expect_open") || args.Has("no_background")))
+        if (job is not null && (args.Has("scope") || args.Has("max_words") || args.Has("negative_words") || args.Has("expect_loss") || args.Has("expect_gold_doubled") || args.Has("expect_capped") || args.Has("expect_gain") || args.Has("expect_open") || args.Has("expect_work") || args.Has("no_background")))
             return ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument, "A resumed Trial cannot change its inputs.");
         long? waitedMs = null;
         if (job is null)
@@ -1732,12 +1733,16 @@ internal static class AgentTools
             var stayOpen = args.List("expect_open");
             if (stayOpen.Count > 0 && SIL.Motif.Contract.Review.CompetingParse.ParseWaivers(stayOpen, "--expect-open").Error is { } openProblem)
                 return ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument, openProblem);
+            var meantWork = args.Optional("expect_work");
+            if (args.Has("expect_work") &&
+                TrialGateEvaluation.WorkReasonProblem(meantWork ?? "", "expect_work") is { } workProblem)
+                return ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument, workProblem);
             var request = new EnqueueTrialRequest(context.ProjectPath, context.ProductVersion, proposal,
                 Scope: args.Optional("scope"), NegativeWords: negatives, NoBackground: args.Flag("no_background"))
                 { MaxWords = args.Optional("max_words"), ExpectedLosses = args.List("expect_loss"),
                     ExpectedGoldDoubled = goldDoubled.Count == 0 ? null : goldDoubled, ExpectedCapped = args.Has("expect_capped") ? args.List("expect_capped") : null,
                     ExpectedGain = args.Has("expect_gain") ? args.List("expect_gain") : null,
-                    ExpectedOpen = stayOpen.Count == 0 ? null : stayOpen };
+                    ExpectedOpen = stayOpen.Count == 0 ? null : stayOpen, ExpectedWork = meantWork };
             var queued = await Task.Run(() => TrialWorkflow.Enqueue(request,
                 RunnerOptions.ResolveRoot(), context.JobParserPath, BaselineMode.Required, cancellation), cancellation);
             if (!queued.Succeeded) return ToolOutcome.Refused(queued.Refusal!);

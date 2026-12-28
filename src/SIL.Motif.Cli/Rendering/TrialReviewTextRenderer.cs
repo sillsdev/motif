@@ -108,6 +108,10 @@ public static class TrialReviewTextRenderer
             text.AppendLine("expected-capped (declared with --expect-capped, stopped on a parser budget; the limit each word hit is shown): " + string.Join(", ", expectedCapped.Select(row => row.Replace("\t", " (") + ")")));
         if (report.DeclaredCappedButParsed is { Count: > 0 } cappedParsed)
             text.AppendLine("declared-capped-but-parsed (declared with --expect-capped, did not stop on a parser budget): " + string.Join(", ", cappedParsed));
+        if (report.ExpectedWorkReason is { } meantWork)
+            text.AppendLine("Rise in parser work declared with --expect-work: " + meantWork);
+        if (report.UnusedWorkReason is { } unusedWork)
+            text.AppendLine("--expect-work was not needed, since parser work was not measured above the limit: " + unusedWork);
         foreach (var later in report.LaterDeclarations ?? [])
             text.AppendLine("Declared after the Trial (" + later.Kind + ") by " + later.DeclaredBy + " at " + later.DeclaredUtc + ": " +
                 string.Join(", ", later.Lines.Select(line => line.Replace('\t', ' '))) +
@@ -228,21 +232,22 @@ public static class TrialReviewTextRenderer
         {
             (left.Stopped, "stopped by a limit"), (left.NoAnswer, "without an answer"), (left.NoBaseline, "not parsed before"),
             (left.NotMeasured, "not parsed after"), (left.NoCount, "without a work count"),
+            (left.Screened, "screened out on a side"),
         }.Where(item => item.Count > 0).Select(item => $"{item.Count:N0} {item.Why}").ToArray();
         var leftOut = reasons.Length == 0 ? "" : "; left out: " + string.Join(", ", reasons);
         if (left.StoppedOnlyAfter > 0)
             leftOut += $"; {left.StoppedOnlyAfter:N0} finished before and stopped after, so the change costs more than this shows";
         if (work.GrammarLoadedInPart) leftOut += "; the grammar loaded in part";
-        if (work.WordsCompared == 0)
+        if (work.WordsCompared == 0 || work.Ratio is null)
         {
-            text.AppendLine("Parser work: not compared" + leftOut + ".");
+            text.AppendLine("Parser work: not measured" + leftOut + ".");
             return;
         }
-        var ratio = work.Ratio is { } value ? value.ToString("0.00", CultureInfo.InvariantCulture) + "x" : "no ratio";
+        var ratio = work.Ratio.Value.ToString("0.00", CultureInfo.InvariantCulture) + "x";
         var limitRatio = work.LimitRatio.ToString("0.0#", CultureInfo.InvariantCulture);
         var limit = work.OverLimit is { } over
-            ? $"; a limit of {limitRatio} would " + (over ? "have held this" : "not have held this")
-            : left.StoppedOnlyAfter > 0 ? $"; whether a limit of {limitRatio} would have held this is not known" : "";
+            ? (over ? $"; above the limit of {limitRatio}" : $"; within the limit of {limitRatio}")
+            : left.StoppedOnlyAfter > 0 ? $"; whether it is within the limit of {limitRatio} was not measured" : "";
         text.AppendLine($"Parser work: {ratio} ({work.WorkBefore:N0} before, {work.WorkAfter:N0} after over " +
             $"{work.WordsCompared:N0} words){leftOut}{limit}.");
         if (work.LargestIncreases.Count > 0)
@@ -348,7 +353,7 @@ public static class TrialReviewTextRenderer
         ReadingLossFacts f => $"{f.UniqueReadings} readings",
         NegativeFacts f => $"{f.Words} wordforms; {f.Memberships} memberships",
         ParserWorkChange f => f.Ratio is { } ratio
-            ? ratio.ToString("0.00", CultureInfo.InvariantCulture) + "x over " + f.WordsCompared + " words" : "not compared",
+            ? ratio.ToString("0.00", CultureInfo.InvariantCulture) + "x over " + f.WordsCompared + " words" : "not measured",
         NewFindingFacts f => $"{Count(f.Warnings)} warnings; " + string.Join(", ", f.Parsimony.Select(p => $"{p.MeasureId}: {p.Findings} {p.Unit}")),
         _ => "observed"
     };

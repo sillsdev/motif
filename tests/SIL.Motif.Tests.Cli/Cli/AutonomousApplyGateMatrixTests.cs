@@ -514,8 +514,23 @@ public sealed partial class AutonomousApplyGateMatrixTests
             "Coverage", "{}", "scope", new AssessmentSubject.Words(selection, "none", "1"),
             JsonSerializer.Serialize(baseline, MotifJson.CreateOptions()), null, null, "grammar", null, null, null,
             new AssessmentRecordMaterial.Words(afterObservations.Select(row =>
-                new AssessedWord(row.Word, row.Outcome, []) { Morphology = row.Morphology }).Concat(twins).ToArray(), null)));
+                new AssessedWord(row.Word, row.Outcome, [])
+                {
+                    Morphology = row.Morphology, ParserWork = scenario.Split('+').Contains("work") ? 400 : null,
+                }).Concat(twins).ToArray(), null)));
         input = input with { ReviewBeforePartial = beforePartial };
+        // "work": the change quadruples the parser work of every word and changes no reading.
+        var measuresWork = changes.Contains("work");
+        if (measuresWork)
+        {
+            var beforeWorkId = "assessment/" + Guid.NewGuid().ToString("N");
+            new AssessmentRepository(database).Record(new NewAssessmentRecord(beforeWorkId, null, null, "pangloss",
+                "Coverage", "{}", "scope", new AssessmentSubject.Words(selection, "none", "1"),
+                JsonSerializer.Serialize(baseline, MotifJson.CreateOptions()), null, null, "grammar", null, null, null,
+                new AssessmentRecordMaterial.Words(beforeObservations.Select(row =>
+                    new AssessedWord(row.Word, row.Outcome, []) { Morphology = row.Morphology, ParserWork = 100 }).ToArray(), null)));
+            input = input with { BaselineAssessmentIds = [beforeWorkId] };
+        }
         var jobs = new JobRepository(database);
         var job = jobs.Create("gate-" + Guid.NewGuid().ToString("N"), key, "trial",
             JsonSerializer.Serialize(input, MotifJson.CreateOptions()), JobTimestamp.FormatUtc(DateTimeOffset.UtcNow));

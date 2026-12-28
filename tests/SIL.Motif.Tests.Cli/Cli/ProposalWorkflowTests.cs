@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading.Tasks;
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Catalog;
@@ -18,6 +19,8 @@ using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Review;
+using SIL.Motif.Commands.Review;
 using SIL.Motif.Cli;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Corpus;
@@ -139,6 +142,37 @@ public sealed class ProposalWorkflowTests : IDisposable
         using var answer = System.Text.Json.JsonDocument.Parse(finalized.Output);
         Assert.Equal(proposalId, answer.RootElement.GetProperty("proposalId").GetString());
         Assert.StartsWith("sha256:", answer.RootElement.GetProperty("intentDigest").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AReasonForMoreParserWorkIsStoredWithItsTrialAndNotWithTheNextOne()
+    {
+        using var parser = SIL.Motif.Contract.Settings.AmbientEnvironment.Push(new Dictionary<string, string?>
+            { [SIL.Motif.Host.Parser.PanGlossExecutable.PathVariable] = FakeParser.ExecutablePath });
+        const string draft = "work-reason";
+        const string reason = "the new rule is meant to search more";
+        var created = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draft, draft), TestActors.Person);
+        Assert.True(created.Succeeded, created.Refusal?.Message);
+        void Change(string gloss) => Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath,
+            ProductVersion, draft, CanonicalId.FromGuid(_seed.FirstSenseId).Value, "en", gloss), TestActors.Person).Succeeded);
+        async Task<(string? Frozen, string? Reported)> Trial(params string[] more)
+        {
+            var run = await CliInProcess.RunDrainingAsync(CliProcess.CreateStartInfo(_workerRoot, FakeParser.ExecutablePath,
+                false, ["trial", "--project", _fwDataPath, created.Value!.ProposalId, "--wait", "--json", .. more]));
+            Assert.True(run.ExitCode == 0, run.Error + run.Output);
+            var jobId = JobProgress.LatestJobId(_fwDataPath, JobCommands.TrialKind)!;
+            var read = TrialReviewReads.ReadJobAfterWait(_fwDataPath, MotifProductVersion.CurrentText, created.Value.ProposalId, jobId, TimeSpan.FromMinutes(1));
+            Assert.True(read.Succeeded, read.Refusal?.Message);
+            var report = Assert.IsType<AvailableTrialResult>(read.Value).Report;
+            using var database = ProjectMotifDatabase.Open(_fwDataPath);
+            return (TrialJobInput.Parse(new JobRepository(database).Get(jobId)!.InputJson).ExpectedWork,
+                report.ExpectedWorkReason ?? report.UnusedWorkReason);
+        }
+
+        Change("first");
+        Assert.Equal((reason, reason), await Trial("--expect-work", reason));
+        Change("second");
+        Assert.Equal((null, null), await Trial());
     }
 
     [Fact]

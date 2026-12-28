@@ -516,7 +516,8 @@ public static class CheckCommand
             var noAnswer = !stopped && (evidence is null || !ReviewCaseClassifier.InventoryRejected(evidence, form) &&
                 (evidence.InvalidShape || evidence.Refusal is not null ||
                  !evidence.Unavailable.All(BatchInvocationEvidence.IsUnsupportedGrammarWarning)));
-            return new ParserWorkSum.Side(answer.Work, stopped, NoAnswer: noAnswer, InPart: answer.Warnings.Count > 0);
+            return new ParserWorkSum.Side(answer.Work, stopped, NoAnswer: noAnswer, InPart: answer.Warnings.Count > 0,
+                Screened: evidence is { Screened: true });
         }
         var sum = ParserWorkSum.Of(casing.Expand(words).Words
             .Select(form => (form, SideOf(before, form), SideOf(after, form))));
@@ -531,12 +532,12 @@ public static class CheckCommand
             LostApproved = Rows(lostApproved),
             SameReading = Rows(same),
             OpenWords = Rows(open),
-            Hold = HoldsOf(gate),
+            Hold = HoldsOf(gate, sum),
         };
     }
 
     // Each kind of hold, with its count: declaring one leaves the others.
-    private static string? HoldsOf(TrialGateEvidence gate)
+    private static string? HoldsOf(TrialGateEvidence gate, ParserWorkChange work)
     {
         var holds = new List<string>();
         void Add(IReadOnlyList<string> words, string what, string remedy)
@@ -555,6 +556,9 @@ public static class CheckCommand
             "Approve the added reading to settle it.");
         Add(gate.BaselineReplacedWords, "keep none of their readings and gain more",
             "Keep a reading, drop the word from its gold set, or approve the replacing reading.");
+        if (work.OverLimit == true)
+            holds.Add(TrialGateEvaluation.WorkRise(work) +
+                " A Trial holds on it unless its --expect-work \"<reason>\" declares the rise.");
         return holds.Count == 0 ? null : string.Join(" ", holds);
     }
 

@@ -61,6 +61,15 @@ internal static class LaterDeclarations
             : open.Select(item => item.Word + "\t" + item.Reason), queued.ExpectedOpen);
         Declare(TrialDeclarationKinds.ExpectedCapped, request.ExpectedCapped is null ? null
             : Words(request.ExpectedCapped), queued.ExpectedCapped);
+        // A reason names no word, so it is kept as written and nothing of it can be left unmeasured.
+        if (request.ExpectedWork?.Trim() is { Length: > 0 } reason && queued.ExpectedWork is null &&
+            !Lines(result, TrialDeclarationKinds.ExpectedWork).SequenceEqual([reason], StringComparer.Ordinal))
+        {
+            result.RemoveAll(item => item.Kind == TrialDeclarationKinds.ExpectedWork);
+            result.Add(new TrialLaterDeclaration(TrialDeclarationKinds.ExpectedWork,
+                request.DeclaredBy ?? throw new InvalidOperationException("A declaration needs the identity that makes it."),
+                now, [reason], []));
+        }
         return result;
     }
 }

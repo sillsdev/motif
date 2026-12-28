@@ -27,6 +27,24 @@ public sealed class ParseResumeStoreTests : IDisposable
     private static string HexKey(char digit) => new(digit, 64);
 
     [Fact]
+    public void AKeptWordKeepsItsParserWorkIntoTheResumedRow()
+    {
+        File.WriteAllText(Path.Combine(_root, "out.tsv"), "0\tkat\t7\tok\t-\t4200\n");
+        File.WriteAllText(Path.Combine(_root, "analyses.jsonl"),
+            "{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"index\":0,\"word\":\"kat\",\"elapsedMs\":7," +
+            "\"capped\":false,\"timedOut\":false,\"invalidShape\":false,\"analyses\":[],\"unavailable\":[]}\n");
+        var key = HexKey('e');
+
+        ParseResumeStore.Keep(Folder, key, _root, ["kat"]);
+        var loaded = Assert.Single(ParseResumeStore.TryLoad(Folder, key, ["kat"]).Rows).Value;
+
+        Assert.Equal(4200L, loaded.Row.ParserWork);
+        var resumed = Assert.Single(SIL.Motif.Host.Parser.BatchTsvParser.Parse(
+            ParseResumeStore.FormatTsvLine(0, loaded.Row) + "\n"));
+        Assert.Equal(4200L, resumed.ParserWork);
+    }
+
+    [Fact]
     public void EachKeptWordNamesTheLimitThatStoppedIt()
     {
         string[] words = ["done", "work", "memory", "time", "both"];

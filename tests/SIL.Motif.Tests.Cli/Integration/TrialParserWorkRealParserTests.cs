@@ -98,6 +98,9 @@ public sealed class TrialParserWorkRealParserTests(PristineProjectFixture pristi
             loader.Save(cache);
         }
         var after = await ParserWorkAsync(path);
+        // Words the sound screen rejected on either side are left out of the comparison, as the report does.
+        var kept = Words.Where(word => !before.Screened.Contains(word) && !after.Screened.Contains(word)).ToArray();
+        var screenedEitherSide = Words.Length - kept.Length;
 
         // Wait for the isolated runner to publish the review report after marking the Trial job Completed.
         CommandOutcome<TrialReviewResult>? read = null;
@@ -114,13 +117,17 @@ public sealed class TrialParserWorkRealParserTests(PristineProjectFixture pristi
                 : read?.Value?.GetType().Name ?? "no read yet"));
         Assert.True(read!.Succeeded, read.Refusal?.Message);
         var work = Assert.IsType<AvailableTrialResult>(read.Value).Report.Summary.ParserWork;
-        Assert.Equal((Words.Length, before.Values.Sum(), after.Values.Sum()),
+        Assert.Equal((kept.Length, kept.Sum(word => before.Work[word]), kept.Sum(word => after.Work[word])),
             (work.WordsCompared, work.WorkBefore, work.WorkAfter));
+        Assert.Equal(screenedEitherSide, work.LeftOut.Screened);
         Assert.Equal((double)work.WorkAfter / work.WorkBefore, work.Ratio!.Value, 9);
         Assert.NotEqual(work.WorkBefore, work.WorkAfter);
     }
 
-    private static async Task<IReadOnlyDictionary<string, long>> ParserWorkAsync(string path)
+    /// <summary>The parser's per-word work, and the words its sound screen rejected without a full parse.</summary>
+    private sealed record ParserRun(IReadOnlyDictionary<string, long> Work, IReadOnlySet<string> Screened);
+
+    private static async Task<ParserRun> ParserWorkAsync(string path)
     {
         var folder = MachineScope.UniqueScratch("motif-parser-work-batch-");
         Directory.CreateDirectory(folder);
@@ -129,7 +136,9 @@ public sealed class TrialParserWorkRealParserTests(PristineProjectFixture pristi
             ParserWorkLimit.Default) { CollectAnalyses = true, ScreenFirst = true, WorkDirectory = folder }, "test:parser-work",
             CancellationToken.None);
         Assert.True(outcome is PanGlossOutcome.Completed, outcome.ToString());
-        return BatchTsvParser.ReadFile(Path.Combine(folder, "out.tsv"))
-            .ToDictionary(row => Words[row.Index], row => row.ParserWork!.Value);
+        var rows = BatchTsvParser.ReadFile(Path.Combine(folder, "out.tsv"));
+        return new ParserRun(
+            rows.Where(row => !row.Screened).ToDictionary(row => Words[row.Index], row => row.ParserWork!.Value),
+            rows.Where(row => row.Screened).Select(row => Words[row.Index]).ToHashSet());
     }
 }

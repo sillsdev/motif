@@ -83,7 +83,7 @@ public sealed class CheckCommandTests(PristineProjectFixture pristine) : IDispos
         Assert.Equal(["sag"], outcome.Value.NoReading.Rows);
         Assert.Equal(0L, outcome.Value.ParserWork.Before);
         Assert.Equal(0L, outcome.Value.ParserWork.After);
-        Assert.Equal(1, outcome.Value.ParserWork.Words);
+        Assert.Equal((0, 1), (outcome.Value.ParserWork.Words, outcome.Value.ParserWork.LeftOut.Screened));
     }
 
     [Fact]

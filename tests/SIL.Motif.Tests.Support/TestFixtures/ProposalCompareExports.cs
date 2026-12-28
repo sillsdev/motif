@@ -93,7 +93,8 @@ public static class ProposalCompareExports
         IReadOnlyList<string>? expectedGain = null, bool frozenAffected = false,
         IReadOnlyList<string>? expectedCapped = null, Func<FrozenReviewInputs, FrozenReviewInputs>? freeze = null,
         IReadOnlyList<string>? canaryWords = null,
-        SIL.Motif.Contract.Responses.TrialAffected? affected = null, IReadOnlyList<string>? expectedOpen = null)
+        SIL.Motif.Contract.Responses.TrialAffected? affected = null, IReadOnlyList<string>? expectedOpen = null,
+        string? expectedWork = null)
     {
         proposalId ??= CanonicalId.Mint("proposal/").Value;
         jobId ??= "job/" + Guid.NewGuid().ToString("D");
@@ -114,6 +115,7 @@ public static class ProposalCompareExports
             ExpectedGain = expectedGain,
             ExpectedCapped = expectedCapped,
             ExpectedOpen = expectedOpen,
+            ExpectedWork = expectedWork,
             Affected = affected ?? (frozenAffected ? ReviewAcceptanceFixture.SampleAffected : null),
             Canary = frozenAffected ? ReviewAcceptanceFixture.SampleCanary : null,
             CanaryList = canaryWords is null ? null : SIL.Motif.Worker.Jobs.JobWordLists.Store(database, canaryWords),
@@ -488,7 +490,8 @@ public static class ProposalCompareExports
     }
 
     public static AssessedWord SyntheticWord(
-        string form, bool parsed, long work, bool stopped = false, ReadingSignature? signature = null, string? lowercaseOf = null)
+        string form, bool parsed, long work, bool stopped = false, ReadingSignature? signature = null, string? lowercaseOf = null,
+        bool screened = false)
     {
         var sig = signature ?? Signature(5);
         var morph = new ParseMorph("11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222", null, null);
@@ -496,7 +499,7 @@ public static class ProposalCompareExports
             ? [new ParseAnalysis([morph]) { Signature = sig, MorphemeAcceptance = [ReadingAcceptance.LexiconBacked] }]
             : [];
         var evidence = new ParseWordEvidence(ParseMorphEvidence.Schema, ParseMorphEvidence.SchemaVersion,
-            form, 1, stopped, false, false, analyses, []);
+            form, 1, stopped, false, false, analyses, []) { Screened = screened };
         return new AssessedWord(form, stopped ? "capped" : parsed ? "analysed" : "no-analysis", [], 1)
         {
             Morphology = evidence,

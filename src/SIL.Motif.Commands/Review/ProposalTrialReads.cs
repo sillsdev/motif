@@ -64,9 +64,11 @@ public static class ProposalTrialReads
         string?[] named = [request.JobId, request.ReportId, request.Out, request.Select, request.ExpectLoss, request.ExpectDeclaredSets,
             request.ExpectRetired, request.ExpectAdded, request.ExpectGoldDoubled, request.ExpectCapped, request.ExpectOpen, request.WriteReceipt];
         if (named.Any(value => value is not null && string.IsNullOrWhiteSpace(value))) return Bad("A selector, file or digest cannot be blank.");
+        if (TrialGateEvaluation.WorkReasonProblem(request.ExpectWork) is { } workProblem)
+            return Bad(workProblem, "expect-work");
         if (request.Latest && (request.JobId is not null || request.ReportId is not null || request.Limit is not null || request.Out is not null ||
                 request.Select is not null || request.RefreshReport || request.ExpectLoss is not null || request.ExpectDeclaredSets is not null ||
-                request.ExpectCapped is not null || request.ExpectOpen is not null || request.AsksForCheck() || request.KeepCase || request.WriteReceipt is not null))
+                request.ExpectCapped is not null || request.ExpectOpen is not null || request.ExpectWork is not null || request.AsksForCheck() || request.KeepCase || request.WriteReceipt is not null))
             return Bad("--latest takes no other selector.", "latest");
         if (request.Select is not null && request.Out is null) return Bad("--select needs --out.", "out");
         if (request.Select is not null && !ValidSelect(request.Select))
@@ -75,8 +77,8 @@ public static class ProposalTrialReads
         if (request.RefreshReport && (request.AsksForCheck() || request.KeepCase || request.WriteReceipt is not null))
             return Bad("--refresh-report takes no check flags.", "refresh-report");
         if ((request.ExpectLoss is not null || request.ExpectCapped is not null || request.ExpectDeclaredSets is not null ||
-                request.ExpectOpen is not null) && !request.RefreshReport)
-            return Bad("--expect-loss, --expect-capped, --expect-open and --expect-declared-sets need --refresh-report.", "refresh-report");
+                request.ExpectOpen is not null || request.ExpectWork is not null) && !request.RefreshReport)
+            return Bad("--expect-loss, --expect-capped, --expect-open, --expect-work and --expect-declared-sets need --refresh-report.", "refresh-report");
         if ((request.KeepCase || request.WriteReceipt is not null) && !request.AsksForCheck())
             return Bad("--keep-case and --write-receipt need a check expectation.", "expect-retired", "expect-added", "max-doubled", "max-doubled-frac", "expect-gold-doubled");
         if (request.WriteReceipt is not null && OutFileGuard.Check(request.WriteReceipt, true, request.ProjectPath, actor) is { } receiptConfined)
@@ -134,7 +136,7 @@ public static class ProposalTrialReads
         var produced = ProjectStoreCommand.Run<TrialReviewResult>(request.ProjectPath, ProductVersionOf(), (database, project) =>
             TrialReviewReads.WithDroppedGrammar(new TrialReviewCommands(database, parserPath).ProduceAsync(new ReviewProduceRequest(
                 ProjectWorkspaceKey.Compute(project), request.ProposalId, review.JobId, review.ReportId, declared,
-                request.ExpectDeclaredSets, goldDoubled, capped, actor.Identity, open)).GetAwaiter().GetResult(), database));
+                request.ExpectDeclaredSets, goldDoubled, capped, actor.Identity, open, request.ExpectWork)).GetAwaiter().GetResult(), database));
         if (!produced.Succeeded) return Refuse(produced.Refusal!);
         if (request.Out is null)
         {
@@ -275,7 +277,9 @@ public static class ProposalTrialReads
         // Expected rows and limits say nothing about a word with no reading, so a check cannot pass over its hold.
         var open = report.OpenWords is { Count: > 0 } words ? TrialGateEvaluation.OpenReason(words)
             : TrialGateEvaluation.HoldsOnUnjudgedOpenWords(gate) ? gate : null;
-        var holds = new[] { TrialGateEvaluation.HoldsOnMeasurement(gate) ? gate : null, open }.OfType<string>()
+        // Nor do they say how much the parser had to search.
+        var work = TrialGateEvaluation.UndeclaredWorkRise(report) is { } rise ? TrialGateEvaluation.WorkReason(rise) : null;
+        var holds = new[] { TrialGateEvaluation.HoldsOnMeasurement(gate) ? gate : null, open, work }.OfType<string>()
             .Distinct(StringComparer.Ordinal).ToArray();
         var gateHold = holds.Length == 0 ? null : string.Join(" ", holds);
         var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(request.ProjectPath, JobId: report.Pins.TrialJobId), expectations!, actor,
@@ -446,6 +450,9 @@ public static class ProposalTrialReads
                 ["rowCount"] = attestation["rowCount"]?.DeepClone(), ["limitations"] = attestation["limitations"]?.DeepClone(),
                 ["waivedWords"] = attestation["waivedWords"]?.DeepClone(), ["unresolvedWords"] = attestation["unresolvedWords"]?.DeepClone(),
             };
+        // Flags only: the reason itself is read in the whole report.
+        if (report["expectedWorkReason"] is not null) summary["workRiseDeclared"] = true;
+        if (report["unusedWorkReason"] is not null) summary["workDeclarationUnused"] = true;
         if (report["lossDeclarations"] is { } declarations) summary["lossDeclarations"] = declarations.DeepClone();
         // Counted here and listed whole in the report: the lines could crowd the summary out of its budget.
         if (report["laterDeclarations"] is JsonArray later)

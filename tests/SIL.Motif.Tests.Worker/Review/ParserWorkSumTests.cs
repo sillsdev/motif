@@ -28,6 +28,23 @@ public sealed class ParserWorkSumTests
     }
 
     [Fact]
+    public void AWordScreenedOutOnEitherSideIsNotInTheRatio()
+    {
+        ParserWorkSum.Side screened = new(0, false, Screened: true);
+
+        var work = ParserWorkSum.Of([
+            ("kept", Done(100), Done(100)),
+            ("first-parsed", screened, Done(900)),
+            ("now-rejected", Done(100), screened),
+            ("first-stopped", screened, new(9, true)),
+            ("never-parsed", screened, screened),
+        ]);
+
+        Assert.Equal((1, 100L, 100L, (bool?)false), (work.WordsCompared, work.WorkBefore, work.WorkAfter, work.OverLimit));
+        Assert.Equal(new ParserWorkLeftOut(0, 0, 0, 0, 0, 0, Screened: 4), work.LeftOut);
+    }
+
+    [Fact]
     public void ARatioPastTheLimitSaysSoAndOnlyTheLargestIncreasesAreNamed()
     {
         var work = ParserWorkSum.Of(Enumerable.Range(1, 7)

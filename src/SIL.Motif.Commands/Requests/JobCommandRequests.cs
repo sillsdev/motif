@@ -53,6 +53,9 @@ public sealed record EnqueueTrialRequest(
     /// <summary>Approved or gold words the author means to leave without a reading, each as the word, a tab and the reason.</summary>
     public IReadOnlyList<string>? ExpectedOpen { get; init; }
 
+    /// <summary>Why this change is meant to raise parser work above the limit; null when no rise is declared.</summary>
+    public string? ExpectedWork { get; init; }
+
     /// <summary>The Affected Set this Trial froze, set by the workflow; null for a Trial that measures a list of its own.</summary>
     internal SIL.Motif.Contract.Responses.TrialAffected? Affected { get; init; }
 

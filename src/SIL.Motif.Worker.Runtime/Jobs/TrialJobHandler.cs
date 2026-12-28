@@ -109,6 +109,10 @@ public sealed record TrialJobInput(
     [JsonPropertyName("expectedOpen"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? ExpectedOpen { get; init; }
 
+    /// <summary>Why a rise in parser work above the limit is meant.</summary>
+    [JsonPropertyName("expectedWork"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ExpectedWork { get; init; }
+
     /// <summary>The words the author expects to stop on a parser budget (work or memory limit), frozen when this Trial was queued.</summary>
     [JsonPropertyName("expectedCapped"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? ExpectedCapped { get; init; }

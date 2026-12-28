@@ -1648,9 +1648,11 @@ public sealed class AssessmentRepository : IAssessmentRepository
                     var inPart = answered.Contains(item.Word);
                     // Only the work limit counts here: a word stopped for memory did not reach it.
                     var side = new ParserWorkSum.Side(item.ParserWork, stopped,
-                        item.Capped && item.Outcome != "memory-capped", !stopped && item.Unfinished && !inPart, inPart);
-                    if (!result.TryGetValue((ws, item.Word), out var held) ||
-                        (side.Finished && (!held.Finished || side.Work is not null)))
+                        item.Capped && item.Outcome != "memory-capped", !stopped && item.Unfinished && !inPart, inPart,
+                        item.ScreenedOut);
+                    // A search of the word, from any of the Assessments, beats a screen that skipped it.
+                    if (!result.TryGetValue((ws, item.Word), out var held) || held.Screened && !side.Screened ||
+                        (!side.Screened && side.Finished && (!held.Finished || side.Work is not null)))
                         result[(ws, item.Word)] = side;
                 }
             }

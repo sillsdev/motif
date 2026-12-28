@@ -27,7 +27,7 @@ internal sealed class BatchResumeCheckpointer
     private readonly int _minNewRows;
     private readonly TimeSpan _interval;
 
-    private readonly Dictionary<int, (string Word, WordOutcome Outcome, int ElapsedMs)> _pendingTsv = new();
+    private readonly Dictionary<int, (string Word, WordOutcome Outcome, int ElapsedMs, long? ParserWork)> _pendingTsv = new();
     private readonly Dictionary<int, string> _pendingAnalyses = new();
     private readonly List<KeptParse> _ready = [];
     private readonly byte[] _readBuffer = new byte[16 * 1024];
@@ -111,9 +111,9 @@ internal sealed class BatchResumeCheckpointer
                         !string.Equals(row.Word, _words[row.Index], StringComparison.Ordinal))
                         continue;
                     if (_pendingAnalyses.Remove(row.Index, out var rawAnalysis))
-                        TryPair(row.Index, row.Word, row.Outcome, row.ElapsedMs, rawAnalysis);
+                        TryPair(row.Index, row.Word, row.Outcome, row.ElapsedMs, row.ParserWork, rawAnalysis);
                     else
-                        _pendingTsv[row.Index] = (row.Word, row.Outcome, row.ElapsedMs);
+                        _pendingTsv[row.Index] = (row.Word, row.Outcome, row.ElapsedMs, row.ParserWork);
                 }
             }
             catch (InvalidOperationException) { }
@@ -140,7 +140,7 @@ internal sealed class BatchResumeCheckpointer
                 index = root.GetProperty("index").GetInt32();
                 if (index < 0 || index >= _words.Count) continue;
                 if (_pendingTsv.Remove(index, out var tsv))
-                    TryPair(index, tsv.Word, tsv.Outcome, tsv.ElapsedMs, root);
+                    TryPair(index, tsv.Word, tsv.Outcome, tsv.ElapsedMs, tsv.ParserWork, root);
                 else
                     _pendingAnalyses[index] = trimmed;
             }
@@ -151,13 +151,14 @@ internal sealed class BatchResumeCheckpointer
         }
     }
 
-    private void TryPair(int index, string word, WordOutcome outcome, int elapsedMs, string rawAnalysis)
+    private void TryPair(int index, string word, WordOutcome outcome, int elapsedMs, long? parserWork,
+        string rawAnalysis)
     {
         try
         {
             using var document = JsonDocument.Parse(rawAnalysis);
             if (document.RootElement.ValueKind != JsonValueKind.Object) return;
-            TryPair(index, word, outcome, elapsedMs, document.RootElement);
+            TryPair(index, word, outcome, elapsedMs, parserWork, document.RootElement);
         }
         catch (Exception exception) when (exception is JsonException or KeyNotFoundException
             or InvalidOperationException or FormatException)
@@ -165,14 +166,16 @@ internal sealed class BatchResumeCheckpointer
         }
     }
 
-    private void TryPair(int index, string word, WordOutcome outcome, int elapsedMs, JsonElement root)
+    private void TryPair(int index, string word, WordOutcome outcome, int elapsedMs, long? parserWork,
+        JsonElement root)
     {
         if (index < 0 || index >= _words.Count ||
             !string.Equals(word, _words[index], StringComparison.Ordinal))
             return;
         if (!string.Equals(root.GetProperty("word").GetString(), word, StringComparison.Ordinal))
             return;
-        _ready.Add(new KeptParse(word, ParseResumeStore.StoppedBy(outcome, root), elapsedMs, root.Clone()));
+        _ready.Add(new KeptParse(word, ParseResumeStore.StoppedBy(outcome, root), elapsedMs, root.Clone(),
+            parserWork));
     }
 
     private void Abort()
