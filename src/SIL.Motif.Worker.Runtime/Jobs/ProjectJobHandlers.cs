@@ -149,7 +149,8 @@ public static class ProjectJobHandlers
         }
 
         foreach (var kind in handlers.Keys.ToArray())
-            handlers[kind] = NamingProject(project.FullFwDataPath, WaitingAsJob(kind, handlers[kind]));
+            handlers[kind] = NamingProject(project.FullFwDataPath, SilentWaitKinds.Contains(kind)
+                ? ReportingSlotWaits(kind, handlers[kind]) : handlers[kind]);
 
         var loop = new JobRunnerLoop(new JobClaims(database, parserKey: ParserIdentity.KeyOf(options.ParserPath)), workspaceKey, ownerId: ownerId,
             lease: options.Lease, poll: TimeSpan.Zero, handlers: handlers);
@@ -189,17 +190,6 @@ public static class ProjectJobHandlers
 
     // The kinds whose handlers publish no parser wait themselves.
     private static readonly string[] SilentWaitKinds = [PhonologyCheckJobHandler.JobKind, BaselineSummaryJob.JobKind];
-
-    /// <summary>Gives a handler a job's parser patience, reporting waits it would not report.</summary>
-    private static JobRunnerLoop.Handler WaitingAsJob(string kind, JobRunnerLoop.Handler handler)
-    {
-        var reporting = SilentWaitKinds.Contains(kind) ? ReportingSlotWaits(kind, handler) : handler;
-        return async (job, token) =>
-        {
-            using var patient = SIL.Motif.Host.PanGloss.PanGlossSlotWait.WaitAsJob();
-            return await reporting(job, token).ConfigureAwait(false);
-        };
-    }
 
     /// <summary>Gives a job that publishes no parser wait of its own the "waiting-for-parser-slot" progress.</summary>
     internal static JobRunnerLoop.Handler ReportingSlotWaits(string stage, JobRunnerLoop.Handler handler) =>

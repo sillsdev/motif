@@ -117,6 +117,27 @@ public sealed class RunnerSweepTests : IDisposable
     }
 
     [Fact]
+    public async Task AJobTheRunnerStartsWaitsForTheParserAsABackgroundJob()
+    {
+        using var machine = MachineDatabase.Open(_options.Root);
+        var known = new KnownProjectRegistry(machine);
+        SeedJob(SeedProject(known, "patient"), "patient-job", queueOrder: 1.0);
+        var running = new SIL.Motif.Worker.WorkerRuntime.RunningJobs();
+        SIL.Motif.Host.PanGloss.PanGlossWaiter? seen = null;
+
+        await SIL.Motif.Worker.WorkerRuntime.SweepOnceAsync(known, _runtimes, _lanes, _options, new FakeInvoker(),
+            OwnerId, CancellationToken.None, running, runClaimedAsync: (_, _) =>
+            {
+                seen = SIL.Motif.Host.PanGloss.PanGlossSlotWait.Waiter;
+                return Task.CompletedTask;
+            });
+        await Wait.Bound(running.WhenAllAsync(), "the job ended");
+
+        Assert.Equal(SIL.Motif.Host.PanGloss.PanGlossWaiter.Job, seen);
+        Assert.Equal(SIL.Motif.Host.PanGloss.PanGlossWaiter.Command, SIL.Motif.Host.PanGloss.PanGlossSlotWait.Waiter);
+    }
+
+    [Fact]
     public async Task AFullRunnerLeavesTheNextJobQueuedUntilASlotFrees()
     {
         using var machine = MachineDatabase.Open(_options.Root);

@@ -17,11 +17,7 @@ public static class PanGlossSlotWait
 
     /// <summary>The caller's purpose and project, and the one deadline (a Stopwatch timestamp) for all its slot waits.</summary>
     /// <remarks>A null purpose keeps each run's own label and adds only the project.</remarks>
-    internal sealed record Scope(string? Purpose, string ProjectPath, TimeSpan? Timeout, long? DeadlineTimestamp = null)
-    {
-        /// <summary>Set by a Trial's label, and kept when something inside the Trial relabels the work.</summary>
-        public bool BelongsToATrial { get; init; } = Purpose?.StartsWith("trial", StringComparison.Ordinal) == true;
-    }
+    internal sealed record Scope(string? Purpose, string ProjectPath, TimeSpan? Timeout, long? DeadlineTimestamp = null);
 
     private static readonly AsyncLocal<PanGlossAdmissionLog?> AmbientLog = new();
     private static readonly AsyncLocal<Action<bool>?> AmbientWaitObserver = new();
@@ -84,14 +80,13 @@ public static class PanGlossSlotWait
     /// <summary>The same for an MCP call, because its client gives up.</summary>
     internal static readonly TimeSpan McpPatience = TimeSpan.FromMinutes(2);
 
-    /// <summary>The same for a queued job and for everything belonging to a Trial.</summary>
-    internal static readonly TimeSpan JobPatience = TimeSpan.FromHours(1);
+    /// <summary>The same for a job the background runner runs, a Trial among them.</summary>
+    internal static readonly TimeSpan JobPatience = TimeSpan.FromHours(6);
 
     private static readonly AsyncLocal<PanGlossWaiter> AmbientWaiter = new();
 
-    /// <summary>Who waits for the parser in this async flow; a Trial's label makes it a job wherever it started.</summary>
-    internal static PanGlossWaiter Waiter =>
-        Ambient.Value?.BelongsToATrial == true ? PanGlossWaiter.Job : AmbientWaiter.Value;
+    /// <summary>Who waits for the parser in this async flow, whatever kind of work it waits for.</summary>
+    internal static PanGlossWaiter Waiter => AmbientWaiter.Value;
 
     internal static TimeSpan Patience => PatienceOf(Waiter);
 
@@ -137,8 +132,7 @@ public static class PanGlossSlotWait
     internal static IDisposable BeginPreservingDeadline(string purpose, string projectPath)
     {
         var previous = Ambient.Value;
-        var next = new Scope(purpose, projectPath, previous?.Timeout, previous?.DeadlineTimestamp);
-        Ambient.Value = previous?.BelongsToATrial == true ? next with { BelongsToATrial = true } : next;
+        Ambient.Value = new Scope(purpose, projectPath, previous?.Timeout, previous?.DeadlineTimestamp);
         return new Restore(previous);
     }
 

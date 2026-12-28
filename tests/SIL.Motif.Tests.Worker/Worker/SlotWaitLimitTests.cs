@@ -57,7 +57,7 @@ public sealed class SlotWaitLimitTests : IDisposable
     }
 
     [Fact]
-    public async Task AJobsWaitOutlastsTheCommandLimitAndEndsAfterAnHour()
+    public async Task AJobsWaitOutlastsTheCommandLimitAndEndsAfterSixHours()
     {
         using var holder = await HoldAsync();
         using var queue = SteppedQueue();
@@ -66,7 +66,7 @@ public sealed class SlotWaitLimitTests : IDisposable
             run = Run(queue, "parsimony");
         await Wait.Bound(_waiting.Task, "the run to wait for the slot");
 
-        _lane.Advance(TimeSpan.FromMinutes(59));
+        _lane.Advance(TimeSpan.FromMinutes(359));
         await _lane.LookedAgainAsync(run);
         Assert.False(run.IsCompleted);
         _lane.Advance(TimeSpan.FromMinutes(2));
@@ -77,7 +77,7 @@ public sealed class SlotWaitLimitTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task ATrialStartedByAnMcpCallStillWaitsAsAJob(bool relabelledByItsScreen)
+    public async Task AnMcpCallsTrialWaitsAsTheCallDoes(bool relabelledByItsScreen)
     {
         using var holder = await HoldAsync();
         using var queue = SteppedQueue();
@@ -89,11 +89,10 @@ public sealed class SlotWaitLimitTests : IDisposable
             run = Run(queue, "assess:batch");
         await Wait.Bound(_waiting.Task, "the run to wait for the slot");
 
-        _lane.Advance(TimeSpan.FromMinutes(45));
-        await _lane.LookedAgainAsync(run);
-        _release.SetResult();
+        _lane.Advance(TimeSpan.FromSeconds(121));
 
-        Assert.Equal(1, await Wait.Bound(run, "the trial run to get the slot"));
+        var busy = await Assert.ThrowsAsync<PanGlossSlotsBusyException>(() => Wait.Bound(run, "the wait to end"));
+        Assert.Contains("Try again later.", busy.Message);
     }
 
     private Task<int> Run(MachinePanGlossQueue queue, string owner) =>
