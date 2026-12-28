@@ -2424,13 +2424,13 @@ public sealed partial class TrialJobHandlerTests : IDisposable
             readSignature.GetCanonicalBytes());
         Assert.Equal([ReadingAcceptance.LexiconBacked], afterAnalysis.MorphemeAcceptance);
 
-        var multisetRow = reports.ReadWord(workspace, firstReportId, duplicate).Row;
-        Assert.Equal(2, multisetRow.Before.ObservedReadingCount);
-        Assert.Equal(2, multisetRow.After.ObservedReadingCount);
-        var multisetReadings = reports.ReadChildren(new ReviewChildPageRequest(workspace, firstReportId, "readings", duplicate, Limit: 20))
+        var repeatedRow = reports.ReadWord(workspace, firstReportId, duplicate).Row;
+        Assert.Equal(1, repeatedRow.Before.ObservedReadingCount);
+        Assert.Equal(2, repeatedRow.After.ObservedReadingCount);
+        var repeatedReadings = reports.ReadChildren(new ReviewChildPageRequest(workspace, firstReportId, "readings", duplicate, Limit: 20))
             .Items.Cast<SIL.Motif.Contract.Review.ReadingRow>().ToArray();
-        Assert.Equal([frozenReading.Id, frozenReading.Id], multisetReadings.Where(r => r.Side == Side.Before).Select(r => r.IdentityDigest));
-        Assert.Equal([frozenReading.Id, null], multisetReadings.Where(r => r.Side == Side.After).Select(r => r.IdentityDigest));
+        Assert.Equal([frozenReading.Id], repeatedReadings.Where(r => r.Side == Side.Before).Select(r => r.IdentityDigest));
+        Assert.Equal([frozenReading.Id, null], repeatedReadings.Where(r => r.Side == Side.After).Select(r => r.IdentityDigest));
         var controlRow = reports.ReadWord(workspace, firstReportId, rejected).Row;
         Assert.Equal(Completion.Complete, controlRow.Before.Completion);
         Assert.Equal(Completion.Stopped, controlRow.After.Completion);

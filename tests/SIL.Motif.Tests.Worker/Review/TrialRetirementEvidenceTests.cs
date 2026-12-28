@@ -104,46 +104,34 @@ public sealed class TrialRetirementEvidenceTests
         Assert.Equal(new[] { "cat" }, Excused(["cat\t" + a.Signature!.Id], evidence));
     }
 
-    [Fact]
-    public void ADuplicateRetirementCarriesTheLostCopyCountAndTheLexiconBackedRemainder()
+    [Theory]
+    [InlineData(2, 1)]
+    [InlineData(1, 2)]
+    public void CopiesOfAReadingOnOneSideRetireNothing(int before, int after)
     {
         var a = Reading(FormA);
-        var evidence = Gather(["cat"], Case("cat", Evidence("cat", a, a), Evidence("cat", a)));
-        var row = Assert.Single(evidence.Rows);
-        Assert.Equal(a.Signature, row.Signature);
-        Assert.Equal(1, row.Count);
-        Assert.Equal(1, row.RemainingReadingCount);
-        Assert.Equal(a.Signature!.Id, row.ReadingIdentity);
-        Assert.Equal("cat", row.Word);
+        var evidence = Gather(["cat"], Case("cat", Evidence("cat", [.. Enumerable.Repeat(a, before)]),
+            Evidence("cat", [.. Enumerable.Repeat(a, after)])));
+        Assert.Empty(evidence.Rows);
         Assert.True(evidence.Attestation("sha256:r")!.Complete);
-        Assert.Equal(1, evidence.Attestation("sha256:r")!.LostCopies);
-        Assert.Equal(1, evidence.Attestation("sha256:r")!.RowCount);
+        Assert.Equal(0, evidence.Attestation("sha256:r")!.LostCopies);
     }
 
     [Fact]
-    public void LosingADifferentReadingOfTheSameSpellingIsDistinguishableFromAnotherLoss()
+    public void ALostReadingIsOneRowWithTheLexiconBackedRemainder()
     {
         var a = Reading(FormA);
         var b = Reading(FormB);
-        var duplicate = Gather(["cat"], Case("cat", Evidence("cat", a, a), Evidence("cat", a))).Rows;
-        var different = Gather(["cat"], Case("cat", Evidence("cat", a, b), Evidence("cat", a))).Rows;
-        var kept = Gather(["cat"], Case("cat", Evidence("cat", a, b), Evidence("cat", a, b)));
-        Assert.Equal(b.Signature, Assert.Single(different).Signature);
-        Assert.NotEqual(Assert.Single(duplicate).Signature, Assert.Single(different).Signature);
-        Assert.Empty(kept.Rows);
-        Assert.True(kept.Attestation("sha256:r")!.Complete);
-        Assert.Equal(0, kept.Attestation("sha256:r")!.LostCopies);
-    }
-
-    [Fact]
-    public void RemainingReadingCountExcludesGuessedAndUnresolvedReadings()
-    {
-        var a = Reading(FormA);
         var guessed = Reading(FormG, ReadingAcceptance.Guessed);
-        var unresolved = Reading(FormB, ReadingAcceptance.Unresolved);
-        var row = Assert.Single(Gather(["cat"], Case("cat", Evidence("cat", a, a), Evidence("cat", a, guessed, unresolved))).Rows);
+        var evidence = Gather(["cat"], Case("cat", Evidence("cat", a, b, b), Evidence("cat", a, a, guessed)));
+        var row = Assert.Single(evidence.Rows);
+        Assert.Equal(b.Signature, row.Signature);
+        Assert.Equal(b.Signature!.Id, row.ReadingIdentity);
+        Assert.Equal("cat", row.Word);
         Assert.Equal(1, row.Count);
         Assert.Equal(1, row.RemainingReadingCount);
+        Assert.Equal(1, evidence.Attestation("sha256:r")!.LostCopies);
+        Assert.Equal(1, evidence.Attestation("sha256:r")!.RowCount);
     }
 
     [Fact]
@@ -183,7 +171,7 @@ public sealed class TrialRetirementEvidenceTests
     public void EveryMeasuredContextOfAWaivedWordContributesItsOwnRows()
     {
         var a = Reading(FormA);
-        var evidence = Gather(["cat"], Case("cat", Evidence("cat", a, a), Evidence("cat", a), "one"),
+        var evidence = Gather(["cat"], Case("cat", Evidence("cat", a, Reading(FormB)), Evidence("cat", a), "one"),
             Case("cat", Evidence("cat", a), Evidence("cat"), "two"));
         Assert.Equal(["one", "two"], evidence.Rows.Select(row => row.CaseKey));
         var attestation = evidence.Attestation("sha256:r")!;
@@ -196,7 +184,7 @@ public sealed class TrialRetirementEvidenceTests
     {
         var a = Reading(FormA);
         var stopped = Evidence("cat", a) with { Capped = true };
-        var unfinished = Gather(["cat"], Case("cat", Evidence("cat", a, a), stopped)).Attestation("sha256:r")!;
+        var unfinished = Gather(["cat"], Case("cat", Evidence("cat", a), stopped)).Attestation("sha256:r")!;
         Assert.False(unfinished.Complete);
         Assert.Contains("case-incomplete", unfinished.Limitations);
         var missing = Gather(["cat", "ghost"], Case("cat", Evidence("cat", a), Evidence("cat", a))).Attestation("sha256:r")!;

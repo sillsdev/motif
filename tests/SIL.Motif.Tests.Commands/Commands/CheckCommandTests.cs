@@ -10,6 +10,7 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
@@ -267,6 +268,35 @@ public sealed class CheckCommandTests(PristineProjectFixture pristine) : IDispos
 
         Assert.Equal(0, response.Unknown.Total);
         Assert.Equal(TrialGateState.Green, response.Verdict);
+    }
+
+    [Theory]
+    [InlineData(1, 2)]
+    [InlineData(2, 1)]
+    public void AGoldWordWithCopiesOfItsReadingOnOneSideIsNeitherHeldNorGained(int before, int after)
+    {
+        var reading = new ReadingSignatureReader(null).Capture(new ParseAnalysis([new ParseMorph(
+                "11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222", null, null)]))
+            with { MorphemeAcceptance = [ReadingAcceptance.LexiconBacked] };
+        Dictionary<string, CheckCommand.Answer> Side(int copies)
+        {
+            var evidence = new ParseWordEvidence(ParseMorphEvidence.Schema, 0, "sag", 0, false, false, false,
+                [.. Enumerable.Repeat(reading, copies)], []) { SchemaVersion = ParseMorphEvidence.SchemaVersion };
+            // The answer's readings are read from the evidence, as CheckCommand reads them.
+            return new(StringComparer.Ordinal)
+            {
+                ["sag"] = new([.. evidence.Analyses.Select(_ => new CheckCommand.Reading("k1", "a:one"))], null, null)
+                { Evidence = evidence },
+            };
+        }
+        var planned = new ReviewPlannedCase("case-sag", "sag", "sag", "ws", null,
+            [new ReviewMembership("gold", "case-sag", "regression", 1, null, null, [])], []);
+
+        var response = CheckCommand.Compare(["sag"], [], LowercasePass.None, Side(before), Side(after), [planned],
+            new HashSet<string> { "gold" });
+
+        Assert.Equal(TrialGateState.Green, response.Verdict);
+        Assert.Equal((0, 0), (response.Doubled.Total, response.Gained.Total));
     }
 
     // Every file of the project folder and its length and time; SQLite's own index files come and go with any read.

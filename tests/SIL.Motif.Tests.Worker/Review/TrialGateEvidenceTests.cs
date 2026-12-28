@@ -136,25 +136,23 @@ public sealed class TrialGateEvidenceTests
         Assert.Equal(held ? ["w"] : [], Held(Case("w", false, role,
             Row(Side.Before, "a", false), Row(Side.After, "a", false), Row(Side.After, "b", false))));
 
-    [Fact]
-    public void AGoldWordWhoseAfterSideRepeatsAnIdenticalReadingIsHeld() =>
-        Assert.Equal(["w"], Held(Case("w", false, "reference",
-            Row(Side.Before, "a", false), Row(Side.After, "a", false), Row(Side.After, "a", false))));
+    [Theory]
+    [InlineData("reference", false, 1, 2)]
+    [InlineData("reference", false, 2, 1)]
+    [InlineData(null, false, 1, 2)]
+    [InlineData(null, true, 1, 2)]
+    [InlineData(null, true, 2, 1)]
+    public void CopiesOfAReadingCountOnce(string? role, bool approved, int before, int after)
+    {
+        var evidence = new TrialGateEvidence();
+        evidence.Add(Case("w", approved, role, [.. Enumerable.Repeat(Row(Side.Before, "a", approved), before),
+            .. Enumerable.Repeat(Row(Side.After, "a", approved), after)]), new HashSet<string> { "set" });
 
-    [Fact]
-    public void AGoldWordWhoseBothSidesRepeatTheSameReadingTheSameTimesIsNotHeld() =>
-        Assert.Empty(Held(Case("w", false, "reference",
-            Row(Side.Before, "a", false), Row(Side.Before, "a", false), Row(Side.After, "a", false), Row(Side.After, "a", false))));
-
-    [Fact]
-    public void AnApprovedReadingThatAppearsTwiceAfterIsAnExtraReadingAndTheWordIsHeld() =>
-        Assert.Equal(["w"], Held(Case("w", true,
-            Row(Side.Before, "a", true), Row(Side.After, "a", true), Row(Side.After, "a", true))));
-
-    [Fact]
-    public void AnApprovedReadingDoubledBeforeAndAfterIsNotHeld() =>
-        Assert.Empty(Held(Case("w", true,
-            Row(Side.Before, "a", true), Row(Side.Before, "a", true), Row(Side.After, "a", true), Row(Side.After, "a", true))));
+        Assert.Empty(evidence.HeldWords);
+        Assert.Empty(evidence.DoubledWords);
+        Assert.Empty(evidence.BaselineReplacedWords);
+        Assert.False(evidence.HoldIdentityUnavailable);
+    }
 
     [Fact]
     public void AGoldSetThatIsNotDeclaredHoldsNothingAndNoDeclaredSetsHoldsNothing()

@@ -47,20 +47,16 @@ internal sealed class TrialRetirementEvidence(IEnumerable<string> waivedWords)
         }
         var remaining = current.Count(reading => TrialReviewEvidence.Acceptance(TrialReviewEvidence.MorphemeAcceptance(reading)) ==
             ReadingAcceptance.LexiconBacked);
-        var left = current.GroupBy(reading => reading.Signature!.Id, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
-        foreach (var group in old.GroupBy(reading => reading.Signature!.Id, StringComparer.Ordinal)
-                     .OrderBy(group => group.Key, StringComparer.Ordinal))
+        var left = current.Select(reading => reading.Signature!.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var sample in old.Where(reading => !left.Contains(reading.Signature!.Id))
+                     .OrderBy(reading => reading.Signature!.Id, StringComparer.Ordinal))
         {
-            var lost = group.Count() - left.GetValueOrDefault(group.Key);
-            if (lost <= 0) continue;
-            var sample = group.First();
             var confirmed = item.Assertions.Where(assertion => assertion.Eligible && !assertion.WholeWordNegative &&
                 assertion.Morphology is not null && item.ReadingLosses.Any(loss => loss.AssertionIds.Contains(assertion.Id)) &&
                 AnalysisMorphologyMatcher.Matches(sample, assertion.Morphology)).ToArray();
-            _rows.Add(new TrialLostReading(item.Word, item.CaseKey, group.Key, confirmed.Any(a => a.Approved),
+            _rows.Add(new TrialLostReading(item.Word, item.CaseKey, sample.Signature!.Id, confirmed.Any(a => a.Approved),
                 confirmed.Any(a => !a.Approved), confirmed.Select(a => a.Id).Order(StringComparer.Ordinal).ToArray())
-            { Signature = sample.Signature, Count = lost, RemainingReadingCount = remaining });
+            { Signature = sample.Signature, Count = 1, RemainingReadingCount = remaining });
         }
     }
 
@@ -96,7 +92,7 @@ internal sealed class TrialRetirementEvidence(IEnumerable<string> waivedWords)
 }
 
 /// <summary>
-/// Counts distinct spellings that lost at least one reading copy (excluding pure sense-only widenings)
+/// Counts distinct spellings that lost at least one reading (excluding pure sense-only widenings)
 /// and still emitted at least one reading after the change. Advisory only; never a hold.
 /// </summary>
 internal sealed class TrialPartialLossCounter
@@ -118,57 +114,25 @@ internal sealed class TrialPartialLossCounter
             return;
         }
 
-        var oldTally = new Dictionary<string, (SIL.Motif.Contract.HandAnalysis.ReadingSignature Signature, int Count)>(StringComparer.Ordinal);
-        foreach (var reading in old)
-        {
-            var id = reading.Signature!.Id;
-            oldTally[id] = oldTally.TryGetValue(id, out var existing) ? (existing.Signature, existing.Count + 1) : (reading.Signature, 1);
-        }
-        var currentTally = new Dictionary<string, (SIL.Motif.Contract.HandAnalysis.ReadingSignature Signature, int Count)>(StringComparer.Ordinal);
-        foreach (var reading in current)
-        {
-            var id = reading.Signature!.Id;
-            currentTally[id] = currentTally.TryGetValue(id, out var existing) ? (existing.Signature, existing.Count + 1) : (reading.Signature, 1);
-        }
+        var oldIds = old.Select(reading => reading.Signature!.Id).ToHashSet(StringComparer.Ordinal);
+        var currentIds = current.Select(reading => reading.Signature!.Id).ToHashSet(StringComparer.Ordinal);
+        var retired = old.Select(reading => reading.Signature!).Where(signature => !currentIds.Contains(signature.Id))
+            .OrderBy(signature => signature.Id, StringComparer.Ordinal).ToArray();
+        if (retired.Length == 0) return;
 
-        var retired = new List<(SIL.Motif.Contract.HandAnalysis.ReadingSignature Signature, int Count)>();
-        foreach (var (id, pair) in oldTally)
-        {
-            var lost = pair.Count - (currentTally.TryGetValue(id, out var now) ? now.Count : 0);
-            if (lost > 0) retired.Add((pair.Signature, lost));
-        }
-        if (retired.Count == 0) return;
-
-        var added = new List<(SIL.Motif.Contract.HandAnalysis.ReadingSignature Signature, int Count)>();
-        foreach (var (id, pair) in currentTally)
-        {
-            var gained = pair.Count - (oldTally.TryGetValue(id, out var prev) ? prev.Count : 0);
-            if (gained > 0) added.Add((pair.Signature, gained));
-        }
-
-        var addedBySenseFree = added
-            .GroupBy(entry => entry.Signature.SenseFree().Id, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.Ordinal);
+        var added = current.Select(reading => reading.Signature!).Where(signature => !oldIds.Contains(signature.Id))
+            .ToList();
         var hasUnpairedLoss = false;
-        foreach (var (oldSig, count) in retired.OrderBy(entry => entry.Signature.Id, StringComparer.Ordinal))
+        foreach (var lost in retired)
         {
-            var left = count;
-            if (addedBySenseFree.TryGetValue(oldSig.SenseFree().Id, out var candidates))
-            {
-                for (var i = 0; i < candidates.Count && left > 0; i++)
-                {
-                    var candidate = candidates[i];
-                    if (candidate.Count <= 0 || !ReadingDeltaBuilder.SensesKept(oldSig, candidate.Signature)) continue;
-                    var take = Math.Min(left, candidate.Count);
-                    left -= take;
-                    candidates[i] = (candidate.Signature, candidate.Count - take);
-                }
-            }
-            if (left > 0)
+            var at = added.FindIndex(candidate => candidate.SenseFree().Id == lost.SenseFree().Id &&
+                ReadingDeltaBuilder.SensesKept(lost, candidate));
+            if (at < 0)
             {
                 hasUnpairedLoss = true;
                 break;
             }
+            added.RemoveAt(at);
         }
         if (hasUnpairedLoss) _words.Add(Key(item.Word));
     }

@@ -59,11 +59,12 @@ internal static class TrialExpectationCheck
         for (var index = 0; index < lines.Count; index++)
         {
             if (string.IsNullOrWhiteSpace(lines[index])) continue;
-            if (!ReadingManifestFormat.TryParseRow(lines[index], out var word, out var key, out var count))
+            if (!ReadingManifestFormat.TryParseRow(lines[index], out var word, out var key, out _))
                 return (null, $"The {kind} manifest line {index + 1} is not a row of word, signature and count.");
             if (!keepCase) word = ManifestWriter.ManifestWord(word);
             if (!rows.TryGetValue(word, out var readings)) rows[word] = readings = new Dictionary<string, long>(StringComparer.Ordinal);
-            if (!readings.TryAdd(key, count))
+            // Equal Readings count once, so a row drafted from copies asks for one.
+            if (!readings.TryAdd(key, 1))
                 return (null, $"The {kind} manifest repeats a Reading of '{word}' on line {index + 1}.");
         }
         return (rows, null);

@@ -11,21 +11,23 @@ public class DuplicateReadingComparisonTests
     private static ComparableAssessment Assessment(string id, params ParsedAnalysis[] analyses) =>
         new(id, "pangloss", "Correctness", "ws", "1", [new AssessedWord("word", "analysed", analyses)]);
 
-    [Fact]
-    public void AnIdenticalSecondCopyOfAnAnalysisIsAReadingAdded()
+    [Theory]
+    [InlineData(1, 2)]
+    [InlineData(2, 1)]
+    public void CopiesOfAnAnalysisOnOneSideAreNoChange(int before, int after)
     {
-        var change = Assert.Single(AssessmentComparer.Compare(
-            Assessment("from", Analysis("sha256:a")),
-            Assessment("to", Analysis("sha256:a"), Analysis("sha256:a"))).Changes);
-
-        Assert.Equal(WordChangeKind.ReadingAdded, change.Kind);
+        Assert.Empty(AssessmentComparer.Compare(
+            Assessment("from", [.. Enumerable.Repeat(Analysis("sha256:a"), before)]),
+            Assessment("to", [.. Enumerable.Repeat(Analysis("sha256:a"), after)])).Changes);
     }
 
     [Fact]
-    public void AnAnalysisRepeatedTheSameNumberOfTimesIsNoChange()
+    public void ASecondDistinctAnalysisIsAReadingAdded()
     {
-        Assert.Empty(AssessmentComparer.Compare(
+        var change = Assert.Single(AssessmentComparer.Compare(
             Assessment("from", Analysis("sha256:a"), Analysis("sha256:a")),
-            Assessment("to", Analysis("sha256:a"), Analysis("sha256:a"))).Changes);
+            Assessment("to", Analysis("sha256:a"), Analysis("sha256:b"))).Changes);
+
+        Assert.Equal(WordChangeKind.ReadingAdded, change.Kind);
     }
 }

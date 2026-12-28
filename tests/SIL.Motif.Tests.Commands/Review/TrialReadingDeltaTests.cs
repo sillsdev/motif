@@ -209,7 +209,7 @@ public sealed partial class TrialReadingDeltaTests(
     {
         var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = Publish(fixture.Project, Form("lost", [1], []), Form("gained", [], [2]), Form("changed", [3], [4]),
-            Form("doubled", [5], [5, 6]), Form("partial", [7, 7], [7]), Form("same", [8], [8]));
+            Form("doubled", [5], [5, 6]), Form("partial", [7, 9], [7]), Form("same", [8], [8]));
 
         var result = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal));
 
@@ -345,7 +345,7 @@ public sealed partial class TrialReadingDeltaTests(
         var form = new ProposalCompareExports.FormSpec("many", [], [])
         {
             BeforeSignatures = [SenseSig(1, 900001), SenseSig(1, 900002), SenseSig(1, 900003)],
-            AfterSignatures = [AmbiguousSig(1), AmbiguousSig(1)]
+            AfterSignatures = [AmbiguousSig(1), CandidatesSig(1, 900001, 900002, 900003)]
         };
         var proposal = Publish(fixture.Project, form);
 
@@ -375,7 +375,7 @@ public sealed partial class TrialReadingDeltaTests(
     public void ManifestsMatchTheLaneFormatAndEnumerateTheWholeDelta()
     {
         var fixture = sharedAcceptance.RestoreSqlite();
-        var proposal = Publish(fixture.Project, Form("lost", [1], []), Form("changed", [3], [4]), Form("partial", [7, 7], [7]));
+        var proposal = Publish(fixture.Project, Form("lost", [1], []), Form("changed", [3], [4]), Form("partial", [7, 9], [7]));
         var directory = Path.Combine(fixture.Root, "manifests");
 
         var result = TrialReadingDelta.ReadAndWrite(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), directory);
@@ -383,7 +383,7 @@ public sealed partial class TrialReadingDeltaTests(
         Assert.True(result.Succeeded, result.Refusal?.Message);
         var retired = File.ReadAllLines(Path.Combine(directory, "expect-retired.jsonl"));
         Assert.Equal(["changed", "lost", "partial"], retired.Select(line => line[10..line.IndexOf('"', 10)]));
-        Assert.Equal(ReadingManifestFormat.Row("partial", Sig(7), 1, null, ReadingMechanisms.Unclassified), retired[2]);
+        Assert.Equal(ReadingManifestFormat.Row("partial", Sig(9), 1, null, ReadingMechanisms.Unclassified), retired[2]);
         var partial = System.Text.Json.Nodes.JsonNode.Parse(retired[2])!.AsObject();
         Assert.Equal(1, (int)partial["count"]!);
         Assert.Equal(ReadingMechanisms.Unclassified, (string?)partial["mechanism"]);
@@ -468,6 +468,24 @@ public sealed partial class TrialReadingDeltaTests(
     }
 
     [Fact]
+    public void AManifestDraftedFromCopiesOfAReadingAsksForOne()
+    {
+        var fixture = sharedAcceptance.RestoreSqlite();
+        var proposal = ProposalWithAllClasses(fixture);
+        var directory = Path.Combine(fixture.Root, "manifests");
+        var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal);
+        TrialReadingDelta.ReadAndWrite(request, directory);
+        string[] Old(string file) => [.. Rows(directory, file).Select(line => line.Replace("\"count\": 1,", "\"count\": 2,"))];
+        var retired = Old("expect-retired.jsonl");
+        Assert.NotEqual(Rows(directory, "expect-retired.jsonl"), retired);
+
+        var gate = TrialReadingDelta.Check(request, new TrialExpectations(retired, Old("expect-added.jsonl")), TestActors.Person)
+            .Value!.Expectations!;
+
+        Assert.Equal(ReadingExpectationStates.Green, gate.State);
+    }
+
+    [Fact]
     public void ADifferentManifestNamesTheUnexpectedAndMissingReadingsPerWord()
     {
         var fixture = sharedAcceptance.RestoreSqlite();
@@ -475,12 +493,11 @@ public sealed partial class TrialReadingDeltaTests(
         var directory = Path.Combine(fixture.Root, "manifests");
         var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal);
         TrialReadingDelta.ReadAndWrite(request, directory);
-        // Drop one retirement, declare one never made, and miscount an addition.
+        // Drop one retirement, declare one never made, and declare no addition.
         var retired = Rows(directory, "expect-retired.jsonl").Where(line => !line.Contains("\"lost\"")).Append(
             ReadingManifestFormat.Row("same", Sig(8), 1)).ToArray();
-        var added = Rows(directory, "expect-added.jsonl").Select(line => line.Replace("\"count\": 1,", "\"count\": 2,")).ToArray();
 
-        var gate = TrialReadingDelta.Check(request, new TrialExpectations(retired, added), TestActors.Person).Value!.Expectations!;
+        var gate = TrialReadingDelta.Check(request, new TrialExpectations(retired, []), TestActors.Person).Value!.Expectations!;
 
         Assert.Equal(ReadingExpectationStates.Mismatch, gate.State);
         Assert.Equal(["added changed", "added doubled", "retired lost", "retired same"],
@@ -488,9 +505,9 @@ public sealed partial class TrialReadingDeltaTests(
         Assert.Equal(gate.Mismatches.Count, gate.MismatchedWords);
         Assert.Single(gate.Mismatches.Single(item => item.Kind + item.Word == "retiredlost").Unexpected);
         Assert.Single(gate.Mismatches.Single(item => item.Kind + item.Word == "retiredsame").Missing);
-        var wrongCount = gate.Mismatches.Single(item => item.Kind + item.Word == "addedchanged");
-        Assert.Equal(1, wrongCount.Unexpected.Single().Count);
-        Assert.Equal(2, wrongCount.Missing.Single().Count);
+        var undeclared = gate.Mismatches.Single(item => item.Kind + item.Word == "addedchanged");
+        Assert.Equal(1, undeclared.Unexpected.Single().Count);
+        Assert.Empty(undeclared.Missing);
     }
 
     [Fact]

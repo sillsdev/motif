@@ -8,11 +8,11 @@
     "changed": 1,
     "doubled": 1,
     "rejectedNegatives": 0,
-    "retiredReadings": 3,
+    "retiredReadings": 2,
     "addedReadings": 3,
     "unmeasured": 0,
     "senseChanged": 1,
-    "readingChanges": 7,
+    "readingChanges": 6,
     "newCompetingParse": 0,
     "entryMerged": 2
   },
@@ -20,7 +20,7 @@
     {
       "kind": "retired",
       "rows": 2,
-      "readings": 3
+      "readings": 2
     },
     {
       "kind": "added",

@@ -57,6 +57,25 @@ public sealed record ParseWordEvidence(
     string Schema, int Index, string Word, int ElapsedMs, bool Capped, bool TimedOut, bool InvalidShape,
     IReadOnlyList<ParseAnalysis> Analyses, IReadOnlyList<string> Unavailable)
 {
+    private readonly (IReadOnlyList<ParseAnalysis> Readings, IReadOnlyList<int>? Positions) _analyses =
+        EqualReadings.Once(Analyses, EqualReadings.Analyses);
+
+    /// <summary>The word's readings, equal ones held once (<see cref="EqualReadings"/>).</summary>
+    public IReadOnlyList<ParseAnalysis> Analyses
+    {
+        get => _analyses.Readings;
+        init => _analyses = EqualReadings.Once(value, EqualReadings.Analyses);
+    }
+
+    public IReadOnlyList<string> Unavailable { get; init; } = Unavailable;
+
+    /// <summary>
+    /// Where each of <see cref="Analyses"/> stood among the readings given, when a copy was left out; null otherwise.
+    /// A list stored in step with those readings is read at these positions.
+    /// </summary>
+    [JsonIgnore]
+    public IReadOnlyList<int>? ReadingPositions => _analyses.Positions;
+
     /// <summary>The <c>schemaVersion</c> of the <c>pangloss.parse-analysis</c> row this evidence was read from.</summary>
     public int SchemaVersion { get; init; } = 1;
 

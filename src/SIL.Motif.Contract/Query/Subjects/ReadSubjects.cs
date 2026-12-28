@@ -233,7 +233,7 @@ public static class ReadSubjects
         Text("word", "The measured spelling, in NFC."),
         Text("case", "The Trial case the spelling belongs to."),
         Text("signature", "The Reading as an ordered list of morph objects, each with entryId, msaId, allomorphId, senseId and features; a group counts its entries in order."),
-        Count("count", "The copies of this Reading on its side; a Reading may occur more than once."),
+        Count("count", "The copies of this Reading on its side; equal Readings count once."),
         Text("side", "retired for a Reading only the Baseline parses, added for one only the Trial copy parses; a sense change has no side.", ["retired", "added"]),
         Text("bucket", "retired, added or sense: the side of the Reading, or sense for a Reading that changed only in sense resolution.", ["retired", "added", "sense"]),
         Many("change", "The classes of the word: " + string.Join(", ", ReadingChanges) + ".", ReadingChanges),

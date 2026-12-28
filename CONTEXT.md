@@ -596,7 +596,7 @@ never deleted by Motif
 _Avoid_: ambiguity rule, ambiguity class, homophony set
 
 **Doubled word**:
-A word with two or more readings.
+A word with two or more readings. Readings equal in everything the parser reports (entry, grammatical info, sense, form, features and the order of the morphs) are one reading wherever Motif counts or compares them. A query also keeps readings apart that differ only in where the morphs sit on the word or which template slot they fill, which a Trial does not record.
 _Avoid_: ambiguous word, homograph, duplicate
 
 **Accounted-for** / **Unaccounted** (doubled word):

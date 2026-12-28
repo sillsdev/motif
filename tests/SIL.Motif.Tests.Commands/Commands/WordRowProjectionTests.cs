@@ -37,7 +37,7 @@ public sealed class WordRowProjectionTests
             Readings = readings,
             ReadingGrades = readings.Select(_ => ReadingGrade.NoOpinion).ToArray(),
             Morphology = new ParseWordEvidence("v1", 0, "alikula", 12, false, false, false,
-                readings.Select(_ => new ParseAnalysis([new ParseMorph("x", "y", null, null)])).ToArray(), []),
+                readings.Select((_, at) => new ParseAnalysis([new ParseMorph("x" + at, "y", null, null)])).ToArray(), []),
             ExpectedAnalysis = Stored(ReadingGrade.Approved, A, Li, Kul, Fv),
             StoredAnalyses = [Stored(ReadingGrade.Approved, A, Li, Kul, Fv)],
             OccurrenceCount = 3,

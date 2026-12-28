@@ -284,6 +284,7 @@ public sealed class TrialSurfaceParityPart3Tests : TrialSurfaceParityBase
         Assert.Empty(Differences(Mask(oldReport), Mask(reportLine)));
 
         var oldWords = JsonNode.Parse(Golden("plain", "export-page"))!["page"]!["words"];
+        KeepEqualReadingsOnce(oldWords!);
         var witnesses = new JsonArray(lines.Where(line => line["kind"]!.GetValue<string>() == "witness").Select(line => line["row"]!.DeepClone()).ToArray());
         static JsonNode? NormalizeSyntheticStub(JsonNode? node) => node switch
         {
@@ -304,6 +305,15 @@ public sealed class TrialSurfaceParityPart3Tests : TrialSurfaceParityBase
         oldExpectations.Remove("doubledSample");
         // PublishExport now stores matching ReviewInputs rather than keeping the fixture's unused word-sets row.
         oldExpectations.Remove("trialWordSources");
+        // The old call counted the second copy of one word's reading as a reading of its own.
+        var oldCounts = oldCheck["counts"]!.AsObject();
+        oldCounts["retiredReadings"] = oldCounts["retiredReadings"]!.GetValue<int>() - 1;
+        oldCounts["readingChanges"] = oldCounts["readingChanges"]!.GetValue<int>() - 1;
+        // That copy was also the one mismatch of the word that had it.
+        var oldMismatches = oldExpectations["mismatches"]!.AsArray();
+        oldMismatches.Remove(oldMismatches.Single(item => item!["word"]!.GetValue<string>() == "partial"));
+        oldExpectations["mismatchedWords"] = oldMismatches.Count;
+        oldExpectations["reason"] = oldExpectations["reason"]!.GetValue<string>().Replace("3 words", "2 words");
         var check = lines[^1];
         Assert.Equal("check", check["kind"]!.GetValue<string>());
         var newCheck = check["row"]!.AsObject();
@@ -319,6 +329,21 @@ public sealed class TrialSurfaceParityPart3Tests : TrialSurfaceParityBase
         Assert.Equal(["patterns-unavailable"], newCheck["limitations"]!.AsArray().Select(item => item!.GetValue<string>()).ToArray());
         newCheck["limitations"] = new JsonArray();
         Assert.Empty(Differences(Mask(oldCheck), Mask(newCheck)));
+    }
+
+    // The old call printed every copy of a reading; equal readings are one reading now.
+    private static void KeepEqualReadingsOnce(JsonNode node)
+    {
+        if (node is JsonArray array)
+            foreach (var item in array.OfType<JsonNode>()) KeepEqualReadingsOnce(item);
+        if (node is not JsonObject obj) return;
+        foreach (var (key, value) in obj.ToArray())
+        {
+            if (value is null) continue;
+            if (key == "readings" && value is JsonArray readings)
+                obj[key] = new JsonArray(readings.DistinctBy(item => item!.ToJsonString()).Select(item => item!.DeepClone()).ToArray());
+            else KeepEqualReadingsOnce(value);
+        }
     }
 
     [Fact]

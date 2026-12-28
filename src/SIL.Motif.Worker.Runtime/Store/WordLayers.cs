@@ -914,6 +914,7 @@ internal static class WordLayers
                 if (!_judgements.TryGetValue(row.JudgementId, out var judgement))
                     throw new InvalidDataException($"Judgement {row.JudgementId} is missing.");
                 if (row.IsInherited) judgement = judgement.Inherited();
+                var (grades, comparison) = InStep(evidence, judgement.Grades, judgement.Comparison);
                 words.Add(new AssessedWord(row.Word, Outcomes[outcome], [], row.ElapsedMs)
                 {
                     Morphology = evidence,
@@ -924,8 +925,8 @@ internal static class WordLayers
                     TimeNotKept = row.IsInherited,
                     LowercaseOf = extra.LowercaseOf,
                     Correctness = judgement.Correctness,
-                    ReadingGrades = judgement.Grades,
-                    AnalysisComparison = judgement.Comparison,
+                    ReadingGrades = grades,
+                    AnalysisComparison = comparison,
                     ProjectStanding = judgement.Standing,
                     MissedApprovedCount = judgement.MissedCount,
                     MissedApproved = judgement.Missed,
@@ -934,6 +935,22 @@ internal static class WordLayers
 
             return words;
         }
+    }
+
+    // Grades and compared readings stored beside copies are read where the reading that is kept stood.
+    private static (IReadOnlyList<string>?, WordAnalysisComparison?) InStep(ParseWordEvidence? evidence,
+        IReadOnlyList<string>? grades, WordAnalysisComparison? comparison)
+    {
+        if (evidence?.ReadingPositions is not { } positions) return (grades, comparison);
+        if (grades is not null && grades.Count > evidence.Analyses.Count)
+            grades = [.. positions.Where(at => at < grades.Count).Select(at => grades[at])];
+        if (comparison is not null && comparison.Readings.Count > evidence.Analyses.Count)
+            comparison = comparison with
+            {
+                Readings = [.. positions.Where(at => at < comparison.Readings.Count)
+                    .Select((at, index) => comparison.Readings[at] with { Index = index })],
+            };
+        return (grades, comparison);
     }
 
     private sealed record Morph(ParseMorph Parse, ReadingMorpheme? Signature, ReadingAcceptance? Acceptance);
