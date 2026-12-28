@@ -64,7 +64,8 @@ observed outcome unless producer evidence establishes more; trace participation 
    an answer before and after from a search no limit stopped; a spelling counts once. The report gives the two
    sums, their ratio, the words that rose most and a count of every word left out under why, and says whether a
    limit of 1.5 times would have been passed, or that this is not known when words that finished before were
-   stopped after. That limit holds nothing. A grammar that loaded only in part is compared, and the report says
+   stopped after. That limit holds nothing here; since 2026-12-28 the gate
+   holds on a rise above 1.5 times that no `--expect-work` reason declares (#2137). A grammar that loaded only in part is compared, and the report says
    so. Never milliseconds (amended 2026-12-24, #2104).
 5. **New warnings or Parsimony findings:** identify each new warning, measure and finding against its bound
    Baseline evidence. Do not subtract aggregate totals or invent a Parsimony score.

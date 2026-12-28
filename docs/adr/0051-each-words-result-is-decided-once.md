@@ -1,6 +1,7 @@
 # ADR 0051 — Each word's result is decided once
 
-**Status:** Accepted, 2026-12-28, owner (issue #2357).
+**Status:** Accepted, 2026-12-28 (issue #2357). The owner decided D3's rule for lost readings and D5 to D8. The rest
+applies rules Motif already had.
 
 **These are decisions, not a description of today's Motif.** The code follows in slices. Until a slice lands, the
 older rules are what Motif does.
@@ -54,11 +55,12 @@ It keeps its list of changed readings. Its verdict goes once the gate holds for 
 In a project that declares a gate, a person's Apply uses the same word results and holds as an agent's. It lists what is
 held and stops. A person may go on with `--force`; an agent may not. A word that ran out of time is judged as for an
 agent. In every project, the Receipt records that an Apply was forced and which reasons it overrode. `apply
---all-pending` has no Trial, so the gate does not apply to it.
+--all-pending` has no Trial, so the gate does not apply to it. A Proposal that needs no Trial today still needs none.
 
 ### D7. Apply never removes what the Dry Run did not list
 
-If Apply would remove an object that the Dry Run did not list, it stops and changes nothing.
+If Apply would remove an object that the Dry Run did not list, it stops and changes nothing. `--force` does not
+override this; a new Dry Run that lists the removal does.
 
 ### D8. A Trial needs a usable Baseline
 
