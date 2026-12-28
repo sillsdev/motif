@@ -78,23 +78,29 @@ public sealed class ParserWaitWiringTests(PristineProjectFixture pristine)
     [Fact]
     public void ATrialsBeforeSideStartedByAnMcpCallWaitsAsAJob()
     {
-        var projectPath = pristine.CopyProjectFile();
-        var root = Path.Combine(Path.GetDirectoryName(projectPath)!, "before-root");
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), root).Succeeded);
-        Assert.True(ProposalCommands.New(new(projectPath, MotifProductVersion.CurrentText, "before-side", "Nothing"),
-            TestActors.Person).Succeeded);
+        using var projectFiles = new WalkthroughProject(pristine);
+        Assert.True(BaselineCaptureCommand.Capture(
+            new BaselineCaptureRequest(projectFiles.FwDataPath), projectFiles.ManagedRoot).Succeeded);
+        var created = ProposalCommands.New(new(projectFiles.FwDataPath, MotifProductVersion.CurrentText,
+            "before-side", "A Trial for its before side."), TestActors.Person);
+        Assert.True(created.Succeeded, created.Refusal?.Message);
+        var edited = ProposalCommands.AddSetGloss(new AddSetGlossRequest(projectFiles.FwDataPath,
+            MotifProductVersion.CurrentText, "before-side",
+            SIL.Motif.Contract.Ids.CanonicalId.FromGuid(projectFiles.Seed.FirstSenseId).Value,
+            "en", "measured gloss"), TestActors.Person);
+        Assert.True(edited.Succeeded, edited.Refusal?.Message);
         PanGlossWaiter? seen = null;
 
         using var call = PanGlossSlotWait.WaitAsMcpCall();
-        _ = TrialWorkflow.Enqueue(new EnqueueTrialRequest(projectPath, MotifProductVersion.CurrentText, "before-side",
-            Words: [SeededProject.FirstForm]), _ =>
+        var queued = TrialWorkflow.Enqueue(new EnqueueTrialRequest(projectFiles.FwDataPath,
+            MotifProductVersion.CurrentText, created.Value!.ProposalId, Words: [SeededProject.FirstForm]), _ =>
         {
             seen = PanGlossSlotWait.Waiter;
             return CommandOutcome<AssessCommandResponse>.Refused(
                 new Refusal("test.stop", FailureReason.Refused, "Not measured."));
         }, BaselineMode.Required);
 
-        Assert.Equal(PanGlossWaiter.Job, seen);
+        Assert.True(seen == PanGlossWaiter.Job, $"The before side waited as {seen}: {queued.Refusal?.Message}");
         Assert.Equal(PanGlossWaiter.McpCall, PanGlossSlotWait.Waiter);
     }
 }
