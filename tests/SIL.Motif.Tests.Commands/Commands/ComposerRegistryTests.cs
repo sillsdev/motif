@@ -7,11 +7,11 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class ComposerRegistryTests
 {
     [Fact]
-    public void TheRegistryHoldsAll135ComposersAsTypedDefinitions()
+    public void TheRegistryHoldsAll136ComposersAsTypedDefinitions()
     {
         var verbs = ProposalCommands.DraftComposers.Keys;
-        Assert.Equal(135, ProposalCommands.DraftComposers.Count);
-        Assert.Equal(135, ComposerDefinitions.All.Count);
+        Assert.Equal(136, ProposalCommands.DraftComposers.Count);
+        Assert.Equal(136, ComposerDefinitions.All.Count);
         Assert.Contains("compose-author-feature-value", verbs);
         Assert.Contains("compose-author-phoneme", verbs);
         Assert.Contains("compose-author-text", verbs);
