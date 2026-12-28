@@ -40,6 +40,12 @@ public sealed class MachinePanGlossQueue : IDisposable
     // Machine leases are locks, not events, so polling is how a freed slot is noticed.
     private static readonly TimeSpan SlotPollInterval = TimeSpan.FromMilliseconds(10);
 
+    // A waiter that leaves a free slot to an older one looks less often, as each look probes every place ahead.
+    private static readonly TimeSpan DeferredPollInterval = TimeSpan.FromMilliseconds(250);
+
+    // One or two missed looks are another waiter's probe; this many in a row are a holder.
+    private const int MissesThatMeanHeld = 5;
+
     private static readonly AsyncLocal<HeldBatchLease?> AmbientBatchLease = new();
 
     private readonly IReadOnlyList<string> _batchHolderPaths;
@@ -65,7 +71,8 @@ public sealed class MachinePanGlossQueue : IDisposable
         if (slotNames.Distinct(StringComparer.Ordinal).Count() != slotNames.Count)
             throw new ArgumentException("Machine slot names must be unique.", nameof(slotNames));
         _batchHolderPaths = PanGlossSlotHolder.PathsFor(slotNames);
-        _batchLane = new Lane(slotNames, PanGlossJobClass.Batch, _batchHolderPaths);
+        _batchLane = new Lane(slotNames, PanGlossJobClass.Batch, _batchHolderPaths)
+            { Line = new PanGlossSlotLine(slotNames) };
         IReadOnlyList<string> small = [MachineScope.PanGlossSmallLane(slotNames)];
         _smallLane = new Lane(small, PanGlossJobClass.Small, PanGlossSlotHolder.PathsFor(small));
         _batchLane.Runner = RunLaneAsync(_batchLane);
@@ -397,6 +404,9 @@ public sealed class MachinePanGlossQueue : IDisposable
         var waitStart = clock.GetTimestamp();
         TimeSpan Waited() => clock.GetElapsedTime(waitStart);
         var nextHolderCheck = TimeSpan.Zero;
+        PanGlossSlotLine.Place? place = null;
+        TimeSpan? freeSince = null;
+        var misses = 0;
         try
         {
             foreach (var slotName in slotNames)
@@ -415,7 +425,21 @@ public sealed class MachinePanGlossQueue : IDisposable
                     }
                     else if (!oneSlot) break;
                 }
-                if (acquired.Count == (oneSlot ? 1 : owners.Count))
+                var free = acquired.Count == (oneSlot ? 1 : owners.Count);
+                var deferred = false;
+                int? ahead = null;
+                if (free)
+                {
+                    misses = 0;
+                    // A line another process has at this moment counts as one place ahead, so a stuck one delays only.
+                    ahead = lane.Line is null ? 0 : lane.Line.Ahead(place) ?? 1;
+                    deferred = ahead > 0 && Waited() - (freeSince ??= Waited()) < ahead * PanGlossSlotLine.TurnPatience;
+                }
+                else if (++misses >= MissesThatMeanHeld)
+                {
+                    freeSince = null;
+                }
+                if (free && !deferred)
                 {
                     var taken = acquired.Select(index => owners[index]).ToArray();
                     foreach (var unused in owners.Except(taken)) unused.Dispose();
@@ -436,6 +460,7 @@ public sealed class MachinePanGlossQueue : IDisposable
                     return lease;
                 }
                 foreach (var index in acquired) owners[index].Release();
+                place ??= lane.Line?.Join();
                 if (!waitReported)
                 {
                     waitReported = true;
@@ -444,7 +469,7 @@ public sealed class MachinePanGlossQueue : IDisposable
                     SlotWaitStarted?.Invoke(jobId);
                 }
                 // The notice goes first: a wait whose deadline passed before its first look still names the holder.
-                if (Waited() >= nextHolderCheck && Waited() >= NoticeDelay)
+                if (!deferred && Waited() >= nextHolderCheck && Waited() >= NoticeDelay)
                 {
                     nextHolderCheck = Waited() + TimeSpan.FromMilliseconds(500);
                     var holder = PanGlossSlotHolder.ReadAny(lane.HolderPaths);
@@ -458,11 +483,13 @@ public sealed class MachinePanGlossQueue : IDisposable
                     throw new PanGlossSlotsBusyException(PanGlossSlotsBusyException.MessageFor(
                         Waited(), PanGlossSlotHolder.ReadAny(lane.HolderPaths), DateTime.UtcNow, callerSetTheWait: given is not null,
                         waiter));
-                await Task.Delay(SlotPollInterval, clock, cancellationToken).ConfigureAwait(false);
+                await Task.Delay(SlotPollInterval * (deferred ? DeferredPollSteps : 1), clock, cancellationToken)
+                    .ConfigureAwait(false);
             }
         }
         finally
         {
+            place?.Dispose();
             if (waitReported)
             {
                 NotifyAdmissionWait(onAdmissionWait, waiting: false, output);
@@ -580,6 +607,9 @@ public sealed class MachinePanGlossQueue : IDisposable
         public IReadOnlyList<string> SlotNames { get; } = slotNames;
         public PanGlossJobClass JobClass { get; } = jobClass;
         public IReadOnlyList<string> HolderPaths { get; } = holderPaths;
+
+        /// <summary>Who waits for these slots, in order; null for the small lane, whose turns are short.</summary>
+        public PanGlossSlotLine? Line { get; init; }
         public LinkedList<QueuedJob> Queue { get; } = new();
         public SemaphoreSlim Signal { get; } = new(0);
         public Task? Runner { get; set; }
