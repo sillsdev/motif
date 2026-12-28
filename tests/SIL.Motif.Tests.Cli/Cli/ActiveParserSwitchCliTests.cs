@@ -27,7 +27,7 @@ public sealed class ActiveParserSwitchCliTests(PristineProjectFixture pristine) 
     }
 
     [Fact]
-    public void AnAgentSwitchesAProjectWhoseSourceHasNoPathWithThePrintedCommands()
+    public async Task AnAgentSwitchesAProjectWhoseSourceHasNoPathWithThePrintedCommands()
     {
         var path = pristine.CopyProjectFile();
         AddGuideSectionAndPathlessSource(path);
@@ -39,14 +39,13 @@ public sealed class ActiveParserSwitchCliTests(PristineProjectFixture pristine) 
 
         foreach (var command in printed)
         {
-            var start = CliProcess.CreateStartInfo(_root, null, false);
-            start.Environment["MOTIF_AUTONOMOUS"] = "1";
             var arguments = Split(command.Replace("<section-id>", "GDR-1", StringComparison.Ordinal)
                 .Replace("<proposalId>", proposalId ?? "<proposalId>", StringComparison.Ordinal));
-            // A test starts no detached runner, so the queued work runs in this command.
-            if (arguments[0] is "dry-run" or "baseline" or "apply") arguments.Add("--no-background");
+            var start = CliProcess.CreateStartInfo(_root, null, false, [.. arguments]);
+            start.Environment["MOTIF_AUTONOMOUS"] = "1";
 
-            var result = CliInProcess.Run(start, [.. arguments]);
+            // A test starts no detached runner, so the work a command queues is drained here.
+            var result = await CliInProcess.RunDrainingAsync(start);
 
             Assert.True(result.ExitCode == 0, command + "\n" + result.Output + result.Error);
             if (arguments[0] == "new")
