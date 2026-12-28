@@ -385,7 +385,7 @@ public sealed class TrialBaselineRowRepairTests : IDisposable
     }
 
     [Fact]
-    public async Task AStoppedBaselineRowRepairResumesWhenAnalysesArriveWithRowsAsInPanGloss1823()
+    public async Task AStoppedBaselineRowRepairResumes()
     {
         var universe = Universe();
         AssessWords([universe[0]]);
@@ -400,7 +400,6 @@ public sealed class TrialBaselineRowRepairTests : IDisposable
         {
             streamProgress = true,
             holdEachWordUntil = release,
-            analysesWithRowsAsInPanGloss1823 = true,
             batchWordsLogPath = wordsLog,
             words = missing.Select((word, index) => new { word, outcome = "no-analysis", elapsedMs = 10 + index }).ToArray(),
         });

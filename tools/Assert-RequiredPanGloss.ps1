@@ -24,7 +24,7 @@ $criticalTests = @(
     'SIL.Motif.Tests.Parser.RealParserRunContractTests.ACompletedOneThreadRun',
     'SIL.Motif.Tests.Parser.RealParserRunContractTests.ACompletedSeveralThreadRun',
     'SIL.Motif.Tests.Parser.RealParserRunContractTests.AStoppedOneThreadRunKeepsItsFinishedWords',
-    'SIL.Motif.Tests.Parser.RealParserRunContractTests.AStoppedSeveralThreadRunKeepsNoAnalysis',
+    'SIL.Motif.Tests.Parser.RealParserRunContractTests.AStoppedSeveralThreadRunKeepsItsFinishedWords',
     'SIL.Motif.Tests.Parser.RealParserRunContractTests.WordsPastTheMaximumAreRowsSayingNotParsed',
     'SIL.Motif.Tests.Parser.RealParserRunContractTests.AWordAtTheWorkLimitIsCapped',
     'SIL.Motif.Tests.Parser.RealParserRunContractTests.AWordAtTheTimeLimitIsTimedOut',

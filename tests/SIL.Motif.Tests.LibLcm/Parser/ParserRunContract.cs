@@ -112,9 +112,11 @@ public abstract class ParserRunContract : IDisposable
         Assert.InRange(finished.Count, 2, words.Length - 2);
         Assert.Equal(words.Take(finished.Count), finished.Select(row => row.Word));
         Assert.All(Lines(run.Rows), line => Assert.True(line.Split('\t').Length >= 5, line));
-        Assert.Equal(0, new FileInfo(run.Analyses).Length);
-        Assert.Empty(Keep(run, words));
-        Assert.Empty(run.Partial);
+        var kept = Keep(run, words);
+        // The stop may land between a word's two writes, so only the rows seen before it are certain.
+        Assert.InRange(kept.Count, 2, finished.Count);
+        Assert.Equal(words.Take(kept.Count).Order(StringComparer.Ordinal), kept.Order(StringComparer.Ordinal));
+        Assert.Equal(words.Take(2), run.Partial.Take(2));
     }
 
     protected async Task WordsPastTheMaximumAsync()
@@ -253,7 +255,7 @@ public sealed class FakeParserRunContractTests : ParserRunContract
     public Task AStoppedOneThreadRunKeepsItsFinishedWords() => StoppedOneThreadRunAsync();
 
     [Fact]
-    public Task AStoppedSeveralThreadRunKeepsNoAnalysis() => StoppedSeveralThreadRunAsync();
+    public Task AStoppedSeveralThreadRunKeepsItsFinishedWords() => StoppedSeveralThreadRunAsync();
 
     [Fact]
     public Task WordsPastTheMaximumAreRowsSayingNotParsed() => WordsPastTheMaximumAsync();
@@ -378,7 +380,7 @@ public sealed class RealParserRunContractTests(CostlyWordSampleProject sample)
     public Task AStoppedOneThreadRunKeepsItsFinishedWords() => StoppedOneThreadRunAsync();
 
     [RealParserFact]
-    public Task AStoppedSeveralThreadRunKeepsNoAnalysis() => StoppedSeveralThreadRunAsync();
+    public Task AStoppedSeveralThreadRunKeepsItsFinishedWords() => StoppedSeveralThreadRunAsync();
 
     [RealParserFact]
     public Task WordsPastTheMaximumAreRowsSayingNotParsed() => WordsPastTheMaximumAsync();

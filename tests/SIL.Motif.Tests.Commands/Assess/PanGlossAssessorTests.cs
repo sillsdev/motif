@@ -1138,7 +1138,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         for (var index = 0; index < (moves ? finishedFirst : 3); index++) File.WriteAllText(release + "." + index, "");
         FakeParser.BehaveBesideExecutable(parser, new
         {
-            streamProgress = true, analysesWithRowsAsInPanGloss1823 = true, holdEachWordUntil = release,
+            streamProgress = true, holdEachWordUntil = release,
             batchWordsLogPath = log,
         });
         var grammarPath = Path.Combine(_candidate, "project.fwdata");

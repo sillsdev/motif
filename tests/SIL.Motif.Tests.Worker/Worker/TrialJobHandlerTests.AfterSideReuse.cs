@@ -67,7 +67,6 @@ public sealed partial class TrialJobHandlerTests
             streamProgress = true,
             holdEachWordUntil = release,
             batchWordsLogPath = wordsLog,
-            analysesWithRowsAsInPanGloss1823 = true,
             words = words.Select(word => new { word, outcome = "no-analysis", elapsedMs = 7 }),
         });
         var workerRoot = Path.Combine(_root, "killed-worker");
