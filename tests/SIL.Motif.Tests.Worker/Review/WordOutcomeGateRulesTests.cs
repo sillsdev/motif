@@ -65,6 +65,43 @@ public sealed class WordOutcomeGateRulesTests : IDisposable
         Assert.Contains(detail, delta.After.StopDetails!);
     }
 
+    [Fact]
+    public void AKilledWordIsNotMeasured()
+    {
+        var word = Word("killed", Evidence());
+
+        var delta = SparseReportHydrator.ClassifyCase(Planned, Word("analysed", Evidence()), word)!;
+        var observation = new TrialReviewObservation("case", "word", "killed", word.Morphology);
+
+        Assert.Equal(Completion.NotMeasured, delta.After.Completion);
+        Assert.Equal(["parser-killed"], delta.After.StopReasons);
+        Assert.Null(delta.After.Parsed);
+        Assert.Null(delta.Changed);
+        Assert.Equal(Completion.NotMeasured, observation.Completion);
+        Assert.Equal(["parser-killed"], observation.StopReasons);
+    }
+
+    [Fact]
+    public void AKilledWordIsNotCompleteEvenWhenItsShapeWasRejected()
+    {
+        var rejected = Evidence() with { InvalidShape = true, Analyses = [] };
+
+        Assert.True(TrialReviewEvidence.IsWordComplete(Word("skipped-inventory", rejected)));
+        Assert.False(TrialReviewEvidence.IsWordComplete(Word("killed", rejected)));
+    }
+
+    [Fact]
+    public async Task ATrialDoesNotCountAKilledWordAsMeasured()
+    {
+        var manifest = await Publish(
+            new TrialReviewObservation("case", "word", "analysed", Evidence()),
+            new TrialReviewObservation("case", "word", "killed", Evidence()));
+
+        Assert.Equal(1, manifest.Summary.Summary.Incomplete.After.NotMeasured);
+        Assert.Equal(0, manifest.Summary.Summary.Incomplete.Before.NotMeasured);
+        Assert.False(manifest.Provenance!.ComparisonComplete);
+    }
+
     [Theory]
     [InlineData(false, 2)]
     [InlineData(true, 1)]

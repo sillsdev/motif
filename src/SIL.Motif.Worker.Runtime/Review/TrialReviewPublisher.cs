@@ -318,8 +318,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                     }
                 }
             }
-            var beforeMorph = before.GetValueOrDefault(item.CaseKey)?.Morphology;
-            var afterMorph = after.GetValueOrDefault(item.CaseKey)?.Morphology;
+            var beforeMorph = before.GetValueOrDefault(item.CaseKey)?.Judged;
+            var afterMorph = after.GetValueOrDefault(item.CaseKey)?.Judged;
             retirement.Add(item, beforeMorph, afterMorph);
             partialLosses.Add(item, beforeMorph, afterMorph);
             var beforeRejected = Rejected(before.GetValueOrDefault(item.CaseKey));
@@ -721,7 +721,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             .ToDictionary(item => item.Id, item => item.Morphology!, StringComparer.Ordinal);
 
     private static bool Rejected(TrialReviewObservation? observation) =>
-        observation is not null && ReviewCaseClassifier.InventoryRejected(observation.Morphology, observation.Word);
+        observation is not null && ReviewCaseClassifier.InventoryRejected(observation.Judged, observation.Word);
 
     private static bool ReadingsCaptured(TrialReviewObservation? observation) => observation?.Morphology is null ||
         observation.Morphology is { InvalidShape: false, Refusal: null, Analyses: { } analyses } &&
@@ -736,7 +736,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
     internal static IEnumerable<ReadingRow> Readings(IReadOnlyList<ReviewAssertion> assertions,
         TrialReviewObservation? observation, Side side)
     {
-        if (observation?.Morphology is not { InvalidShape: false, Refusal: null, Analyses: { } analyses }) yield break;
+        if (observation?.Judged is not { InvalidShape: false, Refusal: null, Analyses: { } analyses }) yield break;
         foreach (var analysis in analyses.Where(ReviewCaseClassifier.Exact))
         {
             var signature = analysis.Signature;

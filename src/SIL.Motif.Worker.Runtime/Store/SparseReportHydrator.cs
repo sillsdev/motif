@@ -310,8 +310,8 @@ internal static class SparseReportHydrator
         var link = hasReadings ? ChildTarget(project, report, planned.CaseKey, "readings") : null;
         if (planned.Memberships.Count == 0 && planned.Assertions.Count == 0)
         {
-            var beforeSide = new WordSide(SideCompletion(beforeWord), [], beforeReadings, 0, 0, 0, 0, 0, 0, null, link);
-            var afterSide = new WordSide(SideCompletion(afterWord), [], afterReadings, 0, 0, 0, 0, 0, 0, null, link);
+            var beforeSide = new WordSide(SideCompletion(beforeWord), KilledReasons(beforeWord), beforeReadings, 0, 0, 0, 0, 0, 0, null, link);
+            var afterSide = new WordSide(SideCompletion(afterWord), KilledReasons(afterWord), afterReadings, 0, 0, 0, 0, 0, 0, null, link);
             return new ReviewWordRow(planned.CaseKey, planned.WordKey, planned.Word, planned.WritingSystemId,
                 beforeSide, afterSide, [], [], [], 0, 0, Attribution.NotAttributed,
                 OrdinaryLinks(project, report, planned, link));
@@ -392,10 +392,14 @@ internal static class SparseReportHydrator
     }
 
     private static Completion SideCompletion(AssessedWord? word) =>
-        word is null ? Completion.NotMeasured : word.IsIncomplete ? Completion.Stopped : Completion.Complete;
+        word is null || word.Outcome == ReviewCaseClassifier.KilledOutcome ? Completion.NotMeasured : word.IsIncomplete ? Completion.Stopped : Completion.Complete;
+
+    private static string[] KilledReasons(AssessedWord? word) =>
+        word?.Outcome == ReviewCaseClassifier.KilledOutcome ? [ReviewCaseClassifier.KilledReason] : [];
 
     private static long? ReadingCount(TrialReviewObservation? obs, AssessedWord? word)
     {
+        if (word?.Outcome == ReviewCaseClassifier.KilledOutcome) return null;
         if (obs?.Morphology is { InvalidShape: false, Refusal: null, Analyses: { } analyses })
             return analyses.Count(ReviewCaseClassifier.Exact);
         if (word?.Morphology is { InvalidShape: false, Refusal: null, Analyses: { } wa })

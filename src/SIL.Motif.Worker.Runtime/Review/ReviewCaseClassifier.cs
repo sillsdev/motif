@@ -39,6 +39,9 @@ public static class ReviewCaseClassifier
                 false, false, false, [], [], facts.Memberships, ["case-identity-unavailable"]);
         // A word without a project identity is still parsed and measured; only assertion matching needs the identity.
         if (!facts.IdentityAvailable) facts = facts with { Assertions = [] };
+        // A killed parser's output is not a measurement, however complete it looks.
+        if (beforeOutcome == KilledOutcome) facts = facts with { Before = null };
+        if (afterOutcome == KilledOutcome) facts = facts with { After = null };
         var before = Observe(facts.Before, facts.Word);
         var after = Observe(facts.After, facts.Word);
         // A grammar that cannot segment a word has no Reading of it, so nothing on that side can be lost.
@@ -139,13 +142,21 @@ public static class ReviewCaseClassifier
         var reasons = new List<string>();
         if (evidence?.Capped == true) reasons.Add(outcome == "memory-capped" ? "memory-limit" : "work-limit");
         if (evidence?.TimedOut == true) reasons.Add("time-limit");
+        if (outcome == KilledOutcome) reasons.Add(KilledReason);
         if (evidence is not null && !observed.Complete && reasons.Count == 0) reasons.Add("invalid-evidence");
         var completion = evidence is null ? Completion.NotMeasured : observed.Complete ? Completion.Complete :
             evidence.Capped || evidence.TimedOut ? Completion.Stopped : Completion.Unavailable;
         bool? parsed = observed.Readings.Count > 0 ? true : observed.Complete || inventoryRejected ? false : null;
         return new ReviewCaseSideFacts(completion, parsed, reasons, matched, missing, unknown)
-        { StopDetails = observed.Complete ? null : InvalidDetails(evidence, outcome) };
+        {
+            Outcome = outcome == KilledOutcome ? outcome : null,
+            StopDetails = observed.Complete ? null : InvalidDetails(evidence, outcome),
+        };
     }
+
+    internal const string KilledOutcome = "killed";
+
+    internal const string KilledReason = "parser-killed";
 
     internal static IReadOnlyList<string> InvalidDetails(ParseWordEvidence? evidence, string? outcome = null)
     {
