@@ -31,4 +31,25 @@ public sealed class ApprovedExpectationsDigestTests
 
         Assert.Equal(ApprovedExpectationsDigest.Compute(first), ApprovedExpectationsDigest.Compute(second));
     }
+
+    private static readonly ApprovedMorphology Reading = new([new ApprovedMorph("form", "msa", null, [])]);
+
+    private static Dictionary<string, IReadOnlyList<ApprovedMorphology>> Words(
+        params (string Word, ApprovedMorphology[] Approved)[] words) =>
+        words.ToDictionary(item => item.Word, item => (IReadOnlyList<ApprovedMorphology>)item.Approved);
+
+    [Fact]
+    public void AWordformWithoutApprovalsAddsNothing() =>
+        Assert.Equal(ApprovedExpectationsDigest.Compute(Words(("word", [Reading]))),
+            ApprovedExpectationsDigest.Compute(Words(("word", [Reading]), ("new", []))));
+
+    [Fact]
+    public void ANewApprovalChangesTheDigest() =>
+        Assert.NotEqual(ApprovedExpectationsDigest.Compute(Words(("word", [Reading]), ("new", []))),
+            ApprovedExpectationsDigest.Compute(Words(("word", [Reading]), ("new", [Reading]))));
+
+    [Fact]
+    public void ARemovedApprovalChangesTheDigest() =>
+        Assert.NotEqual(ApprovedExpectationsDigest.Compute(Words(("word", [Reading]), ("other", [Reading]))),
+            ApprovedExpectationsDigest.Compute(Words(("word", [Reading]), ("other", []))));
 }
