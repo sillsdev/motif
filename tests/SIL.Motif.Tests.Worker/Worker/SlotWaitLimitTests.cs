@@ -22,14 +22,17 @@ public sealed class SlotWaitLimitTests : IDisposable
     }
 
     [Fact]
-    public async Task AWatchedWaitEndsAfterTwoMinutesAndNamesTheHolder()
+    public async Task ACommandsWaitEndsAfterThirtyMinutesAndNamesTheHolder()
     {
         using var holder = await HoldAsync();
         using var queue = SteppedQueue();
         var run = Run(queue, "check");
         await Wait.Bound(_waiting.Task, "the run to wait for the slot");
 
-        _lane.Advance(TimeSpan.FromSeconds(121));
+        _lane.Advance(TimeSpan.FromMinutes(29));
+        await _lane.LookedAgainAsync(run);
+        Assert.False(run.IsCompleted);
+        _lane.Advance(TimeSpan.FromMinutes(2));
 
         var busy = await Assert.ThrowsAsync<PanGlossSlotsBusyException>(() => Wait.Bound(run, "the wait to end"));
         Assert.Contains($"pid {Environment.ProcessId}", busy.Message);
@@ -38,12 +41,28 @@ public sealed class SlotWaitLimitTests : IDisposable
     }
 
     [Fact]
-    public async Task ABackgroundWaitOutlastsTheWatchedLimitAndEndsAfterAnHour()
+    public async Task AnMcpCallsWaitEndsAfterTwoMinutesAndSaysNothingIsWrong()
     {
         using var holder = await HoldAsync();
         using var queue = SteppedQueue();
         Task<int> run;
-        using (PanGlossSlotWait.WaitInBackground())
+        using (PanGlossSlotWait.WaitAsMcpCall())
+            run = Run(queue, "check");
+        await Wait.Bound(_waiting.Task, "the run to wait for the slot");
+
+        _lane.Advance(TimeSpan.FromSeconds(121));
+
+        var busy = await Assert.ThrowsAsync<PanGlossSlotsBusyException>(() => Wait.Bound(run, "the wait to end"));
+        Assert.Contains("Nothing is wrong: the parser is in use. Try again later.", busy.Message);
+    }
+
+    [Fact]
+    public async Task AJobsWaitOutlastsTheCommandLimitAndEndsAfterAnHour()
+    {
+        using var holder = await HoldAsync();
+        using var queue = SteppedQueue();
+        Task<int> run;
+        using (PanGlossSlotWait.WaitAsJob())
             run = Run(queue, "parsimony");
         await Wait.Bound(_waiting.Task, "the run to wait for the slot");
 
@@ -58,18 +77,20 @@ public sealed class SlotWaitLimitTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task ATrialWaitKeepsTheLimitItsRouteGaveIt(bool relabelledByItsScreen)
+    public async Task ATrialStartedByAnMcpCallStillWaitsAsAJob(bool relabelledByItsScreen)
     {
         using var holder = await HoldAsync();
         using var queue = SteppedQueue();
         Task<int> run;
+        using (PanGlossSlotWait.WaitAsMcpCall())
         using (PanGlossSlotWait.Begin("trial before-assess", "/work/a.fwdata"))
         using (relabelledByItsScreen
                    ? PanGlossSlotWait.BeginPreservingDeadline("affected screen", "/work/a.fwdata") : null)
             run = Run(queue, "assess:batch");
         await Wait.Bound(_waiting.Task, "the run to wait for the slot");
 
-        _lane.Advance(TimeSpan.FromHours(2));
+        _lane.Advance(TimeSpan.FromMinutes(45));
+        await _lane.LookedAgainAsync(run);
         _release.SetResult();
 
         Assert.Equal(1, await Wait.Bound(run, "the trial run to get the slot"));

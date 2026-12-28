@@ -123,16 +123,16 @@ public static class ProjectJobHandlers
             [DryRunKind] = (job, token) => dryRun.RunAsync(job, project, token),
             [ParsimonyKind] = (job, token) => new ParsimonyJobHandler(database, baselines, workspaceKey,
                 project, options, invoker).RunAsync(job, token),
-            [PhonologyCheckJobHandler.JobKind] = ReportingSlotWaits(PhonologyCheckJobHandler.JobKind, (job, token) =>
-                new PhonologyCheckJobHandler(database, baselines, workspaceKey, invoker).RunAsync(job, token)),
+            [PhonologyCheckJobHandler.JobKind] = (job, token) =>
+                new PhonologyCheckJobHandler(database, baselines, workspaceKey, invoker).RunAsync(job, token),
             [ParsimonyCandidateEvidenceBuilder.JobKind] = (job, token) =>
                 new ParsimonyCandidateEvidenceBuilder(database, workspaceKey, project, options, invoker, lanes)
                     .RunAsync(job, token),
         };
 
         if (options.ParserPath is { } parserPath)
-            handlers[BaselineSummaryJob.JobKind] = ReportingSlotWaits(BaselineSummaryJob.JobKind, (_, token) =>
-                BaselineSummaryJob.RunAsync(baselines, workspaceKey, invoker, parserPath, token));
+            handlers[BaselineSummaryJob.JobKind] = (_, token) =>
+                BaselineSummaryJob.RunAsync(baselines, workspaceKey, invoker, parserPath, token);
 
         var interruptedLedgers = new System.Collections.Concurrent.ConcurrentDictionary<string, TrialReviewLedger>(StringComparer.Ordinal);
         var publishOomJobs = new System.Collections.Concurrent.ConcurrentDictionary<string, byte>(StringComparer.Ordinal);
@@ -149,7 +149,7 @@ public static class ProjectJobHandlers
         }
 
         foreach (var kind in handlers.Keys.ToArray())
-            handlers[kind] = NamingProject(project.FullFwDataPath, handlers[kind]);
+            handlers[kind] = NamingProject(project.FullFwDataPath, WaitingAsJob(kind, handlers[kind]));
 
         var loop = new JobRunnerLoop(new JobClaims(database, parserKey: ParserIdentity.KeyOf(options.ParserPath)), workspaceKey, ownerId: ownerId,
             lease: options.Lease, poll: TimeSpan.Zero, handlers: handlers);
@@ -185,6 +185,20 @@ public static class ProjectJobHandlers
                 marker.ValueKind == System.Text.Json.JsonValueKind.True;
         }
         catch (System.Text.Json.JsonException) { return false; }
+    }
+
+    // The kinds whose handlers publish no parser wait themselves.
+    private static readonly string[] SilentWaitKinds = [PhonologyCheckJobHandler.JobKind, BaselineSummaryJob.JobKind];
+
+    /// <summary>Gives a handler a job's patience for the parser, and reports its waits when it does not itself.</summary>
+    private static JobRunnerLoop.Handler WaitingAsJob(string kind, JobRunnerLoop.Handler handler)
+    {
+        var reporting = SilentWaitKinds.Contains(kind) ? ReportingSlotWaits(kind, handler) : handler;
+        return async (job, token) =>
+        {
+            using var patient = SIL.Motif.Host.PanGloss.PanGlossSlotWait.WaitAsJob();
+            return await reporting(job, token).ConfigureAwait(false);
+        };
     }
 
     /// <summary>Gives a job that publishes no parser wait of its own the "waiting-for-parser-slot" progress.</summary>

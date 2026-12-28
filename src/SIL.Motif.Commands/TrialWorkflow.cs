@@ -136,6 +136,7 @@ public static class TrialWorkflow
         if (lease is null)
             return CommandOutcome<TrialEnqueued>.Refused(new Refusal(RefusalCodes.TrialUpdateInProgress,
                 FailureReason.Busy, "Motif is installing an update. Try the Trial again in a moment."));
+        using var patient = SIL.Motif.Host.PanGloss.PanGlossSlotWait.WaitAsJob();
         return enqueue();
     }
 

@@ -116,39 +116,6 @@ public sealed class PanGlossSmallLaneTests : IDisposable
     }
 
     [Fact]
-    public async Task WordsMovedOutOfTheSmallLaneOutwaitTheWatchedLimit()
-    {
-        var release = Path.Combine(_root, "release");
-        var started = Path.Combine(_root, "started");
-        FakeParser.BehaveBesideExecutable(_parser, new { holdUntilPath = release, startedPath = started, batchWordsLogPath = _words });
-        using var holder = new MachinePanGlossQueue(_slots);
-        var letGo = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var held = holder.RunAsync("corpus", (_, _) => letGo.Task, CancellationToken.None);
-        using var lane = new SteppedWaitLane();
-        using var installed = TimingLanes.Use(lane);
-        using var queue = new MachinePanGlossQueue(_slots);
-        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        queue.SlotWaitStarted = _ => waiting.TrySetResult();
-        using var invoker = new PanGlossInvoker(_parser, queue);
-        using var admissions = PanGlossSlotWait.CollectForWords(FourWords.Length);
-        var running = invoker.RunAsync(
-            new PanGlossRequest.Batch(_project, FourWords, TimeSpan.FromSeconds(1)), "check", CancellationToken.None);
-        await Wait.UntilAsync(() => File.Exists(started), "the parser started in the small lane");
-
-        lane.Advance(TimeSpan.FromMinutes(10));
-        await Wait.Bound(waiting.Task, "the moved words to wait for the whole-corpus lane");
-        lane.Advance(TimeSpan.FromMinutes(5));
-        await lane.LookedAgainAsync(running);
-        Assert.False(running.IsCompleted);
-        File.WriteAllText(release, "");
-        letGo.SetResult(0);
-        var outcome = await Wait.Bound(running, "the moved batch finished");
-        await held;
-
-        Assert.True(outcome is PanGlossOutcome.Completed, outcome.Message);
-    }
-
-    [Fact]
     public async Task ABatchThatRunsOutOfMemoryInTheSmallLaneRunsAgainAsWholeCorpusWork()
     {
         FakeParser.BehaveBesideExecutable(_parser,

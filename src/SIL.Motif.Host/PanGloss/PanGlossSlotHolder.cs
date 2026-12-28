@@ -163,6 +163,13 @@ internal sealed record PanGlossSlotHolder(
             $"pid {Pid}, {Purpose}, {project}motif {SourceSha}, held {seconds} s");
     }
 
+    /// <summary>A project's name: its file name without folders or the FieldWorks extension.</summary>
+    internal static string ProjectName(string project)
+    {
+        var name = project[(project.LastIndexOfAny(['/', '\\']) + 1)..];
+        return name.EndsWith(".fwdata", StringComparison.OrdinalIgnoreCase) ? name[..^".fwdata".Length] : name;
+    }
+
     private static string Cap(string value) =>
         value.Length <= MaxFieldLength ? value : value[..MaxFieldLength];
 

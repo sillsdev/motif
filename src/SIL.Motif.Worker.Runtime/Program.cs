@@ -114,7 +114,6 @@ internal static class WorkerRuntime
         var knownProjects = new KnownProjectRegistry(machine);
         var activity = new SweepActivity();
         var userData = Task.Run(() => MaintainStoresDailyAsync(options.Root, knownProjects, runtimes, shutdown.Token));
-        using var queued = PanGlossSlotWait.WaitInBackground();
         var sweeping = SweepUntilCancelledAsync(knownProjects, runtimes, host.ProjectLanes, options, invoker,
             ownerId, activity, shutdown.Token);
 
