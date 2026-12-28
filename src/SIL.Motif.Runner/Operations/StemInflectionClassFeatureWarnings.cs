@@ -42,17 +42,20 @@ public static class StemInflectionClassFeatureWarnings
             var matchingInfl = inflMsas.Where(affMsa => stemPos is null || affMsa.PartOfSpeechRA is null ||
                 LexicalFormAuthoring.InCategoryOrAncestor(affMsa.PartOfSpeechRA, stemPos)).ToArray();
             if (inflMsas.Length > 0 && matchingInfl.Length == 0) continue;
-            if (inflMsas.Length == 0)
-            {
-                var derivMsas = entry.MorphoSyntaxAnalysesOC.OfType<IMoDerivAffMsa>().ToArray();
-                if (derivMsas.Length > 0 && !derivMsas.Any(affMsa => stemPos is null || affMsa.FromPartOfSpeechRA is null ||
-                    LexicalFormAuthoring.InCategoryOrAncestor(affMsa.FromPartOfSpeechRA, stemPos))) continue;
-            }
+            var derivMsas = entry.MorphoSyntaxAnalysesOC.OfType<IMoDerivAffMsa>().ToArray();
+            var matchingDeriv = derivMsas.Where(affMsa => AttachesTo(affMsa, stemPos)).ToArray();
+            if (inflMsas.Length == 0 && derivMsas.Length > 0 && matchingDeriv.Length == 0) continue;
             if (form is IMoAffixAllomorph allomorph)
                 RecordClosedValues(allomorph.MsEnvFeaturesOA, acceptedByFeature);
             foreach (var affMsa in matchingInfl)
                 RecordClosedValues(affMsa.InflFeatsOA, acceptedByFeature);
+            foreach (var affMsa in matchingDeriv)
+                RecordClosedValues(affMsa.FromMsFeaturesOA, acceptedByFeature);
         }
+        // A derivational affix may name the class on its MSA and not on any allomorph.
+        foreach (var affMsa in cache.ServiceLocator.GetInstance<IMoDerivAffMsaRepository>().AllInstances())
+            if (affMsa.FromInflectionClassRA is { } from && reach.Contains(from.Guid) && AttachesTo(affMsa, stemPos))
+                RecordClosedValues(affMsa.FromMsFeaturesOA, acceptedByFeature);
         var conflicts = new List<StemFeatureConflict>();
         var reported = new HashSet<string>(StringComparer.Ordinal);
         foreach (var stemValue in stemValues)
@@ -65,6 +68,10 @@ public static class StemInflectionClassFeatureWarnings
         }
         return conflicts.OrderBy(item => item.FeatureName, StringComparer.Ordinal).ToArray();
     }
+
+    private static bool AttachesTo(IMoDerivAffMsa affMsa, IPartOfSpeech? stemPos) =>
+        stemPos is null || affMsa.FromPartOfSpeechRA is null ||
+        LexicalFormAuthoring.InCategoryOrAncestor(affMsa.FromPartOfSpeechRA, stemPos);
 
     /// <summary>Formats the advisory/warning message naming the stem, new class, conflicting values, and fixes.</summary>
     public static string Message(IMoStemMsa msa, IMoInflClass inflectionClass, IReadOnlyList<StemFeatureConflict> conflicts)

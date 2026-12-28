@@ -84,6 +84,41 @@ public sealed class StemInflectionClassFeatureWarningsTests(PristineProjectFixtu
         Assert.Empty(StemInflectionClassFeatureWarnings.FindConflicts(cache, Get<IMoStemMsa>(cache, stemMsa), Get<IMoInflClass>(cache, clsC)));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ADerivationalAffixRestrictedToTheClassAcceptsItsFromValue(bool restrictedByFromClass)
+    {
+        using var cache = pristine.NewScratch();
+        var cat = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
+        var cls = AddInflectionClass(cache, cat, "ClassBeta");
+        var (feat, valOne, valTwo) = AddClosedFeature(cache, cat, "trait", "valOne", "valTwo");
+        var (_, stemMsa, _) = AddStem(cache, "tala", cat, null);
+        SetClosedFeature(cache, Get<IMoStemMsa>(cache, stemMsa), feat, valOne);
+        AddClassPrefixWithFeature(cache, "pa", cat, cls, feat, valTwo);
+        var (entryId, _, formId) = AddInflectionalPrefix(cache, "ka", cat);
+        if (!restrictedByFromClass)
+            ApplyOps(cache, EditAffixInflectionClassesComposer.Build(cache, new(formId, [], [cls])));
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var entry = Get<ILexEntry>(cache, entryId);
+            var derivation = cache.ServiceLocator.GetInstance<IMoDerivAffMsaFactory>().Create();
+            entry.MorphoSyntaxAnalysesOC.Add(derivation);
+            derivation.FromPartOfSpeechRA = Get<IPartOfSpeech>(cache, cat);
+            derivation.ToPartOfSpeechRA = Get<IPartOfSpeech>(cache, cat);
+            if (restrictedByFromClass) derivation.FromInflectionClassRA = Get<IMoInflClass>(cache, cls);
+            entry.SensesOS[0].MorphoSyntaxAnalysisRA = derivation;
+            var structure = cache.ServiceLocator.GetInstance<IFsFeatStrucFactory>().Create();
+            derivation.FromMsFeaturesOA = structure;
+            var spec = cache.ServiceLocator.GetInstance<IFsClosedValueFactory>().Create();
+            structure.FeatureSpecsOC.Add(spec);
+            spec.FeatureRA = Get<IFsFeatDefn>(cache, feat);
+            spec.ValueRA = Get<IFsSymFeatVal>(cache, valOne);
+        });
+
+        Assert.Empty(StemInflectionClassFeatureWarnings.FindConflicts(cache, Get<IMoStemMsa>(cache, stemMsa), Get<IMoInflClass>(cache, cls)));
+    }
+
     [Fact]
     public void SubclassInheritsAncestorClassAffixConstraints()
     {
