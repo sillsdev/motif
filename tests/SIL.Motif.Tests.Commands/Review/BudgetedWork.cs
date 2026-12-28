@@ -16,7 +16,6 @@ public sealed class BudgetedWorkCollection
 /// </summary>
 public sealed class BudgetedWork : IDisposable
 {
-    private readonly long _before;
     private static volatile bool _enforced = true;
 
     /// <summary>
@@ -27,7 +26,6 @@ public sealed class BudgetedWork : IDisposable
 
     public BudgetedWork(long headroomBytes)
     {
-        _before = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();
@@ -39,7 +37,8 @@ public sealed class BudgetedWork : IDisposable
     public void Dispose()
     {
         GC.Collect();
-        MemoryBudget.SetHardLimitForTest(_before);
+        // Not the limit found on entry, which may be below what the process holds by now.
+        MemoryBudget.SetHardLimitForTest(MemoryBudget.HostAvailableMemoryBytes!.Value);
         _enforced = true;
     }
 }
