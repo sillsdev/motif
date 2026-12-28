@@ -73,6 +73,11 @@ public static class TrialReviewTextRenderer
             foreach (var reading in losses.NewlyLostReadings)
                 text.AppendLine("Lost reading: " + reading.Word + "; " + reading.ReadingIdentity +
                     (reading.Count is { } copies ? "; " + copies + " lost, " + reading.RemainingReadingCount + " lexicon-backed remaining" : ""));
+            if (losses.LostGoldReadings is null)
+                text.AppendLine("Lost readings of gold words: not judged; this report was made before Motif recorded them.");
+            foreach (var group in losses.LostGoldReadings ?? [])
+                text.AppendLine($"Gold words that lost a reading ({group.Cause}): {group.WordCount}, approved reading lost on {group.ApprovedWordCount}; " +
+                    (group.Reason is { } why ? "declared: " + why : "holding") + " (" + Capped(group.Words) + ")");
             if (losses.RetirementAttestation is { } attestation)
                 text.AppendLine("Retirement multiset of " + attestation.WaivedWords.Count + " waived word(s): " +
                     (attestation.Complete ? "complete" : "incomplete (" + string.Join(", ", attestation.Limitations) + ")") +

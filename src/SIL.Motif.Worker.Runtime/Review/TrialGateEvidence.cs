@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.HandAnalysis;
 using SIL.Motif.Contract.Review;
 
 namespace SIL.Motif.Worker.Runtime.Review;
@@ -8,7 +9,7 @@ internal sealed class TrialGateEvidence
     private readonly HashSet<string> _held = new(StringComparer.Ordinal);
     private readonly HashSet<string> _doubled = new(StringComparer.Ordinal);
     private readonly HashSet<string> _undecided = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _replaced = new(StringComparer.Ordinal);
+    private readonly List<(string Word, ReadingSignature Lost, bool Approved, IReadOnlyList<ReadingSignature> Remaining)> _lost = [];
     private readonly HashSet<string> _noParse = new(StringComparer.Ordinal);
     private readonly HashSet<string> _approved = new(StringComparer.Ordinal);
     private readonly List<TrialLostReading> _readings = [];
@@ -160,6 +161,8 @@ internal sealed class TrialGateEvidence
         bool Unapproved(ReadingRow reading) => !reading.ExpectationIds.Any(approved.Contains);
         var before = readings.Where(reading => reading.Side == Side.Before).ToArray();
         var after = readings.Where(reading => reading.Side == Side.After).ToArray();
+        // A word left with no reading is a lost word, which --expect-loss alone declares.
+        if (!outside && after.Length > 0) NoteLostReadings(item.Word, before, after, approved);
 
         var exactBefore = before.Where(HasExactIdentity).DistinctBy(reading => reading.IdentityDigest).ToArray();
         var exactAfter = after.Where(HasExactIdentity).DistinctBy(reading => reading.IdentityDigest).ToArray();
@@ -189,14 +192,59 @@ internal sealed class TrialGateEvidence
             _held.Add(item.Word);
         else if (before.Length > 0 && morePossible && CompetingParse.Gains(unapprovedBefore, mostAfter))
         {
-            // Held: one Baseline Reading kept (same identity or morphemes), all signed. Replaced: none kept.
-            var keepsOne = exactBefore.Any(old => exactAfter.Any(now =>
-                now.IdentityDigest == old.IdentityDigest || SameMorphemesIgnoringFeatures(old, now)));
-            var allSigned = novelUnsignedBefore.Length == 0 && novelUnsignedAfter.Length == 0;
-            if (keepsOne && allSigned) _held.Add(item.Word);
-            else if (allSigned) _replaced.Add(item.Word);
+            if (novelUnsignedBefore.Length == 0 && novelUnsignedAfter.Length == 0) _held.Add(item.Word);
             else _undecided.Add(item.Word);
         }
+    }
+
+    private void NoteLostReadings(string word, ReadingRow[] before, ReadingRow[] after, IReadOnlySet<string> approved)
+    {
+        static ReadingSignature[] Signed(ReadingRow[] rows) =>
+            [.. rows.Where(reading => HasExactIdentity(reading) && reading.Signature is not null).Select(reading => reading.Signature!)];
+        var remaining = Signed(after);
+        foreach (var lost in LostReadingPairing.Unpaired(Signed(before), remaining))
+        {
+            var rows = before.Where(reading => reading.Signature?.Id == lost.Id).ToArray();
+            // The same morphemes under new feature values are the same reading.
+            if (after.Any(now => now.Signature is { } signature && before.All(old => old.Signature?.Id != signature.Id) &&
+                    rows.Any(old => SameMorphemesIgnoringFeatures(old, now))))
+                continue;
+            // An unsigned reading with the same morphology may be this one, so the loss is not measured.
+            if (after.Any(now => !HasExactIdentity(now) && rows.Any(old => SameMorphology(old, now))))
+                _undecided.Add(word);
+            else
+                _lost.Add((word, lost, rows.Any(row => row.ExpectationIds.Any(approved.Contains)), remaining));
+        }
+    }
+
+    /// <summary>
+    /// The lost readings of gold words by cause under <paramref name="declared"/>: the declared groups first, then those
+    /// nothing covers, most words first. <c>Held</c> names the words with an uncovered loss and <c>Covered</c> the words
+    /// whose every loss is declared.
+    /// </summary>
+    internal (IReadOnlyList<TrialLostCause> Causes, IReadOnlyList<string> Held, IReadOnlyList<string> Covered) LostCauses(
+        IReadOnlyList<(string Cause, string Reason)> declared)
+    {
+        var groups = new Dictionary<(string Cause, string? Reason), (SortedSet<string> Words, HashSet<string> Approved)>();
+        var held = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var (word, lost, approved, remaining) in _lost)
+        {
+            var match = declared.FirstOrDefault(item => LostReadingCauses.Contains(lost, item.Cause));
+            var key = match.Cause is null ? (LostReadingCauses.Of(lost, remaining), (string?)null) : (match.Cause, match.Reason);
+            if (match.Cause is null) held.Add(word);
+            if (!groups.TryGetValue(key, out var group))
+                groups[key] = group = (new SortedSet<string>(StringComparer.Ordinal), new HashSet<string>(StringComparer.Ordinal));
+            group.Words.Add(word);
+            if (approved) group.Approved.Add(word);
+        }
+        var causes = groups
+            .Select(pair => new TrialLostCause(pair.Key.Cause, pair.Value.Words.Count,
+                pair.Value.Words.Take(TrialGateEvaluation.MaxNamedHeldWords).ToArray(), pair.Value.Approved.Count, pair.Key.Reason))
+            .OrderByDescending(group => group.Reason is not null).ThenByDescending(group => group.ApprovedWordCount)
+            .ThenByDescending(group => group.WordCount).ThenBy(group => group.Cause, StringComparer.Ordinal).ToArray();
+        var covered = _lost.Select(item => item.Word).Where(word => !held.Contains(word)).Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal).ToArray();
+        return (causes, [.. held], covered);
     }
 
     private static ReadingRow[] DistinctMorphology(IEnumerable<ReadingRow> readings)
@@ -240,9 +288,6 @@ internal sealed class TrialGateEvidence
     internal IReadOnlyList<string> DoubledWords => _doubled.Except(_held).Order(StringComparer.Ordinal).ToArray();
 
     internal bool HoldIdentityUnavailable => _undecided.Count > 0;
-
-    /// <summary>Approved words that keep no Baseline Reading and gain more; every Reading has an exact identity.</summary>
-    internal IReadOnlyList<string> BaselineReplacedWords => _replaced.Order(StringComparer.Ordinal).ToArray();
 
     /// <summary>Approved words whose possible new second reading cannot be decided because a Reading lacks an exact identity.</summary>
     internal IReadOnlyList<string> HoldUndecidedWords => _undecided.Order(StringComparer.Ordinal).ToArray();

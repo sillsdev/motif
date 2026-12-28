@@ -555,7 +555,8 @@ public static class CheckCommand
         Add(gate.HeldWords, TrialGateEvaluation.HeldHold);
         Add(gate.DoubledWords, TrialGateEvaluation.DoubledHold);
         Add(gate.HoldUndecidedWords, TrialGateEvaluation.UnidentifiedHold);
-        Add(gate.BaselineReplacedWords, TrialGateEvaluation.ReplacedHold);
+        var lostReadings = gate.LostCauses([]);
+        if (lostReadings.Held.Count > 0) holds.Add(TrialGateEvaluation.LostReadingsHold(lostReadings.Causes, lostReadings.Held));
         if (work.OverLimit == true) holds.Add(TrialGateEvaluation.WorkHold());
 
         static string Named(TrialHold hold, string what, string remedy)
@@ -571,8 +572,7 @@ public static class CheckCommand
             TrialHoldKind.DoubledWords => Named(hold, "outside the approved words have a new double reading", Declare),
             TrialHoldKind.UnidentifiedReading => Named(hold, "may have a new second reading, but a reading has no exact identity",
                 "Approve the added reading to settle it."),
-            TrialHoldKind.BaselineReplaced => Named(hold, "keep none of their readings and gain more",
-                "Keep a reading, drop the word from its gold set, or approve the replacing reading."),
+            TrialHoldKind.LostGoldReadings => TrialGateEvaluation.LostReadingsReason(hold.Causes!, lostReadings.Held),
             TrialHoldKind.ParserWork => TrialGateEvaluation.WorkRise(work) +
                 " A Trial holds on it unless its --expect-work \"<reason>\" declares the rise.",
             _ => throw new InvalidOperationException("A check does not judge the hold " + hold.Kind + "."),

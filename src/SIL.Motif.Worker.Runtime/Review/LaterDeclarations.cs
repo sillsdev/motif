@@ -61,6 +61,22 @@ internal static class LaterDeclarations
             : open.Select(item => item.Word + "\t" + item.Reason), queued.ExpectedOpen);
         Declare(TrialDeclarationKinds.ExpectedCapped, request.ExpectedCapped is null ? null
             : Words(request.ExpectedCapped), queued.ExpectedCapped);
+        var (causes, causeError) = LostReadingCauses.Parse(request.ExpectedLostReadings);
+        if (causeError is not null) throw new TrialGoldDoubledWaiversUnreadableException(causeError);
+        if (request.ExpectedLostReadings is not null)
+        {
+            var lines = causes.Select(item => item.Cause + "\t" + item.Reason).Except(queued.ExpectedLostReadings ?? [], StringComparer.Ordinal)
+                .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+            if (!Lines(result, TrialDeclarationKinds.LostReading).SequenceEqual(lines, StringComparer.Ordinal))
+            {
+                result.RemoveAll(item => item.Kind == TrialDeclarationKinds.LostReading);
+                // A cause names no word, so nothing of it can be left unmeasured.
+                if (lines.Length > 0)
+                    result.Add(new TrialLaterDeclaration(TrialDeclarationKinds.LostReading,
+                        request.DeclaredBy ?? throw new InvalidOperationException("A declaration needs the identity that makes it."),
+                        now, lines, []));
+            }
+        }
         // A reason names no word, so it is kept as written and nothing of it can be left unmeasured.
         if (request.ExpectedWork?.Trim() is { Length: > 0 } reason && queued.ExpectedWork is null &&
             !Lines(result, TrialDeclarationKinds.ExpectedWork).SequenceEqual([reason], StringComparer.Ordinal))

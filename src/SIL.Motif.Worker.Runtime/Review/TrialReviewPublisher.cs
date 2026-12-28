@@ -30,7 +30,8 @@ namespace SIL.Motif.Worker.Runtime.Review;
 /// <remarks>Each kind given replaces that kind on the newest report; the queued Trial's declarations always stand.</remarks>
 public sealed record ReviewPublishRequest(string JobId, IReadOnlyList<string>? ExpectedLosses = null,
     IReadOnlyList<string>? ExpectedGoldDoubled = null, IReadOnlyList<string>? ExpectedCapped = null, string? DeclaredBy = null,
-    IReadOnlyList<string>? ExpectedOpen = null, string? ExpectedWork = null);
+    IReadOnlyList<string>? ExpectedOpen = null, string? ExpectedWork = null,
+    IReadOnlyList<string>? ExpectedLostReadings = null);
 
 /// <summary>Produces a frozen report from the exact input and evidence retained by one Trial.</summary>
 public sealed class TrialReviewPublisher(MotifDatabase database)
@@ -38,7 +39,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
     /// <summary>Runs between building a report and storing it, so a test can publish in that window.</summary>
     internal static readonly AsyncLocal<Action?> BeforeStoringForTests = new();
 
-    private const string Algorithm = "review-v6";
+    private const string Algorithm = "review-v7";
 
     /// <summary>Lets a test publish as an earlier counting rule did.</summary>
     internal static readonly AsyncLocal<string?> AlgorithmForTests = new();
@@ -431,11 +432,6 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         if (undecided.Count > 0)
             limitations.Add(new Limitation(TrialGateEvaluation.HoldIdentityUnavailable, ["wordforms"],
                 TrialGateEvaluation.IdentityUnavailableReason(undecided), undecided));
-        // Replaced Baseline Readings are not waivable; the limitation names the words.
-        var replaced = named.BaselineReplacedWords;
-        if (replaced.Count > 0)
-            limitations.Add(new Limitation(TrialGateEvaluation.BaselineReplaced, ["wordforms"],
-                TrialGateEvaluation.BaselineReplacedReason(replaced), replaced));
         foreach (var code in facts.Findings?.Limitations.Where(code => code is not ("warnings-unavailable" or "parsimony-unavailable")) ?? [])
             limitations.Add(new Limitation(code, ["warnings", "parsimony"], code, []));
         if (inputs.OmittedSetIds.Count > 0)
@@ -475,8 +471,15 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var attestation = retirement.Attestation(digest);
         var judged = AfterTrialLossDeclaration.Judge(declaredAfter, retirement.Rows, retirement);
         var excusedAfter = judged.Excused;
+        var (declaredCauses, causeError) = LostReadingCauses.Parse(
+            [.. input.ExpectedLostReadings ?? [], .. LaterDeclarations.Lines(later, TrialDeclarationKinds.LostReading)]);
+        if (causeError is not null) throw new TrialGoldDoubledWaiversUnreadableException("The Trial's lost-reading declarations are unreadable: " + causeError);
+        var lostReadings = named.LostCauses(declaredCauses);
         var expectedLosses = startLosses.Concat(excusedAfter).ToArray();
-        var losses = named.Losses with { RetirementAttestation = attestation, PartialLosses = partialLosses.Summary(expectedLosses) };
+        var losses = named.Losses with
+        {
+            RetirementAttestation = attestation, PartialLosses = partialLosses.Summary(expectedLosses), LostGoldReadings = lostReadings.Causes,
+        };
         if (retirement.Rows.Count > 0)
             losses = losses with { NewlyLostReadings = losses.NewlyLostReadings.Concat(retirement.Rows)
                 .OrderBy(item => item.Word, StringComparer.Ordinal).ThenBy(item => item.ReadingIdentity, StringComparer.Ordinal)
@@ -518,7 +521,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             LaterDeclarations = later.Count == 0 ? null : later };
         report = report with { Gate = TrialGateEvaluation.GateOf(new AvailableTrialResult(report), expectedLosses,
             new TrialGateEvaluation.GateWords(losses.Words, named.BlockingStoppedWords) { ChangedCanaryWords = [.. changedCanary], UncomparableCanaryWords = [.. uncomparableCanary],
-                UnjudgedOpenWords = [.. unjudgedOpen],
+                UnjudgedOpenWords = [.. unjudgedOpen], LostReadingWords = lostReadings.Held,
+                DeclaredReadingWords = [.. lostReadings.Covered.Except(losses.NewNoParseWords, StringComparer.Ordinal)],
                 PolicyReason = DeclaredTrialGateEvaluation.Reason(inputs, summary, requiredIncomplete, unmeasuredForms, accepted,
                     provingSets, parsimony) }) };
         // Estimate strictly from the sparse rows persisted to SQLite, never the discarded full in-memory ledger.

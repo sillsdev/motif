@@ -114,6 +114,9 @@ public sealed record TrialJobInput(
     public string? ExpectedWork { get; init; }
 
     /// <summary>The words the author expects to stop on a parser budget (work or memory limit), frozen when this Trial was queued.</summary>
+    [JsonPropertyName("expectedLostReadings"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? ExpectedLostReadings { get; init; }
+
     [JsonPropertyName("expectedCapped"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? ExpectedCapped { get; init; }
 

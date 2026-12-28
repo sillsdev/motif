@@ -330,6 +330,7 @@ public static class JobCommands
                     ExpectedGain = request.ExpectedGain?.ToArray(),
                     ExpectedOpen = request.ExpectedOpen?.ToArray(),
                     ExpectedWork = request.ExpectedWork,
+                    ExpectedLostReadings = request.ExpectedLostReadings?.ToArray(),
                     NoBackground = request.NoBackground,
                     BudgetSeconds = request.BudgetSeconds,
                     Sample = request.Affected is not null ? TrialSampleKind.Affected : TrialSampleKind.Stratified,

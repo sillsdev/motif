@@ -1361,7 +1361,7 @@ try
             break;
 
         case "trial":
-            const string TrialUsage = "Usage: motif trial --project <fwdata> <proposalId> [--scope auto|affected|all] [--max-words <N|all>] [--max-seconds <seconds>] [--wait-timeout-ms <ms>] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-gain <file>] [--expect-open <file>] [--expect-work <reason>] [--cost-top <n>] [--verbose] [--json]";
+            const string TrialUsage = "Usage: motif trial --project <fwdata> <proposalId> [--scope auto|affected|all] [--max-words <N|all>] [--max-seconds <seconds>] [--wait-timeout-ms <ms>] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-gain <file>] [--expect-open <file>] [--expect-work <reason>] [--expect-lost-reading <file>] [--cost-top <n>] [--verbose] [--json]";
             var trialParsed = CliOptionParser.Parse(SyntaxFor("trial"), rest, enforceGroups: false);
             if (!trialParsed.Ok)
                 return Usage(TrialUsage, asJson);
@@ -1429,6 +1429,18 @@ try
                 if (openLines is null) return Usage(openProblem!, asJson);
                 expectedOpen = openLines;
             }
+            IReadOnlyList<string>? expectedLostReadings = null;
+            if (trialParsed.TryGetValue("expect-lost-reading", out var lostReadingPath))
+            {
+                if (GuardInputRead(lostReadingPath, trialProject, "expect-lost-reading") is { } lostReadingRefused)
+                {
+                    result = RenderCommand(CommandOutcome<object>.Refused(lostReadingRefused));
+                    break;
+                }
+                var (lostLines, lostProblem) = DeclaredReadingChanges.ReadLostReadings(lostReadingPath);
+                if (lostLines is null) return Usage(lostProblem!, asJson);
+                expectedLostReadings = lostLines;
+            }
             var expectedWork = trialParsed.GetValue("expect-work");
             if (TrialGateEvaluation.WorkReasonProblem(expectedWork) is { } reasonProblem)
                 return Usage(reasonProblem, asJson);
@@ -1478,7 +1490,8 @@ try
                 var queued = InCommandJobs.Trial(
                     new EnqueueTrialRequest(
                         trialProject, CliProductVersion(), trialProposalId, trialParsed.GetValue("scope"))
-                    { BudgetSeconds = trialBudgetSeconds, MaxWords = trialMaxWords, ExpectedLosses = expectedLosses, ExpectedGoldDoubled = expectedGoldDoubled, ExpectedCapped = expectedCapped, ExpectedGain = expectedGain, ExpectedOpen = expectedOpen, ExpectedWork = expectedWork },
+                    { BudgetSeconds = trialBudgetSeconds, MaxWords = trialMaxWords, ExpectedLosses = expectedLosses, ExpectedGoldDoubled = expectedGoldDoubled, ExpectedCapped = expectedCapped, ExpectedGain = expectedGain, ExpectedOpen = expectedOpen, ExpectedWork = expectedWork,
+                      ExpectedLostReadings = expectedLostReadings },
                     new InCommandRun(ResolveRoot(), JobRunnerLaunchOptions.ResolveParserPath()),
                     BaselineMode.BestEffort, cancellationToken,
                     onQueued: frozen =>

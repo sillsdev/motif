@@ -135,10 +135,11 @@ public sealed record Receipt(
 /// <param name="LaterDeclarations">What was declared after the Trial finished, and by whom; null when nothing was.</param>
 /// <param name="ExpectedOpen">The words declared as meant to stay without a reading, each as the word, a tab and the reason; null when none.</param>
 /// <param name="ExpectedWork">The declared reason for parser work above the limit; null when nothing needed one.</param>
+/// <param name="LostReadings">The declared causes of lost gold-word readings, each with its number of words; null when none.</param>
 public sealed record TrialGateWaiver(string ReportId, string ReportDigest, IReadOnlyList<WaivedLoss> Losses,
     IReadOnlyList<string>? GoldDoubled = null, string? DeclaredSetsDigest = null, IReadOnlyList<string>? ExpectedCapped = null,
     IReadOnlyList<TrialLaterDeclaration>? LaterDeclarations = null, IReadOnlyList<string>? ExpectedOpen = null,
-    string? ExpectedWork = null);
+    string? ExpectedWork = null, IReadOnlyList<SIL.Motif.Contract.Review.TrialLostCause>? LostReadings = null);
 
 /// <summary>One waived word: when it was declared, what was named and which Readings the Trial saw it lose.</summary>
 /// <param name="Word">The waived word.</param>

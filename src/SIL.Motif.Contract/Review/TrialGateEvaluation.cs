@@ -12,9 +12,6 @@ public static class TrialGateEvaluation
     /// <summary>Identifies reports that cannot determine whether an approved word gained an unapproved second Reading.</summary>
     public const string HoldIdentityUnavailable = "reading-hold-identity-unavailable";
 
-    /// <summary>Identifies reports where an approved word keeps no Baseline Reading and gains more; every Reading has an exact identity.</summary>
-    public const string BaselineReplaced = "reading-baseline-replaced";
-
     /// <summary>Named losses and words that finished in the Baseline whose candidate search stopped.</summary>
     public sealed record GateWords(IReadOnlyList<string>? LostWords, IReadOnlyList<string>? StoppedWords)
     {
@@ -26,6 +23,12 @@ public static class TrialGateEvaluation
 
         /// <summary>Approved or gold words with no reading whose parse, before or after the change, did not finish.</summary>
         public IReadOnlyList<string> UnjudgedOpenWords { get; init; } = [];
+
+        /// <summary>Gold words that lost a reading no declaration covers.</summary>
+        public IReadOnlyList<string> LostReadingWords { get; init; } = [];
+
+        /// <summary>Words whose every lost reading is declared by cause; their lost approved readings need no other declaration.</summary>
+        public IReadOnlyList<string> DeclaredReadingWords { get; init; } = [];
 
         /// <summary>Why the project's declared gate sets or gate policy hold the Trial; named ahead of words with no reading.</summary>
         public string? PolicyReason { get; init; }
@@ -95,8 +98,8 @@ public static class TrialGateEvaluation
         TrialHoldKind.UnnamedLostWords, TrialHoldKind.LostWords, TrialHoldKind.NoCorpusWords, TrialHoldKind.NoBaselineParse,
         TrialHoldKind.MaxWords, TrialHoldKind.NoMeasuredWords, TrialHoldKind.NotMeasuredCases, TrialHoldKind.RunInterrupted,
         TrialHoldKind.ChangedCanaryWords, TrialHoldKind.StoppedWords, TrialHoldKind.StoppedCases,
-        TrialHoldKind.UncomparableCanaryWords, TrialHoldKind.HeldWords, TrialHoldKind.UnidentifiedReading,
-        TrialHoldKind.BaselineReplaced, TrialHoldKind.GatePolicy, TrialHoldKind.UnjudgedOpenWords, TrialHoldKind.OpenWords,
+        TrialHoldKind.UncomparableCanaryWords, TrialHoldKind.LostGoldReadings, TrialHoldKind.HeldWords, TrialHoldKind.UnidentifiedReading,
+        TrialHoldKind.GatePolicy, TrialHoldKind.UnjudgedOpenWords, TrialHoldKind.OpenWords,
         TrialHoldKind.DoubledWords, TrialHoldKind.ParserWork,
     ];
 
@@ -104,7 +107,7 @@ public static class TrialGateEvaluation
     private static readonly TrialHoldKind[] AlwaysExplained =
     [
         TrialHoldKind.GatePolicy, TrialHoldKind.UnjudgedOpenWords, TrialHoldKind.UncomparableCanaryWords,
-        TrialHoldKind.ChangedCanaryWords, TrialHoldKind.NoCorpusWords,
+        TrialHoldKind.ChangedCanaryWords, TrialHoldKind.NoCorpusWords, TrialHoldKind.LostGoldReadings,
     ];
 
     // The entry a hold has in the reason's list.
@@ -122,12 +125,11 @@ public static class TrialGateEvaluation
         TrialHoldKind.StoppedWords => " stopped word(s) (report.gate.stoppedWords)",
         TrialHoldKind.StoppedCases => " stopped case(s) (report.summary.incomplete)",
         TrialHoldKind.UncomparableCanaryWords => " uncomparable canary word(s) (named below)",
+        TrialHoldKind.LostGoldReadings => " gold word(s) that lost a reading (report.losses.lostGoldReadings)",
         TrialHoldKind.HeldWords => " word(s) with a new second reading (report.heldWords)",
         TrialHoldKind.DoubledWords => " word(s) outside the approved words with a new double reading (report.doubledWords)",
         TrialHoldKind.UnidentifiedReading =>
             " word(s) with an unidentified second reading (report.limitations, " + HoldIdentityUnavailable + ")",
-        TrialHoldKind.BaselineReplaced =>
-            " word(s) whose Baseline reading was replaced (report.limitations, " + BaselineReplaced + ")",
         TrialHoldKind.GatePolicy => " declared word set or gate policy hold (named below)",
         TrialHoldKind.UnjudgedOpenWords => " word(s) with no reading whose parse did not finish (named below)",
         TrialHoldKind.OpenWords => " approved or gold word(s) with no reading (report.openWords)",
@@ -152,10 +154,29 @@ public static class TrialGateEvaluation
     public static TrialHold UnidentifiedHold(IReadOnlyList<string> words) => new(TrialHoldKind.UnidentifiedReading, words.Count,
         Sample(words), "Approve the added reading, then run a fresh Trial.", null);
 
-    /// <summary>The hold for approved words that keep no Baseline reading and gain more.</summary>
-    public static TrialHold ReplacedHold(IReadOnlyList<string> words) => new(TrialHoldKind.BaselineReplaced, words.Count,
-        Sample(words),
-        "Keep a Baseline reading, drop the word from its gold set, or approve the replacing reading and run a fresh Trial.", null);
+    /// <summary>The most causes of lost readings the gate reason names; the report lists them all.</summary>
+    public const int MaxNamedLostCauses = 10;
+
+    /// <summary>The hold for gold words that keep a reading but lost another that no declaration covers.</summary>
+    public static TrialHold LostReadingsHold(IReadOnlyList<TrialLostCause> causes, IReadOnlyList<string> words) =>
+        new(TrialHoldKind.LostGoldReadings, words.Count, Sample(words),
+            "Fix the change, or declare what the lost readings have in common: `" + RefreshReport + " --expect-lost-reading <file>`.",
+            "--expect-lost-reading") { Causes = causes };
+
+    /// <summary>The gate reason for lost readings of gold words: each cause with its words and the line that declares it.</summary>
+    public static string LostReadingsReason(IReadOnlyList<TrialLostCause> causes, IReadOnlyList<string> words)
+    {
+        var named = causes.Take(MaxNamedLostCauses).Select(group => string.Create(CultureInfo.InvariantCulture,
+            $"{group.WordCount} word(s), ") + (group.ApprovedWordCount > 0
+                ? string.Create(CultureInfo.InvariantCulture, $"APPROVED reading lost on {group.ApprovedWordCount}")
+                : "no approved reading lost") + " (" + string.Join(", ", group.Words.Take(3)) + "), declare with the line \"" +
+            group.DeclarationLine("<reason>").Replace("\t", "<TAB>", StringComparison.Ordinal) + "\"");
+        var more = causes.Count - MaxNamedLostCauses;
+        return words.Count + " gold word(s) lost a reading: " + string.Join("; ", named) +
+            (more > 0 ? "; and " + more + " more cause(s)" : "") +
+            ". Fix the change, or put those lines in a file and run `" + RefreshReport +
+            " --expect-lost-reading <file>`, which parses nothing again.";
+    }
 
     /// <summary>The hold for parser work above the limit.</summary>
     public static TrialHold WorkHold() => new(TrialHoldKind.ParserWork, 1, [],
@@ -173,7 +194,7 @@ public static class TrialGateEvaluation
                     "Fix the change, or declare the intended losses: `" + RefreshReport + " --expect-loss <file>`.",
                     Sample(gate.UnexpectedLosses), "--expect-loss"),
                 gate.UnexpectedLosses.Count + " measured word(s) lost their analysis or a confirmed reading and were not listed as expected losses.");
-        else if (gate.LostWords > 0 && gate.ExpectedLosses.Count == 0)
+        else if (gate.LostWords > 0 && gate.ExpectedLosses.Count == 0 && words.DeclaredReadingWords.Count == 0)
             yield return new(Hold(TrialHoldKind.UnnamedLostWords, gate.LostWords, "Refresh the report or rerun the Trial."),
                 "Exact named losses are unavailable. Refresh the report from retained evidence or rerun the Trial.");
         if (report.Affected is { UniverseWords: 0 })
@@ -226,13 +247,14 @@ public static class TrialGateEvaluation
         if (words.UncomparableCanaryWords.Count > 0)
             yield return new(Hold(TrialHoldKind.UncomparableCanaryWords, words.UncomparableCanaryWords.Count, CanaryRemedy,
                 Sample(words.UncomparableCanaryWords)), CanaryReason(words.UncomparableCanaryWords, UncomparableCanary));
+        if (report.Losses?.LostGoldReadings?.Where(group => group.Reason is null).ToArray() is { Length: > 0 } causes)
+            yield return new(LostReadingsHold(causes, words.LostReadingWords), LostReadingsReason(causes, words.LostReadingWords));
         if (report.HeldWords is { Count: > 0 } held)
             yield return new(HeldHold(held), HeldReason(held));
         if (report.DoubledWords is { Count: > 0 } doubled)
             yield return new(DoubledHold(doubled), DoubledReason(doubled));
-        foreach (var limitation in report.Limitations.Where(item => item.Code is HoldIdentityUnavailable or BaselineReplaced))
-            yield return new(limitation.Code == BaselineReplaced
-                ? ReplacedHold(limitation.EvidenceRefs) : UnidentifiedHold(limitation.EvidenceRefs), limitation.Text);
+        foreach (var limitation in report.Limitations.Where(item => item.Code == HoldIdentityUnavailable))
+            yield return new(UnidentifiedHold(limitation.EvidenceRefs), limitation.Text);
         if (words.PolicyReason is { } policy)
             yield return new(Hold(TrialHoldKind.GatePolicy, 1,
                 "Change the Proposal, the declared word sets or the gate policy, then run a fresh Trial."), policy);
@@ -339,11 +361,6 @@ public static class TrialGateEvaluation
         "Reading identity is unavailable for a possible new second reading on " + words.Count + " approved word(s): " +
         string.Join(", ", words) + ". Approve the added reading, then run a fresh Trial.";
 
-    /// <summary>The reason for approved words that keep no Baseline reading and gain more.</summary>
-    public static string BaselineReplacedReason(IReadOnlyList<string> words) =>
-        "Approved word(s) keep no Baseline reading and gain more: " + words.Count + " (" + string.Join(", ", words) +
-        "). Keep a Baseline reading, drop the word from its gold set, or approve the replacing reading and run a fresh Trial.";
-
     private static TrialGate Count(AvailableTrialResult result, IReadOnlyCollection<string> expectedLosses, GateWords words)
     {
         ArgumentNullException.ThrowIfNull(result);
@@ -357,7 +374,9 @@ public static class TrialGateEvaluation
         // A loss the report cannot name stays unexpected: only a listed word is excused.
         var listed = lost is { } all && all.Length >= flaggedCount ? all : null;
         var matched = listed?.Where(word => expected.Contains(Key(word))).Order(StringComparer.Ordinal).ToArray() ?? [];
-        var unexpected = listed?.Where(word => !expected.Contains(Key(word))).Order(StringComparer.Ordinal).ToArray() ?? [];
+        var declared = words.DeclaredReadingWords.Select(Key).ToHashSet(StringComparer.Ordinal);
+        var unexpected = listed?.Where(word => !expected.Contains(Key(word)) && !declared.Contains(Key(word)))
+            .Order(StringComparer.Ordinal).ToArray() ?? [];
         // The state and reason come from the holds.
         return new TrialGate(TrialGateState.Green, null, lostCount, matched, unexpected, stopped);
     }

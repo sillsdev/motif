@@ -41,8 +41,21 @@ public sealed class TrialGateReasonTextTests
         ("held", f => f with { Report = f.Report with { HeldWords = [.. Enumerable.Range(10, 25).Select(i => "h" + i)] } }),
         ("unidentified", f => Limit(f, TrialGateEvaluation.HoldIdentityUnavailable,
             TrialGateEvaluation.IdentityUnavailableReason(["i"]), ["i"])),
-        ("replaced", f => Limit(f, TrialGateEvaluation.BaselineReplaced,
-            TrialGateEvaluation.BaselineReplacedReason(["r"]), ["r"])),
+        ("lost-reading", f => f with
+        {
+            Words = f.Words with { LostReadingWords = ["r", "s"] },
+            Report = f.Report with
+            {
+                Losses = new TrialLosses([], [], [])
+                {
+                    LostGoldReadings =
+                    [
+                        new TrialLostCause("allomorph:a1", 2, ["r", "s"], 1, null),
+                        new TrialLostCause("msa:m1", 1, ["r"], 0, "meant"),
+                    ],
+                },
+            },
+        }),
         ("policy", f => f with { Words = f.Words with { PolicyReason = "The project's declared gain gate holds this Trial." } }),
         ("policy-fresh", f => f with { Words = f.Words with { PolicyReason = "A set is wrong, then run a fresh Trial." } }),
         ("unjudged", f => f with { Words = f.Words with { UnjudgedOpenWords = ["slow"] } }),
@@ -62,9 +75,9 @@ public sealed class TrialGateReasonTextTests
     [
         "lost open held doubled changed-canary no-row",
         "no-text changed-canary uncomparable unjudged policy",
-        "policy-fresh unjudged replaced",
+        "policy-fresh unjudged lost-reading",
         "no-words not-measured interrupted stopped",
-        "stopped-budget stopped uncomparable held unidentified replaced policy unjudged open doubled work",
+        "stopped-budget stopped uncomparable held unidentified lost-reading policy unjudged open doubled work",
         string.Join(' ', Holds.Select(hold => hold.Name)),
     ];
 

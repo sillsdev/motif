@@ -762,6 +762,81 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
             : planned)],
     };
 
+    private static TrialLostCause[] Holding(AvailableTrialResult result) =>
+        [.. result.Report.Losses!.LostGoldReadings!.Where(group => group.Reason is null)];
+
+    [Theory]
+    [InlineData(new[] { 1 })]
+    [InlineData(new[] { 1, 3 })]
+    public void AGoldWordThatLosesAReadingAndKeepsAnotherHoldsEvenAtAnEqualCount(int[] after)
+    {
+        var report = ReportOf([Word("w", [1, 2], after)], Gold("w"));
+
+        var hold = Assert.Single(report.Report.Gate!.Holds!, item => item.Kind == TrialHoldKind.LostGoldReadings);
+        Assert.Equal("--expect-lost-reading", hold.Waiver);
+        var cause = Assert.Single(hold.Causes!);
+        Assert.Equal((1L, 0L), (cause.WordCount, cause.ApprovedWordCount));
+        Assert.Equal(["w"], cause.Words);
+        Assert.Contains(cause.Cause + "<TAB><reason>", report.Report.Gate.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ALostReadingOfAWordOutsideTheGoldWordsHoldsNothing()
+    {
+        var report = ReportOf([Word("w", [1, 2], [1])], inputs => inputs);
+
+        Assert.Equal(TrialGateState.Green, report.Report.Gate!.State);
+        Assert.Empty(report.Report.Losses!.LostGoldReadings!);
+    }
+
+    [Fact]
+    public void OneDeclaredCauseClearsEveryWordThatLostItAndNoOtherCauseAndNoLostWord()
+    {
+        using var fixture = new SqliteProjectFixture();
+        var proposal = Publish(fixture.Project,
+            [Word("one", [1, 2], [1]), Word("two", [3, 2], [3]), Word("other", [1, 4], [1]), Word("gone", [2], [])],
+            memberships: Gold("one", "two", "other", "gone"));
+        var first = Read(fixture.Project, proposal);
+        var shared = Assert.Single(Holding(first), group => group.WordCount == 2);
+        Assert.Equal(["one", "two"], shared.Words);
+        var file = Path.Combine(fixture.Root, "lost.txt");
+        File.WriteAllLines(file, [shared.DeclarationLine("the affix is retired")]);
+
+        var refreshed = ProposalTrialReads.Run(
+            new ProposalTrialRequest(fixture.Project, proposal, RefreshReport: true, ExpectLostReading: file), TestActors.Person);
+
+        Assert.True(refreshed.Succeeded, refreshed.Refusal?.Message);
+        var report = Read(fixture.Project, proposal);
+        Assert.Equal(["other"], Assert.Single(Holding(report)).Words);
+        var declared = Assert.Single(report.Report.Losses!.LostGoldReadings!, group => group.Reason is not null);
+        Assert.Equal(("the affix is retired", 2L), (declared.Reason, declared.WordCount));
+        Assert.Equal(TrialGateState.Loss, report.Report.Gate!.State);
+        Assert.Equal(["gone"], report.Report.Gate.UnexpectedLosses);
+    }
+
+    [Fact]
+    public void ALineThatNamesNoCauseIsRefused()
+    {
+        using var fixture = new SqliteProjectFixture();
+        var proposal = Publish(fixture.Project, [Word("w", [1, 2], [1])], memberships: Gold("w"));
+        var file = Path.Combine(fixture.Root, "lost.txt");
+        File.WriteAllLines(file, ["w\tintended"]);
+
+        var refused = ProposalTrialReads.Run(
+            new ProposalTrialRequest(fixture.Project, proposal, RefreshReport: true, ExpectLostReading: file), TestActors.Person);
+
+        Assert.False(refused.Succeeded);
+        Assert.Contains("--expect-lost-reading line 1", refused.Refusal!.Message, StringComparison.Ordinal);
+    }
+
+    private static AvailableTrialResult Read(string project, string proposal)
+    {
+        var read = TrialReviewReads.ReadJobAfterWait(project, MotifProductVersion.CurrentText, proposal, "job/held",
+            TimeSpan.FromMinutes(1));
+        Assert.True(read.Succeeded, read.Refusal?.Message);
+        return Assert.IsType<AvailableTrialResult>(read.Value);
+    }
+
     private static Func<FrozenReviewInputs, FrozenReviewInputs> Approved(string word) => inputs => inputs with
     {
         Cases = [.. inputs.Cases.Select(planned => planned.Word == word

@@ -1656,7 +1656,7 @@ public static class CommandCatalog
                 "proposal trial --project <fwdata> <proposalId> --latest [--json]",
                 "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] --out <file.jsonl> [--force] [--select <report|rows|stopped,...|open>] [--expect-retired <file>] [--expect-added <file>] [--max-doubled <n>] [--max-doubled-frac <0-1>] [--expect-gold-doubled <file>] [--keep-case] [--write-receipt <file>] [--json]",
                 "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] (--expect-retired <file> | --expect-added <file> | --max-doubled <n> | --max-doubled-frac <0-1> | --expect-gold-doubled <file>)... [--keep-case] [--write-receipt <file>] [--json]",
-                "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] --refresh-report [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-open <file>] [--expect-work <reason>] [--expect-declared-sets <digest>] [--out <file.jsonl> [--select <report|rows|stopped,...|open>]] [--json]" })
+                "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] --refresh-report [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-open <file>] [--expect-work <reason>] [--expect-lost-reading <file>] [--expect-declared-sets <digest>] [--out <file.jsonl> [--select <report|rows|stopped,...|open>]] [--json]" })
             {
                 Syntax = new CliCommandSyntax("proposal trial",
                 [
@@ -1676,6 +1676,7 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("expect-capped", "<file>"),
                     CliCommandSyntax.Opt("expect-open", "<file>"),
                     CliCommandSyntax.Opt("expect-work", "<reason>"),
+                    CliCommandSyntax.Opt("expect-lost-reading", "<file>"),
                     CliCommandSyntax.Opt("expect-retired", "<file>"),
                     CliCommandSyntax.Opt("expect-added", "<file>"),
                     CliCommandSyntax.Opt("max-doubled", "<n>"),
@@ -1850,6 +1851,7 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("expect-gain", "<file>"),
                     CliCommandSyntax.Opt("expect-open", "<file>"),
                     CliCommandSyntax.Opt("expect-work", "<reason>"),
+                    CliCommandSyntax.Opt("expect-lost-reading", "<file>"),
                     CliCommandSyntax.Opt("cost-top", "<n>"),
                     CliCommandSyntax.Flag("verbose"),
                 ])),

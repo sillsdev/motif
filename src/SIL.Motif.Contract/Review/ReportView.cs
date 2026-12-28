@@ -1754,6 +1754,9 @@ public static class TrialDeclarationKinds
     /// <summary>Words expected to stop on a parser budget, from <c>--expect-capped</c>.</summary>
     public const string ExpectedCapped = "expected-capped";
 
+    /// <summary>Causes of lost gold-word readings declared as intended.</summary>
+    public const string LostReading = "lost-reading";
+
     /// <summary>Words meant to stay without a reading, from <c>--expect-open</c>.</summary>
     public const string Open = "open";
 

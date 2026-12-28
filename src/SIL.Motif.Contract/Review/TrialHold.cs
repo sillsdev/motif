@@ -23,13 +23,13 @@ public enum TrialHoldKind
     [JsonStringEnumMemberName("held-words")] HeldWords,
     [JsonStringEnumMemberName("doubled-words")] DoubledWords,
     [JsonStringEnumMemberName("unidentified-reading")] UnidentifiedReading,
-    [JsonStringEnumMemberName("baseline-replaced")] BaselineReplaced,
     [JsonStringEnumMemberName("gate-policy")] GatePolicy,
     [JsonStringEnumMemberName("unjudged-open-words")] UnjudgedOpenWords,
     [JsonStringEnumMemberName("open-words")] OpenWords,
     [JsonStringEnumMemberName("parser-work")] ParserWork,
     [JsonStringEnumMemberName("dropped-grammar")] DroppedGrammar,
     [JsonStringEnumMemberName("unchecked-grammar")] UncheckedGrammar,
+    [JsonStringEnumMemberName("lost-gold-readings")] LostGoldReadings,
 }
 
 /// <summary>One kind of hold on a Trial's gate, decided once by <see cref="TrialGateEvaluation"/>.</summary>
@@ -47,6 +47,10 @@ public sealed record TrialHold(
     [property: JsonRequired]
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? Waiver) : IJsonOnDeserialized, IJsonOnSerializing
 {
+    /// <summary>The lost readings by cause, for <see cref="TrialHoldKind.LostGoldReadings"/> alone.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<TrialLostCause>? Causes { get; init; }
+
     void IJsonOnDeserialized.OnDeserialized() => Validate();
     void IJsonOnSerializing.OnSerializing() => Validate();
 
