@@ -92,6 +92,8 @@ public sealed partial class PanGlossInvoker
         };
         PanGlossRequest next = rest;
         if (Prepare(ref next, label, wallClockCap, out _) is { } early) return early;
+        // This run has already had its small-lane time, so it does not give up as soon as a fresh one would.
+        using var patient = PanGlossSlotWait.WaitInBackground();
         // The whole batch's deadline, as every word may have to be parsed again.
         var outcome = await AdmitAsync(next, label, cap, PanGlossJobClass.Batch, cancellationToken)
             .ConfigureAwait(false);

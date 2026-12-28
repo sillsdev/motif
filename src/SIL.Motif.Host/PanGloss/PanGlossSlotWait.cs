@@ -71,6 +71,24 @@ public static class PanGlossSlotWait
 
     internal static Scope? Current => Ambient.Value;
 
+    /// <summary>How long a run waits for the slots when neither its scope nor its route says: someone is watching it.</summary>
+    internal static readonly TimeSpan WatchedPatience = TimeSpan.FromSeconds(120);
+
+    /// <summary>The same for a queued background job, and for words moved out of the small lane.</summary>
+    internal static readonly TimeSpan BackgroundPatience = TimeSpan.FromHours(1);
+
+    private static readonly AsyncLocal<bool> AmbientBackground = new();
+
+    internal static TimeSpan Patience => AmbientBackground.Value ? BackgroundPatience : WatchedPatience;
+
+    /// <summary>Gives runs queued from this async flow the background patience until disposed.</summary>
+    internal static IDisposable WaitInBackground()
+    {
+        var previous = AmbientBackground.Value;
+        AmbientBackground.Value = true;
+        return new RestoreBackground(previous);
+    }
+
     /// <summary>
     /// Labels every PanGloss run queued from this async flow until the returned scope is disposed.
     /// </summary>
@@ -122,6 +140,11 @@ public static class PanGlossSlotWait
         public void Dispose() => Ambient.Value = previous;
     }
 
+    private sealed class RestoreBackground(bool previous) : IDisposable
+    {
+        public void Dispose() => AmbientBackground.Value = previous;
+    }
+
     private sealed class RestoreWaitObserver(Action<bool>? previous) : IDisposable
     {
         public void Dispose() => AmbientWaitObserver.Value = previous;
@@ -168,9 +191,9 @@ internal sealed class SlotWaitReporter
 /// <summary>The caller's bounded wait for the machine's PanGloss slots ran out.</summary>
 internal sealed class PanGlossSlotsBusyException(string message) : Exception(message)
 {
-    internal static string MessageFor(TimeSpan waited, PanGlossSlotHolder? holder, DateTime nowUtc) =>
+    internal static string MessageFor(TimeSpan waited, PanGlossSlotHolder? holder, DateTime nowUtc, bool callerSetTheWait) =>
         string.Create(CultureInfo.InvariantCulture,
             $"The machine's PanGloss parser slots stayed busy for {(long)waited.TotalMilliseconds} ms; holder: ") +
         (holder?.Describe(nowUtc) ?? SlotWaitReporter.UnknownHolder) +
-        ". Retry when it finishes or raise --wait-timeout-ms.";
+        (callerSetTheWait ? ". Retry when it finishes or raise --wait-timeout-ms." : ". Retry when it finishes.");
 }

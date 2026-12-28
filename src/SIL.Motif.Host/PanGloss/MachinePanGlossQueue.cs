@@ -137,6 +137,7 @@ public sealed class MachinePanGlossQueue : IDisposable
         {
             Scope = PanGlossSlotWait.Current,
             WaitObserver = PanGlossSlotWait.CurrentWaitObserver,
+            Patience = PanGlossSlotWait.Patience,
             Lane = jobClass == PanGlossJobClass.Small ? _smallLane : _batchLane,
             Words = words,
             OnSmallLane = onSmallLane,
@@ -285,7 +286,7 @@ public sealed class MachinePanGlossQueue : IDisposable
             try
             {
                 lease = await AcquireMachineCapacityAsync(lane, job.JobId, linked.Token, job.OnAdmissionWait,
-                    job.WaitObserver, job.Scope, job.Output)
+                    job.WaitObserver, job.Scope, job.Patience, job.Output)
                     .ConfigureAwait(false);
             }
             catch (PanGlossSlotsBusyException exception)
@@ -379,7 +380,8 @@ public sealed class MachinePanGlossQueue : IDisposable
     }
 
     private async Task<MachineSlotLease> AcquireMachineCapacityAsync(Lane lane, string jobId, CancellationToken cancellationToken,
-        Action<bool>? onAdmissionWait, Action<bool>? waitObserver, PanGlossSlotWait.Scope? scope, object? output)
+        Action<bool>? onAdmissionWait, Action<bool>? waitObserver, PanGlossSlotWait.Scope? scope, TimeSpan patience,
+        object? output)
     {
         // One owner per slot per wait: ownership is per-thread, and per-poll owners would churn threads.
         var slotNames = lane.SlotNames;
@@ -391,6 +393,8 @@ public sealed class MachinePanGlossQueue : IDisposable
         var waitStart = clock.GetTimestamp();
         TimeSpan Waited() => clock.GetElapsedTime(waitStart);
         var nextHolderCheck = TimeSpan.Zero;
+        // Trial's own route decides how long its waits last.
+        var limited = !(scope?.Purpose ?? jobId).StartsWith("trial", StringComparison.Ordinal);
         try
         {
             foreach (var slotName in slotNames)
@@ -439,9 +443,11 @@ public sealed class MachinePanGlossQueue : IDisposable
                         NotifyNotice(notice, output);
                 }
                 // The scope's deadline is a Stopwatch timestamp made where no lane is known, so it stays on the real clock.
-                if (scope?.DeadlineTimestamp is { } deadline && System.Diagnostics.Stopwatch.GetTimestamp() >= deadline)
+                var given = scope?.DeadlineTimestamp;
+                if (given is { } deadline ? System.Diagnostics.Stopwatch.GetTimestamp() >= deadline
+                        : limited && Waited() >= patience)
                     throw new PanGlossSlotsBusyException(PanGlossSlotsBusyException.MessageFor(
-                        Waited(), PanGlossSlotHolder.Read(lane.HolderPath), DateTime.UtcNow));
+                        Waited(), PanGlossSlotHolder.Read(lane.HolderPath), DateTime.UtcNow, callerSetTheWait: given is not null));
                 await Task.Delay(SlotPollInterval, clock, cancellationToken).ConfigureAwait(false);
             }
         }
@@ -584,6 +590,7 @@ public sealed class MachinePanGlossQueue : IDisposable
         public Action<bool>? WaitObserver { get; init; }
         public HeldBatchLease? HeldLease { get; set; }
         public PanGlossSlotWait.Scope? Scope { get; init; }
+        public TimeSpan Patience { get; init; }
         public LinkedListNode<QueuedJob>? Node { get; set; }
         public Lane Lane { get; init; } = null!;
         public int Words { get; init; }
