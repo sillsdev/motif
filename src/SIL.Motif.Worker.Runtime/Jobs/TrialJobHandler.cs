@@ -531,7 +531,7 @@ internal sealed class TrialJobHandler
                 AfterInterrupted?.Invoke(review.Ledger);
             }
             TryDeleteDirectory(scratchRoot);
-            var detail = JobFailureDetail.Serialize(exception);
+            var detail = JobFailureDetail.Serialize(exception, trial: true);
             // A successful terminal status may not carry a failure category, so only Failed gets one here.
             if (JobFailureDetail.Category(exception) is { } category)
                 return new JobOutcome(JobStatus.Failed, category, detail);
@@ -952,7 +952,7 @@ internal sealed class TrialJobHandler
                 review.FreezeReadings();
                 AfterInterrupted?.Invoke(review.Ledger);
             }
-            var detail = JobFailureDetail.Serialize(exception);
+            var detail = JobFailureDetail.Serialize(exception, trial: true);
             if (JobFailureDetail.Category(exception) is { } category)
                 return new JobOutcome(JobStatus.Failed, category, detail);
             return new JobOutcome(JobStatus.CompletedWithAssessmentFailure, JobFailureCategory.None, detail);

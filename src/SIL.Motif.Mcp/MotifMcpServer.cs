@@ -147,6 +147,7 @@ public static class MotifMcpServer
     {
         using var upgrades = SIL.Motif.Host.Store.StoreUpgradeNotices.Begin();
         using var raised = SIL.Motif.Host.Output.InvocationOutput.Begin(null, SIL.Motif.Host.Output.NoticeMode.Collect);
+        using var patience = SIL.Motif.Host.PanGloss.PanGlossSlotWait.WaitAsMcpCall();
         var clock = Stopwatch.StartNew();
         var args = new JsonObject();
         foreach (var (key, value) in arguments ?? new Dictionary<string, JsonElement>())

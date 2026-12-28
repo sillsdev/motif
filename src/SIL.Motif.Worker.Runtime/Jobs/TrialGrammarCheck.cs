@@ -32,6 +32,9 @@ internal static class TrialGrammarCheck
         // A cancelled run is thrown as a cancellation, so the caller can tell its own cancel from the queue closing.
         if (outcome is PanGlossOutcome.Cancelled) throw new OperationCanceledException(cancellationToken);
         if (outcome is PanGlossOutcome.TimedOut) throw new TimeoutException(outcome.Message);
+        // A busy slot fails the job; reported as a check that did not run, the job would carry on.
+        if (outcome is PanGlossOutcome.Unavailable { SlotsBusy: true })
+            throw new AssessorUnavailableException("pangloss", outcome.Message) { SlotsBusyDetail = outcome.Message };
         var output = outcome switch
         {
             PanGlossOutcome.Completed completed => completed.Output,

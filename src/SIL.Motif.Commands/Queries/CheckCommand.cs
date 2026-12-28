@@ -351,6 +351,8 @@ public static class CheckCommand
                 throw new ParserFailure(ParserExecutionRefusal.From(RefusalCodes.CheckParserRefused, project, refused));
             case PanGlossOutcome.MemoryLimit memory:
                 throw new ParserFailure(ParserMemoryRefusal.From(project, memory.Kill));
+            case PanGlossOutcome.Unavailable { SlotsBusy: true } busy:
+                throw new ParserFailure(SlotsBusyRefusal.From(busy.Detail, project));
             case PanGlossOutcome.Unavailable unavailable:
                 throw Failed(RefusalCodes.CheckParserUnavailable, unavailable.Message);
             default:

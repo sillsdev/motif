@@ -162,7 +162,7 @@ public sealed class JobRunnerLoop
         {
             if (Volatile.Read(ref claimLost) == 0 && PersistCleanup())
                 Finish(claimed, JobStatus.Failed, JobFailureDetail.Category(exception) ?? JobFailureCategory.Unknown,
-                    JobFailureDetail.Serialize(exception));
+                    JobFailureDetail.Serialize(exception, claimed.Kind == TrialJobHandler.TrialKind));
         }
         finally
         {

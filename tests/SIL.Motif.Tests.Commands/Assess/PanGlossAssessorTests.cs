@@ -564,6 +564,24 @@ public sealed class PanGlossAssessorTests : IDisposable
     }
 
     [Fact]
+    public async Task ARetryLeftWaitingByBusySlotsFailsTheRunInsteadOfLeavingTheWordsStopped()
+    {
+        var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "busy-retry"));
+        FakeParser.BehaveBesideExecutable(parser, new
+        {
+            words = new object[] { new { word = "slow", outcome = "timed-out", recoversAtTimeoutMs = 5000 } },
+        });
+        using var invoker = RealFakeInvoker(parser);
+        var assessor = new PanGlossAssessor(_paths, new FailingRetryInvoker(invoker, "busy"));
+
+        var busy = await Assert.ThrowsAsync<AssessorUnavailableException>(() => assessor.ProduceAsync(
+            new AssessmentScope.Words(["slow"], [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(700), 123),
+            _candidate, CancellationToken.None));
+
+        Assert.Equal("The slots stayed busy.", busy.SlotsBusyDetail);
+    }
+
+    [Fact]
     public async Task OnlyTheFirstFiftyStoppedWordsAreRetriedSeriallyAndTheRestAreRecorded()
     {
         var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "cap-parser"));
@@ -598,6 +616,8 @@ public sealed class PanGlossAssessorTests : IDisposable
         {
             if (label != "assess:retry-stopped") return await inner.RunAsync(request, label, cancellationToken, wallClockCap);
             if (failure == "crash") return new PanGlossOutcome.Unavailable("the parser crashed");
+            if (failure == "busy")
+                return new PanGlossOutcome.Unavailable("The slots stayed busy.") { SlotsBusy = true };
             if (failure == "mismatch" && request is PanGlossRequest.Batch batch)
                 request = batch with { Words = ["other"] };
             var outcome = await inner.RunAsync(request, label, cancellationToken, wallClockCap);

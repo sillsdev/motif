@@ -125,6 +125,8 @@ public static class RejectionTraceQuery
     internal static CommandOutcome<RejectionTraceResponse> Shape(
         PanGlossOutcome outcome, string projectPath, string word, int maxPaths, string tracedAgainst)
     {
+        if (SlotsBusyRefusal.For(outcome, projectPath) is { } busy)
+            return CommandOutcome<RejectionTraceResponse>.Refused(busy);
         switch (outcome)
         {
             case PanGlossOutcome.Completed completed:

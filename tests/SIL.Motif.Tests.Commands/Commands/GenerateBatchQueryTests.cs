@@ -268,8 +268,10 @@ public sealed class GenerateBatchQueryTests
         }
     }
 
-    [Fact]
-    public void AProbeThatDoesNotFinishSaysTheOrderWasNotChecked()
+    [Theory]
+    [InlineData(false, "did not finish, so the order was not checked")]
+    [InlineData(true, "Parser busy, so the order was not checked")]
+    public void AProbeThatDoesNotFinishSaysTheOrderWasNotChecked(bool slotsBusy, string said)
     {
         var path = OutPath();
         try
@@ -279,14 +281,16 @@ public sealed class GenerateBatchQueryTests
             {
                 calls++;
                 if (calls == 1) File.WriteAllLines(request.OutPath, [NoneForCell()]);
-                return calls == 1 ? Completed() : new PanGlossOutcome.TimedOut(TimeSpan.FromMinutes(10), "did not finish.");
+                if (calls == 1) return Completed();
+                return slotsBusy ? new PanGlossOutcome.Unavailable("The slots stayed busy.") { SlotsBusy = true }
+                    : new PanGlossOutcome.TimedOut(TimeSpan.FromMinutes(10), "did not finish.");
             });
 
             Run(PlanOfTwoMorphemeCell(), invoker, path);
 
             using var document = JsonDocument.Parse(Assert.Single(File.ReadAllLines(path)));
             Assert.Equal("generated_empty", document.RootElement.GetProperty("cause").GetProperty("code").GetString());
-            Assert.Contains("order was not checked", document.RootElement.GetProperty("cause").GetProperty("message").GetString());
+            Assert.Contains(said, document.RootElement.GetProperty("cause").GetProperty("message").GetString());
         }
         finally
         {

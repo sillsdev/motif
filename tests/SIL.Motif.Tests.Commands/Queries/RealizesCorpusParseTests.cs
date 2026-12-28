@@ -9,6 +9,7 @@ using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Host.Timing;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
@@ -869,6 +870,67 @@ public sealed class RealizesCorpusParseTests : IDisposable
                 Assert.Contains("you are waiting 1 of 1", notice);
             });
             Assert.Equal(0, index.Builds);
+        }
+        finally { holderProcess.Stop(); }
+    }
+
+    [Theory]
+    [InlineData(false, 30, "Retry when it finishes.")]
+    [InlineData(true, 2, "Nothing is wrong: the parser is in use. Try again later.")]
+    public void AWaiterIsRefusedOnceAnotherQuerysBuildOutlastsItsPatience(bool mcpCall, int minutes, string advice)
+    {
+        using var waiter = mcpCall ? PanGlossSlotWait.WaitAsMcpCall() : null;
+        var refusal = RefusedWaiter((lane, _) => lane.Advance(TimeSpan.FromMinutes(minutes) + TimeSpan.FromSeconds(1)));
+
+        Assert.Contains($"after {minutes * 60 + 1} s: ", refusal.Message);
+        Assert.EndsWith(advice, refusal.Message);
+    }
+
+    [Fact]
+    public void ACallersWaitTimeoutAlsoBoundsTheWaitForAnIndexBuild()
+    {
+        using var scope = PanGlossSlotWait.Begin("trial before-assess", "/work/a.fwdata", TimeSpan.Zero);
+
+        var refusal = RefusedWaiter((_, _) => { });
+
+        Assert.Contains("raise --wait-timeout-ms", refusal.Message);
+    }
+
+    [Theory]
+    [InlineData("motif query", "/opt/motif/motif.dll", "query", "--project", "/home/a/Tamil.fwdata")]
+    [InlineData("motif", "/opt/motif/motif.dll", "/home/a/Tamil.fwdata")]
+    [InlineData("motif-worker", "/opt/motif/motif-worker.dll", "--root", "/home/a")]
+    public void ABuildHolderIsNamedByItsKindOfRunAlone(string kind, string program, params string[] rest) =>
+        Assert.Equal(kind, BuildLock.KindOfRun([program, .. rest]));
+
+    private QueryRefusalException RefusedWaiter(Action<SteppedWaitLane, string> onNotice)
+    {
+        var cache = Directory.CreateDirectory(Path.Combine(_folder, "cache")).FullName;
+        if (!File.Exists(Grammar)) File.WriteAllText(Grammar, "grammar one");
+        var index = new RecordedIndex();
+        string[] words = ["tikas", "itkas"];
+        var path = Path.Combine(cache, KeyOf(Grammar, words, index));
+        using var holderProcess = StartHolder();
+        try
+        {
+            using var held = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            File.WriteAllText(path + ".holder", Holder(holderProcess.Id, 120, 5000, "/home/a/Tamil.fwdata"));
+            using var lane = new SteppedWaitLane();
+            using var installed = TimingLanes.Use(lane);
+            using var guard = new CancellationTokenSource(Wait.Default);
+
+            var refusal = Assert.Throws<QueryRefusalException>(() =>
+                RealizesParseIndexCache.GetOrBuild(cache, Grammar, words, index,
+                    notice => { if (notice.Contains("another query is building")) onNotice(lane, notice); },
+                    guard.Token, "Tamil",
+                    waiting: BuildWaiting.Default with { PollEvery = TimeSpan.FromMilliseconds(5) }));
+
+            Assert.Equal(RefusalCodes.QueryParseIndexBusy, refusal.Refusal.Code);
+            Assert.Contains($"pid {holderProcess.Id}", refusal.Message);
+            Assert.Contains("project Tamil,", refusal.Message);
+            Assert.DoesNotContain("/home/a", refusal.Message);
+            Assert.Equal(0, index.Builds);
+            return refusal;
         }
         finally { holderProcess.Stop(); }
     }

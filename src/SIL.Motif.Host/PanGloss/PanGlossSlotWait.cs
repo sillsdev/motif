@@ -4,6 +4,9 @@ using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Host.PanGloss;
 
+/// <summary>Who is waiting for the parser, which decides how long the wait may last.</summary>
+internal enum PanGlossWaiter { Command, McpCall, Job }
+
 /// <summary>
 /// What a caller tells the machine-wide slot queue about the work it queues on its behalf: the purpose and project
 /// recorded for whoever waits behind it, and how long it will wait for the slots itself.
@@ -71,6 +74,42 @@ public static class PanGlossSlotWait
 
     internal static Scope? Current => Ambient.Value;
 
+    /// <summary>How long a command on the command line, or an unattended run, waits for the parser.</summary>
+    internal static readonly TimeSpan CommandPatience = TimeSpan.FromMinutes(30);
+
+    /// <summary>The same for an MCP call, because its client gives up.</summary>
+    internal static readonly TimeSpan McpPatience = TimeSpan.FromMinutes(2);
+
+    /// <summary>The same for a job the background runner runs, and for a command's own Trial.</summary>
+    internal static readonly TimeSpan JobPatience = TimeSpan.FromHours(6);
+
+    private static readonly AsyncLocal<PanGlossWaiter> AmbientWaiter = new();
+
+    /// <summary>Who waits for the parser in this async flow, whatever kind of work it waits for.</summary>
+    internal static PanGlossWaiter Waiter => AmbientWaiter.Value;
+
+    internal static TimeSpan Patience => PatienceOf(Waiter);
+
+    internal static TimeSpan PatienceOf(PanGlossWaiter waiter) => waiter switch
+    {
+        PanGlossWaiter.McpCall => McpPatience,
+        PanGlossWaiter.Job => JobPatience,
+        _ => CommandPatience,
+    };
+
+    /// <summary>Gives waits begun in this async flow a job's patience until disposed.</summary>
+    internal static IDisposable WaitAsJob() => WaitAs(PanGlossWaiter.Job);
+
+    /// <summary>Gives waits begun in this async flow an MCP call's patience until disposed.</summary>
+    internal static IDisposable WaitAsMcpCall() => WaitAs(PanGlossWaiter.McpCall);
+
+    private static IDisposable WaitAs(PanGlossWaiter waiter)
+    {
+        var previous = AmbientWaiter.Value;
+        AmbientWaiter.Value = waiter;
+        return new RestoreWaiter(previous);
+    }
+
     /// <summary>
     /// Labels every PanGloss run queued from this async flow until the returned scope is disposed.
     /// </summary>
@@ -122,19 +161,30 @@ public static class PanGlossSlotWait
         public void Dispose() => Ambient.Value = previous;
     }
 
+    private sealed class RestoreWaiter(PanGlossWaiter previous) : IDisposable
+    {
+        public void Dispose() => AmbientWaiter.Value = previous;
+    }
+
     private sealed class RestoreWaitObserver(Action<bool>? previous) : IDisposable
     {
         public void Dispose() => AmbientWaitObserver.Value = previous;
     }
 }
 
-/// <summary>Decides when a waiter prints a line about the slot holder: after a delay, then only when it changes.</summary>
+/// <summary>
+/// Decides when a waiter prints a line about the slot holder: after a delay, then when the holder changes and every few
+/// minutes while it does not.
+/// </summary>
 internal sealed class SlotWaitReporter
 {
     private readonly TimeSpan _delay;
     private readonly TimeSpan _repeat;
     private string? _lastKey;
     private TimeSpan _lastAt;
+
+    /// <summary>The longest a waiter stays silent behind one holder.</summary>
+    internal static readonly TimeSpan StillWaiting = TimeSpan.FromMinutes(3);
 
     internal SlotWaitReporter(TimeSpan delay, TimeSpan repeat)
     {
@@ -149,7 +199,7 @@ internal sealed class SlotWaitReporter
         if (waited < _delay) return null;
         var key = holder is null ? "unknown"
             : string.Create(CultureInfo.InvariantCulture, $"{holder.Pid}/{holder.ProcessStartUtc.Ticks}");
-        if (_lastKey is not null && (key == _lastKey || waited - _lastAt < _repeat)) return null;
+        if (_lastKey is not null && waited - _lastAt < (key == _lastKey ? StillWaiting : _repeat)) return null;
         _lastKey = key;
         _lastAt = waited;
         return NoticeText(holder, nowUtc, lane);
@@ -168,9 +218,16 @@ internal sealed class SlotWaitReporter
 /// <summary>The caller's bounded wait for the machine's PanGloss slots ran out.</summary>
 internal sealed class PanGlossSlotsBusyException(string message) : Exception(message)
 {
-    internal static string MessageFor(TimeSpan waited, PanGlossSlotHolder? holder, DateTime nowUtc) =>
+    internal static string MessageFor(TimeSpan waited, PanGlossSlotHolder? holder, DateTime nowUtc, bool callerSetTheWait,
+        PanGlossWaiter waiter) =>
         string.Create(CultureInfo.InvariantCulture,
             $"The machine's PanGloss parser slots stayed busy for {(long)waited.TotalMilliseconds} ms; holder: ") +
         (holder?.Describe(nowUtc) ?? SlotWaitReporter.UnknownHolder) +
-        ". Retry when it finishes or raise --wait-timeout-ms.";
+        ". " + Advice(callerSetTheWait, waiter);
+
+    /// <summary>What to tell someone whose wait for the parser ran out.</summary>
+    internal static string Advice(bool callerSetTheWait, PanGlossWaiter waiter) =>
+        callerSetTheWait ? "Retry when it finishes or raise --wait-timeout-ms."
+        : waiter == PanGlossWaiter.McpCall ? "Nothing is wrong: the parser is in use. Try again later."
+        : "Retry when it finishes.";
 }

@@ -802,6 +802,8 @@ internal static class WorkerRuntime
         Action<string>? reportWarning = null,
         Func<string, bool>? releaseStore = null)
     {
+        // A job started here is waited for by nobody in a call, so it gets a background job's parser patience.
+        using var background = SIL.Motif.Host.PanGloss.PanGlossSlotWait.WaitAsJob();
         activity ??= new SweepActivity();
         // A retired runner starts nothing: the row stays queued for the runner its enqueue kicked.
         if (!activity.TryBeginSweep()) return new SweepOutcome(null, false);

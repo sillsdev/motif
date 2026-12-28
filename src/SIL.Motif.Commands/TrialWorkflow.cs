@@ -6,6 +6,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Installation;
+using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Projects;
@@ -136,6 +137,8 @@ public static class TrialWorkflow
         if (lease is null)
             return CommandOutcome<TrialEnqueued>.Refused(new Refusal(RefusalCodes.TrialUpdateInProgress,
                 FailureReason.Busy, "Motif is installing an update. Try the Trial again in a moment."));
+        // A command's Trial may sit behind another long one, so it waits as the queued job does; an MCP call does not.
+        using var patience = PanGlossSlotWait.Waiter == PanGlossWaiter.Command ? PanGlossSlotWait.WaitAsJob() : null;
         return enqueue();
     }
 

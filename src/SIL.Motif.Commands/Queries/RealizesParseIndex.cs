@@ -1790,7 +1790,7 @@ internal sealed class BuildLock : IDisposable
     }
 
     /// <summary>
-    /// Waits for the lock for as long as it takes, or not at all when told not to wait; the caller's token ends the wait. A holder that died freed the OS lock, so it is taken
+    /// Waits for the lock as long as <paramref name="waiting"/> allows, or not at all when told not to wait; the caller's token ends the wait. A holder that died freed the OS lock, so it is taken
     /// over, and the notice says so. Null when the folder will not let a lock file be made, and the build then goes ahead without one.
     /// </summary>
     public static BuildLock? Acquire(string indexPath, string grammarPath, string? project, int total, Action<string> notice, BuildWaiting waiting,
@@ -1800,6 +1800,11 @@ internal sealed class BuildLock : IDisposable
         var holderPath = indexPath + ".holder";
         var ticket = indexPath + ".wait." + Environment.ProcessId;
         var nextNotice = DateTime.MinValue;
+        var clock = SIL.Motif.Host.Timing.TimingLanes.Current.Clock;
+        var waitStart = clock.GetTimestamp();
+        var waiter = PanGlossSlotWait.Waiter;
+        // As for a parser slot: a caller's own --wait-timeout-ms replaces the default, on the real clock.
+        var given = PanGlossSlotWait.Current?.DeadlineTimestamp;
         try
         {
             while (true)
@@ -1826,6 +1831,13 @@ internal sealed class BuildLock : IDisposable
                         notice(WaitingNotice(ReadLiveHolder(holderPath), indexPath));
                         nextNotice = DateTime.UtcNow + waiting.NoticeEvery;
                     }
+                    var waited = clock.GetElapsedTime(waitStart);
+                    if (given is { } deadline ? System.Diagnostics.Stopwatch.GetTimestamp() >= deadline
+                            : waited >= PanGlossSlotWait.PatienceOf(waiter))
+                        throw Busy(string.Create(CultureInfo.InvariantCulture,
+                                $"another query was still building this parse index after {waited.TotalSeconds:0} s"),
+                            ReadLiveHolder(holderPath), indexPath,
+                            ". " + PanGlossSlotsBusyException.Advice(given is not null, waiter));
                     Thread.Sleep(waiting.PollEvery);
                 }
                 catch (IOException exception)
@@ -1841,15 +1853,16 @@ internal sealed class BuildLock : IDisposable
         }
     }
 
-    private static SIL.Motif.Contract.Query.QueryRefusalException Busy(string reason, Holder? holder, string indexPath) =>
+    private static SIL.Motif.Contract.Query.QueryRefusalException Busy(string reason, Holder? holder, string indexPath,
+        string advice = "") =>
         new(new SIL.Motif.Contract.Commands.Refusal(SIL.Motif.Contract.Commands.RefusalCodes.QueryParseIndexBusy, SIL.Motif.Contract.Responses.FailureReason.Refused,
-            reason + ": " + HolderText(holder),
+            reason + ": " + HolderText(holder) + advice,
             new Dictionary<string, string>(StringComparer.Ordinal) { ["index"] = Path.GetFileName(indexPath) }));
 
     private static string HolderText(Holder? holder)
     {
         if (holder is null) return "the holder has not said who it is";
-        var project = holder.Project is null ? "" : $", project {holder.Project}";
+        var project = holder.Project is null ? "" : $", project {PanGlossSlotHolder.ProjectName(holder.Project)}";
         var progress = holder.Total > 0
             ? $"{holder.Done} of {holder.Total} word types parsed, last reported {(DateTime.UtcNow - holder.ReportedAt).TotalSeconds:0} s ago"
             : "progress not reported yet";
@@ -1885,10 +1898,16 @@ internal sealed class BuildLock : IDisposable
         return (at < 0 ? live.Count + 1 : at + 1, Math.Max(live.Count, at < 0 ? live.Count + 1 : 1));
     }
 
-    private static string Command()
+    private static string Command() => KindOfRun(Environment.GetCommandLineArgs());
+
+    /// <summary>The program and verb of a run, without its options, words or paths.</summary>
+    internal static string KindOfRun(IReadOnlyList<string> arguments)
     {
-        var command = Environment.CommandLine;
-        return command.Length <= 160 ? command : command[..160] + "...";
+        var program = Path.GetFileNameWithoutExtension(arguments[0]);
+        return arguments.Count > 1 && arguments[1].All(character => char.IsAsciiLetter(character) || character == '-') &&
+               !arguments[1].StartsWith('-')
+            ? program + " " + arguments[1]
+            : program;
     }
 
     private static Holder? ReadHolder(string path)

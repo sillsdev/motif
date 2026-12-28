@@ -298,7 +298,7 @@
     "source": "Hand-written from the Motif MCP refusal advice."
   },
   "pangloss.slots-busy": {
-    "why": "Another process holds the machine's PanGloss parser slots and the wait you allowed ran out. The message names the holder. Retry when it finishes, or raise --wait-timeout-ms.",
+    "why": "Another process holds the machine's PanGloss parser slots and the wait ran out: 30 minutes for a command, six hours for `motif trial` and for a job or Trial running in the background, two minutes for any wait inside an MCP call, or what `trial --wait-timeout-ms` allowed. A job that fails this way records nothing as measured and `motif jobs requeue` runs it again. Nothing is wrong with the parser. The message names the holder. Try again later.",
     "source": "Hand-written for the bounded slot wait (#836)."
   },
   "grammarcheck.parser-unavailable": {

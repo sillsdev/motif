@@ -694,9 +694,8 @@ public static class AssessCommand
             catch (AssessorUnavailableException ex) when (ex.SlotsBusyDetail is not null)
             {
                 // Nothing was measured and the parser is fine, so the project's record of parser refusals stays as it was.
-                return CommandOutcome<AssessCommandResponse>.Refused(new Refusal(
-                    RefusalCodes.PanGlossSlotsBusy, FailureReason.Refused, ex.SlotsBusyDetail,
-                    new Dictionary<string, string>(StringComparer.Ordinal) { ["projectPath"] = request.ProjectPath }));
+                return CommandOutcome<AssessCommandResponse>.Refused(
+                    Queries.SlotsBusyRefusal.From(ex.SlotsBusyDetail, request.ProjectPath));
             }
             catch (AssessorUnavailableException ex)
             {

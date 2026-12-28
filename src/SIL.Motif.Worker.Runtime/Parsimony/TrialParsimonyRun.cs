@@ -34,7 +34,7 @@ internal sealed class TrialParsimonyRun(IPanGlossInvoker invoker, string parserP
                 sides.BaselineFwDataPath, sides.Baseline, sides.SavedRulings, Automatic: true), cancellationToken)
                 .ConfigureAwait(false);
             // Whatever stopped the saved side would stop the candidate too, after the same wait.
-            if (saved.Failure is { } failure) return new TrialParsimonyResult(NotAvailable(failure.Message), null);
+            if (saved.Failure is { } failure) return new TrialParsimonyResult(NotAvailable(Why(failure)), null);
             var candidate = await ParsimonySummaryRunner.RunAsync(invoker, new ParsimonySummaryRequest(
                 sides.CandidateFwDataPath, sides.Baseline, sides.CandidateRulings, Automatic: true,
                 Known: saved.Summary?.Checks.ToDictionary(check => check.MeasureId,
@@ -43,7 +43,7 @@ internal sealed class TrialParsimonyRun(IPanGlossInvoker invoker, string parserP
                 OnFacts: (facts, fingerprint) => rows = QueryRows(trialJobId, facts, fingerprint, sourceWriteTicks)),
                 cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
-            var reason = candidate.Failure?.Message ??
+            var reason = (candidate.Failure is { } stopped ? Why(stopped) : null) ??
                 saved.Summary?.NotCheckedReason ?? candidate.Summary?.NotCheckedReason;
             var comparison = reason is null
                 ? Compare(saved.Summary!, candidate.Summary!)
@@ -55,6 +55,9 @@ internal sealed class TrialParsimonyRun(IPanGlossInvoker invoker, string parserP
             return new TrialParsimonyResult(NotAvailable(exception.Message), rows);
         }
     }
+
+    private static string Why(PanGlossOutcome failure) =>
+        failure is PanGlossOutcome.Unavailable { SlotsBusy: true } ? "parser busy: " + failure.Message : failure.Message;
 
     internal static TrialParsimony NotAvailable(string reason) =>
         new(reason, [], [$"Parsimony not available: {reason}"]);
