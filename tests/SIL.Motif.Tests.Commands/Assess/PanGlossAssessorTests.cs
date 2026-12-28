@@ -1134,8 +1134,7 @@ public sealed class PanGlossAssessorTests : IDisposable
 
     private void SeedResumeRow(string storePath, string parserPath, string grammarPath,
         ParserWorkLimit workLimit, IReadOnlyList<(string Word, string Status, int ElapsedMs, bool Capped, bool TimedOut)> rows,
-        string? grammarWarnings = null, bool warningsKnown = true, string? executableVersion = "fake-version",
-        int perWordMs = 700)
+        string? grammarWarnings = null, bool warningsKnown = true, string? executableVersion = "fake-version")
     {
         var runDir = Directory.CreateTempSubdirectory("resume-seed-").FullName;
         try
@@ -1156,8 +1155,7 @@ public sealed class PanGlossAssessorTests : IDisposable
                     analyses = Array.Empty<object>(),
                     unavailable = Array.Empty<string>(),
                 }) + "\n")));
-            var probe = new PanGlossRequest.Batch(grammarPath, rows.Select(r => r.Word).ToArray(),
-                TimeSpan.FromMilliseconds(perWordMs), workLimit);
+            var probe = new PanGlossRequest.Batch(grammarPath, rows.Select(r => r.Word).ToArray(), null, workLimit);
             var key = ParseResumeStore.Key(
                 BatchInvocationEvidence.DigestSource(grammarPath),
                 BatchInvocationEvidence.DigestFile(parserPath),
@@ -1190,8 +1188,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         var grammarPath = Path.Combine(_candidate, "project.fwdata");
         var workLimit = new ParserWorkLimit(500);
         var resumeFolder = MotifDataPaths.ParseResume(storePath);
-        var probe = new PanGlossRequest.Batch(grammarPath, ["alpha", "beta", "gamma"],
-            TimeSpan.FromMilliseconds(700), workLimit);
+        var probe = new PanGlossRequest.Batch(grammarPath, ["alpha", "beta", "gamma"], null, workLimit);
         var key = ParseResumeStore.Key(
             BatchInvocationEvidence.DigestSource(grammarPath),
             BatchInvocationEvidence.DigestFile(parser),
@@ -1317,7 +1314,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "full-resume-parser"));
         var grammarPath = Path.Combine(_candidate, "project.fwdata");
         var workLimit = new ParserWorkLimit(500);
-        SeedResumeRow(storePath, parser, grammarPath, workLimit, [("alpha", "ok", 4, false, false), ("beta", "ok", 8, false, false)], perWordMs: 900);
+        SeedResumeRow(storePath, parser, grammarPath, workLimit, [("alpha", "ok", 4, false, false), ("beta", "ok", 8, false, false)]);
 
         using var inner = RealFakeInvoker(parser);
         var invoker = new RecordingBatchWordsInvoker(inner);
@@ -1352,7 +1349,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         var grammarPath = Path.Combine(_candidate, "project.fwdata");
         var workLimit = new ParserWorkLimit(500);
         SeedResumeRow(storePath, parser, grammarPath, workLimit, [("alpha", "ok", 4, false, false)],
-            grammarWarnings: Warning, warningsKnown: true, perWordMs: 900);
+            grammarWarnings: Warning, warningsKnown: true);
 
         using var inner = RealFakeInvoker(parser);
         var invoker = new RecordingBatchWordsInvoker(inner);
@@ -1385,7 +1382,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         var grammarPath = Path.Combine(_candidate, "project.fwdata");
         var workLimit = new ParserWorkLimit(500);
         SeedResumeRow(storePath, parser, grammarPath, workLimit, [("alpha", "ok", 4, false, false)],
-            warningsKnown: true, executableVersion: "1.2.3", perWordMs: 900);
+            warningsKnown: true, executableVersion: "1.2.3");
 
         using var inner = RealFakeInvoker(parser);
         var invoker = new UnavailableVersionInvoker(inner);
@@ -1401,7 +1398,7 @@ public sealed class PanGlossAssessorTests : IDisposable
 
         // Also reject when ReadExecutableVersion() returns null and saved metadata says "unavailable".
         SeedResumeRow(storePath, parser, grammarPath, workLimit, [("alpha", "ok", 4, false, false)],
-            warningsKnown: true, executableVersion: "unavailable", perWordMs: 900);
+            warningsKnown: true, executableVersion: "unavailable");
         var nullVersionInvoker = new UnavailableVersionInvoker(inner, reportedVersion: null);
         var secondAssessor = new PanGlossAssessor(paths, nullVersionInvoker);
 
@@ -1442,7 +1439,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         var grammarPath = Path.Combine(_candidate, "project.fwdata");
         var workLimit = new ParserWorkLimit(500);
         SeedResumeRow(storePath, parser, grammarPath, workLimit, [("alpha", "ok", 4, false, false)],
-            warningsKnown: false, perWordMs: 900);
+            warningsKnown: false);
 
         using var inner = RealFakeInvoker(parser);
         var invoker = new RecordingBatchWordsInvoker(inner);
@@ -1545,7 +1542,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         var key = ParseResumeStore.Key(
             BatchInvocationEvidence.DigestSource(grammarPath),
             BatchInvocationEvidence.DigestFile(parser),
-            new PanGlossRequest.Batch(grammarPath, ["alpha", "beta"], TimeSpan.FromMilliseconds(700), workLimit));
+            new PanGlossRequest.Batch(grammarPath, ["alpha", "beta"], null, workLimit));
         File.WriteAllBytes(ParseResumeStore.PathFor(folder, key), [0x01, 0x02, 0x03]);
 
         using var inner = RealFakeInvoker(parser);
@@ -1560,40 +1557,33 @@ public sealed class PanGlossAssessorTests : IDisposable
     }
 
     [Fact]
-    public async Task ResumedTimedOutWordIsStillRetriedByStoppedWordRetryRunner()
+    public async Task ATimeStoppedWordIsParsedAgainWhileFinishedAndWorkStoppedWordsAreReused()
     {
         var storePath = Path.Combine(_root, "retry-resume.motif.db");
         var paths = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(Path.Combine(_root, "worker-retry-resume")), storePath);
         var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "retry-resume-parser"));
         FakeParser.BehaveBesideExecutable(parser, new
         {
-            words = new object[]
-            {
-                new { word = "slow", outcome = "timed-out", elapsedMs = 700, recoversAtTimeoutMs = 7000 },
-                new { word = "fast", outcome = "no-analysis", elapsedMs = 3 },
-            },
+            words = new object[] { new { word = "slow", outcome = "no-analysis", elapsedMs = 900 } },
         });
         var grammarPath = Path.Combine(_candidate, "project.fwdata");
         var workLimit = new ParserWorkLimit(500);
         SeedResumeRow(storePath, parser, grammarPath, workLimit,
-            [("slow", "TIMEOUT", 700, false, true), ("fast", "ok", 3, false, false)]);
+            [("slow", "TIMEOUT", 700, false, true), ("capped", "CAP", 5, true, false), ("fast", "ok", 3, false, false)]);
 
         using var inner = RealFakeInvoker(parser);
         var invoker = new RecordingBatchWordsInvoker(inner);
         var assessor = new PanGlossAssessor(paths, invoker);
 
+        // The seeded rows were kept with no per-word time limit; this run has one.
         var produced = await assessor.ProduceAsync(
-            new AssessmentScope.Words(["slow", "fast"], [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(700), workLimit),
+            new AssessmentScope.Words(["slow", "capped", "fast"], [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(1200), workLimit),
             _candidate, CancellationToken.None);
 
-        var retryCall = Assert.Single(invoker.Batches);
-        Assert.Equal("assess:retry-stopped", retryCall.Label);
-        Assert.Equal(["slow"], retryCall.Words);
-        Assert.Null(retryCall.KeepStoppedRowsIn);
+        Assert.Equal(["slow"], Assert.Single(invoker.Batches).Words);
         var raw = Assert.IsType<AssessmentRaw.Batch>(produced[0].Raw);
-        Assert.True(raw.Analysis.Words[0].WasRetried);
-        Assert.Equal(WordOutcome.Analysed, raw.Analysis.Words[0].Outcome);
-        Assert.Equal(WordOutcome.NoAnalysis, raw.Analysis.Words[1].Outcome);
+        Assert.Equal([WordOutcome.NoAnalysis, WordOutcome.Capped, WordOutcome.NoAnalysis],
+            raw.Analysis.Words.Select(word => word.Outcome));
     }
 
     [Fact]

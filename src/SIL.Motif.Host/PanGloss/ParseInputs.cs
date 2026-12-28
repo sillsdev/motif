@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using SIL.Motif.Contract.Assess;
@@ -32,8 +31,8 @@ internal sealed record ParseInputs(string SourceSha256, string ExecutableSha256,
         }
     }
 
-    /// <summary>A file-name-safe digest of every fact.</summary>
+    /// <summary>The name rows are kept under between runs.</summary>
+    // No time limit, unlike equality: an estimate moves between runs, and time-stopped rows are not reused.
     internal string Key => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n',
-        SourceSha256, ExecutableSha256, WorkLimit.ToArgument(),
-        PerWordLimitMs?.ToString(CultureInfo.InvariantCulture) ?? "none", MorphSpans ? "spans" : "plain"))));
+        SourceSha256, ExecutableSha256, WorkLimit.ToArgument(), MorphSpans ? "spans" : "plain"))));
 }

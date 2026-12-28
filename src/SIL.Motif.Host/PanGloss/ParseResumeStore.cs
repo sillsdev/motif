@@ -26,7 +26,7 @@ internal sealed record LoadedResume(
     bool WarningsKnown = false);
 
 /// <summary>
-/// Keeps the words a stopped parse had finished, one file per <see cref="ParseInputs"/>, beside the project
+/// Keeps the words a stopped parse had finished, one file per <see cref="ParseInputs.Key"/>, beside the project
 /// store. The files are not Assessments: no store row names them and no result is read from them directly.
 /// </summary>
 internal static class ParseResumeStore
@@ -50,7 +50,7 @@ internal static class ParseResumeStore
         public bool WarningsKnown { get; init; }
     }
 
-    /// <summary>Names the <see cref="ParseInputs"/> rows are kept under.</summary>
+    /// <summary>The <see cref="ParseInputs.Key"/> rows are kept under.</summary>
     internal static string Key(string grammarSha256, string executableSha256, PanGlossRequest.Batch batch) =>
         ParseInputs.Of(grammarSha256, executableSha256, batch).Key;
 
@@ -91,7 +91,7 @@ internal static class ParseResumeStore
                 var mergedWarnings = MergeWarnings(existingHeader?.GrammarWarnings, grammarWarnings);
                 var mergedWarningsKnown = warningsKnown || existingHeader?.WarningsKnown == true;
 
-                var writtenWords = new HashSet<string>(StringComparer.Ordinal);
+                var written = new WrittenWords();
                 var wroteAnyNew = false;
                 FileStream? file = null;
                 GZipStream? zip = null;
@@ -119,7 +119,7 @@ internal static class ParseResumeStore
                     // Copy earlier kept words without buffering the whole file.
                     foreach (var existing in EnumerateKept(folder, key))
                     {
-                        if (!writtenWords.Add(existing.Word)) continue;
+                        if (!written.Claim(existing)) continue;
                         EnsureWriter();
                         writer!.WriteLine(JsonSerializer.Serialize(existing));
                     }
@@ -150,7 +150,7 @@ internal static class ParseResumeStore
                         }
                         catch (Exception exception) when (exception is JsonException or KeyNotFoundException
                             or InvalidOperationException) { }
-                        if (kept is null || !writtenWords.Add(kept.Word)) continue;
+                        if (kept is null || !written.Claim(kept)) continue;
 
                         EnsureWriter();
                         writer!.WriteLine(JsonSerializer.Serialize(kept));
@@ -234,7 +234,7 @@ internal static class ParseResumeStore
                     GrammarWarnings = existingHeader?.GrammarWarnings,
                     WarningsKnown = existingHeader?.WarningsKnown == true,
                 };
-                var writtenWords = new HashSet<string>(StringComparer.Ordinal);
+                var written = new WrittenWords();
                 createdFolder = !Directory.Exists(folder);
                 Directory.CreateDirectory(folder);
                 temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -245,12 +245,12 @@ internal static class ParseResumeStore
                     writer.WriteLine(JsonSerializer.Serialize(header));
                     foreach (var existing in EnumerateKept(folder, key))
                     {
-                        if (!writtenWords.Add(existing.Word)) continue;
+                        if (!written.Claim(existing)) continue;
                         writer.WriteLine(JsonSerializer.Serialize(existing));
                     }
                     foreach (var row in rows)
                     {
-                        if (!writtenWords.Add(row.Word)) continue;
+                        if (!written.Claim(row)) continue;
                         writer.WriteLine(JsonSerializer.Serialize(row));
                     }
                 }
@@ -550,17 +550,9 @@ internal static class ParseResumeStore
                 if (!morph.Capped) { outcome = default; return false; }
                 outcome = WordOutcome.MemoryCapped;
                 return true;
-            case "work-and-time-limit":
-                if (!morph.Capped || !morph.TimedOut) { outcome = default; return false; }
-                outcome = WordOutcome.TimedOut;
-                return true;
             case "work-limit":
                 if (!morph.Capped || morph.TimedOut) { outcome = default; return false; }
                 outcome = WordOutcome.Capped;
-                return true;
-            case "time-limit":
-                if (morph.Capped || !morph.TimedOut) { outcome = default; return false; }
-                outcome = WordOutcome.TimedOut;
                 return true;
             case null:
                 if (morph.Capped || morph.TimedOut) { outcome = default; return false; }
@@ -568,10 +560,22 @@ internal static class ParseResumeStore
                     ? WordOutcome.Analysed
                     : WordOutcome.NoAnalysis;
                 return true;
+            // A row that time stopped lands here too: another run's time limit or load may let the word finish.
             default:
                 outcome = default;
                 return false;
         }
+    }
+
+    /// <summary>Which words a rewrite has a row for; a time-stopped row never keeps a finished one out.</summary>
+    private sealed class WrittenWords
+    {
+        private readonly HashSet<string> _usable = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _stoppedByTime = new(StringComparer.Ordinal);
+
+        internal bool Claim(KeptParse row) => row.StoppedBy is "time-limit" or "work-and-time-limit"
+            ? !_usable.Contains(row.Word) && _stoppedByTime.Add(row.Word)
+            : _usable.Add(row.Word);
     }
 
     private static IEnumerable<KeptParse> EnumerateKept(string folder, string key)
