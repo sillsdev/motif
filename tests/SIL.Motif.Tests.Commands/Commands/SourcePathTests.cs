@@ -1,6 +1,8 @@
+using System.Text.Json;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Queries;
+using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
@@ -195,8 +197,46 @@ public sealed class SourcePathTests(PristineProjectFixture pristine)
         Assert.DoesNotContain("private-words", saved);
     }
 
-    private static SeededSourceList.Item Item(string sourcePath) =>
-        new("LST", "List", "", "word-list", null, "Removed", sourcePath);
+    [Fact]
+    public void RemovingASourceRemovesEveryItemThatSharesItsId()
+    {
+        string path;
+        using (var cache = pristine.NewScratch())
+        {
+            SeededSourceList.AddList(cache, Item(OldPath, status: null));
+            SeededSourceList.AddNamedList(cache, "Motif Sources1", DateTime.Now.AddMinutes(1), Item(OtherPath, status: null));
+            path = cache.ProjectId.Path;
+            new FwDataProjectLoader().Save(cache);
+        }
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), Root(path)).Succeeded);
+
+        ComposedSources.Apply(path, Root(path), Clear, Status("Removed"));
+
+        Assert.All(Read(path), entry => Assert.Equal((SourceStatus.Removed, ""), (entry.Status, entry.Path)));
+        Assert.Equal(2, Read(path).Count);
+    }
+
+    [Fact]
+    public void ASaveInProgressAtFinalizeIsRetryableRatherThanAnInvalidDraft()
+    {
+        var path = ProjectWithSource();
+        var version = MotifProductVersion.CurrentText;
+        Assert.True(ProposalCommands.New(new(path, version, "saving", "Sources"), TestActors.Person).Succeeded);
+        var composed = ProposalCommands.Compose(new ComposeRequest(path, version, "saving",
+            [new ComposeStepRequest(Clear.Item1, JsonSerializer.SerializeToElement(Clear.Item2))]), TestActors.Person);
+        Assert.True(composed.Succeeded, composed.Refusal?.Message);
+        Assert.True(DraftRationale.Write(path, version, "saving", "Clear the path.").Succeeded);
+        var whole = File.ReadAllBytes(path);
+        File.WriteAllBytes(path, whole[..(whole.Length / 2)]);
+
+        var refusal = DraftRationale.Finalize(new FinalizeRequest(path, version, "saving")).Refusal!;
+
+        Assert.Equal(RefusalCodes.ChangeProjectSaving, refusal.Code);
+        Assert.Equal(FailureReason.Busy, refusal.Reason);
+    }
+
+    private static SeededSourceList.Item Item(string sourcePath, string? status = "Removed") =>
+        new("LST", "List", "", "word-list", null, status, sourcePath);
 
     [Theory]
     [InlineData(null)]

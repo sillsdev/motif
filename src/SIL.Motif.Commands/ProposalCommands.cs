@@ -674,7 +674,8 @@ public static partial class ProposalCommands
             {
                 return CommandOutcome<ProposalFinalizedResponse>.Refused(ProjectStoreCommand.BusyBeforeSave(request.FwDataPath));
             }
-            catch (Exception ex) when (ex is not ProjectWritingSystemsUnavailableException)            {
+            catch (Exception ex) when (ex is not (ProjectWritingSystemsUnavailableException or ProjectSavingException))
+            {
                 return CommandOutcome<ProposalFinalizedResponse>.Refused(
                     DraftInvalid(ex.Message, ("draftName", request.DraftName)));
             }

@@ -204,8 +204,9 @@ internal sealed class SetSourceStatusDefinition : ComposerDefinition<SetSourceSt
     /// <inheritdoc />
     public override IReadOnlyList<OperationEnvelope> Lower(ComposeContext context, SetSourceStatusIntent intent)
     {
-        var (item, _) = SourceComposerSupport.Find(context.Cache, intent.Source);
-        return [SourceComposerSupport.Set(ScriptureSourceOperationKinds.SetStatus, item, context, "status", intent.Status)];
+        // Every item with the id is edited, as for its path, so no copy stays Active.
+        return [.. SourceComposerSupport.FindAll(context.Cache, intent.Source).Select(match =>
+            SourceComposerSupport.Set(ScriptureSourceOperationKinds.SetStatus, match.Item, context, "status", intent.Status))];
     }
 }
 
