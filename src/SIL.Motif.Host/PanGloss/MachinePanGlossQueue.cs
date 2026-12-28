@@ -393,8 +393,6 @@ public sealed class MachinePanGlossQueue : IDisposable
         var waitStart = clock.GetTimestamp();
         TimeSpan Waited() => clock.GetElapsedTime(waitStart);
         var nextHolderCheck = TimeSpan.Zero;
-        // Trial's own route decides how long its waits last.
-        var limited = !(scope?.Purpose ?? jobId).StartsWith("trial", StringComparison.Ordinal);
         try
         {
             foreach (var slotName in slotNames)
@@ -445,7 +443,7 @@ public sealed class MachinePanGlossQueue : IDisposable
                 // The scope's deadline is a Stopwatch timestamp made where no lane is known, so it stays on the real clock.
                 var given = scope?.DeadlineTimestamp;
                 if (given is { } deadline ? System.Diagnostics.Stopwatch.GetTimestamp() >= deadline
-                        : limited && Waited() >= patience)
+                        : scope?.RouteSetsTheLimit != true && Waited() >= patience)
                     throw new PanGlossSlotsBusyException(PanGlossSlotsBusyException.MessageFor(
                         Waited(), PanGlossSlotHolder.Read(lane.HolderPath), DateTime.UtcNow, callerSetTheWait: given is not null));
                 await Task.Delay(SlotPollInterval, clock, cancellationToken).ConfigureAwait(false);

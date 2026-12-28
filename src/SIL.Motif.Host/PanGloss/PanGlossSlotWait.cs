@@ -14,7 +14,11 @@ public static class PanGlossSlotWait
 
     /// <summary>The caller's purpose and project, and the one deadline (a Stopwatch timestamp) for all its slot waits.</summary>
     /// <remarks>A null purpose keeps each run's own label and adds only the project.</remarks>
-    internal sealed record Scope(string? Purpose, string ProjectPath, TimeSpan? Timeout, long? DeadlineTimestamp = null);
+    internal sealed record Scope(string? Purpose, string ProjectPath, TimeSpan? Timeout, long? DeadlineTimestamp = null)
+    {
+        /// <summary>A Trial's route decides how long its waits last, so no default limit applies under its label.</summary>
+        public bool RouteSetsTheLimit { get; init; } = Purpose?.StartsWith("trial", StringComparison.Ordinal) == true;
+    }
 
     private static readonly AsyncLocal<PanGlossAdmissionLog?> AmbientLog = new();
     private static readonly AsyncLocal<Action<bool>?> AmbientWaitObserver = new();
@@ -111,7 +115,8 @@ public static class PanGlossSlotWait
     internal static IDisposable BeginPreservingDeadline(string purpose, string projectPath)
     {
         var previous = Ambient.Value;
-        Ambient.Value = new Scope(purpose, projectPath, previous?.Timeout, previous?.DeadlineTimestamp);
+        var next = new Scope(purpose, projectPath, previous?.Timeout, previous?.DeadlineTimestamp);
+        Ambient.Value = previous?.RouteSetsTheLimit == true ? next with { RouteSetsTheLimit = true } : next;
         return new Restore(previous);
     }
 

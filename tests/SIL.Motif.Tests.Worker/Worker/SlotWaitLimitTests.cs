@@ -55,13 +55,17 @@ public sealed class SlotWaitLimitTests : IDisposable
         await Assert.ThrowsAsync<PanGlossSlotsBusyException>(() => Wait.Bound(run, "the wait to end"));
     }
 
-    [Fact]
-    public async Task ATrialWaitKeepsTheLimitItsRouteGaveIt()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ATrialWaitKeepsTheLimitItsRouteGaveIt(bool relabelledByItsScreen)
     {
         using var holder = await HoldAsync();
         using var queue = SteppedQueue();
         Task<int> run;
         using (PanGlossSlotWait.Begin("trial before-assess", "/work/a.fwdata"))
+        using (relabelledByItsScreen
+                   ? PanGlossSlotWait.BeginPreservingDeadline("affected screen", "/work/a.fwdata") : null)
             run = Run(queue, "assess:batch");
         await Wait.Bound(_waiting.Task, "the run to wait for the slot");
 
