@@ -30,7 +30,7 @@ namespace SIL.Motif.Tests.Jobs;
 
 /// <summary>A Trial measures the words whose saved Baseline parses are gone, and never passes with any left unmeasured.</summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
-public sealed class TrialBaselineRowRepairTests : IDisposable
+public sealed partial class TrialBaselineRowRepairTests : IDisposable
 {
     private readonly string _fwDataPath;
     private readonly string _managedRoot = MachineScope.UniqueScratch("motif-row-repair-");
