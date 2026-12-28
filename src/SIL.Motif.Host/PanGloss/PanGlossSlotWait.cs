@@ -1,4 +1,5 @@
 using System.Globalization;
+using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Host.PanGloss;
@@ -43,11 +44,16 @@ public static class PanGlossSlotWait
     }
 
     /// <summary>
-    /// <see cref="Collect"/> for a command whose own word list is small; null, so its batches queue as whole-corpus work,
-    /// for a longer list or inside a caller's collection.
+    /// <see cref="Collect"/> for a command whose own word list is a normal run or less, so every batch of it starts in
+    /// the small lane; null, so its batches queue as whole-corpus work, for a longer list or inside a caller's collection.
     /// </summary>
-    internal static PanGlossAdmissionLog? CollectForWords(int words) =>
-        CurrentLog is null && words <= PanGlossInvoker.SmallBatchWordLimit ? Collect() : null;
+    internal static PanGlossAdmissionLog? CollectForWords(int words)
+    {
+        if (CurrentLog is not null || words > MaxWordsLimit.DefaultCount) return null;
+        var log = Collect();
+        log.SmallByList = true;
+        return log;
+    }
 
     /// <summary>
     /// Collects one entry per PanGloss run queued from this async flow until the returned log is disposed: how long each
@@ -124,7 +130,8 @@ internal sealed class SlotWaitReporter
     }
 
     /// <summary>The line to print now, or null when nothing should be printed.</summary>
-    internal string? Observe(TimeSpan waited, PanGlossSlotHolder? holder, DateTime nowUtc)
+    internal string? Observe(TimeSpan waited, PanGlossSlotHolder? holder, DateTime nowUtc,
+        PanGlossJobClass lane = PanGlossJobClass.Batch)
     {
         if (waited < _delay) return null;
         var key = holder is null ? "unknown"
@@ -132,11 +139,14 @@ internal sealed class SlotWaitReporter
         if (_lastKey is not null && (key == _lastKey || waited - _lastAt < _repeat)) return null;
         _lastKey = key;
         _lastAt = waited;
-        return NoticeText(holder, nowUtc);
+        return NoticeText(holder, nowUtc, lane);
     }
 
-    internal static string NoticeText(PanGlossSlotHolder? holder, DateTime nowUtc) =>
-        "motif: waiting for the machine's PanGloss parser slots; holder: " +
+    internal static string NoticeText(PanGlossSlotHolder? holder, DateTime nowUtc,
+        PanGlossJobClass lane = PanGlossJobClass.Batch) =>
+        (lane == PanGlossJobClass.Small
+            ? "motif: waiting for the machine's small PanGloss parser lane; holder: "
+            : "motif: waiting for the machine's PanGloss parser slots (whole-corpus lane); holder: ") +
         (holder?.Describe(nowUtc) ?? UnknownHolder);
 
     internal const string UnknownHolder = "unknown holder (an older Motif, or not Motif)";

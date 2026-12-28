@@ -1,0 +1,230 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using SIL.Motif.Contract.Jobs;
+using SIL.Motif.Host.Output;
+using SIL.Motif.Host.Timing;
+
+namespace SIL.Motif.Host.PanGloss;
+
+/// <summary>
+/// A batch in the small lane holds it for a bounded time and under a small memory ceiling. One that passes either is
+/// stopped, and the words it had not finished run as whole-corpus work under the same limits, so the answers are
+/// those of an uninterrupted run.
+/// </summary>
+public sealed partial class PanGlossInvoker
+{
+    private async Task<PanGlossOutcome> RunSmallBatchAsync(PanGlossRequest.Batch batch, string label, TimeSpan cap,
+        TimeSpan? wallClockCap, CancellationToken cancellationToken)
+    {
+        var lane = TimingLanes.Current;
+        using var bound = new CancellationTokenSource();
+        IDisposable? timer = null;
+        var finished = new FinishedRows(batch);
+        var held = false;
+        var dispatched = false;
+        PanGlossOutcome first;
+        try
+        {
+            var attempt = batch with
+            {
+                LaneBound = bound.Token,
+                OnLaneStop = finished.Read,
+                OnDispatched = (words, executableDigest) =>
+                {
+                    dispatched = true;
+                    batch.OnDispatched?.Invoke(words, executableDigest);
+                },
+            };
+            first = await AdmitAsync(attempt, label, cap,
+                PanGlossJobClass.Small, cancellationToken, () =>
+                {
+                    held = true;
+                    timer = lane.After(_queue.SmallLaneBound, bound.Cancel);
+                }).ConfigureAwait(false);
+        }
+        finally { timer?.Dispose(); }
+        if (!held || cancellationToken.IsCancellationRequested || LeftSmallLane(first, bound.IsCancellationRequested, dispatched) is not { } why) return first;
+
+        var remaining = Enumerable.Range(0, batch.Words.Count).Where(index => !finished.Has(index)).ToArray();
+        if (remaining.Length == 0)
+        {
+            finished.Clear();
+            remaining = Enumerable.Range(0, batch.Words.Count).ToArray();
+        }
+        var done = batch.Words.Count - remaining.Length;
+        TellLaneMove(why, done, remaining.Length);
+        var rest = batch with
+        {
+            Words = remaining.Select(index => batch.Words[index]).ToArray(),
+            OnProgress = batch.OnProgress is { } progress
+                ? current => progress(current with { Completed = done + current.Completed, Total = batch.Words.Count })
+                : null,
+        };
+        PanGlossRequest next = rest;
+        if (Prepare(ref next, label, wallClockCap, out var restCap) is { } early) return early;
+        var outcome = await AdmitAsync(next, label, restCap, PanGlossJobClass.Batch, cancellationToken)
+            .ConfigureAwait(false);
+        if (done == 0 || outcome is not PanGlossOutcome.Completed completed) return outcome;
+        try { return finished.Merge(completed, remaining); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
+            or JsonException)
+        {
+            completed.ArtifactLease?.Dispose();
+            return new PanGlossOutcome.Incomplete(
+                "The words finished in the small lane could not be joined to the rest: " + exception.Message,
+                completed.StandardError)
+            { Cause = PanGlossIncompleteCause.Infrastructure };
+        }
+    }
+
+    // Why the words belong in the whole-corpus lane, or null when the outcome stands.
+    private string? LeftSmallLane(PanGlossOutcome outcome, bool boundReached, bool dispatched) => outcome switch
+    {
+        PanGlossOutcome.Cancelled when boundReached => string.Create(CultureInfo.InvariantCulture,
+            $"held the small parser lane for {_queue.SmallLaneBound.TotalMinutes:0.#} minutes"),
+        // A probe that ran out of memory before the batch started is the run's failure, not the lane's.
+        PanGlossOutcome.MemoryLimit or
+            PanGlossOutcome.Refused { FailureCategory: JobFailureCategory.OutOfMemory }
+            when dispatched && PanGlossMemoryLimit.FromEnvironment(PanGlossJobClass.Small) !=
+                PanGlossMemoryLimit.FromEnvironment(PanGlossJobClass.Batch)
+            => "needed more memory than the small parser lane allows",
+        _ => null,
+    };
+
+    private static void TellLaneMove(string why, int done, int remaining)
+    {
+        var line = string.Create(CultureInfo.InvariantCulture,
+            $"motif: the parse {why}, so it goes on in the whole-corpus lane: {done} words finished, {remaining} to parse.");
+        if (InvocationOutput.Capture() is null) Trace.TraceInformation(line);
+        else InvocationOutput.Notice(NoticeKinds.Info, line);
+    }
+
+    /// <summary>The words a stopped batch finished: a whole result row and, when asked for, its analyses.</summary>
+    private sealed class FinishedRows(PanGlossRequest.Batch batch)
+    {
+        private readonly Dictionary<int, (string Tsv, string? Analysis)> _rows = [];
+
+        internal bool Has(int index) => _rows.ContainsKey(index);
+
+        internal void Clear() => _rows.Clear();
+
+        internal void Read(string folder)
+        {
+            try
+            {
+                var analyses = new Dictionary<int, string>();
+                var analysesPath = Path.Combine(folder, "analyses.jsonl");
+                if (batch.CollectAnalyses && File.Exists(analysesPath))
+                    foreach (var line in TerminatedLines(File.ReadAllText(analysesPath)))
+                    {
+                        if (BatchNotParsed.TryReadNotParsedLine(line, out _)) return;
+                        if (IndexOf(line) is { } index) analyses[index] = line;
+                    }
+                var tsvPath = Path.Combine(folder, "out.tsv");
+                if (!File.Exists(tsvPath)) return;
+                foreach (var line in TerminatedLines(File.ReadAllText(tsvPath)))
+                {
+                    if (ResultRow(line) is not { } row || row.Index >= batch.Words.Count ||
+                        row.Columns[1] != batch.Words[row.Index]) continue;
+                    if (row.Columns[3] == "NOTPARSED")
+                    {
+                        _rows.Clear();
+                        return;
+                    }
+                    if (!batch.CollectAnalyses) _rows[row.Index] = (line, null);
+                    else if (analyses.TryGetValue(row.Index, out var analysis)) _rows[row.Index] = (line, analysis);
+                }
+            }
+            // What cannot be read is parsed again.
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                _rows.Clear();
+            }
+        }
+
+        /// <summary>Writes the finished rows into the rest's result, in the whole batch's word order.</summary>
+        internal PanGlossOutcome.Completed Merge(PanGlossOutcome.Completed rest, IReadOnlyList<int> remaining)
+        {
+            var output = rest.Output.Length == 0 ? rest.Output : MergeTsv(rest.Output, remaining);
+            var morphology = rest.MorphologyOutput is { } text ? MergeAnalyses(text, remaining) : null;
+            var evidence = rest.BatchEvidence;
+            if (batch.WorkDirectory is { } folder)
+            {
+                Rewrite(Path.Combine(folder, "out.tsv"), text => MergeTsv(text, remaining));
+                if (batch.CollectAnalyses)
+                    Rewrite(Path.Combine(folder, "analyses.jsonl"), text => MergeAnalyses(text, remaining));
+            }
+            else if (evidence is not null)
+            {
+                Rewrite(evidence.TsvPath!, text => MergeTsv(text, remaining));
+                if (evidence.AnalysesPath is { } analysesPath)
+                    Rewrite(analysesPath, text => MergeAnalyses(text, remaining));
+                File.WriteAllLines(evidence.WordsPath!, batch.Words);
+                evidence = evidence with
+                {
+                    WordsSha256 = BatchInvocationEvidence.DigestFile(evidence.WordsPath!),
+                    TsvSha256 = BatchInvocationEvidence.DigestFile(evidence.TsvPath!),
+                    AnalysesSha256 = evidence.AnalysesPath is { } path ? BatchInvocationEvidence.DigestFile(path) : null,
+                };
+            }
+            return rest with { Output = output, MorphologyOutput = morphology, BatchEvidence = evidence };
+        }
+
+        private static void Rewrite(string path, Func<string, string> merge) =>
+            File.WriteAllText(path, merge(File.ReadAllText(path)), new UTF8Encoding(false));
+
+        private string MergeTsv(string fresh, IReadOnlyList<int> remaining)
+        {
+            var lines = new SortedDictionary<int, string>();
+            foreach (var (index, row) in _rows) lines[index] = row.Tsv;
+            foreach (var line in TerminatedLines(fresh))
+                if (ResultRow(line) is { } row && row.Index < remaining.Count)
+                {
+                    row.Columns[0] = remaining[row.Index].ToString(CultureInfo.InvariantCulture);
+                    lines[remaining[row.Index]] = string.Join('\t', row.Columns);
+                }
+            return Whole(lines);
+        }
+
+        private string MergeAnalyses(string fresh, IReadOnlyList<int> remaining)
+        {
+            var lines = new SortedDictionary<int, string>();
+            foreach (var (index, row) in _rows)
+                if (row.Analysis is { } analysis) lines[index] = analysis;
+            foreach (var line in TerminatedLines(fresh))
+                if (IndexOf(line) is { } index && index < remaining.Count)
+                    lines[remaining[index]] = ParseResumeStore.RewriteAnalysisIndex(line, remaining[index]);
+            return Whole(lines);
+        }
+
+        private string Whole(SortedDictionary<int, string> lines) => lines.Count == batch.Words.Count
+            ? string.Concat(lines.Values.Select(line => line + "\n"))
+            : throw new InvalidDataException($"{lines.Count} of {batch.Words.Count} words have a row.");
+
+        // A line with no newline was cut off with the process.
+        private static IEnumerable<string> TerminatedLines(string text) => text.Split('\n').SkipLast(1)
+            .Select(line => line.TrimEnd('\r').TrimStart('\uFEFF')).Where(line => line.Length > 0);
+
+        // The STARTED line a serial run writes before each word has three columns, so it is not a result.
+        private static (int Index, string[] Columns)? ResultRow(string line)
+        {
+            var columns = line.Split('\t');
+            return columns.Length >= 5 &&
+                int.TryParse(columns[0], NumberStyles.None, CultureInfo.InvariantCulture, out var index)
+                    ? (index, columns) : null;
+        }
+
+        private static int? IndexOf(string analysis)
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(analysis);
+                return document.RootElement.TryGetProperty("index", out var index) && index.TryGetInt32(out var value) &&
+                    value >= 0 ? value : null;
+            }
+            catch (JsonException) { return null; }
+        }
+    }
+}

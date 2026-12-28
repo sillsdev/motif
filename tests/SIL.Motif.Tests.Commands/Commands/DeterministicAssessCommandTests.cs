@@ -1283,8 +1283,8 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
     }
 
     [Theory]
-    [InlineData(500, true)]
-    [InlineData(501, false)]
+    [InlineData(1000, true)]
+    [InlineData(1001, false)]
     public void AnAssessIsSmallByItsWholeSelectionSoALargeRunsShortRetryIsNot(int count, bool small)
     {
         using var seeded = NewSeededScratch();

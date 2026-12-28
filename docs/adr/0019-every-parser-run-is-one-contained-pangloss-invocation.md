@@ -28,13 +28,20 @@ A machine-readable --describe contract pins supported commands/flags and residen
 ### D2. Admission, cancellation and deadlines are part of execution
 
 Each invocation takes machine-wide queue admission; one Batch-class job leases both machine slots, with half of
-Environment.ProcessorCount batch threads (minimum one). A Small-class job (a word set of 500 or fewer that has a per-word limit and whose caller records
-its admissions, a trace, or a why-not) queues apart and leases only a third lock, the small lane, so one small job runs in its
+Environment.ProcessorCount batch threads (minimum one). A Small-class job (a trace, a why-not, or a word-set batch whose caller records its admissions) queues apart and leases only a third lock, the small lane, so one small job runs in its
 own 50%-capped containment beside a running batch. Peak PanGloss CPU is therefore up to 100% during an overlap; the
 reason is small Trials and Applies waiting 15-45 minutes behind other lanes' batches. Batch evidence
 (Threads) is unchanged. The small lane adds no way to start PanGloss: a small run is still one admitted, contained
 invocation of the job that queued it, and only one runs at a time. A Trial's receipt records each run's slot wait and
-overlap seconds, with its class, job and word count in the note, as the parser-slot-wait and parser-overlap phases. One user worker orders projects through the durable queue;
+overlap seconds, with its class, job and word count in the note, as the parser-slot-wait and parser-overlap phases.
+A word-set batch is small when it belongs to a `check`, or to an `assess` whose own Selection is at most 1,000 words
+(the `--max-words` default), whatever its per-word limit; any other recorded batch, such as a Trial's, is small only
+up to 500 words with a per-word limit and words times limit of at most 90 minutes. A word-set batch holds the small
+lane for at most 10 minutes after admission, and runs there under the small-job memory ceiling. When it passes
+either, its parser is stopped and the words without a finished row and analysis queue as whole-corpus work under the
+same limits; the rows are joined in the batch's word order, so answers and evidence are those of an uninterrupted
+run, and the caller is told. PanGloss 0.54.0 with several threads writes analyses only when a batch ends, so there a
+stopped batch parses all of its words again. Each lane records its own holder, and a wait names that lane's. One user worker orders projects through the durable queue;
 ordering across users is unspecified. A caller cannot bypass admission because a verb seems quick.
 The one exception is the parse index's `import` and `batch` for a query, which run beside a Trial or
 assessment: in seven days of invocation records, waiting would have stalled about one query in seven for a median of

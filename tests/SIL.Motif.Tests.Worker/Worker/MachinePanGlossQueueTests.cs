@@ -299,7 +299,7 @@ public sealed class MachinePanGlossQueueTests
     }
 
     [Fact]
-    public void JobClassFor_SendsRecordedLimitedWordSetsOfFiveHundredOrFewerAndSingleWordReadsToTheSmallLane()
+    public void JobClassFor_SendsRecordedShortListsAndSingleWordReadsToTheSmallLane()
     {
         string[] Words(int count) => Enumerable.Range(0, count).Select(i => "w" + i).ToArray();
         var limit = TimeSpan.FromSeconds(1);
@@ -320,6 +320,16 @@ public sealed class MachinePanGlossQueueTests
                 PanGlossInvoker.JobClassFor(new PanGlossRequest.Batch("p.fwdata", Words(68), raised)));
         }
 
+        // A command's own short list takes the small lane whatever its limit and however a batch of it is spelled.
+        using (PanGlossSlotWait.CollectForWords(1000))
+        {
+            Assert.Equal(PanGlossJobClass.Small, PanGlossInvoker.JobClassFor(
+                new PanGlossRequest.Batch("p.fwdata", Words(140), TimeSpan.FromSeconds(540))));
+            Assert.Equal(PanGlossJobClass.Small,
+                PanGlossInvoker.JobClassFor(new PanGlossRequest.Batch("p.fwdata", Words(2000), null)));
+        }
+        Assert.Null(PanGlossSlotWait.CollectForWords(1001));
+
         Assert.Equal(PanGlossJobClass.Batch,
             PanGlossInvoker.JobClassFor(new PanGlossRequest.Batch("p.fwdata", Words(5), limit)));
         Assert.Equal(PanGlossJobClass.Small, PanGlossInvoker.JobClassFor(new PanGlossRequest.Trace("g.json", "w")));
@@ -331,6 +341,39 @@ public sealed class MachinePanGlossQueueTests
             PanGlossInvoker.JobClassFor(new PanGlossRequest.GenerateRequests("g.json", ["l"], "o")));
         Assert.Equal(PanGlossJobClass.Batch,
             PanGlossInvoker.JobClassFor(new PanGlossRequest.Facts("s.json", "{}")));
+    }
+
+    [RequiresUnixFact]
+    public async Task RunAsync_ASmallJobsWaitNamesTheSmallLanesOwnHolder()
+    {
+        var slotNames = UniqueSlotNames(2);
+        using var corpus = new MachinePanGlossQueue(slotNames);
+        using var small = new MachinePanGlossQueue(slotNames);
+        using var waiter = new MachinePanGlossQueue(slotNames);
+        waiter.NoticeDelay = TimeSpan.Zero;
+        var release = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var corpusHeld = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var smallHeld = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var notice = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        waiter.WaitNotice = line => notice.TrySetResult(line);
+        Task<int> first, second;
+        using (PanGlossSlotWait.Begin("assess corpus", "corpus.fwdata", null))
+            first = corpus.RunAsync("corpus", (_, _) => { corpusHeld.SetResult(); return release.Task; },
+                CancellationToken.None);
+        using (PanGlossSlotWait.Begin("check small", "small.fwdata", null))
+            second = small.RunAsync("small", (_, _) => { smallHeld.SetResult(); return release.Task; },
+                CancellationToken.None, jobClass: PanGlossJobClass.Small);
+        await Wait.Bound(Task.WhenAll(corpusHeld.Task, smallHeld.Task), "both lanes are held");
+
+        var waiting = waiter.RunAsync("waiting", (_, _) => Task.FromResult(0), CancellationToken.None,
+            jobClass: PanGlossJobClass.Small);
+        var line = await Wait.Bound(notice.Task, "the wait was named");
+
+        Assert.Contains("small PanGloss parser lane", line);
+        Assert.Contains("check small", line);
+        Assert.DoesNotContain("assess corpus", line);
+        release.SetResult(0);
+        await Wait.Bound(Task.WhenAll(first, second, waiting), "every job ran");
     }
 
     [Fact]

@@ -25,7 +25,7 @@ namespace SIL.Motif.Host.PanGloss;
 /// the default cap plus that limit for every word it names: a large word list is never killed for its size.
 /// </para>
 /// </remarks>
-public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
+public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
 {
     private static bool IsFwData(string path) =>
         string.Equals(Path.GetExtension(path), ".fwdata", StringComparison.OrdinalIgnoreCase);
@@ -95,22 +95,28 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    /// <summary>The most words a Batch may name and still queue in the small lane (the small working-set size).</summary>
+    /// <summary>
+    /// The most words a word-set Batch may name to queue in the small lane when no command's own list admits it,
+    /// as for a Trial's batches.
+    /// </summary>
     internal const int SmallBatchWordLimit = 500;
 
-    /// <summary>The most a small Batch's words times its per-word limit may come to: what it could take on one thread.</summary>
+    /// <summary>The most such a Batch's words times its per-word limit may come to.</summary>
     internal static readonly TimeSpan SmallBatchTimeLimit = TimeSpan.FromMinutes(90);
 
-    /// <summary>Single-word reads and word-set batches up to <see cref="SmallBatchWordLimit"/> are small; the rest are batch work.</summary>
+    /// <summary>Single-word reads and small word-set batches are small; the rest are batch work.</summary>
     /// <remarks>
-    /// A word-set Batch is small only when its caller records admissions (so the overlap is never silent) and its words
-    /// times its per-word limit stay within <see cref="SmallBatchTimeLimit"/> (so the small lane is not held for hours).
+    /// A word-set Batch is small only when its caller records admissions, so the overlap is never silent, and either
+    /// the command's own word list is short (<see cref="PanGlossSlotWait.CollectForWords"/>) or the batch is within
+    /// <see cref="SmallBatchWordLimit"/> and <see cref="SmallBatchTimeLimit"/>. How long it then holds the lane is
+    /// bounded by <see cref="MachinePanGlossQueue.SmallLaneBound"/>, not by these.
     /// </remarks>
     internal static PanGlossJobClass JobClassFor(PanGlossRequest request) => request switch
     {
-        PanGlossRequest.Batch { PerWordLimit: { } limit } batch when batch.Words.Count <= SmallBatchWordLimit &&
-            limit.TotalMilliseconds * batch.Words.Count <= SmallBatchTimeLimit.TotalMilliseconds &&
-            PanGlossSlotWait.CurrentLog is not null => PanGlossJobClass.Small,
+        PanGlossRequest.Batch batch when PanGlossSlotWait.CurrentLog is { } log &&
+            (log.SmallByList || batch.PerWordLimit is { } limit && batch.Words.Count <= SmallBatchWordLimit &&
+                limit.TotalMilliseconds * batch.Words.Count <= SmallBatchTimeLimit.TotalMilliseconds) =>
+            PanGlossJobClass.Small,
         PanGlossRequest.Trace or PanGlossRequest.RejectionTrace or PanGlossRequest.WhyNot => PanGlossJobClass.Small,
         _ => PanGlossJobClass.Batch,
     };
@@ -127,14 +133,23 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
     {
         var early = Prepare(ref request, label, wallClockCap, out var cap);
         if (early is not null) return early;
+        var jobClass = JobClassFor(request);
+        return jobClass == PanGlossJobClass.Small && request is PanGlossRequest.Batch batch
+            ? await RunSmallBatchAsync(batch, label, cap, wallClockCap, cancellationToken).ConfigureAwait(false)
+            : await AdmitAsync(request, label, cap, jobClass, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<PanGlossOutcome> AdmitAsync(PanGlossRequest request, string label, TimeSpan cap,
+        PanGlossJobClass jobClass, CancellationToken cancellationToken, Action? onSmallLane = null)
+    {
         var cleanup = PanGlossCleanupScope.Current;
         var frame = PanGlossInvocationStore.Capture();
         try
         {
             return await _queue.RunAsync(label,
                 (containment, token) => ExecuteAsync(request, label, cleanup, frame, containment, cap, token),
-                cancellationToken, request.OnAdmissionWait, JobClassFor(request),
-                (request as PanGlossRequest.Batch)?.Words.Count ?? 0).ConfigureAwait(false);
+                cancellationToken, request.OnAdmissionWait, jobClass,
+                (request as PanGlossRequest.Batch)?.Words.Count ?? 0, onSmallLane).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -539,7 +554,8 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
 
             using var progressStop = new CancellationTokenSource();
             var progressTask = Task.CompletedTask;
-            using var stalling = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            using var stalling = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken,
+                (request as PanGlossRequest.Batch)?.LaneBound ?? CancellationToken.None);
             var stall = request is PanGlossRequest.Batch { StallWindow: { } window } watched
                 ? new BatchStallWatch(containment.Lane.Clock, window, Path.Combine(scratch, "out.tsv"),
                     Path.Combine(scratch, "analyses.jsonl"), watched.Words, stalling)
@@ -604,7 +620,10 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                             "so it was stopped as hung and wrote no result.");
                     case ProcessOutcome.Cancelled:
                         if (request is PanGlossRequest.Batch interrupted)
+                        {
                             PublishPartial(interrupted, scratch, executablePath: MachineScope.FullPath(executable));
+                            interrupted.OnLaneStop?.Invoke(scratch);
+                        }
                         return new PanGlossOutcome.Cancelled();
                     case ProcessOutcome.TimedOut:
                         if (request is PanGlossRequest.Batch timedOut)
@@ -614,7 +633,10 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                     case ProcessOutcome.MemoryKilled killed:
                         if (note is not null) note.ExitCode = killed.ExitCode;
                         if (request is PanGlossRequest.Batch killedBatch)
+                        {
                             PublishPartial(killedBatch, scratch, executablePath: MachineScope.FullPath(executable));
+                            killedBatch.OnLaneStop?.Invoke(scratch);
+                        }
                         return new PanGlossOutcome.MemoryLimit(killed.Kill);
                 }
                 var exited = (ProcessOutcome.Exited)run;
@@ -628,9 +650,12 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                      !request.AcceptsNonzeroExit(standardOutput)))
                 {
                     if (request is PanGlossRequest.Batch interrupted)
+                    {
                         PublishPartial(interrupted, scratch, executablePath: MachineScope.FullPath(executable),
                             grammarWarnings: BatchInvocationEvidence.ExtractWarnings(standardError),
                             warningsKnown: true);
+                        interrupted.OnLaneStop?.Invoke(scratch);
+                    }
                     return new PanGlossOutcome.Refused(exited.ExitCode, StandardError: standardError,
                         StandardOutput: standardOutput,
                         Detail: PanGlossCompileError.TryRead(standardError)?.Describe(request.Subcommand, exited.ExitCode) ??
