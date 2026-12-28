@@ -3,6 +3,7 @@ using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Scripture;
@@ -31,7 +32,9 @@ public sealed class SourcePathTests(PristineProjectFixture pristine)
         var path = ProjectWithSource();
         Assert.Contains(OldPath, File.ReadAllText(path));
 
-        ComposedSources.Apply(path, Root(path), ("compose-set-source-path", new { source = "lst", path = replacement }));
+        ComposedSources.Apply(path, Root(path), replacement.Length > 0
+            ? [("compose-set-source-path", new { source = "lst", path = replacement })]
+            : [("compose-set-source-path", new { source = "lst", path = replacement }), Status("Removed")]);
 
         var saved = File.ReadAllText(path);
         Assert.DoesNotContain(OldPath, saved);
@@ -55,16 +58,121 @@ public sealed class SourcePathTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void APathCanBeSetAgainAfterItWasCleared()
+    public void APathCanBeSetAgainOnASourceThatLostItsPath()
     {
-        var path = ProjectWithSource();
-        ComposedSources.Apply(path, Root(path), ("compose-set-source-path", new { source = "LST", path = "" }));
+        var path = ProjectWithSeededSource(sourcePath: null);
 
         ComposedSources.Apply(path, Root(path), ("compose-set-source-path", new { source = "LST", path = "again.tsv" }));
 
         var entry = Assert.Single(Read(path));
         Assert.Equal("again.tsv", entry.Path);
         Assert.Null(entry.Error);
+    }
+
+    [Fact]
+    public void ClearingAnActiveSourcesPathIsRefusedAtFinalizeAndTheComposeResultSaysWhatIsNeeded()
+    {
+        var path = ProjectWithSource();
+
+        var (finalized, advisories) = ComposedSources.Finalize(path, Clear);
+
+        var advisory = Assert.Single(Assert.Single(advisories));
+        Assert.Equal(ComposeAdvisoryCodes.SourcePathNeeded, advisory.Code);
+        AssertNamesTheWaysOut(advisory.Message);
+        Assert.Equal(RefusalCodes.SourcePathMissing, finalized.Refusal?.Code);
+        Assert.Equal("LST", finalized.Refusal!.Facts["sourceId"]);
+        AssertNamesTheWaysOut(finalized.Refusal.Message);
+    }
+
+    [Fact]
+    public void ASourceAddedAndClearedInOneDraftIsRefused()
+    {
+        var path = Project();
+
+        var (finalized, _) = ComposedSources.Finalize(path,
+            ("compose-add-source", new { id = "LST", name = "List", kind = "word-list", path = OldPath }), Clear);
+
+        Assert.Equal(RefusalCodes.SourcePathMissing, finalized.Refusal?.Code);
+    }
+
+    [Fact]
+    public void AnActiveSourceCannotBeAddedWithoutAPath() =>
+        Assert.Equal(RefusalCodes.SourcePathMissing,
+            ComposedSources.Refusal(Project(), "compose-add-source", new { id = "LST", name = "List", kind = "non-word" }));
+
+    [Theory]
+    [InlineData("clear,remove")]
+    [InlineData("remove,clear")]
+    [InlineData("clear,set")]
+    public void TheWholeDraftDecides(string order)
+    {
+        var path = ProjectWithSource();
+        var steps = order.Split(',').Select(step => step switch
+        {
+            "clear" => Clear,
+            "remove" => Status("Removed"),
+            _ => ("compose-set-source-path", new { source = "LST", path = "new.tsv" }),
+        }).ToArray();
+
+        var (finalized, advisories) = ComposedSources.Finalize(path, steps);
+
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        // Nothing is still needed when the Source was already Removed as the path was cleared.
+        if (order == "remove,clear") Assert.All(advisories, Assert.Empty);
+    }
+
+    [Fact]
+    public void RestoringASourceThatHasNoPathIsRefused()
+    {
+        var path = ProjectWithSeededSource(sourcePath: null, status: "Removed");
+
+        var (finalized, _) = ComposedSources.Finalize(path, Status("Active"));
+
+        Assert.Equal(RefusalCodes.SourcePathMissing, finalized.Refusal?.Code);
+    }
+
+    [Theory]
+    [InlineData("untouched")]
+    [InlineData("renamed")]
+    [InlineData("repaired")]
+    [InlineData("removed")]
+    public void ASourceThatAlreadyLackedItsPathIsNotHeldAgainstAProposal(string change)
+    {
+        var path = ProjectWithSeededSource(sourcePath: null);
+        var step = change switch
+        {
+            "untouched" => ("compose-add-source", (object)new { id = "OTHER", name = "Other", kind = "corpus", path = "other" }),
+            "renamed" => ("compose-set-source-name", new { source = "LST", name = "Renamed" }),
+            "repaired" => ("compose-set-source-path", new { source = "LST", path = "again.tsv" }),
+            _ => Status("Removed"),
+        };
+
+        var (finalized, _) = ComposedSources.Finalize(path, step);
+
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+    }
+
+    private static (string, object) Clear => ("compose-set-source-path", new { source = "LST", path = "" });
+
+    private static (string, object) Status(string status) =>
+        ("compose-set-source-status", new { source = "LST", status });
+
+    private static void AssertNamesTheWaysOut(string message)
+    {
+        Assert.Contains("'LST'", message);
+        Assert.Contains("compose-set-source-status", message);
+        Assert.Contains("Removed", message);
+        Assert.Contains("compose-set-source-path", message);
+    }
+
+    private string ProjectWithSeededSource(string? sourcePath, string? status = null)
+    {
+        using var cache = pristine.NewScratch();
+        SeededSourceList.AddList(cache, new SeededSourceList.Item("LST", "List", "", "word-list", null, status, sourcePath));
+        var path = cache.ProjectId.Path;
+        new FwDataProjectLoader().Save(cache);
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), Root(path)).Succeeded);
+        return path;
     }
 
     [Fact]
@@ -81,22 +189,21 @@ public sealed class SourcePathTests(PristineProjectFixture pristine)
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), Root(path)).Succeeded);
         Assert.Contains("second-private-words", File.ReadAllText(path));
 
-        ComposedSources.Apply(path, Root(path), ("compose-set-source-path", new { source = "LST", path = "" }));
+        ComposedSources.Apply(path, Root(path), Clear);
 
         var saved = File.ReadAllText(path);
         Assert.DoesNotContain("private-words", saved);
     }
 
     private static SeededSourceList.Item Item(string sourcePath) =>
-        new("LST", "List", "", "word-list", null, null, sourcePath);
+        new("LST", "List", "", "word-list", null, "Removed", sourcePath);
 
     [Theory]
     [InlineData(null)]
     [InlineData("source:LST")]
     public void ReadingASourceWhosePathWasClearedNamesTheNextStep(string? corpus)
     {
-        var path = ProjectWithSource();
-        ComposedSources.Apply(path, Root(path), ("compose-set-source-path", new { source = "LST", path = "" }));
+        var path = ProjectWithSeededSource(sourcePath: null);
 
         var refusal = ProjectSources.Resolve(corpus, path).Refusal!;
 

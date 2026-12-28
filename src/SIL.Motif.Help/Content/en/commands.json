@@ -2757,7 +2757,7 @@
   },
   "compose-set-source-path": {
     "title": "Set or clear a Source's path",
-    "description": "Stages a new path for the material of a corpus, word-list or non-word Source, or clears the stored one. A removed Source can be edited too. The old path can stay in Motif's store, restore points and Baseline copies: share the project file, not those folders.",
+    "description": "Stages a new path for the material of a corpus, word-list or non-word Source, or clears the stored one. A removed Source can be edited too, while clearing an Active one's path also needs compose-set-source-status Removed, or a new path, before finalize. The old path can stay in Motif's store, restore points and Baseline copies: share the project file, not those folders.",
     "source": "Hand-written from SourceComposers.",
     "fields": {
       "draft": "Draft name.",
@@ -3010,7 +3010,7 @@
   },
   "finalize": {
     "title": "Finalize a Proposal",
-    "description": "Finalizes a Draft as an immutable Proposal revision for a person to review. The Draft needs both a short label and a Rationale. Evidence for unchanged content on the same Baseline remains current.",
+    "description": "Finalizes a Draft as an immutable Proposal revision for a person to review. The Draft needs both a short label and a Rationale, and must not leave an Active corpus, word-list or non-word Source without a path. Evidence for unchanged content on the same Baseline remains current.",
     "source": "Authored from ADR 0009 and the typed command contract."
   },
   "find-composer": {
