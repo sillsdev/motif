@@ -55,6 +55,17 @@ public sealed class WordOutcomeGateRulesTests : IDisposable
     private static readonly ReviewPlannedCase Planned = new("case", "wk", "word", "en", null, [], []);
 
     [Theory]
+    [InlineData("memory-capped", "memory-limit", "The parser reached the word's memory limit.")]
+    [InlineData("capped", "work-limit", "The parser reached the word's work limit.")]
+    public void AStoppedWordNamesTheLimitThatStoppedIt(string outcome, string reason, string detail)
+    {
+        var delta = SparseReportHydrator.ClassifyCase(Planned, Word("analysed", Evidence()), Word(outcome, Evidence(capped: true)))!;
+
+        Assert.Equal([reason], delta.After.StopReasons);
+        Assert.Contains(detail, delta.After.StopDetails!);
+    }
+
+    [Theory]
     [InlineData(false, 2)]
     [InlineData(true, 1)]
     public async Task ALowercaseSpellingIsCompleteOnlyWhenTheSameEvidenceWouldCompleteAWord(bool unavailable, int finished)

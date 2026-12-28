@@ -273,7 +273,7 @@ internal static class SparseReportHydrator
                 !string.IsNullOrWhiteSpace(planned.WordKey) &&
                 !string.IsNullOrWhiteSpace(planned.WritingSystemId),
         };
-        return ReviewCaseClassifier.Compare(facts);
+        return ReviewCaseClassifier.Compare(facts, bObs?.Outcome, aObs?.Outcome);
     }
 
     internal static IReadOnlyList<ExpectationRow> BuildExpectationRows(

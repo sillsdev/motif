@@ -704,7 +704,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 Evidence(b), Evidence(a), item.Assertions, item.Memberships)
             { IdentityAvailable = !string.IsNullOrWhiteSpace(item.CaseKey) && !string.IsNullOrWhiteSpace(item.WordKey) &&
                 !string.IsNullOrWhiteSpace(item.WritingSystemId), Retargeted = Retargeted(retargets, item.Assertions) };
-            var delta = ReviewCaseClassifier.Compare(facts);
+            var delta = ReviewCaseClassifier.Compare(facts, b?.Outcome, a?.Outcome);
             var readings = Readings(item.Assertions, b, Side.Before).Concat(Readings(item.Assertions, a, Side.After)).ToArray();
             yield return delta with { Attested = item.Attested, Before = SideState(delta.Before, b), After = SideState(delta.After, a),
                 Readings = ReadingsCaptured(b) && ReadingsCaptured(a) && (b?.Morphology is not null || a?.Morphology is not null)
