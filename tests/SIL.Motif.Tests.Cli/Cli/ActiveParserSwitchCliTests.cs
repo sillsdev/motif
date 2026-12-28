@@ -80,7 +80,7 @@ public sealed class ActiveParserSwitchCliTests(PristineProjectFixture pristine) 
         return arguments;
     }
 
-    // A published project keeps its Sources with their local paths cleared, so the path is emptied after the create.
+    // A published project keeps its Sources but not their local paths.
     private static void AddGuideSectionAndPathlessSource(string path)
     {
         using var lease = ProjectApplyLease.TryAcquire(path)!;

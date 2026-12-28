@@ -169,7 +169,7 @@ public sealed class CheckRealParserTests : IDisposable
         Assert.Equal(0, outcome.Value.Gained.Total);
     }
 
-    // Up to 60 synthetic words, morphs only: this would notice a parser that reads the setting, not prove none does.
+    // Up to 60 synthetic words, morphs only: it can notice a parser reading this, not prove none does.
     [RealParserFact]
     public void TheActiveParserSettingChangesNoReading()
     {
