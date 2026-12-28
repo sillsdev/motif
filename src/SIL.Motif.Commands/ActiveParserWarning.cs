@@ -14,10 +14,27 @@ internal static class ActiveParserWarning
             "The project's ParserParameters cannot be read as XML, so Motif cannot tell or set which parser " +
             "FieldWorks runs. Fix it in FieldWorks.",
         _ => $"The project's active parser is {activeParser}, not HC (HermitCrab), so FieldWorks does not parse " +
-            $"this grammar with HermitCrab. To switch, run `motif new --project \"{fwDataPath}\" --draft use-hc --label \"Use HermitCrab\"`, " +
-            $"then `motif compose-set-active-parser --project \"{fwDataPath}\" --draft use-hc " +
-            "--intent '{\"activeParser\":\"HC\"}'`, then `proposal rationale`, " +
-            "`proposal black --not-applicable guide`, `finalize`, `dry-run --wait` and `apply --proposal` (no Trial is " +
-            "needed), and capture a new Baseline. `motif help compose-set-active-parser` lists every command.",
+            "this grammar with HermitCrab. To switch, run " + Steps(fwDataPath) + ". `motif new` prints the " +
+            $"<proposalId> and `motif guide list --project \"{fwDataPath}\"` the <section-id>s. No Trial is needed. " +
+            "With a Baseline, this warning goes away at the next Baseline capture.",
     };
+
+    // An agent is refused without --guide and --message, so both are printed; a person may leave them out.
+    private static string Steps(string fwDataPath)
+    {
+        var project = $"--project \"{fwDataPath}\"";
+        string[] commands =
+        [
+            $"motif new {project} --draft use-hc --label \"Use HermitCrab\"",
+            $"motif compose-set-active-parser {project} --draft use-hc --intent '{{\"activeParser\":\"HC\"}}' " +
+                "--guide <section-id>",
+            $"motif proposal rationale <proposalId> {project} --text \"FieldWorks should parse with HermitCrab.\"",
+            $"motif proposal black use-hc {project} --not-applicable guide --reason \"Only selects the HermitCrab parser\"",
+            $"motif finalize {project} --draft use-hc",
+            $"motif dry-run {project} <proposalId> --wait",
+            $"motif apply --proposal <proposalId> {project} --message \"Use HermitCrab\"",
+            $"motif baseline capture {project}",
+        ];
+        return string.Join(", then ", commands.Select(command => $"`{command}`"));
+    }
 }

@@ -116,7 +116,7 @@ public static class CheckCommand
             using (baseline is null ? null : AssessmentRunLock.AcquireForBaseline(baseline.FwDataPath))
                 opened = ProposedProject.Open(baseline?.FwDataPath ?? project.FullFwDataPath, cancellationToken);
             var proposed = opened;
-            // Read before the Draft goes in: the warning is about the project as it stands.
+            // Read from the opened copy, the Baseline's when there is one, before the Draft goes in.
             var parserWarning = ActiveParserWarning.For(
                 ProjectSummaryReader.ReadActiveParser(proposed.Cache), project.FullFwDataPath);
             var casing = LowercasePass.ForCache(proposed.Cache);

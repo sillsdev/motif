@@ -93,7 +93,8 @@ public static class ActiveParserParameters
     }
 
     private static string? Named(XElement root) =>
-        root.Name.LocalName == "ParserParameters" && root.Element(Element) is { } element ? element.Value : null;
+        root.Name.LocalName == "ParserParameters" && root.Element(Element) is { } element &&
+        !string.IsNullOrWhiteSpace(element.Value) ? element.Value : null;
 
     /// <summary>The XML with the parser set to <paramref name="value"/>, unchanged byte for byte when the element already holds it.</summary>
     public static string Write(string? parserParameters, string value)

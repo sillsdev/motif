@@ -169,7 +169,7 @@ public sealed class CheckRealParserTests : IDisposable
         Assert.Equal(0, outcome.Value.Gained.Total);
     }
 
-    // Trials and check parse with HermitCrab whatever the project names, so a parser-only change needs no Trial.
+    // Up to 60 synthetic words, morphs only: this would notice a parser that reads the setting, not prove none does.
     [RealParserFact]
     public void TheActiveParserSettingChangesNoReading()
     {

@@ -171,6 +171,11 @@ public static class ProjectInitializationCommand
             return CancellationRefusal(projectPath);
         }
 
+        // A finished initialization's left-over copy does not guard this write, which makes its own.
+        if (initialInspection.State == HumanJudgmentFieldState.Compatible &&
+            initialIssueState == MotifIssueSchemaState.Compatible)
+            DeleteVerifiedRecoveryCopy(recoveryCopyPath);
+
         try
         {
             if (File.Exists(recoveryCopyPath))

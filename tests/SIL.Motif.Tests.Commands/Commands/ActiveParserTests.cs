@@ -18,6 +18,7 @@ using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.LiveHost.Baselines;
+using SIL.Motif.LiveHost.HumanJudgments;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Tests.Parser;
 using SIL.Motif.Tests.TestFixtures;
@@ -87,6 +88,23 @@ public sealed class ActiveParserTests(PristineProjectFixture pristine) : IDispos
         Assert.Contains("<ActiveParser>HC</ActiveParser>", Parameters(path));
     }
 
+    [Fact]
+    public void ALeftOverRecoveryCopyDoesNotStopAnInitializedProjectFromNamingHc()
+    {
+        var path = ProjectWith("");
+        Assert.True(Initialize(path).Succeeded);
+        Set(path, "");
+        var copy = ProjectInitializationRecovery.GetRecoveryCopyPath(path, _root);
+        ProjectInitializationRecovery.CreateOriginalCopy(path, copy);
+        Set(path, OtherSettings);
+
+        var outcome = Initialize(path);
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Equal("HC", outcome.Value!.ActiveParserSet);
+        Assert.False(File.Exists(copy));
+    }
+
     [Theory]
     [InlineData(XAmpleNamed, "compose-set-active-parser")]
     [InlineData(Malformed, "Fix it in FieldWorks")]
@@ -110,6 +128,7 @@ public sealed class ActiveParserTests(PristineProjectFixture pristine) : IDispos
     [Theory]
     [InlineData(HcNamed, null)]
     [InlineData("", "active parser is XAmple, not HC")]
+    [InlineData("<ParserParameters><ActiveParser /></ParserParameters>", "active parser is XAmple, not HC")]
     [InlineData(XAmpleNamed, "active parser is XAmple, not HC")]
     [InlineData(Malformed, "cannot be read as XML")]
     public void CheckAndTrialWarnOnlyWhenTheParserIsNotHc(string parameters, string? expected)
@@ -131,16 +150,16 @@ public sealed class ActiveParserTests(PristineProjectFixture pristine) : IDispos
             CancellationToken.None);
 
         Assert.True(trial.Succeeded, trial.Refusal?.Message);
+        Assert.True(check.Succeeded, check.Refusal?.Message);
         if (expected is null)
         {
             Assert.Null(trial.Value!.ParserWarning);
-            Assert.DoesNotContain(check.Value?.ParserWarnings ?? [], line => line.Contains("active parser"));
+            Assert.DoesNotContain(check.Value!.ParserWarnings, line => line.Contains("active parser"));
         }
         else
         {
             Assert.Contains(expected, trial.Value!.ParserWarning);
             Assert.DoesNotContain('\n', trial.Value.ParserWarning!);
-            Assert.True(check.Succeeded, check.Refusal?.Message);
             Assert.Equal(trial.Value.ParserWarning, check.Value!.ParserWarnings[0]);
         }
     }
@@ -179,17 +198,14 @@ public sealed class ActiveParserTests(PristineProjectFixture pristine) : IDispos
         };
 
         Assert.Equal(noTrial, ActiveParserOnlyProposal.Matches(operations));
+        Assert.False(ActiveParserOnlyProposal.Matches([SetParser("HC"), SetParser("XAmple")]));
         Assert.Equal(!withGrammar, BlackRecords.FirstViolation(record, draft) is null);
     }
 
-    [Theory]
-    [InlineData("HC")]
-    [InlineData("XAmple")]
-    public void OnlyTheSwitchToHcAppliesWithoutATrialOnAProjectWhoseSourceHasNoPath(string parser)
+    [Fact]
+    public void SwitchingToXAmpleStillNeedsATrial()
     {
-        var toHc = parser == "HC";
-        var path = ProjectWith(toHc ? "" : HcNamed);
-        AddActiveSourceWithoutPath(path);
+        var path = ProjectWith(HcNamed);
         var managed = Path.Combine(_root, "managed");
         Directory.CreateDirectory(managed);
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path, NoBackground: true), managed)
@@ -198,7 +214,7 @@ public sealed class ActiveParserTests(PristineProjectFixture pristine) : IDispos
         Assert.True(created.Succeeded, created.Refusal?.Message);
         var id = created.Value!.ProposalId;
         var composed = ProposalCommands.ComposeIntent(new(path, Version, "use-hc", "compose-set-active-parser",
-            "{\"activeParser\":\"" + parser + "\"}"), TestActors.Person);
+            "{\"activeParser\":\"XAmple\"}"), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         var black = ProposalCommands.SetBlackRecord(new SetBlackRecordRequest(path, Version, "use-hc",
             NotApplicable: "guide", Reason: "Only selects the parser"), TestActors.Person);
@@ -220,18 +236,11 @@ public sealed class ActiveParserTests(PristineProjectFixture pristine) : IDispos
             "[gate]\nword-sets = [\"gold\"]\n\n[[review-word-set]]\nid = \"gold\"\nname = \"Gold words\"\n" +
             "role = \"regression\"\nselection = \"Gold words\"\n");
         var applied = PendingChangesWorkflow.Apply(new ApplyProposalRequest(path, id, null, TestActors.Agent,
-            NoBackground: true, NoTrial: !toHc, Attribution: new ApplyAttribution("Name the parser")));
+            NoBackground: true, NoTrial: true, Attribution: new ApplyAttribution("Name the parser")));
 
-        if (!toHc)
-        {
-            Assert.Equal(RefusalCodes.ApplyTrialGate, applied.Refusal?.Code);
-            Assert.Contains("--no-trial only chooses which Dry Run is applied", applied.Refusal!.Message);
-            Assert.Equal(HcNamed, Parameters(path));
-            return;
-        }
-        Assert.True(applied.Succeeded, applied.Refusal?.Message);
-        Assert.Contains(ActiveParserOnlyProposal.ExemptionReason, applied.Value!.Receipt!.ResultNote);
-        Assert.Contains("<ActiveParser>HC</ActiveParser>", Parameters(path));
+        Assert.Equal(RefusalCodes.ApplyTrialGate, applied.Refusal?.Code);
+        Assert.Contains("--no-trial only chooses which Dry Run is applied", applied.Refusal!.Message);
+        Assert.Equal(HcNamed, Parameters(path));
     }
 
     private sealed class RunnerScope(string root) : IDisposable
@@ -244,29 +253,6 @@ public sealed class ActiveParserTests(PristineProjectFixture pristine) : IDispos
     private static OperationEnvelope SetParser(string parser) =>
         new(CanonicalId.Mint(), MoMorphDataActiveParserOperationKinds.Set, target: CanonicalId.Mint(),
             after: JsonSerializer.SerializeToElement(new { value = parser }));
-
-    private static void AddActiveSourceWithoutPath(string path)
-    {
-        using var lease = ProjectApplyLease.TryAcquire(path)!;
-        var loader = new FwDataProjectLoader();
-        using var cache = loader.LoadCacheForWrite(path, lease);
-        var operation = new OperationEnvelope(CanonicalId.Mint(), ScriptureSourceOperationKinds.Create,
-            entityId: CanonicalId.Mint(), target: CanonicalId.FromGuid(cache.LangProject.Guid),
-            after: JsonSerializer.SerializeToElement(new
-            {
-                id = "WORDS", name = "Published words", versification = "English", context = "", kind = "corpus", path = "words.txt",
-                listEntity = CanonicalId.Mint().Value,
-            }));
-        // A published project keeps its Sources with their local paths cleared, so the path is emptied afterwards.
-        var clear = new OperationEnvelope(CanonicalId.Mint(), ScriptureSourceOperationKinds.SetPath,
-            target: operation.EntityId, after: JsonSerializer.SerializeToElement(new { path = "" }));
-        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-        {
-            foreach (var step in new[] { operation, clear })
-                OperationHandlerRegistry.Resolve(step.Kind, "test").ApplyAndCaptureEffect(cache, step, []);
-        });
-        loader.Save(cache);
-    }
 
     private CommandOutcome<ProjectInitializationResponse> Initialize(string path) =>
         ProjectInitializationCommand.Initialize(
