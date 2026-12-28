@@ -1,35 +1,13 @@
+using System.Diagnostics;
+using System.Globalization;
 using SIL.Motif.Contract.Settings;
 using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
 namespace SIL.Motif.Tests.Worker;
 
-/// <summary>Serializes tests that mutate process-wide <c>GCHeapHardLimit</c> so concurrent callers cannot overwrite or observe each other's cap.</summary>
-[CollectionDefinition(Name, DisableParallelization = true)]
-public sealed class GcHeapHardLimitCollection
-{
-    public const string Name = "GC heap hard limit (serialized: its tests mutate process-wide GCHeapHardLimit)";
-
-    /// <summary>Restores <c>GCHeapHardLimit</c> and refreshes the runtime limit, uncapping to host RAM if the prior cap was unset or below live heap.</summary>
-    public static void Restore(object? previousLimit)
-    {
-        GC.Collect();
-        AppContext.SetData("GCHeapHardLimit", previousLimit ?? 0UL);
-        try
-        {
-            GC.RefreshMemoryLimit();
-        }
-        catch (InvalidOperationException) when (previousLimit is not null)
-        {
-            // Uncap if the prior limit is below live heap, rather than masking a failure.
-            AppContext.SetData("GCHeapHardLimit", 0UL);
-            GC.RefreshMemoryLimit();
-        }
-    }
-}
-
-[Collection(GcHeapHardLimitCollection.Name)]
 public sealed class PanGlossMemoryLimitSettingTests
 {
     private const ulong GiB = 1024UL * 1024 * 1024;
@@ -117,33 +95,31 @@ public sealed class PanGlossMemoryLimitSettingTests
     [Fact]
     public void DefaultLimitIsUnaffectedAfterMemoryBudgetLowersGcHeapHardLimit()
     {
-        using var env = MotifSettings.Push(
-            (MotifSettings.ParserMemoryLimit, null),
-            (MotifSettings.MemoryBudget, null));
-        var previousLimit = AppContext.GetData("GCHeapHardLimit");
-        var beforeStart = (ulong)Math.Max(1, MemoryBudget.HostAvailableMemoryBytes ?? GC.GetGCMemoryInfo().TotalAvailableMemoryBytes);
-        try
+        // In its own process, so that this process's heap cannot decide whether the limit can be set.
+        var result = MachineScope.UniqueScratch("motif-memory-limit-");
+        var start = new ProcessStartInfo(BuildOutput.TestHelper);
+        start.ArgumentList.Add("memory-limit");
+        start.ArgumentList.Add(MemoryBudgetLedger.DefaultBudgetBytes.ToString(CultureInfo.InvariantCulture));
+        start.ArgumentList.Add(result);
+        var run = ToolProcess.Run(start, new Dictionary<string, string?>
         {
-            MemoryBudget.SetHardLimitForTest(MemoryBudgetLedger.DefaultBudgetBytes);
-            Assert.Equal(beforeStart, PanGlossMemoryLimit.PhysicalMemoryBytes());
-            Assert.Equal(
-                PanGlossMemoryLimit.Resolve(null, beforeStart),
-                PanGlossMemoryLimit.FromEnvironment());
-            if (beforeStart > (ulong)MemoryBudgetLedger.DefaultBudgetBytes)
-            {
-                // macOS does not lower the GC figure, so check the lowering only where it moved.
-                if (GC.GetGCMemoryInfo().TotalAvailableMemoryBytes < (long)beforeStart)
-                    Assert.True(
-                        GC.GetGCMemoryInfo().TotalAvailableMemoryBytes <= MemoryBudgetLedger.DefaultBudgetBytes,
-                        "Expected MemoryBudget to lower GCHeapHardLimit.");
-                Assert.True(
-                    PanGlossMemoryLimit.FromEnvironment() > (ulong)MemoryBudgetLedger.DefaultBudgetBytes,
-                    "PanGloss default ceiling must not be shadowed by Motif's 1 GiB GC heap cap.");
-            }
-        }
-        finally
+            [MotifSettings.ParserMemoryLimit] = null,
+            [MotifSettings.MemoryBudget] = null,
+        });
+        Assert.True(run.ExitCode == 0, run.Error);
+        var figures = File.ReadAllText(result).Split(' ').Select(text => ulong.Parse(text, CultureInfo.InvariantCulture)).ToArray();
+        File.Delete(result);
+        var (before, after, ceiling, gcAvailable) = (figures[0], figures[1], figures[2], figures[3]);
+
+        Assert.Equal(before, after);
+        Assert.Equal(PanGlossMemoryLimit.Resolve(null, before), ceiling);
+        if (before > (ulong)MemoryBudgetLedger.DefaultBudgetBytes)
         {
-            GcHeapHardLimitCollection.Restore(previousLimit);
+            // macOS does not lower the GC figure, so check the lowering only where it moved.
+            if (gcAvailable < before)
+                Assert.True(gcAvailable <= (ulong)MemoryBudgetLedger.DefaultBudgetBytes, "Expected MemoryBudget to lower GCHeapHardLimit.");
+            Assert.True(ceiling > (ulong)MemoryBudgetLedger.DefaultBudgetBytes,
+                "PanGloss default ceiling must not be shadowed by Motif's 1 GiB GC heap cap.");
         }
     }
 

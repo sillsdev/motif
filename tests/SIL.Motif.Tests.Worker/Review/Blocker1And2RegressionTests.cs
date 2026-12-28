@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -27,21 +28,17 @@ using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Runtime.Review;
 using SIL.Motif.Worker.Store;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace SIL.Motif.Tests.Worker.Review;
 
-[Collection(GcHeapHardLimitCollection.Name)]
 public sealed class Blocker1And2RegressionTests : IDisposable
 {
-    private readonly ITestOutputHelper _output;
     private readonly string _root = MachineScope.UniqueScratch("motif-b12-reg-");
     private readonly MotifDatabase _database;
     private readonly CanonicalId _proposal = CanonicalId.Mint("proposal/");
 
-    public Blocker1And2RegressionTests(ITestOutputHelper output)
+    public Blocker1And2RegressionTests()
     {
-        _output = output;
         Directory.CreateDirectory(_root);
         var project = new ProjectLocator(Path.Combine(_root, "project.fwdata"), "project");
         _database = MotifDatabase.OpenOwned(
@@ -189,7 +186,7 @@ public sealed class Blocker1And2RegressionTests : IDisposable
     }
 
     [Fact]
-    public async Task StreamingPublishHandlesLargeLedgerUnderHardMemoryLimitWithoutOom()
+    public void StreamingPublishHandlesLargeLedgerUnderHardMemoryLimitWithoutOom()
     {
         const int wordCount = 40_000;
         var sig = new ReadingSignature([new ReadingMorpheme(
@@ -242,23 +239,14 @@ public sealed class Blocker1And2RegressionTests : IDisposable
         Execute("UPDATE Jobs SET Status='completed', ArchivedUtc='2026-01-01T00:00:00Z', TrialProposalId=$p, ResultJson=$r WHERE JobId='job/oom-check';",
             ("$p", _proposal.Value), ("$r", resultJson));
 
-        var beforeObs = planned.Select((c, i) => new TrialReviewObservation(c.CaseKey, baseWords[i].Word, baseWords[i].Outcome, baseWords[i].Morphology)).ToArray();
-        var afterObs = planned.Select((c, i) => new TrialReviewObservation(c.CaseKey, afterWords[i].Word, afterWords[i].Outcome, afterWords[i].Morphology)).ToArray();
-        var ledger = new TrialReviewLedger("job/oom-check", reference, beforeObs, afterObs, []);
-
-        var previousLimit = AppContext.GetData("GCHeapHardLimit");
-        try
-        {
-            MemoryBudget.SetHardLimitForTest(1167L << 20);
-            var reportId = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest("job/oom-check"), ledger);
-            Assert.NotNull(reportId.Value);
-            var peakMb = GC.GetTotalMemory(false) / (1024.0 * 1024.0);
-            _output.WriteLine($"40k Trial publish succeeded under 1167 MiB cap; managed heap={peakMb:F1} MiB");
-        }
-        finally
-        {
-            GcHeapHardLimitCollection.Restore(previousLimit);
-        }
+        // In its own process, so that this process's heap cannot decide whether the limit can be set.
+        var start = new ProcessStartInfo(BuildOutput.TestHelper);
+        foreach (var argument in new[] { "publish-review", Path.Combine(_root, "project.motif.db"), Path.Combine(_root, "project.fwdata"),
+            "job/oom-check", "m-before", "m-after", (1167L << 20).ToString(CultureInfo.InvariantCulture) })
+            start.ArgumentList.Add(argument);
+        var run = ToolProcess.Run(start);
+        Assert.True(run.ExitCode == 0, run.Error);
+        Assert.NotNull(new ReviewReportRepository(_database).ReadLatestForTrial("job/oom-check"));
     }
 
     [Fact]
