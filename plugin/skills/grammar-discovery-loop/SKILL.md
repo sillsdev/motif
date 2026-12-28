@@ -23,9 +23,9 @@ the New Testament (discovery, held-out, dev), the live grammar and speakers.
 
 ## Start with the issues
 
-Every Proposal is tracked by an issue in the project, and `finalize` refuses a Proposal with no Black record. Issue text is public if the project file is published. There are no MCP issue tools; use the command line, with `--interpretation` when you run with `--autonomous`. Before step 0:
-1. **Read the next issue:** `motif issue list --project <p>.fwdata --open`, then `motif issue show <BI-n> --project <p>.fwdata` for the one you take.
-2. **Write the rung record on it:** `motif issue edit <BI-n> --project <p>.fwdata --rung <n> --intent <text>` with the Black section it rests on.
+Every Proposal is tracked by an issue in the project, and `finalize` refuses a Proposal with no Black record. Issue text is public if the project file is published. There are no MCP issue tools; the person reads and edits issues in the FieldWorks Notebook. Before step 0:
+1. **Take the next issue:** ask the person which open issue (`BI-<n>`) this Proposal resolves, if any. Finalize files one when none is linked.
+2. **Write the rung record in the Proposal's Rationale,** with the Black section it rests on.
 3. **Link the Draft:** `motif_proposal_link(proposal_id: "<proposal id>", resolves: "<BI-n>")` (full).
 4. **Before finalize, set the Black record:** `motif_proposal_black(proposal_id: "<proposal id>", rung: <n>, section: "<Black section>", tried: ["<lower rung>:<why it failed>", ...])`.
    Every lower rung needs a line. A change that is not a mechanism choice states an exemption instead:

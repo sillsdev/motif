@@ -176,8 +176,6 @@ public sealed class McpReadConfinementTests : IDisposable
             { ["project"] = _projectPath, ["id"] = "bd", ["name"] = "Bundle", ["kind"] = "corpus", ["bundle"] = _secretJsonl }), _secretJsonl);
         AssertConfined(await CallAsync("motif_forms_transduce", new()
             { ["project"] = _projectPath, ["from"] = "a", ["to"] = "b", ["converter_rules"] = _secretFile }), _secretFile);
-        AssertConfined(await CallAsync("motif_backlog_import", new()
-            { ["project"] = _projectPath, ["file"] = _secretJsonl }), _secretJsonl);
         AssertConfined(await CallAsync("motif_import_lexicon_document", new()
             { ["project"] = _projectPath, ["file_path"] = _secretJsonl }), _secretJsonl);
         AssertConfined(await CallAsync("motif_guide_check", new()
