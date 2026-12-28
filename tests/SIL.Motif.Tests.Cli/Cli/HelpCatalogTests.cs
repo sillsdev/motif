@@ -136,6 +136,17 @@ public sealed class HelpCatalogTests
         }
     }
 
+    [Fact]
+    public void TheMissingPathRefusalCoversBothAddingAndReading()
+    {
+        var catalog = HelpCatalog.Load(System.Globalization.CultureInfo.GetCultureInfo("en"));
+        var why = catalog.RefusalWhy("source.path-missing")!;
+
+        Assert.Contains("--path", why);
+        Assert.Contains("compose-set-source-path", why);
+        Assert.Contains("compose-set-source-status", why);
+    }
+
     // MCP descriptions and motif help both show the redirect, so it is where an agent learns when not to compose.
     [Fact]
     public void EveryComposingCommandSaysWhenToUseItAndWhatToUseOtherwise()

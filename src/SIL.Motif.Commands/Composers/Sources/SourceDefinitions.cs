@@ -234,12 +234,18 @@ internal sealed class SetSourcePathDefinition : ComposerDefinition<SetSourcePath
     /// <inheritdoc />
     public override IReadOnlyList<OperationEnvelope> Lower(ComposeContext context, SetSourcePathIntent intent)
     {
-        var (item, entry) = SourceComposerSupport.Find(context.Cache, intent.Source);
-        if (entry.Kind == SourceKind.Paratext)
+        var matches = SourceComposerSupport.FindAll(context.Cache, intent.Source);
+        // Every item with the id is edited, so no copy keeps an old path.
+        var stored = matches.Where(match => match.Entry.Kind != SourceKind.Paratext || match.Entry.Path.Length > 0).ToArray();
+        if (stored.Length == 0)
+        {
+            var id = matches[0].Entry.Id;
             throw SourceRefusalException.Of(RefusalCodes.SourceKindUnsupported, FailureReason.InvalidArgument,
-                $"The project stores no path for the Paratext Source '{entry.Id}': its folder is kept on this machine. " +
-                "Use `motif source set-folder` or `motif source clear-folder`.", ("id", entry.Id));
-        return [SourceComposerSupport.Set(ScriptureSourceOperationKinds.SetPath, item, context, "path", intent.Path)];
+                $"The project stores no path for the Paratext Source '{id}': its folder is kept on this machine. " +
+                "Use `motif source set-folder` or `motif source clear-folder`.", ("id", id));
+        }
+        return [.. stored.Select(match =>
+            SourceComposerSupport.Set(ScriptureSourceOperationKinds.SetPath, match.Item, context, "path", intent.Path))];
     }
 }
 

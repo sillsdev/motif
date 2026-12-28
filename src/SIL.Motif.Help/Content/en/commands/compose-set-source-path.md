@@ -7,3 +7,5 @@ motif compose-set-source-path --project language.fwdata --draft pending --intent
 ```
 
 A removed Source keeps its path until you clear it. An Active Source with no path cannot be read, so give it a new path or remove it. A Paratext Source stores no path in the project; use `source set-folder`.
+
+The old path can still be in Motif's store, restore points and Baseline copies. Publish the project file, not those folders.

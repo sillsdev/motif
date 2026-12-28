@@ -94,11 +94,14 @@ public static class ProjectSources
             [.. readable.Select((entry, index) => new ResolvedSource(entry.Id, entry.Kind, paths[index]))]));
     }
 
-    /// <summary>True when the project has an Active corpus or word-list Source. A project whose Sources cannot be read has none here.</summary>
+    /// <summary>
+    /// True when the project has an Active corpus or word-list Source, even one with no path, so that the read is refused.
+    /// A project whose Sources cannot be read has none here.
+    /// </summary>
     public static bool Declares(string projectPath) => Declares(projectPath, null);
 
     internal static bool Declares(string projectPath, Func<string, CommandOutcome<IReadOnlyList<SourceListEntry>>>? read, bool universe = false) =>
-        (read ?? Entries)(projectPath) is { Succeeded: true } entries && entries.Value!.Any(entry => Reads(entry, universe));
+        (read ?? Entries)(projectPath) is { Succeeded: true } entries && entries.Value!.Any(entry => Reads(entry, universe) || LacksPath(entry, universe));
 
     /// <summary>A Source path as an absolute path: relative to the project's corpora folder, where corpora are kept.</summary>
     public static string Absolute(ProjectLocator project, string path) =>

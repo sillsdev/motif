@@ -40,6 +40,18 @@ internal static class SourceComposerSupport
         return (item, entry);
     }
 
+    /// <summary>
+    /// Every item and entry that carries <paramref name="id"/>: two lists left by Send/Receive can each hold one. A missing
+    /// Source throws as <see cref="Find"/> does.
+    /// </summary>
+    public static IReadOnlyList<(ICmPossibility Item, SourceListEntry Entry)> FindAll(LcmCache cache, string id)
+    {
+        var (_, first) = Find(cache, id);
+        var items = ScriptureSourceLookup.FindLists(cache).SelectMany(list => list.PossibilitiesOS);
+        return items.Zip(Read(cache), (item, entry) => (Item: item, Entry: entry))
+            .Where(pair => string.Equals(pair.Entry.Id, first.Id, StringComparison.OrdinalIgnoreCase)).ToArray();
+    }
+
     /// <summary>The canonical spelling of a versification name, or a refusal that lists the allowed names.</summary>
     public static (string Name, SIL.Scripture.ScrVers Versification) Versification(string name)
     {
