@@ -69,6 +69,7 @@ internal static class TrialAffectedFreeze
                     $"--max-words must be a positive whole number or 'all', not '{request.MaxWords}'."));
             }
         }
+        parserPath ??= SIL.Motif.Host.Parser.PanGlossExecutable.TryLocate();
         var corpus = AffectedRunner.SourcesOf(request.FwDataPath);
         if (!corpus.Succeeded) return CommandOutcome<EnqueueTrialRequest>.Refused(corpus.Refusal!);
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
@@ -232,7 +233,7 @@ internal static class TrialAffectedFreeze
             var words = canary.Words.Count == 0 ? forms : [.. forms.Concat(canary.Words).Order(StringComparer.Ordinal)];
             return CommandOutcome<EnqueueTrialRequest>.Success(request with
             {
-                Scope = null, Words = words, Limits = limits, FrozenSelection = frozenDefault, Affected = affected, Canary = canary.Record, CanaryWords = canary.Words,
+                Scope = null, Words = words, Limits = parserPath is null ? request.Limits : limits, FrozenSelection = frozenDefault, Affected = affected, Canary = canary.Record, CanaryWords = canary.Words,
             });
         });
     }

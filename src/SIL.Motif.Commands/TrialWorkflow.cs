@@ -80,6 +80,8 @@ public static class TrialWorkflow
             ? CommandOutcome<TrialEnqueued>.Refused(badScope.Refusal!) :
         EnqueueWithUpdateGate(() => TrialBaselines.WithAdmission(request = request.WithPrequeueClock(), (admission, waitedMs) =>
         {
+            // Located once: limits resolved without the parser cannot follow an earlier run's time limit.
+            var parser = parserPath ?? SIL.Motif.Host.Parser.PanGlossExecutable.TryLocate();
             if (request.BaselineAssessmentIds is null)
             {
                 var baseline = TrialBaselines.EnsureCurrentBaseline(request, managedRoot, requireExplicitRefresh);
@@ -92,9 +94,9 @@ public static class TrialWorkflow
             request = expectations.Value!;
             // The words are the Affected Set, computed once the Baseline is current.
             TrialAffectedFreeze.BaselineRowRepair? repair = request.BaselineAssessmentIds is not null ? null
-                : (words, limits, screened) => TrialBaselines.MeasureMissingRows(request, words, managedRoot, parserPath, limits,
+                : (words, limits, screened) => TrialBaselines.MeasureMissingRows(request, words, managedRoot, parser, limits,
                     admission, screened, requireExplicitRefresh, cancellationToken);
-            var frozen = TrialAffectedFreeze.Freeze(request, admission, parserPath, cancellationToken, repair, onProgress);
+            var frozen = TrialAffectedFreeze.Freeze(request, admission, parser, cancellationToken, repair, onProgress);
             if (!frozen.Succeeded) return CommandOutcome<TrialEnqueued>.Refused(frozen.Refusal!);
             request = frozen.Value!;
             var resolved = JobCommands.ResolveTrialWords(request);
@@ -104,10 +106,10 @@ public static class TrialWorkflow
                 return CommandOutcome<TrialEnqueued>.Refused(missing);
             var enqueued = EnqueueCore(request,
                 (words, limits, writingSystem, onPartial, earlier, onDispatched) =>
-                    TrialBaselines.Assess(request.FwDataPath, words, managedRoot, parserPath, cancellationToken,
+                    TrialBaselines.Assess(request.FwDataPath, words, managedRoot, parser, cancellationToken,
                         limits, admission, writingSystem, onPartial, earlier, onDispatched, requireExplicitRefresh,
                         request.NoBackground, includeWordRows: false, budgetSeconds: request.BudgetSeconds),
-                mode, parserPath ?? SIL.Motif.Host.Parser.PanGlossExecutable.TryLocate(), admission, cancellationToken);
+                mode, parser, admission, cancellationToken, onProgress);
             if (waitedMs is { } waited && enqueued.Succeeded)
                 enqueued = CommandOutcome<TrialEnqueued>.Success(enqueued.Value! with { Job = enqueued.Value.Job with { WaitedMs = waited } });
             return request.Affected is null || !enqueued.Succeeded ? enqueued
@@ -139,7 +141,8 @@ public static class TrialWorkflow
 
     private static CommandOutcome<TrialEnqueued> EnqueueCore(EnqueueTrialRequest request,
         TrialBaselines.BeforeAssessor assess, BaselineMode mode,
-        string? expectedParserPath, ProjectParseLease? admission, CancellationToken cancellationToken)
+        string? expectedParserPath, ProjectParseLease? admission, CancellationToken cancellationToken,
+        Action<string>? onProgress = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         string? warning = null;
@@ -157,7 +160,7 @@ public static class TrialWorkflow
                     failure = exception.Message;
                     throw;
                 }
-            }, mode == BaselineMode.BestEffort ? reason => warning ??= reason : null, expectedParserPath, admission, cancellationToken);
+            }, mode == BaselineMode.BestEffort ? reason => warning ??= reason : null, expectedParserPath, admission, cancellationToken, onProgress);
         }
         catch (Exception) when (failed && mode == BaselineMode.Required)
         {
