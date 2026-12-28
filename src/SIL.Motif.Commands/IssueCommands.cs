@@ -599,6 +599,7 @@ public static partial class IssueCommands
             using var cache = loader.LoadCacheForWrite(path, lease);
             // Read while the open project keeps FieldWorks out, and before anything is saved.
             var before = ProgressSourceIdentity.Metadata(path);
+            var restorePoint = ApplyRestorePoint.PointStillMatching(path);
             T response;
             try
             {
@@ -613,6 +614,7 @@ public static partial class IssueCommands
                 loader.Save(cache, path);
                 // Stamped at once: a program that takes no lock may write the file while it is hashed or recorded.
                 var saved = ProgressSourceIdentity.Metadata(path);
+                if (restorePoint is not null) ApplyRestorePoint.RecordIssueWrite(restorePoint, path);
                 MoveBaselineSave(path, productVersion, before, saved);
             }
             return CommandOutcome<T>.Success(response);

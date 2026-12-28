@@ -35,6 +35,7 @@ public static class ApplyRestorePoint
     private const string FolderSuffix = StoreBackups.RestorePointFolderSuffix;
     private const string KeptPrefix = "save-failed-";
     private const string PointPrefix = "rp-";
+    private const string ReplacedPrefix = "replaced-";
     private const string StagingPrefix = "tmp-";
     private const string ManifestName = "restore-point.json";
     private const string FwDataName = "projectfile";
@@ -171,6 +172,47 @@ public static class ApplyRestorePoint
         DropKept(staged.Folder);
     }
 
+    /// <summary>
+    /// The newest restore point that the project file on disk still matches, as the Apply left it or as issue writes since
+    /// have left it; null when there is none.
+    /// </summary>
+    internal static string? PointStillMatching(string fwDataPath)
+    {
+        try
+        {
+            if (ListPoints(fwDataPath) is not [var point, ..] || Read(point).Manifest is not { } manifest) return null;
+            var current = StoreBackups.Measure(fwDataPath).Sha256;
+            return Same(current, manifest.PostApplySha256) || Same(current, manifest.AfterIssueWritesSha256) ? point : null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>
+    /// Records the project file an issue write saved, beside the one the Apply left. Call it under the project lease the
+    /// write held, with the point <see cref="PointStillMatching"/> gave before the save.
+    /// </summary>
+    internal static void RecordIssueWrite(string point, string fwDataPath)
+    {
+        var manifestPath = Path.Combine(point, ManifestName);
+        var next = manifestPath + ".next";
+        try
+        {
+            var manifest = JsonSerializer.Deserialize<Manifest>(File.ReadAllText(manifestPath))!;
+            var sha = StoreBackups.Measure(fwDataPath).Sha256;
+            File.WriteAllText(next, JsonSerializer.Serialize(manifest with { AfterIssueWritesSha256 = sha }));
+            File.Move(next, manifestPath, overwrite: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        {
+            // The issue is saved; an unrecorded digest only leaves the point refused as stale.
+            TryDeleteFile(next);
+            ProjectDiagnosticLog.Append(fwDataPath, "An issue write could not be noted on the restore point.", exception);
+        }
+    }
+
+    private static bool Same(string current, string? recorded) =>
+        string.Equals(current, recorded, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Puts the project file and the store rows back from the newest restore point.</summary>
     public static CommandOutcome<StoreRestorePointResponse> Restore(StoreRestorePointRequest request)
     {
@@ -201,7 +243,7 @@ public static class ApplyRestorePoint
             using var lease = ProjectApplyLease.TryAcquire(project.FullFwDataPath);
             if (lease is null) return CommandOutcome<StoreRestorePointResponse>.Refused(ProjectLeaseRefusal.Busy(project.FullFwDataPath));
             return ProjectFileExclusion.Run(project.FullFwDataPath, () => MotifDatabase.WithExclusiveStoreFiles(storePath, null,
-                () => RestoreLocked(project, storePath, point, manifest)));
+                () => RestoreLocked(project, storePath, point, manifest, request.DropIssueChanges)));
         }
         catch (ProjectStartupBusyException exception)
         {
@@ -216,7 +258,7 @@ public static class ApplyRestorePoint
     }
 
     private static CommandOutcome<StoreRestorePointResponse> RestoreLocked(
-        ProjectLocator project, string storePath, string point, Manifest manifest)
+        ProjectLocator project, string storePath, string point, Manifest manifest, bool dropIssueChanges)
     {
         if (!File.Exists(storePath))
             return Refuse(RefusalCodes.StoreRestorePointInvalid, FailureReason.Refused,
@@ -228,13 +270,19 @@ public static class ApplyRestorePoint
         foreach (var leftover in Directory.EnumerateFiles(directory, Path.GetFileName(fwData) + ".restore-*"))
             if (!Path.GetFileName(leftover).Contains(".restore-old-", StringComparison.Ordinal)) TryDeleteFile(leftover);
         var current = StoreBackups.Measure(fwData).Sha256;
-        var swapped = string.Equals(current, manifest.FwDataSha256, StringComparison.OrdinalIgnoreCase);
-        if (!swapped && (manifest.PostApplySha256 is null ||
-            !string.Equals(current, manifest.PostApplySha256, StringComparison.OrdinalIgnoreCase)))
+        var swapped = Same(current, manifest.FwDataSha256);
+        var issueChanges = !swapped && Same(current, manifest.AfterIssueWritesSha256);
+        if (!swapped && !issueChanges && !Same(current, manifest.PostApplySha256))
             return Refuse(RefusalCodes.StoreRestorePointStale, FailureReason.Refused,
-                "The project changed since the Apply this restore point belongs to (a later edit, Send/Receive, Apply, issue write or finalize), so " +
+                "The project changed since the Apply this restore point belongs to (a later edit, Send/Receive or Apply), so " +
                 "restoring it would lose that work. Nothing was changed. Next: use a FieldWorks backup, or `motif store restore` " +
                 "with a `motif store backup`, if you still want to go back.", project, storePath, ("restorePoint", point));
+        if (issueChanges && !dropIssueChanges)
+            return Refuse(RefusalCodes.StoreRestorePointIssueChanges, FailureReason.Refused,
+                "Issue changes were made since the Apply this restore point belongs to, and restoring would lose them. " +
+                $"Nothing was changed. Next: `motif store restore-point --project \"{fwData}\" --drop-issue-changes` " +
+                "restores anyway and keeps the current project file aside.", project, storePath, ("restorePoint", point));
+        string? kept = null;
         var staged = fwData + ".restore-" + Guid.NewGuid().ToString("N");
         var old = fwData + ".restore-old-" + Guid.NewGuid().ToString("N");
         var replaced = swapped;
@@ -266,6 +314,12 @@ public static class ApplyRestorePoint
             // File first: a failed swap changes nothing; a failed row commit puts the old file back.
             if (File.Exists(fwData + ".lock")) return InUse(project, storePath);
             File.Copy(fwData, old);
+            if (issueChanges)
+            {
+                kept = Path.Combine(FolderFor(fwData), ReplacedPrefix +
+                    DateTime.UtcNow.ToString("yyyyMMddTHHmmssfffffff", CultureInfo.InvariantCulture) + ".fwdata");
+                File.Copy(fwData, kept);
+            }
             File.Move(staged, fwData, overwrite: true);
             replaced = true;
             }
@@ -291,6 +345,7 @@ public static class ApplyRestorePoint
                     {
                         File.Move(old, fwData, overwrite: true);
                         old = "";
+                        if (kept is not null) TryDeleteFile(kept);
                         outcome = "The project file was put back as it was.";
                     }
                     catch (Exception putBack) when (putBack is not OutOfMemoryException)
@@ -305,7 +360,7 @@ public static class ApplyRestorePoint
             committed = true;
             return CommandOutcome<StoreRestorePointResponse>.Success(new StoreRestorePointResponse(
                 fwData, storePath, manifest.ProposalId, manifest.CreatedUtc, DateTimeOffset.UtcNow,
-                manifest.FwDataBytes, rows));
+                manifest.FwDataBytes, rows, kept));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SqliteException)
         {
@@ -318,6 +373,7 @@ public static class ApplyRestorePoint
         finally
         {
             TryDeleteFile(staged);
+            if (kept is not null && !replaced) TryDeleteFile(kept);
             if (old.Length > 0 && (!replaced || committed)) TryDeleteFile(old);
             if (committed)
             {
@@ -470,5 +526,6 @@ public static class ApplyRestorePoint
     }
 
     private sealed record Manifest(int Version, string ProposalId, DateTimeOffset CreatedUtc, int StoreSchema,
-        long FwDataBytes, string FwDataSha256, long RowsBytes, string RowsSha256, string? ProjectGuid, string? PostApplySha256);
+        long FwDataBytes, string FwDataSha256, long RowsBytes, string RowsSha256, string? ProjectGuid, string? PostApplySha256,
+        string? AfterIssueWritesSha256 = null);
 }

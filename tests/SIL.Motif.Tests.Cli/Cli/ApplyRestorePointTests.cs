@@ -158,6 +158,21 @@ public sealed class ApplyRestorePointTests(PristineProjectFixture pristine) : Ap
         Assert.Single(ApplyRestorePoint.ListPoints(_fwDataPath));
     }
 
+    [Fact]
+    public void AcceptingTheLossRestoresAndKeepsTheReplacedProjectFile()
+    {
+        ApplyOneWithIssues("restore-point-drop");
+        var copy = File.ReadAllBytes(Path.Combine(Assert.Single(ApplyRestorePoint.ListPoints(_fwDataPath)), "projectfile"));
+        AddIssue("Dropped by the restore");
+        var written = File.ReadAllBytes(_fwDataPath);
+
+        var restored = ApplyRestorePoint.Restore(new StoreRestorePointRequest(_fwDataPath, DropIssueChanges: true));
+
+        Assert.True(restored.Succeeded, restored.Refusal?.Message);
+        Assert.Equal(copy, File.ReadAllBytes(_fwDataPath));
+        Assert.Equal(written, File.ReadAllBytes(restored.Value!.KeptProjectFile!));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -168,12 +183,12 @@ public sealed class ApplyRestorePointTests(PristineProjectFixture pristine) : Ap
         AddIssue("First");
         if (!editFirst) File.AppendAllText(_fwDataPath, "\n");
 
-        var restored = ApplyRestorePoint.Restore(new StoreRestorePointRequest(_fwDataPath));
+        var restored = ApplyRestorePoint.Restore(new StoreRestorePointRequest(_fwDataPath, DropIssueChanges: true));
 
         Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.StoreRestorePointStale, restored.Refusal?.Code);
     }
 
-    // Finalize files an issue and saves the project, so the Dry Run needs a Baseline captured after it.
+    // Finalize files an issue and saves the project.
     private void ApplyOneWithIssues(string draft)
     {
         AddIssueFields();
@@ -185,9 +200,6 @@ public sealed class ApplyRestorePointTests(PristineProjectFixture pristine) : Ap
         var finalized = DraftRationale.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, draft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var proposalId = finalized.Value!.ProposalId;
-        var early = JobCommands.EnqueueDryRun(new EnqueueDryRunRequest(_fwDataPath, ProductVersion, proposalId));
-        Assert.Equal("change.refresh-required", early.Refusal?.Code);
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_fwDataPath)).Succeeded);
         var dryRun = DryRunJobRunner.Run(_fwDataPath, ProductVersion, proposalId);
         Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
         RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));

@@ -3991,7 +3991,8 @@ try
                 var pointParsed = CliOptionParser.Parse(SyntaxFor("store restore-point"), rest, commandWordCount: 1);
                 if (!pointParsed.Ok)
                     return Usage(UsageLineFor("store restore-point"), asJson);
-                result = RenderCommand(ApplyRestorePoint.Restore(new StoreRestorePointRequest(pointParsed.GetValue("project")!)));
+                result = RenderCommand(ApplyRestorePoint.Restore(new StoreRestorePointRequest(
+                    pointParsed.GetValue("project")!, pointParsed.GetFlag("drop-issue-changes"))));
                 break;
             }
             if (positionals is ["relocate"])

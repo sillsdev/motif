@@ -253,7 +253,11 @@
   },
   "store.restore-point-missing": {"why": "The project has no restore point: Apply writes one each time it changes the project. Nothing was changed; a person can restore a `store backup` with `store restore` instead.", "source": "Hand-written from the Apply restore point behavior."},
   "store.restore-point-stale": {
-    "why": "The project changed after the Apply the restore point belongs to (a later edit, Send/Receive, Apply, issue write or finalize), so restoring would lose that work. Nothing was changed. Tell the person; do not retry.",
+    "why": "The project changed after the Apply the restore point belongs to (a later edit, Send/Receive or Apply), so restoring would lose that work. Nothing was changed. Tell the person; do not retry.",
+    "source": "Hand-written from the Apply restore point behavior."
+  },
+  "store.restore-point-issue-changes": {
+    "why": "Issues were written after the Apply the restore point belongs to, and restoring would lose those changes. Nothing was changed. Tell the person; only they may accept the loss.",
     "source": "Hand-written from the Apply restore point behavior."
   },
   "store.restore-point-rows-failed": {

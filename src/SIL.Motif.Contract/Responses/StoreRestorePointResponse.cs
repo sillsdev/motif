@@ -8,5 +8,7 @@ namespace SIL.Motif.Contract.Responses;
 /// <param name="RestoredUtc">When this restore finished.</param>
 /// <param name="FwDataBytes">The size of the restored project file.</param>
 /// <param name="ProposalRows">How many Proposal rows were put back.</param>
+/// <param name="KeptProjectFile">The replaced project file, kept when it held issue changes made since the Apply.</param>
 public sealed record StoreRestorePointResponse(string FwDataPath, string StorePath, string ProposalId,
-    DateTimeOffset PointCreatedUtc, DateTimeOffset RestoredUtc, long FwDataBytes, int ProposalRows);
+    DateTimeOffset PointCreatedUtc, DateTimeOffset RestoredUtc, long FwDataBytes, int ProposalRows,
+    string? KeptProjectFile = null);

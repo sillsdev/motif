@@ -8,6 +8,7 @@ internal static class CliStrings
 
     internal static string StoreBackupFormat => Resources.GetString(nameof(StoreBackupFormat))!;
     internal static string StoreRestorePointFormat => Resources.GetString(nameof(StoreRestorePointFormat))!;
+    internal static string StoreRestorePointKeptFormat => Resources.GetString(nameof(StoreRestorePointKeptFormat))!;
     internal static string StoreRestoreFormat => Resources.GetString(nameof(StoreRestoreFormat))!;
     internal static string StoreRelocateFormat => Resources.GetString(nameof(StoreRelocateFormat))!;
     internal static string StoreRelocateOldStillExists => Resources.GetString(nameof(StoreRelocateOldStillExists))!;

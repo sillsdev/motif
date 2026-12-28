@@ -42,6 +42,8 @@ public static partial class RefusalCodes
     /// <summary><c>store restore-point</c> found a restore point that is damaged, was taken at another store schema, or has no store to restore into; nothing was changed.</summary>
     /// <summary><c>store restore-point</c> found the project changed since the Apply the point belongs to; nothing was changed.</summary>
     public const string StoreRestorePointStale = "store.restore-point-stale";
+    /// <summary><c>store restore-point</c> would lose issue changes made since the Apply; nothing was changed.</summary>
+    public const string StoreRestorePointIssueChanges = "store.restore-point-issue-changes";
     /// <summary><c>store restore-point</c> replaced the project file but could not restore the store rows, so it put the file back.</summary>
     public const string StoreRestorePointRowsFailed = "store.restore-point-rows-failed";
     public const string StoreRestorePointInvalid = "store.restore-point-invalid";
@@ -96,6 +98,8 @@ public static partial class RefusalCatalog
             NextStep.PersonStep()),
         Spec(RefusalCodes.StoreRestorePointMissing, FailureReason.NotFound),
         Spec(RefusalCodes.StoreRestorePointStale, FailureReason.Refused,
+            NextStep.PersonStep()),
+        Spec(RefusalCodes.StoreRestorePointIssueChanges, FailureReason.Refused,
             NextStep.PersonStep()),
         Spec(RefusalCodes.StoreRestorePointRowsFailed, FailureReason.Refused,
             NextStep.PersonStep()),
