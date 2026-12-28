@@ -35,10 +35,7 @@ public static class ProjectJobHandlers
     /// <summary>The job kind that measures a Parsimony Report from the current Baseline.</summary>
     public const string ParsimonyKind = ParsimonyJobHandler.JobKind;
 
-    /// <summary>
-    /// Queues the Baseline's Parsimony summary as soon as a Capture (Baseline refresh) completes. Advisory: a store
-    /// or file error never fails the Capture.
-    /// </summary>
+    /// <summary>Gives the parser runs of <paramref name="handler"/> a project to record when nothing else names one.</summary>
     internal static JobRunnerLoop.Handler NamingProject(string projectPath, JobRunnerLoop.Handler handler) =>
         async (job, token) =>
         {
@@ -46,6 +43,10 @@ public static class ProjectJobHandlers
             return await handler(job, token).ConfigureAwait(false);
         };
 
+    /// <summary>
+    /// Queues the Baseline's Parsimony summary as soon as a Capture (Baseline refresh) completes. Advisory: a store
+    /// or file error never fails the Capture.
+    /// </summary>
     internal static JobRunnerLoop.Handler WithBaselineSummaryAfter(JobRunnerLoop.Handler capture, Action enqueue) =>
         async (job, token) =>
         {
