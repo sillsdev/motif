@@ -519,7 +519,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             obs is not null && (obs.Completion == Completion.Complete || Rejected(obs));
 
         static bool ExpComplete(ParseWordEvidence? exp) =>
-            exp is not null && !exp.TimedOut && !exp.Capped && !exp.InvalidShape && exp.Refusal is null;
+            exp is not null && TrialReviewEvidence.IsWordComplete(TrialReviewEvidence.PartialWord(exp));
 
         var expandedCount = 0;
         var beforeDispatchedCount = 0;

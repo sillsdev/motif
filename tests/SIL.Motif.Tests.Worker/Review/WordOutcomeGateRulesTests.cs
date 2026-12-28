@@ -1,0 +1,99 @@
+using System.Text.Json;
+using SIL.Motif.Contract;
+using SIL.Motif.Contract.Baselines;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Projects;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Review;
+using SIL.Motif.Host.Parser;
+using SIL.Motif.Host.Store;
+using SIL.Motif.Host;
+using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker.Jobs;
+using SIL.Motif.Worker.Runtime.Review;
+using SIL.Motif.Worker.Store;
+using Xunit;
+
+namespace SIL.Motif.Tests.Worker.Review;
+
+public sealed class WordOutcomeGateRulesTests : IDisposable
+{
+    private const string Form = "11111111-1111-1111-1111-111111111111";
+    private const string Msa = "33333333-3333-3333-3333-333333333333";
+
+    private readonly string _root = MachineScope.UniqueScratch("motif-outcome-rules-");
+    private readonly MotifDatabase _database;
+    private readonly CanonicalId _proposal = CanonicalId.Mint("proposal/");
+
+    public WordOutcomeGateRulesTests()
+    {
+        Directory.CreateDirectory(_root);
+        _database = MotifDatabase.OpenOwned(Path.Combine(_root, "project.motif.db"),
+            new ProjectLocator(Path.Combine(_root, "project.fwdata"), "project"), MotifSchema.CurrentSchema, new Version(1, 0));
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "INSERT INTO Proposals (ProposalId, CurrentIntentDigest, Status) VALUES ($id, 'sha256:intent', 'proposed');";
+        command.Parameters.AddWithValue("$id", _proposal.Value);
+        command.ExecuteNonQuery();
+    }
+
+    public void Dispose()
+    {
+        _database.Dispose();
+        try { Directory.Delete(_root, recursive: true); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    private static ParseWordEvidence Evidence(bool capped = false, params string[] unavailable) =>
+        new("pangloss.parse-analysis", 0, "word", 0, capped, false, false,
+            [new ParseAnalysis([new ParseMorph(Form, Msa, null, null)])], unavailable);
+
+    private static AssessedWord Word(string outcome, ParseWordEvidence evidence) =>
+        new(evidence.Word, outcome, []) { Morphology = evidence };
+
+    private static readonly ReviewPlannedCase Planned = new("case", "wk", "word", "en", null, [], []);
+
+    [Theory]
+    [InlineData(false, 2)]
+    [InlineData(true, 1)]
+    public async Task ALowercaseSpellingIsCompleteOnlyWhenTheSameEvidenceWouldCompleteAWord(bool unavailable, int finished)
+    {
+        var lower = Evidence(unavailable: unavailable ? ["projection"] : []) with { Word = "word" };
+        var written = Evidence() with { Word = "Word" };
+        var manifest = await Publish(
+            new TrialReviewObservation("case", "Word", "analysed", written) { ExpandedForms = [lower] },
+            new TrialReviewObservation("case", "Word", "analysed", written) { ExpandedForms = [lower] });
+
+        Assert.Equal(2, manifest.Provenance!.ExpandedCount);
+        Assert.Equal(finished, manifest.Provenance.FinishedCount);
+    }
+
+    private async Task<StoredReviewReport> Publish(TrialReviewObservation before, TrialReviewObservation after)
+    {
+        var inputs = new FrozenReviewInputs("project", _proposal.Value, "scope", "manifest", null, [], [],
+            [Planned with { Word = before.Word }]);
+        var reference = ReviewInputArtifacts.Store(_database, new ReviewInputArtifact(inputs, new Dictionary<string, byte[]>())
+        {
+            Baseline = new BaselineToken("project", "sha256:" + new string('a', 64), "1",
+                "2026-01-01T00:00:00Z", "sha256:" + new string('b', 64)),
+            BeforeExpansionForms = before.ExpandedForms?.ToDictionary(_ => "case", form => form.Word),
+        });
+        var proposalJson = JsonSerializer.Serialize(new { contractVersions = new Dictionary<string, string>(),
+            proposalId = _proposal.Value, operations = Array.Empty<object>() });
+        new JobRepository(_database).Create("trial", "project", TrialJobHandler.TrialKind,
+            JsonSerializer.Serialize(new TrialJobInput(proposalJson, null, ReviewInputs: reference), MotifJson.CreateOptions()),
+            "2026-01-01T00:00:00Z");
+        using (var connection = _database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "UPDATE Jobs SET Status='completed', ArchivedUtc='2026-01-01T00:00:00Z', " +
+                "TrialProposalId=$p, ResultJson='{}' WHERE JobId='trial';";
+            command.Parameters.AddWithValue("$p", _proposal.Value);
+            command.ExecuteNonQuery();
+        }
+        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest("trial"),
+            new TrialReviewLedger("trial", reference, [before], [after], []));
+        return new ReviewReportRepository(_database).ReadManifest(id)!;
+    }
+}
