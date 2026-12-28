@@ -4,6 +4,8 @@
 
 **Amended 2026-11-17:** Hand-analysis annotation and its full-fidelity Home boundary.
 
+**Amended 2026-12-28:** D4, by [ADR 0051](0051-each-words-result-is-decided-once.md). The code follows in slices.
+
 ## Context
 
 LibLCM writes can cascade and update derived caches. Rollback and Undo do not provide an equivalent disposable
@@ -76,6 +78,10 @@ keeps the full Readiness checks.
 
 These Dry Run and Readiness requirements govern Proposal Apply. Immediate hand analysis follows the
 bounded annotation contract in ADR 0014 and requires no Proposal or Apply Receipt.
+
+**Amendment 2026-12-28 ([ADR 0051](0051-each-words-result-is-decided-once.md) D6 to D8):** in a project that declares a gate, a person's Apply also stops on the
+gate's holds; `--force` overrides them and the Receipt records it with the reasons. Apply stops, changing nothing, when it
+would remove an object the Dry Run did not list. A Trial without a usable Baseline stops on every route.
 
 ### D5. Apply is synchronous, exclusive and one-way
 

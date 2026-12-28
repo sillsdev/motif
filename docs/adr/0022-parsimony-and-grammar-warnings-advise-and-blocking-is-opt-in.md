@@ -136,6 +136,9 @@ those callers' integration. Invalid block-on ids are configuration errors naming
 policy into Trial inputs. A missing table means advisory and no fold. A rule-attempt hold is a Trial report
 field, not an additional Readiness field or a universal direct Apply gate.
 
+**Amendment 2026-12-28 ([ADR 0051](0051-each-words-result-is-decided-once.md) D6):** a `block-on` measure is one of the gate's holds, so in a project that
+declares it a person's Apply stops on it too, and may override with `--force`. The code follows in slices.
+
 ### D7. Five same-shape additions need a recorded rule attempt
 
 A variant shape comprises variant type, environments, features and minimal string correspondence, with

@@ -5,6 +5,8 @@ evidence without deciding whether a linguistic analysis is good.
 
 **Status:** Accepted, 2026-11-14. The design in Proposed remains unaccepted. The word part of "scope" is superseded by [ADR 0040](0040-a-trial-measures-the-affected-set.md) (a Trial measures the Affected Set); it stays in force until the switch.
 
+**Amended 2026-12-28:** D5 and its open question, by [ADR 0051](0051-each-words-result-is-decided-once.md). The code follows in slices.
+
 ## Context
 
 Checking proposed project edits and measuring a parser answer different questions. Stored measurements must
@@ -80,6 +82,9 @@ in [ADR 0022](0022-parsimony-and-grammar-warnings-advise-and-blocking-is-opt-in.
 A word InvalidShape on both sides for the same recorded reason is unaffected: it remains visible but does
 not make Correctness incomplete or block Apply, including autonomous Apply. A one-sided InvalidShape, or
 different reasons on the two sides, still blocks under the existing rules.
+
+**Amendment 2026-12-28 ([ADR 0051](0051-each-words-result-is-decided-once.md) D6):** a person overrides a declared gate with `--force`, and the Receipt records
+that the Apply was forced and which reasons it overrode. This settles how the durable override under Open is kept.
 
 ### D6. Apply promotes current evidence before releasing Proposal ownership
 

@@ -5,6 +5,8 @@ observed concerns and limitations without recommending acceptance or assigning a
 
 **Status:** Accepted, 2026-11-14. D6 is superseded by [ADR 0040](0040-a-trial-measures-the-affected-set.md) D4. D13 is superseded by [ADR 0046](0046-motif-builds-grammars-and-pangloss-diagnoses-the-parser.md) D11 (the window is removed). D2 to D5 (the Trial review report) are superseded by ADR 0046 D4 (one `proposal report`); they describe the code until the slice that removes the report lands. D16 is still live; [ADR 0044](0044-an-ambiguity-pattern-is-a-guide-item-with-one-child-item-per-concurrent-form.md) D12 relies on its gate rule.
 
+**Amended 2026-12-28:** [ADR 0051](0051-each-words-result-is-decided-once.md) changes D14 to D16. The code follows in slices; until then the text below is what Motif does.
+
 ## Context
 
 A Trial needs a readable record that survives later edits and evidence cleanup. Exact comparisons against
@@ -212,13 +214,23 @@ do not read the hold; an autonomous Apply reads it only through a declared gate 
 `gains` remain readable. A lexicon import is exempt from this gate but never from the no-loss checks
 ([ADR 0033](0033-lexicon-import-accepts-only-lift-and-lowers-through-composers.md) D5).
 
+**Amendment 2026-12-28 ([ADR 0051](0051-each-words-result-is-decided-once.md) D6):** in a project that declares a gate, a person's Apply also stops on this
+hold.
+
 ### D15. Review supplies no Apply authority
+
+**Amendment 2026-12-28 ([ADR 0051](0051-each-words-result-is-decided-once.md) D6):** human Apply is no longer separate from the gate. In a project that declares
+one, a person's Apply stops on the same holds and may override them with `--force`. Reading a report still grants nothing.
 
 Reading a report grants no permission, approval token or Trial/Apply parity check. MCP never Applies.
 Human Apply remains separate; autonomous CLI policy is separate. Motif's tests establish its own behavior;
 the review describes grammar evidence. Parsimony's narrowly opted-in autonomous policy is in ADR 0022.
 
 ### D16. A declared gate gives autonomous Apply a verdict
+
+**Amendment 2026-12-28 ([ADR 0051](0051-each-words-result-is-decided-once.md)):** the gate also binds a person's Apply, who may override with `--force` (D6); any
+reading lost from a gold word holds, confirmed or not (D3); one declaration clears a hold on every surface (D4); and Apply
+stops on a removal the Dry Run did not list (D7).
 
 The report gives people no verdict (D15). A project may also declare a gate in `<project>.motif.toml`: the named
 word sets that must show no attested word lost and be fully measured, the gain-gate mode of D14, and the
