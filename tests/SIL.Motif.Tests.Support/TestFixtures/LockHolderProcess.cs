@@ -20,7 +20,18 @@ internal sealed class LockHolderProcess : IDisposable
         _error = process.Error;
     }
 
-    internal static LockHolderProcess Start(string lockName, string readyFile, string? releaseFile = null)
+    internal static LockHolderProcess Start(string lockName, string readyFile, string? releaseFile = null) =>
+        Start(releaseFile is null ? ["hold-lock", lockName, readyFile] : ["hold-lock", lockName, readyFile, releaseFile],
+            readyFile, []);
+
+    /// <summary>A separate process that runs one whole-corpus job through the slot queue until told to end.</summary>
+    internal static LockHolderProcess StartQueueRun(IReadOnlyList<string> slots, string batches, string readyFile,
+        string releaseFile) =>
+        Start(["queue-run", slots[0], slots[1], readyFile, releaseFile], readyFile,
+            [(MotifSettings.ParserBatches.Name, batches)]);
+
+    private static LockHolderProcess Start(IReadOnlyList<string> arguments, string readyFile,
+        IReadOnlyList<(string Name, string Value)> environment)
     {
         var executable = BuildOutput.TestHelper;
         Assert.True(File.Exists(executable), "The test helper was not built beside the tests: " + executable);
@@ -31,10 +42,8 @@ internal sealed class LockHolderProcess : IDisposable
             RedirectStandardError = true,
             CreateNoWindow = true,
         };
-        start.ArgumentList.Add("hold-lock");
-        start.ArgumentList.Add(lockName);
-        start.ArgumentList.Add(readyFile);
-        if (releaseFile is not null) start.ArgumentList.Add(releaseFile);
+        foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        foreach (var (name, value) in environment) start.Environment[name] = value;
         foreach (var name in new[] { "TMPDIR", "TMP", "TEMP" })
             start.Environment[name] = TestTempDirectory.OriginalTempPath;
         start.Environment.Remove(MotifSettings.TempRoot);

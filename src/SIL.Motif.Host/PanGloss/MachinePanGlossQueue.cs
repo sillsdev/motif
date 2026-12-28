@@ -40,7 +40,7 @@ public sealed class MachinePanGlossQueue : IDisposable
     // Machine leases are locks, not events, so polling is how a freed slot is noticed.
     private static readonly TimeSpan SlotPollInterval = TimeSpan.FromMilliseconds(10);
 
-    // A waiter that leaves a free slot to an older one looks less often, as each look probes every place ahead.
+    // A waiter looks less often while it leaves a free slot to an older one, or holds one slot of two.
     private static readonly TimeSpan DeferredPollInterval = TimeSpan.FromMilliseconds(250);
 
     // One or two missed looks are another waiter's probe; this many in a row are a holder.
@@ -407,6 +407,11 @@ public sealed class MachinePanGlossQueue : IDisposable
         PanGlossSlotLine.Place? place = null;
         TimeSpan? freeSince = null;
         var misses = 0;
+        var needed = oneSlot ? 1 : slotNames.Count;
+        var acquired = new List<int>(needed);
+        // Once no place is ahead none can appear, so this never goes back.
+        var atHead = false;
+        var nextHeadCheck = TimeSpan.Zero;
         try
         {
             foreach (var slotName in slotNames)
@@ -415,17 +420,9 @@ public sealed class MachinePanGlossQueue : IDisposable
             while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var acquired = new List<int>(slotNames.Count);
-                for (var i = 0; i < owners.Count; i++)
-                {
-                    if (owners[i].TryAcquire())
-                    {
-                        acquired.Add(i);
-                        if (oneSlot) break;
-                    }
-                    else if (!oneSlot) break;
-                }
-                var free = acquired.Count == (oneSlot ? 1 : owners.Count);
+                for (var i = 0; i < owners.Count && acquired.Count < needed; i++)
+                    if (!acquired.Contains(i) && owners[i].TryAcquire()) acquired.Add(i);
+                var free = acquired.Count == needed;
                 var deferred = false;
                 int? ahead = null;
                 if (free)
@@ -459,8 +456,19 @@ public sealed class MachinePanGlossQueue : IDisposable
                     }
                     return lease;
                 }
-                foreach (var index in acquired) owners[index].Release();
                 place ??= lane.Line?.Join();
+                // The head of the line keeps what it has of both, or runs that take one would keep them from it.
+                if (!atHead && needed > 1 && acquired.Count > 0 && place is not null && Waited() >= nextHeadCheck)
+                {
+                    nextHeadCheck = Waited() + SlotPollInterval * DeferredPollSteps;
+                    atHead = lane.Line!.Ahead(place) == 0;
+                }
+                var reserving = atHead && acquired.Count > 0;
+                if (!reserving)
+                {
+                    foreach (var index in acquired) owners[index].Release();
+                    acquired.Clear();
+                }
                 if (!waitReported)
                 {
                     waitReported = true;
@@ -483,7 +491,7 @@ public sealed class MachinePanGlossQueue : IDisposable
                     throw new PanGlossSlotsBusyException(PanGlossSlotsBusyException.MessageFor(
                         Waited(), PanGlossSlotHolder.ReadAny(lane.HolderPaths), DateTime.UtcNow, callerSetTheWait: given is not null,
                         waiter));
-                await Task.Delay(SlotPollInterval * (deferred ? DeferredPollSteps : 1), clock, cancellationToken)
+                await Task.Delay(SlotPollInterval * (deferred || reserving ? DeferredPollSteps : 1), clock, cancellationToken)
                     .ConfigureAwait(false);
             }
         }

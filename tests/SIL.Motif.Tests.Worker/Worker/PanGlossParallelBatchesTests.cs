@@ -92,6 +92,61 @@ public sealed class PanGlossParallelBatchesTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task ARunThatNeedsBothSlotsGetsThemBeforeALaterRunThatTakesOne()
+    {
+        var folder = Directory.CreateTempSubdirectory("motif-queue-run-").FullName;
+        try
+        {
+            var ready = Path.Combine(folder, "ready");
+            var release = Path.Combine(folder, "release");
+            using var other = LockHolderProcess.StartQueueRun(_slots, "2", ready, release);
+            await other.WaitUntilHeldAsync();
+            using var both = new Run(_slots, "1");
+            await Wait.Bound(both.Waiting, "the run that needs both slots waits");
+            await Wait.UntilAsync(() => !SlotIsFree(_slots[1]), "it keeps the slot that was free");
+
+            using var later = new Run(_slots, "2");
+            await Wait.Bound(later.Waiting, "the later run waits behind it");
+            File.WriteAllText(release, "");
+
+            await Wait.Bound(both.Started, "the older run takes both slots");
+            Assert.False(later.Started.IsCompleted);
+            await both.FinishAsync();
+            await Wait.Bound(later.Started, "the later run follows");
+            await later.FinishAsync();
+            await other.AssertExitedCleanlyAsync();
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ARunWaitingForTheSecondSlotNamesItsHolder()
+    {
+        using var firstSlot = new WorkerMutexOwner(_slots[0], machineWide: true);
+        Assert.True(firstSlot.TryAcquire());
+        using var holder = new Run(_slots, "2");
+        await Wait.Bound(holder.Started, "a run holds the second slot");
+        firstSlot.Release();
+
+        using var queue = new MachinePanGlossQueue(_slots);
+        using var impatient = PanGlossSlotWait.Begin("check", "/work/other.fwdata", TimeSpan.Zero);
+        var busy = await Assert.ThrowsAsync<PanGlossSlotsBusyException>(
+            () => queue.RunAsync("check", (_, _) => Task.FromResult(0), CancellationToken.None));
+
+        Assert.Contains($"pid {Environment.ProcessId}", busy.Message);
+        await holder.FinishAsync();
+    }
+
+    private static bool SlotIsFree(string name)
+    {
+        using var probe = new WorkerMutexOwner(name, machineWide: true);
+        return probe.TryAcquire();
+    }
+
     [Theory]
     [InlineData("0")]
     [InlineData("3")]

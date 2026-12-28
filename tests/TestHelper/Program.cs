@@ -23,6 +23,21 @@ switch (args)
         return 0;
     }
 
+    // queue-run <slot 0> <slot 1> <ready file> <release file>: one whole-corpus run through the real slot queue
+    case ["queue-run", var first, var second, var readyFile, var releaseFile]:
+    {
+        using var queue = new MachinePanGlossQueue([first, second]);
+        await queue.RunAsync("other-process", (_, _) =>
+        {
+            File.WriteAllText(readyFile, string.Empty);
+            var deadline = DateTime.UtcNow.AddSeconds(120);
+            while (DateTime.UtcNow < deadline && !File.Exists(releaseFile))
+                Thread.Sleep(20);
+            return Task.FromResult(0);
+        }, CancellationToken.None);
+        return 0;
+    }
+
     // append-invocations <folder> <label prefix> <count>: records appended to a shared folder from another process
     case ["append-invocations", var folderPath, var prefix, var countText] when int.TryParse(countText, out var count):
     {
