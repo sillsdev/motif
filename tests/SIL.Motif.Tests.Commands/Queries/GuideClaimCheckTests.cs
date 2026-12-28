@@ -155,6 +155,20 @@ public sealed class GuideClaimCheckTests : IDisposable
         Assert.True(seen[0] is { Approved: not null, ParseAllWords: true });
     }
 
+    // A verdict over the first words of a block would be read as a verdict over all of them.
+    [Fact]
+    public void AClaimIsJudgedOnEveryWordWhenTheProjectWouldCutItsBlock()
+    {
+        File.WriteAllText(Path.Combine(_folder, "p.fwdata"), "grammar");
+        File.WriteAllText(Path.Combine(_folder, "p.motif.toml"), "[parser]\nmax-words = 2\n");
+
+        var (runs, _) = Check(Source("morph(PL)", exceptions: ["gas", "bus"]));
+
+        var claim = Assert.Single(runs);
+        Assert.True(claim.Status == GdrQueryBlockStatus.Ok, claim.Message);
+        Assert.Equal((1L, 2L, 2L, 1L, 1L), (claim.Fits, claim.FitsUnverified, claim.DoesNotFit, claim.UnknownPredicted, claim.Unknown));
+    }
+
     [Fact]
     public void EveryWordOfTheWordsBlockFallsInOneOfTheFiveClasses()
     {

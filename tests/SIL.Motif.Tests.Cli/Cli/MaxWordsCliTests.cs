@@ -110,6 +110,17 @@ public sealed class MaxWordsCliTests
         Assert.Contains("# max-words: 4 (seed 11); 4 parsed, 6 not parsed of 10", text, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void QueryWordsTextPutsThePartialMessageOnTheFirstLineAndShowsNoTotal()
+    {
+        const string Partial = "4 of 12 words parsed; no totals. For all: --max-words all";
+        var answer = new JsonObject { ["partial"] = Partial, ["subject"] = "words", ["at"] = "baseline", ["rows"] = new JsonArray() };
+
+        var text = SubjectQueryCli.RenderText(answer, new Dictionary<string, string>(), ["words"]);
+
+        Assert.Equal(["# " + Partial, "# words at baseline"], text.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+    }
+
     [Theory]
     [InlineData("0")]
     [InlineData("-1")]

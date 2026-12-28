@@ -50,7 +50,7 @@ internal static class SubjectQueryTool
         ("expect_loss", Schema.String("words, with vs: a file of the words meant to lose every reading, read as the Trial's expect-loss. The answer gains an expectations block: counts of lost, changed and doubled words, which are declared, the declared words that did not change, and the first undeclared words with tokens; met is false when one is undeclared (the CLI exits 6 then)."), false),
         ("expect_changed", Schema.String("words, with vs: a file of the words whose readings are meant to change: any change to a word that parsed before except a loss or a second reading (readings-changed, more-readings, fewer-readings, msa-retarget, features-changed); gained words need no declaration."), false),
         ("expect_gold_doubled", Schema.String("words, with vs: a file of word, tab, reason lines for the words meant to gain a second reading, read as the Trial's expect-gold-doubled; judged into the expectations block."), false),
-        ("max_words", Schema.String("words: maximum number of words to parse (positive whole number or 'all'); overrides [parser] max-words, defaulting to 1000."), false),
+        ("max_words", Schema.String("words, entries with in: most words to parse, or 'all'. Without it a file: list is parsed completely and other sources take [parser] max-words, default 1000. A cut answer has partial and no totals. A large named list is parsed inside the call, at the parser's speed: run a very large list from the command line."), false),
         ("batch", Schema.Array("Subjects: many questions answered from one open of the state; give it with from, at and in only. Each item is an object keyed by subject, where, select, group, having, examples, sort, limit and cursor.", new JsonObject { ["type"] = "object" }), false),
         ("schema", Schema.Boolean("Return the columns, presets and default select of the subject named by from, or the query document schema when from is absent."), false),
     ];
@@ -79,6 +79,8 @@ internal static class SubjectQueryTool
                 ? SubjectQueryCommand.ParseBatchLine(index + 1, line.ToJsonString(), subject)
                 : SubjectQueryCommand.ParseBatchLine(index + 1, "[]", subject)).ToList();
             var batch = SubjectQueryCommand.RunBatch(context.ProjectPath, args.Optional("at"), slots, context.Actor, cancellation, args.Optional("in"));
+            if (batch.Succeeded)
+                foreach (var line in batch.Value!) NameMaxWords(line);
             return batch.Succeeded
                 ? ToolOutcome.Ok(new JsonArray([.. batch.Value!.Select(line => (JsonNode)line)]))
                 : ToolOutcome.Refused(batch.Refusal!);
@@ -106,13 +108,26 @@ internal static class SubjectQueryTool
             args.Optional("expect_loss"), args.Optional("expect_changed"), args.Optional("expect_gold_doubled"),
             args.Optional("scope"), args.Optional("max_words"));
         var outcome = SubjectQueryCommand.Run(request, context.Actor, cancellation);
+        if (outcome.Succeeded) NameMaxWords(outcome.Value);
         return ToolOutcome.From(outcome, outcome.Succeeded ? MoreRows(outcome.Value!) : null);
+    }
+
+    /// <summary>Rewrites every <c>partial</c> line below <paramref name="node"/> to name the argument this tool takes.</summary>
+    internal static void NameMaxWords(JsonNode? node)
+    {
+        if (node is JsonArray array)
+            foreach (var item in array) NameMaxWords(item);
+        if (node is not JsonObject block) return;
+        foreach (var (key, value) in block.ToList())
+            if (key == "partial" && value is JsonValue line && line.TryGetValue<string>(out var text))
+                block[key] = text.Replace("--max-words all", "max_words=all", StringComparison.Ordinal);
+            else NameMaxWords(value);
     }
 
     /// <summary>The line that says a page stopped before the last row and how to read the rest; null when the page holds every row.</summary>
     internal static string? MoreRows(JsonObject answer) =>
         answer["nextCursor"] is { } cursor
-            ? $"This page is not the last of {answer["total"]} matched. " +
+            ? (answer["total"] is { } total ? $"This page is not the last of {total} matched. " : "This page is not the last. ") +
               $"Call motif_query again with the same arguments and cursor={cursor}, or add out=<file> to write every row."
             : null;
 }

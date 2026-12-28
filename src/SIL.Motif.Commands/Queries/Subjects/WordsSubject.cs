@@ -378,7 +378,7 @@ internal static class WordsSubject
                 WithCause = WordsAnswer.Names(plainSelect, ReadingColumns.Cause) || WordsAnswer.Names(plainSelect, ReadingColumns.CauseDetail),
                 WithMorphSeq = WordsAnswer.Names(plainSelect, ReadingColumns.MorphSeq),
                 WithAmbiguity = WordsAnswer.Names(plainSelect, ReadingColumns.Ambiguity) || WordsAnswer.Names(plainSelect, ReadingColumns.AmbiguityIds),
-                MaxWords = request.MaxWords,
+                MaxWords = source.Value!.MaxWords(request.MaxWords),
                 MaxWordsSeed = seed,
                 ExplicitWords = declaredChanges?.AllDeclaredKeys(),
             };
@@ -567,7 +567,12 @@ internal static class WordsSubject
     }
 
     /// <summary>Where a words read gets its word list: a file, the project's Texts (<paramref name="Texts"/>), or its lexicon example sentences (<paramref name="Examples"/>, which also sets Texts: both read the project).</summary>
-    internal sealed record WordSource(string? CorpusPath, string Label, bool Texts, IReadOnlyList<Guid>? TextIds = null, bool Examples = false);
+    internal sealed record WordSource(string? CorpusPath, string Label, bool Texts, IReadOnlyList<Guid>? TextIds = null, bool Examples = false)
+    {
+        /// <summary>The <c>max-words</c> the read runs under: the call's own, else <c>all</c> for a <c>file:</c> list the caller named, else the project's.</summary>
+        public string? MaxWords(string? requested) =>
+            requested ?? (Label.StartsWith("file:", StringComparison.Ordinal) ? SIL.Motif.Contract.Assess.MaxWordsLimit.All.ToArgument() : null);
+    }
 
     internal sealed record TextsRead(string Path, QueryTexts? Set, JsonObject? ExamplesHeader = null);
 

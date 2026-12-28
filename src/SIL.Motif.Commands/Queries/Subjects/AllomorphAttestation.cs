@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Query.Corpus;
+using SIL.Motif.Contract.Query.Readings;
 using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host.PanGloss;
@@ -26,6 +27,9 @@ public sealed record AllomorphCount(long Types, long Tokens, long OnlyViaTypes, 
 /// <param name="Header">What the answer says about the source: its label, state and any limitation of the parse.</param>
 public sealed record AllomorphAttestation(IReadOnlyDictionary<string, AllomorphCount> ByForm, JsonObject Header)
 {
+    /// <summary>Why no allomorph has a count, when <c>maxWords</c> left some words unparsed; null when the counts cover the source.</summary>
+    public string? Partial => Header["partial"]?.GetValue<string>();
+
     /// <summary>The count of the allomorph <paramref name="formId"/>, zeros when no reading uses it.</summary>
     public AllomorphCount Of(string formId) => ByForm.GetValueOrDefault(Key(formId)) ?? AllomorphCount.None;
 
@@ -57,7 +61,7 @@ public sealed record AllomorphAttestation(IReadOnlyDictionary<string, AllomorphC
     /// through the corpus forms engine, which <paramref name="engine"/> replaces in a test.
     /// </summary>
     internal static CommandOutcome<AllomorphAttestation> Collect(string? projectPath, string? at, string source, SubjectDescriptor subject, Actor actor,
-        CancellationToken cancellationToken, Func<CorpusFormsRequest, CommandOutcome<CorpusFormsResponse>>? engine = null)
+        CancellationToken cancellationToken, Func<CorpusFormsRequest, CommandOutcome<CorpusFormsResponse>>? engine = null, string? maxWords = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
         var next = subject.Example + " --in corpus:<paths> --select +forms";
@@ -81,12 +85,18 @@ public sealed record AllomorphAttestation(IReadOnlyDictionary<string, AllomorphC
                 examplesHeader = read.Value.ExamplesHeader;
             }
             var request = new CorpusFormsRequest(corpusPath, Limit: int.MaxValue, ProjectPath: projectPath, Sum: "tokens", At: state)
-            { ReadParse = true, WithParse = true };
+            { ReadParse = true, WithParse = true, MaxWords = given.Value!.MaxWords(maxWords) };
             var outcome = engine is null ? CorpusQueryCommand.Forms(request, actor, JobRunnerLaunchOptions.ResolveParserPath(), cancellationToken, (Action<string>?)null) : engine(request);
             if (!outcome.Succeeded) return CommandOutcome<AllomorphAttestation>.Refused(outcome.Refusal!);
             var response = outcome.Value!;
-            var counts = Count(response.Rows.Where(row => row.Parse is { State: not RowParse.Absent }).Select(row => (row.Tokens, row.Parse!.Readings)));
-            var header = new JsonObject { ["in"] = label, ["at"] = state, ["words"] = response.Rows.Count, ["parsed"] = response.Rows.Count(row => row.Parse is { State: not RowParse.Absent }) };
+            var parsed = response.Rows.Where(row => row.Parse is { State: not (RowParse.Absent or ReadingStates.NotParsed or ReadingStates.Failed) }).ToList();
+            var counts = Count(parsed.Select(row => (row.Tokens, row.Parse!.Readings)));
+            var header = new JsonObject();
+            if (response.MaxWords is { Limited: true } cut) header["partial"] = WordsAnswer.PartialNote(cut.Parsed, cut.Total, "attested counts");
+            header["in"] = label;
+            header["at"] = state;
+            header["words"] = response.Rows.Count;
+            header["parsed"] = parsed.Count;
             if (textSet is not null) header["texts"] = textSet.Header();
             if (examplesHeader is not null) header["examples"] = examplesHeader;
             var limitations = new JsonArray();

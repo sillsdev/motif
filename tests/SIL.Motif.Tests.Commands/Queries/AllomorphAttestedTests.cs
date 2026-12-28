@@ -59,6 +59,19 @@ public sealed class AllomorphAttestedTests(PristineProjectFixture pristine)
         Assert.Equal("corpus:x", outcome.Value["attested"]!["in"]!.GetValue<string>());
     }
 
+    [Fact]
+    public void CountsFromAPartlyParsedSourceAreLeftOutAndTheAnswerSaysSoFirst()
+    {
+        var attested = new AllomorphAttestation(new Dictionary<string, AllomorphCount>(), new JsonObject { ["partial"] = "4 of 12 words parsed" });
+        var query = new SubjectQuery("entries", null, "id,headword,+forms", [], null, 0, null, 25, null);
+
+        var outcome = SubjectRunner.Run(null, "file:" + _file, query, null, TestActors.Person, default, attested);
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Equal("partial", outcome.Value!.First().Key);
+        Assert.All(outcome.Value!["rows"]!.AsArray().SelectMany(row => row!["forms"]!.AsArray()), form => Assert.False(form!.AsObject().ContainsKey("attested")));
+    }
+
     // PanGloss names a form by D-form guid; the rows name it by canonical id.
     [Fact]
     public void ParseIdsInDFormMeetTheCanonicalIdsOfTheLexemeAndTheAlternateForms()

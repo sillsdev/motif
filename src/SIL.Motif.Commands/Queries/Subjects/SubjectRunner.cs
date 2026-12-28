@@ -93,6 +93,7 @@ public static class SubjectRunner
         if (!evaluated.Succeeded) return CommandOutcome<JsonObject>.Refused(evaluated.Refusal!);
         var (plan, result, codePoints) = evaluated.Value!;
         var header = new JsonObject();
+        if (attested is { Partial: { } partial } && subject.Name == ReadSubjects.Entries.Name) header["partial"] = partial;
         stamp(header);
         if (attested is not null && subject.Name == ReadSubjects.Entries.Name) header["attested"] = attested.Header.DeepClone();
         if (subject.Name is "entries" or "senses" && cache.ServiceLocator.WritingSystems.DefaultAnalysisWritingSystem is { } analysis)

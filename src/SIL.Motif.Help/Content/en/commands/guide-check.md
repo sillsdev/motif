@@ -26,6 +26,8 @@ With `--json` the answer carries a `queryBlocks` array with `id`, `gdr`, `sectio
 
 `--claims` also tests each fenced `motif-claim` block. A claim is a linguist's sentence the corpus can answer:
 
+A claim parses every word of its block, so raise `--timeout` for a large corpus.
+
 ````text
 ```motif-claim
 id: pl-s
