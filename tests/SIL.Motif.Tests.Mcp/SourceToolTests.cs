@@ -1,6 +1,8 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
+using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host;
@@ -128,6 +130,26 @@ public sealed class SourceToolTests(PristineProjectFixture pristine) : IDisposab
     }
 
     [Fact]
+    public async Task FinalizeRefusesAnActiveSourceLeftWithoutAPath()
+    {
+        var path = ProjectWithSources(new SeededSourceList.Item("LST", "List", "", "word-list", null, null, "words.tsv"));
+        var context = Context(path).ForActor(TestActors.Mcp);
+        // A person composes, as an agent's grammar change would first need a Grammar Guide citation.
+        Assert.True(ProposalCommands.New(new(path, context.ProductVersion, "clear-path", "Clear"), TestActors.Person).Succeeded);
+        var composed = ProposalCommands.Compose(new ComposeRequest(path, context.ProductVersion, "clear-path",
+            [new ComposeStepRequest("compose-set-source-path",
+                JsonSerializer.SerializeToElement(new { source = "LST", path = "" }))]), TestActors.Person);
+        Assert.True(composed.Succeeded, composed.Refusal?.Message);
+        DraftRationale.Author(path, "clear-path", "Clear", "Clear the path.");
+        var finalize = Tool("motif_finalize_proposal");
+
+        var finalized = await finalize.Run(context, Args(finalize, new JsonObject { ["draft"] = "clear-path" }), default);
+
+        Assert.Equal(RefusalCodes.SourcePathMissing, finalized.Refusal?.Code);
+        Assert.Contains("compose-set-source-status", finalized.Refusal!.Message);
+    }
+
+    [Fact]
     public async Task SourcesListsHidesRemovedShowsOneAndPlacesAChapterThenCurrentReadsTheLocalFile()
     {
         var path = ProjectWithSources();
@@ -205,10 +227,10 @@ public sealed class SourceToolTests(PristineProjectFixture pristine) : IDisposab
     private static string[] Ids(ToolOutcome outcome) =>
         outcome.Value!["sources"]!.AsArray().Select(row => row!["id"]!.GetValue<string>()).ToArray();
 
-    private string ProjectWithSources()
+    private string ProjectWithSources(params SeededSourceList.Item[] items)
     {
         using var cache = pristine.NewScratch();
-        SeededSourceList.AddList(cache, Sources);
+        SeededSourceList.AddList(cache, items.Length > 0 ? items : Sources);
         var path = cache.ProjectId.Path;
         new FwDataProjectLoader().SavePrivate(cache);
         var root = Path.Combine(_root, Guid.NewGuid().ToString("N"));

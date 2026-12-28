@@ -946,7 +946,8 @@ public static partial class ProposalCommands
                 var stemClassAdvisories = (advisories is not null || entryWarnings is not null)
                     ? StemClassFeatureConflictAdvisories(cache, steps, composedResults, ref lastApplied)
                     : [];
-                entryAdvisories = [.. nearDuplicateAdvisories, .. simultaneousOverlapAdvisories, .. stemClassAdvisories];
+                entryAdvisories = [.. nearDuplicateAdvisories, .. simultaneousOverlapAdvisories, .. stemClassAdvisories,
+                    .. SourcePathAdvisories(cache, composedResults)];
                 writes.Complete();
                 return results;
             });

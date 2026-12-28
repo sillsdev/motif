@@ -58,4 +58,10 @@ public sealed record SourceListEntry(
 {
     /// <summary>Whether the item can be used as it is.</summary>
     public bool IsValid => Error is null;
+
+    /// <summary>
+    /// An Active Source whose kind keeps a path in the project (every kind but Paratext) and that has none. A read of it
+    /// is refused, and so is finalizing a Proposal that would leave one.
+    /// </summary>
+    public bool LacksRequiredPath() => Status == SourceStatus.Active && Kind != SourceKind.Paratext && Path.Length == 0;
 }

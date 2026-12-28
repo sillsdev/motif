@@ -115,7 +115,7 @@ public static class ProjectSources
 
     // Refused, so a read never silently covers less than the project names.
     private static bool LacksPath(SourceListEntry entry, bool universe) =>
-        entry is { Status: SourceStatus.Active, Path.Length: 0 } && ReadsKind(entry.Kind, universe);
+        entry.LacksRequiredPath() && ReadsKind(entry.Kind, universe);
 
     private static CommandOutcome<ResolvedCorpus> NoPath(SourceListEntry entry) =>
         CommandOutcome<ResolvedCorpus>.Refused(new Refusal(RefusalCodes.SourcePathMissing, FailureReason.InvalidArgument,

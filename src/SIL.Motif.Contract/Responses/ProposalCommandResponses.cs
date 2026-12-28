@@ -186,6 +186,12 @@ public static class ComposeAdvisoryCodes
     /// class's restricted affixes accept. Advisory only.
     /// </summary>
     public const string StemClassFeatureConflict = "compose.stem-class-feature-conflict";
+
+    /// <summary>
+    /// An intent clears the path of a Source that is still Active, so Finalize is refused until the Draft gives it a path
+    /// or sets it Removed.
+    /// </summary>
+    public const string SourcePathNeeded = "compose.source-path-needed";
 }
 
 /// <summary>

@@ -18,15 +18,7 @@ internal static class ComposedSources
     public static void Apply(string path, string runnerRoot, params (string Verb, object Intent)[] steps)
     {
         var version = MotifProductVersion.CurrentText;
-        var draft = "sources-" + Guid.NewGuid().ToString("N")[..8];
-        Assert.True(ProposalCommands.New(new(path, version, draft, "Sources"), TestActors.Person).Succeeded);
-        foreach (var step in steps)
-        {
-            var composed = Compose(path, draft, [step]);
-            Assert.True(composed.Succeeded, composed.Refusal?.Message);
-        }
-        Assert.True(DraftRationale.Write(path, version, draft, "Edit the Sources list.").Succeeded);
-        var finalized = DraftRationale.Finalize(new FinalizeRequest(path, version, draft));
+        var finalized = Finalize(path, steps).Finalized;
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var proposalId = finalized.Value!.ProposalId;
 
@@ -51,6 +43,27 @@ internal static class ComposedSources
         }
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), runnerRoot);
         Assert.True(captured.Succeeded, captured.Refusal?.Message);
+    }
+
+    /// <summary>
+    /// Composes each step into one new named Draft, one call per step, and asks to finalize it. Returns that outcome and
+    /// each call's advisories in step order.
+    /// </summary>
+    public static (CommandOutcome<ProposalFinalizedResponse> Finalized, IReadOnlyList<IReadOnlyList<ComposeAdvisory>> Advisories)
+        Finalize(string path, params (string Verb, object Intent)[] steps)
+    {
+        var version = MotifProductVersion.CurrentText;
+        var draft = "sources-" + Guid.NewGuid().ToString("N")[..8];
+        Assert.True(ProposalCommands.New(new(path, version, draft, "Sources"), TestActors.Person).Succeeded);
+        var advisories = new List<IReadOnlyList<ComposeAdvisory>>();
+        foreach (var step in steps)
+        {
+            var composed = Compose(path, draft, [step]);
+            Assert.True(composed.Succeeded, composed.Refusal?.Message);
+            advisories.Add(composed.Value!.Advisories ?? []);
+        }
+        Assert.True(DraftRationale.Write(path, version, draft, "Edit the Sources list.").Succeeded);
+        return (DraftRationale.Finalize(new FinalizeRequest(path, version, draft)), advisories);
     }
 
     /// <summary>The refusal code of composing one step into a new named Draft.</summary>
