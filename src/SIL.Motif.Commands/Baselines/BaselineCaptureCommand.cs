@@ -49,6 +49,9 @@ public sealed record BaselineCaptureRequest(string ProjectPath, bool NoBackgroun
 /// </remarks>
 public static class BaselineCaptureCommand
 {
+    /// <summary>Observes each capture of this flow as it starts.</summary>
+    internal static readonly AsyncLocal<Action?> StartingForTests = new();
+
     /// <summary>Captures and publishes a Baseline, resolving the managed root the real installation uses.</summary>
     public static CommandOutcome<BaselineCaptureResponse> Capture(BaselineCaptureRequest request) =>
         Capture(request, RunnerOptions.ResolveRoot(), TimeProvider.System);
@@ -79,6 +82,7 @@ public static class BaselineCaptureCommand
         BaselineCaptureRequest request, string managedRoot, TimeProvider timeProvider,
         CancellationToken cancellationToken = default)
     {
+        StartingForTests.Value?.Invoke();
         cancellationToken.ThrowIfCancellationRequested();
         // Decided before any copy or model load: an unchanged project costs only reading and hashing its files.
         (BaselineCapturePublication Publication, DateTimeOffset SavedUtc)? unchanged;

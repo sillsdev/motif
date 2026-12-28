@@ -103,11 +103,11 @@ public static class TrialBaselines
         "The Trial was cancelled while it waited for another parse of this project; nothing was queued.");
 
     internal static CommandOutcome<BaselineCaptureResponse> EnsureCurrentBaseline(EnqueueTrialRequest request,
-        string managedRoot, bool requireExplicitRefresh = false) =>
+        string managedRoot, bool requireExplicitRefresh = false, CancellationToken cancellationToken = default) =>
         ProjectStoreCommand.Run(request.FwDataPath, MotifProductVersion.CurrentText, (database, project) =>
             AssessCommand.EnsureBaseline(request.FwDataPath, managedRoot, project,
                 ProjectWorkspaceKey.Compute(project), new SIL.Motif.Worker.Baselines.BaselineRepository(database),
-                requireExplicitRefresh, request.NoBackground));
+                requireExplicitRefresh, request.NoBackground, cancellationToken));
 
     internal static Refusal? RequireDefault(EnqueueTrialRequest request)
     {

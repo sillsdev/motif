@@ -85,7 +85,17 @@ public static class TrialWorkflow
             var parser = parserPath ?? SIL.Motif.Host.Parser.PanGlossExecutable.TryLocate();
             if (request.BaselineAssessmentIds is null)
             {
-                var baseline = TrialBaselines.EnsureCurrentBaseline(request, managedRoot, requireExplicitRefresh);
+                CommandOutcome<BaselineCaptureResponse> baseline;
+                try
+                {
+                    baseline = TrialBaselines.EnsureCurrentBaseline(request, managedRoot, requireExplicitRefresh,
+                        cancellationToken);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    return CommandOutcome<TrialEnqueued>.Refused(new Refusal(RefusalCodes.AssessmentCancelled,
+                        FailureReason.Cancelled, "The Trial was cancelled while it captured a Baseline. Run it again."));
+                }
                 if (!baseline.Succeeded &&
                     (mode == BaselineMode.Required || baseline.Refusal!.Code == RefusalCodes.ChangeRefreshRequired))
                     return CommandOutcome<TrialEnqueued>.Refused(baseline.Refusal!);
