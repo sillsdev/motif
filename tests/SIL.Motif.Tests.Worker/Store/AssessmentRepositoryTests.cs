@@ -1789,6 +1789,71 @@ public sealed class AssessmentRepositoryTests : IDisposable
     }
 
     [Fact]
+    public void BindAllKeepsEveryRunOfTheNewestApplyAndDropsOlderAppliesWholeAtTheRowLimit()
+    {
+        var repository = NewRepository("bindall-whole-applies.fwdata", out var database);
+        using var owned = database;
+        var bindings = new BeforeAssessmentBindingRepository(database);
+        static SIL.Motif.Contract.Baselines.BaselineSemanticIdentity Baseline(char digit) =>
+            new("id", "sha256:" + new string(digit, 64), "v1");
+        var second = 0;
+
+        string[] Apply(SIL.Motif.Contract.Baselines.BaselineSemanticIdentity identity, int runs)
+        {
+            var proposal = CanonicalId.Mint("proposal/");
+            SeedProposal(database, proposal.Value, "applied");
+            var ids = new List<string>();
+            for (var run = 0; run < runs; run++)
+            {
+                second++;
+                var invocation = new BatchInvocationEvidence("inv-" + second, "s", "sha256:s", "sha256:p",
+                    "w", "sha256:w", "t", "sha256:t", "e", "sha256:e", 1000, 200000, 1);
+                foreach (var kind in (string[])["Correctness", "Coverage"])
+                {
+                    var id = $"run-{second}-{kind}";
+                    repository.Record(NewAssessment(id, proposal, "sha256:intent", kind,
+                        savedUtc: $"2026-01-02T00:{second:D2}:00Z") with
+                    {
+                        Material = new AssessmentRecordMaterial.Words([new AssessedWord("bo", "analysed", [])])
+                        {
+                            Invocation = invocation,
+                        },
+                    });
+                    ids.Add(id);
+                }
+            }
+            bindings.BindAll(ids, identity);
+            return [.. ids];
+        }
+
+        long Rows()
+        {
+            using var connection = database.OpenConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT COUNT(*) FROM BeforeAssessmentBinding;";
+            return (long)command.ExecuteScalar()!;
+        }
+
+        var older = Apply(Baseline('1'), 2);
+        var newer = Apply(Baseline('1'), 2);
+        Assert.All(older, id => Assert.False(bindings.Contains(id, Baseline('1'))));
+        Assert.All(newer, id => Assert.True(bindings.Contains(id, Baseline('1'))));
+        Assert.Equal(4, Rows());
+
+        // Twelve rows over three Baselines: the oldest Apply goes whole, not just the two rows over the limit.
+        var middle = Apply(Baseline('2'), 2);
+        var latest = Apply(Baseline('3'), 2);
+        Assert.All(newer, id => Assert.False(bindings.Contains(id, Baseline('1'))));
+        Assert.All(middle, id => Assert.True(bindings.Contains(id, Baseline('2'))));
+        Assert.All(latest, id => Assert.True(bindings.Contains(id, Baseline('3'))));
+        Assert.Equal(8, Rows());
+
+        var wide = Apply(Baseline('4'), 6);
+        Assert.All(wide, id => Assert.True(bindings.Contains(id, Baseline('4'))));
+        Assert.Equal(12, Rows());
+    }
+
+    [Fact]
     public void BindAllKeepsMultipleCarriedStandaloneInvocationsOnSameBaselineBeforeTrialJobExists()
     {
         var repository = NewRepository("carry-multi-invocation.fwdata", out var database);

@@ -1060,6 +1060,30 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
     }
 
     [Fact]
+    public void EveryBoundRunServesItsWordsUnderItsOwnTimeLimit()
+    {
+        using var seeded = NewSeededScratch();
+        var (parser, root, limits) = PartialFixture("two-limits", "balay", "ba");
+        var shorter = new TrialLimits(limits.PerWordLimit / 2, limits.PerWordParserWorkLimit);
+        // Bound as made: standalone retention would drop the first run when the second is stored.
+        void Bind(AssessCommandResponse run)
+        {
+            using var database = OpenDatabase(seeded.FwDataPath);
+            new SIL.Motif.Worker.Store.BeforeAssessmentBindingRepository(database).BindAll(
+                [.. run.AssessmentIds], CurrentBaselineToken(seeded.FwDataPath).SemanticIdentity);
+        }
+        Bind(AssessWords(seeded, parser, root, limits, "balay"));
+        Bind(AssessWords(seeded, parser, root, shorter, "ba"));
+
+        var underShorter = AssessWords(seeded, parser, root, shorter, "balay", "ba");
+        Assert.Equal(new ParseReuseReport(1, 1, null), underShorter.ParseReuse);
+        Assert.Equal(["balay"], ParsedWordsOf(seeded, underShorter));
+
+        var underLonger = AssessWords(seeded, parser, root, limits, "balay", "ba");
+        Assert.Equal(new ParseReuseReport(2, 0, null), underLonger.ParseReuse);
+    }
+
+    [Fact]
     public void TheGateJoinKeepsAWholeRunForAShorterListAndCountsWordsNoRunHolds()
     {
         using var seeded = NewSeededScratch();

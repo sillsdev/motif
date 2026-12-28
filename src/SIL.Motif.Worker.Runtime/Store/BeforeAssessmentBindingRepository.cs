@@ -63,34 +63,36 @@ public sealed class BeforeAssessmentBindingRepository(MotifDatabase database)
         return ids;
     }
 
-    /// <summary>Maximum number of Apply-bound before-runs retained per Baseline semantic identity.</summary>
-    internal const int MaxExemptApplyBeforeRunsPerBaseline = 1;
+    /// <summary>Maximum number of Applies whose bound before-runs are retained per Baseline semantic identity.</summary>
+    internal const int MaxExemptAppliesPerBaseline = 1;
 
     /// <summary>Maximum number of non-Trial-held binding rows retained across all Baselines.</summary>
     internal const int MaxRetainedBindings = 10;
 
-    // Keeps carried standalone bindings, newest Apply run per Baseline (max 10 rows), and Trial-cited ones.
+    // One Apply's runs are a unit kept or dropped whole, so the row limit never splits them; Trial-cited rows stay.
     private static readonly string PrunableSql =
-        "WITH ApplyRuns AS (" +
-        "SELECT b.SemanticIdentityJson, " +
-        "COALESCE(a.InvocationId, 'assessment:' || b.AssessmentId) AS RunKey, " +
-        "MAX(b.Id) AS LatestId " +
+        "WITH UnitRows AS (" +
+        "SELECT b.Id, b.SemanticIdentityJson, a.ProposalId IS NOT NULL AS FromApply, " +
+        "CASE WHEN a.ProposalId IS NULL THEN 'run:' || COALESCE(a.InvocationId, b.AssessmentId) " +
+        "ELSE 'apply:' || a.ProposalId END AS Unit " +
         "FROM BeforeAssessmentBinding b " +
-        "JOIN Assessments a ON a.AssessmentId = b.AssessmentId " +
-        "WHERE a.ProposalId IS NOT NULL " +
-        "GROUP BY b.SemanticIdentityJson, RunKey), " +
-        "RankedApplyRuns AS (" +
-        "SELECT SemanticIdentityJson, RunKey, " +
-        "ROW_NUMBER() OVER (PARTITION BY SemanticIdentityJson ORDER BY LatestId DESC) AS RunRank " +
-        "FROM ApplyRuns), " +
-        "KeptPerBaseline AS (" +
-        "SELECT b.Id FROM BeforeAssessmentBinding b " +
-        "JOIN Assessments a ON a.AssessmentId = b.AssessmentId " +
-        "LEFT JOIN RankedApplyRuns r ON r.SemanticIdentityJson = b.SemanticIdentityJson " +
-        "AND r.RunKey = COALESCE(a.InvocationId, 'assessment:' || b.AssessmentId) " +
-        $"WHERE a.ProposalId IS NULL OR r.RunRank <= {MaxExemptApplyBeforeRunsPerBaseline}) " +
+        "JOIN Assessments a ON a.AssessmentId = b.AssessmentId), " +
+        "Units AS (" +
+        "SELECT SemanticIdentityJson, Unit, FromApply, MAX(Id) AS LatestId, COUNT(*) AS Size FROM UnitRows " +
+        "GROUP BY SemanticIdentityJson, Unit, FromApply), " +
+        "RankedUnits AS (" +
+        "SELECT SemanticIdentityJson, Unit, FromApply, LatestId, Size, " +
+        "ROW_NUMBER() OVER (PARTITION BY SemanticIdentityJson, FromApply ORDER BY LatestId DESC) AS BaselineRank " +
+        "FROM Units), " +
+        "Eligible AS (" +
+        "SELECT SemanticIdentityJson, Unit, " +
+        "ROW_NUMBER() OVER (ORDER BY LatestId DESC) AS Position, " +
+        "SUM(Size) OVER (ORDER BY LatestId DESC ROWS UNBOUNDED PRECEDING) AS RowsThroughUnit " +
+        $"FROM RankedUnits WHERE FromApply = 0 OR BaselineRank <= {MaxExemptAppliesPerBaseline}) " +
         "SELECT Id FROM BeforeAssessmentBinding WHERE Id NOT IN " +
-        $"(SELECT Id FROM KeptPerBaseline ORDER BY Id DESC LIMIT {MaxRetainedBindings}) AND NOT EXISTS " +
+        "(SELECT r.Id FROM UnitRows r JOIN Eligible e " +
+        "ON e.SemanticIdentityJson = r.SemanticIdentityJson AND e.Unit = r.Unit " +
+        $"WHERE e.Position = 1 OR e.RowsThroughUnit <= {MaxRetainedBindings}) AND NOT EXISTS " +
         "(SELECT 1 FROM Jobs j, json_each(CASE WHEN json_valid(" + JobRepository.InputJsonOf("j.JobId") + ") THEN " + JobRepository.InputJsonOf("j.JobId") + " ELSE '{}' END, " +
         "'$.baselineAssessmentIds') x " +
         "JOIN Assessments held ON held.AssessmentId = x.value " +
@@ -106,6 +108,22 @@ public sealed class BeforeAssessmentBindingRepository(MotifDatabase database)
         command.CommandText = "SELECT AssessmentId FROM BeforeAssessmentBinding WHERE SemanticIdentityJson = $identity ORDER BY Id DESC LIMIT 1;";
         command.Parameters.AddWithValue("$identity", JsonSerializer.Serialize(identity));
         return command.ExecuteScalar() as string;
+    }
+
+    /// <summary>Returns every bound Assessment of one kind for a semantic project state, newest measurement first.</summary>
+    public IReadOnlyList<string> FindAll(BaselineSemanticIdentity identity, string kind)
+    {
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT b.AssessmentId FROM BeforeAssessmentBinding b " +
+            "JOIN Assessments a ON a.AssessmentId = b.AssessmentId " +
+            "WHERE b.SemanticIdentityJson = $identity AND a.Kind = $kind ORDER BY a.SavedUtc DESC, b.Id DESC;";
+        command.Parameters.AddWithValue("$identity", JsonSerializer.Serialize(identity));
+        command.Parameters.AddWithValue("$kind", kind);
+        using var reader = command.ExecuteReader();
+        var ids = new List<string>();
+        while (reader.Read()) ids.Add(reader.GetString(0));
+        return [.. ids.Distinct(StringComparer.Ordinal)];
     }
 
     /// <summary>Returns the newest binding for one Assessment kind and semantic project state.</summary>

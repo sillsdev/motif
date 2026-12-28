@@ -388,6 +388,8 @@ internal static class AssessPlanner
                     : new HashSet<string>(wanted, StringComparer.Ordinal);
                 return new PartialReuseResult(candidate.AssessmentIds, matched);
             }
+            // Bound runs lead, newest first, so only the newest of them may stand alone.
+            if (candidate.IsBound) break;
         }
         var uncovered = new HashSet<string>(wanted, StringComparer.Ordinal);
         var unionServed = new HashSet<string>(StringComparer.Ordinal);

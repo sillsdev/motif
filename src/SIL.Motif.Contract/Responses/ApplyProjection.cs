@@ -67,19 +67,30 @@ public sealed record ApplyProjection(
 /// <param name="LimitMs">The per-word time limit the bound evidence was parsed under.</param>
 /// <param name="AssessmentId">The bound assessment.</param>
 /// <param name="Reason">Why nothing was bound; null when bound.</param>
+/// <param name="Unbound">The Trial's runs that were not bound, each with why; null when every run was bound.</param>
 public sealed record BeforeEvidenceReport(
     [property: JsonPropertyName("bound")] bool Bound,
     [property: JsonPropertyName("words"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Words = null,
     [property: JsonPropertyName("limitMs"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? LimitMs = null,
     [property: JsonPropertyName("assessmentId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AssessmentId = null,
-    [property: JsonPropertyName("reason"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reason = null)
+    [property: JsonPropertyName("reason"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reason = null,
+    [property: JsonPropertyName("unbound"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<UnboundBeforeRun>? Unbound = null)
 {
-    public static BeforeEvidenceReport Unbound(string reason) => new(false, Reason: reason);
+    public static BeforeEvidenceReport NotBound(string reason) => new(false, Reason: reason);
 
     /// <summary>True when the Apply had no Trial evidence to keep, so nothing was lost by not binding.</summary>
     [JsonIgnore]
     public bool NoTrial { get; init; }
 }
+
+/// <summary>One of the Trial's runs that the Apply did not bind.</summary>
+/// <param name="AssessmentId">The run's assessment.</param>
+/// <param name="Words">The words that run covers; null when the run is no longer stored.</param>
+/// <param name="Reason">Why it was not bound.</param>
+public sealed record UnboundBeforeRun(
+    [property: JsonPropertyName("assessmentId")] string AssessmentId,
+    [property: JsonPropertyName("words"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Words,
+    [property: JsonPropertyName("reason")] string Reason);
 
 /// <summary>The declared sets an Apply used, as recorded on the gate Trial, with a digest over them.</summary>
 /// <param name="ReportId">The saved Trial report whose gate was judged.</param>

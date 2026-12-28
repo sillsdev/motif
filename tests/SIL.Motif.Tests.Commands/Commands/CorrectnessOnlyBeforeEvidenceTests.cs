@@ -34,7 +34,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
-public sealed class CorrectnessOnlyBeforeEvidenceTests(PristineProjectFixture pristine) : IDisposable
+public sealed partial class CorrectnessOnlyBeforeEvidenceTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly IDisposable? _parser = FakeParser.WhenNonePinned();
     private readonly string _root = MachineScope.UniqueScratch("motif-correctness-only-");
@@ -593,7 +593,7 @@ public sealed class CorrectnessOnlyBeforeEvidenceTests(PristineProjectFixture pr
     }
 
     private async Task<(string Path, PendingChangesSnapshot Pending, string TrialJobId)> RunTriedProposalAsync(
-        string word, string parser, IReadOnlyList<string> collect)
+        string word, string parser, IReadOnlyList<string> collect, params string[] unlistedWords)
     {
         using var scratch = pristine.NewScratch();
         var path = scratch.ProjectId.Path;
@@ -627,7 +627,7 @@ public sealed class CorrectnessOnlyBeforeEvidenceTests(PristineProjectFixture pr
         string trialJobId;
         await using (var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(root, parser)))
         {
-            trialJobId = await DraftTrials.RunAsync(path, pending.DraftId!, [word], runner);
+            trialJobId = await DraftTrials.RunAsync(path, pending.DraftId!, [word, .. unlistedWords], runner);
             await Wait.Bound(runner.WhenIdleAsync(), "the in-process runner to go idle after Trial", StepBound);
         }
         return (path, PendingChanges.Load(new PendingChangesRequest(path, ProductVersion)).Value!, trialJobId);

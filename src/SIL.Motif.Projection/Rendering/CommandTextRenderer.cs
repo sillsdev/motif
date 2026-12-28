@@ -420,10 +420,18 @@ public static class CommandTextRenderer
         else
         {
             sb.AppendLine($"Applied Proposal {projection.ProposalId}.");
-            if (projection.BeforeEvidence is { Bound: false, NoTrial: false } lost)
-                sb.AppendLine("  The change is applied, but the Trial's results were not kept as the new Before side: " +
-                    $"{lost.Reason?.ReplaceLineEndings(" ").TrimEnd(' ', '.')}. The next Trial measures that side " +
-                    "again. Nothing to do, and no Apply to repeat.");
+            if (projection.BeforeEvidence is { NoTrial: false } lost && (!lost.Bound || lost.Unbound is { Count: > 0 }))
+            {
+                static string? OneLine(string? reason) => reason?.ReplaceLineEndings(" ").TrimEnd(' ', '.');
+                var which = lost.Unbound is { Count: > 0 } runs
+                    ? string.Join("; ", runs.Select(run => run.Words is { } count
+                        ? $"{run.AssessmentId} ({count:N0} words): {OneLine(run.Reason)}"
+                        : $"{run.AssessmentId}: {OneLine(run.Reason)}"))
+                    : OneLine(lost.Reason);
+                sb.AppendLine($"  The change is applied, but {(lost.Bound ? "some of " : "")}the Trial's results were not " +
+                    $"kept as the new Before side: {which}. The next Trial measures " +
+                    $"{(lost.Bound ? "those words" : "that side")} again. Nothing to do, and no Apply to repeat.");
+            }
             sb.AppendLine($"  {projection.ResultNote}");
         }
 
