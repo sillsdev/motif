@@ -201,12 +201,12 @@ public static class AssessmentComparer
             if (before.Capped != after.Capped || before.TimedOut != after.TimedOut ||
                 before.InvalidShape != after.InvalidShape || !before.Unavailable.SequenceEqual(after.Unavailable))
                 return new WordChange(word, WordChangeKind.OutcomeChanged, from.Outcome, to.Outcome);
-            var beforeKeys = Counted(before.Analyses.Select(value => JsonSerializer.Serialize(value, ParseMorphEvidence.JsonOptions)));
-            var afterKeys = Counted(after.Analyses.Select(value => JsonSerializer.Serialize(value, ParseMorphEvidence.JsonOptions)));
-            if (SameCopies(beforeKeys, afterKeys)) return null;
+            var beforeKeys = Keys(before.Analyses.Select(value => JsonSerializer.Serialize(value, ParseMorphEvidence.JsonOptions)));
+            var afterKeys = Keys(after.Analyses.Select(value => JsonSerializer.Serialize(value, ParseMorphEvidence.JsonOptions)));
+            if (beforeKeys.SetEquals(afterKeys)) return null;
             var kind = beforeKeys.Count == 0 ? WordChangeKind.GainedAnalysis
                 : afterKeys.Count == 0 ? WordChangeKind.LostAnalysis
-                : KeepsEveryCopy(beforeKeys, afterKeys) ? WordChangeKind.ReadingAdded : WordChangeKind.AnalysisChanged;
+                : beforeKeys.IsSubsetOf(afterKeys) ? WordChangeKind.ReadingAdded : WordChangeKind.AnalysisChanged;
             return new WordChange(word, kind, from.Outcome, to.Outcome);
         }
         var fromAnalysed = string.Equals(from.Outcome, "analysed", StringComparison.Ordinal);
@@ -217,10 +217,10 @@ public static class AssessmentComparer
 
         if (fromAnalysed) // both analysed: same digest scheme on both sides, since the Assessor is shared
         {
-            var fromIdentities = Counted(from.Analyses.Select(a => a.IdentityDigest));
-            var toIdentities = Counted(to.Analyses.Select(a => a.IdentityDigest));
-            if (SameCopies(fromIdentities, toIdentities)) return null;
-            return new WordChange(word, fromIdentities.Count > 0 && KeepsEveryCopy(fromIdentities, toIdentities)
+            var fromIdentities = Keys(from.Analyses.Select(a => a.IdentityDigest));
+            var toIdentities = Keys(to.Analyses.Select(a => a.IdentityDigest));
+            if (fromIdentities.SetEquals(toIdentities)) return null;
+            return new WordChange(word, fromIdentities.Count > 0 && fromIdentities.IsSubsetOf(toIdentities)
                 ? WordChangeKind.ReadingAdded : WordChangeKind.AnalysisChanged, from.Outcome, to.Outcome);
         }
 
@@ -229,18 +229,6 @@ public static class AssessmentComparer
             : new WordChange(word, WordChangeKind.OutcomeChanged, from.Outcome, to.Outcome);
     }
 
-    // Readings are counted, not collected: two identical analyses are two readings, not one.
-    private static Dictionary<string, int> Counted(IEnumerable<string> keys)
-    {
-        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var key in keys) counts[key] = counts.GetValueOrDefault(key) + 1;
-        return counts;
-    }
-
-    private static bool SameCopies(Dictionary<string, int> before, Dictionary<string, int> after) =>
-        before.Count == after.Count && before.All(pair => after.GetValueOrDefault(pair.Key) == pair.Value);
-
-    // Every earlier reading is still there, as many times over, and something more has come.
-    private static bool KeepsEveryCopy(Dictionary<string, int> before, Dictionary<string, int> after) =>
-        before.All(pair => after.GetValueOrDefault(pair.Key) >= pair.Value);
+    // Equal readings are one reading, so each side is a set.
+    private static HashSet<string> Keys(IEnumerable<string> readings) => new(readings, StringComparer.Ordinal);
 }

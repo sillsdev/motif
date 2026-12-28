@@ -99,10 +99,11 @@ internal readonly record struct IndexedRun(int Start, string Text);
 /// <paramref name="Entry"/> and <paramref name="Signature"/> are the seam for a PanGloss batch that names the entry and the signature itself; the
 /// reader does not fill them today and the cache does not keep them, and readings queries prefer them over the project lexicon when set.
 /// <paramref name="Slot"/> is the template slot id the reading's derivation filled with this morph's affix, from <c>--rules-fired</c>; null for a
-/// morph that fills no slot and when the same affix filled different slots in one reading.
+/// morph that fills no slot and when the same affix filled different slots in one reading. <paramref name="GuessedString"/> is the text the
+/// parser guessed for a root the lexicon does not list, where <paramref name="Form"/> names only the pattern that matched it.
 /// </summary>
 internal sealed record IndexedMorph(string Form, string Msa, IReadOnlyList<IndexedRun>? Runs = null, string? Reason = null, string? InflType = null,
-    string? Entry = null, string? Signature = null, string? Slot = null);
+    string? Entry = null, string? Signature = null, string? Slot = null, string? GuessedString = null);
 
 /// <summary>A run of the surface no morph owns, as PanGloss lists it: its UTF-16 start in the analysis's surface, its text and the reason (inserted_by_rule, no_morph_owner, ...).</summary>
 internal readonly record struct IndexedUnattributed(int Start, string Text, string Reason);
@@ -116,7 +117,31 @@ internal sealed record IndexedAnalysis(IReadOnlyList<IndexedMorph> Morphs, strin
     IReadOnlyList<IndexedUnattributed>? Unattributed = null);
 
 /// <summary>One word's answer in the index.</summary>
-internal sealed record IndexedWord(IndexedStatus Status, IReadOnlyList<IndexedAnalysis> Analyses);
+internal sealed record IndexedWord(IndexedStatus Status, IReadOnlyList<IndexedAnalysis> Analyses)
+{
+    /// <summary>The readings, equal ones held once.</summary>
+    public IReadOnlyList<IndexedAnalysis> Analyses { get; } =
+        Analyses.Count < 2 ? Analyses : Analyses.Distinct(SameReading.Instance).ToArray();
+
+    // Equal in all a query reads; no morph is placed where spans are untrusted, so runs are not compared.
+    private sealed class SameReading : IEqualityComparer<IndexedAnalysis>
+    {
+        public static readonly SameReading Instance = new();
+
+        public bool Equals(IndexedAnalysis? left, IndexedAnalysis? right) => ReferenceEquals(left, right) ||
+            left is not null && right is not null && left.Signature == right.Signature && left.Problem is null == right.Problem is null &&
+            left.Morphs.Count == right.Morphs.Count && left.Morphs.Zip(right.Morphs).All(pair =>
+                Unplaced(pair.First) == Unplaced(pair.Second) &&
+                (left.Problem is not null || (pair.First.Runs is null
+                    ? pair.Second.Runs is null
+                    : pair.Second.Runs is not null && pair.First.Runs.SequenceEqual(pair.Second.Runs))));
+
+        private static IndexedMorph Unplaced(IndexedMorph morph) => morph with { Runs = null, Reason = null };
+
+        public int GetHashCode(IndexedAnalysis reading) =>
+            reading.Morphs.Aggregate(0, (hash, morph) => HashCode.Combine(hash, Unplaced(morph)));
+    }
+}
 
 // One copy of each string, run and morph, since a word's analyses repeat the same few.
 internal sealed class IndexPool
@@ -389,7 +414,8 @@ internal sealed class RealizesParseIndex
             var why = spans.ValueKind == JsonValueKind.Null ? RealizesReasons.SpansNull : RealizesReasons.SpansAbsent;
             var slotsOfMsa = SlotsOf(analysis);
             return new IndexedAnalysis([.. morphs.Select(morph => pool.Morph(new IndexedMorph(pool.Text(Text(morph, "form")), pool.Text(Text(morph, "msa")),
-                null, why, pool.Text(Infl(morph)), Slot: pool.Text(slotsOfMsa.GetValueOrDefault(Text(morph, "msa"))))))]);
+                null, why, pool.Text(Infl(morph)), Slot: pool.Text(slotsOfMsa.GetValueOrDefault(Text(morph, "msa"))),
+                GuessedString: pool.Text(Guessed(morph)))))]);
         }
         var slots = SlotsOf(analysis);
         var surface = spans.GetProperty("surface").GetString() ?? "";
@@ -440,7 +466,7 @@ internal sealed class RealizesParseIndex
         {
             var (runs, reason) = runsOf.GetValueOrDefault(at, (null, RealizesReasons.MorphNotInSpans));
             return pool.Morph(new IndexedMorph(pool.Text(Text(morph, "form")), pool.Text(Text(morph, "msa")), runs, runs is null ? reason : null,
-                pool.Text(Infl(morph)), Slot: pool.Text(slots.GetValueOrDefault(Text(morph, "msa")))));
+                pool.Text(Infl(morph)), Slot: pool.Text(slots.GetValueOrDefault(Text(morph, "msa"))), GuessedString: pool.Text(Guessed(morph))));
         })], pool.Text(surface), problem, Unattributed: unowned.Count > 0 ? unowned : null);
     }
 
@@ -478,6 +504,9 @@ internal sealed class RealizesParseIndex
 
     private static string? Infl(JsonElement morph) =>
         morph.TryGetProperty("inflType", out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    private static string? Guessed(JsonElement morph) =>
+        morph.TryGetProperty("guessedString", out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
     private static bool Flag(JsonElement row, string name) => row.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
 
@@ -531,6 +560,7 @@ internal sealed class RealizesParseIndex
                     json.WriteString("i", morph.Msa);
                     if (morph.InflType is not null) json.WriteString("t", morph.InflType);
                     if (morph.Slot is not null) json.WriteString("l", morph.Slot);
+                    if (morph.GuessedString is not null) json.WriteString("g", morph.GuessedString);
                     if (morph.Runs is null) json.WriteString("x", morph.Reason ?? RealizesReasons.SpansNull);
                     else
                     {
@@ -571,7 +601,8 @@ internal sealed class RealizesParseIndex
                     pool.Text(morph.GetProperty("i").GetString() ?? ""), runs,
                     runs is null && morph.TryGetProperty("x", out var reason) ? pool.Text(reason.GetString()) : null,
                     morph.TryGetProperty("t", out var infl) ? pool.Text(infl.GetString()) : null,
-                    Slot: morph.TryGetProperty("l", out var slot) ? pool.Text(slot.GetString()) : null)));
+                    Slot: morph.TryGetProperty("l", out var slot) ? pool.Text(slot.GetString()) : null,
+                    GuessedString: morph.TryGetProperty("g", out var guessed) ? pool.Text(guessed.GetString()) : null)));
             }
             return new IndexedAnalysis(morphs.ToArray(), pool.Text(analysis.GetProperty("u").GetString() ?? ""),
                 analysis.TryGetProperty("p", out var problem) ? problem.GetString() : null,

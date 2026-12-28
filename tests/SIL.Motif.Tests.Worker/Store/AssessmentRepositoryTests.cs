@@ -76,6 +76,34 @@ public sealed class AssessmentRepositoryTests : IDisposable
     }
 
     [Fact]
+    public void AWordStoredWithCopiesOfAReadingIsReadWithOneAndItsGrade()
+    {
+        var repository = NewRepository("stored-copies.fwdata", out var database);
+        using var owned = database;
+        var word = SIL.Motif.Tests.TestFixtures.CorrectnessFixture.Word("same", true) with { ReadingGrades = ["approved"] };
+        repository.Record(NewAssessment("copies", null, null, "Correctness", [word]));
+        using (var connection = database.OpenConnection())
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT Readings FROM WordResults;";
+            var one = (byte[])command.ExecuteScalar()!;
+            Assert.Equal(1, one[0]);
+            // The stored bytes are a count and then each reading, so the one reading twice is what an older run wrote.
+            command.CommandText = "UPDATE WordResults SET Readings = $readings;";
+            command.Parameters.AddWithValue("$readings", (byte[])[2, .. one[1..], .. one[1..]]);
+            command.ExecuteNonQuery();
+            command.CommandText = "UPDATE Judgements SET JudgementJson = " +
+                "json_set(JudgementJson, '$.grades', json_array('approved', 'approved'));";
+            command.ExecuteNonQuery();
+        }
+
+        var read = Assert.Single(repository.Get("copies").Words!);
+
+        Assert.Single(read.Morphology!.Analyses);
+        Assert.Equal(["approved"], read.ReadingGrades);
+    }
+
+    [Fact]
     public void IdenticalEvidenceIsSharedAcrossKindsAndDifferentEvidenceSurvives()
     {
         var repository = NewRepository("shared-words.fwdata", out var database);

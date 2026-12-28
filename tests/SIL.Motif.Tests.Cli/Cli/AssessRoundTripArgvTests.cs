@@ -350,7 +350,9 @@ public sealed class AssessRoundTripArgvTests : IClassFixture<AssessRoundTripArgv
             var readings = word.GetProperty("readings").EnumerateArray()
                 .Select((reading, index) => (Index: reading.TryGetProperty("sourceIndex", out var source)
                     ? source.GetInt32() : index, Signature: reading.GetProperty("signature").Deserialize<ReadingSignature>()))
-                .OrderBy(reading => reading.Index).Select(reading => reading.Signature).ToArray();
+                .OrderBy(reading => reading.Index).ToArray();
+            // The second row repeats the first, so it is read once and the places count the distinct readings.
+            Assert.Equal([0, 1, 2], readings.Select(reading => reading.Index));
             var stored = word.GetProperty("storedAnalyses").EnumerateArray().ToArray();
             Assert.Equal(2, stored.Length);
             Assert.Equal(stored[0].GetProperty("morphs")[0].GetProperty("gloss").GetString(),
@@ -359,7 +361,7 @@ public sealed class AssessRoundTripArgvTests : IClassFixture<AssessRoundTripArgv
             Assert.NotEqual(native[0], native[1]);
             Assert.Equal(new[] { Id(seed.FirstSenseId), Id(otherSenseId) }.Order(StringComparer.Ordinal),
                 native.Select(reading => reading.SenseId).Order(StringComparer.Ordinal));
-            return readings;
+            return readings.Select(reading => reading.Signature).ToArray();
         }
 
         var before = await Assess();
@@ -373,13 +375,11 @@ public sealed class AssessRoundTripArgvTests : IClassFixture<AssessRoundTripArgv
         }
         var after = await Assess();
 
-        Assert.Equal(4, before.Length);
-        Assert.Equal(4, after.Length);
-        Assert.Null(before[3]);
-        Assert.Null(after[3]);
-        Assert.Equal(before[0], before[1]);
-        Assert.Equal(after[0], after[1]);
-        Assert.NotEqual(before[0], before[2]);
+        Assert.Equal(3, before.Length);
+        Assert.Equal(3, after.Length);
+        Assert.Null(before[2]);
+        Assert.Null(after[2]);
+        Assert.NotEqual(before[0], before[1]);
         Assert.NotEqual(before[0], after[0]);
         var morph = Assert.IsType<ReadingSignature>(before[0]).Morphemes[0];
         Assert.Equal(Id(seed.FirstEntryId), morph.EntryId);

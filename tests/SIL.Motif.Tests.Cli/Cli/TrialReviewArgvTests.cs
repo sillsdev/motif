@@ -1083,9 +1083,9 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
         var a = Backed(Form);
         var b = Backed(other);
         var seed = SeedTrial(_ => (
-            [new("case-cat", "cat", "analysed", Parsed("cat", a, a)), new("case-dog", "dog", "analysed", Parsed("dog", a, b)),
+            [new("case-cat", "cat", "analysed", Parsed("cat", a, b)), new("case-dog", "dog", "analysed", Parsed("dog", a, b)),
                 new("case-fox", "fox", "analysed", Parsed("fox", a, b))],
-            [new("case-cat", "cat", "analysed", Parsed("cat", a)), new("case-dog", "dog", "analysed", Parsed("dog", a)),
+            [new("case-cat", "cat", "analysed", Parsed("cat", b)), new("case-dog", "dog", "analysed", Parsed("dog", a)),
                 new("case-fox", "fox", "analysed", Parsed("fox", a, b))]), ["cat", "dog", "fox"],
             expectedLosses: ["cat", "dog"]);
         try

@@ -386,12 +386,8 @@ public static class PendingChanges
                 var word = assessment.Words?.SingleOrDefault(item =>
                     item.Word.Normalize(NormalizationForm.FormD) == form.Normalize(NormalizationForm.FormD));
                 if (change.StoredAnalysisId is null && CarriesReading(change.Kind) &&
-                    (reading is null || (change.ReadingIndex is { } index
-                        ? index < 0 || index >= (word?.Morphology?.Analyses.Count ?? 0) ||
-                          ChangeFitPreflight.ReadingDigest(word!.Morphology!.Analyses[index]) !=
-                          ChangeFitPreflight.ReadingDigest(reading)
-                        : word?.Morphology?.Analyses.Any(item =>
-                            ChangeFitPreflight.ReadingDigest(item) == ChangeFitPreflight.ReadingDigest(reading)) != true)))
+                    (reading is null || word?.Morphology?.Analyses.Any(item =>
+                        ChangeFitPreflight.ReadingDigest(item) == ChangeFitPreflight.ReadingDigest(reading)) != true))
                     return RefusePut("change.reading-missing", "The chosen reading is absent from the Assessment.",
                         ("changeId", change.ChangeId), ("wordformId", change.WordformId),
                         ("assessmentId", assessmentId));
@@ -1180,13 +1176,16 @@ public static class PendingChanges
                 return stored.Select(item => item.Analysis).ToArray();
             var readings = ParserReadingReader.Read(cache, projectName, morphology);
             var selected = change.ReadingIndex;
-            if (selected is null && reading is { } authoredReading)
+            // Dropped copies shift places, so a saved index holds only while the Reading there is the chosen one.
+            if (reading is { } authoredReading &&
+                !(selected is { } held && held >= 0 && held < morphology.Analyses.Count &&
+                  ChangeFitPreflight.ReadingDigest(morphology.Analyses[held]) == ChangeFitPreflight.ReadingDigest(authoredReading)))
             {
                 var digest = ChangeFitPreflight.ReadingDigest(authoredReading);
                 var matching = morphology.Analyses.Select((analysis, index) => (analysis, index))
                     .Where(candidate => ChangeFitPreflight.ReadingDigest(candidate.analysis) == digest)
                     .Take(2).ToArray();
-                if (matching.Length == 1) selected = matching[0].index;
+                selected = matching.Length == 1 ? matching[0].index : null;
             }
             var parserKeys = morphology.Analyses.Select(ProjectAnalysisKey.For).ToHashSet(StringComparer.Ordinal);
             return readings.Select((reading, position) =>
@@ -1196,7 +1195,7 @@ public static class PendingChanges
                 var match = stored.FirstOrDefault(item => item.Key == key);
                 return new ReviewAnalysis(reading,
                     match.Analysis?.Opinion ?? word.ReadingGrades?.ElementAtOrDefault(index) ?? ReadingGrade.NoOpinion,
-                    selected == index || match.StoredAnalysisId == change.StoredAnalysisId,
+                    selected == index || (change.StoredAnalysisId is { } chosen && match.StoredAnalysisId == chosen),
                     match.Analysis is not null);
             }).Concat(stored.Where(item => !parserKeys.Contains(item.Key))
                 .Select(item => item.Analysis with

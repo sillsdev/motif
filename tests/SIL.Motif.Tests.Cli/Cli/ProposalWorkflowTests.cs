@@ -1266,6 +1266,7 @@ public sealed class ProposalWorkflowTests : IDisposable
                     Morphology = new ParseWordEvidence(ParseMorphEvidence.Schema, 0, word, 0,
                         false, false, false,
                         [new ParseAnalysis([new ParseMorph(formGuid, msaGuid, null, null)]),
+                         new ParseAnalysis([new ParseMorph(formGuid, msaGuid, null, null)]),
                          new ParseAnalysis([new ParseMorph(formGuid, msaGuid, null, "chosen-second")])], []),
                 }])
         ));
@@ -1274,14 +1275,16 @@ public sealed class ProposalWorkflowTests : IDisposable
         Assert.True(pending.Succeeded, pending.Refusal?.Message);
         var secondReading = new ParseAnalysis([new ParseMorph(formGuid, msaGuid, null, "chosen-second")]);
         var prefixedWordformId = "wf-" + CanonicalId.FromGuid(wordformGuid).Value;
-        var wrongIndex = PendingChanges.Put(new PutPendingChangeRequest(_fwDataPath, ProductVersion,
+        var absent = PendingChanges.Put(new PutPendingChangeRequest(_fwDataPath, ProductVersion,
             pending.Value!.Revision, new ChangeIntent(CanonicalId.Mint().Value, "approve",
-                CanonicalId.FromGuid(wordformGuid).Value, word, assessmentId, secondReading,
-                ReadingIndex: 0)), TestActors.Person);
-        Assert.Equal("change.reading-missing", wrongIndex.Refusal?.Code);
+                CanonicalId.FromGuid(wordformGuid).Value, word, assessmentId,
+                new ParseAnalysis([new ParseMorph(formGuid, msaGuid, null, "never-parsed")]), ReadingIndex: 0)), TestActors.Person);
+        Assert.Equal("change.reading-missing", absent.Refusal?.Code);
         var candidateChange = PendingChanges.Put(new PutPendingChangeRequest(_fwDataPath, ProductVersion,
             pending.Value!.Revision, new ChangeIntent(CanonicalId.Mint().Value, "add-candidate",
-                prefixedWordformId, word, assessmentId, secondReading)), TestActors.Person);
+                prefixedWordformId, word, assessmentId, secondReading,
+                // The place this reading held before its copy was dropped.
+                ReadingIndex: 2)), TestActors.Person);
         Assert.True(candidateChange.Succeeded, candidateChange.Refusal?.Message);
         var review = Assert.Single(candidateChange.Value!.Changes);
         Assert.Equal(3, review.Analyses.Count);
@@ -1294,9 +1297,11 @@ public sealed class ProposalWorkflowTests : IDisposable
         var sameReadingOpinion = PendingChanges.Put(new PutPendingChangeRequest(_fwDataPath, ProductVersion,
             candidateChange.Value!.Revision, new ChangeIntent(CanonicalId.Mint().Value, "approve",
                 prefixedWordformId, word, assessmentId, secondReading,
-                ReadingIndex: 1)), TestActors.Person);
+                // A place now held by another reading.
+                ReadingIndex: 0)), TestActors.Person);
         Assert.True(sameReadingOpinion.Succeeded, sameReadingOpinion.Refusal?.Message);
-        Assert.Single(sameReadingOpinion.Value!.Changes);
+        Assert.True(Assert.Single(sameReadingOpinion.Value!.Changes).Analyses[1].Touched);
+        Assert.False(sameReadingOpinion.Value.Changes[0].Analyses[0].Touched);
         Assert.NotEqual(candidateChange.Value.Revision, sameReadingOpinion.Value.Revision);
         var replacementJson = JsonNode.Parse(SIL.Motif.Cli.Rendering.ProposalCommandRenderer
             .Render(sameReadingOpinion, asJson: true).Output)!;

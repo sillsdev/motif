@@ -136,6 +136,20 @@ public sealed class ParserReadingReaderTests : IDisposable
         Assert.Null(FieldWorksLinks.ForWordform(_cache, "Sena 3", "zznosuchword"));
     }
 
+    [Fact]
+    public void SourceIndexCountsTheDistinctReadingsWhenCopiesWereDropped()
+    {
+        ParseAnalysis Guess(string text) => new([new ParseMorph(null, null, null, text)]);
+        var evidence = new ParseWordEvidence(ParseMorphEvidence.Schema, 0, "word", 1, false, false, false,
+            [Guess("one"), Guess("one"), Guess("two")], []);
+
+        var readings = ParserReadingReader.Read(_cache, "Sena 3", evidence);
+
+        // Reading grades are stored one per distinct reading, so the parser's row 2 is place 1.
+        Assert.Equal([(0, "one"), (1, "two")], readings.OrderBy(reading => reading.SourceIndex)
+            .Select(reading => (reading.SourceIndex!.Value, reading.Morphs[0].Form)));
+    }
+
     private static ParseWordEvidence Evidence(ParseMorph morph) => new(
         ParseMorphEvidence.Schema, 0, "word", 1, false, false, false, [new ParseAnalysis([morph])], []);
 }

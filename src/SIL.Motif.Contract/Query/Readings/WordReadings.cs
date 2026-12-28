@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Responses;
 using System.Text.Json.Serialization;
 
 namespace SIL.Motif.Contract.Query.Readings;
@@ -131,8 +132,10 @@ public abstract record MorphPlace
 /// <param name="Signature">PanGloss's own signature of the morph when its batch gives one; null today.</param>
 /// <param name="Slot">The template slot id the reading's derivation filled with this affix, from PanGloss's <c>--rules-fired</c>; null when it fills no slot or the parser did not say.</param>
 /// <param name="ListedForm">The allomorph's form exactly as the project writes it in its default vernacular writing system, never interpreted; null when it is blank, the lexicon was not read or has no such allomorph.</param>
+/// <param name="GuessedString">The text the parser guessed for a root the lexicon does not list; <paramref name="Form"/> then names only the pattern that matched it.</param>
 public sealed record ReadingMorph(string Form, string Msa, string Text, MorphPlace Place, string? InflType = null, string? Entry = null, string? Kind = null,
-    MorphLexicon? Lexicon = null, string? Signature = null, string? Slot = null, string? ListedForm = null)
+    MorphLexicon? Lexicon = null, string? Signature = null, string? Slot = null, string? ListedForm = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? GuessedString = null)
 {
     /// <summary>The spans, in order; empty for a zero or deleted morph, and null when the place is unknown or was never recorded.</summary>
     [JsonIgnore]
@@ -201,6 +204,15 @@ public static class SignatureForms
 /// <param name="Readings">The readings the parse produced.</param>
 public sealed record WordReadings(string State, IReadOnlyList<WordReading> Readings)
 {
+    private readonly IReadOnlyList<WordReading> _readings = EqualReadings.Once(Readings, EqualReadings.Words).Readings;
+
+    /// <summary>The readings, equal ones held once (<see cref="EqualReadings"/>).</summary>
+    public IReadOnlyList<WordReading> Readings
+    {
+        get => _readings;
+        init => _readings = EqualReadings.Once(value, EqualReadings.Words).Readings;
+    }
+
     /// <summary>Whether the readings may be fewer than the grammar's.</summary>
     public bool MayBeIncomplete => ReadingStates.MayBeIncomplete(State);
 }

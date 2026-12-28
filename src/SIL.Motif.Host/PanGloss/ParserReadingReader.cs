@@ -35,7 +35,8 @@ public static class ParserReadingReader
                 Signature = analysis.Signature,
             })
             .ToArray();
-        return ReadingOrder.Order(cache, evidence.Analyses, mapped, closedCategories ?? ReadingOrder.ClosedCategories(cache));
+        return ReadingOrder.Order(cache, evidence.Analyses, mapped,
+            closedCategories ?? ReadingOrder.ClosedCategories(cache));
     }
 
     /// <summary>The categories nothing in the project builds on, which order closed-class readings first.</summary>

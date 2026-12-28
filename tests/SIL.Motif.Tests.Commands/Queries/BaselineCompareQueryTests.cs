@@ -149,17 +149,19 @@ public sealed class BaselineCompareQueryTests : IDisposable
         Assert.NotEqual("same", MergedRow(after, null).Vs!.ChangeKind);
     }
 
-    [Fact]
-    public void AnIdenticalSecondCopyOfAReadingTheWordHadIsADoubledWord()
+    [Theory]
+    [InlineData("dup-after", "dup-before")]
+    [InlineData("dup-before", "dup-after")]
+    public void ACopyOfAReadingOnOneSideOfAComparisonIsNoChange(string now, string before)
     {
         var corpus = Path.Combine(_folder, "twin.tsv");
         File.WriteAllText(corpus, "twin\t5\n");
-        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(corpus, null, GrammarPath: Grammar("g-dup-after", "dup-after"), Sum: "tokens",
-            BaselineGrammarPath: Grammar("b-dup-before", "dup-before")), TestActors.Person, null, default, _builder, Path.Combine(_folder, "cache"));
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(corpus, null, GrammarPath: Grammar("g-" + now, now), Sum: "tokens",
+            BaselineGrammarPath: Grammar("b-" + before, before)), TestActors.Person, null, default, _builder, Path.Combine(_folder, "cache"));
         var row = Assert.Single(Ok(outcome).Rows);
-        Assert.Equal("doubled", row.Vs!.ChangeKind);
+        Assert.Equal("same", row.Vs!.ChangeKind);
         var judged = DeclaredReadingChanges.Read(null, null, null).Declared!.Judge([("twin", 5, row.Vs.ChangeKind!)]);
-        Assert.False(judged["met"]!.GetValue<bool>());
+        Assert.True(judged["met"]!.GetValue<bool>());
     }
 
     private static CorpusFormsResponse Ok(CommandOutcome<CorpusFormsResponse> outcome) => outcome.Refusal is null

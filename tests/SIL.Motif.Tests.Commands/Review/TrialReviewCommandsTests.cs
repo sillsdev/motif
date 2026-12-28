@@ -214,7 +214,7 @@ public sealed class TrialReviewCommandsTests : IDisposable
         var repository = new ReviewReportRepository(_database);
         var children = repository.ReadChildren(new ReviewChildPageRequest("project", id, "readings", "unavailable"));
         var rows = children.Items.Cast<ReadingRow>().ToArray();
-        Assert.Equal([Side.Before, Side.Before, Side.After, Side.After], rows.Select(row => row.Side));
+        Assert.Equal([Side.Before, Side.After], rows.Select(row => row.Side));
         foreach (var row in rows)
         {
             var exact = signBefore && row.Side == Side.Before;

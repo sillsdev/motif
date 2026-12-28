@@ -39,12 +39,15 @@ public sealed class GrammarProgressCorpusTests : IDisposable
     private OverviewMeasuresFixture LaneProject() =>
         new(_root, new Dictionary<string, int> { ["z"] = 1 }, setDefaultSelection: false);
 
-    private static IndexedWord Parsed(int readings) => new(IndexedStatus.Ok, [.. Enumerable.Range(0, readings).Select(_ => new IndexedAnalysis([]))]);
+    private static IndexedWord Parsed(int readings) => new(IndexedStatus.Ok,
+        [.. Enumerable.Range(0, readings).Select(at => new IndexedAnalysis([new IndexedMorph("f" + at, "m")]))]);
+
+    private static IndexedWord Copies() => new(IndexedStatus.Ok, [.. Parsed(1).Analyses, .. Parsed(1).Analyses]);
 
     // a: one reading, b: two, c: none, d: stopped at the work limit; places 150, 25, 6 and 3.
     private static RealizesParseIndex Index(IReadOnlyList<string> words) => new(new Dictionary<string, IndexedWord>(StringComparer.Ordinal)
     {
-        ["a"] = Parsed(1), ["b"] = Parsed(2), ["c"] = Parsed(0), ["d"] = new(IndexedStatus.Capped, []),
+        ["a"] = Copies(), ["b"] = Parsed(2), ["c"] = Parsed(0), ["d"] = new(IndexedStatus.Capped, []),
     }.Where(pair => words.Contains(pair.Key)).ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal));
 
     private static void WriteManifest(string path, params string[] words) => File.WriteAllLines(path,

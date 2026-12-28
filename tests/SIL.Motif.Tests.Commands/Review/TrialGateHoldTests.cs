@@ -559,6 +559,17 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
         Assert.DoesNotContain("doubledWords", refusal.Message);
     }
 
+    [Theory]
+    [InlineData(new[] { 3 }, new[] { 3, 3 })]
+    [InlineData(new[] { 3, 3 }, new[] { 3 })]
+    public void AGoldWordWithCopiesOfItsReadingOnOneSideIsNotHeld(int[] before, int[] after)
+    {
+        var report = ReportOf([Word("gold", before, after), Word("outside", before, after)], Gold("gold")).Report;
+
+        Assert.Equal(TrialGateState.Green, report.Gate!.State);
+        Assert.Null(report.DoubledWords);
+    }
+
     [Fact]
     public void AnOlderReportWithoutDoubledWordsStaysGreenAfterUpgrade()
     {

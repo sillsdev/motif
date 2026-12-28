@@ -148,7 +148,8 @@ public sealed class ReadingIdentityProofTests
         var after = Counting(words.Select(word => Word(word, Reading(Stem, Survivor), Reading(Other))).ToArray());
 
         var (proof, allocated) = WorkBudget.Measure(() => ReadingIdentityProof.Prove(before, after, words, Mappings));
-        WorkBudget.AssertReads(readings, 4L * words.Length, 1, "reading the analyses");
+        // One of the two passes builds each word's readings, before the proof runs.
+        WorkBudget.AssertReads(readings, 4L * words.Length, 2, "reading the analyses");
         WorkBudget.AssertReads(wordReads, 2L * words.Length, 1, "reading the words");
         Assert.Equal(ReadingIdentityStatus.Identical, proof.Status);
         WorkBudget.AssertLinear(allocated, words.Length, 15000, "comparing the corpus");

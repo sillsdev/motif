@@ -19,7 +19,7 @@ public sealed record BaselineCell(string ParseState, int Readings, string Signat
 /// </summary>
 /// <remarks>
 /// A reading's morphology is its ordered morphs by form, MSA and inflection type, the parts a Trial's <c>SameMorphology</c> compares; its identity is the
-/// Trial's signature digest, which also holds the MSA's feature values. A word's readings are compared as multisets: by morphology to tell a swap from a retarget, by identity (morphology where a reading has none) for <c>doubled</c>, as a Trial's second-reading evidence does. A sense-only change cannot be told from a feature change here, as the identity holds both. Exactly one kind applies,
+/// Trial's signature digest, which also holds the MSA's feature values. A word's readings are compared: by morphology to tell a swap from a retarget, by identity (morphology where a reading has none) for <c>doubled</c>, as a Trial's second-reading evidence does. A sense-only change cannot be told from a feature change here, as the identity holds both. Exactly one kind applies,
 /// the first of: <c>unknown</c>, <c>gained</c>, <c>lost</c>, then by the change in the reading count (<c>doubled</c>, <c>more-readings</c>,
 /// <c>fewer-readings</c>), then, with the count equal, <c>same</c>, <c>features-changed</c>, <c>msa-retarget</c> and <c>readings-changed</c>.
 /// </remarks>
