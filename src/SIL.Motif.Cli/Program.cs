@@ -1349,7 +1349,7 @@ try
                     new InCommandRun(ResolveRoot(), JobRunnerLaunchOptions.ResolveParserPath()), token);
                 if (!ran.Succeeded) return RenderCommand(ran, successAsJson: false);
                 var dryRunJobId = ran.Value!.JobId;
-                if (token.IsCancellationRequested)
+                if (InCommandJobs.StoppedBeforeFinishing(dryRunProject, CliProductVersion(), dryRunJobId, token))
                     return RenderCommand(CancelledInCommand<JobEnqueuedResponse>(
                         "The Dry Run was cancelled. Run `motif dry-run` again to start it over.", dryRunJobId));
                 var waited = JobCommands.WaitForDryRun(
@@ -1491,7 +1491,8 @@ try
                             Warn("warning: " + parserWarning);
                     },
                     onProgress: Progress);
-                if (cancellationToken.IsCancellationRequested)
+                if (InCommandJobs.StoppedBeforeFinishing(trialProject, CliProductVersion(), queued.Value?.Job.JobId,
+                        cancellationToken))
                     return RenderCommand(CancelledTrial(keptWords(), queued.Value?.Job.JobId));
                 if (!queued.Succeeded)
                     return RenderCommand(CommandOutcome<JobEnqueuedResponse>.Refused(queued.Refusal!), successAsJson: false);
@@ -1503,9 +1504,8 @@ try
                 {
                     var reportStarted = System.Diagnostics.Stopwatch.GetTimestamp();
                     var trialReview = TrialReviewReads.ReadJobAfterWait(
-                        trialProject, CliProductVersion(), trialProposalId, trialJobId, trialWaitTimeout, cancellationToken,
-                        reportWait: trialParsed.HasOption("wait-timeout-ms") && !waitForTerminal ? trialWaitTimeout : null,
-                        onProgress: Progress, withAlerts: asJson);
+                        trialProject, CliProductVersion(), trialProposalId, trialJobId, trialWaitTimeout,
+                        CancellationToken.None, onProgress: Progress, withAlerts: asJson);
                     var shownReview = TrialCostCli.Apply(trialReview, trialCostTop);
                     var rendered = RenderCommand(shownReview);
                     if (trialParsed.GetFlag("verbose"))

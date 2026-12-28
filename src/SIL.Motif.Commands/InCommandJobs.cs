@@ -6,6 +6,7 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.Installation;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Worker;
@@ -43,10 +44,20 @@ public static class InCommandJobs
             : run.ParserPath is null
             ? CommandOutcome<TrialEnqueued>.Refused(new Refusal(RefusalCodes.JobParserUnavailable,
                 FailureReason.Refused, PanGlossExecutable.NotFoundMessage))
-            : Run<TrialEnqueued>(request.FwDataPath, request.ProductVersion, run,
-                claim => TrialWorkflow.Enqueue(request with { Claim = claim, NoBackground = true }, run.Root,
-                    run.ParserPath, mode, cancellationToken, onProgress: onProgress),
-                onQueued, cancellationToken);
+            : RunTrial(request, run, mode, cancellationToken, onQueued, onProgress);
+
+    private static CommandOutcome<TrialEnqueued> RunTrial(EnqueueTrialRequest request, InCommandRun run,
+        BaselineMode mode, CancellationToken cancellationToken, Action<TrialEnqueued>? onQueued,
+        Action<string>? onProgress)
+    {
+        // Held until the job ends: both sides run the installed parser an update replaces.
+        using var update = MotifUpdateGate.TryAcquire();
+        if (update is null) return UpdateInProgress<TrialEnqueued>("Trial");
+        return Run<TrialEnqueued>(request.FwDataPath, request.ProductVersion, run,
+            claim => TrialWorkflow.Enqueue(request with { Claim = claim, NoBackground = true }, run.Root,
+                run.ParserPath!, mode, cancellationToken, onProgress: onProgress),
+            onQueued, cancellationToken);
+    }
 
     /// <summary>
     /// Starts counting the finished words kept for a rerun. The answer it returns is how many words have been
@@ -64,24 +75,52 @@ public static class InCommandJobs
 
     /// <summary>Queues and runs a Dry Run of <paramref name="request"/>, first capturing a Baseline if there is none.</summary>
     public static CommandOutcome<JobEnqueuedResponse> DryRun(EnqueueDryRunRequest request, InCommandRun run,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Action<JobEnqueuedResponse>? onQueued = null)
     {
+        using var update = MotifUpdateGate.TryAcquire();
+        if (update is null) return UpdateInProgress<JobEnqueuedResponse>("Dry Run");
         // A Dry Run without a Baseline would park, and nothing would come back for it.
-        var baseline = ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
+        CommandOutcome<BaselineCaptureResponse> baseline;
+        try
         {
-            var baselines = new BaselineRepository(database);
-            var key = ProjectWorkspaceKey.Compute(project);
-            return baselines.GetCurrentPublished(key) is null
-                ? Assess.AssessCommand.EnsureBaseline(request.FwDataPath, run.Root, project, key, baselines,
-                    noBackground: true)
-                : CommandOutcome<BaselineCaptureResponse>.Success(null!);
-        });
+            baseline = ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
+            {
+                var baselines = new BaselineRepository(database);
+                var key = ProjectWorkspaceKey.Compute(project);
+                return baselines.GetCurrentPublished(key) is null
+                    ? Assess.AssessCommand.EnsureBaseline(request.FwDataPath, run.Root, project, key, baselines,
+                        noBackground: true, cancellationToken: cancellationToken)
+                    : CommandOutcome<BaselineCaptureResponse>.Success(null!);
+            });
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return CommandOutcome<JobEnqueuedResponse>.Refused(new Refusal(RefusalCodes.AssessmentCancelled,
+                FailureReason.Cancelled, "The Dry Run was cancelled while it captured a Baseline. Run it again."));
+        }
         return !baseline.Succeeded
             ? CommandOutcome<JobEnqueuedResponse>.Refused(baseline.Refusal!)
             : Run<JobEnqueuedResponse>(request.FwDataPath, request.ProductVersion, run,
                 claim => JobCommands.EnqueueDryRun(request with { Claim = claim, NoBackground = true }),
-                null, cancellationToken);
+                onQueued, cancellationToken);
     }
+
+    /// <summary>
+    /// Whether a cancelled command is to report a cancellation rather than the job's result: the job was never
+    /// queued, or its stored status is not a finished one. A status that cannot be read is left to the wait.
+    /// </summary>
+    public static bool StoppedBeforeFinishing(string fwDataPath, string productVersion, string? jobId,
+        CancellationToken cancellationToken)
+    {
+        if (!cancellationToken.IsCancellationRequested) return false;
+        if (jobId is null) return true;
+        return JobCommands.Show(new ShowJobRequest(fwDataPath, jobId, productVersion)).Value?.Status is { } status &&
+            (status is JobStatus.Cancelled or JobStatus.Interrupted || !JobStateMachine.IsTerminal(status));
+    }
+
+    private static CommandOutcome<T> UpdateInProgress<T>(string what) where T : class =>
+        CommandOutcome<T>.Refused(new Refusal(RefusalCodes.TrialUpdateInProgress, FailureReason.Busy,
+            "Motif is installing an update. Try the " + what + " again in a moment."));
 
     /// <summary>
     /// Runs one job here: <paramref name="create"/> records it with the claim it is given, and the job's handler
@@ -99,16 +138,48 @@ public static class InCommandJobs
             MachineScope.FullPath(ProjectDatabaseCatalog.DatabasePathFor(project)), claim.JobId);
         if (!execution.TryAcquire())
             throw new InvalidOperationException("The new job's execution lock is already held.");
-        var created = create(claim);
-        if (!created.Succeeded) return created;
-        onCreated?.Invoke(created.Value!);
-        if (claim.Claimed is not { } claimed) return created;
-        var ran = ProjectStoreCommand.Run(fwDataPath, productVersion, (database, located) =>
+        var finished = false;
+        try
         {
-            Execute(database, located, run, claim, claimed, execution, cancellationToken);
-            return created;
-        });
-        return ran.Succeeded ? created : ran;
+            var created = create(claim);
+            if (!created.Succeeded) return created;
+            onCreated?.Invoke(created.Value!);
+            if (claim.Claimed is not { } claimed) return created;
+            var ran = ProjectStoreCommand.Run(fwDataPath, productVersion, (database, located) =>
+            {
+                Execute(database, located, run, claim, claimed, execution, cancellationToken);
+                return created;
+            });
+            finished = ran.Succeeded;
+            return ran.Succeeded ? created : ran;
+        }
+        finally
+        {
+            if (!finished && claim.Claimed is not null) EndUnfinished(fwDataPath, productVersion, claim.JobId);
+        }
+    }
+
+    // Best effort: a failure to write this must not replace the failure that brought us here.
+    private static void EndUnfinished(string fwDataPath, string productVersion, string jobId)
+    {
+        try
+        {
+            ProjectStoreCommand.Run(fwDataPath, productVersion, (database, _) =>
+            {
+                var jobs = new JobRepository(database);
+                if (jobs.Get(jobId) is { } left && !JobStateMachine.IsTerminal(left.Status))
+                    jobs.Transition(left.JobId,
+                        left.CancellationRequested ? JobStatus.Cancelled : JobStatus.Failed, left.Version,
+                        left.CancellationRequested ? JobFailureCategory.Cancellation : JobFailureCategory.Unknown,
+                        "{\"detail\":\"The command that queued this job failed before it finished it.\"}");
+                return CommandOutcome<JobEnqueuedResponse>.Success(null!);
+            });
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or IOException
+            or Microsoft.Data.Sqlite.SqliteException)
+        {
+            System.Diagnostics.Trace.TraceWarning("Job {0} not ended: {1}", jobId, exception.Message);
+        }
     }
 
     private static void Execute(SIL.Motif.Host.Store.MotifDatabase database, ProjectLocator project,

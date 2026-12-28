@@ -1,10 +1,13 @@
 using System.Text.Json;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Projects;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Installation;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Jobs;
@@ -84,7 +87,9 @@ public sealed partial class PendingTrialArgvTests
         cancel.Cancel();
         var stopped = await first;
         Assert.True(stopped.Succeeded, stopped.Refusal?.Message);
+        var cancelledId = StoredJob(path, JobCommands.TrialKind).JobId;
         Assert.Equal(JobStatus.Cancelled, StoredJob(path, JobCommands.TrialKind).Status);
+        Assert.True(InCommandJobs.StoppedBeforeFinishing(path, request.ProductVersion, cancelledId, cancel.Token));
         // This fake writes each analysis as it goes, so the one word it finished is kept.
         Assert.Equal(1, keptWords());
 
@@ -92,6 +97,9 @@ public sealed partial class PendingTrialArgvTests
 
         Assert.True(again.Succeeded, again.Refusal?.Message);
         Assert.Equal(JobStatus.Completed, StoredJob(path, JobCommands.TrialKind).Status);
+        // A signal that arrives after the job has finished does not make its result a cancellation.
+        Assert.False(InCommandJobs.StoppedBeforeFinishing(path, request.ProductVersion, again.Value!.Job.JobId,
+            cancel.Token));
         var sent = BatchLines(wordsLog);
         Assert.Equal("zzz-one,zzz-two", sent[2]);
         Assert.Equal(["zzz-two", "trial-word"], sent[3..]);
@@ -118,6 +126,65 @@ public sealed partial class PendingTrialArgvTests
         Assert.Contains("interrupted", read.Output + read.Error, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(JobStatus.Running, StoredJob(path, JobCommands.TrialKind, write: false).Status);
         Assert.Equal(JobStatus.Interrupted, StoredJob(path, JobCommands.TrialKind).Status);
+    }
+
+    [Fact]
+    public async Task ATrialKilledWhileItWaitedForItsBaselineLeavesAProposalThatCanBeTriedAndDeleted()
+    {
+        var (path, root, draftId) = shared.RestorePending(pristine);
+        var parser = shared.PrepareParser();
+        using var child = StartHeldTrial(path, root, parser, draftId, out var wordsLog);
+        await Wait.UntilAsync(() => child.HasExited || BatchLines(wordsLog).Length > 1,
+            "the Trial to start parsing", TimeSpan.FromMinutes(5));
+        Assert.False(child.HasExited, child.ReadStderr());
+        child.Stop();
+        await child.WaitForExitAsync();
+        var killed = StoredJob(path, JobCommands.TrialKind, write: false);
+        using (var database = OpenStore(path))
+            new JobRepository(database).Transition(killed.JobId, JobStatus.WaitingForBaseline, killed.Version);
+        var draft = ProjectStoreCommand.Run(path, MotifProductVersion.CurrentText, (database, _) =>
+            CommandOutcome<DraftRecordName>.Success(new(new ProposalRepository(database).GetDraft(draftId)
+                .ProposalId.Value))).Value!.ProposalId;
+
+        Assert.Equal(JobStatus.Interrupted, JobProgress.Read(path, killed.JobId).Status);
+        Assert.True(ProposalCommands.Finalize(new FinalizeRequest(path, MotifProductVersion.CurrentText, draftId))
+            .Succeeded);
+        var again = InCommandJobs.Trial(new EnqueueTrialRequest(path, MotifProductVersion.CurrentText, draft),
+            new InCommandRun(root, shared.PrepareParser()), BaselineMode.BestEffort, CancellationToken.None);
+        Assert.True(again.Succeeded, again.Refusal?.Message);
+        var withdrawn = ProposalLifecycleCommand.Withdraw(new WithdrawProposalRequest(path, draft), TestActors.Person);
+        Assert.True(withdrawn.Succeeded, withdrawn.Refusal?.Message);
+        var deleted = ProposalLifecycleCommand.Delete(new DeleteProposalRequest(path, draft));
+        Assert.True(deleted.Succeeded, deleted.Refusal?.Message);
+    }
+
+    [Fact]
+    public void AnUpdateCannotStartUntilATrialHasEnded()
+    {
+        var (path, root, draftId) = shared.RestorePending(pristine);
+        IDisposable? duringRun = null;
+
+        var outcome = InCommandJobs.Trial(
+            new EnqueueTrialRequest(path, MotifProductVersion.CurrentText, draftId),
+            new InCommandRun(root, shared.PrepareParser()), BaselineMode.BestEffort, CancellationToken.None,
+            onQueued: _ => duringRun = MotifUpdateGate.TryAcquireForUpdate());
+
+        using var taken = duringRun;
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Null(taken);
+    }
+
+    [Fact]
+    public void AFailureAfterTheJobIsRecordedEndsIt()
+    {
+        var (path, root, draftId) = shared.RestorePending(pristine);
+
+        Assert.Throws<InvalidOperationException>(() => InCommandJobs.Trial(
+            new EnqueueTrialRequest(path, MotifProductVersion.CurrentText, draftId),
+            new InCommandRun(root, shared.PrepareParser()), BaselineMode.BestEffort, CancellationToken.None,
+            onQueued: _ => throw new InvalidOperationException("the caller failed")));
+
+        Assert.Equal(JobStatus.Failed, StoredJob(path, JobCommands.TrialKind, write: false).Status);
     }
 
     [RequiresUnixTheory]
@@ -187,10 +254,14 @@ public sealed partial class PendingTrialArgvTests
             (database, _) => CommandOutcome<JobRecord>.Success(new JobRepository(database).Get(jobId))).Value!;
     }
 
+    private sealed record DraftRecordName(string ProposalId);
+
+    private static SIL.Motif.Host.Store.MotifDatabase OpenStore(string path) =>
+        new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, MotifProductVersion.Current).OpenOwned(Locate(path));
+
     private static JobRecord? ClaimAsAnOlderRunner(string path)
     {
-        using var database = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, MotifProductVersion.Current)
-            .OpenOwned(Locate(path));
+        using var database = OpenStore(path);
         return new JobClaims(database).Claim(ProjectWorkspaceKey.Compute(Locate(path)), "older-runner",
             DateTime.UtcNow.ToString("O"), TimeSpan.FromMinutes(1));
     }

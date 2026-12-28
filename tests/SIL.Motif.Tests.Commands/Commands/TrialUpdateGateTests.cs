@@ -33,4 +33,17 @@ public sealed class TrialUpdateGateTests
         Assert.Equal("Motif is installing an update. Try the Trial again in a moment.", refused.Refusal.Message);
         Assert.False(assessed);
     }
+
+    [Fact]
+    public void ADryRunIsRefusedWhileAnUpdateHoldsTheGate()
+    {
+        using var update = MotifUpdateGate.TryAcquireForUpdate();
+        Assert.NotNull(update);
+
+        var refused = InCommandJobs.DryRun(new EnqueueDryRunRequest("missing.fwdata", "1.0", "proposal/one"),
+            new InCommandRun("unused", null), CancellationToken.None);
+
+        Assert.Equal("trial.update-in-progress", refused.Refusal!.Code);
+        Assert.Equal("Motif is installing an update. Try the Dry Run again in a moment.", refused.Refusal.Message);
+    }
 }
