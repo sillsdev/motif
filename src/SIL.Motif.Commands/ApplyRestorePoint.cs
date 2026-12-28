@@ -37,6 +37,7 @@ public static class ApplyRestorePoint
     private const string PointPrefix = "rp-";
     private const string ReplacedPrefix = "replaced-";
     private const string StagingPrefix = "tmp-";
+    private const string PartialSuffix = ".partial";
     private const string ManifestName = "restore-point.json";
     private const string FwDataName = "projectfile";
     private const string RowsName = "rows.db";
@@ -57,7 +58,7 @@ public static class ApplyRestorePoint
             .Order(StringComparer.Ordinal).Reverse().ToArray();
     }
 
-    // Raises a fault at a named step ("stage", "promote", "rows"); tests set it, nothing else does.
+    // Raises a fault at a named step ("stage", "promote", "swapped", "rows"); tests set it, nothing else does.
     internal static readonly AsyncLocal<Action<string>?> FaultForTest = new();
 
     /// <summary>Removes the kept clean copy of a project whose save failed, if any.</summary>
@@ -83,7 +84,14 @@ public static class ApplyRestorePoint
     /// <summary>A restore point written but not yet swapped in.</summary>
     public sealed class Staged
     {
-        internal Staged(string folder, string directory) { Folder = folder; Directory = directory; }
+        internal Staged(MotifDatabase database, string folder, string directory)
+        {
+            Database = database;
+            Folder = folder;
+            Directory = directory;
+        }
+
+        internal MotifDatabase Database { get; }
         internal string Folder { get; }
         internal string Directory { get; }
         internal bool Done { get; set; }
@@ -124,7 +132,7 @@ public static class ApplyRestorePoint
         foreach (var leftover in Directory.EnumerateDirectories(folder, StagingPrefix + "*")) TryDelete(leftover);
         var staging = Path.Combine(folder, StagingPrefix + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(staging);
-        var staged = new Staged(folder, staging);
+        var staged = new Staged(database, folder, staging);
         try
         {
             FaultForTest.Value?.Invoke("stage");
@@ -160,7 +168,14 @@ public static class ApplyRestorePoint
         // A restore is safe only for a project as this Apply left it, so record its digest.
         var manifestPath = Path.Combine(staged.Directory, ManifestName);
         var manifest = JsonSerializer.Deserialize<Manifest>(File.ReadAllText(manifestPath))!;
-        File.WriteAllText(manifestPath, JsonSerializer.Serialize(manifest with { PostApplySha256 = StoreBackups.Measure(fwDataPath).Sha256 }));
+        // The rows as the Apply left them tell a restore which values are the Apply's to take back.
+        var rowsPath = Path.Combine(staged.Directory, RowsName);
+        CopyRows(staged.Database, rowsPath, manifest.ProposalId, "CREATE TABLE rp.ProposalsAfter AS SELECT * FROM main.Proposals;");
+        var (rowBytes, rowSha) = StoreBackups.Measure(rowsPath);
+        WriteManifest(staged.Directory, manifest with
+        {
+            PostApplySha256 = StoreBackups.Measure(fwDataPath).Sha256, RowsBytes = rowBytes, RowsSha256 = rowSha,
+        });
         beforeSwap?.Invoke();
         var name = PointPrefix + DateTime.UtcNow.ToString("yyyyMMddTHHmmssfffffff", CultureInfo.InvariantCulture) +
             "-" + Guid.NewGuid().ToString("N")[..8];
@@ -193,21 +208,29 @@ public static class ApplyRestorePoint
     /// </summary>
     internal static void RecordIssueWrite(string point, string fwDataPath)
     {
-        var manifestPath = Path.Combine(point, ManifestName);
-        var next = manifestPath + ".next";
         try
         {
-            var manifest = JsonSerializer.Deserialize<Manifest>(File.ReadAllText(manifestPath))!;
-            var sha = StoreBackups.Measure(fwDataPath).Sha256;
-            File.WriteAllText(next, JsonSerializer.Serialize(manifest with { AfterIssueWritesSha256 = sha }));
-            File.Move(next, manifestPath, overwrite: true);
+            var manifest = JsonSerializer.Deserialize<Manifest>(File.ReadAllText(Path.Combine(point, ManifestName)))!;
+            WriteManifest(point, manifest with { AfterIssueWritesSha256 = StoreBackups.Measure(fwDataPath).Sha256 });
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
             // The issue is saved; an unrecorded digest only leaves the point refused as stale.
-            TryDeleteFile(next);
             ProjectDiagnosticLog.Append(fwDataPath, "An issue write could not be noted on the restore point.", exception);
         }
+    }
+
+    // Written whole and renamed, so a killed process leaves the old manifest or the new one.
+    private static void WriteManifest(string directory, Manifest manifest)
+    {
+        var path = Path.Combine(directory, ManifestName);
+        var next = path + ".next";
+        try
+        {
+            File.WriteAllText(next, JsonSerializer.Serialize(manifest));
+            File.Move(next, path, overwrite: true);
+        }
+        finally { TryDeleteFile(next); }
     }
 
     private static bool Same(string current, string? recorded) =>
@@ -269,6 +292,8 @@ public static class ApplyRestorePoint
         // A restore killed after the swap left the post-Apply file in .restore-old-*: keep it, drop staged copies.
         foreach (var leftover in Directory.EnumerateFiles(directory, Path.GetFileName(fwData) + ".restore-*"))
             if (!Path.GetFileName(leftover).Contains(".restore-old-", StringComparison.Ordinal)) TryDeleteFile(leftover);
+        foreach (var partial in Directory.EnumerateFiles(FolderFor(fwData), ReplacedPrefix + "*" + PartialSuffix))
+            TryDeleteFile(partial);
         var current = StoreBackups.Measure(fwData).Sha256;
         var swapped = Same(current, manifest.FwDataSha256);
         var issueChanges = !swapped && Same(current, manifest.AfterIssueWritesSha256);
@@ -282,7 +307,9 @@ public static class ApplyRestorePoint
                 "Issue changes were made since the Apply this restore point belongs to, and restoring would lose them. " +
                 $"Nothing was changed. Next: `motif store restore-point --project \"{fwData}\" --drop-issue-changes` " +
                 "restores anyway and keeps the current project file aside.", project, storePath, ("restorePoint", point));
-        string? kept = null;
+        var kept = swapped && manifest.KeptFileName is { } keptName &&
+            File.Exists(Path.Combine(FolderFor(fwData), keptName)) ? Path.Combine(FolderFor(fwData), keptName) : null;
+        var keptNote = kept is null ? "" : $" The replaced project file is kept at {kept}.";
         var staged = fwData + ".restore-" + Guid.NewGuid().ToString("N");
         var old = fwData + ".restore-old-" + Guid.NewGuid().ToString("N");
         var replaced = swapped;
@@ -305,23 +332,27 @@ public static class ApplyRestorePoint
             }
             if (!swapped)
             {
-            StoreBackups.CopyShared(Path.Combine(point, FwDataName), staged);
-            var (bytes, sha) = StoreBackups.Measure(staged);
-            if (bytes != manifest.FwDataBytes || !string.Equals(sha, manifest.FwDataSha256, StringComparison.OrdinalIgnoreCase))
-                return Refuse(RefusalCodes.StoreRestorePointInvalid, FailureReason.Refused,
-                    "The project copy in the restore point changed after it was written. Nothing was changed.",
-                    project, storePath, ("restorePoint", point));
-            // File first: a failed swap changes nothing; a failed row commit puts the old file back.
-            if (File.Exists(fwData + ".lock")) return InUse(project, storePath);
-            File.Copy(fwData, old);
-            if (issueChanges)
-            {
-                kept = Path.Combine(FolderFor(fwData), ReplacedPrefix +
-                    DateTime.UtcNow.ToString("yyyyMMddTHHmmssfffffff", CultureInfo.InvariantCulture) + ".fwdata");
-                File.Copy(fwData, kept);
-            }
-            File.Move(staged, fwData, overwrite: true);
-            replaced = true;
+                StoreBackups.CopyShared(Path.Combine(point, FwDataName), staged);
+                var (bytes, sha) = StoreBackups.Measure(staged);
+                if (bytes != manifest.FwDataBytes || !string.Equals(sha, manifest.FwDataSha256, StringComparison.OrdinalIgnoreCase))
+                    return Refuse(RefusalCodes.StoreRestorePointInvalid, FailureReason.Refused,
+                        "The project copy in the restore point changed after it was written. Nothing was changed.",
+                        project, storePath, ("restorePoint", point));
+                // File first: a failed swap changes nothing; a failed row commit puts the old file back.
+                if (File.Exists(fwData + ".lock")) return InUse(project, storePath);
+                File.Copy(fwData, old);
+                if (issueChanges)
+                {
+                    kept = Path.Combine(FolderFor(fwData), ReplacedPrefix +
+                        DateTime.UtcNow.ToString("yyyyMMddTHHmmssfffffff", CultureInfo.InvariantCulture) + ".fwdata");
+                    File.Copy(fwData, kept + PartialSuffix);
+                    File.Move(kept + PartialSuffix, kept);
+                    // Named before the swap, so a run after a kill can still say where it is.
+                    WriteManifest(point, manifest with { KeptFileName = Path.GetFileName(kept) });
+                }
+                File.Move(staged, fwData, overwrite: true);
+                replaced = true;
+                FaultForTest.Value?.Invoke("swapped");
             }
             int rows;
             try
@@ -355,7 +386,8 @@ public static class ApplyRestorePoint
                     }
                 }
                 return Refuse(RefusalCodes.StoreRestorePointRowsFailed, FailureReason.Refused,
-                    "The store rows could not be restored: " + exception.Message + " " + outcome, project, storePath);
+                    "The store rows could not be restored: " + exception.Message + " " + outcome + (swapped ? keptNote : ""),
+                    project, storePath);
             }
             committed = true;
             return CommandOutcome<StoreRestorePointResponse>.Success(new StoreRestorePointResponse(
@@ -366,13 +398,14 @@ public static class ApplyRestorePoint
         {
             if (replaced)
                 return Refuse(RefusalCodes.StoreRestorePointRowsFailed, FailureReason.Refused,
-                    "The restore failed after the project file was replaced: " + exception.Message, project, storePath);
+                    "The restore failed after the project file was replaced: " + exception.Message + keptNote, project, storePath);
             return Refuse(RefusalCodes.ProjectStoreIo, FailureReason.Busy,
                 "The restore point could not be restored; nothing was changed: " + exception.Message, project, storePath);
         }
         finally
         {
             TryDeleteFile(staged);
+            if (kept is not null) TryDeleteFile(kept + PartialSuffix);
             if (kept is not null && !replaced) TryDeleteFile(kept);
             if (old.Length > 0 && (!replaced || committed)) TryDeleteFile(old);
             if (committed)
@@ -385,7 +418,7 @@ public static class ApplyRestorePoint
         }
     }
 
-    // One transaction puts back the Proposals, the applied Proposal's Receipt rows and the progress pointer.
+    // One transaction puts back what the Apply changed in the Proposals, its Receipt rows and the progress pointer.
     private static int ReplaceRows(SqliteConnection connection, string rowsPath, string proposalId)
     {
         using (var attach = connection.CreateCommand())
@@ -405,12 +438,18 @@ public static class ApplyRestorePoint
             }
             using var transaction = connection.BeginTransaction();
             int rows;
+            // A value the Apply left and something has changed since is later work, and stays.
+            string Undoable(string column) => $"(main.Proposals.\"{column}\" IS a.\"{column}\")";
             using (var update = connection.CreateCommand())
             {
                 update.Transaction = transaction;
                 update.CommandText = "UPDATE main.Proposals SET " +
-                    string.Join(", ", columns.Select(column => $"\"{column}\" = s.\"{column}\"")) +
-                    " FROM rp.Proposals s WHERE s.ProposalId = main.Proposals.ProposalId;";
+                    string.Join(", ", columns.Select(column =>
+                        $"\"{column}\" = CASE WHEN {Undoable(column)} THEN s.\"{column}\" ELSE main.Proposals.\"{column}\" END")) +
+                    " FROM rp.Proposals s JOIN rp.ProposalsAfter a ON a.ProposalId = s.ProposalId " +
+                    "WHERE s.ProposalId = main.Proposals.ProposalId AND (" +
+                    string.Join(" OR ", columns.Select(column =>
+                        $"({Undoable(column)} AND s.\"{column}\" IS NOT a.\"{column}\")")) + ");";
                 rows = update.ExecuteNonQuery();
             }
             Run(connection, transaction, "DELETE FROM main.Receipts WHERE ProposalId = $id;", ("$id", proposalId));
@@ -446,6 +485,16 @@ public static class ApplyRestorePoint
         using var schemaCommand = connection.CreateCommand();
         schemaCommand.CommandText = "PRAGMA user_version;";
         var schema = Convert.ToInt32(schemaCommand.ExecuteScalar(), CultureInfo.InvariantCulture);
+        CopyRows(database, rowsPath, proposalId,
+            "CREATE TABLE rp.Proposals AS SELECT * FROM main.Proposals;",
+            "CREATE TABLE rp.Receipts AS SELECT * FROM main.Receipts WHERE ProposalId = $id;",
+            "CREATE TABLE rp.ProgressState AS SELECT Id, PendingReceiptId FROM main.ProgressState;");
+        return schema;
+    }
+
+    private static void CopyRows(MotifDatabase database, string rowsPath, string proposalId, params string[] statements)
+    {
+        using var connection = database.OpenConnection();
         using (var attach = connection.CreateCommand())
         {
             attach.CommandText = "ATTACH DATABASE $path AS rp;";
@@ -454,12 +503,7 @@ public static class ApplyRestorePoint
         }
         try
         {
-            foreach (var sql in new[]
-            {
-                "CREATE TABLE rp.Proposals AS SELECT * FROM main.Proposals;",
-                "CREATE TABLE rp.Receipts AS SELECT * FROM main.Receipts WHERE ProposalId = $id;",
-                "CREATE TABLE rp.ProgressState AS SELECT Id, PendingReceiptId FROM main.ProgressState;",
-            })
+            foreach (var sql in statements)
             {
                 using var command = connection.CreateCommand();
                 command.CommandText = sql;
@@ -473,7 +517,6 @@ public static class ApplyRestorePoint
             detach.CommandText = "DETACH DATABASE rp;";
             detach.ExecuteNonQuery();
         }
-        return schema;
     }
 
     private static (Manifest? Manifest, string? Failure) Read(string point)
@@ -527,5 +570,5 @@ public static class ApplyRestorePoint
 
     private sealed record Manifest(int Version, string ProposalId, DateTimeOffset CreatedUtc, int StoreSchema,
         long FwDataBytes, string FwDataSha256, long RowsBytes, string RowsSha256, string? ProjectGuid, string? PostApplySha256,
-        string? AfterIssueWritesSha256 = null);
+        string? AfterIssueWritesSha256 = null, string? KeptFileName = null);
 }
