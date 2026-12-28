@@ -796,7 +796,7 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
         var proposal = Publish(fixture.Project,
             [Word("one", [1, 2], [1]), Word("two", [3, 2], [3]), Word("other", [1, 4], [1]), Word("gone", [2], [])],
             memberships: Gold("one", "two", "other", "gone"));
-        var first = Read(fixture.Project, proposal);
+        var first = ReadHeld(fixture.Project, proposal);
         var shared = Assert.Single(Holding(first), group => group.WordCount == 2);
         Assert.Equal(["one", "two"], shared.Words);
         var file = Path.Combine(fixture.Root, "lost.txt");
@@ -806,7 +806,7 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
             new ProposalTrialRequest(fixture.Project, proposal, RefreshReport: true, ExpectLostReading: file), TestActors.Person);
 
         Assert.True(refreshed.Succeeded, refreshed.Refusal?.Message);
-        var report = Read(fixture.Project, proposal);
+        var report = ReadHeld(fixture.Project, proposal);
         Assert.Equal(["other"], Assert.Single(Holding(report)).Words);
         var declared = Assert.Single(report.Report.Losses!.LostGoldReadings!, group => group.Reason is not null);
         Assert.Equal(("the affix is retired", 2L), (declared.Reason, declared.WordCount));
@@ -829,7 +829,7 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
         Assert.Contains("--expect-lost-reading line 1", refused.Refusal!.Message, StringComparison.Ordinal);
     }
 
-    private static AvailableTrialResult Read(string project, string proposal)
+    private static AvailableTrialResult ReadHeld(string project, string proposal)
     {
         var read = TrialReviewReads.ReadJobAfterWait(project, MotifProductVersion.CurrentText, proposal, "job/held",
             TimeSpan.FromMinutes(1));
