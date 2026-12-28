@@ -1868,6 +1868,7 @@ ComputedFields	LexEntry	head-word	LexEntry.HeadWord	ClearRich	none	ComputedField
 # Handler	scripture/source/create	(no direct field edit)
 # Handler	scripture/source/setContext	(no direct field edit)
 # Handler	scripture/source/setName	(no direct field edit)
+# Handler	scripture/source/setPath	(no direct field edit)
 # Handler	scripture/source/setStatus	(no direct field edit)
 # Handler	scripture/source/setVersification	(no direct field edit)
 # Handler	styles/style/create	(no direct field edit)

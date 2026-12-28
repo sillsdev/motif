@@ -2755,6 +2755,21 @@
     ],
     "redirect": "Use only if the display name of a Source changes; otherwise use compose-set-source-context, compose-set-source-versification or compose-set-source-status."
   },
+  "compose-set-source-path": {
+    "title": "Set or clear a Source's path",
+    "description": "Stages a new path for the material of a corpus, word-list or non-word Source, or clears the stored one. A removed Source can be edited too.",
+    "source": "Hand-written from SourceComposers.",
+    "fields": {
+      "draft": "Draft name.",
+      "source": "The Source id, matched ignoring case.",
+      "path": "The file or folder, relative to the project's corpora folder or absolute; an empty string clears it."
+    },
+    "goals": [
+      "Remove a machine-local path before publishing a project",
+      "Point a Source at material that moved"
+    ],
+    "redirect": "Use only if a corpus, word-list or non-word Source's path must change or be cleared; otherwise use compose-set-source-status, or source set-folder for a Paratext Source."
+  },
   "compose-set-source-status": {
     "title": "Remove or restore a Source",
     "description": "Stages a Source as Removed or Active again. A removed Source stays in the list, so its id is never reused.",

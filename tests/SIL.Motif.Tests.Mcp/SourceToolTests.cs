@@ -70,8 +70,9 @@ public sealed class SourceToolTests(PristineProjectFixture pristine) : IDisposab
         var names = AgentTools.All.Select(tool => tool.Name).Where(name => name.Contains("source", StringComparison.Ordinal) ||
             name.Contains("current", StringComparison.Ordinal) || name.Contains("folder", StringComparison.Ordinal)).Order().ToArray();
 
-        // The reads, source add and the five Draft composers; Guide sources are another kind.
+        // The reads, source add and the six Draft composers; Guide sources are another kind.
         Assert.Equal(["motif_add_source", "motif_current", "motif_set_source_context", "motif_set_source_name",
+            "motif_set_source_path",
             "motif_set_source_status", "motif_set_source_versification", "motif_source_add", "motif_source_passage", "motif_sources"], names.Where(name =>
                 !name.Contains("validated", StringComparison.Ordinal) && !name.StartsWith("motif_guide_source_", StringComparison.Ordinal)).ToArray());
         Assert.All(ProposalCommands.ComposerDescriptors.Where(composer => SourceAiGuard.IsSourceVerb(composer.Verb)), composer =>
@@ -79,17 +80,17 @@ public sealed class SourceToolTests(PristineProjectFixture pristine) : IDisposab
             Assert.True(composer.InSteps);
             Assert.Equal(SIL.Motif.Commands.Catalog.AgentClass.Draft, composer.Agent);
         });
-        Assert.Equal(5, ProposalCommands.ComposerDescriptors.Count(composer => SourceAiGuard.IsSourceVerb(composer.Verb)));
+        Assert.Equal(6, ProposalCommands.ComposerDescriptors.Count(composer => SourceAiGuard.IsSourceVerb(composer.Verb)));
     }
 
     [Fact]
-    public void ComposeAndBatchOfferTheFiveSourceVerbs()
+    public void ComposeAndBatchOfferEverySourceVerb()
     {
         foreach (var (name, property) in new[] { ("motif_compose", "steps"), ("motif_compose_batch", "intents") })
         {
             var verbs = Tool(name).InputSchema["properties"]![property]!["items"]!["oneOf"]!.AsArray()
                 .Select(branch => branch!["properties"]!["verb"]!["enum"]![0]!.GetValue<string>()).ToArray();
-            Assert.Equal(5, verbs.Count(SourceAiGuard.IsSourceVerb));
+            Assert.Equal(6, verbs.Count(SourceAiGuard.IsSourceVerb));
         }
     }
 

@@ -90,7 +90,8 @@ public sealed class WritingSystemAddOnlyApplyTests(PristineProjectFixture pristi
         Assert.True(AutonomousTrialGate.ExemptOperations(project, [Op(ScriptureSourceOperationKinds.Create)]));
         Assert.True(AutonomousTrialGate.ExemptOperations(project, [Op(ScriptureSourceOperationKinds.Create),
             Op(ScriptureSourceOperationKinds.SetName), Op(ScriptureSourceOperationKinds.SetContext),
-            Op(ScriptureSourceOperationKinds.SetVersification), Op(ScriptureSourceOperationKinds.SetStatus)]));
+            Op(ScriptureSourceOperationKinds.SetVersification), Op(ScriptureSourceOperationKinds.SetStatus),
+            Op(ScriptureSourceOperationKinds.SetPath)]));
     }
 
     [Fact]

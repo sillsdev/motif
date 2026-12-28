@@ -182,6 +182,7 @@ public static class MarkRules
         ["scripture/source/create"] = new(MarkFamily.Inert, "a Source's metadata is read by no parse"),
         ["scripture/source/setName"] = new(MarkFamily.Inert, "a Source's metadata is read by no parse"),
         ["scripture/source/setContext"] = new(MarkFamily.Inert, "a Source's metadata is read by no parse"),
+        ["scripture/source/setPath"] = new(MarkFamily.Inert, "a Source's metadata is read by no parse"),
         ["scripture/source/setStatus"] = new(MarkFamily.Inert, "a Source's metadata is read by no parse"),
         ["scripture/source/setVersification"] = new(MarkFamily.Inert, "a Source's metadata is read by no parse"),
     };

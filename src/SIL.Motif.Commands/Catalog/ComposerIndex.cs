@@ -157,6 +157,7 @@ internal static class ComposerIndex
         new("compose-set-source-context"),
         new("compose-set-source-versification"),
         new("compose-set-source-status"),
+        new("compose-set-source-path"),
         new("compose-set-occurrence-approval"),
     ];
 

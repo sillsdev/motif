@@ -10,7 +10,7 @@ using SIL.Motif.Scripture;
 
 namespace SIL.Motif.Commands;
 
-/// <summary>What the five Source composers share: the closed intent fields, how they are read, and the exposure.</summary>
+/// <summary>What the Source composers share: the closed intent fields, how they are read, and the exposure.</summary>
 internal static class SourceIntents
 {
     public static readonly IReadOnlyList<string> Subjects = ["scripture-sources"];
@@ -209,9 +209,44 @@ internal sealed class SetSourceStatusDefinition : ComposerDefinition<SetSourceSt
     }
 }
 
+/// <summary>
+/// Stages the path of a Source that is not Paratext, or clears it. A removed Source can be edited, since its path stays in
+/// the project. A relative path is read from the project's corpora folder.
+/// </summary>
+internal sealed class SetSourcePathDefinition : ComposerDefinition<SetSourcePathIntent>
+{
+    /// <inheritdoc />
+    public override string Verb => "compose-set-source-path";
+    /// <inheritdoc />
+    public override string Composer => "SetSourcePath";
+    /// <inheritdoc />
+    public override IReadOnlyList<string> Subjects => SourceIntents.Subjects;
+    /// <inheritdoc />
+    public override IntentShape Shape { get; } = IntentShape.Of(
+        Field.Text("source", required: true), Field.Text("path", required: true));
+    /// <inheritdoc />
+    public override ComposerExposure Exposure { get; } = SourceIntents.ExposureFor("motif_set_source_path");
+    /// <inheritdoc />
+    public override ReplacementRule? Replaces { get; } = SourceIntents.SameSource("path");
+    /// <inheritdoc />
+    public override SetSourcePathIntent Parse(JsonElement authored) =>
+        new(SourceIntents.Text(authored, "source"), SourceIntents.Text(authored, "path").Trim());
+    /// <inheritdoc />
+    public override IReadOnlyList<OperationEnvelope> Lower(ComposeContext context, SetSourcePathIntent intent)
+    {
+        var (item, entry) = SourceComposerSupport.Find(context.Cache, intent.Source);
+        if (entry.Kind == SourceKind.Paratext)
+            throw SourceRefusalException.Of(RefusalCodes.SourceKindUnsupported, FailureReason.InvalidArgument,
+                $"The project stores no path for the Paratext Source '{entry.Id}': its folder is kept on this machine. " +
+                "Use `motif source set-folder` or `motif source clear-folder`.", ("id", entry.Id));
+        return [SourceComposerSupport.Set(ScriptureSourceOperationKinds.SetPath, item, context, "path", intent.Path)];
+    }
+}
+
 internal sealed record AddSourceIntent(string Id, string Name, string Versification, string Context, string Kind,
     string Path = "", string Origin = "", string Licence = "", string Filter = "");
 internal sealed record SetSourceNameIntent(string Source, string Name);
 internal sealed record SetSourceContextIntent(string Source, string Context);
 internal sealed record SetSourceVersificationIntent(string Source, string Versification);
 internal sealed record SetSourceStatusIntent(string Source, string Status);
+internal sealed record SetSourcePathIntent(string Source, string Path);

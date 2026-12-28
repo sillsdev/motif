@@ -140,6 +140,7 @@ internal static class ComposerDefinitions
         new SetSourceContextDefinition(),
         new SetSourceVersificationDefinition(),
         new SetSourceStatusDefinition(),
+        new SetSourcePathDefinition(),
         new SetOccurrenceApprovalDefinition(),
     ];
 }
