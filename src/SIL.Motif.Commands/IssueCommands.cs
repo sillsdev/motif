@@ -14,7 +14,7 @@ using SIL.Motif.Contract.Settings;
 namespace SIL.Motif.Commands;
 
 /// <summary>
-/// Issues and epics: Notebook records in the FieldWorks project (ADR 0047). Each write is one undoable unit of work on the
+/// Issues and epics: Notebook records in the FieldWorks project (ADR 0047). Each write is one saved unit of work on the
 /// project, refused while FieldWorks holds it; an agent's write carries a comment saying how it read the request.
 /// </summary>
 public static partial class IssueCommands
@@ -457,9 +457,24 @@ public static partial class IssueCommands
             new Dictionary<string, string> { ["itemId"] = node.DisplayId, ["creator"] = creator ?? "" });
     }
 
-    /// <summary>Whether the caller may change the issue: a person may change any, an agent only one it filed under its own identity.</summary>
-    internal static bool IsMine(MotifIssueNode node, IssueAuthor author) =>
-        !author.IsAgent || string.Equals(node.Data?.Values.GetValueOrDefault("by"), author.By, StringComparison.Ordinal);
+    /// <summary>
+    /// Whether the caller may change the issue: a person may change any, an agent only one it filed. A named MCP agent is
+    /// the same agent in a later session; any other identity has to match whole.
+    /// </summary>
+    internal static bool IsMine(MotifIssueNode node, IssueAuthor author)
+    {
+        if (!author.IsAgent) return true;
+        var creator = node.Data?.Values.GetValueOrDefault("by");
+        if (string.Equals(creator, author.By, StringComparison.Ordinal)) return true;
+        return NamedMcpAgent(author.By) is { } agent && string.Equals(NamedMcpAgent(creator), agent, StringComparison.Ordinal);
+    }
+
+    // The lane and agent of "mcp:lane/agent/session", or null when no agent was named.
+    private static string? NamedMcpAgent(string? identity)
+    {
+        if (identity is null || !identity.StartsWith(Actor.McpPrefix, StringComparison.Ordinal)) return null;
+        return identity.Split('/') is [var lane, var agent, _] && agent != "unknown" ? lane + "/" + agent : null;
+    }
 
     private static void Record(MotifIssueEditor editor, Guid issue, string? interpretation, string by)
     {
@@ -570,6 +585,9 @@ public static partial class IssueCommands
         if (lease is null)
             return CommandOutcome<T>.Refused(new Refusal("project.in-use", FailureReason.Busy,
                 ProjectStoreCommand.ProjectInUseMessage(path, "write the issue"), new Dictionary<string, string> { ["fwDataPath"] = path }));
+        // Restoring the copy kept from a failed save would lose anything written after it.
+        if (ProjectReconciliationMarker.Exists(path) && !ProjectReconciliationMarker.ClearableByCommand(path, out _))
+            return CommandOutcome<T>.Refused(ProjectReconciliationMarker.Unconfirmed());
         // The shared operation runner names the load and save failures the store commands already name.
         return ProjectStoreCommand.RunOperation(path, () =>
         {

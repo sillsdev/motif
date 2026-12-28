@@ -10,7 +10,7 @@ motif issue close BI-13 --project <fwdata> --drop "Covered by BI-12" --merged-in
 motif issue close BI-14 --project <fwdata> --done
 ```
 
-A parent cannot be closed by hand while a part is still open; --cascade with --drop drops the open parts with it, as one undo. A closed issue is not reopened: add a new issue that is a follow-up of it.
+A parent cannot be closed by hand while a part is still open; --cascade with --drop drops the open parts with it, in one save. A closed issue is not reopened: add a new issue that is a follow-up of it.
 
 Agents (MCP and `--autonomous`) must add `--interpretation <text>`: one line on how they read the request and what they did. It is kept as a dated note on the issue and a call without it is refused with `issue.interpretation-required`. A person's CLI call needs none. An MCP caller's identity includes its session, so an agent in a new session is refused `issue.not-yours` on issues it filed in an earlier one.
 

@@ -33,13 +33,13 @@ public static class MotifIssueStatuses
     public static bool IsClosed(string status) => status is Done or Answered or Dropped;
 }
 
-/// <summary>Writes Motif issue records; one <see cref="Run{T}"/> is one unit of work, so it is one undo in FieldWorks.</summary>
+/// <summary>Writes Motif issue records; one <see cref="Run{T}"/> is one unit of work.</summary>
 public static class MotifIssueWriter
 {
     /// <summary>The prefix of the Description paragraph a close adds.</summary>
     public const string ClosurePrefix = "Closure (";
 
-    /// <summary>Runs every edit the work makes as one undoable unit; a refusal rolls them all back.</summary>
+    /// <summary>Runs every edit the work makes as one unit; a refusal rolls them all back.</summary>
     /// <exception cref="MotifIssueWriteException">The work refused, or the project lacks the issue fields.</exception>
     public static T Run<T>(LcmCache cache, string undoText, Func<MotifIssueEditor, T> work)
     {

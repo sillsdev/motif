@@ -661,7 +661,9 @@ public sealed class BlackRecordFinalizeTests : IDisposable
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         Assert.False(finalized.Value!.ItemFiled);
         Assert.Null(finalized.Value.TrackedBy);
-        Assert.Contains("--number 1", finalized.Value.TrackingProblem, StringComparison.Ordinal);
+        // BI-1 is held, so adding it under that number would be refused.
+        Assert.DoesNotContain("--number", finalized.Value.TrackingProblem, StringComparison.Ordinal);
+        Assert.Contains("issue link <BI-n>", finalized.Value.TrackingProblem, StringComparison.Ordinal);
         var item = Item("BI-1");
         Assert.Null(item.Rung);
         Assert.Empty(item.Proposals ?? []);
@@ -692,6 +694,33 @@ public sealed class BlackRecordFinalizeTests : IDisposable
     }
 
     [Fact]
+    public void AnOldBacklogNumberNoIssueHoldsCanBeAddedAgain()
+    {
+        var id = ReadyDraft("free");
+        StoreLink(id, "resolves", "BI-9");
+
+        var finalized = Finalize("free");
+
+        Assert.Contains("--number 9", finalized.Value!.TrackingProblem, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnAgentsFinalizeRecordsTheRungOnItsOwnIssue()
+    {
+        var id = ReadyDraft("ours");
+        Assert.True(IssueCommands.Add(new AddIssueRequest(Project, V, "The agent's plan", Interpretation: "why"),
+            TestActors.Agent).Succeeded);
+        Assert.True(ProposalMetaCommands.LinkProposal(new LinkProposalRequest(Project, V, id, Resolves: "BI-1"),
+            TestActors.Person).Succeeded);
+
+        var finalized = ProposalCommands.Finalize(new FinalizeRequest(Project, V, "ours"), TestActors.Agent);
+
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        Assert.Null(finalized.Value!.TrackingProblem);
+        Assert.Equal(3, Item("BI-1").Rung);
+    }
+
+    [Fact]
     public void AnAgentsFinalizeLeavesAnotherPersonsIssueAlone()
     {
         var id = ReadyDraft("theirs");
@@ -702,7 +731,7 @@ public sealed class BlackRecordFinalizeTests : IDisposable
         var finalized = ProposalCommands.Finalize(new FinalizeRequest(Project, V, "theirs"), TestActors.Agent);
 
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
-        Assert.Contains("BI-1", finalized.Value!.TrackingProblem, StringComparison.Ordinal);
+        Assert.Contains("BI-1: filed by someone else", finalized.Value!.TrackingProblem, StringComparison.Ordinal);
         Assert.Null(Item("BI-1").Rung);
         Assert.Single(Issues());
     }

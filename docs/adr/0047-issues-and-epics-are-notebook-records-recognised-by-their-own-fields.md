@@ -54,7 +54,7 @@ An issue carries no operations and is never applied. It is closed by hand as Don
 
 ### D8. Each write is one unit of work under the project lease
 
-A write holds the project's apply lease from before the project loads until after it saves, so two Motif writers never take one number or lose each other's edit, and it is one undo in FieldWorks. It is refused as `project.in-use` while FieldWorks or another writer holds the project. The lease is an exclusive lock on a file beside the project: it holds between processes that see one file system and lock the same way, not between hosts sharing a folder, or between Windows and WSL.
+A write holds the project's apply lease from before the project loads until after it saves, so two Motif writers never take one number or lose each other's edit. The write saves the project, so it is not on FieldWorks' undo stack. It is refused as `project.in-use` while FieldWorks or another writer holds the project, and as `apply.reconciliation-needed` while an Apply could not be confirmed as saved, because restoring the copy kept from it would lose the write. The lease is an exclusive lock on a file beside the project: it holds between processes that see one file system and lock the same way, not between hosts sharing a folder, or between Windows and WSL.
 
 Issues are never deleted. The next number is one more than the highest in the project.
 
@@ -66,7 +66,7 @@ Link kinds are resolves (Proposal to issue), blocked-by (an issue or an engine i
 
 ### D10. The record says who wrote, never whose account
 
-The project file may be published, so what the issue verbs write holds no account or git identity: `cli` for a person at the command line, `cli:<name>` with the name from `--person`, `MOTIF_AGENT` or the lane, `cli-agent` or `cli-agent:<name>` for an autonomous agent, and the MCP caller's identity. It is a claim, not proof. An agent changes only issues recorded under its own identity; unnamed agents share `cli-agent`. A person may change any.
+The project file may be published, so what the issue verbs write holds no account or git identity: `cli` for a person at the command line, `cli:<name>` with the name from `--person`, `MOTIF_AGENT` or the lane, `cli-agent` or `cli-agent:<name>` for an autonomous agent, and the MCP caller's identity. It is a claim, not proof. An agent changes only issues recorded under its own identity; unnamed agents share `cli-agent`. A named MCP agent (same lane and agent name) is the same identity in a later session; an unnamed one is only the session that wrote. A person may change any.
 
 ### D11. An agent says how it read the request
 

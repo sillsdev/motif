@@ -3190,7 +3190,7 @@
   },
   "issue add": {
     "title": "Add an issue",
-    "description": "Adds an issue to the FieldWorks project: a change to make or, with --question, a question to answer. It returns the next BI-n number. One undo in FieldWorks takes it back.",
+    "description": "Adds an issue to the FieldWorks project: a change to make or, with --question, a question to answer. It returns the next BI-n number. FieldWorks cannot undo it once saved.",
     "source": "Hand-written from the issue design."
   },
   "issue close": {

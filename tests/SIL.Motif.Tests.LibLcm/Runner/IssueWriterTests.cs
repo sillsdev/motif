@@ -480,6 +480,47 @@ public sealed class IssueWriterTests : IDisposable
     }
 
     [Fact]
+    public void AnIssueWriteWaitsForAnApplyThatFailedWhileSaving()
+    {
+        var project = NewProject();
+        ProjectReconciliationMarker.Mark(project, ReconciliationBoundary.Save, "p_unsaved");
+        var before = File.ReadAllBytes(project);
+
+        var refused = IssueCommands.Add(new AddIssueRequest(project, V, "Later"), As);
+
+        Assert.Equal("apply.reconciliation-needed", refused.Refusal?.Code);
+        Assert.Equal(before, File.ReadAllBytes(project));
+    }
+
+    // Saved but not recorded: the project file is sound, so an issue write may go ahead.
+    [Fact]
+    public void AnIssueWriteGoesAheadWhenAnApplyIsOnlyUnrecorded()
+    {
+        var project = NewProject();
+        ProjectReconciliationMarker.Mark(project, ReconciliationBoundary.ReceiptRecording, "p_unrecorded");
+
+        Assert.Equal("BI-1", Add(project, "Later").Id);
+    }
+
+    [Theory]
+    [InlineData("tam/agent", "tam/agent", true)]
+    [InlineData("tam/agent", "tam/other", false)]
+    [InlineData("unknown/agent", "unknown/agent", true)]
+    [InlineData("tam/unknown", "tam/unknown", false)]
+    [InlineData("unknown/unknown", "unknown/unknown", false)]
+    public void AnAgentsNextSessionChangesItsOwnIssueWhenItIsNamed(string first, string second, bool allowed)
+    {
+        var project = NewProject();
+        var issue = Ok(IssueCommands.Add(new AddIssueRequest(project, V, "Mine", Interpretation: "why"),
+            TestActors.McpAs(first + "/s1")));
+
+        var edited = IssueCommands.Edit(new EditIssueRequest(project, V, issue.Id, Title: "Renamed", Interpretation: "why"),
+            TestActors.McpAs(second + "/s2"));
+
+        Assert.Equal(allowed ? null : "issue.not-yours", edited.Refusal?.Code);
+    }
+
+    [Fact]
     public void AGivenNumberIsKeptAndTheNextOnesCountOnFromTheHighestHeldClosedOrNot()
     {
         var project = NewProject();

@@ -45,7 +45,7 @@ public static partial class IssueCommands
                     if (!resolved.Any(node => NeedsLadder(node, proposal) && IsMine(node, author)))
                         return (known, false, LeftToTheirOwner(resolved, proposal, author));
                 }
-                else if (linked.Count > 0) return (null, false, NotInProject(proposal, linked, author));
+                else if (linked.Count > 0) return (null, false, NotInProject(saved, proposal, linked, author));
             }
             var outcome = WriteProject(fwDataPath, "Track Motif Proposal", editor => Track(editor, proposal, linked, author),
                 tracked => tracked.Changed);
@@ -82,7 +82,7 @@ public static partial class IssueCommands
                 }, author.By);
             return new Tracked(resolved[0].DisplayId, false, stale.Count > 0, LeftToTheirOwner(resolved, proposal, author));
         }
-        if (linked.Count > 0) return new Tracked(null, false, false, NotInProject(proposal, linked, author));
+        if (linked.Count > 0) return new Tracked(null, false, false, NotInProject(editor.Tree, proposal, linked, author));
         var data = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["filed-by"] = FiledByFinalize,
@@ -107,16 +107,20 @@ public static partial class IssueCommands
     }
 
     // Filing a new issue here would take a number the named one may still be added under.
-    private static string NotInProject(FinalizedProposal proposal, IReadOnlyList<string> linked, IssueAuthor author)
+    private static string NotInProject(MotifIssueTree tree, FinalizedProposal proposal, IReadOnlyList<string> linked,
+        IssueAuthor author)
     {
         var interpretation = author.IsAgent ? " --interpretation <text>" : "";
         var old = linked.FirstOrDefault(reference => ItemPattern.IsMatch(reference));
-        var add = old is null ? "" :
-            $"Add it under its number with 'motif issue add --project <fwdata> --number {old[3..]} --title <title>{interpretation}', " +
-            "which takes over the link, or l";
+        var link = $"'motif issue link <BI-n> --project <fwdata> --resolved-by {proposal.ProposalId}{interpretation}'";
+        var next = $"Link one with {link}.";
+        if (old is not null)
+            next = tree.All.Any(node => string.Equals(node.DisplayId, old, StringComparison.OrdinalIgnoreCase))
+                ? $"Another issue here holds {old}, so link the one meant, or a new one, with {link}."
+                : $"Add it under its number with 'motif issue add --project <fwdata> --number {old[3..]} --title <title>" +
+                  $"{interpretation}', which takes over the link, or link another with {link}.";
         return $"The Proposal is finalized but no issue in the project tracks it: it resolves {string.Join(", ", linked)}, " +
-            $"which is not in this project. {(add.Length == 0 ? "L" : add)}ink another with " +
-            $"'motif proposal link {proposal.ProposalId} --project <fwdata> --resolves <BI-n>'.";
+            $"which is not in this project. {next}";
     }
 
     // The issues the Proposal already resolves, by its own link or by the issue's.
