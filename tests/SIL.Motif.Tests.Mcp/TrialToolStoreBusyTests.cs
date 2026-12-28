@@ -60,6 +60,7 @@ public sealed class TrialToolStoreBusyTests(PristineProjectFixture pristine)
         Assert.Null(early.Refusal);
         Assert.Equal("queued", early.Value!["status"]!.GetValue<string>());
         Assert.Contains("Call motif_trial again", early.Next);
+        Assert.Contains("motif jobs show", early.Next);
 
         using (var database = ProjectMotifDatabase.Open(projectFiles.FwDataPath))
         {

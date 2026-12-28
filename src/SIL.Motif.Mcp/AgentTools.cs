@@ -1657,8 +1657,9 @@ internal static class AgentTools
         if (!shown.Succeeded) return ToolOutcome.Refused(shown.Refusal!);
         if (shown.Value!.Status is not { } status || JobStateMachine.IsTerminal(status)) return null;
         return ToolOutcome.Ok(new JsonObject { ["job"] = job, ["status"] = JobStatusJson.ToWire(status) },
-            $"The job has not finished, so there is no result yet. Call {tool} again with proposal={proposal} " +
-            $"and job={job} to see it.", job);
+            $"The job has not finished, so there is no result yet. Run `motif jobs show {job} --project <fwdata>`, " +
+            "which starts a runner if the job is still queued. " +
+            $"Call {tool} again with proposal={proposal} and job={job} once the job has ended.", job);
     }
 
     private static ToolOutcome AssessWords(ServerContext context, ToolArgs args, CancellationToken cancellation)
