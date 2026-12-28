@@ -1195,7 +1195,7 @@ public static class PendingChanges
                 var match = stored.FirstOrDefault(item => item.Key == key);
                 return new ReviewAnalysis(reading,
                     match.Analysis?.Opinion ?? word.ReadingGrades?.ElementAtOrDefault(index) ?? ReadingGrade.NoOpinion,
-                    selected == index || match.StoredAnalysisId == change.StoredAnalysisId,
+                    selected == index || (change.StoredAnalysisId is { } chosen && match.StoredAnalysisId == chosen),
                     match.Analysis is not null);
             }).Concat(stored.Where(item => !parserKeys.Contains(item.Key))
                 .Select(item => item.Analysis with
