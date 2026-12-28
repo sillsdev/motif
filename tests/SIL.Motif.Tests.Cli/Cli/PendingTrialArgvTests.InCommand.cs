@@ -174,6 +174,22 @@ public sealed partial class PendingTrialArgvTests
     }
 
     [Fact]
+    public void AnUpdateCannotStartUntilADryRunHasEnded()
+    {
+        var (path, root, draftId) = shared.RestorePending(pristine);
+        IDisposable? duringRun = null;
+
+        var outcome = InCommandJobs.DryRun(
+            new EnqueueDryRunRequest(path, MotifProductVersion.CurrentText, draftId),
+            new InCommandRun(root, shared.PrepareParser()), CancellationToken.None,
+            onQueued: _ => duringRun = MotifUpdateGate.TryAcquireForUpdate());
+
+        using var taken = duringRun;
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Null(taken);
+    }
+
+    [Fact]
     public void AFailureAfterTheJobIsRecordedEndsIt()
     {
         var (path, root, draftId) = shared.RestorePending(pristine);
