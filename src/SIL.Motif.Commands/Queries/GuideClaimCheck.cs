@@ -161,7 +161,8 @@ public static partial class GuideClaimCheck
             request = request with { At = "file:" + atGrammar, ProjectPath = string.IsNullOrWhiteSpace(request.ProjectPath) ? request.ProjectPath : atGrammar };
         var held = approved is null && projectApproved is { Count: > 0 } ? projectApproved : null;
         var approvals = approved is not null ? "file" : held is not null ? "project" : "none";
-        request = request with { Limit = WordLimit, Sum = "tokens" };
+        // A verdict over a part of the words would be wrong either way, so a claim parses all of them.
+        request = request with { Limit = WordLimit, Sum = "tokens", MaxWords = SIL.Motif.Contract.Assess.MaxWordsLimit.All.ToArgument() };
 
         // The fitting query below reads the same parse of every word, so one index serves both.
         var all = Run(request with { Approved = approved, ApprovedAnalyses = held, ParseAllWords = true }, timeout, actor, parserPath, buildIndex, seams, claim.Words, out var allFailure);
