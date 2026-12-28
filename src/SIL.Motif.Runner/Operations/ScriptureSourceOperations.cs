@@ -92,6 +92,9 @@ public static class ScriptureSourceOperationKinds
     /// <summary>Sets a Source's status: {status} Active or Removed; the target is the item.</summary>
     public const string SetStatus = "scripture/source/setStatus";
 
+    /// <summary>Sets where a Source that is not Paratext keeps its material: {path}, empty to clear; the target is the item.</summary>
+    public const string SetPath = "scripture/source/setPath";
+
     /// <summary>
     /// Throws when one of the reserved custom fields is ambiguous or incompatible. Read-only: it never writes, so
     /// Preflight can run the check Apply runs before it touches the project. A missing field is fine: Apply adds it.
@@ -102,7 +105,7 @@ public static class ScriptureSourceOperationKinds
     [ModuleInitializer]
     internal static void Register()
     {
-        foreach (var kind in new[] { Create, SetName, SetContext, SetVersification, SetStatus })
+        foreach (var kind in new[] { Create, SetName, SetContext, SetVersification, SetStatus, SetPath })
             OperationKindRegistry.Register(kind);
         OperationHandlerRegistry.Register(Create, ScriptureSourceCreateHandler.Instance);
         OperationHandlerRegistry.Register(SetName, new ScriptureSourceSetHandler(SetName, "name",
@@ -118,11 +121,16 @@ public static class ScriptureSourceOperationKinds
             (cache, item) => ScriptureSourceSupport.ReadCustom(cache, item, ScriptureSourceFields.StatusField),
             (cache, item, value) => ScriptureSourceSupport.WriteCustom(cache, item, ScriptureSourceFields.StatusField, value),
             ScriptureSourceSupport.RequireStatus));
+        OperationHandlerRegistry.Register(SetPath, new ScriptureSourceSetHandler(SetPath, "path",
+            SnapshotFields.CmPossibilityMotifSourcePath,
+            (cache, item) => ScriptureSourceSupport.ReadCustom(cache, item, ScriptureSourceFields.PathField),
+            (cache, item, value) => ScriptureSourceSupport.WriteCustom(cache, item, ScriptureSourceFields.PathField, value)));
         OperationSlotRegistry.RegisterOwningCreate(Create, SnapshotFields.ScriptureSourceItems, false);
         OperationSlotRegistry.RegisterScalar(SetName, SnapshotFields.CmPossibilityName);
         OperationSlotRegistry.RegisterScalar(SetContext, SnapshotFields.CmPossibilityDescription);
         OperationSlotRegistry.RegisterScalar(SetVersification, SnapshotFields.CmPossibilityMotifSourceVersification);
         OperationSlotRegistry.RegisterScalar(SetStatus, SnapshotFields.CmPossibilityMotifSourceStatus);
+        OperationSlotRegistry.RegisterScalar(SetPath, SnapshotFields.CmPossibilityMotifSourcePath);
     }
 #pragma warning restore CA2255
 }

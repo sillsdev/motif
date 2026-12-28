@@ -139,6 +139,12 @@ public static class GrammarProgressCommand
                 foreach (var measure in CorpusMeasures(database, project, declared.Value!, evidence, now, corpusIndex)) yield return measure;
                 yield break;
             }
+            if (declared.Refusal!.Code == RefusalCodes.SourcePathMissing)
+            {
+                foreach (var measure in AssessmentMeasures(database, project, evidence, now, null, null, declared.Refusal.Message,
+                    CorpusAssessmentSource)) yield return measure;
+                yield break;
+            }
             configurationProblem = (configurationProblem is null ? "" : configurationProblem + " ") + declared.Refusal!.Message;
         }
 

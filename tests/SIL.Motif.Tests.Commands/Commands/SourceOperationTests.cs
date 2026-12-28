@@ -257,6 +257,7 @@ public sealed class SourceOperationTests(PristineProjectFixture pristine)
                  {
                      ScriptureSourceOperationKinds.Create, ScriptureSourceOperationKinds.SetName, ScriptureSourceOperationKinds.SetContext,
                      ScriptureSourceOperationKinds.SetVersification, ScriptureSourceOperationKinds.SetStatus,
+                     ScriptureSourceOperationKinds.SetPath,
                  })
             Assert.Contains(kind, OperationSlotRegistry.RegisteredKinds);
     }

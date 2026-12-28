@@ -65,11 +65,14 @@ public static class ProjectSources
         {
             var id = path[ResolvedCorpus.SourcePrefix.Length..].Trim();
             var named = entries.Value!.FirstOrDefault(entry => string.Equals(entry.Id, id, StringComparison.OrdinalIgnoreCase));
+            if (named is not null && LacksPath(named, universe)) return NoPath(named);
             if (named is null || !Reads(named, universe))
                 return Refuse(RefusalCodes.SourceNotFound, FailureReason.NotFound,
                     $"The project has no Active corpus or word-list Source '{id}'. List the Sources with: motif source list --project <fwdata>");
             readable = [named];
         }
+        else if (entries.Value!.FirstOrDefault(entry => LacksPath(entry, universe)) is { } unset)
+            return NoPath(unset);
         if (readable.Length == 0)
             return NoSource($"{flag} <words.tsv|folder|source:<id>>, or register one with: motif source add <id> --kind corpus --path <folder> --project <fwdata>");
         var paths = readable.Select(entry => Absolute(located.Value!, entry.Path)).ToArray();
@@ -91,19 +94,32 @@ public static class ProjectSources
             [.. readable.Select((entry, index) => new ResolvedSource(entry.Id, entry.Kind, paths[index]))]));
     }
 
-    /// <summary>True when the project has an Active corpus or word-list Source. A project whose Sources cannot be read has none here.</summary>
+    /// <summary>
+    /// True when the project has an Active corpus or word-list Source, even one with no path, so that the read is refused.
+    /// A project whose Sources cannot be read has none here.
+    /// </summary>
     public static bool Declares(string projectPath) => Declares(projectPath, null);
 
     internal static bool Declares(string projectPath, Func<string, CommandOutcome<IReadOnlyList<SourceListEntry>>>? read, bool universe = false) =>
-        (read ?? Entries)(projectPath) is { Succeeded: true } entries && entries.Value!.Any(entry => Reads(entry, universe));
+        (read ?? Entries)(projectPath) is { Succeeded: true } entries && entries.Value!.Any(entry => Reads(entry, universe) || LacksPath(entry, universe));
 
     /// <summary>A Source path as an absolute path: relative to the project's corpora folder, where corpora are kept.</summary>
     public static string Absolute(ProjectLocator project, string path) =>
         System.IO.Path.GetFullPath(path, System.IO.Path.Combine(System.IO.Path.GetDirectoryName(project.FullFwDataPath)!, "corpora"));
 
     private static bool Reads(SourceListEntry entry, bool universe) =>
-        entry is { Status: SourceStatus.Active, Error: null } &&
-        (entry.Kind is SourceKind.Corpus or SourceKind.WordList || (universe && entry.Kind == SourceKind.NonWord));
+        entry is { Status: SourceStatus.Active, Error: null } && ReadsKind(entry.Kind, universe);
+
+    private static bool ReadsKind(SourceKind kind, bool universe) =>
+        kind is SourceKind.Corpus or SourceKind.WordList || (universe && kind == SourceKind.NonWord);
+
+    // Refused, so a read never silently covers less than the project names.
+    private static bool LacksPath(SourceListEntry entry, bool universe) =>
+        entry is { Status: SourceStatus.Active, Path.Length: 0 } && ReadsKind(entry.Kind, universe);
+
+    private static CommandOutcome<ResolvedCorpus> NoPath(SourceListEntry entry) =>
+        CommandOutcome<ResolvedCorpus>.Refused(new Refusal(RefusalCodes.SourcePathMissing, FailureReason.InvalidArgument,
+            entry.Error!, new Dictionary<string, string> { ["sourceId"] = entry.Id }));
 
     private static CommandOutcome<IReadOnlyList<SourceListEntry>> Entries(string projectPath) =>
         SourceQuery.Read<IReadOnlyList<SourceListEntry>>(projectPath, null,

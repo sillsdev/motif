@@ -4,6 +4,7 @@ using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Baselines;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Commands.Queries.Subjects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Query.Corpus;
@@ -101,6 +102,28 @@ public sealed class CorpusSourceDefaultTests(PristineProjectFixture pristine) : 
 
         Assert.False(ProjectSources.Declares(project));
         Assert.True(ProjectSources.Declares(project, null, universe: true));
+    }
+
+    [Theory]
+    [InlineData("corpus")]
+    [InlineData("word-list")]
+    public void AQueryOfAProjectWhoseOnlySourceLacksAPathRefusesInsteadOfReadingTexts(string kind)
+    {
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(Project(Words("W1", kind, "")), "words", Pair: "suffix"), TestActors.Person);
+
+        Assert.Equal(RefusalCodes.SourcePathMissing, outcome.Refusal?.Code);
+        Assert.Contains("compose-set-source-path", outcome.Refusal!.Message);
+    }
+
+    [Fact]
+    public void ATrialOfAProjectWhoseOnlySourceLacksAPathNamesTheStepThatGivesItOne()
+    {
+        var project = Project(Words("W1", path: ""));
+
+        var frozen = TrialAffectedFreeze.Freeze(new EnqueueTrialRequest(project, "1.0", "proposal/x"), null, null, CancellationToken.None);
+
+        Assert.Equal(RefusalCodes.SourcePathMissing, frozen.Refusal?.Code);
+        Assert.Contains("compose-set-source-path", frozen.Refusal!.Message);
     }
 
     [Fact]

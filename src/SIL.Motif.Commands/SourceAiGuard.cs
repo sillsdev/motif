@@ -9,7 +9,7 @@ namespace SIL.Motif.Commands;
 /// </summary>
 public static class SourceAiGuard
 {
-    /// <summary>Whether <paramref name="verb"/> is one of the five composers that edit the Motif Sources list.</summary>
+    /// <summary>Whether <paramref name="verb"/> is one of the composers that edit the Motif Sources list.</summary>
     public static bool IsSourceVerb(string verb) =>
         verb == "compose-add-source" || verb.StartsWith("compose-set-source-", StringComparison.Ordinal);
 

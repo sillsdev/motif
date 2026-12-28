@@ -136,6 +136,17 @@ public sealed class HelpCatalogTests
         }
     }
 
+    [Fact]
+    public void TheMissingPathRefusalCoversBothAddingAndReading()
+    {
+        var catalog = HelpCatalog.Load(System.Globalization.CultureInfo.GetCultureInfo("en"));
+        var why = catalog.RefusalWhy("source.path-missing")!;
+
+        Assert.Contains("--path", why);
+        Assert.Contains("compose-set-source-path", why);
+        Assert.Contains("compose-set-source-status", why);
+    }
+
     // MCP descriptions and motif help both show the redirect, so it is where an agent learns when not to compose.
     [Fact]
     public void EveryComposingCommandSaysWhenToUseItAndWhatToUseOtherwise()
@@ -204,6 +215,7 @@ public sealed class HelpCatalogTests
         ["compose-set-source-name"] = "edits the project's Motif Sources list, not a grammar rule",
         ["compose-set-source-context"] = "edits the project's Motif Sources list, not a grammar rule",
         ["compose-set-source-versification"] = "edits the project's Motif Sources list, not a grammar rule",
+        ["compose-set-source-path"] = "edits the project's Motif Sources list, not a grammar rule",
         ["compose-set-source-status"] = "edits the project's Motif Sources list, not a grammar rule",
         ["compose-set-occurrence-approval"] = "approves a word of a Source with an analysis, not a grammar rule",
     };

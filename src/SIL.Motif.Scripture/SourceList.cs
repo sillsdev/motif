@@ -67,8 +67,9 @@ public static class SourceList
 
         if (id.Length == 0) return Bad(kind, "The Source has no id. Write one in its Abbreviation.");
         if (kind != SourceKind.Paratext)
-            return path.Length == 0
-                ? Bad(kind, $"The Source '{id}' has no path. Write the folder or file of its material in its Path field.")
+            // A removed Source is never read, so a cleared path is its normal state.
+            return path.Length == 0 && status != SourceStatus.Removed
+                ? Bad(kind, $"The Source '{id}' has no path. Give it one with compose-set-source-path, or remove it with compose-set-source-status.")
                 : new(id, name, kind, contextText, versificationName, null, null, status, origin, licence, filter, path);
         if (versificationName.Length == 0)
             return Bad(kind, $"The Source '{id}' has no versification. Use one of: {string.Join(", ", SourceListFormat.Versifications.Keys)}.");

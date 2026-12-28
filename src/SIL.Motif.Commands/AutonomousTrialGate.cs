@@ -39,6 +39,7 @@ internal static class AutonomousTrialGate
     {
         ScriptureSourceOperationKinds.Create, ScriptureSourceOperationKinds.SetName, ScriptureSourceOperationKinds.SetContext,
         ScriptureSourceOperationKinds.SetVersification, ScriptureSourceOperationKinds.SetStatus,
+        ScriptureSourceOperationKinds.SetPath,
     };
 
     internal static bool ExemptOperations(ProjectLocator project, IReadOnlyList<OperationEnvelope> operations)

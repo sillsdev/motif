@@ -674,7 +674,7 @@
     "source": "Hand-written from ProposalCommands.Sources."
   },
   "source.path-missing": {
-    "why": "A corpus, word-list or non-word Source names the folder or file of its material with --path, relative to the project's corpora folder.",
+    "why": "A corpus, word-list or non-word Source has no path to its material. When adding one, name its folder or file with --path, relative to the project's corpora folder. When a read refuses because an Active Source's path was cleared, give it one with compose-set-source-path, or remove it with compose-set-source-status.",
     "source": "Hand-written from SourceComposers."
   },
   "source.filter-not-applied": {

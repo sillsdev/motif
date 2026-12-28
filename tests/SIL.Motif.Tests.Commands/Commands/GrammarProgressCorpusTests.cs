@@ -137,6 +137,20 @@ public sealed class GrammarProgressCorpusTests : IDisposable
     }
 
     [Fact]
+    public void ADeclaredSourceWithNoPathIsReportedInsteadOfTheSelectionParse()
+    {
+        using var fixture = LaneProject();
+        Configure(fixture, FullConfiguration);
+
+        var response = Read(fixture, (_, words) => Index(words), _ => CommandOutcome<IReadOnlyList<SourceListEntry>>.Success(
+            [new SourceListEntry("T1", "Types", SourceKind.WordList, "", "", null, "Give it one with compose-set-source-path.")]));
+
+        var types = Measure(response, "2");
+        Assert.Equal(GrammarProgressStatus.Unavailable, types.Status);
+        Assert.Contains("compose-set-source-path", types.Reason);
+    }
+
+    [Fact]
     public void ADeclaredCorpusWhoseParseIsNotStoredNamesTheCommandThatBuildsIt()
     {
         using var fixture = LaneProject();

@@ -1425,6 +1425,7 @@ public sealed class OperationParityTests(
                 ScriptureSourceOperationKinds.SetContext,
                 ScriptureSourceOperationKinds.SetVersification,
                 ScriptureSourceOperationKinds.SetStatus,
+                ScriptureSourceOperationKinds.SetPath,
             ],
             cache => SeedScriptureSourceAndAnalysis(cache, withOtherApproval: false),
             (cache, sourceGuid) =>
@@ -1436,6 +1437,7 @@ public sealed class OperationParityTests(
                     Op(ScriptureSourceOperationKinds.SetContext, id, after: new { context = "MAT" }),
                     Op(ScriptureSourceOperationKinds.SetVersification, id, after: new { versification = "Original" }),
                     Op(ScriptureSourceOperationKinds.SetStatus, id, after: new { status = "Removed" }),
+                    Op(ScriptureSourceOperationKinds.SetPath, id, after: new { path = "corpora-moved" }),
                 ];
             }));
 
