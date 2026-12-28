@@ -26,7 +26,7 @@ In the copied store:
 
 | Records | In the copy |
 |---|---|
-| Proposals, Drafts, revisions, comments, pictures, Receipts, Assessments, Reports, review marks, Backlog, Hypotheses, opinions, Corpora | carried |
+| Proposals, Drafts, revisions, comments, pictures, Receipts, Assessments, Reports, review marks, Proposal labels and links, Hypotheses, opinions, Corpora | carried |
 | A Proposal's bound Dry Run | unbound, so an Apply to the copy needs a fresh Dry Run |
 | Queued, waiting, running and infrastructure-interrupted Jobs | removed |
 | Dry Run Jobs, finished or not, which name the original's Baseline files | removed |

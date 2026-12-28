@@ -232,7 +232,7 @@ public sealed class BlackRecordFinalizeTests : IDisposable
         Assert.Equal([1, 2], item.RungTried);
         Assert.Equal(["Black 3.1"], item.Cites);
         Assert.Contains("rung 3", item.Intent, StringComparison.Ordinal);
-        Assert.Contains(item.Links, link => link.Kind == "resolved-by" && link.Ref == id);
+        Assert.Contains(item.Links, link => link.Kind == "resolves" && link.Ref == id);
         Assert.Equal("finalize", item.FiledBy);
         Assert.Equal("cli", item.CreatedBy.Split(':')[0]);
         Assert.Equal("finalize", Assert.Single(Issues()).FiledBy);

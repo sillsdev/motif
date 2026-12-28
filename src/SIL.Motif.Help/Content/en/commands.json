@@ -2945,7 +2945,7 @@
   },
   "finalize": {
     "title": "Finalize a Proposal",
-    "description": "Finalizes a Draft as an immutable Proposal revision for a person to review. The Draft needs both a short label and a Rationale, and must not leave an Active corpus, word-list or non-word Source without a path. Evidence for unchanged content on the same Baseline remains current.",
+    "description": "Finalizes a Draft as an immutable Proposal revision for a person to review; the Draft needs both a short label and a Rationale, and must not leave an Active corpus, word-list or non-word Source without a path. Evidence for unchanged content on the same Baseline remains current. It also tracks the Proposal as an issue, which writes and saves the project; when FieldWorks has it open the Proposal is still finalized and trackingProblem says how to repair the tracking.",
     "source": "Authored from ADR 0009 and the typed command contract."
   },
   "find-composer": {
@@ -3514,17 +3514,17 @@
   "proposal label add": {
     "title": "Label a Proposal",
     "description": "Puts one or more labels on a Draft or Proposal.",
-    "source": "Hand-written from the Backlog design."
+    "source": "Hand-written from ADR 0047."
   },
   "proposal label remove": {
     "title": "Remove a Proposal's label",
     "description": "Takes one or more labels off a Draft or Proposal.",
-    "source": "Hand-written from the Backlog design."
+    "source": "Hand-written from ADR 0047."
   },
   "proposal link": {
     "title": "Link a Proposal",
     "description": "Links a Draft or Proposal to the item it resolves, what blocks it, what it was found during, what it follows up, a Guide section, or a role that has to decide.",
-    "source": "Hand-written from the Backlog design."
+    "source": "Hand-written from ADR 0047."
   },
   "proposal rationale": {
     "title": "Write a Proposal's Rationale",
@@ -3544,7 +3544,7 @@
   "proposal unlink": {
     "title": "Remove a Proposal link",
     "description": "Removes a link from a Draft or Proposal; for a needs-decision link, records the decision.",
-    "source": "Hand-written from the Backlog design."
+    "source": "Hand-written from ADR 0047."
   },
   "proposals": {
     "title": "List Proposals",

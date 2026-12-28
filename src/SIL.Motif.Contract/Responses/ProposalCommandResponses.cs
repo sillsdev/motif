@@ -354,7 +354,7 @@ public sealed record DraftFieldChangedResponse(string DraftName, string Field, s
 /// <param name="IntentDigest">The digest of the finalized content.</param>
 /// <param name="OperationCount">How many operations the Proposal holds.</param>
 /// <param name="IsAmend">Whether this replaced an earlier revision.</param>
-/// <param name="TrackedBy">The Backlog item the Proposal resolves, filed or already linked; null for the person's own pending changes.</param>
+/// <param name="TrackedBy">The issue the Proposal resolves, filed or already linked; null for the person's own pending changes.</param>
 /// <param name="ItemFiled">Whether finalize filed <paramref name="TrackedBy"/> because the Proposal resolved none.</param>
 /// <param name="TrackingProblem">Why the finalized Proposal could not be tracked, and what to run; null when it was.</param>
 public sealed record ProposalFinalizedResponse(

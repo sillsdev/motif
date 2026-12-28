@@ -14,6 +14,12 @@ The intent, comments, interpretations, questions, answers and closing notes are 
 
 Agents (MCP and `--autonomous`) must add `--interpretation <text>`: one line on how they read the request and what they did. It is kept as a dated note on the issue and a call without it is refused with `issue.interpretation-required`. A person's CLI call needs none. An MCP caller's identity includes its session, so an agent in a new session is refused `issue.not-yours` on issues it filed in an earlier one.
 
+## What the project file says about you
+
+Everything an issue holds is public if the project file is published. A write records who made it as `--person <name>` when a person gives one, else the `MOTIF_AGENT` or lane name, else only that a person (`cli`) or an agent (`cli-agent`) wrote it at the command line; over MCP it records the lane, agent and session. It never records the account or git identity. An agent cannot give `--person`.
+
+Writing an issue saves the project file. The restore point of an earlier Apply compares the file byte for byte, so it is refused as stale after any issue write.
+
 ## Related commands
 
 - [List issues](cmd:issue%20list) and [show one](cmd:issue%20show).
