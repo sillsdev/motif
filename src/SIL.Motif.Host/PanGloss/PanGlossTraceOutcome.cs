@@ -59,13 +59,16 @@ public abstract record PanGlossTraceOutcome
         public PanGlossMemoryKill? MemoryKill { get; init; }
     }
 
-    /// <summary>No parser ran: the executable is absent or would not start.</summary>
+    /// <summary>No parser ran: the executable is absent or would not start, or its slots stayed busy.</summary>
     public sealed record Unavailable(string Word, string Detail) : PanGlossTraceOutcome
     {
         public override string Message => Detail;
 
         /// <summary>Whether the cause is that no executable was found, rather than one that would not run.</summary>
         public bool ExecutableMissing { get; init; }
+
+        /// <summary>Whether the parser is fine and only stayed busy for as long as the caller would wait.</summary>
+        public bool SlotsBusy { get; init; }
     }
 
     /// <summary>

@@ -678,6 +678,7 @@ public static class GenerateBatchQuery
     private static CommandOutcome<GenerateBatchResponse> Failed(PanGlossOutcome outcome, string projectPath, string parserVersion) =>
         outcome switch
         {
+            _ when SlotsBusyRefusal.For(outcome, projectPath) is { } busy => CommandOutcome<GenerateBatchResponse>.Refused(busy),
             PanGlossOutcome.Cancelled => Refuse(RefusalCodes.WordTraceCancelled, FailureReason.Cancelled, "The batch was cancelled."),
             PanGlossOutcome.MemoryLimit memory => CommandOutcome<GenerateBatchResponse>.Refused(ParserMemoryRefusal.From(projectPath, memory.Kill)),
             PanGlossOutcome.Refused refused => CommandOutcome<GenerateBatchResponse>.Refused(

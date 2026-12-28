@@ -130,6 +130,9 @@ public sealed class PanGlossAssessor : IAssessor
             var outcome = await _invoker.RunAsync(new PanGlossRequest.PhonologyExamples(
                 phonologySources[0], examples.Examples, examples.Limits), "assess:phonology-examples", cancellationToken)
                 .ConfigureAwait(false);
+            // A busy parser checked nothing, so there is no outcome to record.
+            if (outcome is PanGlossOutcome.Unavailable { SlotsBusy: true })
+                throw new AssessorUnavailableException(AssessorName, outcome.Message) { SlotsBusyDetail = outcome.Message };
             return [new ProducedAssessment(AssessmentKind.PhonologyExamples,
                 BatchInvocationEvidence.DigestFile(phonologySources[0]), null, null, null, null, null,
                 new AssessmentRaw.PhonologyExamples(PhonologyAssessmentOutcome.From(outcome)))];

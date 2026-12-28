@@ -94,6 +94,9 @@ public static class GrammarCheckQuery
                 .GetAwaiter().GetResult();
             if (outcome is PanGlossOutcome.Cancelled)
                 return CommandOutcome<GrammarCheckResponse>.Refused(Cancelled(request.ProjectPath));
+            // Nothing ran, so the project's record of parser refusals stays as it was.
+            if (SlotsBusyRefusal.For(outcome, request.ProjectPath) is { } busy)
+                return CommandOutcome<GrammarCheckResponse>.Refused(busy);
             if (outcome is PanGlossOutcome.Refused compileFailure &&
                 ParserExecutionRefusal.From("grammarcheck.parser-refused", request.ProjectPath,
                     compileFailure) is { ParserDiagnostic: not null } compileRefusal)

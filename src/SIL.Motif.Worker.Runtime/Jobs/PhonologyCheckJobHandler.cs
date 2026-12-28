@@ -73,6 +73,8 @@ public sealed class PhonologyCheckJobHandler(MotifDatabase database, BaselineRep
                 "phonology-check", cancellationToken).ConfigureAwait(false);
             if (invocation is PanGlossOutcome.Cancelled)
                 return Failure(JobFailureCategory.Cancellation, "The phonology check was cancelled.");
+            if (invocation is PanGlossOutcome.Unavailable { SlotsBusy: true })
+                return Failure(JobFailureCategory.Infrastructure, invocation.Message);
             outcome = PhonologyAssessmentOutcome.From(invocation);
         }
         catch (PhonologyInfrastructureException exception)

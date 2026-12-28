@@ -251,6 +251,8 @@ public static class WordTraceQuery
                     ? ParserExecutionRefusal.From(RefusalCodes.WordTraceParserRefused, request.ProjectPath, failure)
                     : new Refusal("wordtrace.parser-refused", FailureReason.Refused, declined.Detail,
                         parserDiagnostic: ParserCompileDiagnosticReader.Read(declined.Detail))),
+            PanGlossTraceOutcome.Unavailable { SlotsBusy: true } busy => CommandOutcome<WordTraceResponse>.Refused(
+                SlotsBusyRefusal.From(busy.Detail, request.ProjectPath)),
             PanGlossTraceOutcome.Unavailable unavailable => CommandOutcome<WordTraceResponse>.Refused(new Refusal(
                 "wordtrace.parser-unavailable", FailureReason.Refused, unavailable.Detail,
                 ParserNotFoundFact.Mark(null, unavailable.ExecutableMissing))),

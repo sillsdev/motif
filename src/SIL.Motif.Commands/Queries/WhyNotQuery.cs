@@ -106,6 +106,7 @@ public static class WhyNotQuery
     internal static CommandOutcome<WhyNotResponse> Shape(
         PanGlossOutcome outcome, string projectPath, string word, IReadOnlyList<WhyNotCandidate> candidates, string tracedAgainst)
     {
+        if (SlotsBusyRefusal.For(outcome, projectPath) is { } busy) return CommandOutcome<WhyNotResponse>.Refused(busy);
         switch (outcome)
         {
             case PanGlossOutcome.Completed completed:

@@ -46,6 +46,7 @@ public sealed class PanGlossTracer : IPanGlossTracer
             PanGlossOutcome.Unavailable unavailable => new PanGlossTraceOutcome.Unavailable(word, unavailable.Message)
             {
                 ExecutableMissing = unavailable.ExecutableMissing,
+                SlotsBusy = unavailable.SlotsBusy,
             },
             _ => new PanGlossTraceOutcome.Incomplete(word, null, null, outcome.Message),
         };
