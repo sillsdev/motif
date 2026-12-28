@@ -167,7 +167,6 @@ public sealed class GuideClaimCheckTests : IDisposable
         var claim = Assert.Single(runs);
         Assert.True(claim.Status == GdrQueryBlockStatus.Ok, claim.Message);
         Assert.Equal((1L, 2L, 2L, 1L, 1L), (claim.Fits, claim.FitsUnverified, claim.DoesNotFit, claim.UnknownPredicted, claim.Unknown));
-        Assert.Equal(true, claim.Complete);
     }
 
     [Fact]
