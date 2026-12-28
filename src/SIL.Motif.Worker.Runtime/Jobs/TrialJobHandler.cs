@@ -81,7 +81,7 @@ public sealed record TrialJobInput(
     [JsonPropertyName("defaultSelection"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public FrozenDefaultSelection? DefaultSelection { get; init; }
 
-    /// <summary>True when the Trial was queued foreground-only: it queues no Parsimony job after it commits.</summary>
+    /// <summary>True when the Trial was queued foreground-only: no other job is queued while it runs.</summary>
     [JsonPropertyName("noBackground")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool NoBackground { get; init; }
@@ -261,7 +261,6 @@ internal sealed class TrialJobHandler
     }
 
     /// <summary>Called once a Trial has committed, with the Baseline it measured; its failures are only reported.</summary>
-    internal Action<ClaimedJob, BaselineToken>? AfterCommit { get; set; }
 
     /// <summary>The parse admission the caller already holds, which the handler then releases.</summary>
     internal Func<SIL.Motif.Host.Store.ProjectParseLease?>? TakeHeldParseLease { get; set; }
@@ -323,7 +322,7 @@ internal sealed class TrialJobHandler
         using var budget = new PausableBudget(limit, claim.ClaimElapsed);
         using var slotWaitBudget = PanGlossSlotWait.ObserveAdmissionWaits(budget.ObserveAdmissionWait);
         using var forcedBudget = BudgetStopForTests.Value?.Register(budget.Cancel);
-        using var slotLabel = PanGlossSlotWait.BeginPreservingDeadline("trial after-assess", project.FullFwDataPath);
+        using var slotLabel = PanGlossSlotWait.BeginRenewingDeadline("trial after-assess", project.FullFwDataPath);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Token);
         var progress = new BudgetProgress(TimingLanes.Current.Clock, () => budget.WaitElapsed)
         {
@@ -932,9 +931,6 @@ internal sealed class TrialJobHandler
                     }
                 }
                 reportTurn?.Dispose();
-                // Advisory follow-on work: whatever it does, the committed Trial stays as it is.
-                try { AfterCommit?.Invoke(claim, baseline.Token); }
-                catch (Exception exception) { ReportTrialMaintenanceFailure(claim.JobId, "queue Parsimony", exception); }
                 cleanupExcluded = TrialPhaseLog.Since(afterCommitStarted);
                 return null;
             }

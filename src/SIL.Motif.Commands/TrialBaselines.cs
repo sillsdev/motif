@@ -85,7 +85,9 @@ public static class TrialBaselines
                 database,
                 () => onProgress?.Invoke("Another parse is running for this project; waiting for it to finish before starting the Trial..."),
                 WaitCancelled,
-                cancellationToken);
+                cancellationToken,
+                elapsed => ProjectParseLease.BusyRefusal(elapsed,
+                    SIL.Motif.Host.PanGloss.PanGlossSlotWait.DescribeProjectHolder(request.FwDataPath), "Run the Trial again"));
             if (refusal is not null) return CommandOutcome<T>.Refused(refusal);
             using (admission!)
             {

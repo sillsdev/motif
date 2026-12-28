@@ -1,3 +1,5 @@
+using SIL.Motif.Commands;
+using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Assess;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
@@ -86,8 +88,25 @@ public sealed class AssessParseWaitTests(PristineProjectFixture pristine)
             Assert.False(outcome.Succeeded);
             Assert.Equal(RefusalCodes.ParseAlreadyRunning, outcome.Refusal!.Code);
             Assert.Equal(FailureReason.Busy, outcome.Refusal.Reason);
-            Assert.Contains("jobs list", outcome.Refusal.Message);
+            Assert.Contains("Run this again when that one ends.", outcome.Refusal.Message);
         }
+    }
+
+    [Fact]
+    public void ATrialThatWaitsPastThePatienceSaysToRunTheTrialAgain()
+    {
+        using var project = new WalkthroughProject(pristine);
+        using var database = ProjectMotifDatabase.Open(project.FwDataPath);
+        using var held = ProjectParseLease.TryAcquire(database)!;
+        using var budget = Contention.OverrideBudget(Contention.Budgets.ProjectParseQueued(TimeSpan.FromMilliseconds(300)));
+
+        var outcome = TrialBaselines.WithAdmission<object>(
+            new EnqueueTrialRequest(project.FwDataPath, MotifProductVersion.CurrentText, "proposal/one"),
+            (_, _) => throw new InvalidOperationException("must not be admitted"));
+
+        Assert.Equal(RefusalCodes.ParseAlreadyRunning, outcome.Refusal!.Code);
+        Assert.Contains("Run the Trial again when that one ends.", outcome.Refusal.Message);
+        Assert.DoesNotContain("jobs list", outcome.Refusal.Message);
     }
 
     [Fact]
