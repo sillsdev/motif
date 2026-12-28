@@ -188,6 +188,67 @@ public sealed class ApplyRestorePointTests(PristineProjectFixture pristine) : Ap
         Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.StoreRestorePointStale, restored.Refusal?.Code);
     }
 
+    [Fact]
+    public void ADraftEditedAndFinalizedAfterTheApplyKeepsItsWork()
+    {
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_fwDataPath)).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "later", null), TestActors.Person).Succeeded);
+        var applied = ApplyOne("restore-before-later");
+        Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, "later",
+            CanonicalId.FromGuid(_seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "later gloss"), TestActors.Person).Succeeded);
+        DraftRationale.Author(_fwDataPath, "later", "Clarify the first sense gloss", "Written after an Apply.");
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, "later"));
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        var before = GetRecord(finalized.Value!.ProposalId);
+
+        var restored = ApplyRestorePoint.Restore(new StoreRestorePointRequest(_fwDataPath));
+
+        Assert.True(restored.Succeeded, restored.Refusal?.Message);
+        var after = GetRecord(finalized.Value.ProposalId);
+        Assert.Equal((before.Status, before.IntentDigest), (after.Status, after.IntentDigest));
+        Assert.NotEqual("applied", GetRecord(applied).Status);
+    }
+
+    [Fact]
+    public void ADropRestoreStoppedAfterTheSwapStillNamesTheKeptFileWhenRunAgain()
+    {
+        ApplyOneWithIssues("restore-point-stopped");
+        AddIssue("Dropped by the restore");
+        var written = File.ReadAllBytes(_fwDataPath);
+        ApplyRestorePoint.FaultForTest.Value = step => { if (step == "swapped") throw new InvalidOperationException("killed"); };
+        try
+        {
+            Assert.ThrowsAny<InvalidOperationException>(() =>
+                ApplyRestorePoint.Restore(new StoreRestorePointRequest(_fwDataPath, DropIssueChanges: true)));
+        }
+        finally { ApplyRestorePoint.FaultForTest.Value = null; }
+
+        var restored = ApplyRestorePoint.Restore(new StoreRestorePointRequest(_fwDataPath));
+
+        Assert.True(restored.Succeeded, restored.Refusal?.Message);
+        Assert.Equal(written, File.ReadAllBytes(restored.Value!.KeptProjectFile!));
+        Assert.Empty(Directory.GetFiles(ApplyRestorePoint.FolderFor(_fwDataPath), "*.partial"));
+    }
+
+    [Fact]
+    public void TheCommandDropsIssueChangesOnlyWhenAskedAndSaysWhatItKept()
+    {
+        ApplyOneWithIssues("restore-point-command");
+        AddIssue("Dropped by the command");
+        var root = Path.GetDirectoryName(_fwDataPath)!;
+
+        var refused = CliInProcess.Run(root, null, false, "store", "restore-point", "--project", _fwDataPath);
+        var restored = CliInProcess.Run(root, null, false, "store", "restore-point", "--project", _fwDataPath,
+            "--drop-issue-changes");
+
+        Assert.NotEqual(0, refused.ExitCode);
+        Assert.Contains("--drop-issue-changes", refused.Error, StringComparison.Ordinal);
+        Assert.Equal(0, restored.ExitCode);
+        var kept = Assert.Single(Directory.GetFiles(ApplyRestorePoint.FolderFor(_fwDataPath), "replaced-*.fwdata"));
+        Assert.Contains("is kept at " + kept, restored.Output, StringComparison.Ordinal);
+        Assert.Contains("The restore point is used up and has been removed.", restored.Output, StringComparison.Ordinal);
+    }
+
     // Finalize files an issue and saves the project.
     private void ApplyOneWithIssues(string draft)
     {
