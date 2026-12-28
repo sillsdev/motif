@@ -180,6 +180,7 @@ public static class AssessCommand
         {
             if (cancellationToken.IsCancellationRequested)
                 return CommandOutcome<AssessCommandResponse>.Refused(Cancelled(request.ProjectPath));
+            using var slotLabel = PanGlossSlotWait.BeginUnlessLabelled("assess", project.FullFwDataPath);
             ProjectParseLease? parseLease = null;
             if (admission is null)
             {

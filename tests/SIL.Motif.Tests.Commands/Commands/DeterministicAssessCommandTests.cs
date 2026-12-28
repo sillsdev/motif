@@ -2848,6 +2848,60 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
             _managedRootsParent, scope, candidate),
     };
 
+    [Theory]
+    [InlineData(null, "assess")]
+    [InlineData("trial before-assess", "trial before-assess")]
+    public void ACommandWaitingBehindAnAssessIsToldItsPurposeAndProject(string? outer, string purpose)
+    {
+        using var seeded = NewSeededScratch();
+        string? told = null;
+        var assessor = new ProbingAssessor(NewAssessor(), async token =>
+            told = await SlotHolderProbe.WaiterMessageAsync(token));
+        using var label = outer is null ? null : PanGlossSlotWait.Begin(outer, seeded.FwDataPath);
+
+        var outcome = AssessCommand.Run(new AssessRequest(seeded.FwDataPath, AllWordforms), NewManagedRoot(),
+            assessor, NewInvoker(), null, CancellationToken.None);
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Contains($", {purpose}, project {Path.GetFullPath(seeded.FwDataPath)}, motif ", told,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ACommandWaitingBehindAnyStoreCommandsParserRunIsToldItsProject()
+    {
+        using var seeded = NewSeededScratch();
+        string? told = null;
+
+        var outcome = ProjectStoreCommand.Run(seeded.FwDataPath, "1.0.0", (_, _) =>
+        {
+            told = SlotHolderProbe.WaiterMessageAsync(CancellationToken.None).GetAwaiter().GetResult();
+            return SIL.Motif.Contract.Commands.CommandOutcome<string>.Success("");
+        });
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Contains($", assess:batch, project {Path.GetFullPath(seeded.FwDataPath)}, motif ", told,
+            StringComparison.Ordinal);
+    }
+
+    private sealed class ProbingAssessor(IAssessor inner, Func<CancellationToken, Task> probe) : IAssessor
+    {
+        public string Name => inner.Name;
+        public IReadOnlyList<AssessmentKind> SupportedKinds => inner.SupportedKinds;
+
+        public Task<IReadOnlyList<ProducedAssessment>> ProduceAsync(AssessmentScope scope,
+            string exportedCandidate, CancellationToken cancellationToken) =>
+            inner.ProduceAsync(scope, exportedCandidate, cancellationToken);
+
+        public async Task<IReadOnlyList<ProducedAssessment>> ProduceAsync(AssessmentScope scope,
+            string exportedCandidate, Action<TrialWordProgress> onProgress, Action<bool>? onAdmissionWait,
+            CancellationToken cancellationToken)
+        {
+            await probe(cancellationToken);
+            return await inner.ProduceAsync(scope, exportedCandidate, onProgress, cancellationToken);
+        }
+    }
+
     private sealed class AdmissionWaitAssessor(IAssessor inner) : IAssessor
     {
         public string Name => inner.Name;

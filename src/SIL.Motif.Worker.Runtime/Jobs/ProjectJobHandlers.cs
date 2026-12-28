@@ -39,6 +39,13 @@ public static class ProjectJobHandlers
     /// Queues the Baseline's Parsimony summary as soon as a Capture (Baseline refresh) completes. Advisory: a store
     /// or file error never fails the Capture.
     /// </summary>
+    internal static JobRunnerLoop.Handler NamingProject(string projectPath, JobRunnerLoop.Handler handler) =>
+        async (job, token) =>
+        {
+            using var named = SIL.Motif.Host.PanGloss.PanGlossSlotWait.NameProject(projectPath);
+            return await handler(job, token).ConfigureAwait(false);
+        };
+
     internal static JobRunnerLoop.Handler WithBaselineSummaryAfter(JobRunnerLoop.Handler capture, Action enqueue) =>
         async (job, token) =>
         {
@@ -139,6 +146,9 @@ public static class ProjectJobHandlers
             };
             handlers[TrialJobHandler.TrialKind] = (job, token) => trial.RunAsync(job, project, token);
         }
+
+        foreach (var kind in handlers.Keys.ToArray())
+            handlers[kind] = NamingProject(project.FullFwDataPath, handlers[kind]);
 
         var loop = new JobRunnerLoop(new JobClaims(database, parserKey: ParserIdentity.KeyOf(options.ParserPath)), workspaceKey, ownerId: ownerId,
             lease: options.Lease, poll: TimeSpan.Zero, handlers: handlers);

@@ -320,6 +320,7 @@ internal sealed class TrialJobHandler
         using var budget = new PausableBudget(limit, claim.ClaimElapsed);
         using var slotWaitBudget = PanGlossSlotWait.ObserveAdmissionWaits(budget.ObserveAdmissionWait);
         using var forcedBudget = BudgetStopForTests.Value?.Register(budget.Cancel);
+        using var slotLabel = PanGlossSlotWait.BeginPreservingDeadline("trial after-assess", project.FullFwDataPath);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Token);
         var progress = new BudgetProgress(TimingLanes.Current.Clock, () => budget.WaitElapsed)
         {

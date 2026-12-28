@@ -34,6 +34,14 @@ public sealed class PanGlossSlotHolderTests : IDisposable
     }
 
     [Fact]
+    public void AHolderWithNoProjectNamesNone()
+    {
+        var holder = Holder() with { ProjectPath = "" };
+
+        Assert.Equal("pid 4242, grammar-health, motif abc123, held 30 s", holder.Describe(holder.TakenUtc.AddSeconds(30)));
+    }
+
+    [Fact]
     public void ARecordForADeadProcessIsStale()
     {
         Holder().Write(RecordPath);

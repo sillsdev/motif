@@ -687,6 +687,46 @@ public sealed partial class TrialJobHandlerTests : IDisposable
         Assert.Equal(JobStatus.Cancelled, outcome!.Status);
     }
 
+    [Fact]
+    public async Task ACommandWaitingBehindATrialsAfterMeasurementIsToldItsProjectAndTheDeadlineStays()
+    {
+        using var lanes = new ProjectLaneRegistry(_ => _token);
+        string? told = null;
+        PanGlossSlotWait.Scope? during = null;
+        var assessor = new SlotWaitingAssessor(async (_, _, token) =>
+        {
+            during = PanGlossSlotWait.Current;
+            told = await SlotHolderProbe.WaiterMessageAsync(token);
+        });
+        var proposalId = CanonicalId.Mint("proposal/");
+        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "after holder");
+        SaveCommittedProposal(proposalId, proposalJson);
+        var job = CreateTrialJob(proposalJson, [UnanalysedWordform]);
+        using var before = PanGlossSlotWait.Begin("trial before-assess", _project.FullFwDataPath, TimeSpan.FromHours(1));
+        var deadline = PanGlossSlotWait.Current!.DeadlineTimestamp;
+
+        await BuildHandler(lanes, assessor).RunAsync(new ClaimedJob(_jobs, job), _project, CancellationToken.None);
+
+        Assert.Contains($", trial after-assess, project {_project.FullFwDataPath}, motif ", told, StringComparison.Ordinal);
+        Assert.Equal(deadline, during!.DeadlineTimestamp);
+        Assert.Equal(TimeSpan.FromHours(1), during.Timeout);
+    }
+
+    [Fact]
+    public async Task ACommandWaitingBehindAnyJobsParserRunIsToldItsProject()
+    {
+        string? told = null;
+        var handler = ProjectJobHandlers.NamingProject(_project.FullFwDataPath, async (_, token) =>
+        {
+            told = await SlotHolderProbe.WaiterMessageAsync(token);
+            return null;
+        });
+
+        await handler(null!, CancellationToken.None);
+
+        Assert.Contains($", assess:batch, project {_project.FullFwDataPath}, motif ", told, StringComparison.Ordinal);
+    }
+
     private sealed class SlotWaitingAssessor(
         Func<AssessmentScope.Words, Action<bool>?, CancellationToken, Task> run) : IAssessor
     {

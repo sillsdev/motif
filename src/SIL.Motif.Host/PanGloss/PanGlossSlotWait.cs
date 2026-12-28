@@ -13,7 +13,8 @@ public static class PanGlossSlotWait
     private static readonly AsyncLocal<Scope?> Ambient = new();
 
     /// <summary>The caller's purpose and project, and the one deadline (a Stopwatch timestamp) for all its slot waits.</summary>
-    internal sealed record Scope(string Purpose, string ProjectPath, TimeSpan? Timeout, long? DeadlineTimestamp = null);
+    /// <remarks>A null purpose keeps each run's own label and adds only the project.</remarks>
+    internal sealed record Scope(string? Purpose, string ProjectPath, TimeSpan? Timeout, long? DeadlineTimestamp = null);
 
     private static readonly AsyncLocal<PanGlossAdmissionLog?> AmbientLog = new();
     private static readonly AsyncLocal<Action<bool>?> AmbientWaitObserver = new();
@@ -93,6 +94,18 @@ public static class PanGlossSlotWait
     {
         var previous = Ambient.Value;
         Ambient.Value = new Scope(purpose, projectPath, previous?.Timeout, previous?.DeadlineTimestamp);
+        return new Restore(previous);
+    }
+
+    /// <summary>Labels queued runs unless a caller has already named its purpose, keeping any ambient deadline.</summary>
+    internal static IDisposable BeginUnlessLabelled(string purpose, string projectPath) =>
+        Ambient.Value?.Purpose is null ? BeginPreservingDeadline(purpose, projectPath) : new Restore(Ambient.Value);
+
+    /// <summary>Gives queued runs a project to record when no enclosing scope has one.</summary>
+    internal static IDisposable NameProject(string projectPath)
+    {
+        var previous = Ambient.Value;
+        Ambient.Value = previous ?? new Scope(null, projectPath, null);
         return new Restore(previous);
     }
 

@@ -158,8 +158,9 @@ internal sealed record PanGlossSlotHolder(
     {
         var held = nowUtc - TakenUtc;
         var seconds = Math.Max(0, (long)held.TotalSeconds);
+        var project = ProjectPath.Length == 0 ? "" : $"project {ProjectPath}, ";
         return string.Create(CultureInfo.InvariantCulture,
-            $"pid {Pid}, {Purpose}, project {ProjectPath}, motif {SourceSha}, held {seconds} s");
+            $"pid {Pid}, {Purpose}, {project}motif {SourceSha}, held {seconds} s");
     }
 
     private static string Cap(string value) =>
