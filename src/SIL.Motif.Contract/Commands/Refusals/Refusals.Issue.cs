@@ -13,6 +13,8 @@ public static partial class RefusalCodes
     public const string IssueParentOpenChild = "issue.parent-open-child";
     public const string IssueAlreadyClosed = "issue.already-closed";
     public const string IssueNotYours = "issue.not-yours";
+    /// <summary>The number an add asked for is already held.</summary>
+    public const string IssueNumberTaken = "issue.number-taken";
     /// <summary>An agent's write names no interpretation: how it read the request and what it did.</summary>
     public const string IssueInterpretationRequired = "issue.interpretation-required";
     /// <summary>A value an issue's data block would hold has a line break, which the block cannot carry.</summary>
@@ -35,6 +37,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.IssueParentOpenChild, FailureReason.Refused, Command("issue list", Caller("project"))),
         Spec(RefusalCodes.IssueAlreadyClosed, FailureReason.Refused, Command("issue add", Caller("project"))),
         Spec(RefusalCodes.IssueNotYours, FailureReason.Refused, Command("issue list", Caller("project"))),
+        Spec(RefusalCodes.IssueNumberTaken, FailureReason.Refused, Command("issue list", Caller("project"))),
         Spec(RefusalCodes.IssueInterpretationRequired, FailureReason.InvalidArgument, NextStep.Repeat()),
         Spec(RefusalCodes.IssueValueHasLineBreak, FailureReason.InvalidArgument, NextStep.Repeat()),
         Spec(RefusalCodes.IssueDataMalformed, FailureReason.Refused),

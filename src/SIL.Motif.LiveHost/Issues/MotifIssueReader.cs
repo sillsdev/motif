@@ -48,7 +48,7 @@ public sealed record MotifIssueData(IReadOnlyDictionary<string, string> Values)
     public static readonly IReadOnlyList<string> KeyOrder =
     [
         "by", "filed-by", "session", "updated-by", "scope", "wordset", "words", "effect", "rung", "rung-tried", "cites", "question",
-        "labels", "links", "closed-ref", "closed-guide", "closed-by", "closed-utc",
+        "labels", "links", "numbered", "closed-ref", "closed-guide", "closed-by", "closed-utc",
     ];
 
     /// <summary>The keys a block may hold; anything else is refused, so a typo is never silently kept.</summary>

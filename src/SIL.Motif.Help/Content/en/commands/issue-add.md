@@ -1,6 +1,6 @@
 # Add an issue
 
-Adds an issue to the FieldWorks project: a change to make or, with --question, a question to answer. It returns the next BI-n number, the highest in the project plus one. The issue is a Notebook record, so FieldWorks shows it and one undo takes it back.
+Adds an issue to the FieldWorks project: a change to make or, with --question, a question to answer. It returns the next BI-n number, one more than the highest in the project, closed issues included. The issue is a Notebook record, so FieldWorks shows it and one undo takes it back.
 
 ## Example
 
@@ -13,6 +13,10 @@ An issue is separate from a Proposal, as an issue is from a pull request: it nev
 The intent, comments, interpretations, questions, answers and closing notes are all FieldWorks Markdown: several paragraphs, bold, `[text]{ws=es}` and links such as `[a phoneme](/objects/<guid>)` are kept as styled runs and links in the record. Motif's own words in front (the date and author, a role, a Proposal name) are plain text and never read as Markdown. A raw `<`, as in `<ti>`, is kept as typed. Text that is not valid FieldWorks Markdown is refused with `issue.invalid` before anything is written; to write a character such as `*`, `_`, `[`, a backtick or a backslash as itself, put a backslash before it. Links between issues also appear in FieldWorks as See Also references. Two writers on one project take turns: a write waits up to 5 s for the other, then is refused with `project.in-use`.
 
 Agents (MCP and `--autonomous`) must add `--interpretation <text>`: one line on how they read the request and what they did. It is kept as a dated note on the issue and a call without it is refused with `issue.interpretation-required`. A person's CLI call needs none. An MCP caller's identity includes its session, so an agent in a new session is refused `issue.not-yours` on issues it filed in an earlier one.
+
+## Keeping a number
+
+`--number <n>` adds the issue as BI-n, for an item that had that number before. It is refused with `issue.number-taken` when any issue, open or closed, holds it, and with `issue.invalid` outside 1 to 999999. Proposals that linked the old BI-n from the backlog of an earlier build then link to this issue, and the answer says how many; without `--number` nothing is taken over. If the project is saved but the links cannot be moved, the answer says why. Run the same add again with the same number and title: it adds nothing and moves the links.
 
 ## What the project file says about you
 

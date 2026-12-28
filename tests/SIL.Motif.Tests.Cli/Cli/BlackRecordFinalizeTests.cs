@@ -618,4 +618,163 @@ public sealed class BlackRecordFinalizeTests : IDisposable
             ],
         }, stems: stems, morphTypes: morphTypes));
     }
+
+    // A link as the backlog of an earlier build stored it: the item's number as text.
+    private void StoreLink(string proposalId, string kind, string reference)
+    {
+        using var database = ProjectMotifDatabase.Open(Project);
+        new BacklogRepository(database).AddLink(proposalId, kind, reference, null, "cli:someone");
+    }
+
+    private IReadOnlyList<string> StoredRefs(string proposalId)
+    {
+        using var database = ProjectMotifDatabase.Open(Project);
+        return new BacklogRepository(database).LinksOf(proposalId).Select(link => link.Ref).ToList();
+    }
+
+    private IssueResponse AddIssue(string title, int? number = null)
+    {
+        var added = IssueCommands.Add(new AddIssueRequest(Project, V, title, Number: number), TestActors.Person);
+        Assert.True(added.Succeeded, added.Refusal?.Message);
+        return added.Value!;
+    }
+
+    private IReadOnlyList<IssueLinkItem> ProposalLinks(string proposalId) =>
+        ProposalCommands.Show(new ShowProposalRequest(Project, V, proposalId), TestActors.Person).Value!.Links ?? [];
+
+    private string ReadyDraft(string name)
+    {
+        var id = GlossDraft(name);
+        Assert.True(Black(name, rung: 3, section: "3.1", tried: ["1:a", "2:b"]).Succeeded);
+        return id;
+    }
+
+    [Fact]
+    public void AnOldBacklogNumberNeverMatchesAnIssueInTheProject()
+    {
+        var id = ReadyDraft("old");
+        AddIssue("An unrelated plan");
+        StoreLink(id, "resolves", "BI-1");
+
+        var finalized = Finalize("old");
+
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        Assert.False(finalized.Value!.ItemFiled);
+        Assert.Null(finalized.Value.TrackedBy);
+        Assert.Contains("--number 1", finalized.Value.TrackingProblem, StringComparison.Ordinal);
+        var item = Item("BI-1");
+        Assert.Null(item.Rung);
+        Assert.Empty(item.Proposals ?? []);
+        var link = Assert.Single(ProposalLinks(id));
+        Assert.Equal("BI-1", link.Ref);
+        Assert.True(link.NotInProject);
+        Assert.Single(Issues());
+    }
+
+    [Fact]
+    public void AProposalLinkToAnIssueIsStoredByItsRecordAndShownByNumber()
+    {
+        var id = GlossDraft("guid");
+        var issue = AddIssue("Plan").Item;
+
+        foreach (var request in new[]
+                 {
+                     new LinkProposalRequest(Project, V, id, Resolves: "BI-1"), new LinkProposalRequest(Project, V, id, BlockedBy: "bi-1"),
+                     new LinkProposalRequest(Project, V, id, FoundDuring: "BI-1"), new LinkProposalRequest(Project, V, id, FollowUpOf: "BI-1"),
+                 })
+            Assert.True(ProposalMetaCommands.LinkProposal(request, TestActors.Person).Succeeded);
+
+        Assert.All(StoredRefs(id), reference => Assert.Equal(issue.RecordId, reference));
+        Assert.All(ProposalLinks(id), link => Assert.Equal(("BI-1", false), (link.Ref, link.NotInProject)));
+        Assert.True(ProposalMetaCommands.UnlinkProposal(new UnlinkProposalRequest(Project, V, id, Resolves: "BI-1"),
+            TestActors.Person).Succeeded);
+        Assert.DoesNotContain(ProposalLinks(id), link => link.Kind == "resolves");
+    }
+
+    [Fact]
+    public void AnAgentsFinalizeLeavesAnotherPersonsIssueAlone()
+    {
+        var drafted = ProposalCommands.New(new NewDraftRequest(Project, V, "theirs", "Gloss theirs"), TestActors.Agent);
+        Assert.True(drafted.Succeeded, drafted.Refusal?.Message);
+        var glossed = ProposalCommands.AddSetGloss(
+            new AddSetGlossRequest(Project, V, "theirs", _senseTarget, "en", "hello"), TestActors.Agent);
+        Assert.True(glossed.Succeeded, glossed.Refusal?.Message);
+        var id = ProposalCommands.Show(new ShowProposalRequest(Project, V, "theirs"), TestActors.Agent).Value!.ProposalId;
+        Assert.True(ProposalTexts.SetRationale(new SetRationaleRequest(Project, V, id, "Changes a gloss.")).Succeeded);
+        Assert.True(ProposalCommands.SetBlackRecord(new SetBlackRecordRequest(Project, V, "theirs", 3, "3.1", ["1:a", "2:b"]),
+            TestActors.Agent).Succeeded);
+        AddIssue("A person's plan");
+        Assert.True(ProposalMetaCommands.LinkProposal(new LinkProposalRequest(Project, V, id, Resolves: "BI-1"),
+            TestActors.Person).Succeeded);
+
+        var finalized = ProposalCommands.Finalize(new FinalizeRequest(Project, V, "theirs"), TestActors.Agent);
+
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        Assert.Contains("BI-1", finalized.Value!.TrackingProblem, StringComparison.Ordinal);
+        Assert.Null(Item("BI-1").Rung);
+        Assert.Single(Issues());
+    }
+
+    [Fact]
+    public void ABusyStoreAfterFinalizeIsATrackingProblemAndNotARefusal()
+    {
+        ReadyDraft("busy");
+        using var busy = IssueCommands.BeforeLinkRead.Set(() => throw new Microsoft.Data.Sqlite.SqliteException("database is locked", 5));
+
+        var finalized = Finalize("busy");
+
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        Assert.Contains("database is locked", finalized.Value!.TrackingProblem, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnIssueAddedUnderItsOldNumberTakesOverTheLinksThatNameIt()
+    {
+        var id = ReadyDraft("kept");
+        StoreLink(id, "resolves", "BI-7");
+        StoreLink(id, "found-during", "BI-8");
+
+        var added = AddIssue("Kept plan", number: 7);
+
+        Assert.Equal("BI-7", added.Item.Id);
+        Assert.Contains("1 Proposal", added.Note, StringComparison.Ordinal);
+        Assert.Equal(id, Assert.Single(Item("BI-7").Proposals!).Id);
+        Assert.Contains(added.Item.RecordId, StoredRefs(id));
+        Assert.Contains("BI-8", StoredRefs(id));
+        Assert.Equal("BI-7", Finalize("kept").Value!.TrackedBy);
+        Assert.Equal(3, Item("BI-7").Rung);
+    }
+
+    [Fact]
+    public void AnIssueAddedWithoutANumberTakesOverNothing()
+    {
+        var id = GlossDraft("none");
+        StoreLink(id, "resolves", "BI-1");
+
+        AddIssue("A new plan");
+
+        Assert.Equal(["BI-1"], StoredRefs(id));
+        Assert.Empty(Item("BI-1").Proposals ?? []);
+    }
+
+    [Fact]
+    public void ATakeoverThatFailsIsFinishedByRepeatingTheAdd()
+    {
+        var id = GlossDraft("half");
+        StoreLink(id, "resolves", "BI-7");
+
+        IssueResponse first;
+        using (IssueCommands.BeforeLinkTakeover.Set(() => throw new Microsoft.Data.Sqlite.SqliteException("database is locked", 5)))
+            first = AddIssue("Kept plan", number: 7);
+        Assert.Contains("issue add --number 7", first.Note, StringComparison.Ordinal);
+        Assert.Equal(["BI-7"], StoredRefs(id));
+
+        var again = AddIssue("Kept plan", number: 7);
+
+        Assert.Contains("1 Proposal", again.Note, StringComparison.Ordinal);
+        Assert.Equal([first.Item.RecordId], StoredRefs(id));
+        Assert.Single(Issues());
+        Assert.Equal("issue.number-taken",
+            IssueCommands.Add(new AddIssueRequest(Project, V, "Kept plan", Number: 7), TestActors.Person).Refusal!.Code);
+    }
 }

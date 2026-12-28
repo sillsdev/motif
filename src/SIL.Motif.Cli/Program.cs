@@ -3272,11 +3272,12 @@ try
             switch (issueName)
             {
                 case "issue add":
+                    if (Given("number") is { } wanted && Number(wanted) is null) return Usage(UsageLineFor(issueName), asJson);
                     result = RenderCommand(IssueCommands.Add(new AddIssueRequest(issueProject, CliProductVersion(), Given("title")!,
                         Given("intent"), Given("parent"), Number(Given("at")), Given("scope"), Given("word-set"),
                         Names(Given("words")), Given("effect"), Number(Given("rung")), Given("guide"), Names(Given("label")),
                         Names(Given("blocked-by")), Names(Given("cite")), issueParsed.GetFlag("question"), RungsTried(),
-                        Given("interpretation"), Given("person")), actor));
+                        Given("interpretation"), Given("person"), Number(Given("number"))), actor));
                     break;
                 case "issue list":
                     int? issueLimit = null;

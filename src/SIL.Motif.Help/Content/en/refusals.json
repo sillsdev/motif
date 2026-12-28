@@ -253,7 +253,7 @@
   },
   "store.restore-point-missing": {"why": "The project has no restore point: Apply writes one each time it changes the project. Nothing was changed; a person can restore a `store backup` with `store restore` instead.", "source": "Hand-written from the Apply restore point behavior."},
   "store.restore-point-stale": {
-    "why": "The project changed after the Apply the restore point belongs to (a later edit, Send/Receive or Apply), so restoring would lose that work. Nothing was changed. Tell the person; do not retry.",
+    "why": "The project changed after the Apply the restore point belongs to (a later edit, Send/Receive, Apply, issue write or finalize), so restoring would lose that work. Nothing was changed. Tell the person; do not retry.",
     "source": "Hand-written from the Apply restore point behavior."
   },
   "store.restore-point-rows-failed": {
@@ -758,6 +758,7 @@
   "issue.close-outcome-required": {"why": "Closing needs exactly one outcome: --done, --answer TEXT or --drop REASON. Give one and repeat the call.", "source": "Hand-written from the issue design."},
   "issue.parent-open-child": {"why": "The issue has open children, so it cannot be closed yet. Close or move the children first (issue list --parent BI-n shows them); a drop may use --cascade to drop them with it.", "source": "Hand-written from the issue design."},
   "issue.already-closed": {"why": "The issue is closed (Done, Answered or Dropped), and a closed issue takes no more links or outcomes. Add a new issue that is a follow-up of it instead.", "source": "Hand-written from the issue design."},
+  "issue.number-taken": {"why": "Every issue number names one issue, open or closed, so an add cannot take one that is held. Pick the number the item had before, or leave --number out for the next free one.", "source": "Hand-written from the issue design."},
   "issue.not-yours": {"why": "An agent may change only issues it created (attribution, not proof of identity). Add a note with issue comment, ask the person to make the change, or add a new issue that is a follow-up of this one.", "source": "Hand-written from the issue design."},
   "issue.interpretation-required": {"why": "An agent's write must say how it read the request: add --interpretation with one line of what you understood and did. It is kept as a dated note on the issue.", "source": "Hand-written from the issue design."},
   "issue.value-has-line-break": {"why": "An issue's title, text or data value is one line, and this one holds a line break. Remove the break (put each paragraph in its own call) and repeat the call.", "source": "Hand-written from the issue design."},

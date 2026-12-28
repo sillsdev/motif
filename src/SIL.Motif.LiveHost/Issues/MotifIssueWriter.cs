@@ -16,10 +16,11 @@ namespace SIL.Motif.LiveHost.Issues;
 /// <param name="By">Who files it, recorded as a claim and not proof.</param>
 /// <param name="Session">The session it was filed in, or null.</param>
 /// <param name="Data">Further data keys (scope, words, labels, links, ...).</param>
+/// <param name="Number">The number to file it under, which no issue may hold; the next one when null.</param>
 /// <param name="PlainIntent">The intent is Motif's own wording, stored as it stands and not read as FieldWorks Markdown.</param>
 public sealed record MotifIssueNew(
     string Title, string? Intent, Guid? Parent, int? At, string By, string? Session, IReadOnlyDictionary<string, string> Data,
-    bool PlainIntent = false);
+    bool PlainIntent = false, int? Number = null);
 
 /// <summary>How a close ends an issue.</summary>
 public static class MotifIssueStatuses
@@ -90,6 +91,11 @@ public sealed class MotifIssueEditor
     /// <summary>The next number: one more than the highest held, counting closed issues and leaving gaps alone.</summary>
     public int NextNumber() => (Tree.All.Where(node => node.Number is not null).Select(node => node.Number!.Value).DefaultIfEmpty(0).Max()) + 1;
 
+    /// <summary>The refusal for a number an issue already holds.</summary>
+    public static MotifIssueWriteException NumberTaken(int number) => new(RefusalCodes.IssueNumberTaken,
+        $"BI-{number} is already held by an issue, open or closed. See it with 'motif issue show BI-{number}', or leave --number out.",
+        new Dictionary<string, string> { ["itemId"] = $"BI-{number}" });
+
     /// <summary>Creates an issue and returns it as stored.</summary>
     public MotifIssueNode Add(MotifIssueNew spec)
     {
@@ -97,7 +103,8 @@ public sealed class MotifIssueEditor
         OneLine("title", spec.Title);
         var tree = Tree;
         var siblings = SiblingsOf(tree, spec.Parent);
-        var number = NextNumber();
+        var number = spec.Number ?? NextNumber();
+        if (tree.All.Any(node => node.Number == number)) throw NumberTaken(number);
         var guid = Guid.NewGuid();
         var data = new Dictionary<string, string>(spec.Data, StringComparer.Ordinal) { ["by"] = spec.By };
         if (spec.Session is { Length: > 0 }) data["session"] = spec.Session;

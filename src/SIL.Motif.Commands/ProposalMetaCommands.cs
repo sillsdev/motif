@@ -76,27 +76,27 @@ public static class ProposalMetaCommands
                     if (!IssueCommands.IsMine(item, IssueAuthor.From(actor, null)))
                         return Refused<ProposalMetaResponse>(RefusalCodes.IssueNotYours, FailureReason.Refused,
                             $"{item.DisplayId} was filed by someone else; an agent links only its own issues.", item.DisplayId);
-                    value = item.DisplayId;
+                    value = item.Guid.ToString();
                     break;
                 case BacklogLinkKinds.BlockedBy:
                     if (ItemPattern.IsMatch(value))
                     {
                         if (Find(tree, value) is not { } blocker) return NotFound<ProposalMetaResponse>(value);
-                        value = blocker.DisplayId;
+                        value = blocker.Guid.ToString();
                     }
                     break;
                 case BacklogLinkKinds.FoundDuring:
                     if (ItemPattern.IsMatch(value))
                     {
                         if (Find(tree, value) is not { } during) return NotFound<ProposalMetaResponse>(value);
-                        value = during.DisplayId;
+                        value = during.Guid.ToString();
                     }
                     else if (repository.FindProposal(value) is { } other) value = other.ProposalId;
                     else if (!LooksExternal(value)) return NotFound<ProposalMetaResponse>(value);
                     break;
                 case BacklogLinkKinds.FollowUpOf:
                     if (Find(tree, value) is not { } origin) return NotFound<ProposalMetaResponse>(value);
-                    value = origin.DisplayId;
+                    value = origin.Guid.ToString();
                     break;
                 case BacklogLinkKinds.Guide:
                     if (!GuidePattern.IsMatch(value)) return Invalid<ProposalMetaResponse>("A Guide section id looks like GDR-48.");
@@ -118,7 +118,7 @@ public static class ProposalMetaCommands
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(actor);
-        return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) =>
+        return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
             var given = ProposalGiven(request.Resolves, request.BlockedBy, request.FoundDuring, request.FollowUpOf, request.Guide, request.NeedsDecision);
             if (given.Count != 1)
@@ -137,7 +137,13 @@ public static class ProposalMetaCommands
                     .ToList();
                 foreach (var link in open) removed |= repository.ClearDecision(id, link.Ref, Clean(request.Answer));
             }
-            else removed = repository.RemoveLink(id, kind, value);
+            else
+            {
+                removed = repository.RemoveLink(id, kind, value);
+                // A BI-n names the record the link holds, as well as any old text link of that number.
+                if (NamesAnIssue(kind) && Find(ItemPattern.IsMatch(value) ? IssueCommands.TryReadTree(project) : null, value) is { } named)
+                    removed |= repository.RemoveLink(id, kind, named.Guid.ToString());
+            }
             if (!removed) return NotFound<ProposalMetaResponse>($"{kind} {value}");
             return ProposalShown(database, id, $"Unlinked {id}.");
         });
@@ -149,19 +155,35 @@ public static class ProposalMetaCommands
         var repository = new BacklogRepository(database);
         var links = repository.AllLinks().ToLookup(link => link.OwnerId, StringComparer.OrdinalIgnoreCase);
         var labels = repository.AllItemLabels();
-        // Read only when a link names an issue as a blocker, which clears when that issue is closed.
+        var proposals = new Lazy<Func<string, bool>>(() => reference => repository.FindProposal(reference) is not null);
+        // Read only when a link names an issue.
         var tree = new Lazy<MotifIssueTree?>(() => IssueCommands.TryReadTree(database.Project));
         return id =>
         {
-            var views = links[id].Select(link => LinkView(link, tree)).ToList();
+            var views = links[id].Select(link => LinkView(link, tree, proposals)).ToList();
             return new ProposalMetaView(id, labels[id].ToList(), views, views.Any(link => link.Kind == BacklogLinkKinds.BlockedBy && !link.Cleared));
         };
     }
 
-    private static IssueLinkItem LinkView(BacklogLinkRow link, Lazy<MotifIssueTree?> tree) => new(link.Kind, link.Ref,
-        link.Kind is BacklogLinkKinds.BlockedBy or BacklogLinkKinds.FoundDuring or BacklogLinkKinds.FollowUpOf && !ItemPattern.IsMatch(link.Ref),
-        link.Text, link.ClearedUtc is not null || (link.Kind == BacklogLinkKinds.BlockedBy && ItemPattern.IsMatch(link.Ref) &&
-            Find(tree.Value, link.Ref) is { } blocker && MotifIssueStatuses.IsClosed(blocker.Status)), link.Answer);
+    // An issue link holds the record GUID; BI-n text from an earlier build is never matched.
+    private static IssueLinkItem LinkView(BacklogLinkRow link, Lazy<MotifIssueTree?> tree, Lazy<Func<string, bool>> isProposal)
+    {
+        var (reference, missing, closed) = (link.Ref, false, false);
+        var issueLink = NamesAnIssue(link.Kind);
+        var record = Guid.Empty;
+        var held = issueLink && Guid.TryParse(link.Ref, out record);
+        if (held && tree.Value?.All.FirstOrDefault(node => node.Guid == record) is { } issue)
+            (reference, closed) = (issue.DisplayId, MotifIssueStatuses.IsClosed(issue.Status));
+        else if (issueLink && ItemPattern.IsMatch(link.Ref)) missing = true;
+        else if (held) missing = tree.Value is not null && !(link.Kind == BacklogLinkKinds.FoundDuring && isProposal.Value(link.Ref));
+        var external = link.Kind is BacklogLinkKinds.BlockedBy or BacklogLinkKinds.FoundDuring or BacklogLinkKinds.FollowUpOf &&
+            !held && !ItemPattern.IsMatch(link.Ref);
+        return new IssueLinkItem(link.Kind, reference, external, link.Text,
+            link.ClearedUtc is not null || (link.Kind == BacklogLinkKinds.BlockedBy && closed), link.Answer) { NotInProject = missing };
+    }
+
+    private static bool NamesAnIssue(string kind) =>
+        kind is BacklogLinkKinds.Resolves or BacklogLinkKinds.BlockedBy or BacklogLinkKinds.FoundDuring or BacklogLinkKinds.FollowUpOf;
 
     // The Proposal a name or id means, or a refusal: not found, or not the caller's own over MCP.
     private static Refusal? OwnProposal(MotifDatabase database, BacklogRepository repository, string name, Actor actor, out string id)

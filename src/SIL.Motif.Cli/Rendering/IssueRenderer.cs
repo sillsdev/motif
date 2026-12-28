@@ -49,7 +49,7 @@ internal static class IssueRenderer
 
     /// <summary>A link on a Proposal in words; the Proposal is the subject, so a resolves link reads outward.</summary>
     public static string ProposalLinkText(IssueLinkItem link) =>
-        link.Kind == "resolves" ? $"Resolves {link.Ref}" : LinkText(link);
+        (link.Kind == "resolves" ? $"Resolves {link.Ref}" : LinkText(link)) + (link.NotInProject ? " (not in this project)" : "");
 
     public static string RenderList(IssueListResponse response)
     {

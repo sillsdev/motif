@@ -234,13 +234,17 @@ public static partial class ProposalCommands
     private static (string? ItemId, bool Filed, string? Problem) TrackInIssues(MotifDatabase database, ProposalRecord draftRecord,
         DraftDocument draft, BlackRecordView black, string fwDataPath, Actor actor)
     {
-        var linked = new BacklogRepository(database).LinksOf(draftRecord.ProposalId.Value)
-            .Where(link => link.Kind == BacklogLinkKinds.Resolves && link.ClearedUtc is null)
-            .Select(link => link.Ref).ToList();
+        IReadOnlyList<string> Linked()
+        {
+            IssueCommands.BeforeLinkRead.Value?.Invoke();
+            return new BacklogRepository(database).LinksOf(draftRecord.ProposalId.Value)
+                .Where(link => link.Kind == BacklogLinkKinds.Resolves && link.ClearedUtc is null)
+                .Select(link => link.Ref).ToList();
+        }
         var mechanism = black.Kind == BlackRecords.Mechanism;
         return IssueCommands.TrackFinalized(fwDataPath, new IssueCommands.FinalizedProposal(
             draftRecord.ProposalId.Value, draft.Label!.Trim(),
             $"{ChangeVocabulary.Summary(draft.Operations)}. {BlackRecords.Describe(black)}.", black.Rung,
-            BlackRecords.TriedRungs(black), black.Section is null ? null : $"Black {black.Section}", mechanism, linked), actor);
+            BlackRecords.TriedRungs(black), black.Section is null ? null : $"Black {black.Section}", mechanism, Linked), actor);
     }
 }

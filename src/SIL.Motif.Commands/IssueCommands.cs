@@ -24,6 +24,7 @@ public static partial class IssueCommands
     private static readonly string[] Effects = ["gain", "change", "lose"];
     private static readonly string[] Outcomes = ["done", "answered", "dropped"];
     private const string CiteSeparator = " | ";
+    private const int HighestGivenNumber = 999_999;
 
     // ---- Writes -------------------------------------------------------------------------------------------------
 
@@ -38,14 +39,24 @@ public static partial class IssueCommands
             return Invalid<IssueResponse>("The effect is gain, change or lose.");
         if (request.Rung is < 1 || request.RungTried?.Any(rung => rung < 1) == true) return Invalid<IssueResponse>("A rung counts from 1.");
         if (request.At is < 1) return Invalid<IssueResponse>("The position counts from 1.");
+        if (request.Number is < 1 or > HighestGivenNumber)
+            return Invalid<IssueResponse>($"An issue number is from 1 to {HighestGivenNumber}.");
         if (request.Guide is not null && !GuidePattern.IsMatch(request.Guide.Trim()))
             return Invalid<IssueResponse>("A Guide section id looks like GDR-48.");
         if (BadLabel(Names(request.Labels)) is { } badLabel) return badLabel.As<IssueResponse>();
         if (request.Cites?.FirstOrDefault(c => c.Contains(CiteSeparator, StringComparison.Ordinal)) is { } badCite)
             return Invalid<IssueResponse>($"A citation may not contain '{CiteSeparator}': {badCite}");
         if (NeedsInterpretation(request.Interpretation, author) is { } needs) return needs.As<IssueResponse>();
-        return Write(request.FwDataPath, "Add Motif issue", editor =>
+        var added = false;
+        var outcome = WriteProject(request.FwDataPath, "Add Motif issue", editor =>
         {
+            if (request.Number is { } asked && editor.Tree.All.Where(node => node.Number == asked).ToList() is { Count: > 0 } holders)
+            {
+                if (holders is [var held] && AwaitsItsOldLinks(held, request, author) && CountOldLinks(request.FwDataPath, asked) is not { Succeeded: true, Value: "0" })
+                    return Shown(editor, held.Guid, $"{held.DisplayId} was already added.");
+                throw MotifIssueEditor.NumberTaken(asked);
+            }
+            added = true;
             Guid? parent = null;
             if (request.Parent is not null) parent = editor.Find(request.Parent).Guid;
             var links = new List<string>();
@@ -62,14 +73,65 @@ public static partial class IssueCommands
             Put(data, "question", request.Question ? "yes" : null);
             Put(data, "labels", Join(Names(request.Labels), ", "));
             Put(data, "links", Join(links, ", "));
+            Put(data, "numbered", request.Number is null ? null : NumberGiven);
             var by = author.By;
             var placed = Places(editor);
-            var created = editor.Add(new MotifIssueNew(request.Title, Clean(request.Intent), parent, request.At, by, author.Session, data));
+            var created = editor.Add(new MotifIssueNew(request.Title, Clean(request.Intent), parent, request.At, by, author.Session, data,
+                Number: request.Number));
             if (request.At is not null) LeftInPlace(editor, placed, created.Guid, author);
             foreach (var token in links.Where(t => Guid.TryParse(SplitToken(t).Target, out _)))
                 editor.SeeAlso(created.Guid, Guid.Parse(SplitToken(token).Target), add: true);
             Record(editor, created.Guid, request.Interpretation, by);
             return Shown(editor, created.Guid, $"Added {created.DisplayId}.");
+        }, _ => added);
+        return outcome.Succeeded && request.Number is { } number ? TakeOverOldLinks(request, author, number, outcome.Value!) : outcome;
+    }
+
+    private const string NumberGiven = "given";
+
+    // Whether a repeat of the add that filed this issue may still finish taking over the store's links.
+    private static bool AwaitsItsOldLinks(MotifIssueNode held, AddIssueRequest request, IssueAuthor author) =>
+        held.Data?.Values.GetValueOrDefault("numbered") == NumberGiven && IsMine(held, author) &&
+        string.Equals(held.Title.Trim(), request.Title.Trim(), StringComparison.Ordinal);
+
+    private static CommandOutcome<string> CountOldLinks(string fwDataPath, int number) =>
+        ProjectStoreCommand.ReadExisting(fwDataPath, CommandOutcome<string>.Success("0"), (database, _) =>
+            CommandOutcome<string>.Success(new BacklogRepository(database).ProposalsNaming($"BI-{number}").ToString(CultureInfo.InvariantCulture)));
+
+    // After the project is saved, so no link ever names a record the project does not hold.
+    private static CommandOutcome<IssueResponse> TakeOverOldLinks(AddIssueRequest request, IssueAuthor author, int number,
+        IssueResponse added)
+    {
+        string problem;
+        try
+        {
+            BeforeLinkTakeover.Value?.Invoke();
+            // Opened for writing only when there is a link to move.
+            if (CountOldLinks(request.FwDataPath, number) is { Succeeded: true, Value: "0" })
+                return CommandOutcome<IssueResponse>.Success(added);
+            var taken = ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) =>
+                CommandOutcome<string>.Success(new BacklogRepository(database)
+                    .RepointProposalLinks($"BI-{number}", added.Item.RecordId).ToString(CultureInfo.InvariantCulture)));
+            if (taken.Succeeded)
+            {
+                var count = int.Parse(taken.Value!, CultureInfo.InvariantCulture);
+                return CommandOutcome<IssueResponse>.Success(added with
+                {
+                    Note = $"{added.Note} {count} {(count == 1 ? "Proposal" : "Proposals")} that linked the old BI-{number} now " +
+                        $"{(count == 1 ? "links" : "link")} to it.",
+                });
+            }
+            problem = taken.Refusal!.Message;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            problem = exception.Message;
+        }
+        var interpretation = author.IsAgent ? " --interpretation <text>" : "";
+        return CommandOutcome<IssueResponse>.Success(added with
+        {
+            Note = $"{added.Note} Proposals that link the old BI-{number} are not linked to it yet: {problem} Finish with " +
+                $"'motif issue add --number {number} --title <the same title> --project <fwdata>{interpretation}', which adds nothing.",
         });
     }
 
@@ -511,7 +573,7 @@ public static partial class IssueCommands
         // The shared operation runner names the load and save failures the store commands already name.
         return ProjectStoreCommand.RunOperation(path, () =>
         {
-            var loader = new FwDataProjectLoader();
+            var loader = new FwDataProjectLoader { KeepWritingSystemsInProject = true };
             using var cache = loader.LoadCacheForWrite(path, lease);
             T response;
             try

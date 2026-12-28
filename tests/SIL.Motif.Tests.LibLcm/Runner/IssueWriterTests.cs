@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using SIL.LCModel;
+using SIL.LCModel.Core.WritingSystems;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
@@ -451,6 +453,45 @@ public sealed class IssueWriterTests : IDisposable
         Assert.Equal("issue.not-yours", Code(IssueCommands.Close(new CloseIssueRequest(project, V, "BI-1", Drop: "no", Cascade: true, Interpretation: "drop"), As)));
 
         Assert.All(new[] { "BI-1", "BI-2", "BI-3" }, id => Assert.Equal("open", Show(project, id).Status));
+    }
+
+    [Fact]
+    public void AnIssueWriteLeavesTheSharedWritingSystemRepositoryAlone()
+    {
+        var project = NewProject();
+        const string tag = "qaa-x-issue-write";
+        var loader = new FwDataProjectLoader { KeepWritingSystemsInProject = true };
+        using (var lease = ProjectApplyLease.TryAcquire(project)!)
+        using (var cache = loader.LoadCacheForWrite(project, lease))
+        {
+            var add = new SIL.Motif.Contract.Model.Proposal(new Dictionary<string, string> { ["writingSystems"] = "1.0" },
+                CanonicalId.Mint(), null, SIL.Motif.Runner.Composers.AddVernacularWritingSystemComposer.Build(cache, new(tag, null)));
+            SIL.Motif.Runner.Apply.ProposalApplier.Apply(cache, add, SIL.Motif.Tests.TestFixtures.ScratchDryRun.Of(cache, add).Anchor,
+                "motif-tests", "", ApplyModes.Person);
+            loader.Save(cache);
+        }
+        var shared = Assert.IsType<SerializedGlobalWritingSystemRepository>(
+            ProcessWritingSystemRepository.CurrentOutsideScratchLoads());
+        Assert.False(shared.Contains(tag));
+
+        Add(project, "A plan");
+
+        Assert.False(shared.Contains(tag));
+    }
+
+    [Fact]
+    public void AGivenNumberIsKeptAndTheNextOnesCountOnFromTheHighestHeldClosedOrNot()
+    {
+        var project = NewProject();
+        Assert.Equal("BI-160", Ok(IssueCommands.Add(new AddIssueRequest(project, V, "Kept", Number: 160), As)).Id);
+        Ok(IssueCommands.Close(new CloseIssueRequest(project, V, "BI-160", Done: true), As));
+
+        Assert.Equal("BI-161", Add(project, "Next").Id);
+        Assert.Equal("BI-3", Ok(IssueCommands.Add(new AddIssueRequest(project, V, "Earlier", Number: 3), As)).Id);
+        foreach (var held in new[] { 160, 161 })
+            Assert.Equal("issue.number-taken", Code(IssueCommands.Add(new AddIssueRequest(project, V, "Again", Number: held), As)));
+        foreach (var bad in new[] { 0, -1, int.MaxValue })
+            Assert.Equal("issue.invalid", Code(IssueCommands.Add(new AddIssueRequest(project, V, "Bad", Number: bad), As)));
     }
 
     [Fact]

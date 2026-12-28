@@ -426,6 +426,33 @@ public sealed class BacklogRepository
         return LinksOf(itemId).Single(link => link.LinkId == id);
     }
 
+    // Rows a Proposal owns whose reference is an issue number; an old item's own rows are left as they are.
+    private const string ProposalRowsNaming = "UPPER(Ref) = UPPER($old) AND UPPER(OwnerId) NOT LIKE 'BI-%' " +
+        "AND Kind IN ('resolves', 'blocked-by', 'found-during', 'follow-up-of')";
+
+    /// <summary>How many Proposals hold a link whose reference is <paramref name="reference"/>.</summary>
+    public int ProposalsNaming(string reference)
+    {
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(DISTINCT OwnerId) FROM BacklogLinks WHERE " + ProposalRowsNaming + ";";
+        command.Parameters.AddWithValue("$old", reference);
+        return Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Points every Proposal link naming <paramref name="reference"/> at <paramref name="target"/>; returns how many Proposals had one.</summary>
+    public int RepointProposalLinks(string reference, string target)
+    {
+        var owners = ProposalsNaming(reference);
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE BacklogLinks SET Ref = $new WHERE " + ProposalRowsNaming + ";";
+        command.Parameters.AddWithValue("$old", reference);
+        command.Parameters.AddWithValue("$new", target);
+        command.ExecuteNonQuery();
+        return owners;
+    }
+
     /// <summary>Removes an open link of the kind and reference; true when one was there.</summary>
     public bool RemoveLink(string itemId, string kind, string reference)
     {

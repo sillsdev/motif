@@ -86,7 +86,7 @@ public static class CommandTextRenderer
             sb.AppendLine($"  labels:              {string.Join(", ", labels)}");
         foreach (var link in projection.Links ?? [])
             sb.AppendLine($"  link:                {link.Kind} {link.Ref}" + (link.Text is null ? "" : $" ({link.Text})") +
-                (link.Cleared ? " (cleared)" : "") + (link.Answer is null ? "" : $" -> {link.Answer}"));
+                (link.NotInProject ? " (not in this project)" : "") + (link.Cleared ? " (cleared)" : "") + (link.Answer is null ? "" : $" -> {link.Answer}"));
         if (projection.RecordImportIncomplete is { } incomplete)
         {
             var verb = projection.Status switch

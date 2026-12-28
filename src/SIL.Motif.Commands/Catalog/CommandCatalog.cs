@@ -2439,6 +2439,7 @@ public static class CommandCatalog
                 [
                     CliCommandSyntax.Opt("project", "<fwdata>", required: true),
                     CliCommandSyntax.Opt("title", "<text>", required: true),
+                    CliCommandSyntax.Opt("number", "<n>"),
                     CliCommandSyntax.Opt("intent", "<text>"),
                     CliCommandSyntax.Nested(false,
                         new CliOptionSpec("parent", CliOptionKind.Value, Placeholder: "<BI-n>"),

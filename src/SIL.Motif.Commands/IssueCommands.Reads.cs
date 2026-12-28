@@ -217,7 +217,7 @@ public static partial class IssueCommands
                 owners.Add(link.OwnerId);
             }
             var ids = views.SelectMany(view => view.Links.Where(link => link.Kind == IssueLinkKinds.Resolves).Select(link => link.Ref)
-                .Concat(linked.GetValueOrDefault(view.Id) ?? [])).ToHashSet(StringComparer.Ordinal);
+                .Concat(linked.GetValueOrDefault(view.RecordId) ?? [])).ToHashSet(StringComparer.Ordinal);
             if (ids.Count == 0) return CommandOutcome<string>.Success("");
             var repository = new ProposalRepository(database);
             var trials = Trials.LatestForAll(database, project, null, ids.Contains, null);
@@ -243,7 +243,7 @@ public static partial class IssueCommands
         return views.Select(view =>
         {
             var named = view.Links.Where(link => link.Kind == IssueLinkKinds.Resolves).Select(link => link.Ref).ToList();
-            var added = (linked.GetValueOrDefault(view.Id) ?? []).Where(id => !named.Contains(id, StringComparer.Ordinal)).ToList();
+            var added = (linked.GetValueOrDefault(view.RecordId) ?? []).Where(id => !named.Contains(id, StringComparer.Ordinal)).ToList();
             var proposals = named.Concat(added).Select(id => items.GetValueOrDefault(id)).OfType<IssueProposalItem>().ToList();
             var stage = view.Status != "open" ? null
                 : proposals.Any(p => p.State == "proposal") ? Proposed : proposals.Any(p => p.State == "draft") ? "draft" : null;

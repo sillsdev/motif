@@ -19,12 +19,13 @@ namespace SIL.Motif.Commands.Requests;
 /// <param name="Question">Whether the item is a question to answer rather than a change to make.</param>
 /// <param name="RungTried">Lower mechanism-ladder rungs already tried, each from 1.</param>
 /// <param name="Interpretation">Required from an agent: how it read the request and what it did; recorded as a dated comment on the issue.</param>
+/// <param name="Number">The number to give the issue, so one kept from before keeps it; the next free number when left out.</param>
 public sealed record AddIssueRequest(
     string FwDataPath, string ProductVersion, string Title, string? Intent = null, string? Parent = null, int? At = null,
     string? Scope = null, string? WordSet = null, IReadOnlyList<string>? Words = null, string? Effect = null, int? Rung = null,
     string? Guide = null, IReadOnlyList<string>? Labels = null, IReadOnlyList<string>? BlockedBy = null,
     IReadOnlyList<string>? Cites = null, bool Question = false, IReadOnlyList<int>? RungTried = null, string? Interpretation = null,
-    string? Person = null);
+    string? Person = null, int? Number = null);
 
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="ProductVersion">The Motif product version, recorded with the call.</param>

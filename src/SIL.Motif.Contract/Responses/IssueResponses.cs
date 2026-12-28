@@ -12,7 +12,12 @@ public sealed record IssueWordItem(string Form, string? Effect);
 /// <param name="Text">For a needs-decision link, the question.</param>
 /// <param name="Cleared">Whether the link no longer holds: a decision answered, or a blocker closed.</param>
 /// <param name="Answer">For a cleared needs-decision link, the recorded answer.</param>
-public sealed record IssueLinkItem(string Kind, string Ref, bool External, string? Text, bool Cleared, string? Answer);
+public sealed record IssueLinkItem(string Kind, string Ref, bool External, string? Text, bool Cleared, string? Answer)
+{
+    /// <summary>Whether the reference names an issue the project does not hold.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool NotInProject { get; init; }
+}
 
 /// <summary>How many of an item's children are in each state.</summary>
 /// <param name="Total">All children, at any depth below the item that are leaves, or the item's direct children when it has no deeper ones.</param>
