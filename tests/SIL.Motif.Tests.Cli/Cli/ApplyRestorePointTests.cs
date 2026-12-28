@@ -1,10 +1,12 @@
 using SIL.Motif.Host.LcmUtils;
 using System.Security.Cryptography;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host.Store;
+using SIL.Motif.LiveHost.Issues;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
@@ -139,6 +141,73 @@ public sealed class ApplyRestorePointTests(PristineProjectFixture pristine) : Ap
 
         Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.StoreRestorePointStale, restored.Refusal!.Code);
         Assert.Equal(edited, SHA256.HashData(File.ReadAllBytes(_fwDataPath)));
+    }
+
+    [Fact]
+    public void ARestoreAfterOnlyIssueWritesIsRefusedUnderItsOwnCodeAndChangesNothing()
+    {
+        ApplyOneWithIssues("restore-point-issue");
+        AddIssue("First");
+        AddIssue("Second");
+        var written = SHA256.HashData(File.ReadAllBytes(_fwDataPath));
+
+        var restored = ApplyRestorePoint.Restore(new StoreRestorePointRequest(_fwDataPath));
+
+        Assert.Equal("store.restore-point-issue-changes", restored.Refusal?.Code);
+        Assert.Equal(written, SHA256.HashData(File.ReadAllBytes(_fwDataPath)));
+        Assert.Single(ApplyRestorePoint.ListPoints(_fwDataPath));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnyOtherChangeBesideAnIssueWriteLeavesThePointStale(bool editFirst)
+    {
+        ApplyOneWithIssues("restore-point-mixed");
+        if (editFirst) File.AppendAllText(_fwDataPath, "\n");
+        AddIssue("First");
+        if (!editFirst) File.AppendAllText(_fwDataPath, "\n");
+
+        var restored = ApplyRestorePoint.Restore(new StoreRestorePointRequest(_fwDataPath));
+
+        Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.StoreRestorePointStale, restored.Refusal?.Code);
+    }
+
+    // Finalize files an issue and saves the project, so the Dry Run needs a Baseline captured after it.
+    private void ApplyOneWithIssues(string draft)
+    {
+        AddIssueFields();
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_fwDataPath)).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draft, null), TestActors.Person).Succeeded);
+        Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, draft,
+            CanonicalId.FromGuid(_seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, draft + " gloss"), TestActors.Person).Succeeded);
+        DraftRationale.Author(_fwDataPath, draft, "Clarify the first sense gloss", "Exercise a restore.");
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, draft));
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        var proposalId = finalized.Value!.ProposalId;
+        var early = JobCommands.EnqueueDryRun(new EnqueueDryRunRequest(_fwDataPath, ProductVersion, proposalId));
+        Assert.Equal("change.refresh-required", early.Refusal?.Code);
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_fwDataPath)).Succeeded);
+        var dryRun = DryRunJobRunner.Run(_fwDataPath, ProductVersion, proposalId);
+        Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
+        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+        var applied = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person));
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+    }
+
+    private void AddIssueFields()
+    {
+        var loader = new FwDataProjectLoader();
+        using var lease = ProjectApplyLease.TryAcquire(_fwDataPath)!;
+        using var cache = loader.LoadCacheForWrite(_fwDataPath, lease);
+        MotifIssueSchema.Create(cache);
+        loader.Save(cache);
+    }
+
+    private void AddIssue(string title)
+    {
+        var added = IssueCommands.Add(new AddIssueRequest(_fwDataPath, ProductVersion, title), TestActors.Person);
+        Assert.True(added.Succeeded, added.Refusal?.Message);
     }
 
     [Fact]
