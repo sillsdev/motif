@@ -20,7 +20,15 @@ $criticalTests = @(
     'SIL.Motif.Tests.Commands.AssessCommandTests.SupportedAssessmentRecordsRealCoverageAndCorrectnessWithOneInvocation',
     'SIL.Motif.Tests.PanGloss.PanGlossSurfaceTests.RealDescriptionContainsEveryTypedRequestAndFakeCommand',
     'SIL.Motif.Tests.Parser.RealParserTraceTests.ATracedWordReturnsTheVerbatimTreeAndAMatchingDerivedSummary',
-    'SIL.Motif.Tests.Parser.ParserSeamIntegrationTests.EveryMorphologyIdentityNamesAnObjectInTheParsedProject'
+    'SIL.Motif.Tests.Parser.ParserSeamIntegrationTests.EveryMorphologyIdentityNamesAnObjectInTheParsedProject',
+    'SIL.Motif.Tests.Parser.RealParserRunContractTests.ACompletedOneThreadRun',
+    'SIL.Motif.Tests.Parser.RealParserRunContractTests.ACompletedSeveralThreadRun',
+    'SIL.Motif.Tests.Parser.RealParserRunContractTests.AStoppedOneThreadRunKeepsItsFinishedWords',
+    'SIL.Motif.Tests.Parser.RealParserRunContractTests.AStoppedSeveralThreadRunKeepsNoAnalysis',
+    'SIL.Motif.Tests.Parser.RealParserRunContractTests.WordsPastTheMaximumAreRowsSayingNotParsed',
+    'SIL.Motif.Tests.Parser.RealParserRunContractTests.AWordAtTheWorkLimitIsCapped',
+    'SIL.Motif.Tests.Parser.RealParserRunContractTests.AWordAtTheTimeLimitIsTimedOut',
+    'SIL.Motif.Tests.Parser.RealParserRunContractTests.AGrammarThatDoesNotLoadIsRefused'
 )
 
 if (-not (Test-Path -LiteralPath $ResultsDirectory -PathType Container)) {

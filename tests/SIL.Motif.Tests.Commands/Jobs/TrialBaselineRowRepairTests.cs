@@ -385,7 +385,7 @@ public sealed class TrialBaselineRowRepairTests : IDisposable
     }
 
     [Fact]
-    public async Task ABaselineRowRepairStoppedByTheTimeLimitResumesOnlyTheRemainingWords()
+    public async Task AStoppedBaselineRowRepairResumesWhenAnalysesArriveWithRowsAsInPanGloss1823()
     {
         var universe = Universe();
         AssessWords([universe[0]]);
@@ -400,6 +400,7 @@ public sealed class TrialBaselineRowRepairTests : IDisposable
         {
             streamProgress = true,
             holdEachWordUntil = release,
+            analysesWithRowsAsInPanGloss1823 = true,
             batchWordsLogPath = wordsLog,
             words = missing.Select((word, index) => new { word, outcome = "no-analysis", elapsedMs = 10 + index }).ToArray(),
         });
@@ -410,9 +411,9 @@ public sealed class TrialBaselineRowRepairTests : IDisposable
         {
             var firstProposal = NewProposal("repair-stopped");
             var firstRun = Task.Run(() => Enqueue(firstProposal));
-            // Let word 0 finish and wait until word 1 starts in out.tsv, then trigger the time-limit stop.
+            // Let word 0 finish and wait for its row in out.tsv, then trigger the time-limit stop.
             File.WriteAllText(release + ".0", string.Empty);
-            await Wait.ForAsync(() => firstRun.IsCompleted || HasRepairStartedWord(missing[1]), TimeSpan.FromSeconds(60));
+            await Wait.ForAsync(() => firstRun.IsCompleted || HasRepairRow(missing[0]), TimeSpan.FromSeconds(60));
             stop.Cancel();
             var firstAffected = await Wait.Bound(firstRun, "the first Trial with a budget-stopped repair to return", TimeSpan.FromSeconds(60));
 
@@ -460,7 +461,7 @@ public sealed class TrialBaselineRowRepairTests : IDisposable
         }
     }
 
-    private bool HasRepairStartedWord(string word)
+    private bool HasRepairRow(string word)
     {
         var runs = Path.Combine(_managedRoot, MotifDataPaths.AssessmentRunsFolder);
         if (!Directory.Exists(runs)) return false;
@@ -471,7 +472,7 @@ public sealed class TrialBaselineRowRepairTests : IDisposable
                 using var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
                     FileShare.ReadWrite | FileShare.Delete);
                 using var reader = new StreamReader(stream);
-                if (reader.ReadToEnd().Contains($"1\t{word}\tSTARTED", StringComparison.Ordinal))
+                if (reader.ReadToEnd().Contains($"0\t{word}\t", StringComparison.Ordinal))
                     return true;
             }
             catch (IOException) { }

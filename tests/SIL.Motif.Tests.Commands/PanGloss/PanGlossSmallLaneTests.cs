@@ -65,11 +65,15 @@ public sealed class PanGlossSmallLaneTests : IDisposable
     [InlineData("output")]
     [InlineData("work-folder")]
     [InlineData("artifacts")]
-    public async Task PastItsBoundOnlyTheUnfinishedWordsMoveAndTheResultIsThatOfAnUninterruptedRun(string shape)
+    public async Task PastItsBoundOnlyUnfinishedWordsMoveOnceAnalysesArriveWithRowsAsInPanGloss1823(string shape)
     {
         var release = Path.Combine(_root, "release");
         for (var index = 0; index < FourWords.Length; index++) File.WriteAllText(release + "." + index, "");
-        FakeParser.BehaveBesideExecutable(_parser, new { streamProgress = true, holdEachWordUntil = release, batchWordsLogPath = _words });
+        FakeParser.BehaveBesideExecutable(_parser, new
+        {
+            streamProgress = true, holdEachWordUntil = release, batchWordsLogPath = _words,
+            analysesWithRowsAsInPanGloss1823 = true,
+        });
         var whole = await RunFour(shape, "whole", _ => { });
         File.Delete(_words);
         File.Delete(release + ".2");

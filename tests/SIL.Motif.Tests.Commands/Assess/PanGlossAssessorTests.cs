@@ -159,28 +159,22 @@ public sealed class PanGlossAssessorTests : IDisposable
         var assessor = new PanGlossAssessor(_paths, invoker);
         var scope = new AssessmentScope.Words(words, [AssessmentKind.Coverage],
             TimeSpan.FromMilliseconds(700), 123);
-        var started = new TaskCompletionSource<TrialWordProgress>(TaskCreationOptions.RunContinuationsAsynchronously);
         var firstFinished = new TaskCompletionSource<TrialWordProgress>(TaskCreationOptions.RunContinuationsAsynchronously);
         var stoppedRows = new TaskCompletionSource<TrialWordProgress>(TaskCreationOptions.RunContinuationsAsynchronously);
         var run = assessor.ProduceAsync(scope, _candidate, progress =>
         {
-            if (progress is { Completed: 0, CurrentWord: "fast" }) started.TrySetResult(progress);
-            if (progress is { Completed: 1, CurrentWord: "capped" }) firstFinished.TrySetResult(progress);
-            if (progress is { Completed: 3, CurrentWord: "held" }) stoppedRows.TrySetResult(progress);
+            if (progress is { Completed: 1 }) firstFinished.TrySetResult(progress);
+            if (progress is { Completed: 3 }) stoppedRows.TrySetResult(progress);
         }, CancellationToken.None);
 
         try
         {
-            Assert.Equal(new TrialWordProgress(0, 4, "fast"),
-                await Wait.Bound(started.Task, "the first word to start parsing", TimeSpan.FromSeconds(15)));
             File.WriteAllText(release + ".0", string.Empty);
-            var afterFirst = await Wait.Bound(firstFinished.Task, "the second word to start parsing", TimeSpan.FromSeconds(15));
+            var afterFirst = await Wait.Bound(firstFinished.Task, "the first word's row", TimeSpan.FromSeconds(15));
             Assert.Equal(1, afterFirst.Completed);
-            Assert.Equal("capped", afterFirst.CurrentWord);
             File.WriteAllText(release + ".1", string.Empty);
             File.WriteAllText(release + ".2", string.Empty);
             var afterStopped = await Wait.Bound(stoppedRows.Task, "the stopped words to be reported", TimeSpan.FromSeconds(15));
-            Assert.Equal("held", afterStopped.CurrentWord);
             Assert.Equal(new[]
             {
                 new StoppedParseWord("capped", "CAP", 54000),

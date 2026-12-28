@@ -350,6 +350,9 @@ internal static class Program
         string? analysesPath = null;
         var wordTimeoutMs = 0;
         var workCap = "20000000";
+        // Only --threads 1 selects the sequential writer; a run that names no number uses several.
+        var threads = 0;
+        var maxWords = int.MaxValue;
         var workColumns = args.Contains("--work-columns");
         for (var i = 3; i < args.Length; i++)
         {
@@ -357,6 +360,12 @@ internal static class Program
             else if (args[i] == "--word-timeout-ms" && i + 1 < args.Length)
                 int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out wordTimeoutMs);
             else if (args[i] == "--work-cap" && i + 1 < args.Length) workCap = args[++i];
+            else if (args[i] == "--threads" && i + 1 < args.Length)
+                int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out threads);
+            else if (args[i] == "--max-words" && i + 1 < args.Length)
+            {
+                if (int.TryParse(args[++i], NumberStyles.None, CultureInfo.InvariantCulture, out var limit)) maxWords = limit;
+            }
             else if (args[i] == "--analyses" && i + 1 < args.Length) analysesPath = args[++i];
         }
         var directory = Path.GetDirectoryName(Path.GetFullPath(projectPath));
@@ -397,11 +406,12 @@ internal static class Program
         }
         if (behaviour.ProcessIdPath is { } processIdPath)
             File.WriteAllText(processIdPath, Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
+        var sequential = threads == 1;
         if (behaviour.HoldUntilPath is { } holdUntilPath)
         {
             using var stream = new FileStream(outPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite);
             using var writer = new StreamWriter(stream) { AutoFlush = true };
-            if (words.Length > 0) writer.WriteLine($"0\t{words[0]}\tSTARTED");
+            if (sequential && words.Length > 0) writer.WriteLine($"0\t{words[0]}\tSTARTED");
             var holdExit = WaitForHoldRelease(holdUntilPath, behaviour.HoldTimeoutMs);
             if (holdExit != 0) return holdExit;
         }
@@ -420,7 +430,7 @@ internal static class Program
             case "crash":
                 throw new InvalidOperationException("The fake parser was told to crash during batch analysis.");
             case "malformedReport":
-                File.WriteAllText(outPath, BatchTsv(behaviour, words, workColumns));
+                File.WriteAllText(outPath, BatchTsv(Answers(behaviour, words, maxWords), words, workColumns));
                 if (analysesPath is { } malformedPath)
                     File.WriteAllText(malformedPath,
                         "{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"index\":0,\"word\":\"motifa\",\"elapsedMs\":3,\"capped\":false,\"timedOut\":false,\"invalidShape\":false,\"analyses\":[{\"morphs\":[]}],\"unavailable\":[]}\n");
@@ -429,45 +439,62 @@ internal static class Program
                 Console.Error.WriteLine(behaviour.StandardError ?? "the fake parser was told to fail");
                 return behaviour.ExitCode == 0 ? 1 : behaviour.ExitCode;
             default:
-                if (behaviour.StreamProgress)
-                {
-                    var rows = BatchTsv(behaviour, words, workColumns).Split('\n', StringSplitOptions.RemoveEmptyEntries);
-                    using var stream = new FileStream(outPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite);
-                    using var writer = new StreamWriter(stream) { AutoFlush = true };
-                    // The real parser writes each word's analysis as it goes, so a stopped batch has both files.
-                    var morphology = analysesPath is null ? [] : BatchMorphology(behaviour, words).Split('\n');
-                    using var analysesWriter = analysesPath is null ? null
-                        : new StreamWriter(new FileStream(analysesPath, FileMode.Create, FileAccess.Write,
-                            FileShare.ReadWrite)) { AutoFlush = true };
-                    for (var index = 0; index < words.Length; index++)
-                    {
-                        writer.WriteLine($"{index}\t{words[index]}\tSTARTED");
-                        if (behaviour.HoldEachWordUntil is { } wordRelease)
-                        {
-                            var wordExit = WaitForHoldRelease(wordRelease + "." + index, behaviour.HoldTimeoutMs);
-                            if (wordExit != 0) return wordExit;
-                        }
-                        else Thread.Sleep(behaviour.DelayMilliseconds);
-                        analysesWriter?.WriteLine(morphology[index]);
-                        writer.WriteLine(rows[index]);
-                    }
-                }
-                else File.WriteAllText(outPath, BatchTsv(behaviour, words, workColumns));
-                if (analysesPath is not null && !behaviour.StreamProgress)
-                    File.WriteAllText(analysesPath, BatchMorphology(behaviour, words) + (words.Length > 0 ? "\n" : ""));
+                var writeExit = WriteBatch(behaviour, Answers(behaviour, words, maxWords), words, outPath, analysesPath,
+                    sequential, workColumns);
+                if (writeExit != 0) return writeExit;
                 if (recovered && behaviour.RetryStandardError is { } retryError) Console.Error.Write(retryError);
                 if (!recovered && behaviour.FirstPassStandardError is { } firstPassError) Console.Error.Write(firstPassError);
                 return behaviour.ExitCode;
         }
     }
 
+    // What each word answers, by position: a word past --max-words is not parsed.
+    private static FakeWord?[] Answers(Behaviour behaviour, IReadOnlyList<string> words, int maxWords) =>
+        words.Select((word, index) => index >= maxWords
+            ? new FakeWord(word, "not-parsed", ElapsedMs: 0)
+            : behaviour.Words.FirstOrDefault(item => item.Word == word)).ToArray();
+
+    // One thread streams STARTED rows and analyses; several hold every analysis to the end (ParserRunContract).
+    private static int WriteBatch(Behaviour behaviour, IReadOnlyList<FakeWord?> answers, IReadOnlyList<string> words,
+        string outPath, string? analysesPath, bool sequential, bool workColumns)
+    {
+        var rows = BatchTsv(answers, words, workColumns).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        var morphology = BatchMorphology(answers, words).Split('\n');
+        var analysesWithRows = sequential || behaviour.AnalysesWithRowsAsInPanGloss1823;
+        using var stream = new FileStream(outPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite);
+        using var writer = new StreamWriter(stream) { AutoFlush = true };
+        using var analyses = analysesPath is null ? null
+            : new StreamWriter(new FileStream(analysesPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite))
+                { AutoFlush = true };
+        for (var index = 0; index < words.Count; index++)
+        {
+            if (sequential && answers[index]?.Outcome != "not-parsed")
+                writer.WriteLine($"{index}\t{words[index]}\tSTARTED");
+            if (behaviour.StreamProgress)
+            {
+                if (behaviour.HoldEachWordUntil is { } wordRelease)
+                {
+                    var wordExit = WaitForHoldRelease(wordRelease + "." + index, behaviour.HoldTimeoutMs);
+                    if (wordExit != 0) return wordExit;
+                }
+                else Thread.Sleep(behaviour.DelayMilliseconds);
+            }
+            // Before its row, so a reader that sees the row finds the analysis.
+            if (analysesWithRows) analyses?.WriteLine(morphology[index]);
+            writer.WriteLine(rows[index]);
+        }
+        if (!analysesWithRows)
+            foreach (var line in morphology.Take(words.Count)) analyses?.WriteLine(line);
+        return 0;
+    }
+
     // idx\tword\tms\tstatus\tsignature — the row shape Motif's BatchTsvParser reads.
-    private static string BatchTsv(Behaviour behaviour, IReadOnlyList<string> words, bool workColumns)
+    private static string BatchTsv(IReadOnlyList<FakeWord?> answers, IReadOnlyList<string> words, bool workColumns)
     {
         var builder = new System.Text.StringBuilder();
         for (var i = 0; i < words.Count; i++)
         {
-            var known = behaviour.Words.FirstOrDefault(w => w.Word == words[i]);
+            var known = answers[i];
             var status = known?.Outcome switch
             {
                 "capped" => "CAP",
@@ -1083,10 +1110,10 @@ internal static class Program
         }
     }
 
-    private static string BatchMorphology(Behaviour behaviour, IReadOnlyList<string> words) =>
+    private static string BatchMorphology(IReadOnlyList<FakeWord?> answers, IReadOnlyList<string> words) =>
         string.Join("\n", words.Select((word, index) =>
         {
-            var known = behaviour.Words.FirstOrDefault(item => item.Word == word);
+            var known = answers[index];
             var hasFindings = known?.Signature is { } signature ? signature != "-" : known?.Outcome == "complete";
             if (known?.Outcome == "not-parsed")
                 return JsonSerializer.Serialize(new
@@ -1128,6 +1155,8 @@ internal static class Program
         // Facts only: a pause before the first heartbeat, standing in for a loaded host's slow process start.
         public int StartupDelayMilliseconds { get; init; }
         public bool StreamProgress { get; init; }
+        // Not today's parser: sillsdev/PanGloss#1823 will write each analysis line with its result row.
+        public bool AnalysesWithRowsAsInPanGloss1823 { get; init; }
         public string? RetryStandardError { get; init; }
         public string? FirstPassStandardError { get; init; }
         public string? HeartbeatPath { get; init; }

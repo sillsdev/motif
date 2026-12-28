@@ -54,17 +54,16 @@ public sealed class AssessorLeavesWorkerRootCleanTests : IDisposable
         var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "held-parser"));
         FakeParser.BehaveBesideExecutable(parser, new
         {
-            streamProgress = true,
-            holdEachWordUntil = Path.Combine(_root, "never-released"),
+            holdUntilPath = Path.Combine(_root, "never-released"),
+            startedPath = Path.Combine(_root, "parser-started"),
             words = new[] { new { word = "motifa", outcome = "complete", elapsedMs = 5 } },
         });
         var before = Fingerprint();
         using var stop = new CancellationTokenSource();
-        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         using var invoker = Invoker(parser);
-        var run = new PanGlossAssessor(_paths, invoker).ProduceAsync(Scope(), _candidate, _ => started.TrySetResult(), stop.Token);
-        await Wait.Bound(started.Task, "the held assessment to reach parser progress");
+        var run = new PanGlossAssessor(_paths, invoker).ProduceAsync(Scope(), _candidate, stop.Token);
+        await Wait.UntilAsync(() => File.Exists(Path.Combine(_root, "parser-started")), "the held parser to start");
         await stop.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
 
