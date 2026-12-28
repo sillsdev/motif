@@ -63,8 +63,7 @@ public static class BaselineSummaryJob
             // A cancelled parser run comes back as a failure; the job is cancelled, not done.
             cancellationToken.ThrowIfCancellationRequested();
             if (result.Failure is PanGlossOutcome.Unavailable { SlotsBusy: true } busy)
-                return new JobOutcome(JobStatus.Failed, JobFailureCategory.Infrastructure,
-                    JsonSerializer.Serialize(new { detail = busy.Detail }));
+                return JobFailureDetail.SlotsBusy(busy.Detail);
             return new JobOutcome(JobStatus.Completed, ResultJson: result.Failure is { } failure
                 ? JsonSerializer.Serialize(new { notKept = failure.Message }) : null);
         }

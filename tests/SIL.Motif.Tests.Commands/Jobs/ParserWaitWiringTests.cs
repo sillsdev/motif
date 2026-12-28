@@ -28,7 +28,7 @@ namespace SIL.Motif.Tests.Jobs;
 public sealed class ParserWaitWiringTests(PristineProjectFixture pristine)
 {
     [Fact]
-    public async Task ARunnersJobsWaitAsJobsSayTheyWaitAndFailWithNothingRecordedWhenTheSlotsStayBusy()
+    public async Task ARunnersJobsSayTheyWaitAndFailWithNothingRecordedWhenTheSlotsStayBusy()
     {
         var projectPath = pristine.CopyProjectFile();
         var root = Path.Combine(Path.GetDirectoryName(projectPath)!, "wiring-root");
@@ -45,20 +45,19 @@ public sealed class ParserWaitWiringTests(PristineProjectFixture pristine)
         using var database = ProjectMotifDatabase.Open(projectPath);
         var baselines = new BaselineRepository(database);
         var parser = FakeParser.ExecutablePath;
-        _ = BaselineSummaryJob.Enqueue(database, workspaceKey, baselines.GetCurrentPublished(workspaceKey)!.Token, parser);
+        var summaryJob = BaselineSummaryJob.Enqueue(database, workspaceKey, baselines.GetCurrentPublished(workspaceKey)!.Token, parser)!;
         using var lanes = new ProjectLaneRegistry(key => baselines.GetCurrent(key)!.Token);
         var jobs = new JobRepository(database);
-        var waits = new Dictionary<string, (PanGlossWaiter Waiter, bool Said)>();
+        var said = new Dictionary<string, bool>();
         var invoker = new FakeInvoker
         {
             Respond = request =>
             {
                 var observer = PanGlossSlotWait.CurrentWaitObserver;
                 observer?.Invoke(true);
-                var said = jobs.ListActive(workspaceKey).Any(job =>
+                said[request.GetType().Name] = jobs.ListActive(workspaceKey).Any(job =>
                     job.ProgressJson?.Contains("waiting-for-parser-slot", StringComparison.Ordinal) == true);
                 observer?.Invoke(false);
-                waits[request.GetType().Name] = (PanGlossSlotWait.Waiter, said);
                 return new PanGlossOutcome.Unavailable("The slots stayed busy.") { SlotsBusy = true };
             },
         };
@@ -67,16 +66,18 @@ public sealed class ParserWaitWiringTests(PristineProjectFixture pristine)
 
         await loop.RunUntilIdleAsync(CancellationToken.None);
 
-        Assert.Equal((PanGlossWaiter.Job, true), waits[nameof(PanGlossRequest.PhonologyExamples)]);
-        Assert.Equal((PanGlossWaiter.Job, true), waits[nameof(PanGlossRequest.GrammarHealth)]);
+        Assert.True(said[nameof(PanGlossRequest.PhonologyExamples)]);
+        Assert.True(said[nameof(PanGlossRequest.GrammarHealth)]);
+        var summary = jobs.Get(summaryJob)!;
+        Assert.Equal((JobStatus.Failed, JobFailureCategory.SlotsBusy), (summary.Status, summary.FailureCategory));
         var checkJob = jobs.Get(check.Value!.JobId)!;
-        Assert.Equal(JobStatus.Failed, checkJob.Status);
+        Assert.Equal((JobStatus.Failed, JobFailureCategory.SlotsBusy), (checkJob.Status, checkJob.FailureCategory));
         Assert.Contains("The slots stayed busy.", checkJob.ResultJson);
         Assert.DoesNotContain("assessmentId", checkJob.ResultJson);
     }
 
     [Fact]
-    public void ATrialsBeforeSideStartedByAnMcpCallWaitsAsAJob()
+    public void ATrialsBeforeSideStartedByAnMcpCallWaitsAsThatCall()
     {
         using var projectFiles = new WalkthroughProject(pristine);
         Assert.True(BaselineCaptureCommand.Capture(
@@ -100,7 +101,6 @@ public sealed class ParserWaitWiringTests(PristineProjectFixture pristine)
                 new Refusal("test.stop", FailureReason.Refused, "Not measured."));
         }, BaselineMode.Required);
 
-        Assert.True(seen == PanGlossWaiter.Job, $"The before side waited as {seen}: {queued.Refusal?.Message}");
-        Assert.Equal(PanGlossWaiter.McpCall, PanGlossSlotWait.Waiter);
+        Assert.True(seen == PanGlossWaiter.McpCall, $"The before side waited as {seen}: {queued.Refusal?.Message}");
     }
 }

@@ -21,11 +21,25 @@ internal static class JobFailureDetail
         return JsonSerializer.Serialize(new
         {
             code = Code(exception),
-            detail = exception is OutOfMemoryException oom ? MemoryBudget.Refusal(oom) : exception.Message,
+            detail = exception switch
+            {
+                OutOfMemoryException oom => MemoryBudget.Refusal(oom),
+                AssessorUnavailableException { SlotsBusyDetail: { } busy } => SlotsBusyText(busy),
+                _ => exception.Message,
+            },
             exceptionType = exception.GetType().FullName,
             exception = exception.ToString(),
         }, new JsonSerializerOptions { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull });
     }
+
+    /// <summary>What a job that never got a parser slot says: who held them, and how to run it again.</summary>
+    internal static string SlotsBusyText(string holder) =>
+        holder + " Nothing is wrong with the project. Finished words are kept. Run it again with " +
+        "motif jobs requeue <jobId> --project <fwdata>.";
+
+    /// <summary>The outcome of a job whose handler saw the slots stay busy, with nothing recorded.</summary>
+    internal static JobOutcome SlotsBusy(string holder) => new(JobStatus.Failed, JobFailureCategory.SlotsBusy,
+        JsonSerializer.Serialize(new { code = RefusalCodes.PanGlossSlotsBusy, detail = SlotsBusyText(holder) }));
 
     internal static JobFailureCategory? Category(Exception exception) => exception switch
     {
@@ -33,6 +47,7 @@ internal static class JobFailureDetail
         AssessorUnavailableException { MemoryKill: not null } => JobFailureCategory.OutOfMemory,
         AssessorUnavailableException { ParserRefusal.FailureCategory: JobFailureCategory.ParserKilled } => JobFailureCategory.ParserKilled,
         AssessorUnavailableException { ParserRefusal.FailureCategory: JobFailureCategory.OutOfMemory } => JobFailureCategory.OutOfMemory,
+        AssessorUnavailableException { SlotsBusyDetail: not null } => JobFailureCategory.SlotsBusy,
         ProposalRefusalException => JobFailureCategory.Semantic,
         _ => null,
     };
@@ -41,6 +56,7 @@ internal static class JobFailureDetail
     {
         JobFailureCategory.ParserKilled => RefusalCodes.AssessParserKilled,
         JobFailureCategory.OutOfMemory => RefusalCodes.AssessOutOfMemory,
+        JobFailureCategory.SlotsBusy => RefusalCodes.PanGlossSlotsBusy,
         _ => null,
     };
 }

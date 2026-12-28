@@ -32,7 +32,8 @@ public enum JobFailureCategory
     Semantic,
     Unknown,
     ParserKilled,
-    OutOfMemory
+    OutOfMemory,
+    SlotsBusy
 }
 
 /// <summary>Canonical JSON/database spellings for the closed failure category set.</summary>
@@ -45,6 +46,7 @@ public static class JobFailureCategoryJson
         JobFailureCategory.ParserRefusal => "parser-refusal",
         JobFailureCategory.ParserKilled => "parser-killed",
         JobFailureCategory.OutOfMemory => "out-of-memory",
+        JobFailureCategory.SlotsBusy => "slots-busy",
         JobFailureCategory.Cancellation => "cancellation",
         JobFailureCategory.Semantic => "semantic",
         JobFailureCategory.Unknown => "unknown",
@@ -58,6 +60,7 @@ public static class JobFailureCategoryJson
         "parser-refusal" => JobFailureCategory.ParserRefusal,
         "parser-killed" => JobFailureCategory.ParserKilled,
         "out-of-memory" => JobFailureCategory.OutOfMemory,
+        "slots-busy" => JobFailureCategory.SlotsBusy,
         "cancellation" => JobFailureCategory.Cancellation,
         "semantic" => JobFailureCategory.Semantic,
         "unknown" => JobFailureCategory.Unknown,
