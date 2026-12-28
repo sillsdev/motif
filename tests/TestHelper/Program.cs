@@ -2,8 +2,12 @@ using System.Globalization;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Projects;
+using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Worker.Jobs;
+using SIL.Motif.Worker.Runtime.Review;
+using SIL.Motif.Worker.Store;
 
 switch (args)
 {
@@ -61,6 +65,33 @@ switch (args)
         versionCommand.CommandText = "PRAGMA user_version;";
         var version = Convert.ToInt64(versionCommand.ExecuteScalar(), CultureInfo.InvariantCulture);
         File.WriteAllText(resultFile, $"{count} {version} {notices.Notices.Count}");
+        return 0;
+    }
+
+    // memory-limit <bytes> <result>: PanGloss's memory figures once this process is held to a heap limit
+    case ["memory-limit", var limitText, var resultFile] when long.TryParse(limitText, NumberStyles.None, CultureInfo.InvariantCulture, out var limit):
+    {
+        var before = PanGlossMemoryLimit.PhysicalMemoryBytes();
+        MemoryBudget.SetHardLimitForTest(limit);
+        File.WriteAllText(resultFile, string.Create(CultureInfo.InvariantCulture,
+            $"{before} {PanGlossMemoryLimit.PhysicalMemoryBytes()} {PanGlossMemoryLimit.FromEnvironment()} {GC.GetGCMemoryInfo().TotalAvailableMemoryBytes}"));
+        return 0;
+    }
+
+    // publish-review <store> <fwdata> <job> <before id> <after id> <bytes>: publishes a Trial under a heap limit
+    case ["publish-review", var storePath, var fwdataPath, var jobId, var beforeId, var afterId, var limitText]
+        when long.TryParse(limitText, NumberStyles.None, CultureInfo.InvariantCulture, out var limit):
+    {
+        using var database = MotifDatabase.OpenOwned(storePath, new ProjectLocator(fwdataPath, "project"),
+            MotifSchema.CurrentSchema, new Version(1, 0));
+        var reference = TrialJobInput.Parse(new JobRepository(database).Get(jobId)!.InputJson).ReviewInputs!;
+        var cases = ReviewInputArtifacts.Read(database, reference).Inputs.Cases;
+        var assessments = new AssessmentRepository(database);
+        TrialReviewObservation[] Observed(string id) => cases.Zip(assessments.Get(id).Words!,
+            (planned, word) => new TrialReviewObservation(planned.CaseKey, word.Word, word.Outcome, word.Morphology)).ToArray();
+        var ledger = new TrialReviewLedger(jobId, reference, Observed(beforeId), Observed(afterId), []);
+        MemoryBudget.SetHardLimitForTest(limit);
+        await new TrialReviewPublisher(database).PublishAsync(new ReviewPublishRequest(jobId), ledger);
         return 0;
     }
 
