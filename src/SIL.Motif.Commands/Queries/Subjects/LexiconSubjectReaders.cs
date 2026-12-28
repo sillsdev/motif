@@ -125,6 +125,8 @@ public sealed class LexiconSubjectReaders(LcmCache cache, AllomorphAttestation? 
             values["stem-name"] = new JsonArray([.. AllForms(entry).OfType<IMoStemAllomorph>().Select(form => form.StemNameRA)
                 .OfType<IMoStemName>().Select(name => LexiconReader.Text(cache, name.Name)).OfType<string>().Distinct(StringComparer.Ordinal).Select(text => (JsonNode)text)]);
         if (needed.Contains("affix")) values["affix"] = entry.LexemeFormOA is IMoAffixForm;
+        if (needed.Contains("component") || needed.Contains("complex-form-type")) AddComplexForm(entry, needed, values, flats);
+        if (needed.Contains("abstract")) values["abstract"] = entry.LexemeFormOA?.IsAbstract == true;
         if (RedundancyColumns.Any(needed.Contains)) AddRedundancy(entry, needed, values, flats);
         var guids = needed.Contains("guid");
         if (needed.Contains("senses")) values["senses"] = new JsonArray([.. senses.Select(sense => (JsonNode)SenseJson(sense, includeEntry: false, guids))]);
@@ -136,6 +138,21 @@ public sealed class LexiconSubjectReaders(LcmCache cache, AllomorphAttestation? 
         if (needed.Contains("guid")) values["guid"] = entry.Guid.ToString();
         AddCustom(entry, needed, values);
         return new SubjectRow(id, values, flats);
+    }
+
+    // Variant references are EntryRefs too; only complex-form ones say what an entry is built from.
+    private void AddComplexForm(ILexEntry entry, IReadOnlySet<string> needed, Dictionary<string, JsonNode?> values, Dictionary<string, IReadOnlyList<string>> flats)
+    {
+        var references = entry.EntryRefsOS.Where(reference => reference.RefType == LexEntryRefTags.krtComplexForm).ToList();
+        if (needed.Contains("component"))
+        {
+            var components = references.SelectMany(reference => reference.ComponentLexemesRS).ToList();
+            values["component"] = new JsonArray([.. components.Select(component => (JsonNode)Id(component))]);
+            flats["component"] = [.. components.SelectMany(component => component is ILexSense sense ? new[] { Id(sense), Id(sense.Entry) } : [Id(component)])];
+        }
+        if (needed.Contains("complex-form-type"))
+            values["complex-form-type"] = new JsonArray([.. references.SelectMany(reference => reference.ComplexEntryTypesRS)
+                .Select(type => Name(type)).OfType<string>().Distinct(StringComparer.Ordinal).Select(name => (JsonNode)name)]);
     }
 
     private static readonly string[] RedundancyColumns = ["redundant", "redundant-of", "redundancy", "bases"];
