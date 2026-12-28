@@ -1,4 +1,5 @@
 using SIL.Motif.Contract.Assess;
+using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Output;
@@ -127,6 +128,23 @@ public sealed class PanGlossSmallLaneTests : IDisposable
         Assert.IsType<PanGlossOutcome.Refused>(outcome);
         Assert.Equal([PanGlossJobClass.Small, PanGlossJobClass.Batch],
             admissions!.Entries.Select(entry => entry.JobClass));
+    }
+
+    [Fact]
+    public async Task AProbeThatRunsOutOfMemoryBeforeTheBatchStartsIsNotRunAgain()
+    {
+        FakeParser.BehaveInPhasesBesideExecutable(_parser, "describe",
+            new { mode = "fail", exitCode = 1, standardError = "Out of memory.\n" }, new { mode = "success" });
+        using var queue = new MachinePanGlossQueue(_slots);
+        using var invoker = new PanGlossInvoker(_parser, queue);
+        using var admissions = PanGlossSlotWait.CollectForWords(FourWords.Length);
+
+        var outcome = await invoker.RunAsync(
+            new PanGlossRequest.Batch(_project, FourWords, TimeSpan.FromSeconds(1)), "check", CancellationToken.None);
+
+        var refused = Assert.IsType<PanGlossOutcome.Refused>(outcome);
+        Assert.Equal(JobFailureCategory.OutOfMemory, refused.FailureCategory);
+        Assert.Equal(PanGlossJobClass.Small, Assert.Single(admissions!.Entries).JobClass);
     }
 
     private sealed record FourWordRun(string[] Rows, string[] Analyses, string? WordsSha256,

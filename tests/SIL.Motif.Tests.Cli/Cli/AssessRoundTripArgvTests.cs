@@ -445,6 +445,25 @@ public sealed class AssessRoundTripArgvTests : IClassFixture<AssessRoundTripArgv
         }
     }
 
+    [Fact]
+    public async Task AParseMovedOutOfTheSmallLaneSaysSoInTheJsonEnvelopeAlone()
+    {
+        var words = Path.Combine(_root, "moved-words.txt");
+        File.WriteAllText(words, "motifa\n");
+        var (project, workerRoot) = _shared.RestoreBaselineProject();
+        var parser = CopyFakeParser(new { mode = "fail", exitCode = 1, standardError = "Out of memory.\n" });
+        var start = CliProcess.CreateStartInfo(workerRoot, parser, false,
+            "assess", project, "--words", words, "--json");
+        start.Environment[MotifSettings.MachineScope] = Guid.NewGuid().ToString("N");
+
+        var result = await CliInProcess.RunAsync(start);
+
+        Assert.True(result.ExitCode == 2, result.Error + result.Output);
+        var envelope = ReadOneEnvelope(result.Error);
+        Assert.Contains(envelope.GetProperty("notices").EnumerateArray(), notice =>
+            notice.GetProperty("text").GetString()!.Contains("goes on in the whole-corpus lane"));
+    }
+
     private static System.Text.Json.JsonElement ReadOneEnvelope(string standardError)
     {
         try { return System.Text.Json.JsonDocument.Parse(standardError).RootElement.Clone(); }

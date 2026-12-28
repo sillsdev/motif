@@ -23,10 +23,21 @@ public sealed partial class PanGlossInvoker
         IDisposable? timer = null;
         var finished = new FinishedRows(batch);
         var held = false;
+        var dispatched = false;
         PanGlossOutcome first;
         try
         {
-            first = await AdmitAsync(batch with { LaneBound = bound.Token, OnLaneStop = finished.Read }, label, cap,
+            var attempt = batch with
+            {
+                LaneBound = bound.Token,
+                OnLaneStop = finished.Read,
+                OnDispatched = (words, executableDigest) =>
+                {
+                    dispatched = true;
+                    batch.OnDispatched?.Invoke(words, executableDigest);
+                },
+            };
+            first = await AdmitAsync(attempt, label, cap,
                 PanGlossJobClass.Small, cancellationToken, () =>
                 {
                     held = true;
@@ -34,7 +45,7 @@ public sealed partial class PanGlossInvoker
                 }).ConfigureAwait(false);
         }
         finally { timer?.Dispose(); }
-        if (!held || cancellationToken.IsCancellationRequested || LeftSmallLane(first, bound.IsCancellationRequested) is not { } why) return first;
+        if (!held || cancellationToken.IsCancellationRequested || LeftSmallLane(first, bound.IsCancellationRequested, dispatched) is not { } why) return first;
 
         var remaining = Enumerable.Range(0, batch.Words.Count).Where(index => !finished.Has(index)).ToArray();
         if (remaining.Length == 0)
@@ -69,13 +80,14 @@ public sealed partial class PanGlossInvoker
     }
 
     // Why the words belong in the whole-corpus lane, or null when the outcome stands.
-    private string? LeftSmallLane(PanGlossOutcome outcome, bool boundReached) => outcome switch
+    private string? LeftSmallLane(PanGlossOutcome outcome, bool boundReached, bool dispatched) => outcome switch
     {
         PanGlossOutcome.Cancelled when boundReached => string.Create(CultureInfo.InvariantCulture,
             $"held the small parser lane for {_queue.SmallLaneBound.TotalMinutes:0.#} minutes"),
+        // A probe that ran out of memory before the batch started is the run's failure, not the lane's.
         PanGlossOutcome.MemoryLimit or
             PanGlossOutcome.Refused { FailureCategory: JobFailureCategory.OutOfMemory }
-            when PanGlossMemoryLimit.FromEnvironment(PanGlossJobClass.Small) !=
+            when dispatched && PanGlossMemoryLimit.FromEnvironment(PanGlossJobClass.Small) !=
                 PanGlossMemoryLimit.FromEnvironment(PanGlossJobClass.Batch)
             => "needed more memory than the small parser lane allows",
         _ => null,
@@ -86,7 +98,7 @@ public sealed partial class PanGlossInvoker
         var line = string.Create(CultureInfo.InvariantCulture,
             $"motif: the parse {why}, so it goes on in the whole-corpus lane: {done} words finished, {remaining} to parse.");
         if (InvocationOutput.Capture() is null) Trace.TraceInformation(line);
-        else InvocationOutput.Notice(NoticeKinds.Wait, line);
+        else InvocationOutput.Notice(NoticeKinds.Info, line);
     }
 
     /// <summary>The words a stopped batch finished: a whole result row and, when asked for, its analyses.</summary>
