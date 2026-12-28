@@ -306,7 +306,7 @@ they are never shown to a person or stored.
 ## Sources and passages
 
 **Source**:
-A body of text a person works from, registered once as an item in the project's Sources list in FieldWorks: a Paratext project, a folder of plain-text or JSONL documents, a word list, or a list of non-words. Every Corpus is a Source. The item holds its description, origin, licence and filter, and a stats block Motif refreshes at each Apply. The text itself is read where it is and never enters the FieldWorks project; judgements about its words belong to the language project ([ADR 0024](docs/adr/0024-sources-are-read-in-place-and-scripture-stays-in-paratext.md)).
+A body of text a person works from, registered once as an item in the project's Sources list in FieldWorks: a Paratext project, a folder of plain-text or JSONL documents, a word list, or a list of non-words. Every Corpus is a Source. The item holds its description, origin, licence and filter, and a stats block Motif refreshes at each Apply. The text itself is read where it is and stays outside the FieldWorks project; only the sentence of a decided word enters it, in the Source's Decisions Text. Judgements about its words belong to the language project ([ADR 0024](docs/adr/0024-sources-are-read-in-place-and-scripture-stays-in-paratext.md)).
 _Avoid_: import, corpus copy, home
 
 **Passage**:
@@ -828,7 +828,7 @@ A reading change a Trial flags for a decision: a lost or changed human approval,
 _Avoid_: warning, flag, loud alert
 
 **Answer**:
-A recorded decision on an Alert: about one reading change, or a signature group of them, that a Trial found in the Affected Set. It is approve, disapprove or misspelled, with who made it (a person or the Motif assistant) and, where required, a rationale. It is an operation in the Proposal, but not part of its `intentDigest`, which covers the Proposal's grammar operations; Answers are excluded and pinned apart by `answersDigest`, so recording one never makes a Trial stale. At Apply it becomes a FieldWorks evaluation or spelling status, or, for a word FieldWorks does not hold, a record in the Motif store. A change with no Answer is undecided.
+A recorded decision on an Alert: about one reading change, or a signature group of them, that a Trial found in the Affected Set. It is approve, disapprove or misspelled, with who made it (a person or the Motif assistant) and, where required, a rationale. It is an operation in the Proposal, but not part of its `intentDigest`, which covers the Proposal's grammar operations; Answers are excluded and pinned apart by `answersDigest`, so recording one never makes a Trial stale. At Apply it is recorded in a Decisions Text, with a FieldWorks evaluation or spelling status where D16 of ADR 0024 gives one. A change with no Answer is undecided.
 _Avoid_: verdict, waiver, manifest row, expectation, disposition (a word type's final state in a Corpus, a different thing)
 
 **Correction**:
@@ -1092,7 +1092,7 @@ A named, reusable question over one or more Sources whose answers a person reads
 _Avoid_: Recipe, corpus group, approval rule, run
 
 **Decisions Text**:
-A Source's permanent Motif Text, `Motif · Decisions · <source>` in the Genre "Motif", and the record of every decision about the Source's words, a person's or an agent's. Each decision is one paragraph: the word, in its sentence where one is known, a Text Markup Tag naming the decision, and a note saying who decided, why, and where the word stands in the Source. No count reads it. Only a person removes a paragraph. It splits into a new Text at 2,000 paragraphs, and it also receives the pinned paragraphs of a retired Exhibit or a dissolved Corrections Text.
+A Source's permanent Motif Text, `Motif · Decisions · <source>` in the Genre "Motif", and the record of every decision about the Source's words, a person's or an agent's. Each decision is one paragraph: the word, in its sentence where one is known, a Text Markup Tag naming the decision, and a note saying who decided, why, and where the word stands in the Source. Not built yet. No count reads it. Only a person removes a paragraph. It splits into a new Text at 2,000 paragraphs, and it also receives the pinned paragraphs of a retired Exhibit or a dissolved Corrections Text.
 _Avoid_: bucket, decisions harvester, archive, hypothesis ledger (a different thing)
 
 **Exhibit**:

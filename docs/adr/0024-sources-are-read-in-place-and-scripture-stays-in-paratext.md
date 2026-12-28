@@ -5,7 +5,7 @@ Their judgements travel with the language project; computed annotations can be r
 
 **Status:** Accepted, 2026-11-14; D2 to D4 amended, D3 completed and D14 (Approve at an Occurrence) added by the owner, 2026-11-16. Occurrence-first progress and evidence policy in Proposed remains unaccepted.
 
-**Amended:** 2026-11-17 hand-analysis annotation (D14); 2026-12-03 every corpus is a Source with a stats block (D2, D3), Harvesters (D8), decisions only in FieldWorks (D16), three kinds of Text (D17), pinning and budgets (D18); 2026-12-16 one Segment definition and ID (D19); 2026-12-28 every word decision goes into the project, an agent's too (D4, D16, D17).
+**Amended:** 2026-11-17 hand-analysis annotation (D14); 2026-12-03 every corpus is a Source with a stats block (D2, D3), Harvesters (D8), decisions only in FieldWorks (D16), three kinds of Text (D17), pinning and budgets (D18); 2026-12-16 one Segment definition and ID (D19); 2026-12-28 every word decision goes into the project, an agent's too (D1, D4, D16, D17).
 
 ## Context
 
@@ -24,7 +24,7 @@ or a changed JSONL id keeps approvals, marked **changed since**, rather than sil
 No ELAN, Toolbox or PDF ingestion is added: conversion happens outside Motif.
 
 Scripture stays in Paratext in the Motif/Paratext 10 flow, never copied into `.fwdata` as StText or as a
-Motif corpus. FieldWorks' legacy USFM import remains available. Use SIL.Machine's ParatextTextCorpus,
+Motif corpus. The one exception is the sentence of a decided word in a Decisions Text (D16, D17). FieldWorks' legacy USFM import remains available. Use SIL.Machine's ParatextTextCorpus,
 ScriptureRangeParser and project Settings.xml versification; do not duplicate USFM, scripture
 range or versification parsing. This dependency outranks the Native AOT goal; a working read-path AOT
 spike does not prove whole-product AOT safety. Ordinary corpus segmentation follows D9, not an independent
@@ -162,40 +162,50 @@ Enter approves one place. Approve elsewhere is a separate counted action bound t
 
 ### D16. FieldWorks holds every word decision, not corpora
 
-Owner decision, 2026-12-28: every decision about a word goes into the FieldWorks project, whoever made it, marked as a person's or an agent's. The project document is self-contained, and the Motif store keeps only what can be rebuilt. Until then only a person's decisions went in, so projects worked on by agents held almost no evidence.
+Owner decision, 2026-12-28: every decision about a word goes into the FieldWorks project, whoever made it, marked as a person's or an agent's. The project document is self-contained, and the Motif store keeps only what can be rebuilt. Until then only a person's decisions went in, so projects worked on by agents held almost no evidence. **Not built** (epic #2502): today the Motif store still holds the decisions on words FieldWorks does not hold.
 
-Corpora stay files that Motif reads. FieldWorks stops working well at about a million words. A corpus and its stats are visible in FieldWorks through the Sources list (D3); its undecided words appear only in those counts.
+Corpora stay files that Motif reads. FieldWorks stops working well at about a million words. A corpus and its stats are visible in FieldWorks through the Sources list (D3); its undecided words appear only in those counts and as neighbours in a decided word's sentence.
 
-| Decision | In FieldWorks, besides its paragraph in the Decisions Text (D17) |
-|---|---|
-| A reading is right or wrong | The analysis, with the evaluation of the person or of the Motif assistant agent |
-| Misspelled | The wordform's SpellingStatus; the intended form stands in the note |
-| Set aside: foreign word, abbreviation, numeral or non-word | Nothing more |
+Each decision is a paragraph in a Decisions Text (D17). Besides it:
 
-- A name or a loanword is a valid word and must parse. "Name" and "loan" are labels on its stem and set nothing aside.
+| Decision | A person's | An agent's |
+|---|---|---|
+| A reading is right or wrong | the default user's evaluation | the Motif assistant agent's evaluation |
+| Misspelled, with the intended form | the wordform's SpellingStatus | nothing more: SpellingStatus records no author, so an agent never sets it |
+| Set aside: foreign word, abbreviation, numeral or non-word | nothing more | nothing more |
+
+- A name or a loanword is a valid word and must parse. "Name" and "loan" are labels on its stem and set nothing aside. A stored disposition of either kind is not carried over; its word needs a stem.
 - A reading that only parses is not approved. "Doubtful", "duplicate" and a question about senses are not decisions.
+- A word may have several right readings, each its own decision. For one word and one reading, or one word and its spelling or set-aside kind, the newest decision counts, and a person's always counts before an agent's. Differences between a person and an agent are reported.
 - A held-out text is never a Source of decisions.
-- An agent's decision is never written as a person's. **An agent never chooses the reading of a word in a Text** (D14 is for people). When FieldWorks files a parse of a word, it gives every analysis chosen in a Text the default user's approval (`ParseFiler.SetUnsuccessfulParseEvals`), so an agent's choice would become a person's.
-- **The Decisions Text is the record; the evaluation follows from it.** The same FieldWorks code deletes an analysis that neither its parser nor the default user approves, and the utility "Remove parser analyses" removes every evaluation of a non-human agent. An agent's evaluation can therefore disappear without anybody deciding so. Motif compares the two, reports decisions whose evaluation is gone, and can stage them again. It never reads a missing evaluation as a withdrawn decision.
+- **An agent never chooses the reading of a word in a Text** (D14 is for people). When FieldWorks files a changed parse of a word, it gives every analysis or gloss chosen in a Text the default user's approval (`ParseFiler.SetUnsuccessfulParseEvals`). An agent's choice would become a person's.
+- **An agent's evaluation can disappear without anybody deciding so.** When FieldWorks files a changed parse, it deletes an analysis that its parser did not return and that the default user has neither approved nor disapproved. Its utility "Remove parser analyses" removes every non-human evaluation, then every analysis left with none. For an agent's decision the paragraph is therefore the record: Motif reports a lost evaluation and can stage it again.
+- **A person's Opinion in FieldWorks counts before the paragraph.** Neither place removes one, so a missing one is a person's change, and Motif never stages it again.
 
-Not chosen for set-aside words: an annotation on the wordform (no view in FieldWorks shows it, and merging duplicate wordforms loses it), a word set (holds no reason and no decider), a custom field on the wordform (FieldWorks can neither create nor show one), an analysis with only a category (claims that the word is analysed).
+Not chosen for set-aside words: an annotation on the wordform (we found no view in FieldWorks that shows it, and merging duplicate wordforms loses it), a word set (holds no reason and no decider), a custom field on the wordform (FieldWorks' dialog cannot create one), an analysis with only a category (claims that the word is analysed).
 
 ### D17. Motif creates three kinds of Text, all in the Genre "Motif"
 
 | Kind | Name | What it holds and how long it lasts |
 |---|---|---|
-| Decisions Text | `Motif · Decisions · <source>` | Permanent. One paragraph for each decision about a word of the Source, a person's or an agent's, and a person's rescued work (pinned paragraphs). Only a person removes a paragraph; an agent changes its own decision by a new one that names the old. Splits into a new Text at 2,000 paragraphs. |
+| Decisions Text | `Motif · Decisions · <source>` | Permanent. One paragraph for each decision about a word of the Source, and a person's rescued work (pinned paragraphs). Only a person removes a paragraph; a changed or withdrawn decision is a new paragraph. Splits into a new Text at 2,000 paragraphs. |
 | Exhibit | `Motif · Exhibit · <harvester>` | A Harvester's rebuildable view of the words matching its question. |
 | Corrections Text | `Motif · Corrections · <proposal>` | Dissolved when its Proposal is applied or discarded. |
 
 A paragraph of a Decisions Text has three parts:
-- **The words.** For a right or wrong reading, the sentence from the Source, or the bare word when no sentence is known. For a misspelled or set-aside word, the bare word.
-- **A Text Markup Tag on the decided word**, from a "Motif" group in the project's own Text Markup Tags list: right reading, wrong reading, misspelled, foreign word, abbreviation, numeral, non-word. FieldWorks shows tags in its Tagging view, and its Concordance searches them.
-- **A note** in a fixed form that Motif reads back: who decided (a person or an agent) and when, the reading or the intended form, the reason, the place in the Source, and whether the decider read this sentence or Motif picked it.
+- **The words.** For a right or wrong reading, the sentence from the Source, or the bare word when no sentence is known. For a misspelled or set-aside word, the bare word. The segment holds wordforms only, never an analysis or gloss, whoever decided.
+- **A Text Markup Tag on the decided word**, from a "Motif" group in the project's own Text Markup Tags list: right reading, wrong reading, misspelled, foreign word, abbreviation, numeral, non-word, withdrawn. FieldWorks shows tags in its Tagging view, and its Concordance searches them.
+- **A note** in a fixed form that Motif reads back: the decided word, who decided (a person or an agent) and when, the full reading (allomorph, MSA and inflection type of each morph) or the intended form, the reason, the place in the Source, and whether the decider read this sentence or Motif picked it.
 
-Motif picks a sentence by itself only when the word has exactly one possible reading. The other words of a sentence become wordforms without a decision, as in any FieldWorks Text.
-
-**No count reads a Text in the Genre "Motif":** no frequency, coverage, default Selection or held-out check. Its words are counted in their Source. A human Text is any Text not in this Genre. The Genre item is created by the first Apply that needs it.
+Rules:
+- Motif picks a sentence by itself only when the current grammar gives the word exactly one parse.
+- The note is authoritative. A tag points at a word's position, which FieldWorks can shift when it parses the paragraph again, so Motif checks the tag against the note.
+- The other words of a sentence become wordforms without a decision, as in any FieldWorks Text.
+- Several Texts of the same Source, from a split or from two installations, are read as one.
+- A decision that belongs to no Source goes into `Motif · Decisions · project`.
+- A word that stands in a human Text gets its paragraph too, because an agent's decision has no other lasting record.
+- A public copy leaves out the sentences whose licence forbids republishing and keeps the bare word.
+- **No count reads a Text in the Genre "Motif":** no frequency, coverage, default Selection or held-out check. Its words are counted in their Source. A human Text is any Text not in this Genre. The Genre item is created by the first Apply that needs it.
 
 **Not measured yet:** what many thousand paragraphs do to Trial and Apply time and to FieldWorks itself. A trial on a copy of a small project comes before any lane loads its decisions.
 
@@ -272,4 +282,4 @@ Occurrence approvals would drive derived per-analysis FieldWorks approvals on Bu
 
 Source originals, applied judgements, provenance, summaries and disposable annotations have distinct
 lifetimes. Source edits can make historical replay unavailable without invalidating the recorded old
-measurement. Corpus files and scripture stay outside the FieldWorks Text model. A word enters FieldWorks only through a person's decision (the Decisions Text) or as a bounded, rebuildable Exhibit.
+measurement. Corpus files and scripture stay outside the FieldWorks Text model. A word enters FieldWorks only through a decision, a person's or an agent's, in the sentence the Decisions Text shows it in, or as part of a bounded, rebuildable Exhibit.
