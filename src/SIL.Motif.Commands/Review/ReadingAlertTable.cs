@@ -138,7 +138,7 @@ internal static class ReadingAlertTable
         return replacing && form.BeforeCount > 0 ? ReadingAlertKinds.Changed : null;
     }
 
-    // An approval speaks only for its own Reading, so a word is settled only when each Reading it now has is approved.
+    // An approval speaks only for its own Reading, so every Reading the word now has needs one.
     private static bool EveryReadingApproved(ReadingDeltaForm form, WordOpinions word) =>
         form.AfterReadings.Any() && form.AfterReadings.All(reading =>
             word.HumanApproved.Concat(word.AssistantApproved).Any(approval => ReadingSignature.ApprovalKept(approval, reading)));
