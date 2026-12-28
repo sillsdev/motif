@@ -151,8 +151,7 @@ public sealed class ProjectPublishCommandTests : IDisposable
     {
         SeedTwoIssues(out _);
         Edit((cache, issues) =>
-            cache.ServiceLocator.GetInstance<IRnGenericRecFactory>().Create(issues["BI-1"],
-                cache.ServiceLocator.GetInstance<ICmPossibilityRepository>().GetObject(MotifIssueSchema.RecordTypeGuid)));
+            issues["BI-1"].SubRecordsOS.Add(cache.ServiceLocator.GetInstance<IRnGenericRecFactory>().Create(Guid.NewGuid())));
 
         var outcome = ProjectPublishCommand.Publish(new ProjectPublishRequest(Project, Copy), TestActors.Person);
 

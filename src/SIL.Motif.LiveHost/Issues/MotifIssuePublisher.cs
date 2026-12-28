@@ -211,7 +211,7 @@ public static class MotifIssuePublisher
     private static bool IsClosure(IStTxtPara paragraph) =>
         (paragraph.Contents?.Text ?? "").StartsWith(MotifIssueWriter.ClosurePrefix, StringComparison.Ordinal);
 
-    // Everything a record holds except the title, description, number and status, and what FieldWorks needs to show it.
+    // All but title, description, number, status, type and timestamps.
     private static IEnumerable<int> OtherFields(LcmCache cache, Fields fields, IRnGenericRec record)
     {
         var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;

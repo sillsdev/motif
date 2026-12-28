@@ -23,7 +23,7 @@ public static class ProjectPublishCommand
     private const string NotCopied =
         "The Motif store, settings file (.motif.toml), corpora, backups and linked files are not copied.";
 
-    /// <summary>Writes the copy, or refuses and leaves nothing at the destination.</summary>
+    /// <summary>Writes the copy for publication.</summary>
     public static CommandOutcome<ProjectPublishedResponse> Publish(ProjectPublishRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
