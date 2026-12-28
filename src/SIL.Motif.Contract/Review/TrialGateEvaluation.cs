@@ -75,104 +75,248 @@ public static class TrialGateEvaluation
     /// <summary>Starts a gate reason, ahead of its list of every kind of hold.</summary>
     private const string HoldList = "Holds: ";
 
-    /// <summary>
-    /// The reason of a gate with one more kind of hold: <paramref name="kind"/> (a count and where its words are)
-    /// joins the list and <paramref name="detail"/> ends the reason.
-    /// </summary>
-    public static string AlsoHolds(string? reason, string kind, string detail) =>
-        reason is null ? HoldList + kind + ". " + detail
-        : reason.StartsWith(HoldList, StringComparison.Ordinal) ? HoldList + kind + "; " + reason[HoldList.Length..] + " " + detail
-        : reason + " Also holds: " + kind + ". " + detail;
+    private const string RefreshReport = "motif proposal trial --project <fwdata> <proposalId> --refresh-report";
 
-    // Every kind of hold the report has, not only the one whose remedy the reason gives.
-    private static IEnumerable<string> Holds(AvailableTrialResult result, GateWords words, TrialGate gate)
+    // One hold and the sentence that explains it, when the reason has one.
+    private sealed record Found(TrialHold Hold, string? Sentence);
+
+    // Which hold the reason explains when a report has several: the first of these that it has.
+    private static readonly TrialHoldKind[] Precedence =
+    [
+        TrialHoldKind.UnnamedLostWords, TrialHoldKind.LostWords, TrialHoldKind.NoCorpusWords, TrialHoldKind.NoBaselineParse,
+        TrialHoldKind.MaxWords, TrialHoldKind.NoMeasuredWords, TrialHoldKind.NotMeasuredCases, TrialHoldKind.RunInterrupted,
+        TrialHoldKind.ChangedCanaryWords, TrialHoldKind.StoppedWords, TrialHoldKind.StoppedCases,
+        TrialHoldKind.UncomparableCanaryWords, TrialHoldKind.HeldWords, TrialHoldKind.UnidentifiedReading,
+        TrialHoldKind.BaselineReplaced, TrialHoldKind.GatePolicy, TrialHoldKind.UnjudgedOpenWords, TrialHoldKind.OpenWords,
+        TrialHoldKind.DoubledWords, TrialHoldKind.ParserWork,
+    ];
+
+    // These holds are in no report list, so the reason explains them whichever hold comes first.
+    private static readonly TrialHoldKind[] AlwaysExplained =
+    [
+        TrialHoldKind.GatePolicy, TrialHoldKind.UnjudgedOpenWords, TrialHoldKind.UncomparableCanaryWords,
+        TrialHoldKind.ChangedCanaryWords, TrialHoldKind.NoCorpusWords,
+    ];
+
+    // The entry a hold has in the reason's list.
+    private static string Entry(TrialHold hold) => hold.Count + hold.Kind switch
+    {
+        TrialHoldKind.LostWords => " unexpected lost word(s) (report.gate.unexpectedLosses)",
+        TrialHoldKind.UnnamedLostWords => " lost word(s) that cannot be named (report.summary.flags)",
+        TrialHoldKind.NoCorpusWords => " words in the Texts and corpus (report.affected.universeWords)",
+        TrialHoldKind.NoBaselineParse => " word(s) with no saved Baseline parse (report.affected.noBaselineRow)",
+        TrialHoldKind.MaxWords => " word(s) not parsed due to max-words limit (report.affected.maxWords)",
+        TrialHoldKind.NoMeasuredWords => " measured words (report.summary.wordforms)",
+        TrialHoldKind.NotMeasuredCases => " required case(s) not measured (report.summary.incomplete)",
+        TrialHoldKind.RunInterrupted => " run interruption(s) (report.summary.incomplete)",
+        TrialHoldKind.ChangedCanaryWords => " changed canary word(s) (named below)",
+        TrialHoldKind.StoppedWords => " stopped word(s) (report.gate.stoppedWords)",
+        TrialHoldKind.StoppedCases => " stopped case(s) (report.summary.incomplete)",
+        TrialHoldKind.UncomparableCanaryWords => " uncomparable canary word(s) (named below)",
+        TrialHoldKind.HeldWords => " word(s) with a new second reading (report.heldWords)",
+        TrialHoldKind.DoubledWords => " word(s) outside the approved words with a new double reading (report.doubledWords)",
+        TrialHoldKind.UnidentifiedReading =>
+            " word(s) with an unidentified second reading (report.limitations, " + HoldIdentityUnavailable + ")",
+        TrialHoldKind.BaselineReplaced =>
+            " word(s) whose Baseline reading was replaced (report.limitations, " + BaselineReplaced + ")",
+        TrialHoldKind.GatePolicy => " declared word set or gate policy hold (named below)",
+        TrialHoldKind.UnjudgedOpenWords => " word(s) with no reading whose parse did not finish (named below)",
+        TrialHoldKind.OpenWords => " approved or gold word(s) with no reading (report.openWords)",
+        TrialHoldKind.ParserWork => " rise in parser work above the limit (report.summary.parserWork)",
+        TrialHoldKind.DroppedGrammar => " dropped grammar finding(s) (report.droppedGrammar)",
+        TrialHoldKind.UncheckedGrammar => " grammar that was not checked (report.droppedGrammar)",
+        _ => throw new ArgumentOutOfRangeException(nameof(hold), hold.Kind, null),
+    };
+
+    private static IReadOnlyList<string> Sample(IEnumerable<string> words) =>
+        words.Order(StringComparer.Ordinal).Take(MaxNamedHeldWords).ToArray();
+
+    /// <summary>The hold for approved words with a new competing reading.</summary>
+    public static TrialHold HeldHold(IReadOnlyList<string> words) => new(TrialHoldKind.HeldWords, words.Count, Sample(words),
+        "Declare the deliberate ones: `" + RefreshReport + " --expect-gold-doubled <file>`, or narrow the change.",
+        "--expect-gold-doubled");
+
+    /// <summary>The hold for words outside the approved words with a new double reading.</summary>
+    public static TrialHold DoubledHold(IReadOnlyList<string> words) => HeldHold(words) with { Kind = TrialHoldKind.DoubledWords };
+
+    /// <summary>The hold for approved words whose possible new second reading cannot be identified.</summary>
+    public static TrialHold UnidentifiedHold(IReadOnlyList<string> words) => new(TrialHoldKind.UnidentifiedReading, words.Count,
+        Sample(words), "Approve the added reading, then run a fresh Trial.", null);
+
+    /// <summary>The hold for approved words that keep no Baseline reading and gain more.</summary>
+    public static TrialHold ReplacedHold(IReadOnlyList<string> words) => new(TrialHoldKind.BaselineReplaced, words.Count,
+        Sample(words),
+        "Keep a Baseline reading, drop the word from its gold set, or approve the replacing reading and run a fresh Trial.", null);
+
+    /// <summary>The hold for parser work above the limit.</summary>
+    public static TrialHold WorkHold() => new(TrialHoldKind.ParserWork, 1, [],
+        "Change the rule, or declare the rise: `" + RefreshReport + " --expect-work \"<reason>\"`.", "--expect-work");
+
+    // Every hold the report has, in the order the reason lists them.
+    private static IEnumerable<Found> Find(AvailableTrialResult result, GateWords words, TrialGate gate)
     {
         var report = result.Report;
+        const string FreshTrial = "Change the Proposal and run a fresh Trial.";
+        static TrialHold Hold(TrialHoldKind kind, long count, string remedy, IReadOnlyList<string>? named = null,
+            string? waiver = null) => new(kind, count, named ?? [], remedy, waiver);
         if (gate.UnexpectedLosses.Count > 0)
-            yield return gate.UnexpectedLosses.Count + " unexpected lost word(s) (report.gate.unexpectedLosses)";
+            yield return new(Hold(TrialHoldKind.LostWords, gate.UnexpectedLosses.Count,
+                    "Fix the change, or declare the intended losses: `" + RefreshReport + " --expect-loss <file>`.",
+                    Sample(gate.UnexpectedLosses), "--expect-loss"),
+                gate.UnexpectedLosses.Count + " measured word(s) lost their analysis or a confirmed reading and were not listed as expected losses.");
         else if (gate.LostWords > 0 && gate.ExpectedLosses.Count == 0)
-            yield return gate.LostWords + " lost word(s) that cannot be named (report.summary.flags)";
+            yield return new(Hold(TrialHoldKind.UnnamedLostWords, gate.LostWords, "Refresh the report or rerun the Trial."),
+                "Exact named losses are unavailable. Refresh the report from retained evidence or rerun the Trial.");
         if (report.Affected is { UniverseWords: 0 })
-            yield return "0 words in the Texts and corpus (report.affected.universeWords)";
+            yield return new(Hold(TrialHoldKind.NoCorpusWords, 0, "Add words to the registered Source, then run a fresh Trial."),
+                NothingMeasuredReason(result));
         if (report.Affected is { NoBaselineRow: > 0 } gap)
-            yield return gap.NoBaselineRow + " word(s) with no saved Baseline parse (report.affected.noBaselineRow)";
+            yield return new(Hold(TrialHoldKind.NoBaselineParse, gap.NoBaselineRow,
+                    "Parse every corpus word on the current Baseline, then rerun the Trial."),
+                gap.NoBaselineRow + " word(s) have no saved Baseline parse and were not measured. " + (gap.UnmeasuredReason ??
+                    "Parse every corpus word on the current Baseline, then rerun the Trial. Run: " +
+                    "`motif assess <fwdata> --words <corpus-words-file> --all-wordforms --no-background`"));
         if (report.Affected?.MaxWords is { Limited: true } limited)
-            yield return limited.NotParsed + " word(s) not parsed due to max-words limit (report.affected.maxWords)";
+            yield return new(Hold(TrialHoldKind.MaxWords, limited.NotParsed,
+                    "`motif trial --project <fwdata> <proposalId> --max-words all --wait`"),
+                LimitedTrialPrefix + limited.Limit + "; seed " + limited.Seed + "): " + limited.NotParsed + " of " + limited.Total +
+                " word(s) were not parsed, so this Trial cannot authorize an Apply. " +
+                "Run `motif trial --project <fwdata> <proposalId> --max-words all --wait` over its Affected Set; Apply reads that Trial.");
         if (report.Summary is { } summary)
         {
             var notMeasured = (summary.Incomplete.Before.NotMeasured ?? 0) + (summary.Incomplete.After.NotMeasured ?? 0);
             if (summary.Wordforms.Requested == 0)
-                yield return "0 measured words (report.summary.wordforms)";
+                yield return new(Hold(TrialHoldKind.NoMeasuredWords, 0, FreshTrial), UnusableReason(result));
             else if (notMeasured > 0)
-                yield return notMeasured + " required case(s) not measured (report.summary.incomplete)";
+                yield return new(Hold(TrialHoldKind.NotMeasuredCases, notMeasured, "Rerun the Trial."), UnusableReason(result));
             if (summary.Incomplete.RunInterruptions.Count > 0)
-                yield return summary.Incomplete.RunInterruptions.Count + " run interruption(s) (report.summary.incomplete)";
+                yield return new(Hold(TrialHoldKind.RunInterrupted, summary.Incomplete.RunInterruptions.Count, "Rerun the Trial."),
+                    UnusableReason(result));
         }
         if (words.ChangedCanaryWords.Count > 0)
-            yield return words.ChangedCanaryWords.Count + " changed canary word(s) (named below)";
+            yield return new(Hold(TrialHoldKind.ChangedCanaryWords, words.ChangedCanaryWords.Count, CanaryRemedy,
+                Sample(words.ChangedCanaryWords)), CanaryReason(words.ChangedCanaryWords, ChangedCanary));
+        var budget = report.StoppedWords?.Any(word => word.Reasons.Count > 0 &&
+            word.Reasons.All(reason => reason is "work-limit" or "memory-limit")) == true;
+        var stoppedRemedy = budget
+            ? "Declare an intended budget stop: `" + RefreshReport + " --expect-capped <file>`, or rerun with a larger limit."
+            : "Rerun the Trial with a larger limit, or change the Proposal.";
+        string StoppedSentence() =>
+            (gate.StoppedWords.Count > 0 ? gate.StoppedWords.Count + " word(s)" : "Some words") +
+            " that finished in the Baseline were stopped before they finished, so their outcome is not measured." +
+            (budget ? " Declare an intended stop on a parser budget with " +
+                      "`motif proposal trial --refresh-report --expect-capped <file>`, which parses nothing again." : "");
+        var stoppedCases = report.Summary is { } counted
+            ? (counted.Incomplete.Before.Stopped ?? 0) + (counted.Incomplete.After.Stopped ?? 0) : 0;
         if (gate.StoppedWords.Count > 0)
-            yield return gate.StoppedWords.Count + " stopped word(s) (report.gate.stoppedWords)";
-        else if (words.StoppedWords is null && report.Summary is { } counted &&
-                 (counted.Incomplete.Before.Stopped ?? 0) + (counted.Incomplete.After.Stopped ?? 0) > 0)
-            yield return (counted.Incomplete.Before.Stopped ?? 0) + (counted.Incomplete.After.Stopped ?? 0) +
-                         " stopped case(s) (report.summary.incomplete)";
+            yield return new(Hold(TrialHoldKind.StoppedWords, gate.StoppedWords.Count, stoppedRemedy,
+                Sample(gate.StoppedWords), budget ? "--expect-capped" : null), StoppedSentence());
+        else if (words.StoppedWords is null && stoppedCases > 0)
+            yield return new(Hold(TrialHoldKind.StoppedCases, stoppedCases, stoppedRemedy, null,
+                budget ? "--expect-capped" : null), StoppedSentence());
         if (words.UncomparableCanaryWords.Count > 0)
-            yield return words.UncomparableCanaryWords.Count + " uncomparable canary word(s) (named below)";
+            yield return new(Hold(TrialHoldKind.UncomparableCanaryWords, words.UncomparableCanaryWords.Count, CanaryRemedy,
+                Sample(words.UncomparableCanaryWords)), CanaryReason(words.UncomparableCanaryWords, UncomparableCanary));
         if (report.HeldWords is { Count: > 0 } held)
-            yield return held.Count + " word(s) with a new second reading (report.heldWords)";
+            yield return new(HeldHold(held), HeldReason(held));
         if (report.DoubledWords is { Count: > 0 } doubled)
-            yield return doubled.Count + " word(s) outside the approved words with a new double reading (report.doubledWords)";
+            yield return new(DoubledHold(doubled), DoubledReason(doubled));
         foreach (var limitation in report.Limitations.Where(item => item.Code is HoldIdentityUnavailable or BaselineReplaced))
-            yield return limitation.EvidenceRefs.Count +
-                         (limitation.Code == BaselineReplaced ? " word(s) whose Baseline reading was replaced"
-                             : " word(s) with an unidentified second reading") +
-                         " (report.limitations, " + limitation.Code + ")";
-        if (words.PolicyReason is not null)
-            yield return "1 declared word set or gate policy hold (named below)";
+            yield return new(limitation.Code == BaselineReplaced
+                ? ReplacedHold(limitation.EvidenceRefs) : UnidentifiedHold(limitation.EvidenceRefs), limitation.Text);
+        if (words.PolicyReason is { } policy)
+            yield return new(Hold(TrialHoldKind.GatePolicy, 1,
+                "Change the Proposal, the declared word sets or the gate policy, then run a fresh Trial."), policy);
         if (words.UnjudgedOpenWords.Count > 0)
-            yield return words.UnjudgedOpenWords.Count + " word(s) with no reading whose parse did not finish (named below)";
+            yield return new(Hold(TrialHoldKind.UnjudgedOpenWords, words.UnjudgedOpenWords.Count,
+                    "Declare an intended budget stop with --expect-capped, or parse them with a larger limit, then run a fresh Trial.",
+                    Sample(words.UnjudgedOpenWords), "--expect-capped"),
+                UnjudgedOpenReason(words.UnjudgedOpenWords));
         if (report.OpenWords is { Count: > 0 } open)
-            yield return open.Count + " approved or gold word(s) with no reading (report.openWords)";
-        if (UndeclaredWorkRise(report) is not null)
-            yield return "1 rise in parser work above the limit (report.summary.parserWork)";
+            yield return new(Hold(TrialHoldKind.OpenWords, open.Count,
+                    "Give each a reading, or declare it: `" + RefreshReport + " --expect-open <file>`.", Sample(open),
+                    "--expect-open"),
+                OpenReason(open));
+        if (UndeclaredWorkRise(report) is { } rise)
+            yield return new(WorkHold(), WorkReason(rise));
     }
 
     /// <summary>The rise in parser work above the limit that no reason declares, or null.</summary>
     public static ParserWorkChange? UndeclaredWorkRise(ReportView report) =>
         report.Summary?.ParserWork is { OverLimit: true } work && report.ExpectedWorkReason is null ? work : null;
 
-    // No report list holds these words, and a check reads measurement holds from here.
-    private static IEnumerable<string> UnlistedDetails(AvailableTrialResult result, GateWords words)
+    private static int Rank(TrialHoldKind kind) => Array.IndexOf(Precedence, kind);
+
+    private static string ReasonOf(IReadOnlyList<Found> found, Found first)
     {
-        if (words.PolicyReason is { } policy) yield return policy;
-        if (words.UnjudgedOpenWords.Count > 0) yield return UnjudgedOpenReason(words.UnjudgedOpenWords);
-        if (words.UncomparableCanaryWords.Count > 0)
-            yield return CanaryReason(words.UncomparableCanaryWords, UncomparableCanary);
-        if (words.ChangedCanaryWords.Count > 0) yield return CanaryReason(words.ChangedCanaryWords, ChangedCanary);
-        if (NothingMeasuredReason(result) is { } nothing) yield return nothing;
+        var reason = first.Sentence!;
+        foreach (var kind in AlwaysExplained)
+            if (found.FirstOrDefault(item => item.Hold.Kind == kind)?.Sentence is { } sentence &&
+                !reason.Contains(sentence, StringComparison.Ordinal))
+                reason += " " + sentence;
+        return HoldList + string.Join("; ", found.Select(item => Entry(item.Hold))) + ". " + reason;
+    }
+
+    private static bool EndsWithRemedy(string reason) =>
+        reason.EndsWith(NoLossWaiverRemedy, StringComparison.Ordinal) || reason.EndsWith(CanaryRemedy, StringComparison.Ordinal);
+
+    /// <summary>Whether the reason already ends by saying what clears the gate, so nothing need follow it.</summary>
+    public static bool ReasonGivesItsRemedy(TrialGate gate)
+    {
+        ArgumentNullException.ThrowIfNull(gate);
+        // A report saved without typed holds has only its sentence to go by.
+        return gate.ReasonEndsWithRemedy ?? (gate.Reason is { } reason && EndsWithRemedy(reason));
     }
 
     /// <summary>
-    /// The gate of a report. <c>loss</c> when a measured word lost its analysis or a confirmed reading and is not in
-    /// <paramref name="expectedLosses"/>; otherwise <c>unmeasured</c> when evidence is incomplete, no words were
-    /// measured, the Texts and corpus hold no words, a canary word changed or could not be compared, a word that finished in the Baseline
-    /// stopped before it finished, an approved word has a confirmed or unresolved hold for an unapproved second Reading,
-    /// the declared gate sets or policy hold it, or an approved or gold word has no reading and is not declared open.
-    /// Otherwise the gate is <c>green</c>.
+    /// The gate of a report that has one more hold, named ahead of the others in the reason, which
+    /// <paramref name="detail"/> ends.
+    /// </summary>
+    public static TrialGate AlsoHolds(TrialGate gate, TrialHold hold, string detail)
+    {
+        ArgumentNullException.ThrowIfNull(gate);
+        ArgumentNullException.ThrowIfNull(hold);
+        // A green gate has no holds; any other gate saved without them stays without.
+        var green = gate.State == TrialGateState.Green;
+        var reason = green ? null : gate.Reason;
+        var entry = Entry(hold);
+        return gate with
+        {
+            Reason = reason is null ? HoldList + entry + ". " + detail
+                : reason.StartsWith(HoldList, StringComparison.Ordinal)
+                    ? HoldList + entry + "; " + reason[HoldList.Length..] + " " + detail
+                    : reason + " Also holds: " + entry + ". " + detail,
+            Holds = green ? [hold] : gate.Holds is { } holds ? [hold, .. holds] : null,
+            ReasonEndsWithRemedy = green || gate.ReasonEndsWithRemedy is not null ? EndsWithRemedy(detail) : null,
+        };
+    }
+
+    /// <summary>
+    /// The gate of a report, built from its typed holds. It is <c>loss</c> when a measured word lost its analysis or a
+    /// confirmed reading and is not in <paramref name="expectedLosses"/>, <c>unmeasured</c> when it has any other hold,
+    /// and <c>green</c> when it has none.
     /// </summary>
     /// <param name="result">The report to judge.</param>
     /// <param name="expectedLosses">Words the author intends to lose.</param>
     /// <param name="words">The rows behind the flags, when the report can list them.</param>
     public static TrialGate GateOf(AvailableTrialResult result, IReadOnlyCollection<string> expectedLosses, GateWords words)
     {
-        var gate = JudgeOf(result, expectedLosses, words);
-        if (gate is { State: not TrialGateState.Green, Reason: { } first })
+        var counted = Count(result, expectedLosses, words);
+        var found = Find(result, words, counted).ToArray();
+        TrialGate gate;
+        if (found.Length == 0)
+            gate = counted with { State = TrialGateState.Green, StoppedWords = [], Holds = [], ReasonEndsWithRemedy = false };
+        else
         {
-            var reason = first;
-            foreach (var detail in UnlistedDetails(result, words))
-                if (!reason.Contains(detail, StringComparison.Ordinal)) reason += " " + detail;
-            var kinds = string.Join("; ", Holds(result, words, gate));
-            gate = gate with { Reason = kinds.Length == 0 ? reason : HoldList + kinds + ". " + reason };
+            var first = found.MinBy(item => Rank(item.Hold.Kind))!;
+            var reason = ReasonOf(found, first);
+            gate = counted with
+            {
+                State = first.Hold.Kind == TrialHoldKind.LostWords ? TrialGateState.Loss : TrialGateState.Unmeasured,
+                Reason = reason,
+                Holds = found.Select(item => item.Hold).ToArray(),
+                ReasonEndsWithRemedy = EndsWithRemedy(reason),
+            };
         }
         // The stored gate names only the first stopped words, so it does not grow with them.
         return gate.StoppedWords.Count <= ReportView.StoppedWordsShown ? gate : gate with
@@ -191,7 +335,7 @@ public static class TrialGateEvaluation
         "Approved word(s) keep no Baseline reading and gain more: " + words.Count + " (" + string.Join(", ", words) +
         "). Keep a Baseline reading, drop the word from its gold set, or approve the replacing reading and run a fresh Trial.";
 
-    private static TrialGate JudgeOf(AvailableTrialResult result, IReadOnlyCollection<string> expectedLosses, GateWords words)
+    private static TrialGate Count(AvailableTrialResult result, IReadOnlyCollection<string> expectedLosses, GateWords words)
     {
         ArgumentNullException.ThrowIfNull(result);
         var summary = result.Report.Summary;
@@ -200,74 +344,13 @@ public static class TrialGateEvaluation
         var lost = (result.Report.Losses?.Words ?? words.LostWords)?.Distinct(StringComparer.Ordinal).ToArray();
         var lostCount = lost is { } named && named.Length >= flaggedCount ? named.Length : flaggedCount;
         var stopped = (words.StoppedWords ?? []).Order(StringComparer.Ordinal).ToArray();
-        // Stopped words that cannot be listed are assumed to matter: an unlisted stop must not look green.
-        var stoppedUnknown = words.StoppedWords is null &&
-            ((summary.Incomplete.Before.Stopped ?? 0) + (summary.Incomplete.After.Stopped ?? 0)) > 0;
         var expected = expectedLosses.Select(Key).ToHashSet(StringComparer.Ordinal);
         // A loss the report cannot name stays unexpected: only a listed word is excused.
         var listed = lost is { } all && all.Length >= flaggedCount ? all : null;
         var matched = listed?.Where(word => expected.Contains(Key(word))).Order(StringComparer.Ordinal).ToArray() ?? [];
         var unexpected = listed?.Where(word => !expected.Contains(Key(word))).Order(StringComparer.Ordinal).ToArray() ?? [];
-        var unexpectedCount = lostCount == 0 ? 0 : listed is null ? lostCount : unexpected.Length;
-        if (lostCount > 0 && listed is null)
-            return new TrialGate(TrialGateState.Unmeasured,
-                "Exact named losses are unavailable. Refresh the report from retained evidence or rerun the Trial.",
-                lostCount, [], [], stopped);
-        if (unexpectedCount > 0)
-            return new TrialGate(TrialGateState.Loss,
-                unexpectedCount + " measured word(s) lost their analysis or a confirmed reading and were not listed as expected losses.",
-                lostCount, matched, unexpected, stopped);
-        if (NothingMeasuredReason(result) is { } nothing)
-            return new TrialGate(TrialGateState.Unmeasured, nothing, lostCount, matched, [], stopped);
-        if (result.Report.Affected is { NoBaselineRow: > 0 } gap)
-            return new TrialGate(TrialGateState.Unmeasured,
-                gap.NoBaselineRow + " word(s) have no saved Baseline parse and were not measured. " + (gap.UnmeasuredReason ??
-                    "Parse every corpus word on the current Baseline, then rerun the Trial. Run: " +
-                    "`motif assess <fwdata> --words <corpus-words-file> --all-wordforms --no-background`"),
-                lostCount, matched, [], stopped);
-        if (result.Report.Affected?.MaxWords is { Limited: true } limited)
-            return new TrialGate(TrialGateState.Unmeasured,
-                LimitedTrialPrefix + limited.Limit + "; seed " + limited.Seed + "): " + limited.NotParsed + " of " + limited.Total +
-                " word(s) were not parsed, so this Trial cannot authorize an Apply. " +
-                "Run `motif trial --project <fwdata> <proposalId> --max-words all --wait` over its Affected Set; Apply reads that Trial.",
-                lostCount, matched, [], stopped);
-        if (UnusableReason(result) is { } unusable)
-            return new TrialGate(TrialGateState.Unmeasured, unusable, lostCount, matched, unexpected, stopped);
-        if (words.ChangedCanaryWords.Count > 0)
-            return new TrialGate(TrialGateState.Unmeasured, CanaryReason(words.ChangedCanaryWords, ChangedCanary),
-                lostCount, matched, [], stopped);
-        if (stopped.Length > 0 || stoppedUnknown)
-            return new TrialGate(TrialGateState.Unmeasured,
-                (stopped.Length > 0 ? stopped.Length + " word(s)" : "Some words") +
-                " that finished in the Baseline were stopped before they finished, so their outcome is not measured." +
-                (result.Report.StoppedWords?.Any(word => word.Reasons.Count > 0 &&
-                    word.Reasons.All(reason => reason is "work-limit" or "memory-limit")) == true
-                    ? " Declare an intended stop on a parser budget with " +
-                      "`motif proposal trial --refresh-report --expect-capped <file>`, which parses nothing again." : ""),
-                lostCount, matched, [], stopped);
-        if (words.UncomparableCanaryWords.Count > 0)
-            return new TrialGate(TrialGateState.Unmeasured, CanaryReason(words.UncomparableCanaryWords, UncomparableCanary),
-                lostCount, matched, [], stopped);
-        if (result.Report.HeldWords is { Count: > 0 } held)
-            return new TrialGate(TrialGateState.Unmeasured,
-                HeldReason(held), lostCount, matched, [], stopped);
-        if (result.Report.Limitations.FirstOrDefault(limitation => limitation.Code == HoldIdentityUnavailable) is { } unmeasuredHold)
-            return new TrialGate(TrialGateState.Unmeasured, unmeasuredHold.Text, lostCount, matched, [], stopped);
-        if (result.Report.Limitations.FirstOrDefault(limitation => limitation.Code == BaselineReplaced) is { } replaced)
-            return new TrialGate(TrialGateState.Unmeasured, replaced.Text, lostCount, matched, [], stopped);
-        // A policy hold says why the sets cannot pass, so it comes before the words that merely have no reading.
-        if (words.PolicyReason is { } policy)
-            return new TrialGate(TrialGateState.Unmeasured, policy, lostCount, matched, [], stopped);
-        if (words.UnjudgedOpenWords.Count > 0)
-            return new TrialGate(TrialGateState.Unmeasured, UnjudgedOpenReason(words.UnjudgedOpenWords),
-                lostCount, matched, [], stopped);
-        if (result.Report.OpenWords is { Count: > 0 } open)
-            return new TrialGate(TrialGateState.Unmeasured, OpenReason(open), lostCount, matched, [], stopped);
-        if (result.Report.DoubledWords is { Count: > 0 } doubled)
-            return new TrialGate(TrialGateState.Unmeasured, DoubledReason(doubled), lostCount, matched, [], stopped);
-        if (UndeclaredWorkRise(result.Report) is { } rise)
-            return new TrialGate(TrialGateState.Unmeasured, WorkReason(rise), lostCount, matched, [], stopped);
-        return new TrialGate(TrialGateState.Green, null, lostCount, matched, [], []);
+        // The state and reason come from the holds.
+        return new TrialGate(TrialGateState.Green, null, lostCount, matched, unexpected, stopped);
     }
 
     /// <summary>The longest reason <c>--expect-work</c> takes, in characters.</summary>

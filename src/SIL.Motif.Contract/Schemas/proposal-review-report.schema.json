@@ -4108,9 +4108,23 @@
         "unexpectedLosses": { "type": "array", "items": { "type": "string" } },
         "stoppedWords": { "type": "array", "items": { "type": "string" } },
         "stoppedWordsTotal": { "type": "integer", "minimum": 0 },
-        "omittedWords": { "type": "integer", "minimum": 0, "maximum": 9007199254740991, "description": "Words the three lists leave out because the read bounded them; lostWords is the whole count." }
+        "omittedWords": { "type": "integer", "minimum": 0, "maximum": 9007199254740991, "description": "Words the three lists leave out because the read bounded them; lostWords is the whole count." },
+        "holds": { "type": "array", "items": { "$ref": "#/$defs/TrialHold" }, "description": "Every kind of hold; empty for a green gate and absent on a report saved without typed holds." },
+        "reasonEndsWithRemedy": { "type": "boolean" }
       },
       "required": ["state", "reason", "lostWords", "expectedLosses", "unexpectedLosses", "stoppedWords"],
+      "additionalProperties": false
+    },
+    "TrialHold": {
+      "type": "object",
+      "properties": {
+        "kind": { "enum": ["lost-words", "unnamed-lost-words", "no-corpus-words", "no-baseline-parse", "max-words", "no-measured-words", "not-measured-cases", "run-interrupted", "changed-canary-words", "stopped-words", "stopped-cases", "uncomparable-canary-words", "held-words", "doubled-words", "unidentified-reading", "baseline-replaced", "gate-policy", "unjudged-open-words", "open-words", "parser-work", "dropped-grammar", "unchecked-grammar"] },
+        "count": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "words": { "type": "array", "items": { "type": "string" } },
+        "remedy": { "type": "string" },
+        "waiver": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+      },
+      "required": ["kind", "count", "words", "remedy", "waiver"],
       "additionalProperties": false
     },
     "TrialLaterDeclaration": {
