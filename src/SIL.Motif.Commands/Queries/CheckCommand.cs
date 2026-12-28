@@ -116,6 +116,9 @@ public static class CheckCommand
             using (baseline is null ? null : AssessmentRunLock.AcquireForBaseline(baseline.FwDataPath))
                 opened = ProposedProject.Open(baseline?.FwDataPath ?? project.FullFwDataPath, cancellationToken);
             var proposed = opened;
+            // Read from the opened copy, the Baseline's when there is one, before the Draft goes in.
+            var parserWarning = ActiveParserWarning.For(
+                ProjectSummaryReader.ReadActiveParser(proposed.Cache), project.FullFwDataPath);
             var casing = LowercasePass.ForCache(proposed.Cache);
             var forms = casing.Expand(words).Words;
             var names = new ReadingNames(proposed.Cache, project);
@@ -142,9 +145,11 @@ public static class CheckCommand
             var after = Parse(invoker, proposed, forms.Union(casing.Expand(never).Words, StringComparer.Ordinal).ToArray(),
                 limits, new ReadingNames(proposed.Cache, project), cancellationToken);
             var declaredSets = (configuration.GateWordSets ?? []).ToHashSet(StringComparer.Ordinal);
-            var response = Compare(words, never, casing, before, after, cases, declaredSets, retargets) with
+            var compared = Compare(words, never, casing, before, after, cases, declaredSets, retargets);
+            var response = compared with
             {
                 Draft = draft,
+                ParserWarnings = parserWarning is null ? compared.ParserWarnings : [parserWarning, .. compared.ParserWarnings],
                 GateSetsNotRead = unreadSets,
                 Revision = IntentDigest.Compute(proposal),
                 ComparedWith = baseline is null ? "saved-project" : "baseline",

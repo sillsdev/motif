@@ -7,6 +7,8 @@ using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Installation;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Worker.Baselines;
+using SIL.Motif.Worker.Projects;
 
 namespace SIL.Motif.Commands;
 
@@ -26,6 +28,9 @@ public enum BaselineMode
 /// <param name="Affected">The Affected Set and the universe the Trial froze; null for a Trial that measures a list of its own.</param>
 public sealed record TrialEnqueued(JobEnqueuedResponse Job, string? BaselineWarning, SIL.Motif.Contract.Responses.TrialAffected? Affected = null)
 {
+    /// <summary>Why FieldWorks will not parse this project with HermitCrab, from the current Baseline; null otherwise.</summary>
+    public string? ParserWarning { get; init; }
+
     /// <summary>The line that tells the caller which universe the Trial parses and why; null when the Trial froze no set.</summary>
     public string? AffectedNote => Affected is null ? null
         : Affected.Universe == SIL.Motif.Contract.Responses.TrialUniverse.WholeCorpus
@@ -159,8 +164,31 @@ public static class TrialWorkflow
             return CommandOutcome<TrialEnqueued>.Refused(Unavailable(failure!));
         }
         if (!queued.Succeeded) return CommandOutcome<TrialEnqueued>.Refused(queued.Refusal!);
-        return CommandOutcome<TrialEnqueued>.Success(new TrialEnqueued(queued.Value!, warning));
+        return CommandOutcome<TrialEnqueued>.Success(new TrialEnqueued(queued.Value!, warning)
+        {
+            ParserWarning = BaselineParserWarning(request.FwDataPath),
+        });
     }
+
+    // The Baseline's stored summary names the parser, so the project is not opened for it.
+    private static string? BaselineParserWarning(string fwDataPath) =>
+        ProjectStoreCommand.ReadExisting(fwDataPath, CommandOutcome<BaselineParser>.Success(new BaselineParser(null)),
+            (database, project) =>
+            {
+                try
+                {
+                    var evidence = new BaselineRepository(database)
+                        .GetCurrentEvidence(ProjectWorkspaceKey.Compute(project));
+                    return CommandOutcome<BaselineParser>.Success(new BaselineParser(
+                        ActiveParserWarning.For(evidence?.Summary.ActiveParser, project.FullFwDataPath)));
+                }
+                catch (BaselineSummaryMissingException)
+                {
+                    return CommandOutcome<BaselineParser>.Success(new BaselineParser(null));
+                }
+            }).Value?.Warning;
+
+    private sealed record BaselineParser(string? Warning);
 
     internal static CommandOutcome<EnqueueTrialRequest> ResolveExpectations(EnqueueTrialRequest request)
     {

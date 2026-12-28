@@ -6,6 +6,9 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Texts;
+using SIL.Motif.Runner.Operations;
+using SIL.LCModel.Infrastructure;
 using SIL.Motif.LiveHost.HumanJudgments;
 using SIL.Motif.LiveHost.Issues;
 using System.Threading;
@@ -14,14 +17,16 @@ namespace SIL.Motif.Commands;
 
 /// <summary>Prepares a FieldWorks project for Motif human judgments after explicit confirmation.</summary>
 /// <remarks>
-/// Only installs Motif's reserved custom-field definitions. It leaves <c>LanguageProject.HomographWs</c> untouched;
+/// Installs Motif's reserved custom-field definitions and names HC as the parser when the project names none.
+/// It leaves <c>LanguageProject.HomographWs</c> untouched;
 /// a missing or non-vernacular value is reported by <c>grammar check</c> and repaired by
 /// <c>compose-set-homograph-ws</c>.
 /// </remarks>
 public static class ProjectInitializationCommand
 {
     /// <summary>The exact confirmation sentence accepted by both Motif front ends.</summary>
-    public const string ConfirmationPhrase = "Initialize this project to work with Motif Proposals?";
+    public const string ConfirmationPhrase =
+        "Initialize this project to work with Motif Proposals, setting its parser to HermitCrab if it names none?";
 
     /// <summary>Initializes a project using the installation's configured worker root.</summary>
     public static CommandOutcome<ProjectInitializationResponse> Initialize(ProjectInitializationRequest request) =>
@@ -99,8 +104,10 @@ public static class ProjectInitializationCommand
 
         HumanJudgmentFieldInspection initialInspection;
         MotifIssueSchemaState initialIssueState;
+        bool namesNoParser;
         try
         {
+            namesNoParser = NamesNoParser(cache);
             initialInspection = HumanJudgmentFieldDefinition.Inspect(cache);
             initialIssueState = MotifIssueSchema.Inspect(cache);
         }
@@ -117,13 +124,14 @@ public static class ProjectInitializationCommand
         }
 
         if (initialInspection.State == HumanJudgmentFieldState.Compatible &&
-            initialIssueState == MotifIssueSchemaState.Compatible)
+            initialIssueState == MotifIssueSchemaState.Compatible && !namesNoParser)
         {
+            var parserWarning = ParserWarning(cache, projectPath);
             cache.Dispose();
             var retainedCopy = DeleteVerifiedRecoveryCopy(recoveryCopyPath) ? null : ExistingRecoveryPath(recoveryCopyPath);
             return CommandOutcome<ProjectInitializationResponse>.Success(
                 new ProjectInitializationResponse("already-initialized", InstalledDefinitionNames,
-                    retainedCopy));
+                    retainedCopy) { ParserWarning = parserWarning });
         }
         if (initialInspection.State is HumanJudgmentFieldState.Incompatible or HumanJudgmentFieldState.Ambiguous
             or HumanJudgmentFieldState.OldFormat ||
@@ -162,6 +170,11 @@ public static class ProjectInitializationCommand
             cache.Dispose();
             return CancellationRefusal(projectPath);
         }
+
+        // A finished initialization's left-over copy does not guard this write, which makes its own.
+        if (initialInspection.State == HumanJudgmentFieldState.Compatible &&
+            initialIssueState == MotifIssueSchemaState.Compatible)
+            DeleteVerifiedRecoveryCopy(recoveryCopyPath);
 
         try
         {
@@ -202,6 +215,7 @@ public static class ProjectInitializationCommand
             FwDataProjectLoader.RequireProjectPath(cache, projectPath);
             HumanJudgmentFieldDefinition.CreateDefinition(cache);
             MotifIssueSchema.Create(cache);
+            if (namesNoParser) SetHermitCrab(cache);
             loader.Save(cache, projectPath);
         }
         catch (Exception exception)
@@ -218,8 +232,23 @@ public static class ProjectInitializationCommand
             writeFailure ??= exception;
         }
 
-        return VerifyAfterAttempt(projectPath, recoveryCopyPath, loader, writeFailure);
+        return VerifyAfterAttempt(projectPath, recoveryCopyPath, loader, writeFailure, namesNoParser);
     }
+
+    private static bool NamesNoParser(LcmCache cache) =>
+        cache.LangProject.MorphologicalDataOA is { } morphology &&
+        ActiveParserParameters.TryReadStored(morphology.ParserParameters, out var stored) && stored is null;
+
+    private static void SetHermitCrab(LcmCache cache)
+    {
+        var morphology = cache.LangProject.MorphologicalDataOA;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            morphology.ParserParameters = ActiveParserParameters.Write(
+                morphology.ParserParameters, ActiveParserParameters.HermitCrab));
+    }
+
+    private static string? ParserWarning(LcmCache cache, string projectPath) =>
+        ActiveParserWarning.For(SIL.Motif.Host.Texts.ProjectSummaryReader.ReadActiveParser(cache), projectPath);
 
     private static CommandOutcome<ProjectInitializationResponse> ProjectLockedRefusal(string projectPath) =>
         Refused(RefusalCodes.ProjectInUse, FailureReason.Busy,
@@ -242,7 +271,8 @@ public static class ProjectInitializationCommand
         string projectPath,
         string recoveryCopyPath,
         FwDataProjectLoader loader,
-        Exception? writeFailure)
+        Exception? writeFailure,
+        bool settingParser)
     {
         LcmCache verifiedCache;
         try
@@ -260,8 +290,12 @@ public static class ProjectInitializationCommand
 
         HumanJudgmentFieldInspection inspection;
         MotifIssueSchemaState issueState;
+        bool parserMissing;
+        string? parserWarning;
         try
         {
+            parserMissing = NamesNoParser(verifiedCache);
+            parserWarning = ParserWarning(verifiedCache, projectPath);
             inspection = HumanJudgmentFieldDefinition.Inspect(verifiedCache);
             issueState = MotifIssueSchema.Inspect(verifiedCache);
         }
@@ -282,15 +316,20 @@ public static class ProjectInitializationCommand
                 "Motif could not close the verification cache cleanly.", exception.Message);
         }
 
-        if (inspection.State == HumanJudgmentFieldState.Compatible && issueState == MotifIssueSchemaState.Compatible)
+        if (inspection.State == HumanJudgmentFieldState.Compatible && issueState == MotifIssueSchemaState.Compatible &&
+            !parserMissing)
         {
             var retainedCopy = DeleteVerifiedRecoveryCopy(recoveryCopyPath) ? null : ExistingRecoveryPath(recoveryCopyPath);
             return CommandOutcome<ProjectInitializationResponse>.Success(
-                new ProjectInitializationResponse("initialized", InstalledDefinitionNames,
-                    retainedCopy));
+                new ProjectInitializationResponse("initialized", InstalledDefinitionNames, retainedCopy)
+                {
+                    ActiveParserSet = settingParser ? ActiveParserParameters.HermitCrab : null,
+                    ParserWarning = parserWarning,
+                });
         }
 
-        if (inspection.State == HumanJudgmentFieldState.Missing || issueState == MotifIssueSchemaState.Missing)
+        if (inspection.State == HumanJudgmentFieldState.Missing || issueState == MotifIssueSchemaState.Missing ||
+            parserMissing)
         {
             try
             {

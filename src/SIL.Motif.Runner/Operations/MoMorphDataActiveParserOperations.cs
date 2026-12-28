@@ -69,9 +69,32 @@ public static class ActiveParserParameters
     public static string Read(string? parserParameters)
     {
         if (string.IsNullOrWhiteSpace(parserParameters)) return XAmple;
-        var root = XElement.Parse(parserParameters);
-        return root.Name.LocalName == "ParserParameters" && root.Element(Element) is { } element ? element.Value : XAmple;
+        return Named(XElement.Parse(parserParameters)) ?? XAmple;
     }
+
+    /// <summary>
+    /// The name the XML holds, null when it names none. False, without throwing, when the text is not a
+    /// ParserParameters document, so nothing can safely be read from it or written to it.
+    /// </summary>
+    public static bool TryReadStored(string? parserParameters, out string? stored)
+    {
+        stored = null;
+        if (string.IsNullOrWhiteSpace(parserParameters)) return true;
+        try
+        {
+            var root = XElement.Parse(parserParameters);
+            stored = Named(root);
+            return root.Name.LocalName == "ParserParameters";
+        }
+        catch (XmlException)
+        {
+            return false;
+        }
+    }
+
+    private static string? Named(XElement root) =>
+        root.Name.LocalName == "ParserParameters" && root.Element(Element) is { } element &&
+        !string.IsNullOrWhiteSpace(element.Value) ? element.Value : null;
 
     /// <summary>The XML with the parser set to <paramref name="value"/>, unchanged byte for byte when the element already holds it.</summary>
     public static string Write(string? parserParameters, string value)

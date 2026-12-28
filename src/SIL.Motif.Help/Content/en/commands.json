@@ -3483,7 +3483,7 @@
   },
   "project create": {
     "title": "Create a blank project",
-    "description": "Creates a new blank FieldWorks project inside a subfolder named after the project under --into, with one vernacular and one analysis writing system (default en). It contains no phonemes, parts of speech, features, lexicon, or texts yet; only FieldWorks' reserved word (#) and morpheme (+) boundary markers are seeded so the parser can compile.",
+    "description": "Creates a new blank FieldWorks project inside a subfolder named after the project under --into, with one vernacular and one analysis writing system (default en). It contains no phonemes, parts of speech, features, lexicon, or texts yet; only FieldWorks' reserved word (#) and morpheme (+) boundary markers are seeded so the parser can compile. Its active parser is HC (HermitCrab).",
     "source": "Hand-written from ProjectCreateCommand and command behavior."
   },
   "project export": {
@@ -3493,7 +3493,7 @@
   },
   "project initialize": {
     "title": "Prepare a project for Motif",
-    "description": "Creates Motif's reserved judgment and issue fields and the \"Motif issue\" record type (and a Notebook if the project has none) in a FieldWorks project after explicit confirmation. It does not add a judgment, an issue or a writing system.",
+    "description": "Creates Motif's reserved judgment and issue fields and the \"Motif issue\" record type (and a Notebook if the project has none) in a FieldWorks project after explicit confirmation. It sets the active parser to HC when the project names none. It does not add a judgment, an issue or a writing system.",
     "source": "Hand-written from the project initialization contract and command behavior."
   },
   "project tag": {

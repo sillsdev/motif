@@ -3,8 +3,10 @@
 Prepare a FieldWorks project to hold human judgments about Parsimony recommendations. Motif creates the reserved Notebook fields and saves them in the project after you confirm: two for judgments (data and visible ID) and five for issues. It also adds the "Motif issue" Notebook record type, and a Notebook with a record-type list if the project has none.
 
 ```text
-motif project initialize --project <fwdata> --confirm "Initialize this project to work with Motif Proposals?" [--json]
+motif project initialize --project <fwdata> --confirm "Initialize this project to work with Motif Proposals, setting its parser to HermitCrab if it names none?" [--json]
 ```
+
+When the project's parser settings name no active parser, initialization also sets it to `HC` (HermitCrab), and the result says so. This applies to a project that is otherwise already initialized. No other parser setting changes. A project that names `XAmple` is left as it is, with a warning that gives the [repair commands](cmd:compose-set-active-parser). Parser settings that cannot be read as XML are left unchanged, with a warning to fix them in FieldWorks.
 
 This command is available in the CLI and is never exposed as an MCP tool. The confirmation text must match exactly. Initialization does not create a judgment, an issue, a Notebook record, a Proposal, or a writing system.
 

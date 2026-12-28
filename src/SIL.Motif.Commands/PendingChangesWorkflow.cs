@@ -88,10 +88,13 @@ public static class PendingChangesWorkflow
         {
             [PanGlossExecutable.PathVariable] = parserPath,
         });
-        return ApplyOne(new ApplyTarget(request.ProjectPath, request.ProposalId, request.ExpectedRevision,
+        var outcome = ApplyOne(new ApplyTarget(request.ProjectPath, request.ProposalId, request.ExpectedRevision,
             request.Force, request.Force || request.NoTrial ? DryRunSource.Bound : DryRunSource.Trial, request.Actor, request.Attribution, request.NoBackground,
             request.LockWait),
             cancellationToken, null, null);
+        return request.NoTrial && outcome.Refusal is { } refused
+            ? CommandOutcome<ApplyPendingResult>.Refused(AutonomousTrialGate.ExplainNoTrial(refused))
+            : outcome;
     }
 
     /// <summary>

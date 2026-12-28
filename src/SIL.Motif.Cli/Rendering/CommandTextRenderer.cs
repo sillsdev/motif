@@ -1029,8 +1029,12 @@ public static class CommandTextRenderer
         var text = response.Status == "already-initialized"
             ? "This project is already prepared for Motif Proposals."
             : "Project prepared for Motif Proposals.";
+        if (response.ActiveParserSet is { } parser)
+            text += " Its parser was not named, so Motif set it to " + parser + " (HermitCrab).";
         if (response.RecoveryCopyPath is not null)
             text += " Keep the recovery copy at '" + response.RecoveryCopyPath + "'.";
+        if (response.ParserWarning is { } warning)
+            text += Environment.NewLine + "warning: " + warning;
         return text + Environment.NewLine;
     }
 
@@ -1208,7 +1212,7 @@ public static class CommandTextRenderer
         sb.AppendLine($"  Analysis:   {r.Analysis}");
         sb.AppendLine();
         sb.AppendLine("Next: motif project initialize --project \"" + r.FwDataPath + "\" --confirm \"" +
-            "Initialize this project to work with Motif Proposals?\"");
+            "Initialize this project to work with Motif Proposals, setting its parser to HermitCrab if it names none?\"");
         return sb.ToString();
     }
 

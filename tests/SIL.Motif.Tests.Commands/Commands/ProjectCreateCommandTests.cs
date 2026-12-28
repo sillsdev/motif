@@ -44,6 +44,8 @@ public sealed class ProjectCreateCommandTests : IDisposable
         var vernacular = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem;
         Assert.Equal("swh", vernacular.LanguageTag);
         Assert.Equal("swh", cache.LangProject.HomographWs);
+        Assert.Equal("<ParserParameters><ActiveParser>HC</ActiveParser></ParserParameters>",
+            cache.LangProject.MorphologicalDataOA.ParserParameters);
         Assert.Equal("en", cache.ServiceLocator.WritingSystems.DefaultAnalysisWritingSystem.LanguageTag);
         Assert.Single(cache.ServiceLocator.WritingSystems.CurrentVernacularWritingSystems);
         Assert.Equal(["kwa'heri", "rafiki"], new WritingSystemWordTokeniser(vernacular).Tokenise("kwa'heri, rafiki."));

@@ -10,7 +10,7 @@ namespace SIL.Motif.Tests.Cli;
 [Collection(LcmCacheParallelCollections.Group0)]
 public sealed class ProjectInitializationArgvTests : IDisposable
 {
-    private const string Confirmation = "Initialize this project to work with Motif Proposals?";
+    private const string Confirmation = "Initialize this project to work with Motif Proposals, setting its parser to HermitCrab if it names none?";
     private readonly string _root = MachineScope.UniqueScratch("motif-project-initialization-cli-");
     private string Project => NewLangProjFixture.FwDataPath(_root);
     private string WorkerRoot => Path.Combine(_root, "worker");

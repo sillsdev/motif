@@ -5,6 +5,7 @@ using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Runner.Operations;
 
 namespace SIL.Motif.Commands;
 
@@ -39,7 +40,7 @@ public static class BlackRecords
     /// <summary>Glosses only.</summary>
     public const string Glosses = "glosses";
 
-    /// <summary>The Guide, Sources, Texts and metadata only.</summary>
+    /// <summary>The Guide, Sources, Texts, metadata and the active parser setting only.</summary>
     public const string Guide = "guide";
 
     /// <summary>Every exemption category, in the order the owner listed them.</summary>
@@ -316,6 +317,8 @@ public static class BlackRecords
         foreach (var operation in draft.Operations)
         {
             var group = operation.Kind.Split('/')[0];
+            // Which parser FieldWorks runs is a setting: it changes no parse Motif makes.
+            if (record.Category == Guide && operation.Kind == MoMorphDataActiveParserOperationKinds.Set) continue;
             if (record.Category == BugFix)
             {
                 if (CreatesGrammarObject(operation, inGrammarList, inOtherList, lists))

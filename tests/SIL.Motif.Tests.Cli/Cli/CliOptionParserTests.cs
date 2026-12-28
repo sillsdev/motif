@@ -40,7 +40,7 @@ public sealed class CliOptionParserTests : IDisposable
     [InlineData("project tag --set", "project tag --set <new-tag> --project <fwdata> [--json]")]
     [InlineData("project copy", "project copy --project <fwdata> --to <new-fwdata> [--with-store] [--json]")]
     [InlineData("project export", "project export --project <fwdata> --out <file.fwbackup|folder> [--comment <text>] [--include-configuration] [--include-linked-files] [--include-supporting-files] [--include-spell-check] [--include-send-receive] [--force] [--json]")]
-    [InlineData("project initialize", "project initialize --project <fwdata> --confirm \"Initialize this project to work with Motif Proposals?\" [--json]")]
+    [InlineData("project initialize", "project initialize --project <fwdata> --confirm \"Initialize this project to work with Motif Proposals, setting its parser to HermitCrab if it names none?\" [--json]")]
     [InlineData("jobs wait", "jobs wait <jobId> --project <fwdata> [--wait-terminal] [--wait-timeout-ms <ms>] [--json]")]
     [InlineData("jobs show", "jobs show <jobId> --project <fwdata> [--invocations [--limit <n>] [--cursor <c>]] [--json]")]
     [InlineData("jobs assessments", "jobs assessments <jobId> --project <fwdata> [--json]")]

@@ -101,8 +101,9 @@ reason edits and a changed analysis writing system.
 ### D7. Project initialization is deliberate and separate from Proposal Apply
 
 The HumanOnly shared-catalog command `motif project initialize --project <fwdata>` and its window action
-require explicit confirmation, “Initialize this project to work with Motif Proposals?” (a CLI confirmation
-argument expresses the same intent). Registration requires implementation and Help. Initialization creates
+require explicit confirmation, “Initialize this project to work with Motif Proposals, setting its parser to HermitCrab if it names none?” (a CLI confirmation
+argument expresses the same intent). Registration requires implementation and Help. When the project
+names no active parser it also sets `ActiveParser` to `HC`. Otherwise initialization creates
 only the reserved definitions (the two judgment fields, the five issue fields of ADR 0047, the fixed-guid "Motif issue"
 record type and, when the project has none, a Notebook with its type list): no values, issue, Notebook record,
 Proposal, dummy word or writing system. A first

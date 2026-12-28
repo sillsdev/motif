@@ -1527,6 +1527,8 @@ try
                 if (queued.Value!.BaselineWarning is { } reason)
                     Warn(
                         "warning: the Trial has no Baseline Assessment, so `difference produce` will refuse it: " + reason);
+                if (queued.Value!.ParserWarning is { } parserWarning)
+                    Warn("warning: " + parserWarning);
                 if (!trialHasWait)
                 {
                     startRunner(trialProject, Warn);

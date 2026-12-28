@@ -1,5 +1,6 @@
 using SIL.LCModel;
 using SIL.Motif.Host.Corpus;
+using SIL.Motif.Runner.Operations;
 using SIL.Motif.Host.WritingSystems;
 
 namespace SIL.Motif.Host.Texts;
@@ -46,9 +47,16 @@ public static class ProjectSummaryReader
             StemsWithoutInflectionClass = UntaggedStemReader.Read(cache),
             ScriptWords = scriptWords is { IsEmpty: false } ? scriptWords : null,
             ScriptWordsScanned = hasOtherVernacular,
+            ActiveParser = ReadActiveParser(cache),
             OtherWritingSystemOccurrencesByTag = elsewhere.OrderBy(pair => pair.Key, StringComparer.Ordinal)
                 .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal) };
     }
+
+    /// <summary>The parser FieldWorks runs for the project, or <see cref="ProjectSummarySnapshot.UnreadableParser"/>.</summary>
+    public static string ReadActiveParser(LcmCache cache) =>
+        ActiveParserParameters.TryReadStored(cache.LangProject.MorphologicalDataOA?.ParserParameters, out var stored)
+            ? stored ?? ActiveParserParameters.XAmple
+            : ProjectSummarySnapshot.UnreadableParser;
 
     public static IReadOnlyDictionary<string, string?> ReadWordWritingSystems(LcmCache cache) =>
         cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances()
