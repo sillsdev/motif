@@ -51,7 +51,7 @@ FieldWorks keeps what people decide: Ambiguity Patterns, Guide sections, and peo
 
 ### D8. Translation and alignment
 
-Also settled by the owner: a translation is its own Source, linked to the original by the Segment IDs they share (ADR 0024 D19); pairing the ranges of two Bibles uses Machine's `AlignRows` with default options; scripture inside FieldWorks Texts is not supported.
+Also settled by the owner: a translation is its own Source, linked to the original by the Segment IDs they share (ADR 0024 D19); pairing the ranges of two Bibles uses Machine's `AlignRows` with default options; scripture inside FieldWorks Texts is not supported. Scripture is not read from FieldWorks Texts; the sentences copied into a Decisions Text are never a Source or a Segment of scripture.
 
 ## Amendments to other documents
 

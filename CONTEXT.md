@@ -314,7 +314,7 @@ One chapter of a scripture Source, which is that Source's Document; for any othe
 
 **Segment**:
 The unit of text a person reads, approves in and translates by, and the one place an Occurrence sits in. It is the same in every Source and has one ID, which is how a reading is tied to its verse and, later, a verse to its translation. In scripture it is one **normalized verse**: a verse named in Machine's `ScrVers.Original` numbering, whatever versification the Source's own text uses. The ID looks like `MAT 1:2`. A line number means something only with the reference list its file was written against (for the eBible format, its `vref.txt`); it is derived and never stored as an identity. A merged verse keeps the format's `<range>` mark on the lines it covers. In a FieldWorks Text it is the FieldWorks segment, identified by its GUID. In a plain-text or JSONL Document it is a line, identified by its Document's identity and the line number ([ADR 0024](docs/adr/0024-sources-are-read-in-place-and-scripture-stays-in-paratext.md) D19). A Segment is neither a **Passage** (a chapter) nor a Document, and in phonology a *segment* is a sound, which this term does not name.
-Segment is the one word for a verse, a FieldWorks segment and a file line; screens and prompts say "verse" to a person. A translation is its own Source, linked to the original by the Segment IDs they share. Scripture inside FieldWorks Texts is not supported.
+Segment is the one word for a verse, a FieldWorks segment and a file line; screens and prompts say "verse" to a person. A translation is its own Source, linked to the original by the Segment IDs they share. Scripture inside FieldWorks Texts is not supported. Scripture is not read from FieldWorks Texts; the sentences copied into a Decisions Text are never a Source or a Segment of scripture.
 _Avoid_: verse (for the ID), sentence, line (for the identity), utterance, row
 
 **Normalized verse**:
@@ -430,7 +430,7 @@ A judgement by a person or by the Motif assistant on one analysis, in FieldWorks
 _Avoid_: rejected, grade, verdict, no opinion, status
 
 **Attestation**:
-The Motif assistant's approving evaluation of one analysis that no person has decided, recorded by the Motif assistant agent, a non-human FieldWorks agent kept apart from a person's Opinion as FieldWorks keeps the parser's apart. For a corpus word, its record is a paragraph in the Source's Decisions Text. It is never protected as approved: losing an attested reading is an Alert, not a regression, until a person Promotes it. "Attested" names only this tier; a person's Approved analysis is an **approved** word, never an attested one.
+The Motif assistant's approving evaluation of one analysis that no person has decided, recorded by the Motif assistant agent, a non-human FieldWorks agent kept apart from a person's Opinion as FieldWorks keeps the parser's apart. For a word FieldWorks does not hold, it is kept in the Motif store; once D16 of ADR 0024 is built, its record is a paragraph in the Source's Decisions Text. It is never protected as approved: losing an attested reading is an Alert, not a regression, until a person Promotes it. "Attested" names only this tier; a person's Approved analysis is an **approved** word, never an attested one.
 It is about a reading, not a place: the machine's choice at one place is a **Pick**, never an Attestation.
 _Avoid_: Assistant Opinion, agent approval, AI opinion, draft opinion
 
@@ -828,7 +828,7 @@ A reading change a Trial flags for a decision: a lost or changed human approval,
 _Avoid_: warning, flag, loud alert
 
 **Answer**:
-A recorded decision on an Alert: about one reading change, or a signature group of them, that a Trial found in the Affected Set. It is approve, disapprove or misspelled, with who made it (a person or the Motif assistant) and, where required, a rationale. It is an operation in the Proposal, but not part of its `intentDigest`, which covers the Proposal's grammar operations; Answers are excluded and pinned apart by `answersDigest`, so recording one never makes a Trial stale. At Apply it is recorded in a Decisions Text, with a FieldWorks evaluation or spelling status where D16 of ADR 0024 gives one. A change with no Answer is undecided.
+A recorded decision on an Alert: about one reading change, or a signature group of them, that a Trial found in the Affected Set. It is approve, disapprove or misspelled, with who made it (a person or the Motif assistant) and, where required, a rationale. It is an operation in the Proposal, but not part of its `intentDigest`, which covers the Proposal's grammar operations; Answers are excluded and pinned apart by `answersDigest`, so recording one never makes a Trial stale. At Apply it becomes a FieldWorks evaluation or spelling status, or, for a word FieldWorks does not hold, a record in the Motif store. Once D16 of ADR 0024 is built, Apply records it in a Decisions Text, with an evaluation or spelling status where D16 gives one. A change with no Answer is undecided.
 _Avoid_: verdict, waiver, manifest row, expectation, disposition (a word type's final state in a Corpus, a different thing)
 
 **Correction**:
