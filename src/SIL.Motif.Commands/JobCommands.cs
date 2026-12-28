@@ -312,7 +312,7 @@ public static class JobCommands
                 ? JobWordLists.Store(database, words) : null;
             var canaryList = request.CanaryWords is { Count: > 0 } canaryWords ? JobWordLists.Store(database, canaryWords) : null;
             var input = new TrialJobInput(proposalJson, null, wordList is null ? words : null, request.AllWords, prerequisites,
-                request.Limits ?? ResolveTrialLimits(database, project, null, null)?.Limits,
+                request.Limits ?? ResolveTrialLimits(database, project, null, parserPath)?.Limits,
                 request.BaselineAssessmentIds, request.NegativeWords, WordList: wordList,
                 ReviewInputs: request.ReviewInputs, ReviewBaselines: request.ReviewBaselines,
                 ReviewBeforeStopCode: request.ReviewBeforeStopCode,
@@ -454,6 +454,7 @@ public static class JobCommands
     internal static Assess.BeforeAssessmentReuse.AdoptedSafetyNet? ResolveTrialLimits(MotifDatabase database,
         ProjectLocator project, string? scopeName, string? parserPath)
     {
+        parserPath ??= SIL.Motif.Host.Parser.PanGlossExecutable.TryLocate();
         var policy = ReadTrialLimitPolicy(database, project, scopeName);
         if (policy is null) return null;
         var baseline = new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
@@ -482,6 +483,9 @@ public static class JobCommands
     internal static CommandOutcome<EnqueueTrialRequest> FreezeTrialLimitsForReuse(EnqueueTrialRequest request, string? parserPath)
     {
         if (request.Limits is not null) return CommandOutcome<EnqueueTrialRequest>.Success(request);
+        // Without a parser the estimate is not frozen, so the call that has one can still resolve it.
+        parserPath ??= SIL.Motif.Host.Parser.PanGlossExecutable.TryLocate();
+        if (parserPath is null) return CommandOutcome<EnqueueTrialRequest>.Success(request);
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
             var resolved = ResolveTrialLimits(database, project, null, parserPath);

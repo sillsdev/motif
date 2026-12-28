@@ -137,7 +137,7 @@ public static class TrialBaselines
     internal static CommandOutcome<JobEnqueuedResponse> EnqueueWithBaseline(EnqueueTrialRequest request,
         BeforeAssessor assess,
         Action<string>? onBaselineUnavailable = null, string? expectedParserPath = null, ProjectParseLease? admission = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, Action<string>? onProgress = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (JobCommands.InvalidTrialWords(request) is { } invalid)
@@ -147,7 +147,7 @@ public static class TrialBaselines
                 ? CommandOutcome<JobEnqueuedResponse>.Refused(unusable)
                 : JobCommands.EnqueueTrialAdmitted(request, expectedParserPath, admission);
         return JobCommands.WithReviewInputLease(request, (leased, onPinned) => EnqueueWithBaselineGuarded(leased, assess,
-            onBaselineUnavailable, expectedParserPath, admission, cancellationToken, onPinned));
+            onBaselineUnavailable, expectedParserPath, admission, cancellationToken, onPinned, onProgress));
     }
 
     /// <summary>Reruns a before-side assess while the store is busy; the wait holds the parse lease.</summary>
@@ -173,7 +173,7 @@ public static class TrialBaselines
     private static CommandOutcome<JobEnqueuedResponse> EnqueueWithBaselineGuarded(EnqueueTrialRequest request,
         BeforeAssessor assess,
         Action<string>? onBaselineUnavailable, string? expectedParserPath, ProjectParseLease? admission,
-        CancellationToken cancellationToken, Action<IDisposable>? onPinned = null)
+        CancellationToken cancellationToken, Action<IDisposable>? onPinned = null, Action<string>? onProgress = null)
     {
         var proposal = JobCommands.FreezeTrialProposal(request);
         if (!proposal.Succeeded) return CommandOutcome<JobEnqueuedResponse>.Refused(proposal.Refusal!);
@@ -301,6 +301,8 @@ public static class TrialBaselines
         }
         // An Assessment counts every spelling it did not reuse, including one an earlier list on this side parsed.
         parsedWords -= Math.Min(parsedWords, sharedParses.SharedWords);
+        if (parsedWords > 0 && refusal is not null && Commands.Assess.BeforeAssessmentReuse.RefusesAKeptRun(refusal))
+            onProgress?.Invoke($"The Before side was parsed again ({parsedWords:N0} words): {refusal}");
         return JobCommands.EnqueueTrialAdmitted(ReleasedRead(request with
         {
             BeforeParsePhase = new TrialPhase(TrialPhaseNames.ParseBefore, Math.Round(beforeSeconds, 3))

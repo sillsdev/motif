@@ -271,20 +271,22 @@ internal static class AssessPlanner
             return "was parsed by a different parser";
         if (invocation.GrammarExportFormat is null || invocation.GrammarExportFormat != expectedExportFormat)
             return "used a different grammar export format";
-        if (expectedApprovedExpectationsSha256 is not null && collect.Contains(AssessmentKind.Correctness) &&
-            invocation.ApprovedExpectationsSha256 != expectedApprovedExpectationsSha256)
-            return "used different approved expectations";
         if (invocation.PerWordParserWorkLimit != limits.PerWordParserWorkLimit)
             return "used a different parser work limit";
         if (!ParserTimeLimitRule.StoredServes(invocation.PerWordTimeoutMs,
                 limits.PerWordLimit is { } wordLimit ? (int)wordLimit.TotalMilliseconds : null, []))
             return $"used a per-word time limit of {invocation.PerWordTimeoutMs?.ToString() ?? "none"} ms, which is not " +
                 $"within the current {(limits.PerWordLimit is { } limit ? (int)limit.TotalMilliseconds + " ms" : "none")}";
-        return expectedSelectionWords is not null && (!selectionHashMatchesStoredWords ||
+        // A limit keeps out every word while another list can serve in part; another list has its own approvals digest.
+        if (expectedSelectionWords is not null && (!selectionHashMatchesStoredWords ||
             selectionSha256 != expectedSelectionSha256 ||
             selectionWords is null ||
-            !selectionWords.SequenceEqual(expectedSelectionWords, StringComparer.Ordinal))
-            ? "covers a different word list" : null;
+            !selectionWords.SequenceEqual(expectedSelectionWords, StringComparer.Ordinal)))
+            return "covers a different word list";
+        if (expectedApprovedExpectationsSha256 is not null && collect.Contains(AssessmentKind.Correctness) &&
+            invocation.ApprovedExpectationsSha256 != expectedApprovedExpectationsSha256)
+            return "used different approved expectations";
+        return null;
     }
 
     internal static FullReuseResult SelectFullReuse(

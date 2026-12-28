@@ -339,6 +339,13 @@ public sealed partial class CorrectnessOnlyBeforeEvidenceTests(PristineProjectFi
             Assert.Contains("Apply-bound", resolved.Detail, StringComparison.Ordinal);
             Assert.Contains(trialCorrectnessId, resolved.Detail, StringComparison.Ordinal);
 
+            // A caller that names no parser finds it, and follows the same kept limit.
+            using (AmbientEnvironment.Push(new Dictionary<string, string?> { [PanGlossExecutable.PathVariable] = parser }))
+            {
+                var located = JobCommands.ResolveTrialLimits(database, database.Project, scopeName: null, parserPath: null);
+                Assert.Equal(TimeSpan.FromMilliseconds(boundTimeoutMs), located!.Limits.PerWordLimit);
+            }
+
             // Without the bound Correctness-only record, an incompatible Coverage+Correctness record is ignored.
             using var drop = conn.CreateCommand();
             drop.CommandText = "DELETE FROM BeforeAssessmentBinding WHERE AssessmentId = $id;";

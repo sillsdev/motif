@@ -178,7 +178,7 @@ internal static class BeforeAssessmentReuse
                 var why = HeaderRefusal(record, parserHash, version, cache, scope, expected, selection);
                 if (why is not null)
                 {
-                    if (isBound || closest is null) closest = (isBound ? "bound before-evidence " : "newest evidence ") + why;
+                    if (isBound || closest is null) closest = (isBound ? "bound before-evidence " : "newest evidence ") + why + Named(record);
                     continue;
                 }
                 var invocation = record.Invocation!;
@@ -186,19 +186,19 @@ internal static class BeforeAssessmentReuse
                 if (!stored.Words.SequenceEqual(scope.WordForms, StringComparer.Ordinal) ||
                     !AssessPlanner.CollectMatchesExact(stored.Collect, scope.Collect))
                 {
-                    closest ??= "the stored scope differs";
+                    closest ??= "the stored scope differs" + Named(record);
                     continue;
                 }
                 if (!EvidenceIntact(record, invocation))
                 {
-                    if (isBound || closest is null) closest = "a stored evidence file is missing or changed";
+                    if (isBound || closest is null) closest = "a stored evidence file is missing or changed" + Named(record);
                     continue;
                 }
                 var detail = assessments.ReadWordReuseFacts(record.AssessmentId);
                 if (detail is null || detail.Count != scope.ParsedWords.Count ||
                     detail.AnyIncomplete || !detail.Words.SetEquals(scope.ParsedWords))
                 {
-                    if (isBound || closest is null) closest = "a stored word timed out, was capped or is missing";
+                    if (isBound || closest is null) closest = "a stored word timed out, was capped or is missing" + Named(record);
                     continue;
                 }
                 string? separateCorrectness = null;
@@ -226,7 +226,7 @@ internal static class BeforeAssessmentReuse
                 if (otherSave && (!earlierSave!.SameOpinions(assessments, record.AssessmentId, baseline, cache) ||
                     separateCorrectness is not null && !earlierSave.SameOpinions(assessments, separateCorrectness, baseline, cache)))
                 {
-                    closest ??= "the opinions on some of its words have changed since";
+                    closest ??= "the opinions on some of its words have changed since" + Named(record);
                     continue;
                 }
                 cancellationToken.ThrowIfCancellationRequested();
@@ -243,6 +243,11 @@ internal static class BeforeAssessmentReuse
         }
         return new(null, closest ?? "no earlier evidence matched");
     }
+
+    private static string Named(AssessmentRecord record) => $" ({record.AssessmentId})";
+
+    /// <summary>Whether a refusal from <see cref="Find"/> is about a run that was kept, not about there being none.</summary>
+    internal static bool RefusesAKeptRun(string refusal) => !refusal.StartsWith("no earlier", StringComparison.Ordinal);
 
     /// <summary>Earlier evidence that serves some of a Trial's before words, so only the rest need parsing.</summary>
     /// <param name="AssessmentIds">The earlier assessments (Coverage and its same-run kinds) that serve the words.</param>
