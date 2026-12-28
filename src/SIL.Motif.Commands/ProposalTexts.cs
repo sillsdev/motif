@@ -44,6 +44,43 @@ public static class ProposalTexts
             request.AuthorLabel, request.PersonName, request.ExpectedRationale, check);
     }
 
+    /// <summary>Checks Rationale Markdown without creating or mutating any Proposal.</summary>
+    public static CommandOutcome<ProposalTextCheckResponse> CheckText(CheckRationaleTextRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (string.IsNullOrWhiteSpace(request.Text))
+            return CommandOutcome<ProposalTextCheckResponse>.Refused(new Refusal(
+                RefusalCodes.ProposalRationaleEmpty, FailureReason.InvalidArgument,
+                "A Rationale cannot be empty. Say what the Proposal changes and why."));
+
+        CheckedProposalText checkedText;
+        if (string.IsNullOrWhiteSpace(request.FwDataPath))
+        {
+            checkedText = ProposalTextChecker.Check(request.Text, null, null);
+        }
+        else
+        {
+            var outcome = ProjectStoreCommand.ReadExisting(request.FwDataPath,
+                CommandOutcome<CheckedProposalText?>.Success(null),
+                (database, project) => CommandOutcome<CheckedProposalText?>.Success(Check(database, project, request.Text)));
+            if (!outcome.Succeeded) return CommandOutcome<ProposalTextCheckResponse>.Refused(outcome.Refusal!);
+            checkedText = outcome.Value ?? ProposalTextChecker.Check(request.Text, null, null);
+        }
+
+        if (checkedText.ProjectUnavailable)
+            return CommandOutcome<ProposalTextCheckResponse>.Refused(RationaleUnchecked(
+                "The Rationale links to the project, but the project's Baseline could not be read to check it. " +
+                "Try again, or capture a Baseline first."));
+        if (!checkedText.IsClean)
+            return CommandOutcome<ProposalTextCheckResponse>.Refused(RationaleFindings(
+                "The Rationale has findings a reader would see as wrong. Fix these and check again:",
+                checkedText.Findings));
+
+        var normalized = !string.Equals(checkedText.Text, request.Text, StringComparison.Ordinal);
+        return CommandOutcome<ProposalTextCheckResponse>.Success(
+            new ProposalTextCheckResponse(true, [], checkedText.Warnings, checkedText.Text, normalized));
+    }
+
     /// <summary>A Rationale or Comment check against a project's store and Baseline.</summary>
     internal delegate CheckedProposalText TextCheck(MotifDatabase database, ProjectLocator project, string text);
 

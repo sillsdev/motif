@@ -49,6 +49,9 @@ public static class RejectionTraceQuery
         var proposalId = ProposalOf(request.At);
         return ProjectStoreCommand.ReadExisting(request.ProjectPath, TracedGrammar.NoBaseline<RejectionTraceResponse>(request.ProjectPath), (database, project) =>
         {
+            var resolvedWord = ScriptSpellingLookup.ResolveWord(database, project, request.Word);
+            if (!resolvedWord.Succeeded) return CommandOutcome<RejectionTraceResponse>.Refused(resolvedWord.Refusal!);
+            var word = resolvedWord.Value!;
             var leaseWait = Contention.AwaitParseLease(database, Contention.Budgets.ProjectParseQueued(), cancellationToken);
             if (leaseWait is ContentionWait<ProjectParseLease>.Refused busy)
                 return CommandOutcome<RejectionTraceResponse>.Refused(busy.Refusal);
@@ -66,7 +69,7 @@ public static class RejectionTraceQuery
                 return CommandOutcome<RejectionTraceResponse>.Refused(ProjectWorkLimit.InvalidConfiguration(project, exception));
             }
             parseLease.Release();
-            var answered = Run(invoker, traced.FwDataPath, request.ProjectPath, request.Word, maxPaths,
+            var answered = Run(invoker, traced.FwDataPath, request.ProjectPath, word, maxPaths,
                 traced.Described, cancellationToken, workLimit.Limit);
             if (!answered.Succeeded) return answered;
             var noted = WithLimitNote(answered.Value!, workLimit);

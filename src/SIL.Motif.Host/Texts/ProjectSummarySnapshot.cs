@@ -15,6 +15,10 @@ public sealed record ProjectSummarySnapshot(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public ScriptWordIndex? ScriptWords { get; init; }
 
+    /// <summary>True when a multi-vernacular Baseline scanned its script words, distinguishing an empty index from a legacy Baseline summary.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ScriptWordsScanned { get; init; }
+
     [System.Text.Json.Serialization.JsonRequired]
     public IReadOnlyDictionary<string, string?> WordWritingSystems { get; init; } = new Dictionary<string, string?>();
 

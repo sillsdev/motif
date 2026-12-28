@@ -103,6 +103,14 @@ public sealed class TrialDroppedGrammarByAssessmentTests : IDisposable
         Assert.Contains("The parser run was cancelled", dropped.NotCheckedReason, StringComparison.Ordinal);
         Assert.Contains("cancelled-trial", dropped.NotCheckedReason, StringComparison.Ordinal);
         Assert.Contains("jobs show cancelled-trial", dropped.NotCheckedReason, StringComparison.Ordinal);
+
+        var byJob = Trials.DroppedGrammarOfJob(fixture.Database, "cancelled-trial");
+
+        Assert.NotNull(byJob);
+        Assert.False(byJob!.Checked);
+        Assert.Contains("The parser run was cancelled", byJob.NotCheckedReason, StringComparison.Ordinal);
+        Assert.Contains("cancelled-trial", byJob.NotCheckedReason, StringComparison.Ordinal);
+        Assert.Contains("jobs show cancelled-trial", byJob.NotCheckedReason, StringComparison.Ordinal);
     }
 
     [Fact]

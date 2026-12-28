@@ -616,6 +616,54 @@ public sealed class ProposalTextFindingsTests(PristineProjectFixture pristine) :
             read.Value!.Select(revision => (revision.Markdown, revision.AuthorLabel, revision.PersonName)));
     }
 
+    [Fact]
+    public void CheckTextChecksMarkupAndNormalizesWithoutMutatingAProposal()
+    {
+        var clean = ProposalTexts.CheckText(new CheckRationaleTextRequest("Plain summary."));
+        Assert.True(clean.Succeeded, clean.Refusal?.Message);
+        Assert.True(clean.Value!.Clean);
+        Assert.False(clean.Value.Normalized);
+        Assert.Empty(clean.Value.Findings);
+
+        var spaced = ProposalTexts.CheckText(new CheckRationaleTextRequest("Why:\n- a\n- b"));
+        Assert.True(spaced.Succeeded, spaced.Refusal?.Message);
+        Assert.True(spaced.Value!.Clean);
+        Assert.True(spaced.Value.Normalized);
+        Assert.Equal("Why:\n\n- a\n- b", spaced.Value.Text);
+
+        var bad = ProposalTexts.CheckText(new CheckRationaleTextRequest("Intro.\n\n3. a\n4. b"));
+        Assert.Equal(RefusalCodes.ProposalRationaleFindings, bad.Refusal?.Code);
+        Assert.Equal("1", bad.Refusal!.Facts["findingCount"]);
+        Assert.Contains("3:1 motif.list.renumbered", bad.Refusal.Facts["findings"], StringComparison.Ordinal);
+        Assert.Contains("Start it at 1", bad.Refusal.Message, StringComparison.Ordinal);
+
+        var empty = ProposalTexts.CheckText(new CheckRationaleTextRequest("  "));
+        Assert.Equal(RefusalCodes.ProposalRationaleEmpty, empty.Refusal?.Code);
+    }
+
+    [Fact]
+    public void CheckTextWithProjectChecksAgainstBaselineWithoutMutatingAndRefusesUnreadableBaseline()
+    {
+        var path = ProjectWithBaseline();
+        var (_, id) = Draft(path, "check-only");
+        Assert.Null(Show(path, id).Rationale);
+
+        var clean = ProposalTexts.CheckText(new CheckRationaleTextRequest(Clean, path));
+        Assert.True(clean.Succeeded, clean.Refusal?.Message);
+        Assert.True(clean.Value!.Clean);
+        Assert.Null(Show(path, id).Rationale);
+
+        var missing = ProposalTexts.CheckText(new CheckRationaleTextRequest(MissingLink, path));
+        Assert.Equal(RefusalCodes.ProposalRationaleFindings, missing.Refusal?.Code);
+        Assert.Contains("1:9 fwmd.link.not-found", missing.Refusal!.Facts["findings"], StringComparison.Ordinal);
+        Assert.Null(Show(path, id).Rationale);
+
+        File.Delete(ProjectStoreCommand.Run(path, Version, (database, project) => CommandOutcome<string>.Success(
+            new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project))!.FwDataPath)).Value!);
+        var uncheckedResult = ProposalTexts.CheckText(new CheckRationaleTextRequest(Clean, path));
+        Assert.Equal(RefusalCodes.ProposalRationaleUnchecked, uncheckedResult.Refusal?.Code);
+    }
+
     private (string Name, string Id) Draft(string path, string name)
     {
         var created = ProposalCommands.New(new NewDraftRequest(path, Version, name, name), TestActors.Person);

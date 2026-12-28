@@ -2,12 +2,14 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using SIL.LCModel;
+using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Store;
@@ -203,6 +205,116 @@ public sealed class StemLinkEditorDraftTests(PristineProjectFixture pristine)
         Assert.True(refused.Refusal.Facts.ContainsKey("existingOperationId"));
         Assert.True(refused.Refusal.Facts.ContainsKey("duplicateOperationId"));
         Assert.Equal(before, DraftBytes(path, draft));
+    }
+
+    [Fact]
+    public void StemClassMoveWarnsOnConflictingMsFeaturesAndClearsWithOptionOrBatchRemoval()
+    {
+        var (path, clsA, clsB, msaId, stemFs, featId) = SeedStemAndClassAffix();
+
+        const string warnDraft = "stem-class-warn";
+        Assert.True(ProposalCommands.New(new(path, Version, warnDraft, "Warn"), TestActors.Person).Succeeded);
+        var warn = ProposalCommands.ComposeIntent(new(path, Version, warnDraft, "compose-edit-stem-inflection-class",
+            Json(new { target = msaId, expectedInflectionClass = clsA, inflectionClass = clsB })), TestActors.Person);
+        Assert.True(warn.Succeeded, warn.Refusal?.Message);
+        var advisory = Assert.Single(warn.Value!.Advisories!, item => item.Code == ComposeAdvisoryCodes.StemClassFeatureConflict);
+        Assert.Contains("trait=valOne", advisory.Message, StringComparison.Ordinal);
+        Assert.Contains("ClassBeta", advisory.Message, StringComparison.Ordinal);
+        Assert.Contains("clearFeatures", advisory.Message, StringComparison.Ordinal);
+        Assert.Contains("compose-remove-feature-value", advisory.Message, StringComparison.Ordinal);
+
+        const string clearDraft = "stem-class-clear";
+        Assert.True(ProposalCommands.New(new(path, Version, clearDraft, "Clear"), TestActors.Person).Succeeded);
+        var cleared = ProposalCommands.ComposeIntent(new(path, Version, clearDraft, "compose-edit-stem-inflection-class",
+            Json(new { target = msaId, expectedInflectionClass = clsA, inflectionClass = clsB, clearFeatures = true })), TestActors.Person);
+        Assert.True(cleared.Succeeded, cleared.Refusal?.Message);
+        Assert.Contains(cleared.Value!.Operations, op => op.Kind == MoStemMsaMsFeaturesOperationKinds.DeleteMsFeatures);
+        Assert.DoesNotContain(cleared.Value.Advisories ?? [], item => item.Code == ComposeAdvisoryCodes.StemClassFeatureConflict);
+
+        const string batchDraft = "stem-class-batch";
+        Assert.True(ProposalCommands.New(new(path, Version, batchDraft, "Batch"), TestActors.Person).Succeeded);
+        var batch = ProposalCommands.ComposeBatch(new(path, Version, batchDraft, Json(new
+        {
+            intents = new object[]
+            {
+                new
+                {
+                    verb = "compose-edit-stem-inflection-class",
+                    intent = new { target = msaId, expectedInflectionClass = clsA, inflectionClass = clsB },
+                },
+                new
+                {
+                    verb = "compose-remove-feature-value",
+                    intent = new { featStruc = stemFs, feature = featId },
+                },
+            },
+        })), TestActors.Person);
+        Assert.True(batch.Succeeded, batch.Refusal?.Message);
+        Assert.DoesNotContain(batch.Value!.Advisories ?? [], item => item.Code == ComposeAdvisoryCodes.StemClassFeatureConflict);
+    }
+
+    private (string Path, string ClassA, string ClassB, string StemMsa, string StemFs, string Feature) SeedStemAndClassAffix()
+    {
+        using var cache = pristine.NewScratch();
+        var cat = cache.ServiceLocator.GetInstance<IPartOfSpeechRepository>().GetObject(pristine.Seed.PartOfSpeechId);
+        IMoInflClass clsA = null!, clsB = null!;
+        IFsClosedFeature feat = null!;
+        IMoStemMsa stemMsa = null!;
+        IFsFeatStruc stemFs = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var classFactory = cache.ServiceLocator.GetInstance<IMoInflClassFactory>();
+            clsA = classFactory.Create();
+            clsB = classFactory.Create();
+            cat.InflectionClassesOC.Add(clsA);
+            cat.InflectionClassesOC.Add(clsB);
+            clsA.Name.set_String(cache.DefaultAnalWs, "ClassAlpha");
+            clsB.Name.set_String(cache.DefaultAnalWs, "ClassBeta");
+
+            feat = cache.ServiceLocator.GetInstance<IFsClosedFeatureFactory>().Create();
+            cache.LangProject.MsFeatureSystemOA.FeaturesOC.Add(feat);
+            feat.Name.set_String(cache.DefaultAnalWs, "trait");
+            var valFactory = cache.ServiceLocator.GetInstance<IFsSymFeatValFactory>();
+            var valOne = valFactory.Create();
+            var valTwo = valFactory.Create();
+            feat.ValuesOC.Add(valOne);
+            feat.ValuesOC.Add(valTwo);
+            valOne.Name.set_String(cache.DefaultAnalWs, "valOne");
+            valTwo.Name.set_String(cache.DefaultAnalWs, "valTwo");
+            cat.InflectableFeatsRC.Add(feat);
+
+            var entryFactory = cache.ServiceLocator.GetInstance<ILexEntryFactory>();
+            var morphTypes = cache.ServiceLocator.GetInstance<IMoMorphTypeRepository>();
+            var fsFactory = cache.ServiceLocator.GetInstance<IFsFeatStrucFactory>();
+            var closedFactory = cache.ServiceLocator.GetInstance<IFsClosedValueFactory>();
+
+            var stemEntry = entryFactory.Create(morphTypes.GetObject(MoMorphTypeTags.kguidMorphStem),
+                SIL.LCModel.Core.Text.TsStringUtils.MakeString("tala", cache.DefaultVernWs), "item",
+                new SIL.LCModel.DomainServices.SandboxGenericMSA { MsaType = MsaType.kStem, MainPOS = cat });
+            stemMsa = stemEntry.MorphoSyntaxAnalysesOC.OfType<IMoStemMsa>().Single();
+            stemMsa.InflectionClassRA = clsA;
+            stemFs = fsFactory.Create();
+            stemMsa.MsFeaturesOA = stemFs;
+            var stemSpec = closedFactory.Create();
+            stemFs.FeatureSpecsOC.Add(stemSpec);
+            stemSpec.FeatureRA = feat;
+            stemSpec.ValueRA = valOne;
+
+            var affixEntry = entryFactory.Create(morphTypes.GetObject(MoMorphTypeTags.kguidMorphPrefix),
+                SIL.LCModel.Core.Text.TsStringUtils.MakeString("pa-", cache.DefaultVernWs), "pfx",
+                new SIL.LCModel.DomainServices.SandboxGenericMSA { MsaType = MsaType.kInfl, MainPOS = cat });
+            var affixMsa = affixEntry.MorphoSyntaxAnalysesOC.OfType<IMoInflAffMsa>().Single();
+            var affixFs = fsFactory.Create();
+            affixMsa.InflFeatsOA = affixFs;
+            var affixSpec = closedFactory.Create();
+            affixFs.FeatureSpecsOC.Add(affixSpec);
+            affixSpec.FeatureRA = feat;
+            affixSpec.ValueRA = valTwo;
+            ((IMoAffixAllomorph)affixEntry.LexemeFormOA).InflectionClassesRC.Add(clsB);
+        });
+        new FwDataProjectLoader().Save(cache);
+        return (cache.ProjectId.Path, CanonicalId.FromGuid(clsA.Guid).Value, CanonicalId.FromGuid(clsB.Guid).Value,
+            CanonicalId.FromGuid(stemMsa.Guid).Value, CanonicalId.FromGuid(stemFs.Guid).Value, CanonicalId.FromGuid(feat.Guid).Value);
     }
 
     private (string Path, string Vernacular, string Analysis, string Category) Open()

@@ -7,7 +7,9 @@ motif compose-edit-stem-inflection-class --project language.fwdata --draft numer
   --intent '{"target":"<stem-analysis-id>","expectedInflectionClass":null,"inflectionClass":"<class-id>"}'
 ```
 
-All three intent fields are required. `expectedInflectionClass` and `inflectionClass` are each either a canonical id or `null`. The target must be a stem analysis with a part of speech. The desired class must belong to that part of speech or one of its ancestors. Setting `inflectionClass` to `null` clears the class. When the expected and desired values are the same, the command adds no operations.
+All three class fields are required. `expectedInflectionClass` and `inflectionClass` are each either a canonical id or `null`. The optional `clearFeatures` boolean (default `false`) deletes the stem analysis's `MsFeatures` alongside the class edit when present. The target must be a stem analysis with a part of speech. The desired class must belong to that part of speech or one of its ancestors. Setting `inflectionClass` to `null` clears the class. When the expected and desired values are the same and no features are cleared, the command adds no operations.
+
+When a move leaves closed `MsFeatures` that none of the new class's restricted affixes (or those of its ancestor classes) accept, the composer emits a `compose.stem-class-feature-conflict` advisory naming the stem, new class, and conflicting feature values, and the Dry Run emits a matching warning. Set `"clearFeatures": true` to clear `MsFeatures` with the move, or remove individual features with `compose-remove-feature-value`.
 
 Use this editor through the CLI; it is not exposed as an MCP tool.
 

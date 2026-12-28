@@ -32,6 +32,7 @@ internal static class DryRunWarnings
         typeof(KeptApartWarnings),
         typeof(MsaCategoryChangeWarnings),
         typeof(CompoundRuleDeleteWarnings),
+        typeof(StemInflectionClassFeatureWarnings),
     ];
 
     /// <summary>Reads what the merge-disjunctive warning needs before any operation runs.</summary>
@@ -71,5 +72,6 @@ internal static class DryRunWarnings
         KeptApartWarnings.Append(effects);
         MsaCategoryChangeWarnings.Append(cache, operations, categoryBefore, effects);
         CompoundRuleDeleteWarnings.Append(operations, compoundRulesBefore, effects);
+        StemInflectionClassFeatureWarnings.Append(cache, operations, effects);
     }
 }

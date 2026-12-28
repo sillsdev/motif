@@ -9,9 +9,9 @@ using SIL.Motif.Runner.Operations;
 
 namespace SIL.Motif.Runner.Composers;
 
-/// <summary>Changes one stem MSA's inflection class; null denotes no class.</summary>
+/// <summary>Changes one stem MSA's inflection class; null denotes no class, clearFeatures deletes MsFeatures.</summary>
 public sealed record EditStemInflectionClassIntent(CanonicalId Target, CanonicalId? ExpectedInflectionClass,
-    CanonicalId? InflectionClass);
+    CanonicalId? InflectionClass, bool ClearFeatures = false);
 
 /// <summary>Parses a closed stem class edit with required nullable expected and desired identities.</summary>
 public static class EditStemInflectionClassIntentParser
@@ -19,9 +19,10 @@ public static class EditStemInflectionClassIntentParser
     public static EditStemInflectionClassIntent Parse(JsonElement input)
     {
         SoundSystemIntentParsing.Object(input, "EditStemInflectionClass",
-            "target", "expectedInflectionClass", "inflectionClass");
+            "target", "expectedInflectionClass", "inflectionClass", "clearFeatures");
         return new(LexicalFormAuthoring.Normalize(SoundSystemIntentParsing.Id(input, "target")),
-            NullableId(input, "expectedInflectionClass"), NullableId(input, "inflectionClass"));
+            NullableId(input, "expectedInflectionClass"), NullableId(input, "inflectionClass"),
+            OptionalBoolean(input, "clearFeatures"));
     }
 
     private static CanonicalId? NullableId(JsonElement input, string field)
@@ -30,6 +31,14 @@ public static class EditStemInflectionClassIntentParser
             throw new ContractParseException($"'{field}' is required and must be an identity or null.");
         return value.ValueKind == JsonValueKind.Null ? null
             : LexicalFormAuthoring.Normalize(SoundSystemIntentParsing.Id(input, field));
+    }
+
+    private static bool OptionalBoolean(JsonElement input, string field)
+    {
+        if (!input.TryGetProperty(field, out var value)) return false;
+        if (value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            throw new ContractParseException($"'{field}' must be a boolean.");
+        return value.GetBoolean();
     }
 }
 
@@ -52,14 +61,23 @@ public static class EditStemInflectionClassComposer
             if (!LexicalFormAuthoring.InCategoryOrAncestor(InflectionAuthoring.OwningCategory(cls), category))
                 throw new InvalidOperationException("The class must belong to the part of speech or one of its ancestors.");
         }
-        if (intent.ExpectedInflectionClass?.ToGuid() == intent.InflectionClass?.ToGuid()) return [];
-        var kind = intent.InflectionClass is null
-            ? MoStemMsaInflectionClassOperationKinds.ClearInflectionClass
-            : MoStemMsaInflectionClassOperationKinds.SetInflectionClass;
-        var after = intent.InflectionClass is { } clsId
-            ? JsonSerializer.SerializeToElement(new { @ref = LexicalFormAuthoring.Normalize(clsId).Value })
-            : JsonSerializer.SerializeToElement(new { });
-        return [new(CanonicalId.Mint(), kind, target: LexicalFormAuthoring.Normalize(intent.Target), after: after,
-            rationale: "Authored by the EditStemInflectionClass composer.")];
+        var target = LexicalFormAuthoring.Normalize(intent.Target);
+        var operations = new List<OperationEnvelope>();
+        if (intent.ExpectedInflectionClass?.ToGuid() != intent.InflectionClass?.ToGuid())
+        {
+            var kind = intent.InflectionClass is null
+                ? MoStemMsaInflectionClassOperationKinds.ClearInflectionClass
+                : MoStemMsaInflectionClassOperationKinds.SetInflectionClass;
+            var after = intent.InflectionClass is { } clsId
+                ? JsonSerializer.SerializeToElement(new { @ref = LexicalFormAuthoring.Normalize(clsId).Value })
+                : JsonSerializer.SerializeToElement(new { });
+            operations.Add(new(CanonicalId.Mint(), kind, target: target, after: after,
+                rationale: "Authored by the EditStemInflectionClass composer."));
+        }
+        if (intent.ClearFeatures && msa.MsFeaturesOA is not null)
+            operations.Add(new(CanonicalId.Mint(), MoStemMsaMsFeaturesOperationKinds.DeleteMsFeatures,
+                target: target, after: JsonSerializer.SerializeToElement(new { }),
+                rationale: "Authored by the EditStemInflectionClass composer."));
+        return operations;
     }
 }

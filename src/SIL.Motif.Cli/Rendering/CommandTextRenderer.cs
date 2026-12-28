@@ -192,6 +192,7 @@ public static class CommandTextRenderer
             ProposalStandings r => RenderProposalStandings(r),
             ProposalStatusChangedResponse r => ProposalCommandRenderer.RenderStatusChanged(r),
             ProposalTextChangedResponse r => ProposalCommandRenderer.RenderTextChanged(r),
+            ProposalTextCheckResponse r => ProposalCommandRenderer.RenderTextCheck(r),
             ProposalCommentChangedResponse r => ProposalCommandRenderer.RenderCommentChanged(r),
             ProposalPictureChangedResponse r => ProposalCommandRenderer.RenderPictureChanged(r),
             ProposalPicturesResponse r => ProposalCommandRenderer.RenderPictures(r),
@@ -766,7 +767,7 @@ public static class CommandTextRenderer
         if (!dropped.Checked)
         {
             text.AppendLine("  Dropped grammar was not checked, so this Trial is not clean: " + dropped.NotCheckedReason +
-                " Try the Proposal again.");
+                " Run a new Trial.");
             return;
         }
         text.AppendLine(dropped.IsClean
