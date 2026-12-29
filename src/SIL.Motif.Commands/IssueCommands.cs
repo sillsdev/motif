@@ -665,7 +665,7 @@ public static partial class IssueCommands
     }
 
     private static CommandOutcome<T> NotFound<T>(string id) where T : class =>
-        Refused<T>(RefusalCodes.IssueNotFound, FailureReason.NotFound, $"'{id}' was not found. Use an id that issue list returns, such as BI-1.", id);
+        Refused<T>(RefusalCodes.IssueNotFound, FailureReason.NotFound, MotifIssueWriter.NotFoundMessage(id), id);
 
     private static CommandOutcome<T> Invalid<T>(string message) where T : class =>
         Refused<T>(RefusalCodes.IssueInvalid, FailureReason.InvalidArgument, message);
