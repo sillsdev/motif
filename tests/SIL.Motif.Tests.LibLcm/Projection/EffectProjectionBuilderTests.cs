@@ -1,10 +1,12 @@
 using SIL.Motif.Contract.Responses;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Model.Effects;
 using SIL.Motif.Projection;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
 namespace SIL.Motif.Tests.Projection;
@@ -29,6 +31,43 @@ public sealed class EffectProjectionBuilderTests
 
         Assert.Equal([first.OperationId.Value], views[0].OperationIds);
         Assert.Equal([second.OperationId.Value], views[1].OperationIds);
+    }
+
+    [Fact]
+    public void LinkingTheEffectsOfAnOwnerOfManyCreatesDoesLinearWork()
+    {
+        var (smallBytes, _) = LinkCreates(200);
+        var (largeBytes, _) = LinkCreates(2_000);
+
+        WorkBudget.AssertGrowth(smallBytes, 200, largeBytes, 2_000, "linking a created entry's effect");
+    }
+
+    [Fact]
+    public void ASharedEffectLinksItsOwnCreatorAndTheOwnersOtherOperations()
+    {
+        var (_, checkedViews) = LinkCreates(3);
+
+        Assert.Equal(3, checkedViews);
+    }
+
+    // One owner, one create per entry and one owner edit; each effect is checked against its two makers.
+    private static (long Bytes, int Checked) LinkCreates(int count)
+    {
+        var owner = CanonicalId.Mint();
+        var edit = new OperationEnvelope(CanonicalId.Mint(), "lexical/lexEntry/createAlternateForms", target: owner);
+        var creates = Enumerable.Range(0, count).Select(_ => new OperationEnvelope(CanonicalId.Mint(),
+            "lexical/lexDb/createEntry", entityId: CanonicalId.Mint(), target: owner)).ToArray();
+        var proposal = new Proposal(new Dictionary<string, string> { ["lexical"] = "1.0" }, CanonicalId.Mint(), null,
+            [.. creates, edit]);
+        var effects = creates.Select(create => new ExpectedEffect(owner, "lexical/lexDb/entries",
+            new Dictionary<string, string>(),
+            new Dictionary<string, string> { ["entry"] = create.EntityId!.Value.Value })).ToArray();
+
+        var (views, bytes) = WorkBudget.Measure(() => EffectProjectionBuilder.Build(effects, proposal));
+
+        var matched = views.Zip(creates).Count(pair => pair.First.OperationIds!.SequenceEqual(
+            new[] { pair.Second.OperationId.Value, edit.OperationId.Value }.Order(StringComparer.Ordinal)));
+        return (bytes, matched);
     }
 
     [Fact]

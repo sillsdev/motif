@@ -1,3 +1,4 @@
+using System;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Model.Effects;
@@ -60,31 +61,36 @@ public static class EffectProjectionBuilder
 
     private static IReadOnlyList<string> LinkOperations(ExpectedEffect effect, OperationsByObject aimed, bool shared)
     {
-        IEnumerable<OperationEnvelope> candidates = aimed.At(effect.CanonicalId)
-            .Concat(aimed.ProhibitionCleanups.Where(IsProhibitionCleanup))
-            .Distinct<OperationEnvelope>(ReferenceEqualityComparer.Instance);
-        // One Occurrence's approval is made by the operation at its location, not by every approval in the Source.
-        if (effect.Field == SnapshotFields.ScriptureOccurrenceApproval &&
-            effect.Preview is { ValueKind: JsonValueKind.Object } occurrence &&
-            occurrence.TryGetProperty("anchor", out var anchor) && anchor.ValueKind == JsonValueKind.String)
-            candidates = aimed.AtOccurrence(effect.CanonicalId, anchor.GetString()!);
-        if (effect.Field is "analysis/wfiMorphBundle/morph" or "analysis/wfiMorphBundle/form")
-            candidates = candidates.Where(operation => operation.Kind == "analysis/wfiMorphBundle/setMorph");
-        else if (effect.Field == "lexical/lexEntry/alternateForms")
-            candidates = candidates.Where(operation => operation.Kind is
-                "lexical/lexEntry/deleteAlternateForm" or "lexical/lexEntry/moveAlternateForms" or
-                "lexical/lexEntry/createAlternateForms");
-        var linked = candidates.ToArray();
+        // A shared effect reads only the operations that can be its own, however many the owner has.
+        var linked = Array.Empty<OperationEnvelope>();
         if (shared)
         {
             var values = effect.Before.Values.Concat(effect.After.Values).ToHashSet(System.StringComparer.Ordinal);
             // Drop only creators of other values; the object's creator and edits, moves and deletes stay.
-            var own = linked.Where(operation => operation.EntityId is not { } created ||
-                created == effect.CanonicalId || values.Contains(created.Value)).ToArray();
-            if (own.Length > 0) linked = own;
+            linked = Candidates(aimed.Making(effect.CanonicalId, values)).Where(operation =>
+                operation.EntityId is not { } created || created == effect.CanonicalId || values.Contains(created.Value)).ToArray();
         }
+        if (linked.Length == 0) linked = Candidates(aimed.At(effect.CanonicalId)).ToArray();
         return linked.Select(operation => operation.OperationId.Value)
             .OrderBy(id => id, System.StringComparer.Ordinal).ToArray();
+
+        IEnumerable<OperationEnvelope> Candidates(IEnumerable<OperationEnvelope> at)
+        {
+            var candidates = at.Concat(aimed.ProhibitionCleanups.Where(IsProhibitionCleanup))
+                .Distinct<OperationEnvelope>(ReferenceEqualityComparer.Instance);
+            // One Occurrence's approval is made by the operation at its location, not by every approval.
+            if (effect.Field == SnapshotFields.ScriptureOccurrenceApproval &&
+                effect.Preview is { ValueKind: JsonValueKind.Object } occurrence &&
+                occurrence.TryGetProperty("anchor", out var anchor) && anchor.ValueKind == JsonValueKind.String)
+                candidates = aimed.AtOccurrence(effect.CanonicalId, anchor.GetString()!);
+            if (effect.Field is "analysis/wfiMorphBundle/morph" or "analysis/wfiMorphBundle/form")
+                return candidates.Where(operation => operation.Kind == "analysis/wfiMorphBundle/setMorph");
+            if (effect.Field == "lexical/lexEntry/alternateForms")
+                return candidates.Where(operation => operation.Kind is
+                    "lexical/lexEntry/deleteAlternateForm" or "lexical/lexEntry/moveAlternateForms" or
+                    "lexical/lexEntry/createAlternateForms");
+            return candidates;
+        }
 
         bool IsProhibitionCleanup(OperationEnvelope operation) =>
             effect.Preview is { ValueKind: System.Text.Json.JsonValueKind.Object } preview &&
@@ -115,6 +121,20 @@ public static class EffectProjectionBuilder
         }
 
         public IReadOnlyList<OperationEnvelope> ProhibitionCleanups { get; }
+
+        private readonly Dictionary<CanonicalId, (OperationEnvelope[] Kept, ILookup<string, OperationEnvelope> Created)>
+            _makers = new();
+
+        // The operations at an object that create nothing else, or create one of the values.
+        public IEnumerable<OperationEnvelope> Making(CanonicalId id, IReadOnlyCollection<string> values)
+        {
+            if (!_makers.TryGetValue(id, out var makers))
+                _makers[id] = makers = (
+                    At(id).Where(operation => operation.EntityId is not { } made || made == id).ToArray(),
+                    At(id).Where(operation => operation.EntityId is { } made && made != id)
+                        .ToLookup(operation => operation.EntityId!.Value.Value, System.StringComparer.Ordinal));
+            return makers.Kept.Concat(values.SelectMany(value => makers.Created[value]));
+        }
 
         public IEnumerable<OperationEnvelope> At(CanonicalId id) =>
             _byObject.TryGetValue(id, out var operations) ? operations : [];
