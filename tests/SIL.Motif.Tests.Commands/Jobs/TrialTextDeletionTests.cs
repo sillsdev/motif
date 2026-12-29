@@ -42,6 +42,8 @@ public sealed class TrialTextDeletionTests : IDisposable
         {
             extra = SeededProject.SeedExtraText(cache, Title, GoldForm);
             vernacular = cache.ServiceLocator.WritingSystemManager.Get(cache.DefaultVernWs).Id;
+            // A Trial needs a registered corpus; a word the Texts already hold leaves the universe as it was.
+            SIL.Motif.Tests.Scripture.SeededSourceList.RegisterWords(cache, cache.ProjectId.Path, SeededProject.AnalysedWordForm);
         });
         _extraText = extra;
         var folder = Path.GetDirectoryName(_project.FwDataPath)!;

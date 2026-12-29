@@ -208,7 +208,7 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
 
     private void SaveDefault(string name, params Guid[] texts)
     {
-        var saved = SelectionCommands.SetDefault(new SetDefaultSelectionRequest(_fwDataPath, name, texts, [],
+        var saved = SelectionCommands.SetDefault(new SetDefaultSelectionRequest(_fwDataPath, name, texts, ["alpha"],
             new SelectionParsingLimits(ParserWorkLimit.Default, SelectionTimeLimitMode.Estimated, null)));
         Assert.True(saved.Succeeded, saved.Refusal?.Message);
     }

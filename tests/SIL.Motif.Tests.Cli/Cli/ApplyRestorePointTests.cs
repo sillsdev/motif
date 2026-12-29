@@ -101,8 +101,12 @@ public sealed class ApplyRestorePointTests(PristineProjectFixture pristine) : Ap
             note.Content.set_String(cache.DefaultAnalWs, analysis);
             var paragraph = services.GetInstance<IStTxtParaRepository>().GetObject(seeded.FirstParagraphId);
             var free = services.GetInstance<ICmPossibilityFactory>();
+            // A paragraph takes only a back translation.
             cache.LangProject.TranslationTagsOA ??= services.GetInstance<ICmPossibilityListFactory>().Create();
-            var type = free.Create(Guid.NewGuid(), cache.LangProject.TranslationTagsOA);
+            var type = services.GetInstance<ICmPossibilityRepository>()
+                    .TryGetObject(CmPossibilityTags.kguidTranBackTranslation, out var known)
+                ? known
+                : free.Create(CmPossibilityTags.kguidTranBackTranslation, cache.LangProject.TranslationTagsOA);
             var translation = services.GetInstance<ICmTranslationFactory>().Create(paragraph, type);
             translation.Translation.set_String(cache.DefaultAnalWs, analysis);
             cache.LangProject.TextMarkupTagsOA ??= services.GetInstance<ICmPossibilityListFactory>().Create();
