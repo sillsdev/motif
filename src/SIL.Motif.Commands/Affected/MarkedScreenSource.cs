@@ -363,13 +363,16 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
     private static string QueriesFile(AffectedMarks marks, bool after) =>
         "{\"schema\":\"pangloss.screen-queries\",\"schemaVersion\":1,\"queries\":" + marks.QueriesJson(after) + "}";
 
-    // Maybe if either run says so, else undecided if either does, else no.
+    // Maybe if a run says so, else undecided, else no; an undecided outcome voids a no unless unasked.
     internal static IReadOnlyList<MarkedWord> Merge(IReadOnlyList<string> words, IReadOnlyList<PanGlossScreenRow> before, IReadOnlyList<PanGlossScreenRow> after)
     {
         var merged = new MarkedWord[words.Count];
         for (var at = 0; at < merged.Length; at++)
         {
-            var pair = new[] { before[at], after[at] }.Select(row => row.Outcome == ScreenOutcomes.Undecided && row.Affected == MarkedAnswers.No ? row with { Affected = MarkedAnswers.Undecided } : row).ToArray();
+            var pair = new[] { before[at], after[at] }.Select(row =>
+                row.Outcome == ScreenOutcomes.Undecided && row.Affected == MarkedAnswers.No && row.Reason != PanGlossScreenRows.NotAskedReason
+                    ? row with { Affected = MarkedAnswers.Undecided }
+                    : row).ToArray();
             var uses = pair.SelectMany(row => row.Uses).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
             var differs = !string.Equals(pair[0].Affected, pair[1].Affected, StringComparison.Ordinal);
             if (pair.Any(row => row.Affected == MarkedAnswers.Maybe))
