@@ -746,7 +746,9 @@ public sealed class ApplyPromotionGatingAndSweepTests
     {
         using var parser = SIL.Motif.Contract.Settings.AmbientEnvironment.Push(new Dictionary<string, string?>
             { [PanGlossExecutable.PathVariable] = FakeParser.ExecutablePath });
-        var proposalId = UseGatedGreen();
+        var proposalId = UseGatedMeasured();
+        // Apply's release keeps the newest Trial that recorded what its screen cost.
+        RecordGate(proposalId, "screened-green");
         var applied = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person));
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
 
