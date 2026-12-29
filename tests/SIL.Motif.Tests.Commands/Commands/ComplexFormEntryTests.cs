@@ -228,6 +228,59 @@ public sealed class ComplexFormEntryTests(PristineProjectFixture pristine)
 
         Assert.Equal(RefusalCodes.AuthorLexicalEntryDuplicate, repeat.Refusal!.Code);
     }
+
+    [Fact]
+    public void AnAbstractEntryFollowingAParsedOneIsNoDuplicate()
+    {
+        var project = NewProject();
+        var stem = Constitute(project);
+        Add(project, Entry(project, "constitution", "meaning of constitution", MoMorphTypeTags.kguidMorphStem));
+
+        Add(project, Derived(project, "constitution", true, stem));
+    }
+
+    [Fact]
+    public void RemovingAComponentNamesTheDerivedWordsLinkAsADependent()
+    {
+        var project = NewProject();
+        var stem = Compose(project, Entry(project, "constitute", "set up", MoMorphTypeTags.kguidMorphStem)).Value!;
+        var id = stem.Operations.Single(item => item.Kind == LexDbEntriesOperationKinds.Create);
+        var derived = Compose(project, Derived(project, "constitution", true,
+            stem.CreatedObjects.Single(item => item.Kind == LexDbEntriesOperationKinds.Create).Id, Ion(project)));
+        Assert.True(derived.Succeeded, derived.Refusal?.Message);
+        var link = derived.Value!.Operations.Single(item => item.Kind == ComplexFormRefCreateOperationKinds.Create);
+
+        var refused = ProposalCommands.RemoveOperations(new(project.Path, "1.0", "a", [id.OperationId], Force: false));
+
+        Assert.Equal("operation.invalid-dependency", refused.Refusal?.Code);
+        Assert.Contains(link.OperationId, refused.Refusal!.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ASenseIsAComponentAndItsStemEntryMakesItPrimary()
+    {
+        var project = NewProject();
+        var stem = Compose(project, Entry(project, "constitute", "set up", MoMorphTypeTags.kguidMorphStem)).Value!;
+        var sense = stem.CreatedObjects.Single(item => item.Kind == LexEntrySensesOperationKinds.Create).Id;
+
+        Add(project, Derived(project, "constitution", true, sense, Ion(project)));
+    }
+
+    [Fact]
+    public void AnUnknownComponentARootAndAnUnknownTypeAreRefused()
+    {
+        var project = NewProject();
+        var stem = Constitute(project);
+        var unknown = Derived(project, "constitution", true, CanonicalId.FromGuid(Guid.NewGuid()).Value);
+        var root = Derived(project, "constitution", true, stem);
+        root["morphType"] = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphRoot).Value;
+        var type = Derived(project, "constitution", true, stem);
+        type["complexFormType"] = "no such type";
+
+        Assert.Equal(RefusalCodes.VariantInvalidComponent, Compose(project, unknown).Refusal!.Code);
+        Assert.Contains("a complex form is not a root", Compose(project, root).Refusal!.Message, StringComparison.Ordinal);
+        Assert.Equal(RefusalCodes.VariantInvalidType, Compose(project, type).Refusal!.Code);
+    }
 }
 
 /// <summary>What the parser makes of a derived word composed with and without <c>abstract</c>.</summary>

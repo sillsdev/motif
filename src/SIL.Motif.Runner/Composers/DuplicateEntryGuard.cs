@@ -140,8 +140,13 @@ public static class DuplicateEntryGuard
         _ => "",
     };
 
-    private static string[] Differences(IReadOnlyList<string> existing, IReadOnlyList<string> authored) =>
-        DetailNames.Where((_, at) => existing[at] != authored[at]).ToArray();
+    // A stem authored without features says nothing about them: record import cannot write them, so its copy of a
+    // stem that holds some is still that stem.
+    private static string[] Differences(IReadOnlyList<string> existing, IReadOnlyList<string> authored, AuthorLexicalEntryIntent intent)
+    {
+        var unstated = intent.Msa.Kind == LexicalEntryMsaKind.Stem && intent.Msa.InflFeats is not { Count: > 0 };
+        return DetailNames.Where((name, at) => existing[at] != authored[at] && !(unstated && name == "inflection features")).ToArray();
+    }
 
     /// <summary>The entries the project or a pending Draft already has with the new entry's form, morph type, gloss and category.</summary>
     /// <param name="cache">The project to read.</param>
@@ -174,14 +179,14 @@ public static class DuplicateEntryGuard
                 var (from, makes) = CategoriesOf(sense.MorphoSyntaxAnalysisRA);
                 if (from != category || makes != to) continue;
                 found.Add(new EntryMatch(entry.Guid, originOf(entry.Guid) ?? "the project", form, gloss,
-                    Differences(EntryDetail(entry, sense.MorphoSyntaxAnalysisRA), detail)));
+                    Differences(EntryDetail(entry, sense.MorphoSyntaxAnalysisRA), detail, intent)));
             }
         }
         foreach (var other in pending)
             if (other.Entry != creating && other.Form.Normalize(NormalizationForm.FormC) == form &&
                 other.Gloss.Normalize(NormalizationForm.FormC).Trim() == gloss &&
                 other.MorphType == morph && other.Category == category && other.ToCategory == to)
-                found.Add(new EntryMatch(other.Entry, other.Origin, form, gloss, Differences(other.Detail, detail), other.ProposalId));
+                found.Add(new EntryMatch(other.Entry, other.Origin, form, gloss, Differences(other.Detail, detail, intent), other.ProposalId));
         // An entry with two matching senses is one finding, and an identical one outranks a near one.
         return found.GroupBy(match => match.Entry).Select(group => group.OrderBy(match => match.Differs.Count).First()).ToArray();
     }
