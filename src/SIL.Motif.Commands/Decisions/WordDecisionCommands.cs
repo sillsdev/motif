@@ -24,7 +24,7 @@ public static partial class WordDecisionCommands
     private const int RowsShown = 50;
 
     private sealed record Composed(IReadOnlyList<(WordDecisionLine Line, MotifDecisionAnswer Answer)> Answers,
-        IReadOnlyList<string> Notices, IReadOnlyList<OperationEnvelope> Operations);
+        IReadOnlyList<string> Notices, IReadOnlyList<OperationEnvelope> Operations, Refusal? Refusal = null);
 
     /// <summary>Reads the file, says what each row comes to, and with a Draft stages what is new.</summary>
     public static CommandOutcome<ImportWordDecisionsResponse> Import(ImportWordDecisionsRequest request, Actor actor) =>
@@ -86,12 +86,16 @@ public static partial class WordDecisionCommands
             else
             {
                 first[(source, decision.Key)] = line;
-                taken.Add(line with { Decision = decision with { Source = source } });
+                // Only a row that names its own Source, and no picked place, is recorded once per Source.
+                taken.Add(line with { Decision = decision with
+                    { Source = source, AnySource = line.Source is null || decision.SentencePicked } });
             }
         }
 
         var (composed, unknown) = main.After([], cache =>
             (spare.After([], scratch => Compose(cache, scratch, taken, applied)), Unrecorded(cache, applied)));
+        if (composed.Refusal is { } outside)
+            return CommandOutcome<ImportWordDecisionsResponse>.Refused(outside);
         var operations = composed.Operations.Count;
         var rows = Rows(composed, refused, repeats);
         if (request.Strict && rows.Count(row => row.State == "refused" || row.State == "held") is > 0 and var bad)
@@ -184,7 +188,12 @@ public static partial class WordDecisionCommands
     {
         var plan = MotifDecisionComposer.Build(cache, scratch, new MotifDecisionIntent("",
             cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id,
-            lines.Select(line => line.Decision!).ToArray(), WrittenBefore: applied.Written));
+            lines.Select(line => line.Decision!).ToArray(), WrittenBefore: applied.Written, NotesBefore: applied.Notes));
+        if (plan.OutsideGenre is { } text)
+            return new([], plan.Notices, [], new Refusal(RefusalCodes.TextMotifGenreMissing, FailureReason.Refused,
+                $"Decisions Text {text.Value} is no longer in the Genre \"{MotifGenre.Name}\", so nothing was staged. " +
+                $"Restore it with the operation {LangProjectTextsGenreOperationKinds.Restore} on that Text, or in " +
+                "FieldWorks, then import again.", new Dictionary<string, string> { ["text"] = text.Value }));
         var answers = lines.Select((line, at) => (line, StandsAsWritten(cache, line, plan.Answers[at], applied)))
             .ToArray();
         return new(answers, plan.Notices, plan.Operations);
@@ -195,7 +204,7 @@ public static partial class WordDecisionCommands
         var known = applied.Written.Select(item => item.Paragraph.ToGuid()).ToHashSet();
         var prefix = MotifGenre.DecisionsTitle("", 1);
         return cache.ServiceLocator.GetInstance<ITextRepository>().AllInstances()
-            .Where(text => MotifGenre.Holds(text) &&
+            .Where(text => (MotifGenre.Holds(text) || MotifGenre.Lost(text)) &&
                 (text.Name.BestVernacularAnalysisAlternative.Text ?? "").StartsWith(prefix, StringComparison.Ordinal))
             .Sum(text => text.ContentsOA?.ParagraphsOS.Count(paragraph => !known.Contains(paragraph.Guid)) ?? 0);
     }
@@ -275,9 +284,9 @@ public static partial class WordDecisionCommands
             ];
             var outcome = ProposalCommands.ComposeStepsIntoDraft(database, project, draft ?? "", steps, actor,
                 unsaved: draft is null);
-            return outcome.Succeeded
-                ? CommandOutcome<Composed>.Success(composed!)
-                : CommandOutcome<Composed>.Refused(outcome.Refusal!);
+            return outcome.Succeeded && composed!.Refusal is null
+                ? CommandOutcome<Composed>.Success(composed)
+                : CommandOutcome<Composed>.Refused(outcome.Refusal ?? composed!.Refusal!);
         }
     }
 

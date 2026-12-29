@@ -492,6 +492,19 @@ public sealed class WordDecisionCommandTests
         Assert.Equal(1 - written, outcome.Value!.Counts.AlreadyThere);
     }
 
+    [Fact]
+    public void APickedDecisionAPersonRemovedStaysRemovedUnderAnotherSource()
+    {
+        const string place = "\"sentence\":\"mutu tatu sita.\",\"place\":\"a.txt:1\",\"picked\":true";
+        Apply(FileOf(Row("numeral", "tatu", extra: "\"source\":\"LST\"," + place)), "first");
+        ChangeFirstText(text => text.ContentsOA.ParagraphsOS.RemoveAt(0));
+
+        var moved = Import(FileOf(Row("numeral", "tatu", extra: "\"source\":\"SEC\"," + place)));
+
+        Assert.Equal(1, moved.Counts.Gone);
+        Assert.Equal(0, moved.Operations);
+    }
+
     private void ChangeFirstText(Action<IText> change)
     {
         var loader = new FwDataProjectLoader();
