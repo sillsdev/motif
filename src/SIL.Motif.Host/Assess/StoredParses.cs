@@ -44,7 +44,12 @@ public sealed class StoredParses
         var added = new Dictionary<string, (SharedParses.Parsed Parsed, bool SecondPass)>(StringComparer.Ordinal);
         foreach (var (word, run) in words)
         {
-            if (word.Morphology is not { } morphology || !word.Outcome.TryParseStoredOutcome(out var outcome)) continue;
+            if (word.Morphology is not { } stored || !word.Outcome.TryParseStoredOutcome(out var outcome)) continue;
+            // A signature says what the other run's project verified; this run verifies the reading itself.
+            var morphology = stored with
+            {
+                Analyses = [.. stored.Analyses.Select(analysis => analysis with { Signature = null })],
+            };
             var row = new WordAnalysis(0, word.Word, morphology.ElapsedMs, outcome,
                 outcome != WordOutcome.Analysed ? "-" : morphology.Analyses.Count > 0 ? "analysed" : "unavailable")
             {

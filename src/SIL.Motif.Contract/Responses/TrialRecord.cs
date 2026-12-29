@@ -249,7 +249,7 @@ public sealed record TrialTakenOver(int Words,
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int WordsFromBefore { get; init; }
 
-    /// <summary>The source's stored words could not be read, so none were taken.</summary>
+    /// <summary>The earlier Trial's stored words could not be read, so none of them were taken.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool SourceUnreadable { get; init; }
 }

@@ -751,18 +751,20 @@ public static class CommandTextRenderer
 
     private static string? TakenOverLine(TrialTakenOver taken)
     {
-        if (taken.SourceUnreadable && taken.Words == 0)
-            return $"The words of Trial {taken.SourceTrialJobId} could not be read, so every word was parsed.";
+        var unreadable = taken.SourceUnreadable
+            ? $"The words of Trial {taken.SourceTrialJobId} could not be read" : null;
+        if (unreadable is not null && taken.Words == 0 && taken.SampleDifferences == 0)
+            return unreadable + ", so every word was parsed.";
+        var said = unreadable is null ? "" : unreadable + ". ";
         var trial = taken.SourceTrialJobId is { } id && !taken.SourceUnreadable ? $"Trial {id}" : null;
         if (taken.SampleDifferences > 0)
-            return $"Words from {trial ?? "the Before side"} were not taken over: {taken.SampleDifferences:N0} of " +
+            return said + $"Words from {trial ?? "the Before side"} were not taken over: {taken.SampleDifferences:N0} of " +
                 $"{taken.SampledWords:N0} sampled words answered differently, so every word was parsed.";
         if (taken.Words == 0) return null;
         var source = trial is null ? "the Before side"
             : taken.WordsFromBefore == 0 ? trial
             : $"{trial} and the Before side ({taken.WordsFromBefore:N0} of them)";
-        return (taken.SourceUnreadable ? $"The words of Trial {taken.SourceTrialJobId} could not be read. " : "") +
-            $"Took over {taken.Words:N0} word(s) from {source} without parsing them, and " +
+        return said + $"Took over {taken.Words:N0} word(s) from {source} without parsing them, and " +
             "measured them under the present Baseline. " + (taken.SampledWords > 0
                 ? $"{taken.SampledWords:N0} word(s) parsed anyway agreed."
                 : "No word was parsed anyway to check them.");
