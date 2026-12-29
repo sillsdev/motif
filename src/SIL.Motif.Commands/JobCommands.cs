@@ -616,9 +616,12 @@ public static class JobCommands
                 var id = ProposalCommands.NormalizeId(request.ProposalId);
                 var canonicalId = CanonicalId.Parse(id);
                 var dryRunInput = DryRunJobInput.Parse(job.InputJson);
-                var proposal = dryRunInput.Proposal.Load(repository).Validate();
-                if (proposal.ProposalId != canonicalId)
+                if (CanonicalId.Parse(dryRunInput.Proposal.ProposalId) != canonicalId)
                     throw new InvalidDataException("The Dry Run job belongs to another Proposal.");
+                // A result outlives later edits of its Draft; it is then answered from its effects alone.
+                SIL.Motif.Contract.Model.Proposal? proposal = null;
+                try { proposal = dryRunInput.Proposal.Load(repository).Validate(); }
+                catch (ProposalRevisionUnavailableException) { }
                 var dryRun = ParsePublishedDryRun(job.DryRunJson);
 
                 var completion = DryRunJobCompletion.Parse(job.ResultJson
@@ -638,11 +641,6 @@ public static class JobCommands
                     GuideSections = ProposalGuideSections.Read(database, project, id),
                     Reaffirmations = ProposalGuideSections.Reaffirmations(database, id),
                 });
-            }
-            catch (ProposalRevisionUnavailableException exception)
-            {
-                return CommandOutcome<DryRunProjection>.Refused(
-                    new Refusal(exception.Code, exception.Reason, exception.Message, exception.Facts));
             }
             catch (Exception exception) when (exception is ArgumentException or KeyNotFoundException or InvalidDataException)
             {
