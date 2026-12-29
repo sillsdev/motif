@@ -43,12 +43,16 @@ internal static class AutonomousTrialGate
         ScriptureSourceOperationKinds.SetPath,
     };
 
+    /// <summary>True when these operations are exempt from the Trial gate without reading the project.</summary>
+    internal static bool IsExemptWithoutProject(IReadOnlyList<OperationEnvelope> operations) =>
+        (operations.Count > 0 && operations.All(operation => ParseNeutralSourceKinds.Contains(operation.Kind))) ||
+        (operations.Count > 0 && operations.All(operation => operation.Kind == AttributionOperationKinds.AppendToBibliography)) ||
+        ActiveParserOnlyProposal.Matches(operations);
+
     internal static bool ExemptOperations(ProjectLocator project, IReadOnlyList<OperationEnvelope> operations,
         LcmCache? live = null)
     {
-        if (operations.Count > 0 && operations.All(operation => ParseNeutralSourceKinds.Contains(operation.Kind))) return true;
-        if (operations.Count > 0 && operations.All(operation => operation.Kind == AttributionOperationKinds.AppendToBibliography)) return true;
-        if (ActiveParserOnlyProposal.Matches(operations)) return true;
+        if (IsExemptWithoutProject(operations)) return true;
         if (WritingSystemAddOnlyReadiness.OnlyAddsWritingSystems(operations))
             return WritingSystemAddOnlyReadiness.LandsAfterAnExistingVernacular(project, live);
         if (operations.All(operation => operation.Kind != EditTextNotesOperationKinds.Set) &&

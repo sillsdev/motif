@@ -230,7 +230,16 @@ public static class PendingChangesWorkflow
                 using var readCache = new FwDataProjectLoader().LoadLiveReadCache(project.FullFwDataPath);
                 return CheckLive(readCache);
             }));
-            if (!released.Succeeded) return CommandOutcome<ApplyPendingResult>.Refused(released.Refusal!);
+            if (!released.Succeeded)
+            {
+                if (released.Refusal!.Code == RefusalCodes.ProjectUnloadable &&
+                    identity.PendingTrialRefusal is { } trialRefusal &&
+                    identity.Content is { } loadedContent &&
+                    !ApplyAdmission.NeedsProjectReads(loadedContent.Operations, target.Actor) &&
+                    !AutonomousTrialGate.IsExemptWithoutProject(loadedContent.Operations))
+                    return CommandOutcome<ApplyPendingResult>.Refused(trialRefusal);
+                return CommandOutcome<ApplyPendingResult>.Refused(released.Refusal!);
+            }
             if (released.Value!.AlreadyInAppliedLog || released.Value.AlreadyApplied)
             {
                 var retry = ApplyLeased(new ApplyRequest(target.ProjectPath, version,

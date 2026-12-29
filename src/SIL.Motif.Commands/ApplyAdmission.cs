@@ -99,6 +99,11 @@ internal static class ApplyAdmission
         return null;
     }
 
+    /// <summary>True when a content rule deferred by <see cref="ApplyAdmissionContext.DeferProjectReads"/> would read the project.</summary>
+    internal static bool NeedsProjectReads(IReadOnlyList<OperationEnvelope> operations, Actor actor) =>
+        (actor.IsAgent && RetiredPatternTargets(operations).Length > 0) ||
+        CitedGuideSections(operations).Length > 0;
+
     /// <summary>Runs the content rules that read the saved project against the caller's already-loaded cache.</summary>
     internal static Refusal? CheckProjectReads(ApplyAdmissionContext context)
     {
@@ -224,13 +229,19 @@ internal static class ApplyAdmission
             ProposalCommands.Fact(("proposalId", id), ("operationIds", string.Join(",", uncited.Select(operation => operation.OperationId.Value)))));
     }
 
+    private static Guid[] RetiredPatternTargets(IReadOnlyList<OperationEnvelope> operations) =>
+        operations.Where(operation => operation.Kind == GuidePatternOperationKinds.Retire && operation.Target is not null)
+            .Select(operation => operation.Target!.Value.ToGuid()).Distinct().ToArray();
+
+    private static Guid[] CitedGuideSections(IReadOnlyList<OperationEnvelope> operations) =>
+        operations.Select(operation => OperationGuideRefs.FromProvenance(operation.Provenance))
+            .Where(refs => refs is not null).SelectMany(refs => refs!.Sections).Distinct().ToArray();
+
     // The approval may have come after the retirement was staged, so an agent never applies it.
     private static Refusal? RetireApproved(ApplyAdmissionContext context)
     {
         if (!context.Actor.IsAgent) return null;
-        var operations = context.Operations();
-        var retired = operations.Where(operation => operation.Kind == GuidePatternOperationKinds.Retire && operation.Target is not null)
-            .Select(operation => operation.Target!.Value.ToGuid()).Distinct().ToArray();
+        var retired = RetiredPatternTargets(context.Operations());
         if (retired.Length == 0) return null;
         var approved = context.ReadSavedProject(cache =>
             GdrPatternReader.Scan(cache).Where(pattern => retired.Contains(pattern.Id) && pattern.Block?.Approval is not null)
@@ -248,8 +259,7 @@ internal static class ApplyAdmission
     private static Refusal? MissingGuide(ApplyAdmissionContext context)
     {
         var operations = context.Operations();
-        var cited = operations.Select(operation => OperationGuideRefs.FromProvenance(operation.Provenance))
-            .Where(refs => refs is not null).SelectMany(refs => refs!.Sections).Distinct().ToArray();
+        var cited = CitedGuideSections(operations);
         if (cited.Length == 0) return null;
         var created = operations.Where(operation => operation.Kind == GdrSectionOperationKinds.Create && operation.EntityId is not null)
             .Select(operation => operation.EntityId!.Value.ToGuid()).ToHashSet();
