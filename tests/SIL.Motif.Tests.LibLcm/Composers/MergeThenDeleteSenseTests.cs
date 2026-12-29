@@ -47,7 +47,8 @@ public sealed class MergeThenDeleteSenseTests : IDisposable
         Assert.True(Exists(_cache, merged.Entry));
         Assert.Single(Get<ILexEntry>(_cache, survivor.Entry).SensesOS);
 
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "merge-then-delete-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "merge-then-delete-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person,
+            dryRunEffects: dryRun.ExpectedEffects);
 
         Assert.False(Exists(_cache, merged.Entry));
         var kept = Assert.Single(Get<ILexEntry>(_cache, survivor.Entry).SensesOS);
@@ -68,7 +69,8 @@ public sealed class MergeThenDeleteSenseTests : IDisposable
                 .Gloss.set_String(_cache.DefaultAnalWs, "changed since the Dry Run"));
 
         var refusal = Assert.Throws<PreconditionRefusal>(() =>
-            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "merge-then-delete-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "merge-then-delete-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person,
+            dryRunEffects: dryRun.ExpectedEffects));
         Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
         Assert.True(Exists(_cache, merged.Entry));
     }
@@ -118,7 +120,8 @@ public sealed class MergeThenDeleteSenseTests : IDisposable
             _cache.ServiceLocator.GetInstance<ILexSenseRepository>().GetObject(movedSense)
                 .GeneralNote.set_String(_cache.DefaultAnalWs, "valuable note added after the Dry Run"));
         var refusal = Assert.Throws<PreconditionRefusal>(() =>
-            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "merge-then-delete-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "merge-then-delete-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person,
+            dryRunEffects: dryRun.ExpectedEffects));
         Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
         Assert.True(Exists(_cache, merged.Entry));
     }

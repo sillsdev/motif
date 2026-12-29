@@ -28,10 +28,16 @@ public enum PreconditionKind
 
     /// <summary>Read-back effects differ from the reviewed Dry Run; the unit of work is rolled back.</summary>
     EffectDrift,
+
+    /// <summary>Apply would remove something the Dry Run did not list; the unit of work is rolled back.</summary>
+    UnlistedRemoval,
+
+    /// <summary>Motif cannot read what the unit of work removes, so nothing is committed.</summary>
+    RemovalsUnreadable,
 }
 
 /// <summary>
-/// Apply's precondition is not met. An effect drift refusal rolls back the open unit of work;
+/// Apply's precondition is not met. An effect drift or removal refusal rolls back the open unit of work;
 /// other precondition refusals precede mutation.
 /// <see cref="Kind"/> says which precondition, and the facts repeat it as <c>precondition</c> in kebab case.
 /// </summary>
@@ -65,6 +71,8 @@ public sealed class PreconditionRefusal : ProposalRefusalException
         PreconditionKind.TargetGone => "target-gone",
         PreconditionKind.FootprintDrift => "footprint-drift",
         PreconditionKind.EffectDrift => "effect-drift",
+        PreconditionKind.UnlistedRemoval => "unlisted-removal",
+        PreconditionKind.RemovalsUnreadable => "removals-unreadable",
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 }

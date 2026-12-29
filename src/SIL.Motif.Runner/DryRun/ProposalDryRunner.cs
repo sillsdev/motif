@@ -106,6 +106,8 @@ public static class ProposalDryRunner
 
             footprintDigest = FootprintProbe.ComputeCurrentFootprintDigest(cache, proposal);
 
+            var removalMark = RemovedObjects.Mark(cache);
+            var removedByName = RemovedObjects.NamedBy(cache, proposal);
             var processBefore = AffixProcessSnapshots.Read(cache);
             var segmentsBefore = RemovedSegmentEffects.Read(cache, proposal);
             var ruleTextBefore = PhonologicalRuleTextEffects.Read(cache);
@@ -139,6 +141,7 @@ public static class ProposalDryRunner
             AffixProcessSnapshots.AppendGraphEffects(processBefore, cache, effects);
             PhonologicalRuleTextEffects.Append(ruleTextBefore, cache, effects);
             DryRunWarnings.Append(cache, proposal.Operations, baselineParse, formOwnersBefore, reachBefore, categoryBefore, compoundRulesBefore, segmentsBefore, effects);
+            RemovedObjects.Append(cache, proposal, removalMark, removedByName, effects);
             ProhibitionMsaCleanup.ValidateSlots(proposal, effects);
         }
 

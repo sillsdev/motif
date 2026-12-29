@@ -104,6 +104,16 @@ public static class InvocationOutput
     }
 
     /// <summary>
+    /// Writes a line that is news only while it happens: to standard error where the scope has one, and never among the
+    /// notices a result holds, which a run of hours would fill.
+    /// </summary>
+    public static void Passing(string line)
+    {
+        if (Current.Value is { IsDisposed: false } scope) scope.Pass(line);
+        else Notice(NoticeKinds.Progress, line);
+    }
+
+    /// <summary>
     /// True the first time <paramref name="key"/> is asked for in the innermost open scope, so a notice is raised once per
     /// call rather than once per process; with no scope open it is always true.
     /// </summary>
@@ -133,6 +143,16 @@ public static class InvocationOutput
         public bool Remember(string key)
         {
             lock (_remembered) return _remembered.Add(key);
+        }
+
+        public void Pass(string line)
+        {
+            if (standardError is null)
+            {
+                System.Diagnostics.Trace.WriteLine(line);
+                return;
+            }
+            lock (standardError) standardError.WriteLine(line);
         }
 
         public void Raise(InvocationNotice notice)

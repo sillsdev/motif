@@ -16,9 +16,19 @@ public static class PanGlossSlotWait
 {
     private static readonly AsyncLocal<Scope?> Ambient = new();
 
-    /// <summary>The caller's purpose and project, and the one deadline (a Stopwatch timestamp) for all its slot waits.</summary>
+    /// <summary>What is left of a caller's limit on waiting, shared by every copy of its scope.</summary>
+    internal sealed class SlotAllowance(TimeSpan limit)
+    {
+        private long _left = limit.Ticks;
+
+        internal TimeSpan Left => TimeSpan.FromTicks(Math.Max(0, Interlocked.Read(ref _left)));
+
+        internal void Spend(TimeSpan waited) => Interlocked.Add(ref _left, -waited.Ticks);
+    }
+
+    /// <summary>The caller's purpose and project, and the one allowance for all its slot waits.</summary>
     /// <remarks>A null purpose keeps each run's own label and adds only the project.</remarks>
-    internal sealed record Scope(string? Purpose, string ProjectPath, TimeSpan? Timeout, long? DeadlineTimestamp = null);
+    internal sealed record Scope(string? Purpose, string ProjectPath, TimeSpan? Timeout, SlotAllowance? Allowance = null);
 
     private static readonly AsyncLocal<PanGlossAdmissionLog?> AmbientLog = new();
     private static readonly AsyncLocal<Action<bool>?> AmbientWaitObserver = new();
@@ -98,6 +108,56 @@ public static class PanGlossSlotWait
         _ => CommandPatience,
     };
 
+    private static readonly AsyncLocal<Action<bool>?> AmbientGiveWayObserver = new();
+
+    /// <summary>Told true when a run in this async flow gives its slot up, and false when it parses again.</summary>
+    internal static Action<bool>? GiveWayObserver() => AmbientGiveWayObserver.Value;
+
+    /// <summary>Observes every run in this async flow that gives way, beside any observer already there.</summary>
+    internal static IDisposable ObserveGiveWay(Action<bool> observer)
+    {
+        var previous = AmbientGiveWayObserver.Value;
+        AmbientGiveWayObserver.Value = previous is null ? observer : away =>
+        {
+            previous(away);
+            observer(away);
+        };
+        return new RestoreGiveWayObserver(previous);
+    }
+
+    private static readonly AsyncLocal<bool> AmbientRejoining = new();
+
+    /// <summary>Whether this flow waits to get back a slot it gave up.</summary>
+    internal static bool IsRejoining => AmbientRejoining.Value;
+
+    /// <summary>
+    /// For the wait to get a slot back after giving way, until disposed: a job's patience whoever the caller is, and no
+    /// limit of the caller's, so that having given way does not end the run.
+    /// </summary>
+    internal static IDisposable Rejoin()
+    {
+        var previous = Ambient.Value;
+        var waiter = WaitAsJob();
+        AmbientRejoining.Value = true;
+        Ambient.Value = previous is null ? null : previous with { Allowance = null };
+        return new RestoreRejoin(previous, waiter);
+    }
+
+    private sealed class RestoreRejoin(Scope? previous, IDisposable waiter) : IDisposable
+    {
+        public void Dispose()
+        {
+            Ambient.Value = previous;
+            AmbientRejoining.Value = false;
+            waiter.Dispose();
+        }
+    }
+
+    private sealed class RestoreGiveWayObserver(Action<bool>? previous) : IDisposable
+    {
+        public void Dispose() => AmbientGiveWayObserver.Value = previous;
+    }
+
     /// <summary>Gives waits begun in this async flow a job's patience until disposed.</summary>
     internal static IDisposable WaitAsJob() => WaitAs(PanGlossWaiter.Job);
 
@@ -117,27 +177,26 @@ public static class PanGlossSlotWait
     /// <param name="purpose">The verb or purpose to record, such as "trial before-assess".</param>
     /// <param name="projectPath">The project the work is for.</param>
     /// <param name="timeout">
-    /// The longest to wait for the slots, counted from this call across every slot wait in the scope, or null to
-    /// wait as long as it takes.
+    /// The longest to wait for the slots, adding up every slot wait in the scope and nothing else, or null to wait
+    /// as long as the caller's patience.
     /// </param>
     public static IDisposable Begin(string purpose, string projectPath, TimeSpan? timeout = null)
     {
         var previous = Ambient.Value;
         Ambient.Value = new Scope(purpose, projectPath, timeout,
-            timeout is { } limit ? System.Diagnostics.Stopwatch.GetTimestamp() +
-                (long)(limit.TotalSeconds * System.Diagnostics.Stopwatch.Frequency) : null);
+            timeout is { } limit ? new SlotAllowance(limit) : null);
         return new Restore(previous);
     }
 
-    /// <summary>Labels queued runs while keeping any ambient slot-wait timeout and deadline intact.</summary>
+    /// <summary>Labels queued runs while keeping any ambient slot-wait limit, and what is left of it.</summary>
     internal static IDisposable BeginPreservingDeadline(string purpose, string projectPath)
     {
         var previous = Ambient.Value;
-        Ambient.Value = new Scope(purpose, projectPath, previous?.Timeout, previous?.DeadlineTimestamp);
+        Ambient.Value = new Scope(purpose, projectPath, previous?.Timeout, previous?.Allowance);
         return new Restore(previous);
     }
 
-    /// <summary>Labels queued runs unless a caller has already named its purpose, keeping any ambient deadline.</summary>
+    /// <summary>Labels queued runs unless a caller has already named its purpose, keeping any ambient limit.</summary>
     internal static IDisposable BeginUnlessLabelled(string purpose, string projectPath) =>
         Ambient.Value?.Purpose is null ? BeginPreservingDeadline(purpose, projectPath) : new Restore(Ambient.Value);
 

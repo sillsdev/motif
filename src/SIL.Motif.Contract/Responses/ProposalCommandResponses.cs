@@ -170,6 +170,9 @@ public static class ComposeAdvisoryCodes
     /// <summary>A <c>compose-set-max-roots</c> intent asked for the count the parser already uses.</summary>
     public const string NothingStaged = "compose.nothing-staged";
 
+    /// <summary>A new complex form has the same components, in the same order, as an entry already there.</summary>
+    public const string SameComponentsEntry = "compose.same-components-entry";
+
     /// <summary>
     /// A regular rewrite rule with <c>simultaneous</c> direction whose multi-token focus sites may overlap, causing
     /// PanGloss's Affected Set screen to fall back to whole-corpus Trial parsing

@@ -1,4 +1,5 @@
 using SIL.Motif.Host;
+using SIL.Motif.Host.PanGloss;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands;
@@ -489,9 +490,16 @@ internal static class AgentTools
                 ("form", Schema.String("The lexeme form, without affix hyphens."), true),
                 ("form_ws", Schema.String("Vernacular writing system tag of the form."), true),
                 ("morph_type", Schema.String("Canonical id of the morph type, such as stem, root, prefix or suffix."), true),
-                ("gloss", Schema.String("The sense's gloss."), true),
+                ("gloss", Schema.String("The sense's gloss; give this or senses."), false),
                 ("analysis_ws", Schema.String("Analysis writing system tag of the gloss and definition."), true),
                 ("definition", Schema.String("Optional definition of the sense."), false),
+                ("senses", Schema.Array("Several senses, in place of gloss and definition.", Schema.Object(
+                    ("gloss", Schema.String("The sense's gloss."), true),
+                    ("definition", Schema.String("Optional definition of the sense."), false))), false),
+                ("components", Schema.StringArray("Makes a complex form: canonical ids of the entries or senses it is made of, in word order; affixes allowed."), false),
+                ("complex_form_type", Schema.String("With components: id or name of a complex form type; omit for Derivation."), false),
+                ("primary", Schema.String("With components: the one the word is listed under; omit when exactly one is a stem."), false),
+                ("abstract", Schema.Boolean("Required with components: true when the grammar already builds the word, so the parser must not read this form; false when no rule builds it."), false),
                 ("inflection_classes", Schema.StringArray("Affix only: canonical ids of the inflection classes of the stems this form attaches to; omit for no restriction."), false),
                 ("environments", Schema.StringArray("Canonical ids of the phonological environments this form occurs in; omit for any."), false),
                 ("msa", Schema.Object(
@@ -510,7 +518,7 @@ internal static class AgentTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.ComposeAuthorLexicalEntry(new(
                 c.ProjectPath, c.ProductVersion, a.Required("draft"),
                 a.IntentJson("form", "formWs", "morphType", "gloss", "analysisWs", "definition", "msa", "inflectionClasses",
-                    "environments")), c.Actor),
+                    "environments", "senses", "components", "complexFormType", "primary", "abstract")), c.Actor),
                 r => $"Draft now has {r.OperationCount} changes. Dry Run, try the new word with motif_explain, then Finalize; nothing touches the live project until Apply."))) { ComposerVerb = "compose-author-lexical-entry" },
 
         new("motif_add_alternate_form",
@@ -1751,6 +1759,7 @@ internal static class AgentTools
                     ExpectedGain = args.Has("expect_gain") ? args.List("expect_gain") : null,
                     ExpectedOpen = stayOpen.Count == 0 ? null : stayOpen, ExpectedWork = meantWork,
                     ExpectedLostReadings = lostReadings.Count == 0 ? null : lostReadings };
+            using var parseStatus = context.OnParseStatus is { } say ? ParseRunStatus.Begin(say) : null;
             var queued = await Task.Run(() => InCommandJobs.Trial(request,
                 new InCommandRun(context.WorkerRoot, context.JobParserPath), BaselineMode.Required, cancellation));
             if (!queued.Succeeded) return ToolOutcome.Refused(queued.Refusal!);

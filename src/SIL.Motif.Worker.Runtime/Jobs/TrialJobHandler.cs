@@ -699,6 +699,17 @@ internal sealed class TrialJobHandler
                             batchBudgetWait.Observe(waiting);
                             batchWait.Observe(waiting);
                         }
+                        var stoodAside = TimeSpan.Zero;
+                        long? asideSince = null;
+                        using var givingWay = PanGlossSlotWait.ObserveGiveWay(away =>
+                        {
+                            if (away) asideSince = Stopwatch.GetTimestamp();
+                            else if (asideSince is { } since)
+                            {
+                                stoodAside += Stopwatch.GetElapsedTime(since);
+                                asideSince = null;
+                            }
+                        });
                         var produced = assessor is PanGlossAssessor panGloss
                             ? await panGloss.ProduceAsync(partition.Scope, candidate.ExportedDirectory, WordProgress,
                                 ObserveBatchWait, cancellationToken, importedSnapshot, rows =>
@@ -718,7 +729,10 @@ internal sealed class TrialJobHandler
                         // Staging the candidate runs before the parser starts, so the parser's own time is what follows.
                         phases.Add(TrialPhaseNames.Export, parserStarted is { } started
                             ? Stopwatch.GetElapsedTime(produceStarted, started).TotalSeconds : 0);
-                        phases.Add(TrialPhaseNames.ParseAfter, Stopwatch.GetElapsedTime(parserStarted ?? produceStarted, produceEnded).TotalSeconds);
+                        phases.Add(TrialPhaseNames.ParseAfter,
+                            (Stopwatch.GetElapsedTime(parserStarted ?? produceStarted, produceEnded) - stoodAside).TotalSeconds);
+                        if (stoodAside > TimeSpan.Zero)
+                            phases.Add(TrialPhaseNames.ParserStoodAside, stoodAside.TotalSeconds);
                         var reportStarted = Stopwatch.GetTimestamp();
                         artifactLeases.AddRange(produced.Select(item => item.ArtifactLease).OfType<AssessmentArtifactLease>()
                             .Where(lease => !artifactLeases.Contains(lease)));

@@ -201,6 +201,30 @@ public static partial class ProposalCommands
             $"entry {CanonicalId.FromGuid(match.Entry).Value} from {match.Origin}, and differs in {string.Join(", ", match.Differs)}; " +
             "it is kept as a separate analysis, so check that it is a different morpheme and not a repeat.", [index]));
 
+    // Read before the step is applied, so the new entry never matches itself.
+    private static IEnumerable<ComposeAdvisory> SameComponentsAdvisories(LcmCache cache, int index,
+        IReadOnlyList<OperationEnvelope> added)
+    {
+        foreach (var operation in added)
+        {
+            if (operation.Kind != Runner.Operations.ComplexFormRefCreateOperationKinds.Create) continue;
+            var components = operation.After!.Value.GetProperty("components").EnumerateArray()
+                .Select(item => CanonicalId.Parse(item.GetString()!).ToGuid()).ToArray();
+            var same = cache.ServiceLocator.GetInstance<ILexEntryRefRepository>().AllInstances()
+                .Where(reference => reference.RefType == LexEntryRefTags.krtComplexForm &&
+                    reference.ComponentLexemesRS.Select(item => item.Guid).SequenceEqual(components))
+                .Select(reference => (ILexEntry)reference.Owner).ToArray();
+            if (same.Length == 0) continue;
+            yield return new(ComposeAdvisoryCodes.SameComponentsEntry,
+                $"Intent {index}: the same components in the same order already make " +
+                string.Join("; ", same.Take(3).Select(entry =>
+                    $"entry {CanonicalId.FromGuid(entry.Guid).Value} '{entry.HeadWord.Text}'")) +
+                (same.Length > 3 ? $" and {same.Length - 3} more" : "") +
+                ". Keep the new entry only if it is another word; otherwise add its meaning there with compose-add-sense.",
+                [index]);
+        }
+    }
+
     private static IEnumerable<ComposeAdvisory> KeptApartAdvisories(LcmCache cache, int index, IReadOnlyList<OperationEnvelope> added)
     {
         foreach (var operation in added)

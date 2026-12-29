@@ -147,6 +147,18 @@ public sealed class AnswerComposerTests : IDisposable
         Assert.True(Build(change, Intent("misspelled", "it is a typo"), assistant: true).Record.Correction);
     }
 
+    [Fact]
+    public void ARecordedCorrectionRemovesNoObject()
+    {
+        Apply(Build(Change("sita"), Intent("approve"), assistant: false).Operations);
+        var objects = _cache.ServiceLocator.GetInstance<ICmObjectRepository>().Count;
+
+        // An Answer that removed anything would stop this Apply, so it also shows the Answer removes nothing.
+        Apply(Build(Change("sita"), Intent("disapprove", "the gloss is wrong"), assistant: false).Operations);
+
+        Assert.True(_cache.ServiceLocator.GetInstance<ICmObjectRepository>().Count >= objects);
+    }
+
     private TrialChange OtherReadingChange()
     {
         string Id(int value) => CanonicalId.FromGuid(new Guid(value, 0, 0, [1, 2, 3, 4, 5, 6, 7, 8])).Value;

@@ -40,7 +40,8 @@ internal static class TrialCandidateParity
         var expected = ReadObjects(candidate.ProjectId.Path);
         using var applied = new ScratchCacheFactory(loader).CreateFromFileCopy(source.ProjectId.Path,
             Path.Combine(root, "parity-apply"));
-        ProposalApplier.Apply(applied, proposal, dryRun.Anchor, "trial-parity", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
+        ProposalApplier.Apply(applied, proposal, dryRun.Anchor, "trial-parity", "", SIL.Motif.Contract.Requests.ApplyModes.Person,
+            dryRunEffects: dryRun.ExpectedEffects);
         loader.Save(applied);
         var actual = ReadObjects(applied.ProjectId.Path);
         var metadata = (IFwMetaDataCacheManaged)source.MetaDataCacheAccessor;

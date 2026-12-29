@@ -703,12 +703,13 @@ public sealed partial class TrialJobHandlerTests : IDisposable
         SaveCommittedProposal(proposalId, proposalJson);
         var job = CreateTrialJob(proposalJson, [UnanalysedWordform]);
         using var before = PanGlossSlotWait.Begin("trial before-assess", _project.FullFwDataPath, TimeSpan.FromHours(1));
-        var deadline = PanGlossSlotWait.Current!.DeadlineTimestamp;
+        var allowance = PanGlossSlotWait.Current!.Allowance;
 
         await BuildHandler(lanes, assessor).RunAsync(new ClaimedJob(_jobs, job), _project, CancellationToken.None);
 
         Assert.Contains($", trial after-assess, project {_project.FullFwDataPath}, motif ", told, StringComparison.Ordinal);
-        Assert.True(during!.DeadlineTimestamp > deadline);
+        Assert.NotSame(allowance, during!.Allowance);
+        Assert.Equal(TimeSpan.FromHours(1), during.Allowance!.Left);
         Assert.Equal(TimeSpan.FromHours(1), during.Timeout);
     }
 
@@ -751,6 +752,34 @@ public sealed partial class TrialJobHandlerTests : IDisposable
             await run((AssessmentScope.Words)scope, onAdmissionWait, cancellationToken);
             return await _inner.ProduceAsync(scope, exportedCandidate, cancellationToken);
         }
+    }
+
+    [Fact]
+    public void TimeAParseStoodAsideIsItsOwnPhaseAndNotPartOfTheParse()
+    {
+        var aside = TimeSpan.FromMilliseconds(500);
+        using var lanes = new ProjectLaneRegistry(_ => _token);
+        var handler = BuildHandler(lanes, new SlotWaitingAssessor((_, _, _) =>
+        {
+            var told = PanGlossSlotWait.GiveWayObserver()!;
+            told(true);
+            var clock = Stopwatch.StartNew();
+            SpinWait.SpinUntil(() => clock.Elapsed >= aside);
+            told(false);
+            return Task.CompletedTask;
+        }));
+        var proposalId = CanonicalId.Mint("proposal/");
+        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "stood aside");
+        SaveCommittedProposal(proposalId, proposalJson);
+
+        var completed = RunAndFinish(handler, CreateTrialJob(proposalJson));
+
+        Assert.Equal(JobStatus.Completed, completed.Status);
+        using var result = JsonDocument.Parse(completed.ResultJson!);
+        var phases = result.RootElement.GetProperty("phases").EnumerateArray().ToDictionary(
+            phase => phase.GetProperty("name").GetString()!, phase => phase.GetProperty("seconds").GetDouble());
+        Assert.True(phases[TrialPhaseNames.ParserStoodAside] >= aside.TotalSeconds);
+        Assert.True(phases[TrialPhaseNames.ParseAfter] < aside.TotalSeconds);
     }
 
     [Fact]

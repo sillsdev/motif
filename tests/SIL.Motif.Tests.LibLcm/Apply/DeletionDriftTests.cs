@@ -134,7 +134,8 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
         NonUndo(() => Edit(edited));
 
         var refusal = Assert.Throws<PreconditionRefusal>(() =>
-            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person,
+                dryRunEffects: dryRun.ExpectedEffects));
 
         Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
         Assert.True(edited.IsValidObject);
@@ -154,7 +155,8 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
         var id = deleted.Guid;
         var dryRun = ScratchDryRun.Of(_cache, proposal);
 
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person);
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person,
+            dryRunEffects: dryRun.ExpectedEffects);
 
         Assert.False(_cache.ServiceLocator.ObjectRepository.IsValidObjectId(id));
     }
@@ -177,7 +179,8 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
         });
         var id = merged.Guid;
 
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person);
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person,
+            dryRunEffects: dryRun.ExpectedEffects);
 
         Assert.False(_cache.ServiceLocator.ObjectRepository.IsValidObjectId(id));
         Assert.Equal(survivor, bundle.MorphRA.Owner);
@@ -191,7 +194,8 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
         NonUndo(() => merged.LexemeFormOA.IsAbstract = true);
 
         var refusal = Assert.Throws<PreconditionRefusal>(() =>
-            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person,
+                dryRunEffects: dryRun.ExpectedEffects));
 
         Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
         Assert.True(merged.IsValidObject);
@@ -235,7 +239,8 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
         NonUndo(() => oldForm.Form.set_String(ws, TsStringUtils.MakeString("corrected", ws)));
 
         var refusal = Assert.Throws<PreconditionRefusal>(() =>
-            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person,
+                dryRunEffects: dryRun.ExpectedEffects));
 
         Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
         Assert.True(oldForm.IsValidObject);
@@ -267,7 +272,8 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
         });
 
         var refusal = Assert.Throws<PreconditionRefusal>(() =>
-            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person,
+                dryRunEffects: dryRun.ExpectedEffects));
 
         Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
         Assert.True(oldForm.IsValidObject);
@@ -285,7 +291,8 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
         NonUndo(() => Edit(oldFeatures));
 
         var refusal = Assert.Throws<PreconditionRefusal>(() =>
-            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person,
+                dryRunEffects: dryRun.ExpectedEffects));
 
         Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
         Assert.True(oldFeatures.IsValidObject);
@@ -305,7 +312,8 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         NonUndo(() => Edit(probe.Other));
 
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person);
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person,
+            dryRunEffects: dryRun.ExpectedEffects);
 
         Assert.Equal(newFormId.ToGuid(), probe.Entry.LexemeFormOA.Guid);
     }
@@ -351,7 +359,8 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
         });
 
         var refusal = Assert.Throws<PreconditionRefusal>(() =>
-            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person,
+                dryRunEffects: dryRun.ExpectedEffects));
 
         Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
         Assert.True(removed.IsValidObject);
@@ -403,7 +412,8 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
         });
 
         var refusal = Assert.Throws<PreconditionRefusal>(() =>
-            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person,
+                dryRunEffects: dryRun.ExpectedEffects));
 
         Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
     }
@@ -429,7 +439,8 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         NonUndo(() => Edit(probe.Other));
 
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person);
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person,
+            dryRunEffects: dryRun.ExpectedEffects);
 
         Assert.Equal("changed", paragraph.Contents.Text);
     }
@@ -447,7 +458,8 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
         NonUndo(() => Edit(oldMsa.MsFeaturesOA));
 
         var refusal = Assert.Throws<PreconditionRefusal>(() =>
-            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person,
+                dryRunEffects: dryRun.ExpectedEffects));
 
         Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
         Assert.Equal(oldMsa, sense.MorphoSyntaxAnalysisRA);
@@ -469,7 +481,8 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
             otherSense.MorphoSyntaxAnalysisRA = oldMsa;
         });
 
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person);
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person,
+            dryRunEffects: dryRun.ExpectedEffects);
 
         Assert.Equal(newMsa, sense.MorphoSyntaxAnalysisRA);
     }
@@ -504,7 +517,8 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
         NonUndo(() => Edit(oldMsa.InflFeatsOA));
 
         var refusal = Assert.Throws<PreconditionRefusal>(() =>
-            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person,
+                dryRunEffects: dryRun.ExpectedEffects));
 
         Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
         Assert.Equal(oldMsa, bundle.MsaRA);
@@ -527,7 +541,8 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
         NonUndo(() => Edit(oldMsa.MsFeaturesOA));
 
         var refusal = Assert.Throws<PreconditionRefusal>(() =>
-            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person,
+                dryRunEffects: dryRun.ExpectedEffects));
 
         Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
         Assert.Equal(oldMsa, rule.FirstMorphemeRA);
@@ -556,7 +571,8 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
         NonUndo(() => Edit(component.MsFeaturesOA));
 
         var refusal = Assert.Throws<PreconditionRefusal>(() =>
-            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person,
+                dryRunEffects: dryRun.ExpectedEffects));
 
         Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
         Assert.True(component.IsValidObject);
@@ -579,7 +595,8 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
         NonUndo(() => Edit(oldMsa.MsFeaturesOA));
 
         var refusal = Assert.Throws<PreconditionRefusal>(() =>
-            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person,
+                dryRunEffects: dryRun.ExpectedEffects));
 
         Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
         Assert.True(merged.IsValidObject);
@@ -601,7 +618,8 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
         });
 
         var refusal = Assert.Throws<PreconditionRefusal>(() =>
-            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person,
+                dryRunEffects: dryRun.ExpectedEffects));
 
         Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
         Assert.True(merged.IsValidObject);
@@ -615,7 +633,8 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
         NonUndo(() => AddLexRelation(survivor, merged));
 
         var refusal = Assert.Throws<PreconditionRefusal>(() =>
-            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person,
+                dryRunEffects: dryRun.ExpectedEffects));
 
         Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
         Assert.True(merged.IsValidObject);
@@ -634,7 +653,8 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
         });
         var id = merged.Guid;
 
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person);
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person,
+            dryRunEffects: dryRun.ExpectedEffects);
 
         Assert.False(_cache.ServiceLocator.ObjectRepository.IsValidObjectId(id));
     }
@@ -666,7 +686,8 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
         });
         var id = merged.Guid;
 
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person);
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person,
+            dryRunEffects: dryRun.ExpectedEffects);
 
         Assert.False(_cache.ServiceLocator.ObjectRepository.IsValidObjectId(id));
         Assert.Equal(survivor, bundle.SenseRA);

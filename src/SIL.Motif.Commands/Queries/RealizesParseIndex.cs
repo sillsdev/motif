@@ -1935,8 +1935,8 @@ internal sealed class BuildLock : IDisposable
         var clock = SIL.Motif.Host.Timing.TimingLanes.Current.Clock;
         var waitStart = clock.GetTimestamp();
         var waiter = PanGlossSlotWait.Waiter;
-        // As for a parser slot: a caller's own --wait-timeout-ms replaces the default, on the real clock.
-        var given = PanGlossSlotWait.Current?.DeadlineTimestamp;
+        // As for a parser slot: a caller's own --wait-timeout-ms replaces the default.
+        var given = PanGlossSlotWait.Current?.Allowance;
         try
         {
             while (true)
@@ -1951,6 +1951,7 @@ internal sealed class BuildLock : IDisposable
                     var holder = new Holder(Environment.ProcessId, Command(), project, grammarPath, DateTime.UtcNow, 0, total, DateTime.UtcNow);
                     var acquired = new BuildLock(stream, holderPath, holder);
                     acquired.Publish(holder);
+                    given?.Spend(clock.GetElapsedTime(waitStart));
                     return acquired;
                 }
                 catch (IOException exception) when (IsLockHeld(exception))
@@ -1964,8 +1965,7 @@ internal sealed class BuildLock : IDisposable
                         nextNotice = DateTime.UtcNow + waiting.NoticeEvery;
                     }
                     var waited = clock.GetElapsedTime(waitStart);
-                    if (given is { } deadline ? System.Diagnostics.Stopwatch.GetTimestamp() >= deadline
-                            : waited >= PanGlossSlotWait.PatienceOf(waiter))
+                    if (waited >= (given?.Left ?? PanGlossSlotWait.PatienceOf(waiter)))
                         throw Busy(string.Create(CultureInfo.InvariantCulture,
                                 $"another query was still building this parse index after {waited.TotalSeconds:0} s"),
                             ReadLiveHolder(holderPath), indexPath,

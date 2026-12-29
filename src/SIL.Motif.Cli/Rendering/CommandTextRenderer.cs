@@ -76,6 +76,8 @@ public static class CommandTextRenderer
                 r.PreRestoreDirectory ?? "(there was no store to replace)", r.Quarantined.Count) + Environment.NewLine,
             StoreRestorePointResponse r => string.Format(CultureInfo.CurrentCulture, CliStrings.StoreRestorePointFormat,
                 r.FwDataPath, r.ProposalId, r.PointCreatedUtc.ToString("u", CultureInfo.InvariantCulture), r.ProposalRows) +
+                (r.KeptProjectFile is null ? "" :
+                    string.Format(CultureInfo.CurrentCulture, CliStrings.StoreRestorePointKeptFormat, r.KeptProjectFile)) +
                 Environment.NewLine,
             StoreRelocateResponse r => string.Format(CultureInfo.CurrentCulture,
                 r.Changed ? CliStrings.StoreRelocateFormat : CliStrings.StoreRelocateUnchangedFormat,
@@ -127,6 +129,8 @@ public static class CommandTextRenderer
             ProjectCreatedResponse r => RenderProjectCreated(r),
             ProjectCopiedResponse r => RenderProjectCopied(r),
             ProjectExportedResponse r => RenderProjectExported(r),
+            ProjectPublishedResponse r => RenderProjectPublished(r),
+            ProjectPublishCheckResponse r => RenderProjectPublishCheck(r),
             ProjectWordFormingResponse r => RenderProjectWordForming(r),
             NamedSelectionProjection p => RenderDefaultSelection(new DefaultSelectionResponse(p)),
             ProjectSetupResponse r => r.SetupSkipped
@@ -1184,6 +1188,47 @@ public static class CommandTextRenderer
         if (r.Baseline is { } baseline) sb.AppendLine($"  Baseline: {baseline.BundleDigest}");
         sb.AppendLine();
         sb.AppendLine("Next: motif overview --project \"" + r.FwDataPath + "\"");
+        return sb.ToString();
+    }
+
+    private static string RenderProjectPublished(ProjectPublishedResponse r)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine($"Wrote a copy of '{r.SourcePath}' to '{r.FwDataPath}'.");
+        sb.AppendLine($"  {r.LeftOut} issues left out, {r.Kept} kept.");
+        if (r.FieldWorksOpen) sb.AppendLine("  FieldWorks has the project open: the copy holds its last saved state.");
+        if (r.KeptIssues.Count > 0) sb.AppendLine($"  Kept: {string.Join(", ", r.KeptIssues)}");
+        if (r.ParentLeftOut.Count > 0)
+            sb.AppendLine($"  At the top level because the parent was left out: {string.Join(", ", r.ParentLeftOut)}");
+        foreach (var mention in r.Mentions)
+            sb.AppendLine($"  Check before publishing: {mention.Issue} names {string.Join(", ", mention.Names)}, left out.");
+        foreach (var links in r.Links)
+            sb.AppendLine($"  Check before publishing: {links.Issue} links to {string.Join(", ", links.Targets)}");
+        if (r.Warnings.Count > 0) sb.AppendLine("  May name a person or machine; read before publishing (all with --json):");
+        foreach (var warning in r.Warnings)
+        {
+            sb.AppendLine($"    {warning.Kind}: {warning.Count}");
+            foreach (var place in warning.Places.Take(3)) sb.AppendLine($"      {place}");
+        }
+        sb.AppendLine("  The copy's linked files folder is its own LinkedFiles folder; " +
+            $"{r.UnresolvedMediaLinks} media link(s) will not resolve, since linked files are not copied.");
+        if (r.LinksRemoved > 0) sb.AppendLine($"  Links to left-out issues removed: {r.LinksRemoved}");
+        sb.AppendLine($"  Files: {string.Join(", ", r.CopiedFiles)}");
+        sb.AppendLine("  " + r.NotCopied);
+        sb.AppendLine();
+        sb.AppendLine("Next: motif project publish-check --project \"" + r.FwDataPath + "\"");
+        return sb.ToString();
+    }
+
+    private static string RenderProjectPublishCheck(ProjectPublishCheckResponse r)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine($"'{r.FwDataPath}' holds {r.IssueCount} issues; {r.WithOtherFields} hold more than number, title, status " +
+            $"and description; {r.UnnumberedRecords} records hold issue fields without a number.");
+        foreach (var issue in r.Issues)
+            sb.AppendLine($"  {issue.Id} {issue.Title}" +
+                (issue.OtherFields.Count > 0 ? $" (also holds: {string.Join(", ", issue.OtherFields)})" : ""));
+        if (r.IssueCount > r.Issues.Count) sb.AppendLine($"  and {r.IssueCount - r.Issues.Count} more.");
         return sb.ToString();
     }
 

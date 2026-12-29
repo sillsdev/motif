@@ -624,7 +624,7 @@ try
 
     // A named project is upserted into the machine store (ADR 0023 decision 4), never by a Read verb.
     if (flags.TryGetValue("project", out var projectForRegistry) && command?.Agent != AgentClass.Read &&
-        commandName is not ("project initialize" or "project copy" or "project tag" or "project tag --set" or "store relocate" or "hand-analysis check") &&
+        commandName is not ("project initialize" or "project copy" or "project publish" or "project tag" or "project tag --set" or "store relocate" or "hand-analysis check") &&
         !(commandName == "proposal rationale" && flags.ContainsKey("check")))
     {
         var recordFailure = RecordKnownProject(projectForRegistry, ResolveRoot());
@@ -1486,6 +1486,9 @@ try
                 using var slotWait = SIL.Motif.Host.PanGloss.PanGlossSlotWait.Begin("trial before-assess", trialProject,
                     trialParsed.HasOption("wait-timeout-ms") ? trialWaitTimeout : null);
                 var keptWords = InCommandJobs.CountWordsKeptFrom(trialProject);
+                using var parseStatus = SIL.Motif.Host.PanGloss.ParseRunStatus.Begin(
+                    SIL.Motif.Host.PanGloss.ParseRunStatus.CommandLineSink(InvocationOutput.Passing,
+                        terminal: !Console.IsErrorRedirected, SIL.Motif.Host.Timing.TimingLanes.Current.Clock));
                 using var sharedLoad = InCommandJobs.ShareBaselineLoad();
                 var queued = InCommandJobs.Trial(
                     new EnqueueTrialRequest(
@@ -3872,6 +3875,25 @@ try
                     copyParsed.GetFlag("with-store")), actor));
                 break;
             }
+            if (positionals is ["publish"])
+            {
+                var publishParsed = CliOptionParser.Parse(SyntaxFor("project publish"), rest, commandWordCount: 1);
+                if (!publishParsed.Ok)
+                    return Usage(UsageLineFor("project publish"), asJson);
+                result = RenderCommand(ProjectPublishCommand.Publish(new ProjectPublishRequest(
+                    publishParsed.GetValue("project")!, publishParsed.GetValue("to")!,
+                    publishParsed.GetValue("keep-label")), actor));
+                break;
+            }
+            if (positionals is ["publish-check"])
+            {
+                var publishCheckParsed = CliOptionParser.Parse(SyntaxFor("project publish-check"), rest, commandWordCount: 1);
+                if (!publishCheckParsed.Ok)
+                    return Usage(UsageLineFor("project publish-check"), asJson);
+                result = RenderCommand(ProjectPublishCommand.Check(
+                    new ProjectPublishCheckRequest(publishCheckParsed.GetValue("project")!)));
+                break;
+            }
             if (positionals is ["export"])
             {
                 var exportParsed = CliOptionParser.Parse(SyntaxFor("project export"), rest, commandWordCount: 1);
@@ -4004,7 +4026,8 @@ try
                 var pointParsed = CliOptionParser.Parse(SyntaxFor("store restore-point"), rest, commandWordCount: 1);
                 if (!pointParsed.Ok)
                     return Usage(UsageLineFor("store restore-point"), asJson);
-                result = RenderCommand(ApplyRestorePoint.Restore(new StoreRestorePointRequest(pointParsed.GetValue("project")!)));
+                result = RenderCommand(ApplyRestorePoint.Restore(new StoreRestorePointRequest(
+                    pointParsed.GetValue("project")!, pointParsed.GetFlag("drop-issue-changes"))));
                 break;
             }
             if (positionals is ["relocate"])

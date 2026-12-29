@@ -306,6 +306,16 @@ public sealed class PanGlossAssessor : IAssessor
         Action<IReadOnlyList<SIL.Motif.Contract.Responses.ParseWordEvidence>>? onPartial,
         Action<IReadOnlyList<string>, string?>? onDispatched, CancellationToken cancellationToken)
     {
+        if (ParseRunStatus.Current is { } runStatus)
+        {
+            var told = onProgress;
+            var side = ParseRunStatus.SideOf(PanGlossSlotWait.Current?.Purpose);
+            onProgress = progress =>
+            {
+                runStatus.Words(progress.Completed, progress.Total, side);
+                told?.Invoke(progress);
+            };
+        }
         var invocationId = Guid.NewGuid().ToString("N");
         var directory = _paths.DirectoryFor(invocationId);
         AssessmentArtifactLease? artifactLease = null;

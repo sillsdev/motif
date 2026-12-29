@@ -224,6 +224,8 @@ public sealed class RemovedSegmentListingTests(PristineProjectFixture pristine) 
     {
         var paragraph = TextParagraph(Three);
         Parse(paragraph);
+        // Every word also occurs elsewhere, so LibLCM has no unused wordform to tidy up on this warm cache.
+        Parse(TextParagraph(Three));
         var chosen = ChooseParsed(paragraph, 1);
 
         var warning = Assert.Single(Edit(paragraph, "Aa bb. Zz yy! Ff.", [1]).Warnings);
@@ -292,7 +294,8 @@ public sealed class RemovedSegmentListingTests(PristineProjectFixture pristine) 
         var proposal = new Proposal(new Dictionary<string, string> { ["lexical"] = "1.0" }, CanonicalId.Mint(), null, [operation]);
         var dryRun = ScratchDryRun.Of(_cache, proposal);
 
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person);
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person,
+            dryRunEffects: dryRun.ExpectedEffects);
 
         var vanished = Enumerable.Range(0, before.Length)
             .Where(index => !_cache.ServiceLocator.ObjectRepository.IsValidObjectId(before[index])).ToArray();

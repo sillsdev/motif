@@ -166,6 +166,48 @@ public sealed class DuplicateEntryTests(PristineProjectFixture pristine)
         msa = new { kind, category = grammar.Category },
     });
 
+    // Record import writes no features on a new stem, so a copy of a noun that holds some arrives without them.
+    [Fact]
+    public void ACopyOfAStemThatHoldsFeaturesIsStillRefusedWhenItStatesNone()
+    {
+        var grammar = NewGrammar();
+        using (var cache = new FwDataProjectLoader().LoadCache(grammar.Path))
+        {
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var services = cache.ServiceLocator;
+                var system = cache.LangProject.MsFeatureSystemOA ??= services.GetInstance<IFsFeatureSystemFactory>().Create();
+                var feature = services.GetInstance<IFsClosedFeatureFactory>().Create();
+                system.FeaturesOC.Add(feature);
+                var value = services.GetInstance<IFsSymFeatValFactory>().Create();
+                feature.ValuesOC.Add(value);
+                var entry = services.GetInstance<ILexEntryFactory>().Create();
+                var form = services.GetInstance<IMoStemAllomorphFactory>().Create();
+                entry.LexemeFormOA = form;
+                form.MorphTypeRA = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphStem);
+                form.Form.set_String(cache.DefaultVernWs, "kaun");
+                var msa = services.GetInstance<IMoStemMsaFactory>().Create();
+                entry.MorphoSyntaxAnalysesOC.Add(msa);
+                msa.PartOfSpeechRA = services.GetInstance<IPartOfSpeechRepository>().GetObject(CanonicalId.Parse(grammar.Category).ToGuid());
+                msa.MsFeaturesOA = services.GetInstance<IFsFeatStrucFactory>().Create();
+                var spec = services.GetInstance<IFsClosedValueFactory>().Create();
+                msa.MsFeaturesOA.FeatureSpecsOC.Add(spec);
+                spec.FeatureRA = feature;
+                spec.ValueRA = value;
+                var sense = services.GetInstance<ILexSenseFactory>().Create();
+                entry.SensesOS.Add(sense);
+                sense.MorphoSyntaxAnalysisRA = msa;
+                sense.Gloss.set_String(cache.DefaultAnalWs, "eat");
+            });
+            new FwDataProjectLoader().SavePrivate(cache);
+        }
+        NewDraft(grammar.Path, "a");
+
+        var copy = Compose(grammar.Path, "a", Stem(grammar, "kaun", "eat"));
+
+        Assert.Equal(RefusalCodes.AuthorLexicalEntryDuplicate, copy.Refusal?.Code);
+    }
+
     [Fact]
     public void AnUnclassifiedAffixIsNotARepeatOfAnInflectionalAffixWithNoSlots()
     {

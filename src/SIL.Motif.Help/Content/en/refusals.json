@@ -253,7 +253,11 @@
   },
   "store.restore-point-missing": {"why": "The project has no restore point: Apply writes one each time it changes the project. Nothing was changed; a person can restore a `store backup` with `store restore` instead.", "source": "Hand-written from the Apply restore point behavior."},
   "store.restore-point-stale": {
-    "why": "The project changed after the Apply the restore point belongs to (a later edit, Send/Receive, Apply, issue write or finalize), so restoring would lose that work. Nothing was changed. Tell the person; do not retry.",
+    "why": "The project changed after the Apply the restore point belongs to (a later edit, Send/Receive or Apply), so restoring would lose that work. Nothing was changed. Tell the person; do not retry.",
+    "source": "Hand-written from the Apply restore point behavior."
+  },
+  "store.restore-point-issue-changes": {
+    "why": "Issues were written after the Apply the restore point belongs to, and restoring would lose those changes. Nothing was changed. Tell the person; only they may accept the loss.",
     "source": "Hand-written from the Apply restore point behavior."
   },
   "store.restore-point-rows-failed": {
@@ -785,6 +789,7 @@
   "issue.data-malformed": {"why": "The issue's data text in the project does not follow the format (a key twice, an unknown key, an empty value), so Motif will not rewrite it. Open the issue in FieldWorks and correct the Motif data field.", "source": "Hand-written from the issue design."},
   "issue.schema-missing": {"why": "The project has no Motif issue fields yet. Run project initialize with FieldWorks closed, then repeat the call.", "source": "Hand-written from the issue design."},
   "author-lexical-entry.duplicate": {"why": "Add a sense to the existing entry with compose-add-sense, or change the gloss, slot, inflection class, feature or environment if this is a different morpheme; the refusal names each existing entry and whether it is in the project, a Draft or a Proposal. When an unapplied Draft or Proposal holds it, the details carry pendingProposal (its id) and withdrawCommand (the withdraw command to run); withdraw it and compose again, though withdraw may itself be refused for a record you do not own.", "source": "Hand-written from the duplicate entry check."},
+  "project.publish-unsafe": {"why": "Nothing was published, because the copy could hold an issue's text or lose a person's. The message names what; put it right in FieldWorks, then publish again.", "source": "Hand-written from the publication design."},
   "cli.store-busy": {
     "why": "Another process held a Motif store locked past the busy timeout, so the command did not finish. Wait a moment.",
     "source": "Hand-written from Refusals.Host.cs."

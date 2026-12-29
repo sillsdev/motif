@@ -82,6 +82,7 @@ public static class JobWait
         var waitStarted = DateTimeOffset.UtcNow;
         var stallReported = false;
         JobStatusResponse? lastObserved = null;
+        // This limit is the caller's patience, so time the job stands aside counts; only a terminal wait leaves it out.
         var elapsed = Stopwatch.StartNew();
         while (true)
         {
@@ -140,6 +141,28 @@ public static class JobWait
         }
     }
 
+    // The time a terminal wait saw the job stand aside, which is no reason to cancel it.
+    internal sealed class GivenAway
+    {
+        private TimeSpan? _since;
+        private TimeSpan _before;
+        private TimeSpan _last;
+
+        internal TimeSpan Total => _before + (_since is { } since ? _last - since : TimeSpan.Zero);
+
+        internal void Observe(JobStatusResponse job, TimeSpan now)
+        {
+            _last = now;
+            if (job.StageProgress?.Stage == JobStageProgress.GaveWay)
+                _since ??= now;
+            else if (_since is { } since)
+            {
+                _before += now - since;
+                _since = null;
+            }
+        }
+    }
+
     private static async Task<CommandOutcome<JobStatusResponse>> WaitTerminalAsync(
         ShowJobRequest request, Func<CommandOutcome<JobStatusResponse>> read, IProgress<JobStatusResponse>? progress,
         CancellationToken caller, TimeSpan timeout, Action? wakeRunner, TimeSpan rewake, bool wakeImmediately,
@@ -149,9 +172,10 @@ public static class JobWait
         var started = Stopwatch.StartNew();
         var overall = timeout + cleanupBudget;
         using var deadline = new CancellationTokenSource(overall);
+        var givenAway = new GivenAway();
         using var callerStop = caller.Register(() =>
         {
-            var remaining = overall - started.Elapsed;
+            var remaining = overall + givenAway.Total - started.Elapsed;
             if (remaining <= TimeSpan.Zero) deadline.Cancel();
             else if (remaining > cleanupBudget)
             {
@@ -165,11 +189,13 @@ public static class JobWait
         var cancellationRecorded = false;
         var validated = false;
         JobStatusResponse? last = null;
+        // A job that ended on its own is never reported as timed out, whatever the clock says.
+        bool CancelledByThisWait() => cancellationRecorded && last?.Status == JobStatus.Cancelled;
         try
         {
             while (true)
             {
-                var stopping = caller.IsCancellationRequested || started.Elapsed >= timeout;
+                var stopping = caller.IsCancellationRequested || started.Elapsed - givenAway.Total >= timeout;
                 var phase = stopping ? deadline.Token : normalWait.Token;
                 try
                 {
@@ -184,6 +210,14 @@ public static class JobWait
                         }
                         validated = true;
                         last = observed.Value!;
+                        givenAway.Observe(last, started.Elapsed);
+                        var left = timeout + givenAway.Total - started.Elapsed;
+                        // Time the job gave to another run moves both timers on, unless one has already begun to stop.
+                        if (left > TimeSpan.Zero && !caller.IsCancellationRequested && !normalWait.IsCancellationRequested)
+                        {
+                            normalWait.CancelAfter(left);
+                            deadline.CancelAfter(left + cleanupBudget);
+                        }
                         progress?.Report(last);
                     }
 
@@ -198,7 +232,7 @@ public static class JobWait
                         {
                             var cleanupComplete = release.CleanupComplete;
                             var callerCancelled = caller.IsCancellationRequested;
-                            var waitEnded = callerCancelled || started.Elapsed >= timeout;
+                            var waitEnded = callerCancelled || CancelledByThisWait();
                             if (waitEnded || !cleanupComplete)
                                 return TerminalRefusal(request.JobId, timeout, callerCancelled, observedJob,
                                     cancellationRecorded, cleanupComplete, unconfirmed: !waitEnded);
@@ -249,7 +283,9 @@ public static class JobWait
         catch (OperationCanceledException) when (deadline.IsCancellationRequested)
         {
             return TerminalRefusal(request.JobId, timeout, caller.IsCancellationRequested, last,
-                cancellationRecorded, cleanupComplete: false);
+                cancellationRecorded, cleanupComplete: false,
+                unconfirmed: !caller.IsCancellationRequested && last?.Status is { } ended &&
+                    JobStateMachine.IsTerminal(ended) && !CancelledByThisWait());
         }
     }
 

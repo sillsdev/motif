@@ -209,11 +209,11 @@ public sealed class PronounParadigmComposerTests : IDisposable
     }
 
     [Fact]
-    public void OnlyAnInflectionalMsaTakesInflFeats()
+    public void OnlyAStemOrInflectionalMsaTakesInflFeats()
     {
-        using var stem = JsonDocument.Parse("""
+        using var unclassified = JsonDocument.Parse("""
             {"form":"he","formWs":"v","morphType":"00000000-0000-0000-0000-000000000001","gloss":"g","analysisWs":"en",
-             "msa":{"kind":"stem","category":"00000000-0000-0000-0000-000000000002",
+             "msa":{"kind":"unclassified","category":"00000000-0000-0000-0000-000000000002",
              "inflFeats":[{"feature":"00000000-0000-0000-0000-000000000003","value":"00000000-0000-0000-0000-000000000004"}]}}
             """);
         using var misshapen = JsonDocument.Parse("""
@@ -221,8 +221,8 @@ public sealed class PronounParadigmComposerTests : IDisposable
              "msa":{"kind":"inflectional","category":"00000000-0000-0000-0000-000000000002","inflFeats":[]}}
             """);
 
-        Assert.Contains("only an inflectional msa takes 'inflFeats'",
-            Assert.Throws<ContractParseException>(() => AuthorLexicalEntryIntentParser.Parse(stem.RootElement)).Message);
+        Assert.Contains("only a stem or inflectional msa takes 'inflFeats'",
+            Assert.Throws<ContractParseException>(() => AuthorLexicalEntryIntentParser.Parse(unclassified.RootElement)).Message);
         Assert.Throws<ContractParseException>(() => AuthorLexicalEntryIntentParser.Parse(misshapen.RootElement));
     }
 }

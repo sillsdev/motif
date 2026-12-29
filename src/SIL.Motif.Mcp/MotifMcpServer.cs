@@ -83,7 +83,8 @@ public static class MotifMcpServer
                     Tools = exposed.Select(tool => tool.Describe()).ToList(),
                 }),
                 CallToolHandler = async (request, token) => await CallAsync(
-                    context, exposed, request.Params?.Name ?? string.Empty, request.Params?.Arguments, token),
+                    context, exposed, request.Params?.Name ?? string.Empty, request.Params?.Arguments, token,
+                    ProgressSender(request.Server, request.Params?.ProgressToken, log)),
                 ListPromptsHandler = (_, _) => ValueTask.FromResult(new ListPromptsResult
                 {
                     Prompts = prompts,
@@ -143,7 +144,8 @@ public static class MotifMcpServer
             new SIL.Motif.Commands.Catalog.CommandSurfacePolicy(false), profile), AgentTools.All).Tools;
 
     internal static async ValueTask<CallToolResult> CallAsync(ServerContext context, IReadOnlyList<ExposedTool> tools,
-        string name, IDictionary<string, JsonElement>? arguments, CancellationToken cancellation)
+        string name, IDictionary<string, JsonElement>? arguments, CancellationToken cancellation,
+        Action<SIL.Motif.Host.PanGloss.ParseStatusLine>? onParseStatus = null)
     {
         using var upgrades = SIL.Motif.Host.Store.StoreUpgradeNotices.Begin();
         using var raised = SIL.Motif.Host.Output.InvocationOutput.Begin(null, SIL.Motif.Host.Output.NoticeMode.Collect);
@@ -164,7 +166,7 @@ public static class MotifMcpServer
         else
         {
             var actor = SIL.Motif.Contract.Requests.Actor.Agent(context.Activity.Caller);
-            outcome = await RunAsync(context.ForActor(actor), tool, args, cancellation);
+            outcome = await RunAsync(context.ForCall(actor, onParseStatus), tool, args, cancellation);
             result = outcome.Refusal is { } refusal ? RefusalMapper.ToResult(refusal, tools, args) : Success(tool, outcome, args);
         }
         var told = new List<SIL.Motif.Host.Store.StoreUpgradeNotice>();
@@ -179,6 +181,31 @@ public static class MotifMcpServer
             tool is null ? [] : ComposerVerbs(tool.Tool, args), Reason: outcome.Refusal?.Reason),
             outcome.Refusal is { } refused ? RefusalMapper.NextFor(refused, tools, args) : outcome.Next);
         return result;
+    }
+
+    // A client that gave no progress token asked for none.
+    private static Action<SIL.Motif.Host.PanGloss.ParseStatusLine>? ProgressSender(McpServer server,
+        ProgressToken? token, TextWriter log)
+    {
+        if (token is not { } asked) return null;
+        var sent = 0f;
+        async Task SendAsync(ProgressNotificationValue value)
+        {
+            try { await server.NotifyProgressAsync(asked, value, null, CancellationToken.None); }
+            // Progress is advisory: the call's result does not depend on it.
+            catch (Exception exception) { await log.WriteLineAsync($"progress not sent: {exception.Message}"); }
+        }
+        return status =>
+        {
+            // The protocol requires each value to be larger than the last, and a line may be said again.
+            sent = status.Done > sent ? status.Done : MathF.BitIncrement(sent);
+            _ = SendAsync(new ProgressNotificationValue
+            {
+                Progress = sent,
+                Total = status.Total > 0 ? status.Total : null,
+                Message = status.Text,
+            });
+        };
     }
 
     /// <summary>The Composer verbs a call addresses, from its typed verb or catalog commands.</summary>

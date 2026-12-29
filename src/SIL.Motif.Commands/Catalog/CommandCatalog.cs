@@ -968,7 +968,10 @@ public static class CommandCatalog
             ExposeAsAgentTool = false,
             Cli = CliCommandMetadata.FromSyntax("Project", "store", new CliCommandSyntax(
                 "store restore-point",
-                [CliCommandSyntax.Opt("project", "<fwdata>", required: true)])),
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Flag("drop-issue-changes", acceptsExplicitBool: true),
+                ])),
         },
         new CommandDescriptor("project word-forming", typeof(ProjectWordFormingRequest),
             typeof(ProjectWordFormingResponse), CommandSurface.Developer, AgentClass.Draft)
@@ -1009,6 +1012,26 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("to", "<new-fwdata>", required: true),
                     CliCommandSyntax.Flag("with-store"),
                 ])),
+        },
+        new CommandDescriptor("project publish", typeof(ProjectPublishRequest),
+            typeof(ProjectPublishedResponse), CommandSurface.Released, AgentClass.Draft)
+        {
+            ExposeAsAgentTool = false,
+            Cli = CliCommandMetadata.FromSyntax("Project", "project publish", new CliCommandSyntax(
+                "project publish",
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Opt("to", "<new-fwdata>", required: true),
+                    CliCommandSyntax.Opt("keep-label", "<label>"),
+                ])),
+        },
+        new CommandDescriptor("project publish-check", typeof(ProjectPublishCheckRequest),
+            typeof(ProjectPublishCheckResponse), CommandSurface.Released, AgentClass.Read)
+        {
+            ExposeAsAgentTool = false,
+            Cli = CliCommandMetadata.FromSyntax("Project", "project publish-check", new CliCommandSyntax(
+                "project publish-check",
+                [CliCommandSyntax.Opt("project", "<fwdata>", required: true)])),
         },
         new CommandDescriptor("project export", typeof(ProjectExportRequest),
             typeof(ProjectExportedResponse), CommandSurface.Released, AgentClass.Draft)

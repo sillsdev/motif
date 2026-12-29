@@ -24,7 +24,7 @@ Everything an issue holds is public if the project file is published. A write re
 
 A write is refused with `apply.reconciliation-needed` while an earlier Apply could not be confirmed as saved; open Motif to check the project.
 
-Writing an issue saves the project file. The restore point of an earlier Apply compares the file byte for byte, so it is refused as stale after any issue write.
+Writing an issue saves the project file. After an Apply, [`store restore-point`](cmd:store%20restore-point) then refuses until the person accepts losing the issue changes.
 
 ## Related commands
 

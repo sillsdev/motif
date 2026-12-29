@@ -56,6 +56,8 @@ An issue carries no operations and is never applied. It is closed by hand as Don
 
 A write holds the project's apply lease from before the project loads until after it saves, so two Motif writers never take one number or lose each other's edit. The write saves the project, so it is not on FieldWorks' undo stack. It is refused as `project.in-use` while FieldWorks or another writer holds the project, and as `apply.reconciliation-needed` while an Apply could not be confirmed as saved, because restoring the copy kept from it would lose the write. The lease is an exclusive lock on a file beside the project: it holds between processes that see one file system and lock the same way, not between hosts sharing a folder, or between Windows and WSL.
 
+A write that saves a project the last Apply's restore point still matched records the new digest beside the first, under the same lease. `store restore-point` then refuses as `store.restore-point-issue-changes` until `--drop-issue-changes` accepts the loss, and keeps the replaced file. Any other change to the project leaves the point stale.
+
 Issues are never deleted. The next number is one more than the highest in the project.
 
 ### D9. Text and links are the record's own
@@ -83,3 +85,7 @@ The older Backlog item tables are no longer read or written as issues, and nothi
 ### D13. Finalize records the Proposal in the project
 
 After a Proposal is finalized in the store, `proposal finalize` writes to the project: on the open issues the Proposal resolves it records the mechanism rung and the rungs tried, and when it resolves none it files one, linked to it and marked `filed-by: finalize`. When the Proposal has a resolves link to an issue that is not in the project, it files nothing, so the number stays free, and says so. An agent's finalize changes only its own issues and names the others. It does not save a project that already says so. A project that is open in FieldWorks, busy, not initialized or cannot be saved never fails the finalize: the answer names the reason and the commands that repair it. Issue records are outside the Baseline digest (D5), so this write makes no Trial or Baseline stale.
+
+### D14. A published copy leaves issues out
+
+`project publish` writes a copy without issues; `--keep-label` keeps the labelled ones with number, title, status and description only. The list of kept fields is an allowlist: every other field of a kept record is emptied. A kept record therefore has no data block, and a record with no data block reads as one that holds no data; a block that is filled but cannot be parsed is still refused (D3a). The publisher and `publish-check` share no rule: the check reads the file's XML and reports anything an issue record holds that it does not name, and `publish` deletes a copy the check faults. A kept closed issue whose closing note no longer begins `Closure (`, or whose text links to a left-out issue or quotes its title exactly (12 characters or more), stops the publish, since none can be cut safely. What may name a person or a machine ships and is listed, except a home folder path or the machine's name, which stop it. A former issue with its Motif fields and type cleared cannot be found.

@@ -631,7 +631,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         using (var dryRunCache = new FwDataProjectLoader().LoadPrivateCache(_projectPath))
         {
             anchor = ScratchDryRun.Of(dryRunCache, proposal).Anchor;
-            // The one record is the issue that finalize filed on this branch.
+            // The one record is the issue that finalize filed.
             recordsBefore = RecordGuids(dryRunCache);
             Assert.Single(recordsBefore);
         }

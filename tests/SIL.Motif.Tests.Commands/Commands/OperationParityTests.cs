@@ -20,6 +20,7 @@ using SIL.Motif.Runner.DryRun;
 using SIL.Motif.Runner.Composers;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Runner.Retirement;
+using SIL.Motif.Runner.Snapshotting;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -2111,29 +2112,27 @@ public sealed class OperationParityTests(
         return before.Except(repository.AllInstances().Select(item => item.Guid)).ToArray();
     }
 
-    // Listing an object as removed also lists everything it owns.
+    // Apply's rule: each removed object, or an owner of it, is deleted by name or listed.
     private static string[] NotListedByDryRun(string workPath, OperationEnvelope[] operations, Guid[] vanished)
     {
         if (vanished.Length == 0) return [];
         var cache = new FwDataProjectLoader().LoadScratchCopy(workPath);
         var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
-        var removed = vanished.Select(repository.GetObject)
-            .Select(item => (item.Guid, item.ClassName, Owner: item.Owner?.Guid)).ToArray();
-        var owners = removed.ToDictionary(item => item.Guid, item => item.Owner);
-        using var scratch = DryRunScratch.Adopt(cache, "operation parity");
-        var effects = ProposalDryRunner.Run(scratch, new Proposal(
+        var removed = vanished.Select(repository.GetObject).Select(item =>
+        {
+            var chain = new List<Guid>();
+            for (ICmObject? each = item; each is not null; each = each.Owner) chain.Add(each.Guid);
+            return (item.ClassName, Chain: chain);
+        }).ToArray();
+        var proposal = new Proposal(
             new Dictionary<string, string> { ["lists"] = "1.0", ["lexical"] = "1.0", ["grammar"] = "1.0" },
-            CanonicalId.Mint("proposal/"), null, operations)).ExpectedEffects;
-        bool Listed(Guid guid) => effects.Any(effect => Removes(effect, CanonicalId.FromGuid(guid).Value)) ||
-            owners[guid] is { } owner && owners.ContainsKey(owner) && Listed(owner);
-        return removed.Where(item => !Listed(item.Guid)).Select(item => item.ClassName).Order(StringComparer.Ordinal).ToArray();
+            CanonicalId.Mint("proposal/"), null, operations);
+        var allowed = RemovedObjects.NamedBy(cache, proposal);
+        using var scratch = DryRunScratch.Adopt(cache, "operation parity");
+        allowed.UnionWith(RemovedObjects.ListedIn(ProposalDryRunner.Run(scratch, proposal).ExpectedEffects));
+        return removed.Where(item => !item.Chain.Any(allowed.Contains)).Select(item => item.ClassName)
+            .Order(StringComparer.Ordinal).ToArray();
     }
-
-    private static bool Removes(ExpectedEffect effect, string id) =>
-        !effect.Before.OrderBy(item => item.Key, StringComparer.Ordinal)
-            .SequenceEqual(effect.After.OrderBy(item => item.Key, StringComparer.Ordinal)) &&
-        (effect.CanonicalId.Value == id || effect.Before.Any(item =>
-            item.Key.Contains(id, StringComparison.Ordinal) || item.Value.Contains(id, StringComparison.Ordinal)));
 
     private static string? ResolveSeedKey(Sample sample)
     {

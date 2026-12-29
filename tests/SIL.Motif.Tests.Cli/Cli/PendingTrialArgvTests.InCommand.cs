@@ -277,10 +277,13 @@ public sealed partial class PendingTrialArgvTests
             await Wait.UntilAsync(() => child.HasExited || line.Ahead(null, out _) == 1,
                 "the Trial to take its place in the line", TimeSpan.FromMinutes(5));
             Assert.False(child.HasExited, child.ReadStdout() + child.ReadStderr());
+            var place = NewestPlace(root, slots);
+            Assert.True(File.Exists(place));
 
             Assert.True(child.Interrupt());
             await child.WaitForExitAsync();
 
+            AssertGivenUp(place);
             Assert.Equal(0, line.Ahead(null, out _));
         }
         finally
@@ -295,6 +298,70 @@ public sealed partial class PendingTrialArgvTests
     {
         scope = Guid.NewGuid().ToString("N");
         return AmbientEnvironment.Push(new Dictionary<string, string?> { [MotifSettings.MachineScope] = scope });
+    }
+
+    [RequiresUnixFact]
+    public async Task CtrlCWhileATrialStandsAsideKeepsItsFinishedWordsAndGivesUpItsPlace()
+    {
+        var (path, root, draftId) = shared.RestorePending(pristine);
+        // More words than the small lane takes, so the Trial parses in a whole-corpus slot it can give up.
+        AddWordformsAndCaptureAgain(path, root, [.. Enumerable.Range(0, PanGlossInvoker.SmallBatchWordLimit + 1)
+            .Select(i => "zz" + new string((char)('a' + i / 26), 1) + (char)('a' + i % 26))]);
+        var parser = shared.PrepareParser();
+        var release = Path.Combine(root, "release-aside");
+        var wordsLog = Path.Combine(root, "aside-words.log");
+        var plain = new { batchWordsLogPath = wordsLog, analysesWithRowsAsInPanGloss1823 = true };
+        FakeParser.BehaveInPhasesBesideExecutable(parser, "batch", plain, new
+        {
+            batchWordsLogPath = wordsLog, streamProgress = true, holdEachWordUntil = release,
+            analysesWithRowsAsInPanGloss1823 = true,
+        }, plain);
+        IReadOnlyList<string> slots;
+        using (AmbientEnvironment.Push(new Dictionary<string, string?> { [MotifSettings.WorkerRoot] = root }))
+            slots = MachinePanGlossQueue.GetDefaultSlotNames(MachineScope.SlotScope);
+        var line = new PanGlossSlotLine(slots);
+        var keptWords = InCommandJobs.CountWordsKeptFrom(path);
+        var start = CliProcess.CreateStartInfo(root, parser, true,
+            "trial", "--project", path, draftId, "--scope", "all", "--json");
+        CliProcess.UnderFaultHost(start, "--least-turn-ms", "500");
+        using var child = InterruptibleCli.Start(start);
+        await Wait.UntilAsync(() => child.HasExited || BatchLines(wordsLog).Length > 1,
+            "the Trial to start its After side", TimeSpan.FromMinutes(5));
+        Assert.False(child.HasExited, child.ReadStdout() + child.ReadStderr());
+        File.WriteAllText(release + ".0", string.Empty);
+        using var queue = new MachinePanGlossQueue(slots);
+        // This test waits in the line outside any command, so a long wait has nowhere to put its notice.
+        queue.WaitNotice = _ => { };
+        var taken = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var done = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var other = queue.RunAsync("corpus", (_, _) =>
+        {
+            taken.TrySetResult();
+            return done.Task;
+        }, CancellationToken.None);
+        try
+        {
+            await Wait.Bound(taken.Task, "the Trial to give the other run its slots", TimeSpan.FromMinutes(5));
+            await Wait.UntilAsync(() => child.HasExited || line.Ahead(null, out _) == 1,
+                "the Trial to wait in the line again", TimeSpan.FromMinutes(1));
+            Assert.False(child.HasExited, child.ReadStdout() + child.ReadStderr());
+            var place = NewestPlace(root, slots);
+            Assert.True(File.Exists(place));
+
+            Assert.True(child.Interrupt());
+            await child.WaitForExitAsync();
+
+            AssertGivenUp(place);
+            Assert.Equal(0, line.Ahead(null, out _));
+            Assert.Equal(1, keptWords());
+            Assert.Equal(JobStatus.Cancelled, StoredJob(path, JobCommands.TrialKind, write: false).Status);
+        }
+        finally
+        {
+            done.TrySetResult(0);
+            // A run still in the line ends when the queue is disposed, so only one that got the slots is awaited.
+            if (taken.Task.IsCompleted) await other;
+        }
     }
 
     [RequiresUnixFact]
@@ -473,6 +540,19 @@ public sealed partial class PendingTrialArgvTests
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root);
         Assert.True(captured.Succeeded, captured.Refusal?.Message);
     }
+
+    // The lock file of the place last given out, which the line's first number names.
+    private static string NewestPlace(string root, IReadOnlyList<string> slots)
+    {
+        using var scope = AmbientEnvironment.Push(
+            new Dictionary<string, string?> { [MotifSettings.WorkerRoot] = root });
+        var newest = File.ReadLines(PanGlossSlotHolder.PathFor(slots) + ".line").First();
+        return MachineScope.GetLockPath(slots[0] + ".place." + newest, machineWide: true);
+    }
+
+    // A waiter that gives its place up removes the place's lock file; the system only unlocks a dead process's.
+    private static void AssertGivenUp(string place) =>
+        Assert.False(File.Exists(place), "the process ended still holding its place in the line");
 
     private static string[] BatchLines(string wordsLog)
     {

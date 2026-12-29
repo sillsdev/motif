@@ -1875,6 +1875,40 @@ public sealed class McpRoundTripTests(
     }
 
     [Fact]
+    public async Task ATrialCalledWithAProgressTokenSaysHowFarItsParseIs()
+    {
+        using var interval = TestPoints.StatusIntervalMilliseconds.Set(1);
+        using var project = seeded.RestoreCorpusBaselineProject(pristine);
+        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+        var started = await session.CallAsync("motif_start_proposal", ("draft", "progress-draft"),
+            ("label", "Watch a Trial"), ("rationale", "A long call says where it is."));
+        var sense = (await session.CallAsync("motif_query", ("from", "entries"),
+            ("where", "form is " + SeededProject.FirstForm), ("select", "+senses"))).GetProperty("result");
+        await session.CallAsync("motif_set_gloss", ("draft", "progress-draft"),
+            ("sense", sense.GetProperty("rows")[0].GetProperty("senses")[0].GetProperty("id").GetString()!),
+            ("ws", sense.GetProperty("glossWs").GetString()!), ("text", "watched gloss"));
+        var proposalId = started.GetProperty("result").GetProperty("proposalId").GetString()!;
+        var said = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var trial = await session.Client.CallToolAsync("motif_trial", new Dictionary<string, object?>
+        {
+            ["project"] = project.FwDataPath,
+            ["proposal"] = proposalId,
+        }, new StatusLines(message =>
+        {
+            if (message.EndsWith("words parsed.", StringComparison.Ordinal)) said.TrySetResult(message);
+        }));
+
+        Assert.True(trial.IsError != true, ((TextContentBlock)trial.Content[0]).Text);
+        await Wait.Bound(said.Task, "a line saying how many words are parsed");
+    }
+
+    private sealed class StatusLines(Action<string> heard) : IProgress<ModelContextProtocol.ProgressNotificationValue>
+    {
+        public void Report(ModelContextProtocol.ProgressNotificationValue value) => heard(value.Message ?? string.Empty);
+    }
+
+    [Fact]
     public async Task AnAgentMeasuresADraftBeforeFinalizingItsUnchangedContent()
     {
         using var project = seeded.RestoreCorpusBaselineProject(pristine);

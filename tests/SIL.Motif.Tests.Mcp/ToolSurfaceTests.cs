@@ -176,6 +176,8 @@ public sealed class ToolSurfaceTests
         "pending-changes",
         "project copy",
         "project create",
+        "project publish",
+        "project publish-check",
         "project tag",
         "project word-forming",
         "promote-gloss",
@@ -239,6 +241,8 @@ public sealed class ToolSurfaceTests
             "compose-set-stem-part-of-speech-by-query",
             "compose-tag-stems-by-query",
             "project copy",
+            "project publish",
+            "project publish-check",
             "project tag",
             "store restore",
             "store restore-point",
@@ -269,7 +273,7 @@ public sealed class ToolSurfaceTests
 
         Assert.All(CommandCatalog.All.Except(numeralEditors).Where(command =>
             command.Name is not ("store backup" or "store restore" or "store restore-point") &&
-            command.Name is not ("project tag" or "project copy") && command.Name != "proposal trial" &&
+            command.Name is not ("project tag" or "project copy" or "project publish" or "project publish-check") && command.Name != "proposal trial" &&
             command.Name != "store prune" && command.Name != "store relocate" &&
             command.Name != "worker stop" && command.Name != "check"), command =>
             Assert.True(command.ExposeAsAgentTool));

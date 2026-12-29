@@ -27,7 +27,7 @@ public sealed class CliOptionParserTests : IDisposable
     [InlineData("config show", "Usage: motif config show --project <fwdata> [--json]")]
     [InlineData("store backup", "store backup --project <fwdata> [--to <dir>] [--json]")]
     [InlineData("store restore", "store restore <backup-dir> --project <fwdata> [--force] [--json]")]
-    [InlineData("store restore-point", "store restore-point --project <fwdata> [--json]")]
+    [InlineData("store restore-point", "store restore-point --project <fwdata> [--drop-issue-changes] [--json]")]
     [InlineData("store relocate", "store relocate --project <fwdata> --confirm \"Point this Motif store at this project's new path?\" [--match-by-name] [--json]")]
     [InlineData("store prune", "store prune --project <fwdata> [--forget-missing [<fwdata>]] [--apply --plan <planId>] [--json]")]
     [InlineData("record export", "record export --project <fwdata> --out <path> (--record <guid> | --all) [--kind <kind>] [--force] [--json]")]
@@ -39,6 +39,8 @@ public sealed class CliOptionParserTests : IDisposable
     [InlineData("project tag", "project tag --project <fwdata> [--json]")]
     [InlineData("project tag --set", "project tag --set <new-tag> --project <fwdata> [--json]")]
     [InlineData("project copy", "project copy --project <fwdata> --to <new-fwdata> [--with-store] [--json]")]
+    [InlineData("project publish", "project publish --project <fwdata> --to <new-fwdata> [--keep-label <label>] [--json]")]
+    [InlineData("project publish-check", "project publish-check --project <fwdata> [--json]")]
     [InlineData("project export", "project export --project <fwdata> --out <file.fwbackup|folder> [--comment <text>] [--include-configuration] [--include-linked-files] [--include-supporting-files] [--include-spell-check] [--include-send-receive] [--force] [--json]")]
     [InlineData("project initialize", "project initialize --project <fwdata> --confirm \"Initialize this project to work with Motif Proposals, setting its parser to HermitCrab if it names none?\" [--json]")]
     [InlineData("jobs wait", "jobs wait <jobId> --project <fwdata> [--wait-terminal] [--wait-timeout-ms <ms>] [--json]")]
@@ -274,7 +276,7 @@ public sealed class CliOptionParserTests : IDisposable
 
         var restorePointMissing = CliInProcess.Run(_root, null, true, "store", "restore-point");
         Assert.Equal(1, restorePointMissing.ExitCode);
-        Assert.Contains("store restore-point --project <fwdata> [--json]", restorePointMissing.Error, StringComparison.Ordinal);
+        Assert.Contains("store restore-point --project <fwdata> [--drop-issue-changes] [--json]", restorePointMissing.Error, StringComparison.Ordinal);
 
         var storeUnknown = CliInProcess.Run(_root, null, true, "store", "backup", "--project", "p.fwdata", "--bogus", "--json");
         Assert.Contains(HostRefusalCodes.CliUnknownFlag, storeUnknown.Error, StringComparison.Ordinal);

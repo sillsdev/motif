@@ -22,7 +22,7 @@ internal static class ProposalReadinessExemption
     }
 
     private static bool IsReportOnly(ExpectedEffect effect) =>
-        effect.Field is RemovedSegmentViews.Field or ParagraphAnnotationViews.LostWordChoices or
+        effect.Field is RemovedObjectViews.Field or RemovedSegmentViews.Field or ParagraphAnnotationViews.LostWordChoices or
             ParagraphAnnotationViews.RemovedTextTags or ParagraphAnnotationViews.RemovedChartCells or
             ParagraphAnnotationViews.ChangedTextTags or ParagraphAnnotationViews.ChangedChartCells ||
         effect.Field == ExpectedEffect.WarningField && effect.After.TryGetValue("warning", out var warning) &&
