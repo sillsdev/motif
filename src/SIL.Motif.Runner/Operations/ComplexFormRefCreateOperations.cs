@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.LCModel;
@@ -42,6 +43,9 @@ internal sealed class ComplexFormRefCreateHandler : IOperationHandler
 {
     internal static readonly ComplexFormRefCreateHandler Instance = new();
     private const string Kind = ComplexFormRefCreateOperationKinds.Create;
+    private static readonly MethodInfo SetVectorProperty = ResolveSetVectorProperty();
+    private static readonly PropertyInfo UnitOfWorkServiceProperty = ResolveUnitOfWorkServiceProperty();
+    private static readonly MethodInfo RegisterVirtualVectorModified = ResolveRegisterVirtualVectorModified();
 
     public ExpectedEffect ApplyAndCaptureEffect(LcmCache cache, OperationEnvelope operation, List<CanonicalId> touchedTargets)
     {
@@ -87,19 +91,60 @@ internal sealed class ComplexFormRefCreateHandler : IOperationHandler
         reference.RefType = LexEntryRefTags.krtComplexForm;
         reference.HideMinorEntry = hideMinorEntry ? 1 : 0;
         foreach (var type in types) reference.ComplexEntryTypesRS.Add(type);
-        try
+        // In a DeferredWrites batch, write sequences without eager per-add virtual scans and flush once at Complete.
+        var batch = DeferredWrites.Current(cache);
+        if (batch is not null)
         {
-            foreach (var component in components) reference.ComponentLexemesRS.Add(component);
-            foreach (var primary in primaries) reference.PrimaryLexemesRS.Add(primary);
-            ListExactly(reference.ShowComplexFormsInRS, shows);
+            SetReferenceSequence(reference, LexEntryRefTags.kflidComponentLexemes, components);
+            SetReferenceSequence(reference, LexEntryRefTags.kflidPrimaryLexemes, primaries);
+            SetReferenceSequence(reference, LexEntryRefTags.kflidShowComplexFormsIn, shows);
+            PendingVirtuals.Record(cache, batch, components, primaries, shows);
         }
-        catch (ArgumentException exception)
+        else
         {
-            entry.EntryRefsOS.Remove(reference);
-            throw VariantLinkSafety.Refuse(RefusalCodes.VariantInvalidComponent,
-                "FieldWorks does not take these components for a complex form: " + exception.Message);
+            try
+            {
+                foreach (var component in components) reference.ComponentLexemesRS.Add(component);
+                foreach (var primary in primaries) reference.PrimaryLexemesRS.Add(primary);
+                ListExactly(reference.ShowComplexFormsInRS, shows);
+            }
+            catch (ArgumentException exception)
+            {
+                entry.EntryRefsOS.Remove(reference);
+                throw VariantLinkSafety.Refuse(RefusalCodes.VariantInvalidComponent,
+                    "FieldWorks does not take these components for a complex form: " + exception.Message);
+            }
         }
         return new ExpectedEffect(id, SnapshotFields.LexEntryEntryRefs, before, Read(entry, entityId));
+    }
+
+    private static MethodInfo ResolveSetVectorProperty()
+    {
+        var contract = typeof(LcmCache).Assembly.GetType("SIL.LCModel.ICmObjectInternal")
+            ?? throw new MissingMethodException("SIL.LCModel.ICmObjectInternal was not found; check the SIL.LCModel pin.");
+        return contract.GetMethod("SetProperty", [typeof(int), typeof(Guid[]), typeof(bool)])
+            ?? throw new MissingMethodException("SIL.LCModel.ICmObjectInternal.SetProperty(int, Guid[], bool) was not found; check the SIL.LCModel pin.");
+    }
+
+    private static PropertyInfo ResolveUnitOfWorkServiceProperty()
+    {
+        var locatorInternal = typeof(LcmCache).Assembly.GetType("SIL.LCModel.IServiceLocatorInternal")
+            ?? throw new MissingMethodException("SIL.LCModel.IServiceLocatorInternal was not found; check the SIL.LCModel pin.");
+        return locatorInternal.GetProperty("UnitOfWorkService")
+            ?? throw new MissingMethodException("SIL.LCModel.IServiceLocatorInternal.UnitOfWorkService was not found; check the SIL.LCModel pin.");
+    }
+
+    private static MethodInfo ResolveRegisterVirtualVectorModified() =>
+        UnitOfWorkServiceProperty.PropertyType.GetMethod("RegisterVirtualAsModified", [typeof(ICmObject), typeof(int), typeof(Guid[]), typeof(Guid[])])
+            ?? throw new MissingMethodException("IUnitOfWorkService.RegisterVirtualAsModified(ICmObject, int, Guid[], Guid[]) was not found; check the SIL.LCModel pin.");
+
+    // Only call on a freshly created LexEntryRef: ReplaceAll(..., false) skips RegisterObjectAsModified.
+    private static void SetReferenceSequence(ILexEntryRef reference, int flid, IReadOnlyList<ICmObject> items)
+    {
+        if (items.Count == 0) return;
+        var guids = new Guid[items.Count];
+        for (var index = 0; index < items.Count; index++) guids[index] = items[index].Guid;
+        SetVectorProperty.Invoke(reference, [flid, guids, false]);
     }
 
     // What already matches stays, such as the primary lexeme FieldWorks listed itself: a removal scans every entry.
@@ -153,7 +198,35 @@ internal sealed class ComplexFormRefCreateHandler : IOperationHandler
                          .SelectMany(item => item.ComponentLexemesRS).Select(OwningEntry).OfType<ILexEntry>())
                 pending.Push(next);
         }
+        // Match LibLCM's AllComponents check (krtComplexForm and krtVariant edges) with a visited set.
+        CheckLibLcmComponentCycle(source, owning);
         return component;
+    }
+
+    private static void CheckLibLcmComponentCycle(ILexEntry source, ILexEntry start)
+    {
+        var pending = new Stack<ILexEntry>([start]);
+        var seen = new HashSet<Guid>();
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+            if (!seen.Add(current.Guid)) continue;
+            foreach (var item in current.EntryRefsOS)
+            {
+                if (item.RefType != LexEntryRefTags.krtComplexForm && item.RefType != LexEntryRefTags.krtVariant)
+                    continue;
+                foreach (var linked in item.ComponentLexemesRS)
+                {
+                    var target = OwningEntry(linked);
+                    if (target is null) continue;
+                    if (target.Guid == source.Guid)
+                        throw VariantLinkSafety.Refuse(RefusalCodes.VariantInvalidComponent,
+                            "FieldWorks does not take these components for a complex form: components can't have circular references.");
+                    if (linked is ILexEntry nextEntry && !seen.Contains(nextEntry.Guid))
+                        pending.Push(nextEntry);
+                }
+            }
+        }
     }
 
     private static ICmObject Subset(LcmCache cache, List<ICmObject> components, CanonicalId id, string what)
@@ -176,4 +249,198 @@ internal sealed class ComplexFormRefCreateHandler : IOperationHandler
     private static Dictionary<string, string> Read(ILexEntry entry, CanonicalId entityId) =>
         entry.EntryRefsOS.Any(item => item.Guid == entityId.ToGuid())
             ? new(StringComparer.Ordinal) { ["ref"] = entityId.Value } : new(StringComparer.Ordinal);
+
+    [Flags]
+    private enum PendingFlags : byte
+    {
+        None = 0,
+        ComplexFormEntries = 1,
+        Subentries = 2,
+        AllSubentries = 4,
+        VisibleComplexFormEntries = 8,
+        VisibleComplexFormBackRefs = 16,
+        ComplexFormsNotSubentries = 32,
+    }
+
+    // Flushes virtual backref notifications once per distinct target using incoming refs, not AllInstances scans.
+    private sealed class PendingVirtuals(LcmCache cache, DeferredWrites.Batch batch)
+    {
+        private static readonly ConditionalWeakTable<DeferredWrites.Batch, PendingVirtuals> ByBatch = new();
+        private readonly Dictionary<ICmObject, PendingFlags> _targets = new();
+
+        public static void Record(LcmCache cache, DeferredWrites.Batch batch,
+            IReadOnlyList<ICmObject> components, IReadOnlyList<ICmObject> primaries, IReadOnlyList<ICmObject> shows)
+        {
+            if (!ByBatch.TryGetValue(batch, out var pending))
+            {
+                pending = new PendingVirtuals(cache, batch);
+                ByBatch.Add(batch, pending);
+                batch.Hold(pending, pending.Flush, pending.Clear);
+            }
+            pending.AddTargets(components, primaries, shows);
+        }
+
+        private void AddTargets(IReadOnlyList<ICmObject> components, IReadOnlyList<ICmObject> primaries,
+            IReadOnlyList<ICmObject> shows)
+        {
+            foreach (var component in components)
+                Add(component, PendingFlags.ComplexFormEntries | PendingFlags.VisibleComplexFormBackRefs);
+            foreach (var primary in primaries)
+            {
+                Add(primary, PendingFlags.Subentries | PendingFlags.VisibleComplexFormBackRefs |
+                    PendingFlags.ComplexFormsNotSubentries | PendingFlags.VisibleComplexFormEntries);
+                if (OwningEntry(primary) is { } owner) Add(owner, PendingFlags.AllSubentries);
+            }
+            foreach (var show in shows)
+                Add(show, PendingFlags.VisibleComplexFormBackRefs | PendingFlags.ComplexFormsNotSubentries |
+                    PendingFlags.VisibleComplexFormEntries);
+        }
+
+        private void Add(ICmObject target, PendingFlags flags) =>
+            _targets[target] = _targets.GetValueOrDefault(target) | flags;
+
+        private void Clear()
+        {
+            _targets.Clear();
+            ByBatch.Remove(batch);
+        }
+
+        private void Flush()
+        {
+            try
+            {
+                if (_targets.Count == 0) return;
+                var uow = UnitOfWorkServiceProperty.GetValue(cache.ServiceLocator)
+                    ?? throw new InvalidOperationException("LibLCM did not provide IUnitOfWorkService.");
+                var mdc = cache.MetaDataCacheAccessor;
+                var entryRepo = cache.ServiceLocator.GetInstance<ILexEntryRepository>();
+                var entryRefRepo = cache.ServiceLocator.GetInstance<ILexEntryRefRepository>();
+                var collator = cache.LangProject.DefaultVernacularWritingSystem.DefaultCollation.Collator;
+                var headWords = new Dictionary<ILexEntry, string>();
+                var orderings = LoadOrderings();
+
+                string HeadWord(ILexEntry entry)
+                {
+                    if (headWords.TryGetValue(entry, out var cached)) return cached;
+                    var text = entry.HeadWord.Text ?? string.Empty;
+                    headWords[entry] = text;
+                    return text;
+                }
+
+                List<ILexEntry> SortEntries(IEnumerable<ILexEntry> items)
+                {
+                    var list = new List<ILexEntry>(items);
+                    list.Sort((left, right) => collator.Compare(HeadWord(left), HeadWord(right)));
+                    return list;
+                }
+
+                List<ILexEntryRef> SortEntryRefs(IEnumerable<ILexEntryRef> items)
+                {
+                    var list = new List<ILexEntryRef>(items);
+                    list.Sort((left, right) => collator.Compare(HeadWord((ILexEntry)left.Owner), HeadWord((ILexEntry)right.Owner)));
+                    return list;
+                }
+
+                List<T> ApplyOrdering<T>(ICmObject parent, string fieldName, List<T> unmodified) where T : class, ICmObject
+                {
+                    if (orderings is null || !orderings.TryGetValue((parent.Guid, fieldName), out var voList))
+                        return unmodified;
+                    var inputSet = new HashSet<ICmObject>(unmodified);
+                    var voSet = new HashSet<ICmObject>(voList);
+                    var result = new List<T>(unmodified.Count);
+                    foreach (var item in voList)
+                        if (inputSet.Contains(item) && item is T typed) result.Add(typed);
+                    foreach (var item in unmodified)
+                        if (!voSet.Contains(item)) result.Add(item);
+                    return result;
+                }
+
+                static Guid[] GuidsOf<T>(IEnumerable<T> items) where T : ICmObject
+                {
+                    if (items is ICollection<T> collection)
+                    {
+                        var guids = new Guid[collection.Count];
+                        var index = 0;
+                        foreach (var item in collection) guids[index++] = item.Guid;
+                        return guids;
+                    }
+                    return items.Select(item => item.Guid).ToArray();
+                }
+
+                void Register(ICmObject target, string fieldName, Guid[] guids)
+                {
+                    var flid = mdc.GetFieldId2(target.ClassID, fieldName, true);
+                    RegisterVirtualVectorModified.Invoke(uow, [target, flid, Array.Empty<Guid>(), guids]);
+                }
+
+                foreach (var (target, flags) in _targets)
+                {
+                    if (!target.IsValidObject) continue;
+                    if (flags.HasFlag(PendingFlags.ComplexFormEntries))
+                        Register(target, "ComplexFormEntries", GuidsOf(entryRepo.GetComplexFormEntries(target)));
+                    if (flags.HasFlag(PendingFlags.Subentries))
+                    {
+                        var subentries = new HashSet<ILexEntry>();
+                        foreach (var ler in entryRefRepo.GetSubentriesOfEntryOrSense(target))
+                            if (ler.Owner is ILexEntry owner) subentries.Add(owner);
+                        Register(target, "Subentries", GuidsOf(SortEntries(subentries)));
+                    }
+                    if (flags.HasFlag(PendingFlags.AllSubentries) && target is ILexEntry owningEntry)
+                    {
+                        var allTargets = new List<ICmObject>(owningEntry.AllSenses.Count + 1) { owningEntry };
+                        allTargets.AddRange(owningEntry.AllSenses);
+                        Register(owningEntry, "AllSubentries", GuidsOf(entryRefRepo.GetSubentriesOfEntryOrSense(allTargets)));
+                    }
+
+                    var needVisibleBackRefs = flags.HasFlag(PendingFlags.VisibleComplexFormBackRefs) ||
+                        flags.HasFlag(PendingFlags.ComplexFormsNotSubentries);
+                    var needVisibleEntries = flags.HasFlag(PendingFlags.VisibleComplexFormEntries);
+                    if (!needVisibleBackRefs && !needVisibleEntries) continue;
+
+                    var visibleRefs = entryRefRepo.VisibleEntryRefsOfEntryOrSense(target).ToList();
+                    if (needVisibleBackRefs)
+                    {
+                        var backRefs = ApplyOrdering(target, "VisibleComplexFormBackRefs", SortEntryRefs(visibleRefs));
+                        if (flags.HasFlag(PendingFlags.VisibleComplexFormBackRefs))
+                            Register(target, "VisibleComplexFormBackRefs", GuidsOf(backRefs));
+                        if (flags.HasFlag(PendingFlags.ComplexFormsNotSubentries))
+                            Register(target, "ComplexFormsNotSubentries",
+                                GuidsOf(backRefs.Where(ler => !ler.PrimaryLexemesRS.Contains(target))));
+                    }
+                    if (needVisibleEntries)
+                    {
+                        var visibleEntries = new HashSet<ILexEntry>();
+                        foreach (var ler in visibleRefs)
+                            if (ler.Owner is ILexEntry owner) visibleEntries.Add(owner);
+                        var sorted = SortEntries(visibleEntries);
+                        // Only LexEntry.VisibleComplexFormEntries honors VirtualOrdering in LibLCM.
+                        if (target is ILexEntry) sorted = ApplyOrdering(target, "VisibleComplexFormEntries", sorted);
+                        Register(target, "VisibleComplexFormEntries", GuidsOf(sorted));
+                    }
+                }
+            }
+            finally
+            {
+                Clear();
+            }
+        }
+
+        private Dictionary<(Guid Source, string Field), IReadOnlyList<ICmObject>>? LoadOrderings()
+        {
+            var needAny = _targets.Values.Any(flags =>
+                flags.HasFlag(PendingFlags.VisibleComplexFormBackRefs) ||
+                flags.HasFlag(PendingFlags.ComplexFormsNotSubentries) ||
+                flags.HasFlag(PendingFlags.VisibleComplexFormEntries));
+            if (!needAny) return null;
+            Dictionary<(Guid, string), IReadOnlyList<ICmObject>>? map = null;
+            foreach (var vo in cache.ServiceLocator.GetInstance<IVirtualOrderingRepository>().AllInstances())
+            {
+                if (vo.SourceRA is null || vo.Field is not ("VisibleComplexFormBackRefs" or "VisibleComplexFormEntries"))
+                    continue;
+                map ??= new();
+                map.TryAdd((vo.SourceRA.Guid, vo.Field), vo.ItemsRS.ToList());
+            }
+            return map;
+        }
+    }
 }
