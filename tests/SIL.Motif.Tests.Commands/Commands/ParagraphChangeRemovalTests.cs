@@ -8,6 +8,8 @@ using SIL.Motif.Runner.Execution;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Model.Effects;
+using SIL.Motif.Projection;
+using SIL.Motif.Projection.Rendering;
 using SIL.Motif.Runner.Apply;
 using SIL.Motif.Runner.Operations;
 using System.Text.Json;
@@ -27,6 +29,7 @@ public sealed class ParagraphChangeRemovalTests(PristineProjectFixture pristine)
     private readonly LcmCache _cache = pristine.NewScratch();
     private IStTxtPara _paragraph = null!;
     private IDsConstChart _chart = null!;
+    private Proposal _proposal = null!;
 
     public void Dispose()
     {
@@ -125,12 +128,41 @@ public sealed class ParagraphChangeRemovalTests(PristineProjectFixture pristine)
             "analysis/stTxtPara/removedChartCells");
     }
 
+    [Fact]
+    public void AShrunkTagIsListedAsChangedAndNotAsRemoved()
+    {
+        Seed(Two);
+        var tag = ((IStText)_paragraph.Owner).TagsOC.Single(tag => tag.TagRA.Name.get_String(_cache.DefaultAnalWs).Text == "bc");
+        var id = CanonicalId.FromGuid(tag.Guid).Value;
+
+        var dryRun = Change("aa cc. dd ee ff.");
+
+        var changed = Assert.Single(dryRun.ExpectedEffects, effect => effect.Field == "analysis/stTxtPara/changedTextTags");
+        Assert.Equal(("bb cc", "cc"), (changed.Before[id], changed.After[id]));
+        Assert.DoesNotContain(dryRun.ExpectedEffects, effect =>
+            effect.Field == "analysis/stTxtPara/removedTextTags" && effect.Before.ContainsKey(id));
+    }
+
+    [Fact]
+    public void TheTextListsTenRemovedTagsAndCountsTheRest()
+    {
+        Seed("aa bb cc dd ee ff gg hh ii jj kk ll.", across: false);
+
+        var dryRun = Change("");
+
+        var text = CommandTextRenderer.Render(
+            DryRunProjectionBuilder.Build("proposal/many", dryRun, _proposal), includeEffects: true);
+        var tags = Assert.Single(dryRun.ExpectedEffects, effect => effect.Field == "analysis/stTxtPara/removedTextTags");
+        Assert.Equal(13, tags.Before.Count);
+        Assert.Contains("and 3 more", text);
+    }
+
     private SIL.Motif.Model.DryRun.DryRun Change(string contents)
     {
         var ws = _cache.WritingSystemFactory.GetStrFromWs(_cache.DefaultVernWs);
         var operation = new OperationEnvelope(CanonicalId.Mint(), StTxtParaContentsOperationKinds.Set, null,
             CanonicalId.FromGuid(_paragraph.Guid), JsonSerializer.SerializeToElement(new { ws, text = contents }));
-        var proposal = new Proposal(new Dictionary<string, string> { ["lexical"] = "1.0" }, CanonicalId.Mint(), null,
+        var proposal = _proposal = new Proposal(new Dictionary<string, string> { ["lexical"] = "1.0" }, CanonicalId.Mint(), null,
             [operation]);
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person);
