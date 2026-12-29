@@ -744,9 +744,9 @@ public sealed class StorePruneCommandTests : IClassFixture<StorePruneCommandTest
     }
 
     [Fact]
-    public void ClosedProposalEvictionKeepsLegacyTrialAssessmentWhenSupersedingTrialIsHidden()
+    public void ClosedProposalEvictionKeepsTrialAssessmentWhenSupersedingTrialIsHidden()
     {
-        var (project, _) = SeedStores("legacy-superseded", assessments: 2);
+        var (project, _) = SeedStores("hidden-superseding", assessments: 2);
         var proposal = SIL.Motif.Contract.Ids.CanonicalId.Mint("proposal/");
         var proposalId = proposal.Value;
         var seeded = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
@@ -765,21 +765,16 @@ public sealed class StorePruneCommandTests : IClassFixture<StorePruneCommandTest
                 "Coverage", scopeJson, "scope", subject, "{}", "o", "s", "g", "m", "p", 0,
                 new AssessmentRecordMaterial.Words([new AssessedWord("word", "analysed", [])]),
                 "2026-09-24T11:00:00Z"));
-            var inputJson = System.Text.Json.JsonSerializer.Serialize(new
-            {
-                proposalJson = System.Text.Json.JsonSerializer.Serialize(new { proposalId }),
-            });
             var oldResult = System.Text.Json.JsonSerializer.Serialize(new { assessmentIds = new[] { "old-assmt" } });
             var newResult = System.Text.Json.JsonSerializer.Serialize(new { assessmentIds = new[] { "new-assmt" } });
             Execute(database, $"""
                 INSERT INTO Jobs (JobId, ProjectKey, Kind, Status, LineageId, CreatedUtc, UpdatedUtc, ResultJson, TrialProposalId)
                 VALUES ('old-trial', 'k', 'trial', 'completed', 'old-trial', '2026-09-24T10:00:00Z', '2026-09-24T10:00:00Z',
-                        '{oldResult}', NULL),
+                        '{oldResult}', '{proposalId}'),
                        ('new-trial', 'k', 'trial', 'completed', 'new-trial', '2026-09-24T11:00:00Z', '2026-09-24T11:00:00Z',
                         '{newResult}', '{proposalId}');
                 INSERT INTO JobPayloads (JobId, InputJson)
-                VALUES ('old-trial', '{inputJson.Replace("'", "''")}'),
-                       ('new-trial', '{inputJson.Replace("'", "''")}');
+                VALUES ('old-trial', '{"{}"}'), ('new-trial', '{"{}"}');
                 """);
             return CommandOutcome<string>.Success("ok");
         });
@@ -798,7 +793,7 @@ public sealed class StorePruneCommandTests : IClassFixture<StorePruneCommandTest
             var closed = ClosedProposalEvidence.PlanEviction(connection, transaction, plan, [], fullPass: true, cache);
             var kept = AssessmentRetention.ExplainKept(connection, transaction, [], cache);
 
-            // Hiding new-trial invalidates cached supersession so legacy old-trial still holds old-assmt.
+            // Hiding new-trial invalidates cached supersession so old-trial still holds old-assmt.
             Assert.Equal(1, standalone);
             Assert.Equal(1, closed.Assessments);
             Assert.Empty(cache.GetSupersededTrials());
