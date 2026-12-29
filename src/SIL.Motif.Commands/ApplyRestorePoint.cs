@@ -8,6 +8,7 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Commands;
@@ -38,6 +39,7 @@ public static class ApplyRestorePoint
     private const string ReplacedPrefix = "replaced-";
     private const string StagingPrefix = "tmp-";
     private const string PartialSuffix = ".partial";
+    private const int ManifestVersion = 2;
     private const string ManifestName = "restore-point.json";
     private const string FwDataName = "projectfile";
     private const string RowsName = "rows.db";
@@ -142,7 +144,7 @@ public static class ApplyRestorePoint
             var schema = WriteRows(database, rowsPath, proposalId);
             var (fwBytes, fwSha) = StoreBackups.Measure(fwDataCopy);
             var (rowBytes, rowSha) = StoreBackups.Measure(rowsPath);
-            var manifest = new Manifest(1, proposalId, DateTimeOffset.UtcNow, schema, fwBytes, fwSha, rowBytes, rowSha,
+            var manifest = new Manifest(ManifestVersion, proposalId, DateTimeOffset.UtcNow, schema, fwBytes, fwSha, rowBytes, rowSha,
                 FwDataProjectGuid.TryRead(project.FullFwDataPath), null);
             File.WriteAllText(Path.Combine(staging, ManifestName), JsonSerializer.Serialize(manifest));
             return staged;
@@ -206,12 +208,15 @@ public static class ApplyRestorePoint
     /// Records the project file an issue write saved, beside the one the Apply left. Call it under the project lease the
     /// write held, with the point <see cref="PointStillMatching"/> gave before the save.
     /// </summary>
-    internal static void RecordIssueWrite(string point, string fwDataPath)
+    internal static void RecordIssueWrite(string point, string fwDataPath, ProgressFileStamp[] saved)
     {
         try
         {
             var manifest = JsonSerializer.Deserialize<Manifest>(File.ReadAllText(Path.Combine(point, ManifestName)))!;
-            WriteManifest(point, manifest with { AfterIssueWritesSha256 = StoreBackups.Measure(fwDataPath).Sha256 });
+            var sha = StoreBackups.Measure(fwDataPath).Sha256;
+            // A digest of someone else's later write must not let a restore discard it.
+            if (!ProgressSourceIdentity.Metadata(fwDataPath).SequenceEqual(saved)) return;
+            WriteManifest(point, manifest with { AfterIssueWritesSha256 = sha });
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -439,7 +444,9 @@ public static class ApplyRestorePoint
             using var transaction = connection.BeginTransaction();
             int rows;
             // A value the Apply left and something has changed since is later work, and stays.
-            string Undoable(string column) => $"(main.Proposals.\"{column}\" IS a.\"{column}\")";
+            // An anchor belongs to one revision: a later one has none, which reads like the Apply's cleared value.
+            string Undoable(string column) => $"(main.Proposals.\"{column}\" IS a.\"{column}\"" +
+                (column == "AnchorJson" ? " AND main.Proposals.CurrentIntentDigest IS a.CurrentIntentDigest)" : ")");
             using (var update = connection.CreateCommand())
             {
                 update.Transaction = transaction;
@@ -526,7 +533,10 @@ public static class ApplyRestorePoint
             var manifestPath = Path.Combine(point, ManifestName);
             if (!File.Exists(manifestPath)) return (null, "The restore point has no manifest.");
             var manifest = JsonSerializer.Deserialize<Manifest>(File.ReadAllText(manifestPath));
-            if (manifest is null || manifest.Version != 1) return (null, "The restore point's manifest is not one this Motif reads.");
+            if (manifest is null) return (null, "The restore point's manifest is empty.");
+            if (manifest.Version != ManifestVersion)
+                return (null, "Another version of Motif wrote the restore point, so this one cannot restore it. The project as it " +
+                    $"was before that Apply is kept in {Path.Combine(point, FwDataName)}.");
             var (rowBytes, rowSha) = StoreBackups.Measure(Path.Combine(point, RowsName));
             if (rowBytes != manifest.RowsBytes || !string.Equals(rowSha, manifest.RowsSha256, StringComparison.OrdinalIgnoreCase))
                 return (null, "The rows in the restore point changed after they were written.");
