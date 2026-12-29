@@ -143,11 +143,20 @@ public static class ReviewInputCapture
         var normalizedDeclaredOnly = declaredOnlyWords is { Count: > 0 }
             ? declaredOnlyWords.Select(word => word.Normalize(NormalizationForm.FormD)).ToHashSet(StringComparer.Ordinal)
             : null;
+        // Check memberships across all cases for a word so a gate word's declaration case is not declared-only.
+        HashSet<string>? nonDeclaredOnlyWords = null;
+        if (normalizedDeclaredOnly is not null)
+        {
+            nonDeclaredOnlyWords = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var item in cases.Values)
+                if (item.Memberships.Count > 0 || item.WordformId is not null)
+                    nonDeclaredOnlyWords.Add(item.Word);
+        }
         var rows = cases.Values.Select(item =>
             {
                 var attested = corpusWords?.Contains(item.Word) == true;
                 var declaredOnly = normalizedDeclaredOnly?.Contains(item.Word) == true &&
-                    item.Memberships.Count == 0 && item.WordformId is null && !attested &&
+                    !nonDeclaredOnlyWords!.Contains(item.Word) && !attested &&
                     !explicitInputs.ContainsKey(item.Word);
                 return item.Freeze() with
                 {
