@@ -189,6 +189,7 @@ public static class ChangeVocabulary
             ["EditCompoundRule"] = ("Change compound rule", "Turn a compound rule off or on, or restrict its members"),
             ["SetActiveParser"] = ("Change active parser", "Choose whether FieldWorks runs XAmple or HermitCrab"),
             ["SetNoDefaultCompounding"] = ("Change default compounding", "Turn default compounding off or on"),
+            ["SetMaxRoots"] = ("Change stems per word", "Set how many stems one word may hold"),
             ["SetAffixMaxApps"] = ("Change affix repeat count", "Let one affix apply more than once in a word"),
             ["SetNotOnClitics"] = ("Change rules on clitics", "Choose whether sound rules also apply to a word with its clitic"),
             ["SetCharacterClass"] = ("Change character class", "Make characters of a writing system word-forming or punctuation"),

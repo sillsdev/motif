@@ -482,7 +482,8 @@
       "result": "Id of the category the compound has. Required for an exocentric rule; for an endocentric rule it optionally overrides the head's category.",
       "leftExceptionFeatures": "Ids of exception features from the project's Exception Features list. A stem stands as the left member only when it carries at least one of them; leave out for no restriction.",
       "rightExceptionFeatures": "Ids of exception features from the project's Exception Features list. A stem stands as the right member only when it carries at least one of them; leave out for no restriction.",
-      "resultInflectionClass": "Id of the inflection class the compound takes, so only affixes of that class attach to it. It must belong to the category the compound has (the result category, else the head member's) or an ancestor of it. Allowed on both kinds."
+      "resultInflectionClass": "Id of the inflection class the compound takes, so only affixes of that class attach to it. It must belong to the category the compound has (the result category, else the head member's) or an ancestor of it. Allowed on both kinds.",
+      "maxApps": "How many times an endocentric rule may apply to one word, 1 (the default) to 9; refused for an exocentric rule."
     },
     "goals": [
       "Author a compound rule so compounds parse",
@@ -1592,12 +1593,14 @@
       "leftPartOfSpeech": "Id of the part of speech the left member takes.",
       "rightPartOfSpeech": "Id of the part of speech the right member takes.",
       "inflectBeforeCompounding": "true to let the rule's non-head take a non-final inflectional template before compounding (FieldWorks LT-22721), false to stop; stored in the parser settings, which FieldWorks does not use. Off by default; with it on, parsing the grammar can take longer and a screen answers undecided for it.",
-      "deriveBeforeCompounding": "true to let the rule's non-head take derivational affixes before compounding (sillsdev/machine#676), false to stop; stored and costing as inflectBeforeCompounding is."
+      "deriveBeforeCompounding": "true to let the rule's non-head take derivational affixes before compounding (sillsdev/machine#676), false to stop; stored and costing as inflectBeforeCompounding is.",
+      "expectedMaxApps": "Optional staging guard: how many times the rule may apply now, 1 when the project sets nothing. Goes with maxApps.",
+      "maxApps": "How many times an endocentric rule may apply to one word, 1 to 9; refused on an exocentric rule."
     },
     "goals": [
       "Let a compound rule's non-head carry affixes",
-      "Change the category of a compound rule's left or right member",
-      "Limit an existing compound rule's members to tagged stems",
+      "Let one compound rule apply twice in a word",
+      "Change which category or tagged stems a compound rule's left or right member accepts",
       "Switch a compound rule off, or back on"
     ],
     "guides": [
@@ -2614,6 +2617,24 @@
       "ask-the-linguist"
     ],
     "redirect": "Use only when grammar check warns that LanguageProject.HomographWs is missing or not a current vernacular writing system; otherwise leave HomographWs alone. Check the homograph numbers in the Dry Run before Apply."
+  },
+  "compose-set-max-roots": {
+    "title": "Set stems per word",
+    "description": "Stages one explicit change to how many stems a word may hold (HermitCrab's MaxRoots) in a Draft. The parser reads two unless the project says otherwise, so a longer compound has no analysis; the expected value guards against stale evidence; nothing touches the live project until Apply.",
+    "source": "Hand-written from the closed intent and composer contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "expectedMaxRoots": "Optional staging guard: the number the project holds now, or null when it sets none; omit it to skip the check.",
+      "maxRoots": "How many stems one word may hold, 1 to 10."
+    },
+    "goals": [
+      "Parse compounds of three or more stems",
+      "Raise the parser's MaxRoots"
+    ],
+    "guides": [
+      "workflow"
+    ],
+    "redirect": "Use only if words with more stems than the project allows go unread; otherwise leave the setting alone. A rule that must apply twice also needs maxApps from compose-edit-compound-rule. Trial long compounds first (guide workflow)."
   },
   "compose-set-no-default-compounding": {
     "title": "Set default compounding",

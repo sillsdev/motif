@@ -127,6 +127,22 @@ public sealed class CompoundRuleDraftTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void TheMaxRootsComposerSaysWhenTheCountIsAlreadyInUseAndStagesNothing()
+    {
+        var (path, _) = ProjectWithOneEnabledCompoundRule();
+        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Longer compounds"), TestActors.Person).Succeeded);
+
+        var unchanged = ProposalCommands.ComposeIntent(new(path, Version, DraftName, "compose-set-max-roots",
+            JsonSerializer.Serialize(new { maxRoots = 2 })), TestActors.Person);
+
+        Assert.True(unchanged.Succeeded, unchanged.Refusal?.Message);
+        Assert.Empty(unchanged.Value!.Operations);
+        var advisory = Assert.Single(unchanged.Value.Advisories!);
+        Assert.Equal(ComposeAdvisoryCodes.NothingStaged, advisory.Code);
+        Assert.DoesNotContain(MoMorphDataMaxRootsOperationKinds.Set, DraftBytes(path), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheActiveParserComposerStagesOneWriteInTheDraftAndRefusesAStaleValue()
     {
         var (path, _) = ProjectWithOneEnabledCompoundRule();

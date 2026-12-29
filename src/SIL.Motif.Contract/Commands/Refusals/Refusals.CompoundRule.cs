@@ -14,6 +14,12 @@ public static partial class RefusalCodes
     public const string CompoundRuleInvalidExceptionFeature = "compound-rule.invalid-exception-feature";
     /// <summary>The compound's inflection class is unknown or does not belong to the category the compound has.</summary>
     public const string CompoundRuleInvalidInflectionClass = "compound-rule.invalid-inflection-class";
+    /// <summary>A repeat count outside 1 to 9.</summary>
+    public const string CompoundRuleInvalidMaxApps = "compound-rule.invalid-max-apps";
+    /// <summary>A repeat count was given for an exocentric rule, which FieldWorks never applies it to.</summary>
+    public const string CompoundRuleMaxAppsExocentric = "compound-rule.max-apps-exocentric";
+    /// <summary>The project no longer holds the repeat count the intent expected.</summary>
+    public const string CompoundRuleMaxAppsStale = "compound-rule.max-apps-stale";
 }
 
 public static partial class RefusalCatalog
@@ -25,5 +31,8 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.CompoundRuleNoMorphologyData, FailureReason.Refused),
         Spec(RefusalCodes.CompoundRuleInvalidExceptionFeature, FailureReason.Refused),
         Spec(RefusalCodes.CompoundRuleInvalidInflectionClass, FailureReason.Refused),
+        Spec(RefusalCodes.CompoundRuleInvalidMaxApps, FailureReason.Refused),
+        Spec(RefusalCodes.CompoundRuleMaxAppsExocentric, FailureReason.Refused),
+        Spec(RefusalCodes.CompoundRuleMaxAppsStale, FailureReason.Refused),
     ];
 }

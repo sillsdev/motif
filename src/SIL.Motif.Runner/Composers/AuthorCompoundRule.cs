@@ -9,11 +9,13 @@ namespace SIL.Motif.Runner.Composers;
 
 /// <summary>
 /// Names a compound rule to create: its kind, optional name, member categories, head and result category, the
-/// exception features a stem needs one of to stand as each member, and the inflection class the compound takes.
+/// exception features a stem needs one of to stand as each member, the inflection class the compound takes, and how
+/// many times an endocentric rule may apply to one word.
 /// </summary>
 public sealed record AuthorCompoundRuleIntent(string Kind, string? Name, CanonicalId Left, CanonicalId Right, bool HeadLast,
     CanonicalId? Result, IReadOnlyList<CanonicalId>? LeftExceptionFeatures = null,
-    IReadOnlyList<CanonicalId>? RightExceptionFeatures = null, CanonicalId? ResultInflectionClass = null);
+    IReadOnlyList<CanonicalId>? RightExceptionFeatures = null, CanonicalId? ResultInflectionClass = null,
+    int? MaxApps = null);
 
 /// <summary>Reads a closed author-compound-rule intent; an endocentric rule is right-headed unless head says left.</summary>
 public static class AuthorCompoundRuleIntentParser
@@ -23,7 +25,7 @@ public static class AuthorCompoundRuleIntentParser
     public static AuthorCompoundRuleIntent Parse(JsonElement input)
     {
         SoundSystemIntentParsing.Object(input, "AuthorCompoundRule", "kind", "name", "left", "right", "head", "result",
-            "leftExceptionFeatures", "rightExceptionFeatures", "resultInflectionClass");
+            "leftExceptionFeatures", "rightExceptionFeatures", "resultInflectionClass", "maxApps");
         var kind = SoundSystemIntentParsing.Text(input, "kind");
         if (kind is not (CompoundRulePayload.Endocentric or CompoundRulePayload.Exocentric))
             throw new ContractParseException("'AuthorCompoundRule': kind must be endocentric or exocentric.");
@@ -38,7 +40,15 @@ public static class AuthorCompoundRuleIntentParser
         var name = input.TryGetProperty("name", out _) ? SoundSystemIntentParsing.Text(input, "name") : null;
         return new(kind, name, SoundSystemIntentParsing.Id(input, "left"), SoundSystemIntentParsing.Id(input, "right"),
             head != "left", result, FeatureIds(input, "leftExceptionFeatures"), FeatureIds(input, "rightExceptionFeatures"),
-            input.TryGetProperty("resultInflectionClass", out _) ? SoundSystemIntentParsing.Id(input, "resultInflectionClass") : null);
+            input.TryGetProperty("resultInflectionClass", out _) ? SoundSystemIntentParsing.Id(input, "resultInflectionClass") : null,
+            MaxApps(input));
+    }
+
+    private static int? MaxApps(JsonElement input)
+    {
+        if (!input.TryGetProperty("maxApps", out var value)) return null;
+        return value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number)
+            ? number : throw new ContractParseException("'AuthorCompoundRule': 'maxApps' must be an integer.");
     }
 
     private static CanonicalId[]? FeatureIds(JsonElement input, string name)
@@ -58,6 +68,12 @@ public static class AuthorCompoundRuleComposer
     {
         var payload = new CompoundRulePayload(intent.Kind, intent.Name, intent.Left, intent.Right, intent.HeadLast, intent.Result,
             intent.LeftExceptionFeatures, intent.RightExceptionFeatures, intent.ResultInflectionClass);
+        if (intent.MaxApps is { } count)
+        {
+            if (intent.Kind == CompoundRulePayload.Exocentric) throw CompoundRuleMaxApps.Exocentric();
+            CompoundRuleMaxApps.RequireCount(count);
+            if (count != CompoundRuleMaxApps.Default) RequireReadableSettings(cache);
+        }
         var categories = CompoundRule.Check(cache, payload);
         var morphData = cache.LangProject.MorphologicalDataOA;
         var mint = mintId ?? (() => CanonicalId.Mint());
@@ -71,8 +87,30 @@ public static class AuthorCompoundRuleComposer
         if (intent.LeftExceptionFeatures is { } left) after["leftExceptionFeatures"] = left.Select(id => id.Value).ToArray();
         if (intent.RightExceptionFeatures is { } right) after["rightExceptionFeatures"] = right.Select(id => id.Value).ToArray();
         if (intent.ResultInflectionClass is { } resultClass) after["resultInflectionClass"] = resultClass.Value;
-        return [new(mint(), CompoundRuleCreateOperationKinds.Create, target: CanonicalId.FromGuid(morphData.Guid), entityId: mint(),
+        var operationId = mint();
+        var ruleId = mint();
+        var create = new OperationEnvelope(operationId, CompoundRuleCreateOperationKinds.Create,
+            target: CanonicalId.FromGuid(morphData.Guid), entityId: ruleId,
             after: JsonSerializer.SerializeToElement(after),
-            rationale: "Compound rule: " + CompoundRule.Describe(payload, categories) + ".")];
+            rationale: "Compound rule: " + CompoundRule.Describe(payload, categories) + ".");
+        if (intent.MaxApps is not { } maxApps || maxApps == CompoundRuleMaxApps.Default) return [create];
+        return [create, new(mint(), MoMorphDataCompoundRuleMaxAppsOperationKinds.Set,
+            target: CanonicalId.FromGuid(morphData.Guid),
+            after: JsonSerializer.SerializeToElement(
+                new { rule = CanonicalId.FromGuid(ruleId.ToGuid()).Value, maxApps }),
+            rationale: "The new compound rule may apply up to " + maxApps + " times in one word.")];
+    }
+
+    // The count is written into these settings, so a broken document is refused here and not at the Dry Run.
+    private static void RequireReadableSettings(LcmCache cache)
+    {
+        try
+        {
+            AffixMaxAppsParserParameters.RequireRoot(cache.LangProject.MorphologicalDataOA.ParserParameters);
+        }
+        catch (System.Xml.XmlException error)
+        {
+            throw BrokenParserSettings.Refusal("AuthorCompoundRule", error);
+        }
     }
 }

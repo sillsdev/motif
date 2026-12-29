@@ -1,6 +1,9 @@
 # Unreleased
 
 - A read of the grammar or of a few words no longer waits behind a whole-corpus parse: the grammar digest, grammar check, parsimony grammar facts, phonology examples and a generation of up to 200 lines run in the small parser lane (#2535). A grammar check with `--stored-analyses all` and a larger generation still wait. One that needs more memory than the small lane allows runs again in the whole-corpus lane.
+- `compose-set-max-roots` sets how many stems one word may hold (1 to 10), and
+  `compose-author-compound-rule` and `compose-edit-compound-rule` take `maxApps` (1 to 9) for an
+  endocentric rule; `query objects` shows both as the `max-roots` and `max-apps` columns.
 - `MOTIF_PARSER_BATCHES=2` lets two whole-corpus parser runs go at once, each with half the memory ceiling (37.5% unless `MOTIF_PARSER_MEMORY_LIMIT` is set) and the same threads and CPU cap; the default stays 1, and any other value is refused (#2535). Set it for every Motif process on the machine and restart running workers (`motif worker stop`): a process at 1, or an older build, needs both slots and may wait a long time while others run at 2.
 - A Trial's doubled-word Alert is no longer silenced for the whole word by an opinion on one of its readings: an assistant's approval or disapproval, or a person's disapproval, answers only that reading. Such a word now counts toward the doubled share unless every reading it has is approved; a person's approval and an Answer work as before.
 - A Derivation complex form that names no `show-complex-forms-in` is now listed under the primary lexemes you name (`primary-lexemes`), where it was listed nowhere. Without a primary lexeme nothing is listed (#2516).

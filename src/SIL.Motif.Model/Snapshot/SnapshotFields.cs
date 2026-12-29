@@ -113,6 +113,12 @@ public static partial class SnapshotFields
     /// <summary>How many times one affix rule may apply to a word, keyed by its affix MSA, as ParserParameters holds it under HC/AffixRules; never the rest of that XML.</summary>
     public const string MoMorphDataAffixMaxApps = "grammar/moMorphData/affixMaxApps";
 
+    /// <summary>How many stems one word may hold, as ParserParameters holds it under HC/MaxRoots; never the rest of that XML.</summary>
+    public const string MoMorphDataMaxRoots = "grammar/moMorphData/maxRoots";
+
+    /// <summary>How many times one compound rule may apply to a word, keyed by the rule, as ParserParameters holds it under CompoundRules; never the rest of that XML.</summary>
+    public const string MoMorphDataCompoundRuleMaxApps = "grammar/moMorphData/compoundRuleMaxApps";
+
     /// <summary>Which parser engine FieldWorks runs for the project, XAmple or HC, as ParserParameters holds it; never the rest of that XML.</summary>
     public const string MoMorphDataActiveParser = "grammar/moMorphData/activeParser";
 

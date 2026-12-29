@@ -26,6 +26,8 @@ motif compose-author-compound-rule --project language.fwdata --draft <name> \
 - `resultInflectionClass` is the inflection class the compound takes, so only affixes of that class attach to it. It must belong to the category the compound has (the result category, else the head member's) or an ancestor of it, and it is allowed on both kinds.
 - The command refuses a feature that is not in the list (`compound-rule.invalid-exception-feature`) and a class that is unknown or belongs to another category (`compound-rule.invalid-inflection-class`). Two rules over the same categories are different rules when their features or class differ.
 
+`maxApps` sets how many times a new endocentric rule may apply to one word, 1 (the default) to 9; an exocentric rule always applies once, so it is refused there (`compound-rule.max-apps-exocentric`). A word of three or more stems also needs the project's `maxRoots` raised with `compose-set-max-roots`.
+
 This creates the rule only. It does not set a linker form, a member's own inflection class or exception features beyond these, or the rule's own To Exception Features, and it does not choose which stem allomorph or grade a member uses.
 
 ## When not to use this

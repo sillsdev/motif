@@ -242,6 +242,31 @@ public sealed class VernacularWritingSystemTests(PristineProjectFixture pristine
     }
 
     [Fact]
+    public void ASetMaxRootsProposalMovesTheBaselineDigest()
+    {
+        var cache = pristine.NewScratch();
+        _caches.Add(cache);
+        var before = BaselineSemanticDigest.Compute(cache);
+        Apply(cache, SetMaxRootsComposer.Build(cache, new(3)));
+        Assert.NotEqual(before, BaselineSemanticDigest.Compute(cache));
+    }
+
+    [Fact]
+    public void AMaxAppsEditOfACompoundRuleMovesTheBaselineDigest()
+    {
+        var cache = pristine.NewScratch();
+        _caches.Add(cache);
+        var noun = CanonicalId.FromGuid(cache.LangProject.PartsOfSpeechOA.PossibilitiesOS[0].Guid);
+        Apply(cache, AuthorCompoundRuleComposer.Build(cache,
+            new(SIL.Motif.Runner.Operations.CompoundRulePayload.Endocentric, null, noun, noun, true, null)));
+        var rule = cache.LangProject.MorphologicalDataOA.CompoundRulesOS[0];
+        var before = BaselineSemanticDigest.Compute(cache);
+        Apply(cache, EditCompoundRuleComposer.Build(cache,
+            new(CanonicalId.FromGuid(rule.Guid), null, null, MaxApps: 2)));
+        Assert.NotEqual(before, BaselineSemanticDigest.Compute(cache));
+    }
+
+    [Fact]
     public void ASetDefaultVernacularProposalMovesTheBaselineDigest()
     {
         var cache = pristine.NewScratch();
