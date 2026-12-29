@@ -483,6 +483,8 @@ if ($runTooling) {
         @{ Name = 'build gate regression'; Title = 'unchanged-build skip regression'; Script = 'MotifBuildGate.Tests.ps1' }
         @{ Name = 'filtered build regression'; Title = 'one-run filtered build regression'; Script = 'MotifFilteredBuild.Tests.ps1' }
         @{ Name = 'build incrementality regression'; Title = 'analyzer switch and field-doc staging regression'; Script = 'MotifBuildIncrementality.Tests.ps1' }
+        @{ Name = 'pre-push gate regression'; Title = 'pre-push touched-project analyzer gate regression'; Script = 'MotifPrePush.Tests.ps1' }
+        @{ Name = 'fwdata leak guard regression'; Title = 'post-test .fwdata working-tree leak guard regression'; Script = 'MotifFwdataGuard.Tests.ps1' }
         @{ Name = 'pinned input regression'; Title = 'pinned test input cache regression'; Script = 'MotifPinnedInputs.Tests.ps1' }
     )
 }
@@ -742,6 +744,10 @@ if ($preparePortable) {
         throw "Required test artifact preparation script is missing: $prepareTestArtifacts"
     }
 }
+Import-Module (Join-Path $repoRoot 'tools/MotifFwdataGuard.psm1') -Force
+$fwdataAllowedRoots = @($resultsRoot, $testTemporaryDirectory, $env:MOTIF_TEST_PREPARED_ROOT | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+$fwdataBefore = @(Get-MotifUntrackedFwdata -RepoRoot $repoRoot -AllowedRoot $fwdataAllowedRoots)
+
 # Only the Cli process consumes the 50 s of publishes, so they run beside the other tests and it waits.
 $portablePrepare = $null
 if ($preparePortable) {
@@ -1034,6 +1040,15 @@ if ($capped) {
         $leftOut = Join-Path $diskResultsRoot 'left-out-classes.txt'
     }
     Write-Host "  left-out classes: $leftOut" -ForegroundColor Yellow
+}
+$fwdataAfter = @(Get-MotifUntrackedFwdata -RepoRoot $repoRoot -AllowedRoot $fwdataAllowedRoots)
+$leakedFwdata = @(Find-MotifLeakedFwdata -Before $fwdataBefore -After $fwdataAfter)
+if ($leakedFwdata.Count -gt 0) {
+    Write-Host ''
+    Write-Host 'Post-test .fwdata leak guard failed. Tests left new untracked .fwdata file(s) outside bin/.cache/, build templates, and active results/temp:' -ForegroundColor Red
+    foreach ($leaked in $leakedFwdata) { Write-Host "  $leaked" -ForegroundColor Red }
+    $failureReasons.Add("tests leaked .fwdata file(s) into the working tree: $($leakedFwdata -join ', ')")
+    $failed = $true
 }
 if ($failed) {
     Write-Host ''

@@ -1,0 +1,123 @@
+# Tests changed-path discovery and touched-.csproj mapping for build.ps1 -PrePush.
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+Import-Module (Join-Path $PSScriptRoot 'MotifPrePush.psm1') -Force
+
+function Assert-Equal {
+    param($Expected, $Actual, [string] $Message)
+    if ($Expected -cne $Actual) { throw "$Message Expected '$Expected', got '$Actual'." }
+}
+
+$root = Join-Path ([IO.Path]::GetTempPath()) ('motif-prepush-test-' + [guid]::NewGuid().ToString('N'))
+try {
+    New-Item -ItemType Directory -Force -Path `
+        (Join-Path $root 'src/Alpha/Sub'),
+        (Join-Path $root 'tests/Alpha.Tests'),
+        (Join-Path $root 'tools/Helper'),
+        (Join-Path $root 'docs'),
+        (Join-Path $root 'textediting/src') | Out-Null
+    Set-Content -LiteralPath (Join-Path $root 'src/Alpha/Alpha.csproj') -Value '<Project />'
+    Set-Content -LiteralPath (Join-Path $root 'src/Alpha/Sub/One.cs') -Value 'class One {}'
+    Set-Content -LiteralPath (Join-Path $root 'tests/Alpha.Tests/Alpha.Tests.csproj') -Value '<Project />'
+    Set-Content -LiteralPath (Join-Path $root 'tests/Alpha.Tests/OneTests.cs') -Value 'class OneTests {}'
+    Set-Content -LiteralPath (Join-Path $root 'tools/Helper/Helper.csproj') -Value '<Project />'
+    Set-Content -LiteralPath (Join-Path $root 'tools/Helper/Program.cs') -Value 'class Program {}'
+    Set-Content -LiteralPath (Join-Path $root 'textediting/src/Text.csproj') -Value '<Project />'
+    Set-Content -LiteralPath (Join-Path $root 'textediting/src/Text.cs') -Value 'class Text {}'
+    Set-Content -LiteralPath (Join-Path $root 'docs/readme.md') -Value '# hi'
+
+    & git -C $root init -q
+    & git -C $root add -A
+    & git -C $root -c user.name=t -c user.email=t@t commit -q -m init
+
+    # No origin/main or main ref: must fall back cleanly instead of throwing.
+    $none = @(Get-MotifChangedPaths -RepoRoot $root)
+    Assert-Equal 0 $none.Count 'Clean repo without origin/main should return no changed paths.'
+
+    # Unstaged + untracked + staged changes are all detected.
+    Set-Content -LiteralPath (Join-Path $root 'src/Alpha/Sub/One.cs') -Value 'class One { int x; }'
+    Set-Content -LiteralPath (Join-Path $root 'docs/extra.md') -Value 'extra'
+    Set-Content -LiteralPath (Join-Path $root 'tools/Helper/Program.cs') -Value 'class Program { static void Main() {} }'
+    & git -C $root add tools/Helper/Program.cs
+    $dirty = @(Get-MotifChangedPaths -RepoRoot $root)
+    Assert-Equal 'docs/extra.md,src/Alpha/Sub/One.cs,tools/Helper/Program.cs' ($dirty -join ',') 'Changed paths must include staged, unstaged, and untracked files.'
+
+    # Commit on a feature branch against origin/main.
+    $baseSha = "$(& git -C $root rev-parse HEAD)".Trim()
+    & git -C $root update-ref refs/remotes/origin/main $baseSha
+    & git -C $root commit -q -m staged
+    Set-Content -LiteralPath (Join-Path $root 'tests/Alpha.Tests/OneTests.cs') -Value 'class OneTests { int y; }'
+    & git -C $root add tests/Alpha.Tests/OneTests.cs
+    & git -C $root -c user.name=t -c user.email=t@t commit -q -m tests
+    $branchChanges = @(Get-MotifChangedPaths -RepoRoot $root)
+    Assert-Equal 'docs/extra.md,src/Alpha/Sub/One.cs,tests/Alpha.Tests/OneTests.cs,tools/Helper/Program.cs' ($branchChanges -join ',') 'Branch diff plus working tree should be returned.'
+
+    # Map changed paths to owning .csproj files; skip docs and textediting.
+    $projects = @(Get-MotifTouchedProjects -RepoRoot $root -ChangedPaths @(
+        'src/Alpha/Sub/One.cs',
+        'tests/Alpha.Tests/OneTests.cs',
+        'tests/Alpha.Tests/DeletedFile.cs',
+        'tools/Helper/Program.cs',
+        'textediting/src/Text.cs',
+        'docs/readme.md'
+    ))
+    Assert-Equal 'src/Alpha/Alpha.csproj,tests/Alpha.Tests/Alpha.Tests.csproj,tools/Helper/Helper.csproj' ($projects -join ',') 'Touched projects must resolve owning csproj files and skip docs/textediting.'
+
+    # Only docs changed -> zero touched projects.
+    $docsOnly = @(Get-MotifTouchedProjects -RepoRoot $root -ChangedPaths @('docs/readme.md'))
+    Assert-Equal 0 $docsOnly.Count 'Docs-only changes must produce zero touched projects.'
+
+    # Verify build.ps1 wires -PrePush and pre-push hook honors MOTIF_SKIP_PREPUSH.
+    $buildText = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '../build.ps1')
+    if ($buildText -notmatch '\[switch\]\s*\$PrePush' -or $buildText -notmatch 'Invoke-MotifPrePush') {
+        throw 'build.ps1 must expose -PrePush and delegate to Invoke-MotifPrePush.'
+    }
+    $hookPath = Join-Path $PSScriptRoot 'hooks/pre-push'
+    if (-not (Test-Path -LiteralPath $hookPath -PathType Leaf)) { throw 'tools/hooks/pre-push is missing.' }
+    $hookText = Get-Content -Raw -LiteralPath $hookPath
+    if ($hookText -notmatch 'MOTIF_SKIP_PREPUSH' -or $hookText -notmatch '-PrePush') {
+        throw 'tools/hooks/pre-push must honor MOTIF_SKIP_PREPUSH and invoke build.ps1 -PrePush.'
+    }
+    if (-not $IsWindows) {
+        $env:MOTIF_SKIP_PREPUSH = '1'
+        try {
+            & sh $hookPath
+            if ($LASTEXITCODE -ne 0) { throw "pre-push hook did not exit 0 with MOTIF_SKIP_PREPUSH=1 (got $LASTEXITCODE)." }
+        }
+        finally { Remove-Item Env:MOTIF_SKIP_PREPUSH -ErrorAction SilentlyContinue }
+
+        # Deletion-only pushes (all local OIDs zero) skip -PrePush cleanly.
+        $deleteLine = 'refs/heads/old 0000000000000000000000000000000000000000 refs/heads/old aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+        $deleteLine | & sh $hookPath
+        if ($LASTEXITCODE -ne 0) { throw "pre-push hook did not skip deletion-only push (got $LASTEXITCODE)." }
+    }
+
+    # Verify Invoke-MotifPrePush restores MOTIF_ANALYZERS and exits cleanly on root build config changes.
+    $origAnalyzers = $env:MOTIF_ANALYZERS
+    $origNuget = $env:NUGET_PACKAGES
+    $env:MOTIF_ANALYZERS = 'caller-value'
+    $env:NUGET_PACKAGES = Join-Path $root '.nuget-packages'
+    $rootCfgRepo = Join-Path $root 'root-cfg'
+    New-Item -ItemType Directory -Force -Path $rootCfgRepo, (Join-Path $rootCfgRepo 'tools') | Out-Null
+    Set-Content -LiteralPath (Join-Path $rootCfgRepo 'build.ps1') -Value 'param([switch]$HygieneOnly,[switch]$FullGrammarScan,[switch]$NoProcessSweep,[switch]$Force) Write-Host "stub hygiene"; exit 0'
+    Set-Content -LiteralPath (Join-Path $rootCfgRepo 'Directory.Build.props') -Value '<Project />'
+    & git -C $rootCfgRepo init -q
+    & git -C $rootCfgRepo add -A
+    & git -C $rootCfgRepo -c user.name=t -c user.email=t@t commit -q -m init
+    Set-Content -LiteralPath (Join-Path $rootCfgRepo 'Directory.Build.props') -Value '<Project><PropertyGroup /></Project>'
+    try {
+        $exitCode = Invoke-MotifPrePush -RepoRoot $rootCfgRepo
+        Assert-Equal 0 $exitCode 'Invoke-MotifPrePush should succeed with exit 0 when only root build config changed.'
+        Assert-Equal 'caller-value' $env:MOTIF_ANALYZERS 'Invoke-MotifPrePush must preserve caller MOTIF_ANALYZERS.'
+    }
+    finally {
+        $env:MOTIF_ANALYZERS = $origAnalyzers
+        $env:NUGET_PACKAGES = $origNuget
+    }
+}
+finally {
+    Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+}
+$global:LASTEXITCODE = 0
+Write-Host 'MotifPrePush tests passed.'

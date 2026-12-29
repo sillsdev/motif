@@ -34,7 +34,11 @@
 
 .PARAMETER HygieneOnly
   Run the grammar-data guard and the four hygiene gates, then stop before restore and compile. CI's linux-checks job
-  runs this beside the build. Cannot be combined with -SkipHygiene or -Project.
+  runs this beside the build. Cannot be combined with -SkipHygiene, -Project or -PrePush.
+
+.PARAMETER PrePush
+  Run -HygieneOnly and then build only git-touched .csproj projects with MOTIF_ANALYZERS=1 so Roslyn, xUnit and
+  platform analyzers run locally before push. Cannot be combined with -HygieneOnly, -SkipHygiene or -Project.
 
 .PARAMETER FullGrammarScan
   Make the grammar-data worktree guard read every tracked file. By default, outside CI, it reads only the files that differ
@@ -81,6 +85,7 @@ param(
     [string[]] $Project,
     [switch] $SkipHygiene,
     [switch] $HygieneOnly,
+    [switch] $PrePush,
     [switch] $FullGrammarScan,
     [switch] $NoProcessSweep,
     [switch] $Force
@@ -96,6 +101,7 @@ $script:buildSeconds = 0.0
 # Exit here so the receipt records the code; an exception leaves it null (recorded as 1).
 function Exit-Run { param([int] $Code) $script:runExit = $Code; exit $Code }
 if ($HygieneOnly -and ($SkipHygiene -or $Project)) { throw '-HygieneOnly cannot be combined with -SkipHygiene or -Project.' }
+if ($PrePush -and ($HygieneOnly -or $SkipHygiene -or $Project)) { throw '-PrePush cannot be combined with -HygieneOnly, -SkipHygiene or -Project.' }
 $solution = Join-Path $repoRoot 'Motif.sln'
 # pwsh -File hands -Project A,B over as one string, so a comma-separated list is split here.
 $Project = @($Project | ForEach-Object { $_ -split '[,\s]+' } | Where-Object { $_ })
@@ -128,12 +134,28 @@ if ([string]::IsNullOrWhiteSpace($env:NUGET_PACKAGES)) {
 Import-Module (Join-Path $repoRoot 'tools/MotifToolEnvironment.psm1') -Force
 Initialize-MotifToolEnvironment -RepoRoot $repoRoot
 # Off Windows, check the SIL ICU stage now: a missing one fails here, not after the compile.
-if (-not $IsWindows -and -not $HygieneOnly) { Assert-MotifStagedIcu -RepoRoot $repoRoot }
+if (-not $IsWindows -and -not $HygieneOnly -and -not $PrePush) { Assert-MotifStagedIcu -RepoRoot $repoRoot }
 Import-Module (Join-Path $repoRoot 'tools/MotifProcessHygiene.psm1') -Force
 Import-Module (Join-Path $repoRoot 'tools/MotifBuildReceipts.psm1') -Force
 $callerSharedCompilation = $env:UseSharedCompilation
 $callerCompilationId = $env:SharedCompilationId
 Set-MotifBuildProcessPolicy
+if ($PrePush) {
+    Import-Module (Join-Path $repoRoot 'tools/MotifPrePush.psm1') -Force
+    $prePushExit = 1
+    try {
+        $prePushExit = Invoke-MotifPrePush -RepoRoot $repoRoot -Configuration $Configuration `
+            -FullGrammarScan:$FullGrammarScan -NoProcessSweep:$NoProcessSweep -Force:$Force
+    }
+    finally {
+        $env:UseSharedCompilation = $callerSharedCompilation
+        $env:SharedCompilationId = $callerCompilationId
+        Add-MotifReceipt -RepoRoot $repoRoot -Log runs -Value ([ordered]@{
+            mode = 'pre-push'; target = 'touched-projects'; worktree = $repoRoot; head = (Get-MotifHeadSha -RepoRoot $repoRoot)
+            buildSeconds = 0.0; totalSeconds = [Math]::Round($runClock.Elapsed.TotalSeconds, 1); exitCode = $prePushExit })
+    }
+    Exit-Run $prePushExit
+}
 $compilerPipe = $null
 # Only a run that compiles starts a server, which keeps that run's memory cap. A caller's own choice stands.
 $startCompilerServer = {
