@@ -60,7 +60,7 @@ public sealed record EnqueueTrialRequest(
     /// <summary>Why this change is meant to raise parser work above the limit; null when no rise is declared.</summary>
     public string? ExpectedWork { get; init; }
 
-    /// <summary>Lost readings of gold words declared as intended: each a cause, a tab and the reason.</summary>
+    /// <summary>Lost readings of gold words declared as intended: each a word or a cause, a tab and the reason.</summary>
     public IReadOnlyList<string>? ExpectedLostReadings { get; init; }
 
     /// <summary>The Affected Set this Trial froze, set by the workflow; null for a Trial that measures a list of its own.</summary>

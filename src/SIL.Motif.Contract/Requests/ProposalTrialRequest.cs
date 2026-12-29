@@ -20,7 +20,7 @@ namespace SIL.Motif.Contract.Requests;
 /// <param name="ExpectGoldDoubled">Check, or with refresh a declaration: a file of word and reason lines for gold words allowed to gain a Reading.</param>
 /// <param name="ExpectOpen">With refresh: a file of word and reason lines for approved or gold words meant to stay without a reading; written once with select open, reviewed, and given to every later Trial.</param>
 /// <param name="ExpectWork">With refresh: why the change is meant to raise parser work above the limit.</param>
-/// <param name="ExpectLostReading">With refresh: a file of cause and reason lines for gold words' lost readings.</param>
+/// <param name="ExpectLostReading">With refresh: a file of word-or-cause and reason lines for gold words' lost readings.</param>
 /// <param name="KeepCase">Check: compare words without folding case.</param>
 /// <param name="Force">With out: replace an existing file; an agent replaces only a file Motif wrote that is unchanged since.</param>
 /// <param name="WriteReceipt">Check: the file to write a receipt to when the check is green; an agent writes it only where --out may go, and replaces only a receipt Motif wrote.</param>
