@@ -374,6 +374,26 @@ public sealed partial class TrialReadingDeltaTests
         finally { BaselineReadCache.LoadedForTests.Value = null; }
     }
 
+    [Fact]
+    public void AProjectBeingSavedLeavesTheGuideAndAlertsUnavailableAndStillAnswers()
+    {
+        var project = pristine.CopyProjectFile();
+        var added = AddAnalyses(project, ("first", null, [0, 1]));
+        var proposal = Publish(project, Change("gone", [added[0]], []));
+        var job = TrialReadingDelta.Read(new ReadTrialDeltaRequest(project, ProposalId: proposal)).Value!.JobId;
+        // A save in progress: the file ends before its closing element.
+        var saved = File.ReadAllText(project);
+        File.WriteAllText(project, saved[..saved.LastIndexOf("</languageproject>", StringComparison.Ordinal)]);
+
+        var read = TrialReviewReads.ReadJobAfterWait(project, MotifProductVersion.CurrentText, proposal, job,
+            TimeSpan.FromMinutes(1), withAlerts: true);
+
+        Assert.True(read.Succeeded, read.Refusal?.Message);
+        var available = Assert.IsType<AvailableTrialResult>(read.Value);
+        Assert.NotNull(available.Report.GuideSections!.Unavailable);
+        Assert.Contains("FieldWorks is saving the project", available.Alerts!.ToJsonString(), StringComparison.Ordinal);
+    }
+
     private static readonly SIL.LCModel.Opinions Opinions_Disapproves = SIL.LCModel.Opinions.disapproves;
 
     [Fact]

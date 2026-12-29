@@ -48,12 +48,17 @@ internal sealed class TrialProjectRead : IDisposable
         : BaselineReadScope.Open(fwDataPath);
 
     /// <summary>What the project held about each word when this read first asked.</summary>
-    internal AnalysisOpinionSet Opinions(MotifDatabase database, ProjectLocator project) =>
-        _opinions ??= ReadSaved(database, project, cache => AnalysisOpinionSet.Read(cache));
+    internal AnalysisOpinionSet Opinions(MotifDatabase database, ProjectLocator project)
+    {
+        try { return _opinions ??= ReadSaved(database, project, cache => AnalysisOpinionSet.Read(cache)); }
+        // The Alerts say why they are not raised with this message.
+        catch (ProjectSavingException) { throw new IOException("FieldWorks is saving the project. Try again in a moment."); }
+    }
 
     /// <summary>
     /// Reads the saved project as it stood when this read first asked: the shared Baseline load when the two are the same,
-    /// otherwise a copy, made after that load is released. No other read through the scope may be in progress.
+    /// otherwise a checked copy of its saved files, made after that load is released. No other read through the scope may
+    /// be in progress.
     /// </summary>
     internal T ReadSaved<T>(MotifDatabase database, ProjectLocator project, Func<LcmCache, T> read)
     {
@@ -63,8 +68,7 @@ internal sealed class TrialProjectRead : IDisposable
             return read(lease.Cache);
         }
         BaselineReadScope.ReleaseActiveCache();
-        using var copy = BaselineReadCache.OpenWithCoordinatedCopy(project.FullFwDataPath, CancellationToken.None);
-        return read(copy.Cache);
+        return ProjectReadCache.ReadSaved(project, (_, cache) => read(cache));
     }
 
     /// <summary>

@@ -41,6 +41,7 @@ internal sealed class SavedProjectRead(ProjectLocator project) : IDisposable
             try
             {
                 _cache = new FwDataProjectLoader().LoadScratchCache(_copy.Copy);
+                SIL.Motif.Host.Baselines.BaselineReadCache.LoadedForTests.Value?.Invoke();
             }
             catch (SIL.Motif.Projection.ProjectWritingSystemsUnavailableException exception)
             {

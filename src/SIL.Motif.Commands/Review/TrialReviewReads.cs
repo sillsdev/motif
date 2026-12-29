@@ -126,22 +126,24 @@ public static class TrialReviewReads
     /// <param name="parserPath">The active parser override, when supplied by the caller.</param>
     public static CommandOutcome<TrialReviewResult> ReadJob(
         string projectPath, string productVersion, string proposal, string job, string? parserPath = null) =>
-        ReadJob(projectPath, productVersion, proposal, job, parserPath, withAlerts: false);
+        ReadJob(projectPath, productVersion, proposal, job, parserPath, withAlerts: false, static step => step());
 
     /// <summary>
     /// <see cref="ReadJob(string, string, string, string, string?)"/>, with the Trial's Alerts beside the result when
     /// <paramref name="withAlerts"/> is set. The Alerts are read first: their evidence is decoded before anything holds a
-    /// loaded project, and the load they open then serves the rest of the answer.
+    /// loaded project, and the load they open then serves the rest of the answer. <paramref name="storeStep"/> runs each
+    /// part that opens the store, so a caller can retry a busy one without reading the Alerts again.
     /// </summary>
-    internal static CommandOutcome<TrialReviewResult> ReadJob(
-        string projectPath, string productVersion, string proposal, string job, string? parserPath, bool withAlerts)
+    private static CommandOutcome<TrialReviewResult> ReadJob(
+        string projectPath, string productVersion, string proposal, string job, string? parserPath, bool withAlerts,
+        Func<Func<CommandOutcome<TrialReviewResult>>, CommandOutcome<TrialReviewResult>> storeStep)
     {
         using var reads = TrialProjectRead.Begin();
         AlertRead? alerts = null;
         if (withAlerts)
         {
             var reported = false;
-            var ready = ProjectStoreCommand.Run<TrialReviewResult>(projectPath, productVersion, (database, project) =>
+            var ready = storeStep(() => ProjectStoreCommand.Run<TrialReviewResult>(projectPath, productVersion, (database, project) =>
             {
                 var reports = new ReviewReportRepository(database);
                 // Reading a stored report loads the Baseline, so only a missing one is read, and built, here.
@@ -152,11 +154,11 @@ public static class TrialReviewReads
                 if (reported) reads.ReadAheadOfTheBaseline(database, project, proposal);
                 return CommandOutcome<TrialReviewResult>.Success(
                     new TrialJobResult(proposal, job, JobStatus.Completed, null, null));
-            });
+            }));
             if (!ready.Succeeded) return ready;
             if (reported) alerts = ProposalTrialReads.AlertsOfJob(projectPath, job);
         }
-        var answer = ProjectStoreCommand.Run<TrialReviewResult>(projectPath, productVersion, (database, project) =>
+        var answer = storeStep(() => ProjectStoreCommand.Run<TrialReviewResult>(projectPath, productVersion, (database, project) =>
         {
             var commands = new TrialReviewCommands(database, parserPath);
             var key = ProjectWorkspaceKey.Compute(project);
@@ -166,7 +168,7 @@ public static class TrialReviewReads
             {
                 Gate = available.Report.Gate ?? GateOf(available, [], ReadGateWords(commands, key, proposal, available)),
             }), database), database, project, shared: withAlerts ? reads : null));
-        });
+        }));
         return alerts is null ? answer : ProposalTrialReads.WithAlertsRead(alerts, answer);
     }
 
@@ -223,8 +225,9 @@ public static class TrialReviewReads
                 " --project <fwdata>'.",
                 new Dictionary<string, string>(StringComparer.Ordinal) { ["jobId"] = job }));
         using (turn)
-            return JobWait.RunStoreWithinAsync(() => ReadJob(projectPath, productVersion, proposal, job, parserPath, withAlerts), job,
-                timeout, cancellationToken, startsJob: true).GetAwaiter().GetResult();
+            return ReadJob(projectPath, productVersion, proposal, job, parserPath, withAlerts,
+                step => JobWait.RunStoreWithinAsync(step, job, timeout, cancellationToken, startsJob: true)
+                    .GetAwaiter().GetResult());
     }
 
     /// <summary>The words a report's rows name, when the report can list them.</summary>
