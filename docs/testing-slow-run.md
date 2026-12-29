@@ -17,6 +17,7 @@ The two named Commands tests:
 |---|---|
 | `SourcePassageQueryTests.CebSizedIndexReportsWarmPageAndPendingPublicationCosts` | page and publication costs of a CEB-sized Source index |
 | `SourceApprovalTests.TenThousandApprovalsInOneApplyDoLinearWork` | staging, Dry Run and Apply of 10,000 approvals grow linearly in allocated bytes against a quarter-size run |
+| `PrerequisiteFootprintTests.ADryRunOfTwentyThousandCreatingOperationsDoesLinearWork` | a Dry Run of 2,000 and 20,000 operations that create objects reads the Proposal a fixed number of times; it prints time and peak memory |
 
 The approvals test carries `[SlowScaleFact]` because it runs the work at two sizes and takes minutes.
 The gate keeps `SourceApprovalTests.EachChapterIsReadAndWrittenOnceAnApplyAlsoWhenItEditsChaptersThatHaveApprovals`,
@@ -70,7 +71,7 @@ finishes with a known peak.
 
 ```
 $env:MOTIF_SLOW_SCALE = '1'
-./test.ps1 -All -Project SIL.Motif.Tests.Commands -Filter 'FullyQualifiedName~SourcePassageQueryTests.CebSizedIndexReportsWarmPageAndPendingPublicationCosts|FullyQualifiedName~SourceApprovalTests.TenThousandApprovalsInOneApplyDoLinearWork'
+./test.ps1 -All -Project SIL.Motif.Tests.Commands -Filter 'FullyQualifiedName~SourcePassageQueryTests.CebSizedIndexReportsWarmPageAndPendingPublicationCosts|FullyQualifiedName~SourceApprovalTests.TenThousandApprovalsInOneApplyDoLinearWork|FullyQualifiedName~PrerequisiteFootprintTests.ADryRunOfTwentyThousandCreatingOperationsDoesLinearWork'
 ./test.ps1 -All -Project SIL.Motif.Tests.Commands -Filter 'FullyQualifiedName~ProposalDifferenceCommandsTests.ProducingADifferenceOverALargeWordListReportsMemoryAndRows'   # the Difference measurement, by hand only
 ```
 
