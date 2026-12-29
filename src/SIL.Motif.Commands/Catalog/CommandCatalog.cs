@@ -2624,6 +2624,35 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("by", "<name>"),
                 ])),
         },
+        // Not MCP tools yet: the decisions file's shape is being tried on the command line first.
+        new CommandDescriptor("word-decision import", typeof(ImportWordDecisionsRequest),
+            typeof(ImportWordDecisionsResponse), CommandSurface.Released, AgentClass.Draft)
+        {
+            ExposeAsAgentTool = false,
+            Cli = CliCommandMetadata.FromSyntax("Commands", "word-decision", new CliCommandSyntax(
+                "word-decision import",
+                [
+                    CliCommandSyntax.Pos("<file.jsonl>", required: true),
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Opt("source", "<id>"),
+                    CliCommandSyntax.Opt("draft", "<name>"),
+                    CliCommandSyntax.Flag("strict"),
+                    CliCommandSyntax.Opt("report", "<file.jsonl>"),
+                ])),
+        },
+        new CommandDescriptor("word-decision export", typeof(ExportWordDecisionsRequest),
+            typeof(ExportWordDecisionsResponse), CommandSurface.Released, AgentClass.Read)
+        {
+            ExposeAsAgentTool = false,
+            Cli = CliCommandMetadata.FromSyntax("Commands", "word-decision", new CliCommandSyntax(
+                "word-decision export",
+                [
+                    CliCommandSyntax.Pos("<file.jsonl>", required: true),
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Opt("from", "store", required: true),
+                    CliCommandSyntax.Flag("force"),
+                ])),
+        },
         new CommandDescriptor("wordform undispose", typeof(UndisposeWordFormsRequest), typeof(UndisposeFormsResponse),
             CommandSurface.Released, AgentClass.Draft)
         {

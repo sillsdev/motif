@@ -290,6 +290,8 @@ trial: motif trial --project <fwdata> <proposalId> [--scope auto|affected|all] [
 undefer: motif undefer --project <fwdata> <proposalId> [--json]
 warnings: motif warnings --project <fwdata> [--proposal <id>] [--kind <code>] [--left-out] [--limit <1-200>] [--cursor <c>] [--out <file> [--force]] [--json]
 withdraw: motif withdraw --proposal <id> --project <fwdata> [--json]
+word-decision export: motif word-decision export <file.jsonl> --project <fwdata> --from store [--force] [--json]
+word-decision import: motif word-decision import <file.jsonl> --project <fwdata> [--source <id>] [--draft <name>] [--strict] [--report <file.jsonl>] [--json]
 wordform dispose: motif wordform dispose <form>... --project <fwdata> --as name|loan|other-language|abbreviation|numeral|non-word|misspelling --evidence <text> [--intended <form>] [--replace] [--by <name>] [--json] OR motif wordform dispose --from-file <path> --project <fwdata> [--format tsv|jsonl|ledger|json] [--replace] [--dry-run] [--by <name>] [--json]
 wordform dispose --from-file: motif wordform dispose --from-file <path> --project <fwdata> [--format tsv|jsonl|ledger|json] [--replace] [--dry-run] [--by <name>] [--json]
 wordform undispose: motif wordform undispose <form>... --project <fwdata> [--reason <text>] [--by <name>] [--json]

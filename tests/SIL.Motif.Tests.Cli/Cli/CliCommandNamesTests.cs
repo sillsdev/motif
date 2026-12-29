@@ -31,6 +31,7 @@ public sealed class CliCommandNamesTests
     [InlineData("current", new[] { "set", "src" }, new[] { "clear=true" }, "current set --clear")]
     [InlineData("project", new[] { "tag" }, new[] { "set=t" }, "project tag --set")]
     [InlineData("wordform", new[] { "dispose" }, new[] { "from-file=f.tsv" }, "wordform dispose --from-file")]
+    [InlineData("word-decision", new[] { "import", "d.jsonl" }, new string[0], "word-decision import")]
     [InlineData("report", new string[0], new[] { "list-kinds=true" }, "report --list-kinds")]
     public void MultiWordAndFlagVariantsResolveFromTheCatalog(
         string verb, string[] positionals, string[] flagPairs, string expected)

@@ -28,6 +28,7 @@ internal static class ComposerVerbNames
         [AddSetGlossComposer] = "add-set-gloss",
         [AddDeleteLexemeFormComposer] = "add-delete-lexeme-form",
         [PromoteGlossComposer] = "promote-gloss",
+        ["word-decisions"] = "word-decision import",
         ["AnalysisChange"] = "pending-changes",
         ["AnswerChange"] = "compose-edit-analysis-decision",
         ["ImportLexiconDocument"] = "import lexicon-document",

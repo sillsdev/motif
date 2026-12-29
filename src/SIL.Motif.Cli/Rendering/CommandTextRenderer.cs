@@ -213,6 +213,8 @@ public static class CommandTextRenderer
             CoverageResponse r => WithReceipt(CoverageRenderer.Render(r), r.Out),
             DisposeFormsResponse r => DispositionRenderer.RenderDisposed(r),
             DisposeFromFileResponse r => DispositionRenderer.RenderFromFile(r),
+            ImportWordDecisionsResponse r => WordDecisionRenderer.RenderImport(r),
+            ExportWordDecisionsResponse r => WordDecisionRenderer.RenderExport(r),
             UndisposeFormsResponse r => DispositionRenderer.RenderUndisposed(r),
             ShowDispositionResponse r => DispositionRenderer.RenderShown(r),
             ListDispositionsResponse r => DispositionRenderer.RenderListed(r),

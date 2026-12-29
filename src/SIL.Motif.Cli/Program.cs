@@ -3522,6 +3522,39 @@ try
             break;
         }
 
+        case "word-decision":
+        {
+            var decisionCommand = positionals.Count > 0 ? positionals[0] : "";
+            if (decisionCommand is not ("import" or "export"))
+                return Usage("Usage: motif word-decision (import | export) <file.jsonl> --project <fwdata>", asJson);
+            var name = "word-decision " + decisionCommand;
+            var decisionParsed = CliOptionParser.Parse(SyntaxFor(name), rest, commandWordCount: 1);
+            if (!decisionParsed.Ok || decisionParsed.Positionals.Count != 1)
+                return Usage(UsageLineFor(name), asJson);
+            var file = decisionParsed.Positionals[0];
+            var decisionProject = decisionParsed.GetValue("project")!;
+            if (decisionCommand == "export")
+            {
+                result = RenderCommand(SIL.Motif.Commands.Decisions.WordDecisionCommands.Export(
+                    new ExportWordDecisionsRequest(decisionProject, file, decisionParsed.GetValue("from")!,
+                        decisionParsed.GetFlag("force")), actor));
+                break;
+            }
+            if (decisionParsed.GetFlag("strict") && !decisionParsed.HasOption("draft"))
+                return Usage("--strict needs --draft.", asJson);
+            var imported = SIL.Motif.Commands.Decisions.WordDecisionCommands.Import(new ImportWordDecisionsRequest(
+                decisionProject, file, decisionParsed.GetValue("source"), decisionParsed.GetValue("draft"),
+                decisionParsed.GetFlag("strict"), decisionParsed.GetValue("report")), actor);
+            result = RenderCommand(imported);
+            // The counts are the answer, so the tail prints them to stdout although some row was refused.
+            if (imported.Value is { Counts.Refused: > 0 })
+            {
+                resultsOnStdout = true;
+                result = result with { ExitCode = FailureEnvelope.ExitCodeFor(FailureReason.Refused), Reason = FailureReason.Refused };
+            }
+            break;
+        }
+
         case "coverage":
         {
             var coverageUsage = UsageLineFor("coverage");

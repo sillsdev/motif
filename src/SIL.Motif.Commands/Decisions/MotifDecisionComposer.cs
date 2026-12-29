@@ -41,8 +41,10 @@ public sealed record MotifWritten(CanonicalId Text, CanonicalId Paragraph);
 /// <param name="Decisions">The decisions.</param>
 /// <param name="AnalysisWritingSystem">The writing system of the Notes; the project default when null.</param>
 /// <param name="WrittenBefore">What Motif has written; a paragraph of these the project lacks was removed by a person.</param>
+/// <param name="Elsewhere">Decisions of other Sources in the same batch, whose withdrawals bar these too.</param>
 public sealed record MotifDecisionIntent(string Source, string WritingSystem, IReadOnlyList<MotifDecision> Decisions,
-    string? AnalysisWritingSystem = null, IReadOnlyList<MotifWritten>? WrittenBefore = null);
+    string? AnalysisWritingSystem = null, IReadOnlyList<MotifWritten>? WrittenBefore = null,
+    IReadOnlyList<MotifDecision>? Elsewhere = null);
 
 /// <summary>What composing did about one decision.</summary>
 public enum MotifDecisionState
@@ -198,6 +200,9 @@ public static class MotifDecisionComposer
         foreach (var index in Enumerable.Range(0, decisions.Count)
                      .Where(at => answers[at]?.State is not (MotifDecisionState.Refused or MotifDecisionState.Gone)))
             standing.Bar(decisions[index]);
+        var own = decisions.Select(decision => decision.Key).ToHashSet(StringComparer.Ordinal);
+        foreach (var other in intent.Elsewhere ?? [])
+            if (!own.Contains(other.Key)) standing.Bar(other);
         // A person's decisions are judged first, so an agent's cannot stand against one in the same batch.
         foreach (var index in DecisionStanding.OldestFirst(fresh, at => decisions[at])
                      .OrderBy(at => decisions[at].ByAgent).ToArray())
