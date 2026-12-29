@@ -2059,7 +2059,7 @@ public sealed class OperationParityTests(
         }
 
         Assert.Equal(left, right);
-        Assert.Equal(UnlistedRemovals.GetValueOrDefault(name, []), unlisted);
+        Assert.Empty(unlisted);
     }
 
     private static Guid[] VanishedBy(LcmCache cache, OperationEnvelope[] operations)
@@ -2069,12 +2069,6 @@ public sealed class OperationParityTests(
         ApplyOperations(cache, operations);
         return before.Except(repository.AllInstances().Select(item => item.Guid)).ToArray();
     }
-
-    // What an Apply removes today without its Dry Run listing it; a new entry here is a product defect.
-    private static readonly Dictionary<string, string[]> UnlistedRemovals = new(StringComparer.Ordinal)
-    {
-        ["field-edits-StTxtPara-clear"] = ["Segment"],
-    };
 
     // Listing an object as removed also lists everything it owns.
     private static string[] NotListedByDryRun(string workPath, OperationEnvelope[] operations, Guid[] vanished)
