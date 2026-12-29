@@ -1596,7 +1596,7 @@ public sealed partial class ReviewReportRepository
         FindingRow finding => finding with { Group = Clip(finding.Group), Tier = Clip(finding.Tier) },
         EffectRow effect => effect with { Summary = Clip(effect.Summary) },
         EvidenceRow evidence => evidence with { Limitations = [] },
-        ReadingRow reading => reading with { Morphs = [], ExpectationIds = [], SourceRefs = [], Signature = null },
+        ReadingRow reading => reading with { Morphs = [], Occurrences = null, ExpectationIds = [], SourceRefs = [], Signature = null },
         ExpectationRow expectation => expectation with { SourceRefs = [] },
         SourceRow source => source with { Excerpt = source.Excerpt is null ? null : Clip(source.Excerpt), ExcerptComplete = false },
         SetRow set => set with { Name = Clip(set.Name), Links = [] },
