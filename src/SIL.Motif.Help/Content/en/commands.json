@@ -1600,8 +1600,7 @@
     "goals": [
       "Let a compound rule's non-head carry affixes",
       "Let one compound rule apply twice in a word",
-      "Change the category of a compound rule's left or right member",
-      "Limit an existing compound rule's members to tagged stems",
+      "Change which category or tagged stems a compound rule's left or right member accepts",
       "Switch a compound rule off, or back on"
     ],
     "guides": [
