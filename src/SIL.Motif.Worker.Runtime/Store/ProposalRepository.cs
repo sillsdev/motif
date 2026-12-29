@@ -357,6 +357,44 @@ public sealed class ProposalRepository : IProposalRepository
         return ids;
     }
 
+    /// <summary>
+    /// Every Proposal in id order without its content, with where that content is stored: the current revision, or
+    /// the Draft's own. The row id is null when the content is absent or not stored as its column should hold it.
+    /// </summary>
+    internal IReadOnlyList<ProposalContentHeader> ListContentHeaders(SqliteConnection connection,
+        SqliteTransaction transaction)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            SELECT p.ProposalId, p.CurrentIntentDigest, NULL, p.Status, p.Label, p.Rationale, p.SupersededBy,
+                   p.AnchorJson, p.ArchivedUtc, p.DraftName, NULL, p.Role,
+                   p.RationaleIntentDigest, p.RationaleUpdatedUtc,
+                   CASE WHEN p.DraftName IS NULL THEN CASE WHEN typeof(r.ProposalJson) = 'blob' THEN r.rowid END
+                        WHEN typeof(p.DraftJson) = 'text' THEN p.rowid END
+            FROM Proposals p LEFT JOIN ProposalRevisions r ON r.ProposalId = p.ProposalId
+                AND r.IntentDigest = p.CurrentIntentDigest
+            ORDER BY p.ProposalId;
+            """;
+        using var reader = command.ExecuteReader();
+        var headers = new List<ProposalContentHeader>();
+        while (reader.Read())
+        {
+            var draftName = reader.IsDBNull(9) ? null : reader.GetString(9);
+            var record = new ProposalRecord(CanonicalId.Parse(reader.GetString(0)), Text(reader, 1), null,
+                reader.GetString(3), Text(reader, 4), Text(reader, 5), Text(reader, 6), null, Text(reader, 7),
+                Text(reader, 8), draftName, null)
+            {
+                RationaleIntentDigest = Text(reader, 12), RationaleUpdatedUtc = Text(reader, 13),
+            };
+            headers.Add(new ProposalContentHeader(record,
+                draftName is null ? "ProposalRevisions" : "Proposals",
+                draftName is null ? "ProposalJson" : "DraftJson",
+                reader.IsDBNull(14) ? null : reader.GetInt64(14)));
+        }
+        return headers;
+    }
+
     /// <inheritdoc />
     public void SaveRevision(ProposalRevisionRecord revision, string createdBy)
     {
@@ -1545,6 +1583,9 @@ public sealed class ProposalRepository : IProposalRepository
 
     private static DateTimeOffset? ParseNullableUtc(string? value) => value is null ? null : DateTimeOffset.Parse(value, CultureInfo.InvariantCulture);
 }
+
+/// <summary>A Proposal without its content, and the column and row that hold the content.</summary>
+internal sealed record ProposalContentHeader(ProposalRecord Record, string Table, string Column, long? ContentRowId);
 
 /// <summary>What a guarded status write did: whether it moved the Proposal, and the status it left it in.</summary>
 /// <param name="Moved">True when the Proposal was in an allowed origin status and now has the new one.</param>
