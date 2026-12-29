@@ -430,7 +430,7 @@ public sealed partial class ProposalDifferenceCommandsTests
     }
 
     [Fact]
-    public void BestEffortQueuesWithAWarningAndRequiredRefusesWhenTheBaselineCannotBeAssessed()
+    public void ATrialWhoseBaselineCannotBeMeasuredDoesNotStart()
     {
         using var fixture = new Fixture(_shared, noBaselineIds: true);
         var request = new SIL.Motif.Commands.Requests.EnqueueTrialRequest(fixture.ProjectPath, "1.0", fixture.ProposalId,
@@ -438,14 +438,11 @@ public sealed partial class ProposalDifferenceCommandsTests
         Func<IReadOnlyList<string>, CommandOutcome<AssessCommandResponse>> broken =
             _ => throw new InvalidOperationException("no parser");
 
-        var required = TrialWorkflow.Enqueue(request, broken, BaselineMode.Required);
-        var bestEffort = TrialWorkflow.Enqueue(request, broken, BaselineMode.BestEffort);
+        var refused = TrialWorkflow.Enqueue(request, broken, BaselineMode.BestEffort);
 
-        Assert.Equal("difference.no-before", required.Refusal!.Code);
-        Assert.Contains("no parser", required.Refusal.Message);
-        Assert.True(bestEffort.Succeeded, bestEffort.Refusal?.Message);
-        Assert.Equal("no parser", bestEffort.Value!.BaselineWarning);
-        Assert.Single(new JobRepository(fixture.Database)
+        Assert.Equal(RefusalCodes.TrialBaselineUnavailable, refused.Refusal?.Code);
+        Assert.Contains("no parser", refused.Refusal!.Message);
+        Assert.DoesNotContain(new JobRepository(fixture.Database)
             .ListByProjectAndKind(ProjectWorkspaceKey.Compute(fixture.Project), TrialJobHandler.TrialKind),
             job => job.JobId != "trial-1");
     }
@@ -473,23 +470,43 @@ public sealed partial class ProposalDifferenceCommandsTests
     }
 
     [Theory]
-    [InlineData(BaselineMode.BestEffort)]
-    [InlineData(BaselineMode.Required)]
-    public void AStoppedBeforeAssessmentRecordsAStoppedTrial(BaselineMode mode)
+    [InlineData(RefusalCodes.AssessmentStoppedByBudget, FailureReason.StoppedByBudget)]
+    [InlineData(RefusalCodes.AssessParserKilled, FailureReason.Refused)]
+    public void ABeforeSideStoppedBeforeAnyWordHadAResultDoesNotStartTheTrial(string code, FailureReason reason)
     {
         using var fixture = new Fixture(_shared, noBaselineIds: true);
         var request = new SIL.Motif.Commands.Requests.EnqueueTrialRequest(fixture.ProjectPath, "1.0", fixture.ProposalId,
             Words: ["sita"]);
         Func<IReadOnlyList<string>, CommandOutcome<AssessCommandResponse>> stopped = _ =>
-            CommandOutcome<AssessCommandResponse>.Refused(new Refusal(RefusalCodes.AssessmentStoppedByBudget,
-                FailureReason.StoppedByBudget, "Parsing stopped at the time limit: 0 words done, 1 not done.",
+            CommandOutcome<AssessCommandResponse>.Refused(new Refusal(code, reason, "Parsing stopped.",
                 new Dictionary<string, string> { ["wordsDone"] = "0", ["wordsNotDone"] = "1" }));
-        var result = TrialWorkflow.Enqueue(request, stopped, mode);
+
+        var result = TrialWorkflow.Enqueue(request, stopped, BaselineMode.BestEffort);
+
+        Assert.Equal(code, result.Refusal?.Code);
+        Assert.StartsWith("Trial not started: no usable Baseline.", result.Refusal!.Message);
+        Assert.DoesNotContain(new JobRepository(fixture.Database)
+            .ListByProjectAndKind(ProjectWorkspaceKey.Compute(fixture.Project), TrialJobHandler.TrialKind),
+            job => job.JobId != "trial-1");
+    }
+
+    [Fact]
+    public void ABeforeSideStoppedAfterSomeWordsRecordsAStoppedTrial()
+    {
+        using var fixture = new Fixture(_shared, noBaselineIds: true);
+        var request = new SIL.Motif.Commands.Requests.EnqueueTrialRequest(fixture.ProjectPath, "1.0", fixture.ProposalId,
+            Words: ["sita", "mutu"]);
+        Func<IReadOnlyList<string>, CommandOutcome<AssessCommandResponse>> stopped = _ =>
+            CommandOutcome<AssessCommandResponse>.Refused(new Refusal(RefusalCodes.AssessmentStoppedByBudget,
+                FailureReason.StoppedByBudget, "Parsing stopped at the time limit: 1 words done, 1 not done.",
+                new Dictionary<string, string> { ["wordsDone"] = "1", ["wordsNotDone"] = "1" }));
+
+        var result = TrialWorkflow.Enqueue(request, stopped, BaselineMode.BestEffort);
+
         Assert.True(result.Succeeded, result.Refusal?.Message);
         var job = new JobRepository(fixture.Database).Get(result.Value!.Job.JobId)!;
         Assert.Equal(JobStatus.StoppedByBudget, job.Status);
         Assert.Contains("1 not done", job.ResultJson);
-        Assert.Null(result.Value.BaselineWarning);
     }
 
     [Fact]
