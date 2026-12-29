@@ -128,6 +128,20 @@ public static class MotifDecisionComposer
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(scratch);
         ArgumentNullException.ThrowIfNull(intent);
+        // A row that turns out unwritable records nothing for the rows equal to it, so they are composed again.
+        var unwritable = new HashSet<int>();
+        while (true)
+        {
+            var (plan, found) = Plan(cache, scratch, intent, unwritable);
+            if (found.Count == 0) return plan;
+            unwritable.UnionWith(found);
+        }
+    }
+
+    // The plan, and the rows that were left an equal row's decision to record and did not write it.
+    private static (MotifDecisionPlan Plan, IReadOnlyList<int> Unwritable) Plan(LcmCache cache, LcmCache scratch,
+        MotifDecisionIntent intent, IReadOnlySet<int> unwritable)
+    {
         var decisions = intent.Decisions.ToArray();
         string Of(MotifDecision decision) => decision.Source ?? intent.Source;
         if (decisions.Select(decision => (Of(decision), decision.Key)).Distinct().Count() != decisions.Length)
@@ -150,11 +164,13 @@ public static class MotifDecisionComposer
         var standing = DecisionStanding.Read(cache);
         var recordedBefore = (intent.NotesBefore ?? []).Select(DecisionStanding.Identity).OfType<string>()
             .ToHashSet(StringComparer.Ordinal);
-        var inBatch = new HashSet<string>(StringComparer.Ordinal);
+        var recording = new Dictionary<string, int>(StringComparer.Ordinal);
+        var equal = new List<(int Index, int Recording)>();
         var answers = new MotifDecisionAnswer[decisions.Length];
         var present = new Dictionary<(string Source, int Number), List<int>>();
         var fresh = new List<int>();
-        for (var index = 0; index < decisions.Length; index++)
+        // Rows that name their own Source go first, so a row without one finds what they record.
+        foreach (var index in Enumerable.Range(0, decisions.Length).OrderBy(at => decisions[at].AnySource))
         {
             var decision = decisions[index];
             if (decision.Decision is null)
@@ -182,15 +198,25 @@ public static class MotifDecisionComposer
                          writtenBefore.Contains(
                              MotifTextComposer.ParagraphIdentity(TextId(source, number), decision.Key))))
                 answers[index] = new(decision.Key, MotifDecisionState.Gone);
-            else if (!decision.AnySource) fresh.Add(index);
+            else if (!decision.AnySource)
+            {
+                fresh.Add(index);
+                if (!unwritable.Contains(index)) recording.TryAdd(DecisionStanding.Identity(Note(decision))!, index);
+            }
             else if (standing.Records(decision))
                 answers[index] = new(decision.Key, MotifDecisionState.AlreadyThere, "a Motif Text already records it");
             else if (DecisionStanding.Identity(Note(decision))! is var identity && recordedBefore.Contains(identity))
                 answers[index] = new(decision.Key, MotifDecisionState.Gone);
-            else if (!inBatch.Add(identity))
-                answers[index] = new(decision.Key, MotifDecisionState.AlreadyThere, "another row records it");
-            else fresh.Add(index);
+            else if (recording.TryGetValue(identity, out var other)) equal.Add((index, other));
+            else
+            {
+                fresh.Add(index);
+                if (!unwritable.Contains(index)) recording.Add(identity, index);
+            }
         }
+        // The order of the rows decides which of two decisions of one time counts.
+        fresh.Sort();
+        foreach (var rows in present.Values) rows.Sort();
 
         MotifTextPlan Compose(string source, int number, IReadOnlyList<int> indexes) => MotifTextComposer.Build(cache,
             scratch, new MotifTextIntent(source, number, MotifGenre.DecisionsTitle(source, number),
@@ -280,8 +306,8 @@ public static class MotifDecisionComposer
                 next += chunk.Length;
                 if (repository.TryGetObject(TextId(source, target).ToGuid(), out var into) &&
                     !MotifGenre.Holds((IText)into))
-                    return new(new Dictionary<MotifDecisionState, int>(), [], [], [], notices, [], [], [],
-                        TextId(source, target));
+                    return (new(new Dictionary<MotifDecisionState, int>(), [], [], [], notices, [], [], [],
+                        TextId(source, target)), []);
                 var plan = Compose(source, target, chunk);
                 // A sentence Motif picked is only context, so one FieldWorks splits differently is left out.
                 var split = chunk.Where((index, at) => decisions[index].SentencePicked &&
@@ -291,7 +317,6 @@ public static class MotifDecisionComposer
                     foreach (var index in split)
                         decisions[index] = decisions[index] with
                             { Sentence = null, Occurrence = 0, Place = null, SentencePicked = false };
-                    unsplit += split.Length;
                     plan = Compose(source, target, chunk);
                 }
                 var tags = new List<object>();
@@ -310,6 +335,7 @@ public static class MotifDecisionComposer
                     var word = paragraph.Word!;
                     answers[chunk[at]] = new(decision.Key, MotifDecisionState.Written);
                     added.Add((chunk[at], word));
+                    if (split.Contains(chunk[at])) unsplit++;
                     written.Add(new(plan.TextId, paragraph.Id));
                     paragraphIds.Add(paragraph.Id.Value);
                     tags.Add(new
@@ -329,6 +355,14 @@ public static class MotifDecisionComposer
             }
 
         }
+
+        var unrecorded = new List<int>();
+        foreach (var (index, other) in equal)
+            if (answers[other].State is MotifDecisionState.Written or MotifDecisionState.AlreadyThere)
+                answers[index] = new(decisions[index].Key, MotifDecisionState.AlreadyThere, "another row records it");
+            else unrecorded.Add(other);
+        if (unrecorded.Count > 0)
+            return (new(new Dictionary<MotifDecisionState, int>(), [], [], [], [], [], [], []), unrecorded);
 
         if (unsplit > 0)
             notices.Add($"Written without their sentence, which FieldWorks splits into words differently: {unsplit:N0}.");
@@ -350,8 +384,8 @@ public static class MotifDecisionComposer
             .ToDictionary(state => state, state => answers.Count(answer => answer.State == state));
         string[] Keys(MotifDecisionState state) =>
             [.. answers.Where(answer => answer.State == state).Select(answer => answer.Key)];
-        return new(counts, Keys(MotifDecisionState.Held), Keys(MotifDecisionState.Gone),
-            Words(MotifDecisionState.PersonDecided), notices, answers, written, operations);
+        return (new(counts, Keys(MotifDecisionState.Held), Keys(MotifDecisionState.Gone),
+            Words(MotifDecisionState.PersonDecided), notices, answers, written, operations), []);
     }
 
     /// <summary>What a written decision says when a newer one of another Source set the evaluation.</summary>

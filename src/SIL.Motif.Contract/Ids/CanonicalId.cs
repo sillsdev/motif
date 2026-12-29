@@ -99,10 +99,13 @@ public readonly struct CanonicalId : IEquatable<CanonicalId>
             id = FromGuid(guid, text.Substring(0, before));
             return true;
         }
-        if (Guid.TryParseExact(text, "N", out guid))
+        const int digits = 32;
+        var start = text.Length - digits;
+        if (start >= 0 && (start == 0 || !Uri.IsHexDigit(text[start - 1])) &&
+            Guid.TryParseExact(text.Substring(start), "N", out guid))
         {
             error = null;
-            id = FromGuid(guid);
+            id = FromGuid(guid, text.Substring(0, start));
             return true;
         }
 

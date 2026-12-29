@@ -242,7 +242,7 @@ public sealed class WordDecisionCommandTests
     [Fact]
     public void TheSameDecisionInTwoSourcesIsOneEvaluationAndAParagraphInEach()
     {
-        var file = FileOf(Right("sita"), Right("sita", extra: InSecond));
+        var file = FileOf(Right("sita", extra: "\"source\":\"LST\""), Right("sita", extra: InSecond));
         Assert.Equal(2, Import(file).Counts.Written);
 
         Apply(file, "two");
@@ -505,13 +505,79 @@ public sealed class WordDecisionCommandTests
         Assert.Equal(0, moved.Operations);
     }
 
-    private void ChangeFirstText(Action<IText> change)
+    [Fact]
+    public void ARowIsNotAlreadyThereForARefusedRowThatRecordsTheSameDecision()
+    {
+        var response = Import(FileOf(
+            Row("numeral", "tatu", extra: "\"id\":\"a\",\"sentence\":\"mutu sita.\""),
+            Row("numeral", "tatu", extra: "\"id\":\"b\"")));
+
+        Assert.Equal(1, response.Counts.Refused);
+        Assert.Equal(1, response.Counts.Written);
+        Assert.Equal(0, response.Counts.AlreadyThere);
+    }
+
+    [Fact]
+    public void ARowANewerDecisionOutdatesIsNotAlreadyThereForItsTwin()
+    {
+        var reading = $"\"reading\":[{{\"form\":\"{_form}\",\"msa\":\"{_msa}\"}}]";
+        Apply(FileOf(Row("withdrawn", "mutu", "person", "05", reading)), "first");
+
+        var older = Import(FileOf(Right("mutu", "agent", "02", "\"id\":\"a\""),
+            Right("mutu", "agent", "02", "\"id\":\"b\"")));
+
+        Assert.Equal(2, older.Counts.NewerStands);
+        Assert.Equal(0, older.Counts.AlreadyThere);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARowNamingItsSourceRecordsTheDecisionForTheSameRowWithoutOne(bool sourcedFirst)
+    {
+        string[] rows = [Row("numeral", "tatu"), Row("numeral", "tatu", extra: "\"source\":\"SEC\"")];
+
+        var response = Import(FileOf(sourcedFirst ? [rows[1], rows[0]] : rows));
+
+        Assert.Equal(1, response.Counts.Written);
+        Assert.Equal(1, response.Counts.AlreadyThere);
+    }
+
+    [Fact]
+    public void ARefusedRowIsNotCountedAsWrittenWithoutItsSentence()
+    {
+        var response = Import(FileOf(Row("numeral", "ta,tu",
+            extra: "\"sentence\":\"ta,tu mutu.\",\"place\":\"a.txt:1\",\"picked\":true")));
+
+        Assert.Equal(1, response.Counts.Refused);
+        Assert.DoesNotContain(response.Notices, notice => notice.StartsWith("Written without", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void NothingIsStagedWhenALaterSourcesTextLeftTheGenre()
+    {
+        Apply(FileOf(Row("numeral", "tatu"), Row("numeral", "nne", extra: "\"source\":\"SEC\"")), "first");
+        ChangeFirstText(text => text.GenresRC.Clear(), "SEC");
+        Assert.True(ProposalCommands.New(new NewDraftRequest(_project, Version, "more", "Decisions"), TestActors.Person)
+            .Succeeded);
+
+        var outcome = WordDecisionCommands.Import(new(_project,
+            FileOf(Row("numeral", "tano"), Row("numeral", "mbili", extra: "\"source\":\"SEC\"")), "LST", "more"),
+            TestActors.Person);
+
+        Assert.Equal(RefusalCodes.TextMotifGenreMissing, outcome.Refusal?.Code);
+        var draft = ProposalCommands.Show(new ShowProposalRequest(_project, Version, "more"), TestActors.Person);
+        Assert.True(draft.Succeeded, draft.Refusal?.Message);
+        Assert.Empty(draft.Value!.Operations);
+    }
+
+    private void ChangeFirstText(Action<IText> change, string source = "LST")
     {
         var loader = new FwDataProjectLoader();
         using var lease = ProjectApplyLease.TryAcquire(_project)!;
         using var cache = loader.LoadCacheForWrite(_project, lease);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => change((IText)cache.ServiceLocator
-            .GetInstance<ICmObjectRepository>().GetObject(MotifTextComposer.TextIdentity("LST", 1).ToGuid())));
+            .GetInstance<ICmObjectRepository>().GetObject(MotifTextComposer.TextIdentity(source, 1).ToGuid())));
         loader.Save(cache);
     }
 }

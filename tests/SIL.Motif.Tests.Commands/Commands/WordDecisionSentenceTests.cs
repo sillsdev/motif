@@ -19,6 +19,7 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Analysis;
 using SIL.Motif.Host.Assess;
+using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Store;
@@ -166,6 +167,28 @@ public sealed class WordDecisionSentenceTests
 
         Assert.Equal("tatu kitu mutu sita.", Of(rows["mutu"], "sentence"));
         Assert.Null(Of(rows["sita"], "sentence"));
+    }
+
+    [Fact]
+    public void AnExportLoadsTheSavedProjectOnceForItsApprovalsAndSentences()
+    {
+        var reading = new ParseAnalysis([new ParseMorph(Guid(_form), Guid(_msa), null, null)]);
+        Parsed(("sita", [reading]));
+        var signature = JsonSerializer.Serialize(new ReadingSignature(
+            [new ReadingMorpheme(null, null, [], ReadingSenseStatus.Unresolved, _msa, _form, null, true, null, [])]));
+        using (var database = ProjectMotifDatabase.Open(_project))
+            new CorpusWordOpinionRepository(database).Record([new CorpusWordOpinion(WordTypeKey.Of("sita"), "sita",
+                signature, CorpusWordOpinionAgents.Person, "approve", null, "a-proposal", null)], DateTime.UtcNow);
+        var loads = 0;
+        BaselineReadCache.LoadedForTests.Value = () => loads++;
+        try
+        {
+            var (rows, _) = Export();
+            Assert.Equal("tatu kitu mutu sita.", Of(rows["sita"], "sentence"));
+        }
+        finally { BaselineReadCache.LoadedForTests.Value = null; }
+
+        Assert.Equal(1, loads);
     }
 
     private void Approved(params (string Word, bool Same)[] analyses)

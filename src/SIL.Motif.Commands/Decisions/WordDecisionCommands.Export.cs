@@ -68,9 +68,11 @@ public static partial class WordDecisionCommands
                 if (page.Count == 0 || offset >= total) break;
             }
 
+            // Approvals and sentences are read from one load of one saved state.
+            using var saved = new SavedProjectRead(project);
             var opinions = new CorpusWordOpinionRepository(database);
             var standing = opinions.AllStanding().ToArray();
-            var onlyReading = OnlyReadings(database, project, standing.Select(item => item.Opinion).ToArray());
+            var onlyReading = OnlyReadings(database, project, saved, standing.Select(item => item.Opinion).ToArray());
             foreach (var (row, recorded) in standing)
             {
                 var morphemes = JsonSerializer.Deserialize<ReadingSignature>(row.Signature)!.Morphemes;
@@ -86,7 +88,7 @@ public static partial class WordDecisionCommands
             }
 
             var unreadSources = new List<string>();
-            var picked = Picked(project, found.Where(row => row.Sure).Select(row => row.Word).ToArray(), unreadSources);
+            var picked = Picked(project, saved, found.Where(row => row.Sure).Select(row => row.Word).ToArray(), unreadSources);
             var lines = new List<string>();
             var without = 0;
             foreach (var row in found)
@@ -125,7 +127,7 @@ public static partial class WordDecisionCommands
 
     // The words whose one decided reading is also the only one the stored parse gives and a person approved.
     private static IReadOnlySet<string> OnlyReadings(MotifDatabase database, ProjectLocator project,
-        IReadOnlyList<CorpusWordOpinion> opinions)
+        SavedProjectRead saved, IReadOnlyList<CorpusWordOpinion> opinions)
     {
         var only = new HashSet<string>(StringComparer.Ordinal);
         if (opinions.Count == 0) return only;
@@ -149,7 +151,7 @@ public static partial class WordDecisionCommands
                 only.Add(word.Key);
         }
         if (only.Count == 0) return only;
-        return ProjectReadCache.ReadSaved(project, (_, cache) =>
+        return saved.Read((_, cache) =>
         {
             only.RemoveWhere(word => ApprovedOtherwise(cache, word, parsed[word]));
             return only;
@@ -168,10 +170,10 @@ public static partial class WordDecisionCommands
     }
 
     private static IReadOnlyDictionary<string, SourceSentence> Picked(ProjectLocator project,
-        IReadOnlyList<string> words, List<string> unread)
+        SavedProjectRead saved, IReadOnlyList<string> words, List<string> unread)
     {
         if (words.Count == 0) return new Dictionary<string, SourceSentence>();
-        return ProjectReadCache.ReadSaved(project, (_, cache) => SentencePicker.Pick(words,
+        return saved.Read((_, cache) => SentencePicker.Pick(words,
             SourceSentences.Read(project, SourceList.Read(cache), unread), SourceApprovals.Tokeniser(cache)));
     }
 
