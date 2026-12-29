@@ -126,6 +126,12 @@ public abstract record PanGlossRequest
         /// </summary>
         internal Func<ParseInputs?, IReadOnlyList<string>?>? WordsIfStale { get; init; }
 
+        /// <summary>Called about once a second while the parser runs, with the run's folder, until it answers false.</summary>
+        internal Func<string, bool>? WhileRunning { get; init; }
+
+        /// <summary>Receives <see cref="ResumeKey"/> once it is known.</summary>
+        internal Action<string>? OnResumeKey { get; init; }
+
         /// <summary>Set while the batch holds the small lane: stops the parser when the lane's time is up.</summary>
         internal CancellationToken LaneBound { get; init; }
 

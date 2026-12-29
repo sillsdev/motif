@@ -159,8 +159,8 @@ public static class ProjectJobHandlers
         }
 
         foreach (var kind in handlers.Keys.ToArray())
-            handlers[kind] = NamingProject(project.FullFwDataPath, SilentWaitKinds.Contains(kind)
-                ? ReportingSlotWaits(kind, handlers[kind]) : handlers[kind]);
+            handlers[kind] = NamingProject(project.FullFwDataPath, ReportingGiveWay(SilentWaitKinds.Contains(kind)
+                ? ReportingSlotWaits(kind, handlers[kind]) : handlers[kind]));
 
         var loop = new JobRunnerLoop(new JobClaims(database, parserKey: ParserIdentity.KeyOf(options.ParserPath)), workspaceKey, ownerId: ownerId,
             lease: options.Lease, poll: TimeSpan.Zero, handlers: handlers);
@@ -212,6 +212,16 @@ public static class ProjectJobHandlers
         {
             var wait = job.ObserveParserWait(new JobStageProgress(stage, 1, 1, stage));
             using var observed = SIL.Motif.Host.PanGloss.PanGlossSlotWait.ObserveAdmissionWaits(wait.Observe);
+            return await handler(job, token).ConfigureAwait(false);
+        };
+
+    /// <summary>Publishes that a job's parse gave way, and that it goes on, for whoever waits for the job.</summary>
+    internal static JobRunnerLoop.Handler ReportingGiveWay(JobRunnerLoop.Handler handler) =>
+        async (job, token) =>
+        {
+            using var observed = SIL.Motif.Host.PanGloss.PanGlossSlotWait.ObserveGiveWay(away =>
+                job.PublishStageProgress(new JobStageProgress(
+                    away ? JobStageProgress.GaveWay : JobStageProgress.ParsingAgain, 1, 1)));
             return await handler(job, token).ConfigureAwait(false);
         };
 

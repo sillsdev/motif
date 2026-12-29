@@ -83,6 +83,8 @@ public static class JobWait
         var stallReported = false;
         JobStatusResponse? lastObserved = null;
         var elapsed = Stopwatch.StartNew();
+        var givenAway = new GivenAway();
+        TimeSpan Counted() => elapsed.Elapsed - givenAway.Total;
         while (true)
         {
             var status = await RunStoreAsync(Read, CancellationToken.None).ConfigureAwait(false);
@@ -92,7 +94,7 @@ public static class JobWait
                 // A busy store says nothing about the job: wait on until the lock clears or the wait limit.
                 if (cancellationToken.IsCancellationRequested)
                     return await CancelAndRefuseAsync(projectPath, jobId, version, progress).ConfigureAwait(false);
-                if (timeout is { } busyLimit && elapsed.Elapsed >= busyLimit)
+                if (timeout is { } busyLimit && Counted() >= busyLimit)
                     return lastObserved is { } seen
                         ? await WaitTimeoutAsync(projectPath, jobId, version, seen, busyLimit, cancelOnTimeout, progress,
                             storeBusy: true, startsJob: startsJob).ConfigureAwait(false)
@@ -104,6 +106,7 @@ public static class JobWait
 
             var value = status.Value!;
             lastObserved = value;
+            givenAway.Observe(value, elapsed.Elapsed);
             progress?.Report(value);
             if (value.Status is { } state && JobStateMachine.IsTerminal(state)) return status;
             if (cancellationToken.IsCancellationRequested)
@@ -120,13 +123,13 @@ public static class JobWait
                 stallReported = true;
                 reportStall(StallMessage(jobId, stallAfter, timeout, version));
             }
-            if (timeout is { } limit && elapsed.Elapsed >= limit)
+            if (timeout is { } limit && Counted() >= limit)
             {
                 return await WaitTimeoutAsync(projectPath, jobId, version, value, limit, cancelOnTimeout, progress,
                     startsJob: startsJob).ConfigureAwait(false);
             }
 
-            var delay = timeout is { } deadline ? deadline - elapsed.Elapsed : PollInterval;
+            var delay = timeout is { } deadline ? deadline - Counted() : PollInterval;
             if (delay < TimeSpan.Zero) delay = TimeSpan.Zero;
             try
             {
@@ -140,6 +143,28 @@ public static class JobWait
         }
     }
 
+    // The time a waiter saw the job stand aside for another parse, which counts against no wait limit.
+    internal sealed class GivenAway
+    {
+        private TimeSpan? _since;
+        private TimeSpan _before;
+        private TimeSpan _last;
+
+        internal TimeSpan Total => _before + (_since is { } since ? _last - since : TimeSpan.Zero);
+
+        internal void Observe(JobStatusResponse job, TimeSpan now)
+        {
+            _last = now;
+            if (job.StageProgress?.Stage == JobStageProgress.GaveWay)
+                _since ??= now;
+            else if (_since is { } since)
+            {
+                _before += now - since;
+                _since = null;
+            }
+        }
+    }
+
     private static async Task<CommandOutcome<JobStatusResponse>> WaitTerminalAsync(
         ShowJobRequest request, Func<CommandOutcome<JobStatusResponse>> read, IProgress<JobStatusResponse>? progress,
         CancellationToken caller, TimeSpan timeout, Action? wakeRunner, TimeSpan rewake, bool wakeImmediately,
@@ -149,9 +174,10 @@ public static class JobWait
         var started = Stopwatch.StartNew();
         var overall = timeout + cleanupBudget;
         using var deadline = new CancellationTokenSource(overall);
+        var givenAway = new GivenAway();
         using var callerStop = caller.Register(() =>
         {
-            var remaining = overall - started.Elapsed;
+            var remaining = overall + givenAway.Total - started.Elapsed;
             if (remaining <= TimeSpan.Zero) deadline.Cancel();
             else if (remaining > cleanupBudget)
             {
@@ -169,7 +195,7 @@ public static class JobWait
         {
             while (true)
             {
-                var stopping = caller.IsCancellationRequested || started.Elapsed >= timeout;
+                var stopping = caller.IsCancellationRequested || started.Elapsed - givenAway.Total >= timeout;
                 var phase = stopping ? deadline.Token : normalWait.Token;
                 try
                 {
@@ -184,6 +210,14 @@ public static class JobWait
                         }
                         validated = true;
                         last = observed.Value!;
+                        givenAway.Observe(last, started.Elapsed);
+                        var left = timeout + givenAway.Total - started.Elapsed;
+                        // Time the job gave to another run moves both timers on, unless one has already begun to stop.
+                        if (left > TimeSpan.Zero && !caller.IsCancellationRequested && !normalWait.IsCancellationRequested)
+                        {
+                            normalWait.CancelAfter(left);
+                            deadline.CancelAfter(left + cleanupBudget);
+                        }
                         progress?.Report(last);
                     }
 

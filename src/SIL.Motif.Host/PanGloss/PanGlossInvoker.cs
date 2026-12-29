@@ -142,6 +142,8 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
         var jobClass = JobClassFor(request);
         if (jobClass == PanGlossJobClass.Small && request is PanGlossRequest.Batch batch)
             return await RunSmallBatchAsync(batch, label, cap, wallClockCap, cancellationToken).ConfigureAwait(false);
+        if (request is PanGlossRequest.Batch corpus && jobClass == PanGlossJobClass.Batch)
+            return await AdmitBatchAsync(corpus, label, cap, cancellationToken).ConfigureAwait(false);
         var ran = false;
         var outcome = await AdmitAsync(request, label, cap, jobClass, cancellationToken, onParserRan: () => ran = true)
             .ConfigureAwait(false);
@@ -553,6 +555,7 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
                             ResumeKey = ParseResumeStore.Key(importedSnapshot?.SnapshotSha256 ?? sourceDigest,
                                 executableDigest, batch),
                         };
+                    if (((PanGlossRequest.Batch)request).ResumeKey is { } resumable) batch.OnResumeKey?.Invoke(resumable);
                 }
                 if (request is PanGlossRequest.Batch laneBatch && (laneBatch.WordsFor ?? (object?)laneBatch.WordsIfStale) is not null)
                 {
@@ -603,6 +606,7 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
                     executablePath: MachineScope.FullPath(executable))
                 : null;
             var checkpointTask = Task.CompletedTask;
+            var turnTask = Task.CompletedTask;
             var startInfo = new ProcessStartInfo(executable);
             request.AddArguments(startInfo, scratch);
             var spec = new ProcessSpec(executable, [.. startInfo.ArgumentList])
@@ -620,6 +624,8 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
                             checkpointer.Check, progressStop.Token);
                     if (request is PanGlossRequest.Batch dispatched)
                         dispatched.OnDispatched?.Invoke(dispatched.Words, executableDigest);
+                    if (request is PanGlossRequest.Batch { WhileRunning: { } running })
+                        turnTask = containment.Lane.Watch("batchturn", TurnCheck, () => running(scratch), progressStop.Token);
                     if (request is PanGlossRequest.Batch { OnProgress: not null } progressing)
                         progressTask = MonitorBatchProgressAsync(progressing, Path.Combine(scratch, "out.tsv"), progressStop.Token);
                 },
@@ -632,6 +638,7 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
                 await progressTask.ConfigureAwait(false);
                 await stallTask.ConfigureAwait(false);
                 await checkpointTask.ConfigureAwait(false);
+                await turnTask.ConfigureAwait(false);
             }
 
             try

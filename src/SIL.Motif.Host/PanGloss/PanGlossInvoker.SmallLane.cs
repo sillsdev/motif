@@ -93,23 +93,28 @@ public sealed partial class PanGlossInvoker
         PanGlossRequest next = rest;
         if (Prepare(ref next, label, wallClockCap, out _) is { } early) return early;
         // The whole batch's deadline, as every word may have to be parsed again.
-        var outcome = await AdmitAsync(next, label, cap, PanGlossJobClass.Batch, cancellationToken)
+        var outcome = await AdmitBatchAsync((PanGlossRequest.Batch)next, label, cap, cancellationToken)
             .ConfigureAwait(false);
         if (done == 0 || outcome is not PanGlossOutcome.Completed completed) return outcome;
         // A run that stages no evidence has no check of its own that its files held still until it ended.
         if (batch.ArtifactDirectory is null && ParseInputs.TryRead(_executable!, batch) != resumed)
         {
             TellDropped(batch.Words.Count);
-            return await AdmitAsync(batch, label, cap, PanGlossJobClass.Batch, cancellationToken)
-                .ConfigureAwait(false);
+            return await AdmitBatchAsync(batch, label, cap, cancellationToken).ConfigureAwait(false);
         }
+        return Joined(finished, completed, remaining, "in the small lane");
+    }
+
+    private static PanGlossOutcome Joined(FinishedRows finished, PanGlossOutcome.Completed completed,
+        IReadOnlyList<int> remaining, string where)
+    {
         try { return finished.Merge(completed, remaining); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
             or JsonException)
         {
             completed.ArtifactLease?.Dispose();
             return new PanGlossOutcome.Incomplete(
-                "The words finished in the small lane could not be joined to the rest: " + exception.Message,
+                $"The words finished {where} could not be joined to the rest: " + exception.Message,
                 completed.StandardError)
             { Cause = PanGlossIncompleteCause.Infrastructure };
         }
@@ -148,10 +153,23 @@ public sealed partial class PanGlossInvoker
 
         internal bool Has(int index) => _rows.ContainsKey(index);
 
+        internal int Count => _rows.Count;
+
+        internal IEnumerable<int> Indices => _rows.Keys;
+
+        /// <summary>The finished words a limit stopped, for progress to go on naming them.</summary>
+        internal IReadOnlyList<StoppedParseWord> Stopped { get; set; } = [];
+
         internal void Clear() => _rows.Clear();
 
-        internal void Read(string folder)
+        /// <summary>
+        /// Adds the rows a stopped run finished. <paramref name="positions"/> gives each of the run's words its place
+        /// in this batch, when it ran only some of them.
+        /// </summary>
+        internal void Read(string folder, IReadOnlyList<int>? positions = null)
         {
+            var read = new Dictionary<int, (string Tsv, string? Analysis)>();
+            var count = positions?.Count ?? batch.Words.Count;
             try
             {
                 var analyses = new Dictionary<int, string>();
@@ -166,22 +184,47 @@ public sealed partial class PanGlossInvoker
                 if (!File.Exists(tsvPath)) return;
                 foreach (var line in TerminatedLines(File.ReadAllText(tsvPath)))
                 {
-                    if (ResultRow(line) is not { } row || row.Index >= batch.Words.Count ||
-                        row.Columns[1] != batch.Words[row.Index]) continue;
+                    if (ResultRow(line) is not { } row || row.Index >= count) continue;
+                    var place = positions?[row.Index] ?? row.Index;
+                    if (row.Columns[1] != batch.Words[place]) continue;
                     if (row.Columns[3] == "NOTPARSED")
                     {
                         _rows.Clear();
                         return;
                     }
-                    if (!batch.CollectAnalyses) _rows[row.Index] = (line, null);
-                    else if (analyses.TryGetValue(row.Index, out var analysis)) _rows[row.Index] = (line, analysis);
+                    row.Columns[0] = place.ToString(CultureInfo.InvariantCulture);
+                    var tsv = string.Join('\t', row.Columns);
+                    if (!batch.CollectAnalyses) read[place] = (tsv, null);
+                    else if (analyses.TryGetValue(row.Index, out var analysis))
+                        read[place] = (tsv, ParseResumeStore.RewriteAnalysisIndex(analysis, place));
                 }
             }
             // What cannot be read is parsed again.
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                _rows.Clear();
+                return;
             }
+            foreach (var (place, row) in read) _rows[place] = row;
+        }
+
+        /// <summary>The finished words' morphology, for a caller that keeps what an interrupted run parsed.</summary>
+        internal List<SIL.Motif.Contract.Responses.ParseWordEvidence> Evidence()
+        {
+            var evidence = new List<SIL.Motif.Contract.Responses.ParseWordEvidence>();
+            var guidPool = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var (index, row) in _rows.OrderBy(pair => pair.Key))
+            {
+                if (row.Analysis is null) continue;
+                try
+                {
+                    if (SIL.Motif.Host.Parser.ParseMorphEvidence.Deserialize(row.Analysis) is { } word)
+                        evidence.Add(SIL.Motif.Host.Parser.ParseMorphEvidence.ValidateAndInternRow(
+                            word, index, word.Word, guidPool));
+                }
+                catch (Exception exception) when (exception is JsonException or InvalidDataException
+                    or NotSupportedException) { }
+            }
+            return evidence;
         }
 
         /// <summary>Writes the finished rows into the rest's result, in the whole batch's word order.</summary>

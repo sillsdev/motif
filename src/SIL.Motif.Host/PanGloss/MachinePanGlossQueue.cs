@@ -126,6 +126,15 @@ public sealed class MachinePanGlossQueue : IDisposable
         return held;
     }
 
+    /// <summary>Whether a run is in the line for a whole-corpus slot now.</summary>
+    internal bool AnotherRunWaits() => _batchLane.Line?.Ahead(null, out _) > 0;
+
+    /// <summary>
+    /// Frees the slots held by this async flow's lease scope, which stays open: its next batch job queues for them again.
+    /// </summary>
+    internal ValueTask YieldHeldBatchLeaseAsync() =>
+        AmbientBatchLease.Value is { } held && ReferenceEquals(held.Queue, this) ? held.YieldAsync() : default;
+
     /// <summary>
     /// Queues <paramref name="work"/> under <paramref name="jobId"/> and returns its result once the
     /// job has been admitted to a machine slot and has run to completion.
@@ -756,10 +765,12 @@ public sealed class MachinePanGlossQueue : IDisposable
         {
             // Restore synchronously so the caller's ExecutionContext drops this scope immediately.
             AmbientBatchLease.Value = previous;
-            return ReleaseAsync();
+            return ReleaseAsync(close: true);
         }
 
-        private async ValueTask ReleaseAsync()
+        public ValueTask YieldAsync() => ReleaseAsync(close: false);
+
+        private async ValueTask ReleaseAsync(bool close)
         {
             await SerialGate.WaitAsync().ConfigureAwait(false);
             MachineSlotLease? lease;
@@ -769,7 +780,7 @@ public sealed class MachinePanGlossQueue : IDisposable
                 lock (Gate)
                 {
                     if (Disposed) return;
-                    Disposed = true;
+                    Disposed = close;
                     lease = Lease;
                     output = _output;
                     Lease = null;

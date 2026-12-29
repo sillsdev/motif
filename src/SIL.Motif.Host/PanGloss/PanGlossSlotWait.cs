@@ -108,6 +108,45 @@ public static class PanGlossSlotWait
         _ => CommandPatience,
     };
 
+    private static readonly AsyncLocal<Action<bool>?> AmbientGiveWayObserver = new();
+
+    /// <summary>Told true when a run in this async flow gives its slot up, and false when it parses again.</summary>
+    internal static Action<bool>? CurrentGiveWayObserver => AmbientGiveWayObserver.Value;
+
+    /// <summary>Observes every run in this async flow that gives way, until disposed.</summary>
+    internal static IDisposable ObserveGiveWay(Action<bool> observer)
+    {
+        var previous = AmbientGiveWayObserver.Value;
+        AmbientGiveWayObserver.Value = observer;
+        return new RestoreGiveWayObserver(previous);
+    }
+
+    /// <summary>
+    /// For the wait to get a slot back after giving way, until disposed: a job's patience whoever the caller is, and no
+    /// limit of the caller's, so that having given way does not end the run.
+    /// </summary>
+    internal static IDisposable Rejoin()
+    {
+        var previous = Ambient.Value;
+        var waiter = WaitAsJob();
+        Ambient.Value = previous is null ? null : previous with { Allowance = null };
+        return new RestoreRejoin(previous, waiter);
+    }
+
+    private sealed class RestoreRejoin(Scope? previous, IDisposable waiter) : IDisposable
+    {
+        public void Dispose()
+        {
+            Ambient.Value = previous;
+            waiter.Dispose();
+        }
+    }
+
+    private sealed class RestoreGiveWayObserver(Action<bool>? previous) : IDisposable
+    {
+        public void Dispose() => AmbientGiveWayObserver.Value = previous;
+    }
+
     /// <summary>Gives waits begun in this async flow a job's patience until disposed.</summary>
     internal static IDisposable WaitAsJob() => WaitAs(PanGlossWaiter.Job);
 
