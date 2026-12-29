@@ -22,41 +22,29 @@ public static class ProposalContentStore
     /// <summary>True for a file name this store wrote.</summary>
     internal static bool Owns(string fileName) => fileName.EndsWith(Suffix, StringComparison.Ordinal);
 
-    /// <summary>
-    /// Makes the content present and returns the reference to it. Content already stored intact is not written again.
-    /// The file is written aside, flushed and renamed, so a job that names it never finds part of it.
-    /// </summary>
+    /// <summary>Makes the content present and returns the reference to it.</summary>
     public static ProposalRevisionReference Write(MotifDatabase database, FrozenProposalRevision revision)
+    {
+        var prepared = Prepare(database, revision);
+        prepared.Keep();
+        return prepared.Reference;
+    }
+
+    /// <summary>Compresses the content ahead of time, so that keeping it under a lock only compares or writes bytes.</summary>
+    public static PreparedProposalContent Prepare(MotifDatabase database, FrozenProposalRevision revision)
     {
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(revision);
         var reference = ProposalRevisionReference.Of(revision);
-        var path = PathOf(database, reference);
-        if (File.Exists(path) && ReadIntact(path, reference) is not null)
-        {
-            // A release spares a recently touched file, which covers the moment before the naming job is stored.
-            File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
-            return reference;
-        }
-        var directory = Path.GetDirectoryName(path)!;
-        Directory.CreateDirectory(directory);
-        var temporary = Path.Combine(directory, $"{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
-        try
-        {
-            using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write))
-            {
-                using (var gzip = new GZipStream(output, CompressionLevel.Optimal, leaveOpen: true))
-                    gzip.Write(Encoding.UTF8.GetBytes(revision.ProposalJson));
-                output.Flush(flushToDisk: true);
-            }
-            File.Move(temporary, path, overwrite: true);
-        }
-        finally
-        {
-            File.Delete(temporary);
-        }
-        return reference;
+        using var buffer = new MemoryStream();
+        using (var gzip = new GZipStream(buffer, CompressionLevel.Optimal, leaveOpen: true))
+            gzip.Write(Encoding.UTF8.GetBytes(revision.ProposalJson));
+        return new PreparedProposalContent(reference, PathOf(database.FullPath, reference), buffer.ToArray());
     }
+
+    // Lets another process read, rewrite or replace the file while it is open here.
+    internal static FileStream OpenShared(string path) =>
+        new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
 
     /// <summary>Reads the named content, checking it against its digest.</summary>
     /// <exception cref="ProposalContentUnavailableException">The file is missing or does not hold that content.</exception>
@@ -65,7 +53,7 @@ public static class ProposalContentStore
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(reference);
         TestPoints.ProposalContentRead.Value?.Invoke();
-        var path = PathOf(database, reference);
+        var path = PathOf(database.FullPath, reference);
         if (!File.Exists(path)) throw ProposalContentUnavailableException.Missing(reference.ProposalId);
         return ReadIntact(path, reference) ?? throw ProposalContentUnavailableException.Damaged(reference.ProposalId);
     }
@@ -74,7 +62,7 @@ public static class ProposalContentStore
     {
         try
         {
-            using var file = File.OpenRead(path);
+            using var file = OpenShared(path);
             using var gzip = new GZipStream(file, CompressionMode.Decompress);
             var bytes = StoredPayload.DecompressBounded(gzip);
             if (FrozenProposalRevision.Digest(bytes) != reference.ContentSha256) return null;
@@ -89,14 +77,16 @@ public static class ProposalContentStore
         }
     }
 
-    private static string PathOf(MotifDatabase database, ProposalRevisionReference reference)
+    // The digest becomes a file name, so a stored input cannot name a file outside the folder.
+    private static bool IsDigest(string? digest) =>
+        digest is not null && digest.StartsWith(DigestPrefix, StringComparison.Ordinal) &&
+        digest.Length == DigestPrefix.Length + 64 && digest.AsSpan(DigestPrefix.Length).ContainsOnlyHexDigits();
+
+    private static string PathOf(string storePath, ProposalRevisionReference reference)
     {
         var digest = reference.ContentSha256;
-        // The digest becomes a file name, so a stored input cannot name a file outside the folder.
-        if (digest is null || !digest.StartsWith(DigestPrefix, StringComparison.Ordinal) ||
-            digest.Length != DigestPrefix.Length + 64 || !digest.AsSpan(DigestPrefix.Length).ContainsOnlyHexDigits())
-            throw ProposalContentUnavailableException.Damaged(reference.ProposalId);
-        return Path.Combine(MotifDataPaths.JobInputs(database.FullPath), digest[DigestPrefix.Length..] + Suffix);
+        if (!IsDigest(digest)) throw ProposalContentUnavailableException.Damaged(reference.ProposalId);
+        return Path.Combine(MotifDataPaths.JobInputs(storePath), digest[DigestPrefix.Length..] + Suffix);
     }
 
     private static bool ContainsOnlyHexDigits(this ReadOnlySpan<char> text)
@@ -104,5 +94,76 @@ public static class ProposalContentStore
         foreach (var character in text)
             if (!char.IsAsciiHexDigitLower(character)) return false;
         return true;
+    }
+}
+
+/// <summary>One Proposal content ready to be stored: its reference and the exact bytes of its file.</summary>
+public sealed class PreparedProposalContent
+{
+    private readonly string _path;
+    private readonly byte[] _bytes;
+
+    internal PreparedProposalContent(ProposalRevisionReference reference, string path, byte[] bytes) =>
+        (Reference, _path, _bytes) = (reference, path, bytes);
+
+    public ProposalRevisionReference Reference { get; }
+
+    /// <summary>
+    /// Makes the file present. It is written aside, flushed and renamed, so a job that names it never finds part of it.
+    /// </summary>
+    public void Keep()
+    {
+        if (IsStored())
+        {
+            Touch();
+            return;
+        }
+        var directory = Path.GetDirectoryName(_path)!;
+        Directory.CreateDirectory(directory);
+        var temporary = Path.Combine(directory, $"{Path.GetFileName(_path)}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write))
+            {
+                output.Write(_bytes);
+                output.Flush(flushToDisk: true);
+            }
+            try
+            {
+                File.Move(temporary, _path, overwrite: true);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // Another writer of the same content got there first and holds its file open.
+                if (!IsStored()) throw;
+            }
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
+    }
+
+    private bool IsStored()
+    {
+        if (!File.Exists(_path)) return false;
+        using var file = ProposalContentStore.OpenShared(_path);
+        if (file.Length != _bytes.Length) return false;
+        var stored = new byte[_bytes.Length];
+        file.ReadExactly(stored);
+        return stored.AsSpan().SequenceEqual(_bytes);
+    }
+
+    // A release spares a recently touched file, which covers the moment before the naming job is stored.
+    private void Touch()
+    {
+        try
+        {
+            File.SetLastWriteTimeUtc(_path, DateTime.UtcNow);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Harmless: the job's insert keeps the content again under the write lock, and no sweep drops a named file.
+        }
     }
 }

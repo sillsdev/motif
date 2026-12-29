@@ -117,11 +117,13 @@ public static class JobCommands
                 // The copy vanished after the check; the job then waits for a fresh capture.
             }
             var contents = prerequisites.Prepend(FrozenProposalRevision.Create(proposalJson)).ToArray();
-            var references = contents.Select(content => ProposalContentStore.Write(database, content)).ToArray();
+            var prepared = contents.Select(content => ProposalContentStore.Prepare(database, content)).ToArray();
             void KeepContent()
             {
-                foreach (var content in contents) ProposalContentStore.Write(database, content);
+                foreach (var content in prepared) content.Keep();
             }
+            KeepContent();
+            var references = prepared.Select(content => content.Reference).ToArray();
             var input = new DryRunJobInput(DryRunJobInput.CurrentSchemaVersion, references[0], references[1..], source)
             { NoBackground = request.NoBackground };
             var jobs = new JobRepository(database);
@@ -321,11 +323,13 @@ public static class JobCommands
                 ? JobWordLists.Store(database, words) : null;
             var canaryList = request.CanaryWords is { Count: > 0 } canaryWords ? JobWordLists.Store(database, canaryWords) : null;
             var contents = prerequisites.Prepend(FrozenProposalRevision.Create(proposalJson)).ToArray();
-            var references = contents.Select(content => ProposalContentStore.Write(database, content)).ToArray();
+            var prepared = contents.Select(content => ProposalContentStore.Prepare(database, content)).ToArray();
             void KeepContent()
             {
-                foreach (var content in contents) ProposalContentStore.Write(database, content);
+                foreach (var content in prepared) content.Keep();
             }
+            KeepContent();
+            var references = prepared.Select(content => content.Reference).ToArray();
             var input = new TrialJobInput(references[0], null, wordList is null ? words : null, request.AllWords, references[1..],
                 request.Limits ?? ResolveTrialLimits(database, project, null, parserPath)?.Limits,
                 request.BaselineAssessmentIds, request.NegativeWords, WordList: wordList,
