@@ -98,7 +98,7 @@ public sealed class DecisionTrialCostMeasureTests(PristineProjectFixture pristin
             }
             var assessments = new AssessmentRepository(database);
             foreach (var record in ids.Select(id => assessments.Get(id)!))
-                report.Append($"{record.Kind} proposal={record.ProposalId?[..8] ?? "none"} " +
+                report.Append($"{record.Kind} proposal={record.ProposalId} " +
                     $"grammarSource={Short(record.GrammarSourceSha256)} source={Short(record.Invocation?.SourceBytesSha256)} " +
                     $"digest={Short(record.Invocation?.GrammarDigest)} words={record.Selection.Words.Count} " +
                     $"format={record.Invocation?.SourcePath?.Split('.')[^1] ?? "?"} " +
