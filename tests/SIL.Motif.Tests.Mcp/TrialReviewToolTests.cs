@@ -3,15 +3,20 @@ using System.Text.Json.Nodes;
 using Json.Schema;
 using SIL.Motif.Commands;
 using SIL.Motif.Contract;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.HandAnalysis;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
+using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Review;
+using SIL.Motif.Host;
+using SIL.Motif.Host.Store;
+using SIL.Motif.Mcp;
+using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
-using SIL.Motif.Contract.Review;
-using SIL.Motif.Contract.Commands;
-using SIL.Motif.Contract.Responses;
-using SIL.Motif.Host;
-using SIL.Motif.Mcp;
 using Xunit;
 
 namespace SIL.Motif.Tests.Mcp;
@@ -37,6 +42,52 @@ public sealed class TrialReviewToolTests
             ["expect_gain"] = new JsonArray("word") }, tool.ArgumentNames);
         var outcome = await tool.Run(null!, args, CancellationToken.None);
         Assert.Equal("tool.invalid-argument", outcome.Refusal!.Code);
+    }
+
+    [Fact]
+    public void TheTrialAnswerNamesTheChangedWord()
+    {
+        var root = MachineScope.UniqueScratch("motif-changed-");
+        Directory.CreateDirectory(root);
+        try
+        {
+            using var managed = PrivateManagedRoot.Use(root);
+            using var fixture = new SqliteProjectFixture();
+            const string job = "job/changed";
+            var proposal = "";
+            var key = ProjectStoreCommand.Run<string>(fixture.Project, MotifProductVersion.CurrentText, (database, located) =>
+            {
+                proposal = ProposalCompareExports.AddTrial(database, located,
+                    [new ProposalCompareExports.FormSpec("replaced", [], [])
+                        { BeforeSignatures = [Complete(3)], AfterSignatures = [Complete(4)] }], jobId: job);
+                ProposalCompareExports.RecordCurrentBaseline(database, located);
+                return CommandOutcome<string>.Success(ProjectWorkspaceKey.Compute(located));
+            }).Value!;
+            var managedRoot = RunnerOptions.ResolveRoot();
+            using (var machine = MachineDatabase.Open(managedRoot))
+                new KnownProjectRegistry(machine).Record(key, fixture.Project, DateTimeOffset.UtcNow);
+            var context = new ServerContext(fixture.Project, MotifProductVersion.CurrentText,
+                new NoRunnerLauncher(new JobRunnerLaunchOptions(managedRoot, null)), new ActivityLog(),
+                ToolProfile.Load("full"), TextWriter.Null);
+
+            var answer = TrialReviewTools.ReadJob(context, proposal, job, TimeSpan.FromSeconds(30));
+
+            Assert.Null(answer.Refusal);
+            var words = answer.Value!["top"]!["changed"]?["words"]?.AsArray();
+            Assert.True(words is [var word] && (string?)word == "replaced", answer.Value!.ToJsonString());
+        }
+        finally
+        {
+            try { Directory.Delete(root, recursive: true); }
+            catch (IOException) { }
+        }
+    }
+
+    // The numbered Readings of the fixture name no analysis or allomorph, so a Trial cannot compare them.
+    private static ReadingSignature Complete(int number)
+    {
+        string Id(int part) => CanonicalId.FromGuid(new Guid(number, (short)part, 0, new byte[8])).Value;
+        return new([new ReadingMorpheme(Id(1), Id(2), [], ReadingSenseStatus.Resolved, Id(3), Id(4), null, true, null, [])]);
     }
 
     [Fact]

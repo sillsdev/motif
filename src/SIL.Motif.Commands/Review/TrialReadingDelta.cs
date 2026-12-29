@@ -161,23 +161,36 @@ public static class TrialReadingDelta
         IReadingCauseSource? Causes, Lazy<AlertRead> Alerts);
 
     /// <summary>The Alerts of the Trial <paramref name="jobId"/>, raised from the project as it stands now.</summary>
-    internal static CommandOutcome<AlertRead> ReadAlerts(string projectPath, string jobId)
+    internal static CommandOutcome<AlertRead> ReadAlerts(string projectPath, string jobId, Action<Measured>? also = null)
     {
         using var reads = TrialProjectRead.Begin();
         return ReadMeasured(projectPath, jobId, false, false, patterns: true,
-            measure => CommandOutcome<AlertRead>.Success(measure.Alerts.Value));
+            measure =>
+            {
+                also?.Invoke(measure.Measured);
+                return CommandOutcome<AlertRead>.Success(measure.Alerts.Value);
+            });
     }
 
-    /// <summary>Counts the distinct words of the Trial <paramref name="jobId"/> that lost a reading copy and still have others.</summary>
-    internal static CommandOutcome<TrialPartialLosses> ReadPartialLosses(string projectPath, string jobId, IEnumerable<string> declaredWords) =>
-        ReadMeasured(projectPath, jobId, false, false, patterns: false, measure =>
-        {
-            var declared = declaredWords.Select(word => word.Normalize(NormalizationForm.FormC)).ToHashSet(StringComparer.Ordinal);
-            var partial = measure.Measured.Forms.Where(form => form.BeforeCount > 0 && form.AfterCount > 0 && form.Retired.Count > 0)
-                .Select(form => form.Word.Normalize(NormalizationForm.FormC)).Distinct(StringComparer.Ordinal).ToArray();
-            return CommandOutcome<TrialPartialLosses>.Success(new TrialPartialLosses(
-                partial.Length, partial.Count(word => !declared.Contains(word))));
-        });
+    /// <summary>Counts the distinct words that lost a reading copy and still have others.</summary>
+    internal static TrialPartialLosses PartialLossesOf(Measured measured, IEnumerable<string> declaredWords)
+    {
+        var declared = declaredWords.Select(word => word.Normalize(NormalizationForm.FormC)).ToHashSet(StringComparer.Ordinal);
+        var partial = measured.Forms.Where(form => form.BeforeCount > 0 && form.AfterCount > 0 && form.Retired.Count > 0)
+            .Select(form => form.Word.Normalize(NormalizationForm.FormC)).Distinct(StringComparer.Ordinal).ToArray();
+        return new TrialPartialLosses(partial.Length, partial.Count(word => !declared.Contains(word)));
+    }
+
+    /// <summary>The words of one class, a never-form or a gold word first, so that a short list does not leave it out.</summary>
+    internal static ReadingDeltaForm[] Members(Measured measured, string name)
+    {
+        var gold = measured.DeclaredSets.Where(set => TrialCoverage.KindOf(set.Role) == "gold").SelectMany(set => set.Words)
+            .Select(word => SIL.Motif.Contract.Dispositions.WordTypeKey.Of(word))
+            .ToHashSet(TrialCoverage.Comparer(keepCase: false));
+        return measured.Forms.Where(form => form.Classes.Contains(name))
+            .OrderByDescending(form => form.Negative || gold.Contains(SIL.Motif.Contract.Dispositions.WordTypeKey.Of(form.Word)))
+            .ToArray();
+    }
 
     /// <summary>
     /// Measures the Trial <paramref name="jobId"/> from its retained evidence and runs <paramref name="use"/> while the store is open.
@@ -844,17 +857,11 @@ public static class TrialReadingDelta
         ReadTrialDeltaRequest request, IReadOnlyList<string> classes, IReadingCauseSource? causes)
     {
         var measured = Measure(database, handle);
-        var (unmeasured, limitations, _, declaredSets, job, forms, counts) = measured.Parts();
-        var gold = declaredSets.Where(set => TrialCoverage.KindOf(set.Role) == "gold").SelectMany(set => set.Words)
-            .Select(word => SIL.Motif.Contract.Dispositions.WordTypeKey.Of(word))
-            .ToHashSet(TrialCoverage.Comparer(keepCase: false));
+        var (_, limitations, _, _, job, forms, counts) = measured.Parts();
         var grouped = request.GroupBy is not null;
         var shown = classes.Distinct(StringComparer.Ordinal).Select(name =>
         {
-            // A never-form or a gold word is named before any other, so a short list does not leave it out.
-            var members = forms.Where(form => form.Classes.Contains(name))
-                .OrderByDescending(form => form.Negative || gold.Contains(SIL.Motif.Contract.Dispositions.WordTypeKey.Of(form.Word)))
-                .ToArray();
+            var members = Members(measured, name);
             var rows = grouped ? [] : members.Skip(request.CursorOffset()).Take(request.Limit).Select(Row).ToArray();
             return new ReadingDeltaClass(name, members.Length, rows,
                 grouped ? null : ResultPaging.NextCursor(request.CursorOffset(), rows.Length, members.Length));

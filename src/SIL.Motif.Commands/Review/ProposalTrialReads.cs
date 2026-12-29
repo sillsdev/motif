@@ -38,7 +38,8 @@ public static class ProposalTrialReads
     /// <summary>The bounded summary of a Trial result already read, for a caller that holds the result and not the request.</summary>
     public static CommandOutcome<ProposalTrialAnswer> Summarize(string projectPath, TrialReviewResult result)
     {
-        var summary = SummaryOf(result, ProposalTrialRequest.DefaultLimit, null, AlertsFor(projectPath, result));
+        var (alerts, facts) = AlertsAndFacts(projectPath, result, ProposalTrialRequest.DefaultLimit);
+        var summary = SummaryOf(result, ProposalTrialRequest.DefaultLimit, facts, alerts);
         return summary.Refusal is not null ? Refuse(summary.Refusal) : Answer(summary.Json!);
     }
 
@@ -173,17 +174,18 @@ public static class ProposalTrialReads
             var times = TrialTimes.Totalled(phases.Recorded(TrialPhaseNames.Refresh), TrialPhaseLog.Since(started), null);
             return available with { TotalSeconds = times.TotalSeconds, Phases = times.Phases, BeforeParsedAgain = null };
         }
-        AlertRead Alerts()
+        var limit = request.Limit ?? ProposalTrialRequest.DefaultLimit;
+        (AlertRead Alerts, DeltaFacts? Facts) Alerts()
         {
             var mark = System.Diagnostics.Stopwatch.GetTimestamp();
-            var alerts = AlertsFor(request.ProjectPath, produced.Value!);
+            var alerts = AlertsAndFacts(request.ProjectPath, produced.Value!, limit);
             phases.Add(TrialPhaseNames.Alerts, TrialPhaseLog.Since(mark));
             return alerts;
         }
         if (request.Out is null)
         {
-            var alerts = Alerts();
-            var summary = SummaryOf(Timed() ?? produced.Value!, request.Limit ?? ProposalTrialRequest.DefaultLimit, null, alerts);
+            var (alerts, facts) = Alerts();
+            var summary = SummaryOf(Timed() ?? produced.Value!, limit, facts, alerts);
             return summary.Refusal is not null ? Refuse(summary.Refusal) : Answer(summary.Json!);
         }
         var refreshedId = ReportIdOf(produced.Value!);
@@ -194,8 +196,8 @@ public static class ProposalTrialReads
             review with { JobId = null, ReportId = refreshedId }, actor, parserPath);
         if (!written.Succeeded) return written;
         phases.Add(TrialPhaseNames.WriteOut, TrialPhaseLog.Since(writing));
-        var raised = Alerts();
-        var compact = SummaryOf(Timed() ?? produced.Value!, request.Limit ?? ProposalTrialRequest.DefaultLimit, null, raised);
+        var (raised, changes) = Alerts();
+        var compact = SummaryOf(Timed() ?? produced.Value!, limit, changes, raised);
         return compact.Refusal is not null ? written : Answer(compact.Json!);
     }
 
@@ -203,32 +205,30 @@ public static class ProposalTrialReads
     {
         var read = TrialReviewReads.ReadStoredWhole(request.ProjectPath, review, parserPath);
         if (!read.Succeeded) return Refuse(read.Refusal!);
-        var summary = SummaryOf(read.Value!, limit, DeltaFactsOf(request, read.Value!, limit), AlertsFor(request.ProjectPath, read.Value!));
+        var (alerts, facts) = AlertsAndFacts(request.ProjectPath, read.Value!, limit);
+        var summary = SummaryOf(read.Value!, limit, facts, alerts);
         return summary.Refusal is not null ? Refuse(summary.Refusal) : Answer(summary.Json!);
     }
 
     private sealed record DeltaFacts(ReadingDeltaCounts Counts, IReadOnlyList<string> Changed, IReadOnlyList<string> Gained, bool? ComparisonComplete,
         TrialPartialLosses? PartialLosses);
 
-    private static DeltaFacts? DeltaFactsOf(ProposalTrialRequest request, TrialReviewResult result, int limit)
+    // One measure of the Trial serves both the Alerts and the words that changed.
+    private static (AlertRead Alerts, DeltaFacts? Facts) AlertsAndFacts(string projectPath, TrialReviewResult result, int limit)
     {
-        if (result is not AvailableTrialResult { Report: { } report }) return null;
-        var jobId = report.Pins.TrialJobId;
-        var delta = TrialReadingDelta.Read(new ReadTrialDeltaRequest(request.ProjectPath, JobId: jobId,
-            Classes: [ReadingDeltaClasses.Changed, ReadingDeltaClasses.Gained], Limit: limit));
-        if (!delta.Succeeded) return null;
-        IReadOnlyList<string> Rows(string name) => delta.Value!.Classes.Where(item => item.Class == name)
-            .SelectMany(item => item.Rows.Select(row => row.Word)).ToArray();
-        TrialPartialLosses? partial = null;
-        if (report.Losses?.PartialLosses is null)
-        {
-            var measuredPartial = TrialReadingDelta.ReadPartialLosses(request.ProjectPath, jobId, report.Gate?.ExpectedLosses ?? []);
-            if (measuredPartial.Succeeded) partial = measuredPartial.Value;
-        }
+        if (result is not AvailableTrialResult { Report: { } report })
+            return (new(null, "The Trial has no report, so no Alerts were raised."), null);
+        TrialReadingDelta.Measured? measured = null;
+        var alerts = AlertsOfJob(projectPath, report.Pins.TrialJobId, found => measured = found);
+        if (measured is null) return (alerts, null);
+        string[] Words(string name) => TrialReadingDelta.Members(measured, name).Take(limit).Select(form => form.Word).ToArray();
+        var partial = report.Losses?.PartialLosses is null
+            ? TrialReadingDelta.PartialLossesOf(measured, report.Gate?.ExpectedLosses ?? []) : null;
         bool? complete = null;
-        try { complete = TrialReadingDelta.ReadComparisonComplete(request.ProjectPath, report.ReportId); }
+        try { complete = TrialReadingDelta.ReadComparisonComplete(projectPath, report.ReportId); }
         catch (Exception exception) when (exception is InvalidDataException or JsonException) { }
-        return new DeltaFacts(delta.Value!.Counts, Rows(ReadingDeltaClasses.Changed), Rows(ReadingDeltaClasses.Gained), complete, partial);
+        return (alerts, new DeltaFacts(measured.Counts, Words(ReadingDeltaClasses.Changed), Words(ReadingDeltaClasses.Gained),
+            complete, partial));
     }
 
     // A missing block would read as no Alerts, so every failure becomes an unavailable one.
@@ -240,11 +240,12 @@ public static class ProposalTrialReads
     }
 
     /// <summary>The Alerts of a Trial job that has a report, or why they could not be raised.</summary>
-    internal static AlertRead AlertsOfJob(string projectPath, string jobId)
+    internal static AlertRead AlertsOfJob(string projectPath, string jobId,
+        Action<TrialReadingDelta.Measured>? measured = null)
     {
         try
         {
-            var read = TrialReadingDelta.ReadAlerts(projectPath, jobId);
+            var read = TrialReadingDelta.ReadAlerts(projectPath, jobId, measured);
             return read.Succeeded ? read.Value! : new(null, "The Trial's reading changes could not be read (" + read.Refusal!.Message + "), so the Alerts are not raised.");
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
