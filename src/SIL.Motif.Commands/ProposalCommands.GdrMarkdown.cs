@@ -68,19 +68,35 @@ public static partial class ProposalCommands
                     editList.SelectMany(edits => edits.RichStrings.SelectMany(payload => payload.Runs)
                         .Concat(edits.Paragraphs?.Changed.SelectMany(change => change.Runs) ?? []))
                         .Select(run => run.CharacterStyle)), stylesCreated ??= []));
+                var preDraftByTarget = new Dictionary<Guid, GdrShowResponse?>();
                 foreach (var edits in editList)
                 {
                 var target = CanonicalId.Parse(edits.Target);
                 if (edits.Identity is { } identity)
+                {
+                    if (!preDraftByTarget.TryGetValue(target.ToGuid(), out var preDraft))
+                    {
+                        preDraft = ProjectReadCache.ReadSaved(project, (_, saved) => GdrReader.Show(saved, target.Value));
+                        preDraftByTarget[target.ToGuid()] = preDraft;
+                    }
+                    // Check list position against saved pre-Draft state so external reorders still refuse.
+                    var capturedPreDraft = preDraft;
                     steps.Add(new ComposeStep(null, "Check record", (cache, _) =>
                     {
+                        if (capturedPreDraft is not null &&
+                            (capturedPreDraft.Record.Abbreviation != identity.Abbreviation ||
+                             capturedPreDraft.Record.ParentId != identity.ParentId ||
+                             capturedPreDraft.Position != identity.Position))
+                            throw new GdrMarkdownRefusal(RefusalCodes.GdrRecordMoved,
+                                "The record ID, parent or list position changed. Reload the Markdown.");
                         var live = GdrReader.Show(cache, target.Value);
                         if (live is null || live.Record.Abbreviation != identity.Abbreviation ||
-                            live.Record.ParentId != identity.ParentId || live.Position != identity.Position)
+                            live.Record.ParentId != identity.ParentId)
                             throw new GdrMarkdownRefusal(RefusalCodes.GdrRecordMoved,
                                 "The record ID, parent or list position changed. Reload the Markdown.");
                         return (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>());
                     }));
+                }
                 foreach (var payload in edits.RichStrings)
                 {
                     var intent = new SetTextRichStringIntent(target, payload);

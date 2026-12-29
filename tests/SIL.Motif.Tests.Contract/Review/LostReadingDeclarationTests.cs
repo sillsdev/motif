@@ -35,4 +35,16 @@ public sealed class LostReadingDeclarationTests
         Assert.Equal(TrialGateEvaluation.MaxNamedLostCauses, hold.Causes!.Count);
         Assert.True(JsonSerializer.Serialize(hold, ReviewJson.Options).Length < 4_000);
     }
+
+    [Fact]
+    public void OptionalHeaderRowsAreAcceptedByReasonedExpectationParsers()
+    {
+        var lost = LostReadingCauses.Parse(["cause\treason", "@entry:x\tmerged", "walked\tmeant"]);
+        Assert.Null(lost.Error);
+        Assert.Equal([("@entry:x", "merged"), ("walked", "meant")], lost.Lines);
+
+        var waivers = CompetingParse.ParseWaivers(["word\treason", "walked\tintended"]);
+        Assert.Null(waivers.Error);
+        Assert.Equal([("walked", "intended")], waivers.Waivers);
+    }
 }

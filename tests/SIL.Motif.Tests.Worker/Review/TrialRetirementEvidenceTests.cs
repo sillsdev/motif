@@ -72,6 +72,21 @@ public sealed class TrialRetirementEvidenceTests
     }
 
     [Fact]
+    public void AfterTrialLossDeclarationsAcceptHeadersAndTrailingReasonColumns()
+    {
+        var a = Reading(FormA);
+        var b = Reading(FormB);
+        var evidence = Gather(["cat", "dog"],
+            Case("cat", Evidence("cat", a, b), Evidence("cat", b)),
+            Case("dog", Evidence("dog", a), Evidence("dog")));
+
+        Assert.Equal(new[] { "cat" }, Excused(["cat\t" + a.Signature!.Id + "\tremoved affix"], evidence));
+        Assert.Equal(new[] { "dog" }, Excused(["dog\t\treason only"], evidence));
+        Assert.Equal(new[] { "dog" }, Excused(["word\treason", "dog\texpected loss"], evidence));
+        Assert.Equal(new[] { "cat", "dog" }, Excused(["word\treadingIdentity\treason", "cat\t" + a.Signature!.Id + "\tpartial", "dog\t\tfull"], evidence));
+    }
+
+    [Fact]
     public void ATypoOrAnUnmeasuredLineRefusesOnlyItsOwnWordWithAReason()
     {
         var a = Reading(FormA);

@@ -451,7 +451,7 @@ public static partial class HelpCommand
     // A usage line names a command when the command's words appear in it in order, arguments between them allowed.
     private static bool NamesCommand(string line, string commandName)
     {
-        var words = line.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(word => word.Trim('<', '>')).ToArray();
+        var words = line.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(word => word.Trim('[', ']', '<', '>')).ToArray();
         var at = 0;
         foreach (var word in commandName.Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {

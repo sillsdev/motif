@@ -62,7 +62,8 @@ public sealed class ReleaseSurfaceTests : IDisposable
         var result = Run("apply", developerCommands: false);
 
         Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.InvalidArgument), result.ExitCode);
-        Assert.Contains("apply --proposal <id> --project <fwdata>", result.Error, StringComparison.Ordinal);
+        Assert.Contains("[--proposal <id>]", result.Error, StringComparison.Ordinal);
+        Assert.Contains("<proposalId>", result.Error, StringComparison.Ordinal);
         Assert.DoesNotContain("MOTIF_DEVELOPER_COMMANDS=1", result.Error, StringComparison.Ordinal);
     }
 
@@ -78,13 +79,35 @@ public sealed class ReleaseSurfaceTests : IDisposable
     [Theory]
     [InlineData("apply P --project p")]
     [InlineData("apply P --project p --force")]
-    public void ABareApplyIdIsRefusedAndNamesTheProposalForm(string line)
+    public void ABareApplyIdIsAcceptedWithoutDeveloperOptIn(string line)
     {
         var result = Run(line, developerCommands: false);
 
+        Assert.DoesNotContain("takes no positional argument", result.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("command.developer-commands-required", result.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("MOTIF_DEVELOPER_COMMANDS=1", result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ConflictingPositionalAndProposalFlagAreRefusedBeforeOpeningTheProject()
+    {
+        var result = Run("apply P1 --proposal P2 --project missing.fwdata --json", developerCommands: false);
+
         Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.InvalidArgument), result.ExitCode);
-        Assert.Contains("takes no positional argument, but got 'P'", result.Error, StringComparison.Ordinal);
-        Assert.Contains("Did you mean apply --proposal P?", result.Error, StringComparison.Ordinal);
+        Assert.Contains("not two different values", result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AutonomousApplyValidatesMessageBeforeOpeningTheProject()
+    {
+        var missing = Run("apply P1 --project missing.fwdata --autonomous --json", developerCommands: false);
+        Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.InvalidArgument), missing.ExitCode);
+        Assert.Contains("apply.message-required", missing.Error, StringComparison.Ordinal);
+
+        var tooLong = Run("apply P1 --project missing.fwdata --autonomous --message " + new string('x', 129) + " --json",
+            developerCommands: false);
+        Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.InvalidArgument), tooLong.ExitCode);
+        Assert.Contains("apply.message-invalid", tooLong.Error, StringComparison.Ordinal);
     }
 
     [Fact]

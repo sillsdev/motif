@@ -5,6 +5,7 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Runner.Composers;
+using SIL.Motif.Runner.Operations;
 
 namespace SIL.Motif.Commands;
 
@@ -352,6 +353,10 @@ public static partial class ProposalCommands
             if (steps[index].Verb is not ("compose-author-alternate-form" or "compose-author-lexical-entry")) continue;
             foreach (var operation in results[index].Added)
             {
+                if (operation.Kind is not (LexEntryLexemeFormOperationKinds.CreateLexemeForm or
+                    LexEntryAlternateFormsCreateOperationKinds.CreateAlternateForms or
+                    MoFormFormOperationKinds.SetForm or
+                    LexEntryCitationFormOperationKinds.SetCitationForm)) continue;
                 if (operation.After is not { ValueKind: JsonValueKind.Object } after ||
                     !after.TryGetProperty("ws", out var wsEl) || wsEl.ValueKind != JsonValueKind.String ||
                     !after.TryGetProperty("text", out var textEl) || textEl.ValueKind != JsonValueKind.String) continue;

@@ -2536,7 +2536,7 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
         var text = error.ToString() + output.ToString();
         Assert.Equal(1, exitCode);
         Assert.Contains($"has no flag {flag}", text);
-        Assert.Contains("Usage: motif apply --proposal", text);
+        Assert.Contains("Usage: motif apply [--proposal <id>] [<proposalId>]", text);
     }
 
     [Fact]

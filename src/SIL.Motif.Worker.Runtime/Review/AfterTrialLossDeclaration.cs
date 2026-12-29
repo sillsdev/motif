@@ -15,21 +15,52 @@ internal sealed record AfterTrialLossDeclaration(string Word, string? AnalysisId
 
     private static string Key(string word) => word.Normalize(NormalizationForm.FormC);
 
-    /// <summary>Reads declaration lines, ignoring blanks; a line is a word or a word, TAB and analysis id.</summary>
+    /// <summary>
+    /// Reads declaration lines, ignoring blanks and an optional header row. Without a header, lines accept
+    /// <c>word</c>, <c>word\tanalysisId</c>, or <c>word\tanalysisId\treason</c> (empty analysisId allowed).
+    /// </summary>
     internal static IReadOnlyList<AfterTrialLossDeclaration> Parse(IEnumerable<string> lines)
     {
         var result = new List<AfterTrialLossDeclaration>();
+        var sawContentLine = false;
+        var wordCol = 0;
+        var idCol = 1;
         foreach (var raw in lines)
         {
             if (string.IsNullOrWhiteSpace(raw)) continue;
-            var parts = raw.Split('\t', 2);
-            var word = Key(parts[0].Trim());
+            var parts = raw.Split('\t');
+            if (!sawContentLine && TryParseHeader(parts, out var headerWordCol, out var headerIdCol))
+            {
+                sawContentLine = true;
+                wordCol = headerWordCol;
+                idCol = headerIdCol;
+                continue;
+            }
+            sawContentLine = true;
+            if (wordCol >= parts.Length) continue;
+            var word = Key(parts[wordCol].Trim());
             if (word.Length == 0) continue;
-            var id = parts.Length > 1 && parts[1].Trim().Length > 0 ? parts[1].Trim() : null;
+            var id = idCol >= 0 && idCol < parts.Length && parts[idCol].Trim().Length > 0 ? parts[idCol].Trim() : null;
             var item = new AfterTrialLossDeclaration(word, id);
             if (!result.Contains(item)) result.Add(item);
         }
         return result;
+    }
+
+    private static bool TryParseHeader(string[] parts, out int wordCol, out int idCol)
+    {
+        wordCol = 0;
+        idCol = -1;
+        if (parts.Length < 2) return false;
+        var names = parts.Select(part => part.Trim().ToLowerInvariant()).ToArray();
+        if (names.Any(name => name is not ("word" or "analysisid" or "readingidentity" or "reason")))
+            return false;
+        var foundWord = Array.IndexOf(names, "word");
+        if (foundWord < 0) return false;
+        wordCol = foundWord;
+        var foundId = Array.FindIndex(names, name => name is "analysisid" or "readingidentity");
+        idCol = foundId;
+        return true;
     }
 
     /// <summary>The declared words the evidence excuses, and a reason for each word it does not.</summary>

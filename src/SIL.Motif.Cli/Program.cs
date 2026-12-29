@@ -607,7 +607,8 @@ try
     }
 
     if ((verb == "apply" || (flags.ContainsKey("apply") && commandName != "store prune")) &&
-        ApplyAttributionCheck.Refusal(actor, ApplyAttributionFromFlags(flags), flags.ContainsKey("force"))
+        ApplyAttributionCheck.Refusal(actor, ApplyAttributionFromFlags(flags),
+            flags.TryGetValue("force", out var forceFlag) && IsTruthyFlag(forceFlag))
             is { } attributionRefusal)
     {
         var refusal = ProposalCommandRenderer.Render(
@@ -1529,7 +1530,8 @@ try
         case "apply":
             var applyAllPending = rest.TakeWhile(token => token != "--").Contains("--all-pending", StringComparer.Ordinal);
             var applyHasProposal = rest.TakeWhile(token => token != "--").Contains("--proposal", StringComparer.Ordinal);
-            if (applyAllPending || applyHasProposal)
+            var applyHasPositional = positionals.Count > 0;
+            if (applyAllPending || applyHasProposal || applyHasPositional)
             {
                 var applySyntaxName = applyAllPending ? "apply --all-pending" : "apply --proposal";
                 var applyParsed = CliOptionParser.Parse(SyntaxFor(applySyntaxName), rest, enforceGroups: false);
@@ -1566,11 +1568,18 @@ try
                 if (applyParsed.GetFlag("no-trial") && applyParsed.GetFlag("force"))
                     return Usage("--no-trial applies the bound Dry Run with Readiness checked, and --force skips Readiness as well, so give one. " +
                         UsageLineFor("apply --proposal"), asJson);
+                var proposalFromFlag = applyParsed.GetValue("proposal");
+                var proposalFromPos = applyParsed.Positionals.FirstOrDefault();
+                if (!string.IsNullOrWhiteSpace(proposalFromFlag) && !string.IsNullOrWhiteSpace(proposalFromPos) &&
+                    !string.Equals(proposalFromFlag, proposalFromPos, StringComparison.Ordinal))
+                    return Usage("Give the Proposal id either positionally or with --proposal, not two different values. " +
+                        UsageLineFor("apply --proposal"), asJson);
+                var applyProposalId = !string.IsNullOrWhiteSpace(proposalFromFlag) ? proposalFromFlag : proposalFromPos;
                 if (!applyParsed.Ok || flags.ContainsKey("user") ||
-                    string.IsNullOrWhiteSpace(applyParsed.GetValue("proposal")))
+                    string.IsNullOrWhiteSpace(applyProposalId))
                     return Usage(UsageLineFor("apply --proposal"), asJson);
                 var proposalApplyProject = applyParsed.GetValue("project")!;
-                var proposalRequest = new ApplyProposalRequest(proposalApplyProject, applyParsed.GetValue("proposal")!,
+                var proposalRequest = new ApplyProposalRequest(proposalApplyProject, applyProposalId,
                     applyParsed.GetValue("revision"), actor, applyAttribution, applyNoBackground,
                     Force: applyParsed.GetFlag("force"), NoTrial: applyParsed.GetFlag("no-trial"), LockWait: applyLockWait);
                 result = RunWithConsoleCancellation(cancellationToken => RenderProposal(

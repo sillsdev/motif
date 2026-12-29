@@ -8,15 +8,15 @@ using SIL.Motif.Runner.Operations;
 
 namespace SIL.Motif.Runner.Composers;
 
-/// <summary>Builds one Disabled-field operation for a flat ad hoc prohibition without changing the cache.</summary>
+/// <summary>Builds Disabled and/or Adjacency writes for a flat ad hoc prohibition without changing the cache.</summary>
 public static class EditAdhocProhibitionComposer
 {
     private const string ConstructName = "EditAdhocProhibition";
     private const string Rationale = "Authored by the EditAdhocProhibition composer.";
 
     /// <summary>
-    /// Resolves the exact target and expected value, then returns one unconditional write. A stale
-    /// expected value is refused before a Draft receives the operation.
+    /// Resolves the exact target and any expected values, then returns the requested writes. A stale
+    /// expected value is refused before a Draft receives an operation.
     /// </summary>
     public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, EditAdhocProhibitionIntent intent)
     {
@@ -30,17 +30,51 @@ public static class EditAdhocProhibitionComposer
                 "Only flat allomorph and morpheme prohibitions can be edited.");
 
         var prohibition = (IMoAdhocProhib)target;
-        if (prohibition.Disabled != intent.ExpectedDisabled)
-            throw new InvalidOperationException(
-                $"'{ConstructName}': target '{intent.Target.Value}' has Disabled={prohibition.Disabled}; " +
-                $"the intent expected Disabled={intent.ExpectedDisabled}.");
+        var operations = new List<OperationEnvelope>();
+        if (intent.Disabled is { } disabled)
+        {
+            if (intent.ExpectedDisabled is not { } expectedDisabled)
+                throw new InvalidOperationException($"'{ConstructName}': 'expectedDisabled' is required when setting 'disabled'.");
+            if (prohibition.Disabled != expectedDisabled)
+                throw new InvalidOperationException(
+                    $"'{ConstructName}': target '{intent.Target.Value}' has Disabled={prohibition.Disabled}; " +
+                    $"the intent expected Disabled={expectedDisabled}.");
+            operations.Add(new OperationEnvelope(
+                operationId: CanonicalId.Mint(),
+                kind: MoAdhocProhibDisabledOperationKinds.SetDisabled,
+                target: intent.Target,
+                after: JsonSerializer.SerializeToElement(new { value = disabled }),
+                rationale: Rationale));
+        }
 
-        var operation = new OperationEnvelope(
-            operationId: CanonicalId.Mint(),
-            kind: MoAdhocProhibDisabledOperationKinds.SetDisabled,
-            target: intent.Target,
-            after: JsonSerializer.SerializeToElement(new { value = intent.Disabled }),
-            rationale: Rationale);
-        return [operation];
+        if (intent.Adjacency is { } adjacency)
+        {
+            var desiredIndex = AdhocProhibitionPayload.Adjacencies.ToList().IndexOf(adjacency);
+            if (desiredIndex < 0)
+                throw new InvalidOperationException(
+                    $"'{ConstructName}': adjacency must be one of {string.Join(", ", AdhocProhibitionPayload.Adjacencies)}.");
+            if (intent.ExpectedAdjacency is { } expectedAdjacency)
+            {
+                var expectedIndex = AdhocProhibitionPayload.Adjacencies.ToList().IndexOf(expectedAdjacency);
+                if (expectedIndex < 0)
+                    throw new InvalidOperationException(
+                        $"'{ConstructName}': expectedAdjacency must be one of {string.Join(", ", AdhocProhibitionPayload.Adjacencies)}.");
+                if (prohibition.Adjacency != expectedIndex)
+                    throw new InvalidOperationException(
+                        $"'{ConstructName}': target '{intent.Target.Value}' has Adjacency={prohibition.Adjacency}; " +
+                        $"the intent expected Adjacency={expectedIndex} ({expectedAdjacency}).");
+            }
+            operations.Add(new OperationEnvelope(
+                operationId: CanonicalId.Mint(),
+                kind: MoAdhocProhibAdjacencyOperationKinds.SetAdjacency,
+                target: intent.Target,
+                after: JsonSerializer.SerializeToElement(new { value = desiredIndex }),
+                rationale: Rationale));
+        }
+
+        if (operations.Count == 0)
+            throw new InvalidOperationException(
+                $"'{ConstructName}': provide 'expectedDisabled'/'disabled', 'adjacency', or both.");
+        return operations;
     }
 }

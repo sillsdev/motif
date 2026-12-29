@@ -63,9 +63,9 @@ public sealed class DeclaredReadingChanges
         if (!File.Exists(path)) return (null, "--expect-lost-reading names a file that exists.");
         // The whole file is judged, so an error names the line as an editor numbers it.
         var written = File.ReadAllLines(path);
-        if (LostReadingCauses.Parse(written).Error is { } error) return (null, error);
-        var lines = written.Where(line => !string.IsNullOrWhiteSpace(line)).ToArray();
-        return (lines, null);
+        var parsed = LostReadingCauses.Parse(written);
+        if (parsed.Error is { } error) return (null, error);
+        return (parsed.Lines.Select(item => item.What + "\t" + item.Reason).ToArray(), null);
     }
 
     /// <summary>The words of a word-list file (<c>--expect-loss</c>, <c>--expect-changed</c>, <c>--expect-capped</c>, <c>--expect-gain</c>); an empty file declares nothing.</summary>
@@ -83,7 +83,9 @@ public sealed class DeclaredReadingChanges
         if (file is null or "true" or "" || !File.Exists(file))
             return (null, flag + " names a file of word<TAB>reason lines that exists.");
         var lines = File.ReadAllLines(file);
-        return CompetingParse.ParseWaivers(lines, flag).Error is { } problem ? (null, problem) : (lines, null);
+        var parsed = CompetingParse.ParseWaivers(lines, flag);
+        return parsed.Error is { } problem ? (null, problem)
+            : (parsed.Waivers.Select(item => item.Word + "\t" + item.Reason).ToArray(), null);
     }
 
     /// <summary>Reads the three files; each is optional. The refusal message names the flag whose file is wrong.</summary>

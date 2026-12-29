@@ -144,6 +144,58 @@ public sealed class WordListFileTests : IDisposable
         finally { File.Delete(path); }
     }
 
+    [Fact]
+    public void ExpectationFilesAcceptOptionalHeaderAndTrailingReasonColumnsWhileWordListsStayStrict()
+    {
+        var path = MachineScope.UniqueScratch("motif-expect-tsv-", ".tsv");
+        var reversedPath = MachineScope.UniqueScratch("motif-expect-rev-", ".tsv");
+        var literalWordPath = MachineScope.UniqueScratch("motif-expect-word-", ".tsv");
+        var doubledPath = MachineScope.UniqueScratch("motif-expect-doubled-", ".tsv");
+        var openPath = MachineScope.UniqueScratch("motif-expect-open-", ".tsv");
+        var lostPath = MachineScope.UniqueScratch("motif-expect-lost-", ".tsv");
+        File.WriteAllText(path, "word\tanalysisId\treason\nalpha\tid-1\tremoved affix\nbeta\treason-only\ngamma\n");
+        File.WriteAllText(reversedPath, "reason\tword\nwhy\tdelta\n");
+        File.WriteAllText(literalWordPath, "word\n");
+        File.WriteAllText(doubledPath, "word\treason\necho\tintended\n");
+        File.WriteAllText(openPath, "word\treason\nfoxtrot\tstill open\n");
+        File.WriteAllText(lostPath, "cause\treason\n@entry:x\tmerged\ngolf\texpected\n");
+        try
+        {
+            var expectation = WordListFile.ResolveExpectation(path);
+            Assert.True(expectation.Succeeded, expectation.Refusal?.Message);
+            Assert.Equal(["alpha", "beta", "gamma"], expectation.Value!);
+            Assert.Equal("assess.words-file-bad-row", WordListFile.Resolve(null, path).Refusal!.Code);
+
+            var reversed = WordListFile.ResolveExpectation(reversedPath);
+            Assert.True(reversed.Succeeded, reversed.Refusal?.Message);
+            Assert.Equal(["delta"], reversed.Value!);
+
+            var literalWord = WordListFile.ResolveExpectation(literalWordPath);
+            Assert.True(literalWord.Succeeded, literalWord.Refusal?.Message);
+            Assert.Equal(["word"], literalWord.Value!);
+
+            var (doubled, doubledProblem) = SIL.Motif.Commands.Review.DeclaredReadingChanges.ReadGoldDoubled(doubledPath);
+            Assert.Null(doubledProblem);
+            Assert.Equal(["echo\tintended"], doubled!);
+
+            var (open, openProblem) = SIL.Motif.Commands.Review.DeclaredReadingChanges.ReadOpen(openPath);
+            Assert.Null(openProblem);
+            Assert.Equal(["foxtrot\tstill open"], open!);
+
+            var (lost, lostProblem) = SIL.Motif.Commands.Review.DeclaredReadingChanges.ReadLostReadings(lostPath);
+            Assert.Null(lostProblem);
+            Assert.Equal(["@entry:x\tmerged", "golf\texpected"], lost!);
+
+            var declared = SIL.Motif.Commands.TrialDeclaredWords.Of(expectation.Value, doubled, null, null, open, lost);
+            Assert.Equal(["alpha", "beta", "gamma", "echo", "foxtrot", "golf"], declared);
+        }
+        finally
+        {
+            foreach (var file in new[] { path, reversedPath, literalWordPath, doubledPath, openPath, lostPath })
+                File.Delete(file);
+        }
+    }
+
     [Theory]
     [InlineData("ambiguous", "assess.words-ambiguous", "either")]
     [InlineData("empty", "assess.words-file-empty", "one word")]

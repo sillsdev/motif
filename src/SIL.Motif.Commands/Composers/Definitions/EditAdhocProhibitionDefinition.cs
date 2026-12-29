@@ -6,7 +6,7 @@ using SIL.Motif.Runner.Operations;
 
 namespace SIL.Motif.Commands;
 
-/// <summary>Sets the Disabled field on one flat allomorph or morpheme ad hoc prohibition.</summary>
+/// <summary>Sets the Disabled and/or Adjacency field on one flat allomorph or morpheme ad hoc prohibition.</summary>
 internal sealed class EditAdhocProhibitionDefinition : ComposerDefinition<EditAdhocProhibitionIntent>
 {
     /// <inheritdoc />
@@ -21,8 +21,10 @@ internal sealed class EditAdhocProhibitionDefinition : ComposerDefinition<EditAd
     /// <inheritdoc />
     public override IntentShape Shape { get; } = IntentShape.Of(
         Field.Id("target", IdRole.Target, required: true),
-        Field.Flag("expectedDisabled", required: true),
-        Field.Flag("disabled", required: true));
+        Field.Flag("expectedDisabled"),
+        Field.Flag("disabled"),
+        Field.Choice("expectedAdjacency", AdhocProhibitionPayload.Adjacencies),
+        Field.Choice("adjacency", AdhocProhibitionPayload.Adjacencies));
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
@@ -42,13 +44,19 @@ internal sealed class EditAdhocProhibitionDefinition : ComposerDefinition<EditAd
         EditAdhocProhibitionIntent intent,
         IReadOnlyList<OperationEnvelope> additions)
     {
-        var targets = staged.Concat(additions)
+        var all = staged.Concat(additions).Where(operation => operation.Target is not null).ToArray();
+        var disabledTargets = all
             .Where(operation => operation.Kind is MoAdhocProhibDisabledOperationKinds.SetDisabled or
                 MoAdhocProhibDisabledOperationKinds.ClearDisabled)
-            .Where(operation => operation.Target is not null)
             .GroupBy(operation => operation.Target!.Value);
-        if (targets.Any(group => group.Count() > 1))
+        if (disabledTargets.Any(group => group.Count() > 1))
             throw new InvalidOperationException(
                 "A Draft may contain only one write to an ad hoc prohibition's Disabled field.");
+        var adjacencyTargets = all
+            .Where(operation => operation.Kind == MoAdhocProhibAdjacencyOperationKinds.SetAdjacency)
+            .GroupBy(operation => operation.Target!.Value);
+        if (adjacencyTargets.Any(group => group.Count() > 1))
+            throw new InvalidOperationException(
+                "A Draft may contain only one write to an ad hoc prohibition's Adjacency field.");
     }
 }

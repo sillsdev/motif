@@ -46,6 +46,7 @@ internal static class AutonomousTrialGate
     internal static bool ExemptOperations(ProjectLocator project, IReadOnlyList<OperationEnvelope> operations)
     {
         if (operations.Count > 0 && operations.All(operation => ParseNeutralSourceKinds.Contains(operation.Kind))) return true;
+        if (operations.Count > 0 && operations.All(operation => operation.Kind == AttributionOperationKinds.AppendToBibliography)) return true;
         if (ActiveParserOnlyProposal.Matches(operations)) return true;
         if (WritingSystemAddOnlyReadiness.OnlyAddsWritingSystems(operations))
             return WritingSystemAddOnlyReadiness.LandsAfterAnExistingVernacular(project);
