@@ -1989,12 +1989,30 @@ public static partial class ProposalCommands
             !string.Equals(IntentDigest.Compute(proposal), currentIntentDigest, StringComparison.Ordinal))
             return null;
 
+        // Matches share the bound anchor, so they are one Dry Run in substance; bind the newest.
+        return FindNewestDryRun(database, project, proposal.ProposalId.Value, currentIntentDigest, proposalJson,
+            boundAnchor, out digestStale);
+    }
+
+    /// <summary>
+    /// The newest published Dry Run of one Proposal revision against the current Baseline, or null. A
+    /// <paramref name="proposalJson"/> or <paramref name="boundAnchor"/> also narrows it to that stored content or anchor.
+    /// </summary>
+    internal static SIL.Motif.Model.DryRun.DryRun? FindNewestDryRun(
+        MotifDatabase database,
+        ProjectLocator project,
+        string proposalId,
+        string currentIntentDigest,
+        string? proposalJson,
+        SIL.Motif.Model.DryRun.BoundDryRunAnchor? boundAnchor,
+        out bool digestStale)
+    {
+        digestStale = false;
         var workspaceKey = ProjectWorkspaceKey.Compute(project);
         var currentBaseline = new BaselineRepository(database).GetCurrent(workspaceKey);
         if (currentBaseline is null)
             return null;
 
-        // Matches share the bound anchor, so they are one Dry Run in substance; bind the newest.
         SIL.Motif.Model.DryRun.DryRun? newest = null;
         var newestKey = (Created: "", Id: "");
         var jobs = new JobRepository(database);
@@ -2008,11 +2026,11 @@ public static partial class ProposalCommands
             try
             {
                 if (jobs.Get(header.JobId) is not { DryRunJson: { } dryRunJson, ResultJson: { } resultJson } job) continue;
-                if (!DryRunInputContainsProposal(job.InputJson, proposalJson))
+                if (proposalJson is not null && !DryRunInputContainsProposal(job.InputJson, proposalJson))
                     continue;
 
                 var input = DryRunJobInput.Parse(job.InputJson);
-                if (!string.Equals(input.Proposal.ProposalId, proposal.ProposalId.Value, StringComparison.Ordinal) ||
+                if (!string.Equals(input.Proposal.ProposalId, proposalId, StringComparison.Ordinal) ||
                     !string.Equals(input.Proposal.IntentDigest, currentIntentDigest, StringComparison.Ordinal))
                     continue;
 
@@ -2022,9 +2040,9 @@ public static partial class ProposalCommands
 
                 var dryRun = JobCommands.ParsePublishedDryRun(dryRunJson);
                 if (!string.Equals(dryRun.IntentDigest, currentIntentDigest, StringComparison.Ordinal) ||
-                    dryRun.Anchor != boundAnchor ||
                     !string.Equals(dryRun.Anchor.IntentDigest, currentIntentDigest, StringComparison.Ordinal) ||
-                    !string.Equals(dryRun.EffectDigest, boundAnchor.EffectDigest, StringComparison.Ordinal))
+                    (boundAnchor is not null && (dryRun.Anchor != boundAnchor ||
+                        !string.Equals(dryRun.EffectDigest, boundAnchor.EffectDigest, StringComparison.Ordinal))))
                     continue;
                 if (EffectDigestIsStale(dryRun))
                 {
