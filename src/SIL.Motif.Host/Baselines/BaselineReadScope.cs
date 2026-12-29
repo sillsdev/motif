@@ -12,6 +12,7 @@ public sealed class BaselineReadScope : IDisposable
 {
     private static readonly AsyncLocal<BaselineReadScope?> CurrentScope = new();
     private readonly BaselineReadScope? _outer;
+    private readonly object _gate = new();
     private BaselineReadCache? _cache;
     private string? _path;
     private bool _disposed;
@@ -40,23 +41,44 @@ public sealed class BaselineReadScope : IDisposable
     private BaselineReadLease Lease(string fwDataPath)
     {
         var full = MachineScope.FullPath(fwDataPath);
-        if (_cache is null || !string.Equals(_path, full, HostPaths.Comparison))
+        lock (_gate)
         {
-            _cache?.Dispose();
-            _cache = null;
-            _cache = BaselineReadCache.Open(fwDataPath);
-            _path = full;
+            if (_cache is null || !string.Equals(_path, full, HostPaths.Comparison))
+            {
+                _cache?.Dispose();
+                _cache = null;
+                _cache = BaselineReadCache.Open(fwDataPath);
+                _path = full;
+            }
+            return new BaselineReadLease(_cache, owned: false);
         }
-        return new BaselineReadLease(_cache, owned: false);
+    }
+
+    /// <summary>Borrows the active scope's already-loaded cache for <paramref name="fwDataPath"/> without opening a new one.</summary>
+    internal static BaselineReadLease? TryBorrowActive(string fwDataPath)
+    {
+        if (string.IsNullOrWhiteSpace(fwDataPath) || CurrentScope.Value is not { } scope) return null;
+        var full = MachineScope.FullPath(fwDataPath);
+        lock (scope._gate)
+        {
+            return scope._cache is { } cache && string.Equals(scope._path, full, HostPaths.Comparison)
+                ? new BaselineReadLease(cache, owned: false)
+                : null;
+        }
     }
 
     /// <summary>Releases any cached project copy held by the active scope so a later stage does not hold two caches at once.</summary>
     internal static void ReleaseActiveCache()
     {
         if (CurrentScope.Value is not { } scope) return;
-        scope._cache?.Dispose();
-        scope._cache = null;
-        scope._path = null;
+        BaselineReadCache? toDispose;
+        lock (scope._gate)
+        {
+            toDispose = scope._cache;
+            scope._cache = null;
+            scope._path = null;
+        }
+        toDispose?.Dispose();
     }
 
     /// <inheritdoc />
@@ -66,8 +88,14 @@ public sealed class BaselineReadScope : IDisposable
         _disposed = true;
         if (_outer is not null) return;
         CurrentScope.Value = null;
-        _cache?.Dispose();
-        _cache = null;
+        BaselineReadCache? toDispose;
+        lock (_gate)
+        {
+            toDispose = _cache;
+            _cache = null;
+            _path = null;
+        }
+        toDispose?.Dispose();
     }
 }
 

@@ -1,3 +1,4 @@
+using SIL.LCModel;
 using SIL.Motif.Host;
 using SIL.Motif.Projection;
 using SIL.Motif.Contract.Baselines;
@@ -57,6 +58,17 @@ internal sealed class ProposalAfterGrammar : IDisposable
     /// </summary>
     internal BaselineReadCache OpenRead() => BaselineReadCache.OpenFinished(FwDataPath,
         _copy?.LinkStagingRoot ?? BaselineScratchFactory.StagingRootFor(RootDirectory));
+
+    /// <summary>Borrows the still-open scratch cache when available, avoiding a second load of the after grammar.</summary>
+    internal (LcmCache Cache, IDisposable? Ownership) BorrowRead()
+    {
+        if (_copy is { IsOpen: true } open) return (open.Cache, null);
+        var reader = OpenRead();
+        return (reader.Cache, reader);
+    }
+
+    /// <summary>Releases any still-open scratch cache while keeping its saved project file on disk.</summary>
+    internal void Close() => _copy?.Close();
 
     /// <summary>Whether this is a Trial's own copy rather than a scratch build.</summary>
     internal bool IsTrialCopy => _copy is null;
@@ -151,7 +163,6 @@ internal sealed class ProposalAfterGrammar : IDisposable
             using (Host.PanGloss.AssessmentRunLock.AcquireForBaseline(current.FwDataPath))
                 copy = ProposedProject.Open(current.FwDataPath, cancellationToken);
             copy.Apply(proposal, prerequisites, cancellationToken);
-            copy.Close();
             progress($"Proposal {proposalId}: after grammar built in {clock.Elapsed.TotalSeconds:0.#} s.");
             return CommandOutcome<ProposalAfterGrammar>.Success(new ProposalAfterGrammar(copy.FwDataPath,
                 copy.RootDirectory, current.Token, label,

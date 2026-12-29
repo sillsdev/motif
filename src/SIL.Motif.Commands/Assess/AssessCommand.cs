@@ -663,7 +663,6 @@ public static class AssessCommand
                 }
                 var timeLimit = limits.PerWordLimit;
                 baselineReader.Dispose();
-                BaselineReadScope.ReleaseActiveCache();
                 var latestWordProgress = new TrialWordProgress(0, parsedWords.Count, null);
                 onProgress?.Invoke(new AssessmentProgress(
                     AssessmentStage.Parsing, 0, parsedWords.Count, "Parsing the Selection...")
@@ -671,6 +670,7 @@ public static class AssessCommand
                 using var batchBudgetWait = budget.CreateWaitScope();
                 void ObserveBatchWait(bool waiting)
                 {
+                    if (waiting) BaselineReadScope.ReleaseActiveCache();
                     batchBudgetWait.Observe(waiting);
                     if (onProgress is null) return;
                     var wordProgress = latestWordProgress;

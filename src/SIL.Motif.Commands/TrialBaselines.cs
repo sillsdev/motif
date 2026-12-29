@@ -359,6 +359,7 @@ public static class TrialBaselines
         // The Baseline copy is released before the job is queued, so the worker never starts beside it.
         EnqueueTrialRequest ReleasedRead(EnqueueTrialRequest queued)
         {
+            BaselineReadScope.ReleaseActiveCache();
             sharedBaselineRead.Dispose();
             return queued;
         }

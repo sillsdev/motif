@@ -179,7 +179,8 @@ internal static class ApplyAuthorization
     internal static ApplyAuthorizationDecision Evaluate(MotifDatabase database, ProjectLocator project,
         ProposalRecord record, SIL.Motif.Contract.Model.Proposal content, ManifestDocument manifest, Actor actor,
         string? parserPath, Trials.TrialRead? gateTrial, ApplyAdmissionPhase admission = ApplyAdmissionPhase.Standing,
-        SavedProjectRead? saved = null, bool judgeGate = true, bool gateAlreadyAdmitted = false)
+        SavedProjectRead? saved = null, bool judgeGate = true, bool gateAlreadyAdmitted = false,
+        SIL.LCModel.LcmCache? live = null)
     {
         var admitted = ApplyAdmission.Check(new ApplyAdmissionContext(database, project, record.ProposalId,
             () => content.Operations, actor, record.IsPendingChanges,
@@ -206,8 +207,12 @@ internal static class ApplyAuthorization
         var unreadable = new List<string>();
         var boundDryRun = ProposalCommands.FindCurrentBoundDryRun(database, project, record.ProposalJson!, manifest,
                 content, out var digestStale, unreadable) ?? ProposalCommands.FindTrialBoundDryRun(database, project, record.ProposalId, manifest, parserPath, gateTrial);
-        var gdrTitles = new Lazy<HashSet<string>>(() => ProjectReadCache.ReadSaved(project, (_, cache) =>
-            GdrReader.List(cache).Select(item => item.Id).ToHashSet(StringComparer.Ordinal)));
+        var gdrTitles = new Lazy<HashSet<string>>(() =>
+        {
+            static HashSet<string> ReadIds(SIL.LCModel.LcmCache cache) =>
+                GdrReader.List(cache).Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+            return live is not null ? ReadIds(live) : ProjectReadCache.ReadSaved(project, (_, cache) => ReadIds(cache));
+        });
         var exemptionReason = boundDryRun is null
             ? null
             : ProposalReadinessExemption.For(content, boundDryRun.ExpectedEffects, operation =>
@@ -215,11 +220,11 @@ internal static class ApplyAuthorization
         var changedWords = ProposalCommands.ChangedWords(content);
         // apply --all-pending has no Trial, so its door passes no gate to judge for a person.
         var gateJudges = judgeGate && record.Status != ManifestStatus.Applied && configuration.GateWordSets is not null &&
-            !AutonomousTrialGate.ExemptProposal(project, record);
+            !AutonomousTrialGate.ExemptProposal(project, record, live);
         var gatesApply = gateJudges && (actor.IsAgent || exemptionReason is null);
         AutonomousTrialGate.GateStop? gateStop = null;
         var gateRefusal = gatesApply && !gateAlreadyAdmitted
-            ? AutonomousTrialGate.Check(database, project, record, out _, forPerson: !actor.IsAgent,
+            ? AutonomousTrialGate.Check(database, project, record, out _, live: live, forPerson: !actor.IsAgent,
                 onStop: stop => gateStop = stop)
             : null;
         // Only the words the gate itself holds are left to it; Readiness still judges every other stopped word.
@@ -238,7 +243,7 @@ internal static class ApplyAuthorization
 
         var recordedTrials = new Lazy<IReadOnlyList<Trials.RecordedTrial>>(() =>
             Trials.RecordedTrials(database, project, record.ProposalId));
-        var retargets = new Lazy<DeclaredRetargets?>(() => SavedRetargets(project, content));
+        var retargets = new Lazy<DeclaredRetargets?>(() => SavedRetargets(project, content, live));
 
         Readiness.Decision EvaluateFor(AssessmentRecord? candidate, IReadOnlyCollection<string> demanded)
         {
@@ -435,8 +440,10 @@ internal static class ApplyAuthorization
     }
 
     /// <summary>The replacements the Proposal declares, read against the saved project.</summary>
-    internal static DeclaredRetargets? SavedRetargets(ProjectLocator project, Proposal content) =>
+    internal static DeclaredRetargets? SavedRetargets(ProjectLocator project, Proposal content,
+        SIL.LCModel.LcmCache? live = null) =>
         !ProposalRetargets.Declares(content) ? null
+            : live is not null ? ProposalRetargets.Read(live, content)
             : ProjectReadCache.ReadSaved(project, (_, cache) => ProposalRetargets.Read(cache, content));
 
     /// <summary>The replacements a stored Proposal declares, or null when it declares none or cannot be read.</summary>
