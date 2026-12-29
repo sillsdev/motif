@@ -141,7 +141,7 @@ public sealed class TrialFastRefreshTests
         Assert.Equal(1, fastDoc.RootElement.GetProperty("counts").GetProperty("openWaived").GetInt64());
         Assert.True(File.Exists(fastOut));
 
-        // Same fixture with DisableFastRefreshForTests=true must produce the exact same reportDigest, counts, and gate.
+        // Same fixture with DisableFastRefreshForTests=true must produce the exact same reportDigest.
         ProposalTrialAnswer fullSameFixture;
         var previousDisableSame = TrialReviewPublisher.DisableFastRefreshForTests.Value;
         TrialReviewPublisher.DisableFastRefreshForTests.Value = true;
@@ -161,8 +161,37 @@ public sealed class TrialFastRefreshTests
         using var fullSameDoc = JsonDocument.Parse(fullSameFixture.Json);
         Assert.Equal(refreshedReportId, fullSameDoc.RootElement.GetProperty("reportId").GetString());
         Assert.Equal(refreshedDigest, fullSameDoc.RootElement.GetProperty("reportDigest").GetString());
-        Assert.Equal(fullSameDoc.RootElement.GetProperty("counts").GetRawText(), fastDoc.RootElement.GetProperty("counts").GetRawText());
-        Assert.Equal(fullSameDoc.RootElement.GetProperty("gate").GetRawText(), fastDoc.RootElement.GetProperty("gate").GetRawText());
+
+        // Independent full publish on a fresh store must match counts and gate (not a deduped row).
+        using var fullFixture = new SqliteProjectFixture();
+        var fullProposal = SetupTrial(fullFixture.Project, out _);
+        var fullLost = Path.Combine(fullFixture.Root, "lost-reading.txt");
+        File.WriteAllLines(fullLost, ["goldlost\tintended reading removal"]);
+        var fullOpen = Path.Combine(fullFixture.Root, "open.txt");
+        File.WriteAllLines(fullOpen, ["openword\tknown open word"]);
+        var fullLoss = Path.Combine(fullFixture.Root, "loss.txt");
+        File.WriteAllLines(fullLoss, ["unchanged0"]);
+        ProposalTrialAnswer fullIndependent;
+        var previousDisableInd = TrialReviewPublisher.DisableFastRefreshForTests.Value;
+        TrialReviewPublisher.DisableFastRefreshForTests.Value = true;
+        try
+        {
+            var fullInit = ProposalTrialReads.Run(new ProposalTrialRequest(fullFixture.Project, fullProposal), TestActors.Person);
+            Assert.True(fullInit.Succeeded, fullInit.Refusal?.Message);
+            var fullRef = ProposalTrialReads.Run(
+                new ProposalTrialRequest(fullFixture.Project, fullProposal, RefreshReport: true,
+                    ExpectLostReading: fullLost, ExpectOpen: fullOpen, ExpectLoss: fullLoss),
+                TestActors.Person);
+            Assert.True(fullRef.Succeeded, fullRef.Refusal?.Message);
+            fullIndependent = fullRef.Value!;
+        }
+        finally
+        {
+            TrialReviewPublisher.DisableFastRefreshForTests.Value = previousDisableInd;
+        }
+        using var fullIndDoc = JsonDocument.Parse(fullIndependent.Json);
+        Assert.Equal(fullIndDoc.RootElement.GetProperty("counts").GetRawText(), fastDoc.RootElement.GetProperty("counts").GetRawText());
+        Assert.Equal(fullIndDoc.RootElement.GetProperty("gate").GetRawText(), fastDoc.RootElement.GetProperty("gate").GetRawText());
 
         // Section rows copied cleanly; trace rows excluded; unchanged explicit case keeps ReadingsAvailable.
         var check = ProjectStoreCommand.ReadExisting(fastFixture.Project, CommandOutcome<string>.Success(""), (database, _) =>
@@ -276,6 +305,61 @@ public sealed class TrialFastRefreshTests
         var read = ProjectStoreCommand.ReadExisting(fixture.Project, CommandOutcome<string>.Success(""), (database, _) =>
             CommandOutcome<string>.Success(new ReviewReportRepository(database).ReadPins(new ReviewReportId(newReportId))?.AlgorithmVersion ?? ""));
         Assert.Equal("review-v8", read.Value);
+    }
+
+    [Fact]
+    public void FastRefreshPreservesDeclaredGateSetWithRejectedBothAndUnchangedCompleteMember()
+    {
+        using var fixture = new SqliteProjectFixture();
+        DeclareSets(fixture.Project, ["openword"], ["rejboth", "negcomplete"]);
+        var forms = new List<ProposalCompareExports.FormSpec>
+        {
+            Word("openword", [], []),
+            new("rejboth", [], [], "ws") { BeforeRejected = true, AfterRejected = true },
+            Word("negcomplete", [], []),
+        };
+        var proposal = "";
+        var setup = ProjectStoreCommand.Run<string>(fixture.Project, MotifProductVersion.CurrentText, (database, located) =>
+        {
+            proposal = ProposalCompareExports.AddTrial(database, located, forms, jobId: "job/rejboth",
+                freeze: inputs =>
+                {
+                    var withSets = inputs with
+                    {
+                        Cases = [.. inputs.Cases.Select(planned => planned.Word switch
+                        {
+                            "openword" => planned with { Memberships = [new ReviewMembership("gold", planned.Word, "regression", 1, null, null, [])] },
+                            "rejboth" or "negcomplete" => planned with { Memberships = [new ReviewMembership("negatives", planned.Word, "negative", 1, null, null, [])] },
+                            _ => planned,
+                        })],
+                        Sets =
+                        [
+                            new ReviewSetBinding("gold", "gold", "regression", "m", "e", "s", []),
+                            new ReviewSetBinding("negatives", "negatives", "negative", "m", "e", "s", []),
+                        ],
+                    };
+                    var configuration = new ProjectConfigurationReader().Read(located);
+                    return withSets with { DeclaredGate = DeclaredTrialGatePolicy.Capture(configuration, withSets) };
+                });
+            ProposalCompareExports.RecordCurrentBaseline(database, located);
+            return CommandOutcome<string>.Success("");
+        });
+        Assert.True(setup.Succeeded, setup.Refusal?.Message);
+
+        var initial = ProposalTrialReads.Run(new ProposalTrialRequest(fixture.Project, proposal), TestActors.Person);
+        Assert.True(initial.Succeeded, initial.Refusal?.Message);
+        using var initDoc = JsonDocument.Parse(initial.Value!.Json);
+        Assert.DoesNotContain("rejects every word", initDoc.RootElement.GetProperty("gate").GetProperty("reason").GetString() ?? "", StringComparison.Ordinal);
+
+        var openFile = Path.Combine(fixture.Root, "open.txt");
+        File.WriteAllLines(openFile, ["openword\tknown open word"]);
+        var refreshed = ProposalTrialReads.Run(
+            new ProposalTrialRequest(fixture.Project, proposal, RefreshReport: true, ExpectOpen: openFile),
+            TestActors.Person);
+        Assert.True(refreshed.Succeeded, refreshed.Refusal?.Message);
+        using var refDoc = JsonDocument.Parse(refreshed.Value!.Json);
+        Assert.Equal("green", refDoc.RootElement.GetProperty("gate").GetProperty("state").GetString());
+        Assert.DoesNotContain("rejects every word", refDoc.RootElement.GetProperty("gate").GetProperty("reason").GetString() ?? "", StringComparison.Ordinal);
     }
 
     private static async IAsyncEnumerable<ReviewCaseDelta> EmptyCases()

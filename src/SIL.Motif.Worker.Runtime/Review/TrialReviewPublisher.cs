@@ -90,7 +90,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         return reports.ReadPins(id)?.AlgorithmVersion == (AlgorithmForTests.Value ?? Algorithm) ? id : null;
     }
 
-    private async Task<ReviewReportId> BuildAndStoreAsync(ReviewPublishRequest request, TrialReviewLedger? ledger, CancellationToken ct)
+    private async Task<ReviewReportId> BuildAndStoreAsync(ReviewPublishRequest request, TrialReviewLedger? ledger, CancellationToken ct,
+        bool allowFastRefresh = true)
     {
         var mark = System.Diagnostics.Stopwatch.GetTimestamp();
         void Timed(string phase)
@@ -119,7 +120,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             ? reports.ReadManifest(new ReviewReportId(combinedFrom)) : null;
         var priorMeta = priorManifest is { DetailAvailable: true, Provenance: not null }
             ? reports.ReadStoredCaseKeys(new ReviewReportId(combinedFrom!)) : default;
-        var fastRefresh = !DisableFastRefreshForTests.Value
+        var fastRefresh = allowFastRefresh
+            && !DisableFastRefreshForTests.Value
             && ledger is null
             && combinedFrom is not null
             && priorManifest is { DetailAvailable: true, Provenance: not null }
@@ -204,16 +206,24 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         ReviewPlannedCase[]? subsetList = null;
         if (fastRefresh)
         {
-            subsetList = inputs.Cases.Where(item =>
+            var subset = inputs.Cases.Where(item =>
                 priorMeta.CaseKeys.Contains(item.CaseKey) ||
                 explicitWords.Contains(item.Word) ||
-                unmatchableAssertionKeys.Contains(item.CaseKey)).ToArray();
+                unmatchableAssertionKeys.Contains(item.CaseKey)).ToList();
             if (inputs.DeclaredGate is { WordSets.Count: > 0 } declaredGate)
             {
-                var presentSets = subsetList.SelectMany(item => item.Memberships).Select(m => m.SetId).ToHashSet(StringComparer.Ordinal);
-                if (declaredGate.WordSets.Any(pin => !presentSets.Contains(pin.Id)))
-                    fastRefresh = false;
+                // Include one non-subset case per declared set so unchanged sets still prove themselves without a full scan.
+                var subsetKeysSoFar = subset.Select(item => item.CaseKey).ToHashSet(StringComparer.Ordinal);
+                foreach (var pin in declaredGate.WordSets)
+                {
+                    var probe = inputs.Cases.FirstOrDefault(item =>
+                        !subsetKeysSoFar.Contains(item.CaseKey) &&
+                        item.Memberships.Any(m => m.SetId == pin.Id));
+                    if (probe is not null && subsetKeysSoFar.Add(probe.CaseKey))
+                        subset.Add(probe);
+                }
             }
+            subsetList = subset.ToArray();
         }
         if (fastRefresh)
         {
@@ -551,6 +561,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             }
         }
         var facts = accumulator?.Snapshot();
+        if (fastRefresh && inputs.DeclaredGate is { WordSets.Count: > 0 } declaredGateCheck &&
+            declaredGateCheck.WordSets.Any(pin => !provingSets.Contains(pin.Id)))
+            return await BuildAndStoreAsync(request, ledger, ct, allowFastRefresh: false).ConfigureAwait(false);
         // Each later declaration, with who made it and when, is part of what the report was built from.
         var declaredLines = declaredAfter.Select(item => item.Line).Order(StringComparer.Ordinal).ToArray();
         Timed(TrialPhaseNames.Classify);
