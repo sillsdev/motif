@@ -35,6 +35,7 @@ public static class ChangeFitPreflight
         var occurrenceTextIds = proposal.Operations.Select(OccurrenceTextId)
             .Where(id => id is not null).Select(id => id!.Value).ToHashSet();
         TextWordsProjection? occurrenceProjection = null;
+        SourceChangeFit.SourceIndex? sourceIndex = null;
         foreach (var operation in proposal.Operations)
         {
             string? changeId = null;
@@ -70,7 +71,8 @@ public static class ChangeFitPreflight
             if (fit.TryGetProperty("generic", out var generic) && generic.ValueKind == JsonValueKind.Object)
             {
                 // A change that is not about a wordform names its own check and has no Baseline evidence to compare.
-                var reason = GenericChangeFits.Evaluate(cache, proposal, operation, generic);
+                var reason = GenericChangeFits.Evaluate(cache, proposal, operation, generic,
+                    () => sourceIndex ??= SourceChangeFit.SourceIndex.Build(cache));
                 result.Add(reason is null
                     ? new ChangeFitResult(operation.OperationId.Value, true, "Still fits the live project.", "")
                     {

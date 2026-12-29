@@ -168,6 +168,37 @@ public sealed class StemInflectionClassFeatureWarningsTests(PristineProjectFixtu
         Assert.Equal(["valTwo"], conflict.AcceptedValueNames);
     }
 
+    [Fact]
+    public void IndexedBatchAppendMatchesFindConflictsAcrossMultipleStemsAndClasses()
+    {
+        using var cache = pristine.NewScratch();
+        var cat = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
+        var clsA = AddInflectionClass(cache, cat, "ClassAlpha");
+        var clsB = AddInflectionClass(cache, cat, "ClassBeta");
+        var clsC = AddSubclass(cache, clsB, "ClassGamma");
+        var (feat, valOne, valTwo) = AddClosedFeature(cache, cat, "trait", "valOne", "valTwo");
+        var (_, stemOne, _) = AddStem(cache, "tala", cat, clsA);
+        var (_, stemTwo, _) = AddStem(cache, "kora", cat, clsA);
+        var (_, stemOk, _) = AddStem(cache, "mina", cat, clsA);
+        SetClosedFeature(cache, Get<IMoStemMsa>(cache, stemOne), feat, valOne);
+        SetClosedFeature(cache, Get<IMoStemMsa>(cache, stemTwo), feat, valOne);
+        SetClosedFeature(cache, Get<IMoStemMsa>(cache, stemOk), feat, valTwo);
+        AddClassPrefixWithFeature(cache, "pa", cat, clsB, feat, valTwo);
+
+        var ops = EditStemInflectionClassComposer.Build(cache, new(stemOne, clsA, clsB))
+            .Concat(EditStemInflectionClassComposer.Build(cache, new(stemTwo, clsA, clsC)))
+            .Concat(EditStemInflectionClassComposer.Build(cache, new(stemOk, clsA, clsB)))
+            .ToArray();
+        var dryRun = ScratchDryRun.Of(cache, Proposal(ops));
+
+        var warnings = dryRun.ExpectedEffects
+            .Where(effect => effect.Field == ExpectedEffect.WarningField &&
+                             effect.After["warning"].Contains("trait=valOne", StringComparison.Ordinal))
+            .ToArray();
+        Assert.Equal(2, warnings.Length);
+        Assert.Equal([stemOne, stemTwo], warnings.Select(warning => warning.CanonicalId).ToArray());
+    }
+
     private static (CanonicalId Feature, CanonicalId First, CanonicalId Second) AddClosedFeature(
         LcmCache cache, CanonicalId category, string name, string first, string second)
     {

@@ -30,48 +30,111 @@ public static class StemInflectionClassFeatureWarnings
         var stemValues = new List<ClosedEntry>();
         CollectClosedValues(msa.MsFeaturesOA, "", "", stemValues, new HashSet<Guid>());
         if (stemValues.Count == 0) return [];
-        var reach = new HashSet<Guid>();
-        for (ICmObject? current = inflectionClass; current is IMoInflClass cls && reach.Add(cls.Guid); current = cls.Owner) { }
-        var stemPos = msa.PartOfSpeechRA;
-        var acceptedByFeature = new Dictionary<string, Dictionary<Guid, string>>(StringComparer.Ordinal);
-        foreach (var form in cache.ServiceLocator.GetInstance<IMoAffixFormRepository>().AllInstances())
-        {
-            if (!form.InflectionClassesRC.Any(cls => reach.Contains(cls.Guid))) continue;
-            if (form.Owner is not ILexEntry entry) continue;
-            var inflMsas = entry.MorphoSyntaxAnalysesOC.OfType<IMoInflAffMsa>().ToArray();
-            var matchingInfl = inflMsas.Where(affMsa => stemPos is null || affMsa.PartOfSpeechRA is null ||
-                LexicalFormAuthoring.InCategoryOrAncestor(affMsa.PartOfSpeechRA, stemPos)).ToArray();
-            if (inflMsas.Length > 0 && matchingInfl.Length == 0) continue;
-            var derivMsas = entry.MorphoSyntaxAnalysesOC.OfType<IMoDerivAffMsa>().ToArray();
-            var matchingDeriv = derivMsas.Where(affMsa => AttachesTo(affMsa, stemPos)).ToArray();
-            if (inflMsas.Length == 0 && derivMsas.Length > 0 && matchingDeriv.Length == 0) continue;
-            if (form is IMoAffixAllomorph allomorph)
-                RecordClosedValues(allomorph.MsEnvFeaturesOA, acceptedByFeature);
-            foreach (var affMsa in matchingInfl)
-                RecordClosedValues(affMsa.InflFeatsOA, acceptedByFeature);
-            foreach (var affMsa in matchingDeriv)
-                RecordClosedValues(affMsa.FromMsFeaturesOA, acceptedByFeature);
-        }
-        // A derivational affix may name the class on its MSA and not on any allomorph.
-        foreach (var affMsa in cache.ServiceLocator.GetInstance<IMoDerivAffMsaRepository>().AllInstances())
-            if (affMsa.FromInflectionClassRA is { } from && reach.Contains(from.Guid) && AttachesTo(affMsa, stemPos))
-                RecordClosedValues(affMsa.FromMsFeaturesOA, acceptedByFeature);
-        var conflicts = new List<StemFeatureConflict>();
-        var reported = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var stemValue in stemValues)
-        {
-            if (!acceptedByFeature.TryGetValue(stemValue.Key, out var accepted)) continue;
-            if (accepted.ContainsKey(stemValue.ValueId)) continue;
-            if (!reported.Add(stemValue.Key)) continue;
-            conflicts.Add(new(stemValue.FeatureName, stemValue.ValueName,
-                accepted.Values.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray()));
-        }
-        return conflicts.OrderBy(item => item.FeatureName, StringComparer.Ordinal).ToArray();
+        var index = AffixFeatureIndex.Build(cache);
+        return index.FindConflicts(msa, inflectionClass, stemValues);
     }
 
-    private static bool AttachesTo(IMoDerivAffMsa affMsa, IPartOfSpeech? stemPos) =>
-        stemPos is null || affMsa.FromPartOfSpeechRA is null ||
-        LexicalFormAuthoring.InCategoryOrAncestor(affMsa.FromPartOfSpeechRA, stemPos);
+    private sealed class AffixFeatureIndex
+    {
+        private sealed record IndexedInflMsa(IPartOfSpeech? PartOfSpeech, ClosedEntry[] Features);
+        private sealed record IndexedDerivMsa(IPartOfSpeech? FromPartOfSpeech, ClosedEntry[] Features);
+        private sealed record IndexedAffixForm(Guid FormGuid, ClosedEntry[] AllomorphFeatures,
+            IndexedInflMsa[] InflMsas, IndexedDerivMsa[] DerivMsas);
+
+        private readonly Dictionary<Guid, List<IndexedAffixForm>> _formsByClass;
+        private readonly Dictionary<Guid, List<IndexedDerivMsa>> _derivsByClass;
+        private readonly Dictionary<(Guid ClassGuid, Guid StemPosGuid), Dictionary<string, Dictionary<Guid, string>>> _acceptedCache = new();
+
+        private AffixFeatureIndex(Dictionary<Guid, List<IndexedAffixForm>> formsByClass,
+            Dictionary<Guid, List<IndexedDerivMsa>> derivsByClass)
+        {
+            _formsByClass = formsByClass;
+            _derivsByClass = derivsByClass;
+        }
+
+        public static AffixFeatureIndex Build(LcmCache cache)
+        {
+            var formsByClass = new Dictionary<Guid, List<IndexedAffixForm>>();
+            foreach (var form in cache.ServiceLocator.GetInstance<IMoAffixFormRepository>().AllInstances())
+            {
+                if (form.InflectionClassesRC.Count == 0 || form.Owner is not ILexEntry entry) continue;
+                var allomorphFeatures = form is IMoAffixAllomorph allomorph
+                    ? CollectClosedArray(allomorph.MsEnvFeaturesOA)
+                    : [];
+                var inflMsas = entry.MorphoSyntaxAnalysesOC.OfType<IMoInflAffMsa>()
+                    .Select(affMsa => new IndexedInflMsa(affMsa.PartOfSpeechRA, CollectClosedArray(affMsa.InflFeatsOA)))
+                    .ToArray();
+                var derivMsas = entry.MorphoSyntaxAnalysesOC.OfType<IMoDerivAffMsa>()
+                    .Select(affMsa => new IndexedDerivMsa(affMsa.FromPartOfSpeechRA, CollectClosedArray(affMsa.FromMsFeaturesOA)))
+                    .ToArray();
+                var indexed = new IndexedAffixForm(form.Guid, allomorphFeatures, inflMsas, derivMsas);
+                foreach (var cls in form.InflectionClassesRC)
+                {
+                    if (!formsByClass.TryGetValue(cls.Guid, out var list)) formsByClass[cls.Guid] = list = [];
+                    list.Add(indexed);
+                }
+            }
+            // A derivational affix may name the class on its MSA and not on any allomorph.
+            var derivsByClass = new Dictionary<Guid, List<IndexedDerivMsa>>();
+            foreach (var affMsa in cache.ServiceLocator.GetInstance<IMoDerivAffMsaRepository>().AllInstances())
+            {
+                if (affMsa.FromInflectionClassRA is not { } from) continue;
+                if (!derivsByClass.TryGetValue(from.Guid, out var list)) derivsByClass[from.Guid] = list = [];
+                list.Add(new IndexedDerivMsa(affMsa.FromPartOfSpeechRA, CollectClosedArray(affMsa.FromMsFeaturesOA)));
+            }
+            return new AffixFeatureIndex(formsByClass, derivsByClass);
+        }
+
+        public IReadOnlyList<StemFeatureConflict> FindConflicts(IMoStemMsa msa, IMoInflClass inflectionClass,
+            List<ClosedEntry> stemValues)
+        {
+            var stemPos = msa.PartOfSpeechRA;
+            var cacheKey = (inflectionClass.Guid, stemPos?.Guid ?? Guid.Empty);
+            if (!_acceptedCache.TryGetValue(cacheKey, out var acceptedByFeature))
+            {
+                acceptedByFeature = new Dictionary<string, Dictionary<Guid, string>>(StringComparer.Ordinal);
+                var visitedForms = new HashSet<Guid>();
+                for (ICmObject? current = inflectionClass; current is IMoInflClass cls; current = cls.Owner)
+                {
+                    if (_formsByClass.TryGetValue(cls.Guid, out var forms))
+                    {
+                        foreach (var form in forms)
+                        {
+                            if (!visitedForms.Add(form.FormGuid)) continue;
+                            var matchingInfl = form.InflMsas.Where(affMsa => stemPos is null || affMsa.PartOfSpeech is null ||
+                                LexicalFormAuthoring.InCategoryOrAncestor(affMsa.PartOfSpeech, stemPos)).ToArray();
+                            if (form.InflMsas.Length > 0 && matchingInfl.Length == 0) continue;
+                            var matchingDeriv = form.DerivMsas.Where(affMsa => AttachesTo(affMsa.FromPartOfSpeech, stemPos)).ToArray();
+                            if (form.InflMsas.Length == 0 && form.DerivMsas.Length > 0 && matchingDeriv.Length == 0) continue;
+                            RecordEntries(form.AllomorphFeatures, acceptedByFeature);
+                            foreach (var affMsa in matchingInfl) RecordEntries(affMsa.Features, acceptedByFeature);
+                            foreach (var affMsa in matchingDeriv) RecordEntries(affMsa.Features, acceptedByFeature);
+                        }
+                    }
+                    if (_derivsByClass.TryGetValue(cls.Guid, out var derivs))
+                        foreach (var affMsa in derivs)
+                            if (AttachesTo(affMsa.FromPartOfSpeech, stemPos))
+                                RecordEntries(affMsa.Features, acceptedByFeature);
+                }
+                _acceptedCache[cacheKey] = acceptedByFeature;
+            }
+            var conflicts = new List<StemFeatureConflict>();
+            var reported = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var stemValue in stemValues)
+            {
+                if (!acceptedByFeature.TryGetValue(stemValue.Key, out var accepted)) continue;
+                if (accepted.ContainsKey(stemValue.ValueId)) continue;
+                if (!reported.Add(stemValue.Key)) continue;
+                conflicts.Add(new(stemValue.FeatureName, stemValue.ValueName,
+                    accepted.Values.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray()));
+            }
+            return conflicts.OrderBy(item => item.FeatureName, StringComparer.Ordinal).ToArray();
+        }
+    }
+
+    private static bool AttachesTo(IPartOfSpeech? fromPartOfSpeech, IPartOfSpeech? stemPos) =>
+        stemPos is null || fromPartOfSpeech is null ||
+        LexicalFormAuthoring.InCategoryOrAncestor(fromPartOfSpeech, stemPos);
 
     /// <summary>Formats the advisory/warning message naming the stem, new class, conflicting values, and fixes.</summary>
     public static string Message(IMoStemMsa msa, IMoInflClass inflectionClass, IReadOnlyList<StemFeatureConflict> conflicts)
@@ -95,13 +158,18 @@ public static class StemInflectionClassFeatureWarnings
     {
         var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
         var seen = new HashSet<Guid>();
+        AffixFeatureIndex? index = null;
         foreach (var operation in operations)
         {
             if (operation.Kind != MoStemMsaInflectionClassOperationKinds.SetInflectionClass) continue;
             if (operation.Target is not { } target || !seen.Add(target.ToGuid())) continue;
             if (!repository.TryGetObject(target.ToGuid(), out var found) || found is not IMoStemMsa msa) continue;
             if (msa.InflectionClassRA is not { } inflectionClass) continue;
-            var conflicts = FindConflicts(cache, msa, inflectionClass);
+            var stemValues = new List<ClosedEntry>();
+            CollectClosedValues(msa.MsFeaturesOA, "", "", stemValues, new HashSet<Guid>());
+            if (stemValues.Count == 0) continue;
+            index ??= AffixFeatureIndex.Build(cache);
+            var conflicts = index.FindConflicts(msa, inflectionClass, stemValues);
             if (conflicts.Count == 0) continue;
             var warning = Message(msa, inflectionClass, conflicts);
             effects.Add(new(CanonicalId.FromGuid(msa.Guid), ExpectedEffect.WarningField, new Dictionary<string, string>(),
@@ -121,10 +189,16 @@ public static class StemInflectionClassFeatureWarnings
         }
     }
 
-    private static void RecordClosedValues(IFsFeatStruc? structure, Dictionary<string, Dictionary<Guid, string>> accepted)
+    private static ClosedEntry[] CollectClosedArray(IFsFeatStruc? structure)
     {
+        if (structure is null) return [];
         var entries = new List<ClosedEntry>();
         CollectClosedValues(structure, "", "", entries, new HashSet<Guid>());
+        return entries.Count == 0 ? [] : entries.ToArray();
+    }
+
+    private static void RecordEntries(ClosedEntry[] entries, Dictionary<string, Dictionary<Guid, string>> accepted)
+    {
         foreach (var entry in entries)
         {
             if (!accepted.TryGetValue(entry.Key, out var values)) accepted[entry.Key] = values = [];

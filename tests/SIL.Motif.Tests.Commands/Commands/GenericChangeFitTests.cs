@@ -1,4 +1,5 @@
 using System.Text.Json;
+using SIL.LCModel;
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
@@ -57,5 +58,65 @@ public sealed class GenericChangeFitTests(PristineProjectFixture pristine)
         Assert.Equal("The subject moved.", results[stale.OperationId.Value].Reason);
         Assert.False(results[unknown.OperationId.Value].StillFits);
         Assert.Equal(ChangeFitReasons.FingerprintMalformed, results[unknown.OperationId.Value].Reason);
+    }
+
+    [Fact]
+    public void SourceChangeFitIndexMatchesDirectLookupForCreatesAndEdits()
+    {
+        using var scratch = pristine.NewScratch();
+        using var cache = new FwDataProjectLoader().LoadCache(scratch.ProjectId.Path);
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var list = cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().Create();
+            list.Name.set_String(cache.DefaultAnalWs, SIL.Motif.Runner.Operations.ScriptureSourceFields.ListName);
+            var existing = cache.ServiceLocator.GetInstance<ICmPossibilityFactory>().Create();
+            list.PossibilitiesOS.Add(existing);
+            existing.Abbreviation.set_String(cache.DefaultAnalWs, "EXISTING");
+        });
+        var createdEntity = CanonicalId.Mint();
+        var missingEntity = CanonicalId.Mint();
+        var create = new OperationEnvelope(CanonicalId.Mint(),
+            SIL.Motif.Runner.Operations.ScriptureSourceOperationKinds.Create,
+            entityId: createdEntity,
+            after: JsonSerializer.SerializeToElement(new { id = "WEB" }),
+            extensions: JsonSerializer.SerializeToElement(new
+            {
+                changeFit = new { generic = new GenericChangeFit(SourceChangeFit.Domain, "WEB") },
+            }));
+        var createDuplicate = new OperationEnvelope(CanonicalId.Mint(),
+            SIL.Motif.Runner.Operations.ScriptureSourceOperationKinds.Create,
+            entityId: CanonicalId.Mint(),
+            after: JsonSerializer.SerializeToElement(new { id = "existing" }),
+            extensions: JsonSerializer.SerializeToElement(new
+            {
+                changeFit = new { generic = new GenericChangeFit(SourceChangeFit.Domain, "existing") },
+            }));
+        var editCreated = new OperationEnvelope(CanonicalId.Mint(),
+            SIL.Motif.Runner.Operations.ScriptureSourceOperationKinds.SetName,
+            target: createdEntity,
+            after: JsonSerializer.SerializeToElement(new { name = "Updated" }),
+            extensions: JsonSerializer.SerializeToElement(new
+            {
+                changeFit = new { generic = new GenericChangeFit(SourceChangeFit.Domain, "WEB") },
+            }));
+        var editMissing = new OperationEnvelope(CanonicalId.Mint(),
+            SIL.Motif.Runner.Operations.ScriptureSourceOperationKinds.SetName,
+            target: missingEntity,
+            after: JsonSerializer.SerializeToElement(new { name = "Missing" }),
+            extensions: JsonSerializer.SerializeToElement(new
+            {
+                changeFit = new { generic = new GenericChangeFit(SourceChangeFit.Domain, "GONE") },
+            }));
+        var proposal = new Proposal(new Dictionary<string, string> { ["scripture"] = "1.0" }, CanonicalId.Mint(),
+            null, [create, createDuplicate, editCreated, editMissing]);
+
+        var results = ChangeFitPreflight.Check(cache, proposal).ToDictionary(item => item.OperationId);
+
+        Assert.True(results[create.OperationId.Value].StillFits);
+        Assert.False(results[createDuplicate.OperationId.Value].StillFits);
+        Assert.Contains("existing", results[createDuplicate.OperationId.Value].Reason, StringComparison.Ordinal);
+        Assert.True(results[editCreated.OperationId.Value].StillFits);
+        Assert.False(results[editMissing.OperationId.Value].StillFits);
+        Assert.Contains("GONE", results[editMissing.OperationId.Value].Reason, StringComparison.Ordinal);
     }
 }

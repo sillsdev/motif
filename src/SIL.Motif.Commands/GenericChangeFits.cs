@@ -38,7 +38,8 @@ internal static class GenericChangeFits
     }
 
     /// <summary>The reason the operation no longer fits, or null when it fits.</summary>
-    internal static string? Evaluate(LcmCache cache, Proposal proposal, OperationEnvelope operation, JsonElement generic)
+    internal static string? Evaluate(LcmCache cache, Proposal proposal, OperationEnvelope operation, JsonElement generic,
+        Func<SourceChangeFit.SourceIndex>? sourceIndex = null)
     {
         GenericChangeFit? fit;
         try
@@ -49,6 +50,8 @@ internal static class GenericChangeFits
         catch (JsonException) { return ChangeFitReasons.FingerprintMalformed; }
         if (fit is null || string.IsNullOrWhiteSpace(fit.Domain) || fit.Subject is null)
             return ChangeFitReasons.FingerprintIncomplete;
+        if (fit.Domain == SourceChangeFit.Domain && sourceIndex is not null)
+            return SourceChangeFit.Check(cache, proposal, operation, fit, sourceIndex);
         Check? check;
         lock (Checks) Checks.TryGetValue(fit.Domain, out check);
         return check is null ? ChangeFitReasons.FingerprintMalformed : check(cache, proposal, operation, fit);

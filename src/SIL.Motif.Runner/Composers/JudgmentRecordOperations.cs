@@ -110,6 +110,49 @@ public static class JudgmentRecordOperations
         return texts;
     }
 
+    /// <summary>Pre-indexes staged Notebook descriptions and paragraphs so reading many judgments stays linear.</summary>
+    public sealed class StagedParagraphIndex
+    {
+        private readonly Dictionary<CanonicalId, CanonicalId> _descriptionByRecord = new();
+        private readonly Dictionary<CanonicalId, List<CanonicalId>> _paragraphsByDescription = new();
+        private readonly Dictionary<CanonicalId, string> _contentsByParagraph = new();
+
+        /// <summary>Indexes every description, paragraph, and paragraph content operation in <paramref name="operations"/>.</summary>
+        public StagedParagraphIndex(IReadOnlyList<OperationEnvelope> operations)
+        {
+            ArgumentNullException.ThrowIfNull(operations);
+            foreach (var operation in operations)
+            {
+                if (operation.Target is not { } target) continue;
+                if (operation.Kind == RnGenericRecDescriptionOperationKinds.Create && operation.EntityId is { } descriptionId)
+                    _descriptionByRecord.TryAdd(target, descriptionId);
+                else if (operation.Kind == StTextParagraphsOperationKinds.Create && operation.EntityId is { } paragraphId)
+                {
+                    if (!_paragraphsByDescription.TryGetValue(target, out var list))
+                        _paragraphsByDescription[target] = list = [];
+                    list.Add(paragraphId);
+                }
+                else if (operation.Kind == StTxtParaContentsOperationKinds.Set)
+                {
+                    var text = operation.After is { } after && after.TryGetProperty("text", out var value) &&
+                               value.ValueKind == JsonValueKind.String ? value.GetString()! : "";
+                    _contentsByParagraph.TryAdd(target, text);
+                }
+            }
+        }
+
+        /// <summary>The Description paragraph texts staged for <paramref name="recordId"/>, in operation order.</summary>
+        public IReadOnlyList<string> StagedParagraphs(CanonicalId recordId)
+        {
+            if (!_descriptionByRecord.TryGetValue(recordId, out var description)) return Array.Empty<string>();
+            if (!_paragraphsByDescription.TryGetValue(description, out var paragraphIds)) return Array.Empty<string>();
+            var texts = new string[paragraphIds.Count];
+            for (var index = 0; index < paragraphIds.Count; index++)
+                texts[index] = _contentsByParagraph.GetValueOrDefault(paragraphIds[index], "");
+            return texts;
+        }
+    }
+
     private static HashSet<string> ExistingVisibleIds(LcmCache cache)
     {
         var taken = new HashSet<string>(StringComparer.Ordinal);
