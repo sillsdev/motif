@@ -247,6 +247,10 @@
     "why": "The Draft changed after you last read it, so this change would overwrite newer work. Read the Draft again with its id, then retry.",
     "source": "Hand-written from the Motif MCP refusal advice."
   },
+  "job.proposal-content-unavailable": {
+    "why": "The job names the Proposal content it was queued with, and that content is missing or damaged, or an older build queued the job. Run the Dry Run or Trial again.",
+    "source": "Hand-written from how a job keeps its Proposal content."
+  },
   "job.dry-run-incomplete": {
     "why": "The Dry Run did not complete, so the Draft has not been checked. Revise the Draft and run a new Dry Run.",
     "source": "Hand-written from the Motif MCP refusal advice."

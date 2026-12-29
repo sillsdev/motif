@@ -18,6 +18,8 @@ using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Store;
+using SIL.Motif.Commands.Requests;
+using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Scripture;
 using SIL.Motif.Tests.QueryScale;
@@ -183,6 +185,35 @@ public sealed class SourceApprovalTests(PristineProjectFixture pristine, SourceA
         // A quadratic list over approvals grows 16 times for 4 times the input; linear allows 6.
         WorkBudget.AssertGrowth(small.Applying, 2_500, large.Applying, 10_000, "Dry Run and Apply");
         WorkBudget.AssertGrowth(small.Staging, 2_500, large.Staging, 10_000, "staging", slack: 1.5);
+    }
+
+    [SlowScaleFact]
+    [Trait("Category", "SlowScale")]
+    public async Task ATrialOfTenThousandApprovalsIsQueuedAndRunWithoutCopyingTheProposal()
+    {
+        var world = World_(usfm: Repeated("lamp", chapters: 20, verses: 10, words: 50));
+        Assert.Equal(10_000, Stage(world, "MAT 1:1#1", world.LampA, bulk: true).Approved);
+        var draftId = PendingChanges.Load(new PendingChangesRequest(world.Path, MotifProductVersion.CurrentText))
+            .Value!.DraftId!;
+        var parser = FakeParser.Copy(Path.Combine(Path.GetDirectoryName(world.Path)!, "fake-parser"));
+        FakeParser.WriteGrammarDigest(parser, new string('b', 64));
+        await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(Root(world.Path), parser));
+
+        var before = GC.GetTotalAllocatedBytes();
+        var jobId = await DraftTrials.RunAsync(world.Path, draftId, ["lamp"], runner);
+        var allocated = GC.GetTotalAllocatedBytes() - before;
+        await runner.WhenIdleAsync();
+
+        using var database = ProjectMotifDatabase.Open(world.Path);
+        var input = new JobRepository(database).Get(jobId)!.InputJson;
+        var content = TrialJobInput.Parse(input).Load(database).Proposal.ProposalJson;
+        var stored = Directory.GetFiles(database.FullPath + ".job-inputs", "*.proposal.json.gz")
+            .Sum(file => new FileInfo(file).Length);
+        output.WriteLine($"10,000 approvals: Proposal {Encoding.UTF8.GetByteCount(content)} bytes, " +
+            $"{JsonSerializer.SerializeToUtf8Bytes(content).Length} as a JSON string; job input {input.Length}; " +
+            $"stored content {stored}; Trial allocated {allocated} bytes, " +
+            $"peak working set {System.Diagnostics.Process.GetCurrentProcess().PeakWorkingSet64} bytes.");
+        Assert.InRange(input.Length, 1, 4_000);
     }
 
     [Fact]

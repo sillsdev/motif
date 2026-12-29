@@ -207,7 +207,7 @@ public static class Trials
         var identified = IdentifyJobs(context.Jobs, id.Value, requireIdentity: true).ToArray();
         // Each Trial is read in full only as its record is built.
         return identified.Select(item => ReadFull(context.Database, item.Listing.JobId)).OfType<JobRecord>()
-            .Select(ReadCandidate).OfType<TrialCandidate>()
+            .Select(job => ReadCandidate(context.Database, job)).OfType<TrialCandidate>()
             .Select(candidate => TryBuildRecord(candidate, context, includeWordResults: false, identified[0].Listing))
             .Where(read => read is not null)
             .Select(read => read!.Record)
@@ -376,7 +376,7 @@ public static class Trials
         bool includeDryRun = true)
     {
         var job = ReadFull(context.Database, selected.Listing.JobId, includeDryRun);
-        var candidate = job is null ? null : ReadCandidate(job);
+        var candidate = job is null ? null : ReadCandidate(context.Database, job);
         var read = candidate is null ? null : TryBuildRecord(candidate, context, includeWordResults, selected.Listing);
         if (read is null)
             System.Diagnostics.Trace.TraceWarning("The newest Trial '{0}' of a Proposal could not be read; it reads as not tried.",
@@ -464,38 +464,28 @@ public static class Trials
     }
 
     // The Proposal a stored Trial input names, read from the one input in hand.
-    private static CanonicalId ReadIdentity(string inputJson)
-    {
-        using var input = JsonDocument.Parse(inputJson);
-        if (input.RootElement.ValueKind != JsonValueKind.Object ||
-            !input.RootElement.TryGetProperty("proposalJson", out var document) ||
-            document.ValueKind != JsonValueKind.String)
-            throw new InvalidDataException("The stored Trial has no Proposal document.");
-        using var proposal = JsonDocument.Parse(document.GetString()!);
-        if (proposal.RootElement.ValueKind != JsonValueKind.Object ||
-            !proposal.RootElement.TryGetProperty("proposalId", out var identity) ||
-            identity.ValueKind != JsonValueKind.String || !CanonicalId.TryParse(identity.GetString(), out var id))
-            throw new InvalidDataException("The stored Trial has no readable Proposal identity.");
-        return id;
-    }
+    private static CanonicalId ReadIdentity(string inputJson) =>
+        CanonicalId.TryParse(ProposalRevisionReference.ProposalIdOf(inputJson), out var id)
+            ? id : throw new InvalidDataException("The stored Trial has no readable Proposal identity.");
 
     // One Proposal's Trials, read one at a time with input and result but no Dry Run.
     private static IEnumerable<TrialCandidate> ReadCandidates(MotifDatabase database, string projectKey, string proposalId)
     {
         var jobs = new JobRepository(database);
         foreach (var item in IdentifyJobs(OrderedListings(database, projectKey), proposalId))
-            if (jobs.GetWithoutDryRun(item.Listing.JobId) is { } job && ReadCandidate(job) is { } candidate)
+            if (jobs.GetWithoutDryRun(item.Listing.JobId) is { } job && ReadCandidate(database, job) is { } candidate)
                 yield return candidate;
     }
 
-    private static TrialCandidate? ReadCandidate(JobRecord job)
+    private static TrialCandidate? ReadCandidate(MotifDatabase database, JobRecord job)
     {
         try
         {
             var input = TrialJobInput.Parse(job.InputJson);
-            return new TrialCandidate(job, input, ProposalJsonParser.Parse(input.ProposalJson));
+            return new TrialCandidate(job, input, input.Load(database).Proposal.Validate());
         }
-        catch (Exception exception) when (exception is JsonException or InvalidDataException or ArgumentException or ContractParseException)
+        catch (Exception exception) when (exception is JsonException or InvalidDataException or ArgumentException
+            or ContractParseException or ProposalContentUnavailableException)
         {
             return null;
         }

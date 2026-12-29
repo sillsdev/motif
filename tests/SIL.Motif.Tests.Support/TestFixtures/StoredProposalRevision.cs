@@ -17,10 +17,14 @@ public static class StoredProposalRevision
         var frozen = FrozenProposalRevision.Create(proposalJson);
         var proposals = new ProposalRepository(database);
         var id = CanonicalId.Parse(frozen.ProposalId);
-        if (proposals.GetRevisionJson(id, frozen.IntentDigest) is null &&
+        if (proposals.GetRevisionContent(id, frozen.IntentDigest) is null &&
             !proposals.ListDrafts().Any(draft => draft.ProposalId == id))
             proposals.SaveRevision(new ProposalRevisionRecord(id, frozen.IntentDigest, proposalJson, "proposed",
                 null, null, null), TestActors.Person.Identity);
-        return ProposalRevisionReference.Of(frozen);
+        return ProposalContentStore.Write(database, frozen);
     }
+
+    /// <summary>Stores only the content a job input names, leaving the Proposal tables as they are.</summary>
+    public static ProposalRevisionReference Content(MotifDatabase database, string proposalJson) =>
+        ProposalContentStore.Write(database, FrozenProposalRevision.Create(proposalJson));
 }

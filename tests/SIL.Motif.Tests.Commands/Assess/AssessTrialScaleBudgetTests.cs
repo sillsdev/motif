@@ -190,7 +190,7 @@ public sealed class AssessTrialScaleBudgetTests(PristineProjectFixture pristine,
             new ProposalRepository(database).SaveRevision(new ProposalRevisionRecord(
                 proposalId, revision.IntentDigest, revision.ProposalJson, "proposed", null, null, null), "test");
             new JobRepository(database).Create(jobId, "project", "trial",
-                JsonSerializer.Serialize(new TrialJobInput(proposalJson, null, ReviewInputs: reference,
+                JsonSerializer.Serialize(new TrialJobInput(StoredProposalRevision.Content(database, proposalJson), null, ReviewInputs: reference,
                     ReviewBaselines: [new ReviewBaselinePartition(null, cases.Select(c => c.CaseKey).ToArray(), [coverageId])]), MotifJson.CreateOptions()), "2026-01-01T00:00:00Z");
             using (var conn = database.OpenConnection())
             using (var cmd = conn.CreateCommand())

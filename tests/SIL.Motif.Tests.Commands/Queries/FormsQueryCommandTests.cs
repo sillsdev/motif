@@ -86,7 +86,7 @@ public sealed class FormsQueryCommandTests
         var before = fixture.RecordPinnedAssessmentPair(proposal, "after", AssessmentKinds.Correctness);
         fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "source", ["after"], baselineAssessmentIds: [before]);
         fixture.CreateJob(other.Json, "2026-09-24T12:00:00Z", "other-proposal", []);
-        var input = JsonSerializer.Serialize(new TrialJobInput(proposal.Json, null), MotifJson.CreateOptions());
+        var input = JsonSerializer.Serialize(new TrialJobInput(StoredProposalRevision.Content(fixture.Database, proposal.Json), null), MotifJson.CreateOptions());
         var jobs = new JobRepository(fixture.Database);
         jobs.Create("other-project", "unrelated-project", "trial", input, "2026-09-24T13:00:00Z");
         using (var connection = fixture.Database.OpenConnection())

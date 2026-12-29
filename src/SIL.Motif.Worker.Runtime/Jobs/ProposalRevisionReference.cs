@@ -1,14 +1,16 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using SIL.Motif.Contract.Commands;
-using SIL.Motif.Contract.Ids;
-using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Runner.DryRun;
 using SIL.Motif.Runner.Execution;
-using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Worker.Jobs;
 
-/// <summary>The stored Proposal content a job works on, named by its digests rather than carried.</summary>
+/// <summary>
+/// The Proposal content a job works on, named by its digests rather than carried. The content digest is the SHA-256 of
+/// the UTF-8 bytes of the whole Proposal document; what a job adds to it, such as scope or expectations, is not in it.
+/// </summary>
 public sealed record ProposalRevisionReference(
     [property: JsonPropertyName("proposalId")] string ProposalId,
     [property: JsonPropertyName("intentDigest")] string IntentDigest,
@@ -18,39 +20,60 @@ public sealed record ProposalRevisionReference(
         new(revision.ProposalId, revision.IntentDigest, revision.ContentSha256);
 
     /// <summary>
-    /// Reads the named content from the store: the committed revision with this intent digest, or else the Draft
-    /// while its content still has it.
+    /// The Proposal a stored Dry Run or Trial input names, or null when it names none. It reads no content, and it
+    /// reads the inputs of older builds too, so their jobs can still be listed, matched and cancelled.
     /// </summary>
-    /// <exception cref="ProposalRevisionUnavailableException">The store no longer holds that content.</exception>
-    public FrozenProposalRevision Load(IProposalRepository proposals)
+    public static string? ProposalIdOf(string inputJson)
     {
-        ArgumentNullException.ThrowIfNull(proposals);
-        var id = CanonicalId.Parse(ProposalId);
-        var name = ProposalId;
         try
         {
-            var json = proposals.GetRevisionJson(id, IntentDigest);
-            if (json is null)
-            {
-                var record = proposals.Get(id);
-                name = record.DraftName ?? name;
-                if (record.DraftName is not null) json = DraftDocument.CanonicalProposalJson(record);
-            }
-            if (json is not null)
-            {
-                var found = FrozenProposalRevision.Create(json);
-                if (found.ProposalId == ProposalId && found.IntentDigest == IntentDigest) return found;
-            }
+            using var input = JsonDocument.Parse(inputJson);
+            if (input.RootElement.ValueKind != JsonValueKind.Object) return null;
+            if (input.RootElement.TryGetProperty("proposal", out var named)) return IdIn(named);
+            if (!input.RootElement.TryGetProperty("proposalJson", out var text) ||
+                text.ValueKind != JsonValueKind.String) return null;
+            using var document = JsonDocument.Parse(text.GetString()!);
+            return IdIn(document.RootElement);
         }
-        catch (Exception exception) when (exception is KeyNotFoundException or ContractParseException)
+        catch (JsonException)
         {
+            return null;
         }
-        throw new ProposalRevisionUnavailableException(ProposalId, name);
+    }
+
+    private static string? IdIn(JsonElement element) =>
+        element.ValueKind == JsonValueKind.Object && element.TryGetProperty("proposalId", out var id) &&
+        id.ValueKind == JsonValueKind.String ? id.GetString() : null;
+}
+
+/// <summary>The Proposal content one job was queued with, held in memory only.</summary>
+public sealed record JobProposalContent(FrozenProposalRevision Proposal,
+    IReadOnlyList<FrozenProposalRevision> Prerequisites)
+{
+    public PrerequisiteExecutionPlan BuildExecutionPlan(IReadOnlyCollection<Guid> appliedProposalIds)
+    {
+        var requested = Proposal.Validate();
+        var frozen = Prerequisites.Select(item => item.Validate()).ToArray();
+        return PrerequisiteExecutionPlan.CreateFromFrozen(requested, frozen, appliedProposalIds);
     }
 }
 
-/// <summary>The Proposal content a job was queued for has changed or is gone.</summary>
-public sealed class ProposalRevisionUnavailableException(string proposalId, string draftName)
-    : ProposalRefusalException(RefusalCodes.DraftRevisionConflict, FailureReason.Refused,
-        $"Proposal '{proposalId}' has changed or is gone since this Dry Run was queued. Queue it again.",
-        new Dictionary<string, string> { ["draftName"] = draftName, ["proposalId"] = proposalId });
+/// <summary>A job cannot have the Proposal content it was queued with; only queueing it again helps.</summary>
+public sealed class ProposalContentUnavailableException : ProposalRefusalException
+{
+    private ProposalContentUnavailableException(string? proposalId, string message)
+        : base(RefusalCodes.JobProposalContentUnavailable, FailureReason.Refused, message + " Queue it again.",
+            proposalId is null ? new Dictionary<string, string>()
+                : new Dictionary<string, string> { ["proposalId"] = proposalId })
+    {
+    }
+
+    internal static ProposalContentUnavailableException Missing(string proposalId) =>
+        new(proposalId, $"The content of Proposal '{proposalId}' that this job was queued with is no longer stored.");
+
+    internal static ProposalContentUnavailableException Damaged(string proposalId) =>
+        new(proposalId, $"The stored content of Proposal '{proposalId}' that this job was queued with is damaged.");
+
+    internal static ProposalContentUnavailableException AnotherBuild() =>
+        new(null, "This job was queued by another Motif build.");
+}

@@ -116,15 +116,20 @@ public static class JobCommands
             {
                 // The copy vanished after the check; the job then waits for a fresh capture.
             }
-            var input = new DryRunJobInput(DryRunJobInput.CurrentSchemaVersion,
-                ProposalRevisionReference.Of(FrozenProposalRevision.Create(proposalJson)),
-                prerequisites.Select(ProposalRevisionReference.Of).ToArray(), source)
+            var contents = prerequisites.Prepend(FrozenProposalRevision.Create(proposalJson)).ToArray();
+            var references = contents.Select(content => ProposalContentStore.Write(database, content)).ToArray();
+            void KeepContent()
+            {
+                foreach (var content in contents) ProposalContentStore.Write(database, content);
+            }
+            var input = new DryRunJobInput(DryRunJobInput.CurrentSchemaVersion, references[0], references[1..], source)
             { NoBackground = request.NoBackground };
             var jobs = new JobRepository(database);
             var inputJson = JsonSerializer.Serialize(input, MotifJson.CreateOptions());
             var created = request.Claim is { } claim
-                ? jobs.CreateClaimed(workspaceKey, DryRunKind, inputJson, NowStamp(), claim)
-                : jobs.Create(CanonicalId.Mint("job/").Value, workspaceKey, DryRunKind, inputJson, NowStamp());
+                ? jobs.CreateClaimed(workspaceKey, DryRunKind, inputJson, NowStamp(), claim, KeepContent)
+                : jobs.Create(CanonicalId.Mint("job/").Value, workspaceKey, DryRunKind, inputJson, NowStamp(),
+                    beforeInsert: KeepContent);
             return CommandOutcome<JobEnqueuedResponse>.Success(
                 new JobEnqueuedResponse(created.JobId, DryRunKind, workspaceKey));
         });
@@ -315,7 +320,13 @@ public static class JobCommands
             var wordList = words is not null && words.Sum(word => (long)Encoding.UTF8.GetByteCount(word) + 4) > 65536
                 ? JobWordLists.Store(database, words) : null;
             var canaryList = request.CanaryWords is { Count: > 0 } canaryWords ? JobWordLists.Store(database, canaryWords) : null;
-            var input = new TrialJobInput(proposalJson, null, wordList is null ? words : null, request.AllWords, prerequisites,
+            var contents = prerequisites.Prepend(FrozenProposalRevision.Create(proposalJson)).ToArray();
+            var references = contents.Select(content => ProposalContentStore.Write(database, content)).ToArray();
+            void KeepContent()
+            {
+                foreach (var content in contents) ProposalContentStore.Write(database, content);
+            }
+            var input = new TrialJobInput(references[0], null, wordList is null ? words : null, request.AllWords, references[1..],
                 request.Limits ?? ResolveTrialLimits(database, project, null, parserPath)?.Limits,
                 request.BaselineAssessmentIds, request.NegativeWords, WordList: wordList,
                 ReviewInputs: request.ReviewInputs, ReviewBaselines: request.ReviewBaselines,
@@ -352,7 +363,7 @@ public static class JobCommands
             var stamped = JobParserPin.Stamp(inputJson, parserPath);
             if (stop is null)
                 return QueueTrial(jobs, record, jobId, workspaceKey, stamped, request.BaselineAssessmentIds, admission,
-                    request.Claim);
+                    request.Claim, KeepContent);
             var status = stop.Reason == FailureReason.StoppedByBudget ? JobStatus.StoppedByBudget :
                 stop.Reason == FailureReason.Cancelled ? JobStatus.Cancelled : JobStatus.Failed;
             try
@@ -364,6 +375,7 @@ public static class JobCommands
                     NowStamp(), status, record.ProposalId, record.DraftName,
                     record.DraftName is null ? null : record.ProposalJson,
                     record.DraftName is null ? record.IntentDigest : null,
+                    beforeInsert: KeepContent,
                     failureCategory: stop.Code switch
                     {
                         RefusalCodes.AssessParserKilled => JobFailureCategory.ParserKilled,
@@ -418,14 +430,14 @@ public static class JobCommands
     // The job is inserted only if the Proposal, or the Draft the Trial was read from, still exists in that write.
     internal static CommandOutcome<JobEnqueuedResponse> QueueTrial(JobRepository jobs, ProposalRecord record,
         string jobId, string workspaceKey, string stampedInput, IReadOnlyList<string>? requiredAssessments,
-        ProjectParseLease? admission = null, InCommandClaim? claim = null)
+        ProjectParseLease? admission = null, InCommandClaim? claim = null, Action? beforeInsert = null)
     {
         try
         {
             var created = jobs.CreateTrial(jobId, workspaceKey, stampedInput, NowStamp(), requiredAssessments,
                 record.ProposalId, record.DraftName, admission,
                 record.DraftName is null ? null : record.ProposalJson,
-                record.DraftName is null ? record.IntentDigest : null, claim);
+                record.DraftName is null ? record.IntentDigest : null, claim, beforeInsert);
             return CommandOutcome<JobEnqueuedResponse>.Success(
                 new JobEnqueuedResponse(created.JobId, TrialKind, workspaceKey));
         }
@@ -619,10 +631,10 @@ public static class JobCommands
                 var dryRunInput = DryRunJobInput.Parse(job.InputJson);
                 if (CanonicalId.Parse(dryRunInput.Proposal.ProposalId) != canonicalId)
                     throw new InvalidDataException("The Dry Run job belongs to another Proposal.");
-                // A result outlives later edits of its Draft; it is then answered from its effects alone.
+                // A result whose content is no longer stored is answered from its effects alone.
                 SIL.Motif.Contract.Model.Proposal? proposal = null;
-                try { proposal = dryRunInput.Proposal.Load(repository).Validate(); }
-                catch (ProposalRevisionUnavailableException) { }
+                try { proposal = dryRunInput.Load(database).Proposal.Validate(); }
+                catch (ProposalContentUnavailableException) { }
                 var dryRun = ParsePublishedDryRun(job.DryRunJson);
 
                 var completion = DryRunJobCompletion.Parse(job.ResultJson
@@ -772,16 +784,10 @@ public static class JobCommands
     {
         try
         {
-            var expected = ProposalCommands.NormalizeId(supplied);
-            return job.Kind switch
-            {
-                TrialKind => FrozenProposalRevision.Create(TrialJobInput.Parse(job.InputJson).ProposalJson).ProposalId == expected,
-                DryRunKind => DryRunJobInput.ParseWithoutSourceCheck(job.InputJson).Proposal.ProposalId == expected,
-                _ => false,
-            };
+            return job.Kind is TrialKind or DryRunKind &&
+                ProposalRevisionReference.ProposalIdOf(job.InputJson) == ProposalCommands.NormalizeId(supplied);
         }
-        catch (Exception exception) when (exception is ArgumentException or InvalidDataException or JsonException or
-            ContractParseException or InvalidOperationException)
+        catch (ArgumentException)
         {
             return false;
         }

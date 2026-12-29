@@ -120,7 +120,7 @@ public static class ProposalCompareExports
             proposalId,
             operations = operations ?? (IReadOnlyList<object>)Array.Empty<object>(),
         });
-        var input = new TrialJobInput(proposalJson, null)
+        var input = new TrialJobInput(StoredProposalRevision.Content(database, proposalJson), null)
         {
             Build = TrialBuildIdentity.Running(PanGlossExecutable.TryLocate()),
             Sample = sample,

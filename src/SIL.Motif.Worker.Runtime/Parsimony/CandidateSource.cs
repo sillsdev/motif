@@ -20,7 +20,7 @@ namespace SIL.Motif.Worker.Parsimony;
 /// <param name="PublishedDryRunJson">The Dry Run effects the job published.</param>
 /// <param name="Source">The exact published Baseline files the Dry Run ran against.</param>
 /// <param name="AssessmentIds">The Assessments a Trial recorded, or none for a Dry Run job.</param>
-public sealed record ParsimonyCandidateSource(JobRecord Job, DryRunContent DryRunInput,
+public sealed record ParsimonyCandidateSource(JobRecord Job, JobProposalContent DryRunInput,
     string PublishedDryRunJson, DryRunSourceBinding Source, IReadOnlyList<string> AssessmentIds)
 {
     /// <summary>The job kind of a plain Dry Run.</summary>
@@ -35,7 +35,7 @@ public sealed record ParsimonyCandidateSource(JobRecord Job, DryRunContent DryRu
     /// <param name="jobId">The Dry Run or Trial job id.</param>
     /// <returns>The source, or null when the job is absent, of another kind, unfinished or unpublished.</returns>
     /// <exception cref="InvalidDataException">The job lacks frozen source or Proposal evidence.</exception>
-    /// <exception cref="ProposalRevisionUnavailableException">A Dry Run's Proposal has changed or is gone.</exception>
+    /// <exception cref="ProposalContentUnavailableException">The job's Proposal content is missing or damaged.</exception>
     public static ParsimonyCandidateSource? Read(MotifDatabase database, string jobId)
     {
         ArgumentNullException.ThrowIfNull(database);
@@ -57,7 +57,7 @@ public sealed record ParsimonyCandidateSource(JobRecord Job, DryRunContent DryRu
         if (input.SourceBaseline is not null && input.SourceBaseline != source)
             throw new InvalidDataException("The Dry Run input and result name different Baseline sources.");
         source.Validate();
-        return new ParsimonyCandidateSource(job, input.Load(new ProposalRepository(database)), job.DryRunJson!, source, []);
+        return new ParsimonyCandidateSource(job, input.Load(database), job.DryRunJson!, source, []);
     }
 
     private static ParsimonyCandidateSource FromTrial(MotifDatabase database, JobRecord job)
@@ -72,7 +72,7 @@ public sealed record ParsimonyCandidateSource(JobRecord Job, DryRunContent DryRu
             throw new InvalidDataException("The Baseline changed after this Trial. Run the Trial again.");
         var source = DryRunSourceBinding.Capture(current.Token, current.RootDirectory, current.FwDataPath);
         source.Validate();
-        var input = new DryRunContent(FrozenProposalRevision.Create(trial.ProposalJson), trial.Prerequisites ?? []);
+        var input = trial.Load(database);
         return new ParsimonyCandidateSource(job, input, job.DryRunJson!, source, completion.AssessmentIds ?? []);
     }
 

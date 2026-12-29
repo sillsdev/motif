@@ -80,10 +80,8 @@ internal static class EarlierTrialParses
             SELECT JobId, json_extract(ResultJson, '$.assessmentIds')
             FROM Jobs JOIN JobPayloads USING (JobId)
             WHERE Kind = 'trial' AND Status = 'completed' AND JobId <> $job
-              AND CASE WHEN json_valid(ResultJson) AND json_valid(InputJson)
-                        AND json_valid(json_extract(InputJson, '$.proposalJson'))
-                  THEN json_extract(json_extract(InputJson, '$.proposalJson'), '$.proposalId') = $proposal
-                       AND json_type(ResultJson, '$.assessmentIds') = 'array' END
+              AND TrialProposalId = $proposal
+              AND CASE WHEN json_valid(ResultJson) THEN json_type(ResultJson, '$.assessmentIds') = 'array' END
             ORDER BY CreatedUtc DESC, JobId DESC LIMIT 1;
             """;
         command.Parameters.AddWithValue("$job", jobId);

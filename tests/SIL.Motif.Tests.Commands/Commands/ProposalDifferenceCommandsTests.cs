@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using System.Text.Json;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Store;
@@ -963,7 +964,7 @@ public sealed partial class ProposalDifferenceCommandsTests
             var jobs = new JobRepository(Database);
             var input = JsonSerializer.Serialize(new
             {
-                proposalJson = json, scope = (string?)null, words = new[] { "sita", "mutu" }, allWords = false,
+                proposal = StoredProposalRevision.Content(Database, json), scope = (string?)null, words = new[] { "sita", "mutu" }, allWords = false,
                 limits = (TrialLimits?)null, baselineAssessmentIds = _jobBaselineIds,
             }, MotifJson.CreateOptions());
             _trialInput = input;
@@ -1011,7 +1012,7 @@ public sealed partial class ProposalDifferenceCommandsTests
             var jobs = new JobRepository(Database);
             var job = jobs.Transition(jobId, JobStatus.Running);
             job = jobs.PublishDryRun(job.JobId, DryRun(IntentDigest.Compute(ProposalJsonParser.Parse(
-                TrialJobInput.Parse(job.InputJson).ProposalJson))), job.Version);
+                TrialJobInput.Parse(job.InputJson).Load(Database).Proposal.ProposalJson))), job.Version);
             jobs.Transition(job.JobId, JobStatus.Completed, JsonSerializer.Serialize(new
             {
                 baselineToken = Token, assessmentIds = new[] { "after" }, allWords = false,

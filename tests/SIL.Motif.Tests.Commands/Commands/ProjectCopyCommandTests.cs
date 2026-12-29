@@ -489,10 +489,9 @@ public sealed class ProjectCopyCommandTests : IClassFixture<ProjectCopyCommandTe
         var sourceKey = ProjectWorkspaceKey.Compute(new ProjectLocator(project, Path.GetFileNameWithoutExtension(project)));
         var jobId = "job-" + Guid.NewGuid().ToString("N");
         var proposalId = CanonicalId.Mint("proposal/");
-        var input = JsonSerializer.Serialize(new TrialJobInput(JsonSerializer.Serialize(new
-        {
-            contractVersions = new Dictionary<string, string>(), proposalId = proposalId.Value, operations = Array.Empty<object>(),
-        }), null), MotifJson.CreateOptions());
+        var digest = "sha256:" + new string('0', 64);
+        var input = JsonSerializer.Serialize(new TrialJobInput(new ProposalRevisionReference(proposalId.Value, digest, digest), null),
+            MotifJson.CreateOptions());
         Execute(StoreOf(project), "INSERT INTO Jobs (JobId, ProjectKey, Kind, Status, LineageId, CreatedUtc, UpdatedUtc, ArchivedUtc) " +
             $"VALUES ('{jobId}', '{sourceKey}', 'trial', 'completed', '{jobId}', '2026-01-01T00:00:00Z', " +
             "'2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');" +

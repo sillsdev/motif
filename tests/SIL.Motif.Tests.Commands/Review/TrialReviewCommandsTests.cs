@@ -19,6 +19,8 @@ using SIL.Motif.Worker.Store;
 using Xunit;
 using ReviewWordRow = SIL.Motif.Contract.Review.WordRow;
 
+using SIL.Motif.Tests.TestFixtures;
+
 namespace SIL.Motif.Tests.Commands.Review;
 
 public sealed class TrialReviewCommandsTests : IDisposable
@@ -68,7 +70,7 @@ public sealed class TrialReviewCommandsTests : IDisposable
         var baseline = new BaselineToken("project", digest, "v1", "2026-01-01T00:00:00Z", digest);
         var reference = ReviewInputArtifacts.Store(_database, new ReviewInputArtifact(inputs, new Dictionary<string, byte[]>()) { Baseline = baseline });
         var proposalJson = JsonSerializer.Serialize(new { contractVersions = new Dictionary<string, string>(), proposalId = _proposal.Value, operations = Array.Empty<object>() });
-        var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference);
+        var input = new TrialJobInput(StoredProposalRevision.Content(_database, proposalJson), null, ReviewInputs: reference);
         new JobRepository(_database).RecordInterrupted(Job, "project", "trial", JsonSerializer.Serialize(input, MotifJson.CreateOptions()),
             "{}", "2026-01-01T00:00:00Z", JobStatus.Failed);
         var empty = new ParseWordEvidence("pangloss.parse-analysis", 0, "word", 0, false, false, false, [], []);
@@ -99,7 +101,7 @@ public sealed class TrialReviewCommandsTests : IDisposable
         var baseline = new BaselineToken("project", digest, "v1", "2026-01-01T00:00:00Z", digest);
         var reference = ReviewInputArtifacts.Store(_database, new ReviewInputArtifact(inputs, new Dictionary<string, byte[]>()) { Baseline = baseline });
         var proposalJson = JsonSerializer.Serialize(new { contractVersions = new Dictionary<string, string>(), proposalId = _proposal.Value, operations = Array.Empty<object>() });
-        var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference);
+        var input = new TrialJobInput(StoredProposalRevision.Content(_database, proposalJson), null, ReviewInputs: reference);
         new JobRepository(_database).RecordInterrupted(Job, "project", "trial", JsonSerializer.Serialize(input, MotifJson.CreateOptions()),
             "{}", "2026-01-01T00:00:00Z", JobStatus.Failed);
         var empty = new ParseWordEvidence("pangloss.parse-analysis", 0, "word", 0, false, false, false, [], []);
@@ -138,7 +140,7 @@ public sealed class TrialReviewCommandsTests : IDisposable
         var baseline = new BaselineToken("project", digest, "v1", "2026-01-01T00:00:00Z", digest);
         var reference = ReviewInputArtifacts.Store(_database, new ReviewInputArtifact(inputs, new Dictionary<string, byte[]>()) { Baseline = baseline });
         var proposalJson = JsonSerializer.Serialize(new { contractVersions = new Dictionary<string, string>(), proposalId = _proposal.Value, operations = Array.Empty<object>() });
-        var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference);
+        var input = new TrialJobInput(StoredProposalRevision.Content(_database, proposalJson), null, ReviewInputs: reference);
         new JobRepository(_database).RecordInterrupted(Job, "project", "trial", JsonSerializer.Serialize(input, MotifJson.CreateOptions()),
             "{}", "2026-01-01T00:00:00Z", JobStatus.Failed);
         TrialReviewObservation Observe(string key, string word, bool parses) => new(key, word, "complete",
@@ -199,7 +201,7 @@ public sealed class TrialReviewCommandsTests : IDisposable
         var baseline = new BaselineToken("project", digest, "v1", "2026-01-01T00:00:00Z", digest);
         var reference = ReviewInputArtifacts.Store(_database, new ReviewInputArtifact(inputs, new Dictionary<string, byte[]>()) { Baseline = baseline });
         var proposalJson = JsonSerializer.Serialize(new { contractVersions = new Dictionary<string, string>(), proposalId = _proposal.Value, operations = Array.Empty<object>() });
-        var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference);
+        var input = new TrialJobInput(StoredProposalRevision.Content(_database, proposalJson), null, ReviewInputs: reference);
         new JobRepository(_database).RecordInterrupted(Job, "project", "trial", JsonSerializer.Serialize(input, MotifJson.CreateOptions()),
             "{}", "2026-01-01T00:00:00Z", JobStatus.Failed);
 
@@ -243,7 +245,7 @@ public sealed class TrialReviewCommandsTests : IDisposable
         var job = new JobRepository(_database).Get(Job)!;
         var input = TrialJobInput.Parse(job.InputJson);
         var intent = SIL.Motif.Contract.Canonicalization.IntentDigest.Compute(
-            SIL.Motif.Contract.Parsing.ProposalJsonParser.Parse(input.ProposalJson));
+            input.Load(_database).Proposal.Validate());
         var json = JsonSerializer.Serialize(new { intentDigest = intent, effectDigest = "effect", expectedEffects = new[] { new { field = "label" } },
             anchor = new { intentDigest = intent, effectDigest = "effect", footprintDigest = "footprint" } });
         using (var connection = _database.OpenConnection())
@@ -577,7 +579,7 @@ public sealed class TrialReviewCommandsTests : IDisposable
             command.Parameters.AddWithValue("$json", json);
             command.ExecuteNonQuery();
         }
-        WriteDraft(input.ProposalJson);
+        WriteDraft(input.Load(_database).Proposal.ProposalJson);
         var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), ledger);
         var commands = new TrialReviewCommands(_database);
         var request = new ReviewReadRequest("project", _proposal.Value, ReportId: id.Value);
@@ -787,7 +789,9 @@ public sealed class TrialReviewCommandsTests : IDisposable
         var baseline = new BaselineToken("project", digest, "v1", "2026-01-01T00:00:00Z", digest);
         var reference = ReviewInputArtifacts.Store(_database, new ReviewInputArtifact(inputs, new Dictionary<string, byte[]>()) { Baseline = baseline });
         var proposalJson = JsonSerializer.Serialize(new { contractVersions = new Dictionary<string, string>(), proposalId = _proposal.Value, operations = Array.Empty<object>() });
-        var input = new TrialJobInput(proposalJson, null, Prerequisites: prerequisites, ReviewInputs: reference);
+        var input = new TrialJobInput(StoredProposalRevision.Content(_database, proposalJson), null,
+            Prerequisites: prerequisites?.Select(item => StoredProposalRevision.Content(_database, item.ProposalJson)).ToArray(),
+            ReviewInputs: reference);
         new JobRepository(_database).RecordInterrupted(job, "project", "trial", JsonSerializer.Serialize(input, MotifJson.CreateOptions()),
             "{}", "2026-01-01T00:00:00Z", JobStatus.Failed);
         var row = new ParseWordEvidence("pangloss.parse-analysis", 0, "word", 0, false, true, false, analysis is null ? [] : [analysis], []);

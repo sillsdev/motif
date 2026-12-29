@@ -321,18 +321,9 @@ internal static class ApplyAuthorization
         var job = new JobRepository(database).GetWithoutDryRun(jobId);
         if (job is null || job.ProjectKey != projectKey) return null;
         var input = TrialJobInput.Parse(job.InputJson);
-        if (string.IsNullOrWhiteSpace(input.ProposalJson)) return null;
-        try
-        {
-            var proposal = ProposalJsonParser.Parse(input.ProposalJson);
-            if (proposal.ProposalId.Value != proposalId ||
-                (currentIntentDigest is not null && IntentDigest.Compute(proposal) != currentIntentDigest))
-                return null;
-        }
-        catch (Exception exception) when (Trials.IsUnreadableStoredProposal(exception))
-        {
+        if (input.Proposal is not { } tried || tried.ProposalId != proposalId ||
+            (currentIntentDigest is not null && tried.IntentDigest != currentIntentDigest))
             return null;
-        }
         return ParseExpectedCappedWords(input.ExpectedCapped);
     }
 

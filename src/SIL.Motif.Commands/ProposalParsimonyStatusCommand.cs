@@ -124,7 +124,7 @@ public static class ProposalParsimonyStatusCommand
 
     private static string? TryIntentDigest(JobRecord trial)
     {
-        try { return FrozenProposalRevision.Create(TrialJobInput.Parse(trial.InputJson).ProposalJson).IntentDigest; }
+        try { return TrialJobInput.Parse(trial.InputJson).Proposal?.IntentDigest; }
         catch (Exception exception) when (exception is InvalidOperationException or JsonException or ArgumentException)
         {
             return null;

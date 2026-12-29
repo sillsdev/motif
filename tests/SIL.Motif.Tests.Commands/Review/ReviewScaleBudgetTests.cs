@@ -16,6 +16,8 @@ using SIL.Motif.Worker.Store;
 using Xunit;
 using Xunit.Abstractions;
 
+using SIL.Motif.Tests.TestFixtures;
+
 namespace SIL.Motif.Tests.Commands.Review;
 
 /// <summary>A Trial over tens of thousands of word types is published and paged inside a small hard limit, which holding the whole set would exceed.</summary>
@@ -60,7 +62,7 @@ public sealed class ReviewScaleBudgetTests : IDisposable
         var baseline = new BaselineToken("project", digest, "v1", "2026-01-01T00:00:00Z", digest);
         var reference = ReviewInputArtifacts.Store(_database, new ReviewInputArtifact(inputs, new Dictionary<string, byte[]>()) { Baseline = baseline });
         var proposalJson = JsonSerializer.Serialize(new { contractVersions = new Dictionary<string, string>(), proposalId = _proposal.Value, operations = Array.Empty<object>() });
-        var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference);
+        var input = new TrialJobInput(StoredProposalRevision.Content(_database, proposalJson), null, ReviewInputs: reference);
         new JobRepository(_database).RecordInterrupted(Job, "project", "trial", JsonSerializer.Serialize(input, MotifJson.CreateOptions()),
             "{}", "2026-01-01T00:00:00Z", JobStatus.Failed);
         ParseWordEvidence Empty(string word) => new("pangloss.parse-analysis", 0, word, 0, false, false, false, [], []);

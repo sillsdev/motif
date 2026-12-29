@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Text;
 using System.Text.Json;
 using SIL.Motif.Contract.HandAnalysis;
+using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Worker.Jobs;
@@ -77,8 +78,9 @@ internal static class TrialAlertReader
         try
         {
             var job = new JobRepository(database).Get(jobId);
-            if (job is null) return new HashSet<string>();
-            var id = ProposalJsonParser.Parse(TrialJobInput.Parse(job.InputJson).ProposalJson).ProposalId;
+            if (job is null || ProposalRevisionReference.ProposalIdOf(job.InputJson) is not { } named)
+                return new HashSet<string>();
+            var id = CanonicalId.Parse(named);
             var repository = new ProposalRepository(database);
             var record = repository.Get(id);
             var envelope = record.DraftName is not null

@@ -19,6 +19,8 @@ using SIL.Motif.Worker.Store;
 using Xunit;
 using ReviewWordRow = SIL.Motif.Contract.Review.WordRow;
 
+using SIL.Motif.Tests.TestFixtures;
+
 namespace SIL.Motif.Tests.Commands.Review;
 
 /// <summary>A word that several cases hold is one word in every number and list a report gives.</summary>
@@ -199,7 +201,7 @@ public sealed class ReviewWordListTests : IDisposable
             new ReviewInputArtifact(inputs, new Dictionary<string, byte[]>()) { Baseline = baseline });
         var proposalJson = JsonSerializer.Serialize(new { contractVersions = new Dictionary<string, string>(),
             proposalId = _proposal.Value, operations = Array.Empty<object>() });
-        var input = new TrialJobInput(proposalJson, null, ReviewInputs: _reference);
+        var input = new TrialJobInput(StoredProposalRevision.Content(_database, proposalJson), null, ReviewInputs: _reference);
         new JobRepository(_database).RecordInterrupted(Job, "project", "trial",
             JsonSerializer.Serialize(input, MotifJson.CreateOptions()), "{}", "2026-01-01T00:00:00Z", JobStatus.Failed);
         return await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), Ledger());

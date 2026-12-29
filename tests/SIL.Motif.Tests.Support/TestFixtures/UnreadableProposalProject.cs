@@ -50,19 +50,19 @@ public sealed class UnreadableProposalProject : IDisposable
         var target = CanonicalId.Mint("lexSense/").Value;
         var readableJson = ProposalJson(proposalId, operationId, target, "lexical/lexSense/setGloss");
         var draftJson = ProposalJson(proposalId, operationId, target, UnknownKind);
-        var jobInput = JsonSerializer.Serialize(new
-        {
-            proposalJson = readableJson,
-            scope = (string?)null,
-            words = new[] { "cat" },
-            allWords = false,
-            baselineAssessmentIds = (string[]?)null,
-            limits = (object?)null,
-        });
         var seeded = ProjectStoreCommand.Run(projectPath, "1.0", (database, locator) =>
         {
             new ProposalRepository(database).CreateDraft("unreadable", CanonicalId.Parse(proposalId), draftJson, TestActors.Person.Identity);
             var jobs = new JobRepository(database);
+            var jobInput = JsonSerializer.Serialize(new
+            {
+                proposal = StoredProposalRevision.Content(database, readableJson),
+                scope = (string?)null,
+                words = new[] { "cat" },
+                allWords = false,
+                baselineAssessmentIds = (string[]?)null,
+                limits = (object?)null,
+            });
             var seedJob = jobs.Create("job/seed", ProjectWorkspaceKey.Compute(locator), JobCommands.TrialKind, jobInput,
                 "2026-09-24T11:00:00Z");
             jobs.Transition(seedJob.JobId, JobStatus.Running);

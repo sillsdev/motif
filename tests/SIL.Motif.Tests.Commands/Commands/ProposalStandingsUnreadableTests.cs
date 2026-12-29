@@ -99,8 +99,7 @@ public sealed class ProposalStandingsUnreadableTests : IDisposable
         var good = fixture.SaveProposal();
         fixture.CreateJob(good.Json, "2026-09-24T11:00:00Z", "good-trial", []);
         var otherId = CanonicalId.Mint("proposal/");
-        fixture.CreateRunningJob(ProposalCommands.BuildProposalJson(GlossDraft(otherId)).Replace(
-            "lexical/lexSense/setGloss", UnknownKind, StringComparison.Ordinal), "2026-09-24T12:00:00Z", "bad-trial");
+        fixture.CreateRunningJobNaming(Unstored(otherId), "2026-09-24T12:00:00Z", "bad-trial");
 
         var card = Assert.Single(Read(fixture).Proposals);
 
@@ -115,8 +114,8 @@ public sealed class ProposalStandingsUnreadableTests : IDisposable
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var good = fixture.SaveProposal();
         fixture.CreateJob(good.Json, "2026-09-24T11:00:00Z", "good-trial", []);
-        fixture.CreateRunningJob(ProposalCommands.BuildProposalJson(GlossDraft(CanonicalId.Mint("proposal/"))).Replace(
-            "lexical/lexSense/setGloss", UnknownKind, StringComparison.Ordinal), "2026-09-24T12:00:00Z", "bad-trial");
+        fixture.CreateRunningJobNaming(Unstored(CanonicalId.Mint("proposal/")), "2026-09-24T12:00:00Z",
+            "bad-trial");
 
         Assert.Equal(["good-trial"], TrialScratchRetention.JobsForProposal(fixture.Database, good.Id));
     }
@@ -127,7 +126,7 @@ public sealed class ProposalStandingsUnreadableTests : IDisposable
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var good = fixture.SaveProposal();
         fixture.CreateJob(good.Json, "2026-09-24T11:00:00Z", "older", []);
-        fixture.CreateRunningJob("{}", "2026-09-24T12:00:00Z", "unreadable");
+        fixture.CreateRunningJobNaming(null, "2026-09-24T12:00:00Z", "unreadable");
 
         Assert.Throws<InvalidDataException>(() => Trials.LatestFor(fixture.Database, fixture.Project, good.Id.Value));
         Assert.Throws<InvalidDataException>(() => Trials.LatestForAll(fixture.Database, fixture.Project));
@@ -148,6 +147,9 @@ public sealed class ProposalStandingsUnreadableTests : IDisposable
 
         Assert.Throws<InvalidDataException>(() => Trials.LatestForAll(fixture.Database, fixture.Project));
     }
+
+    private static ProposalRevisionReference Unstored(CanonicalId id) =>
+        new(id.Value, "sha256:" + new string('f', 64), "sha256:" + new string('e', 64));
 
     public void Dispose()
     {

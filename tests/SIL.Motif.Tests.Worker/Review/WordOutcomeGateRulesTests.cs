@@ -130,7 +130,7 @@ public sealed class WordOutcomeGateRulesTests : IDisposable
         var proposalJson = JsonSerializer.Serialize(new { contractVersions = new Dictionary<string, string>(),
             proposalId = _proposal.Value, operations = Array.Empty<object>() });
         new JobRepository(_database).Create("trial", "project", TrialJobHandler.TrialKind,
-            JsonSerializer.Serialize(new TrialJobInput(proposalJson, null, ReviewInputs: reference), MotifJson.CreateOptions()),
+            JsonSerializer.Serialize(new TrialJobInput(StoredProposalRevision.Content(_database, proposalJson), null, ReviewInputs: reference), MotifJson.CreateOptions()),
             "2026-01-01T00:00:00Z");
         using (var connection = _database.OpenConnection())
         using (var command = connection.CreateCommand())

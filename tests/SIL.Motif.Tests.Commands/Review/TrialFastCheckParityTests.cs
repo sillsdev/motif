@@ -362,7 +362,7 @@ public sealed class TrialFastCheckParityTests(ITestOutputHelper output)
             var reference = ReviewInputArtifacts.Store(database, new ReviewInputArtifact(
                 new FrozenReviewInputs(projectKey, proposalId, "scope", "manifest", null, [], [], planned) { ParserDigest = parserSha },
                 new Dictionary<string, byte[]>()) { Baseline = stored });
-            var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
+            var input = new TrialJobInput(StoredProposalRevision.Content(database, proposalJson), null, ReviewInputs: reference)
             {
                 BaselineAssessmentIds = ["a/b1", "a/b2"],
                 ReviewCounterSemantics = 1,
@@ -542,7 +542,7 @@ public sealed class TrialFastCheckParityTests(ITestOutputHelper output)
             var reference = ReviewInputArtifacts.Store(database, new ReviewInputArtifact(
                 new FrozenReviewInputs(projectKey, proposalId, "scope", "manifest", null, [], [], planned) { ParserDigest = parserSha },
                 new Dictionary<string, byte[]>()) { Baseline = stored });
-            var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
+            var input = new TrialJobInput(StoredProposalRevision.Content(database, proposalJson), null, ReviewInputs: reference)
             {
                 BaselineAssessmentIds = ["a/dm-before"],
                 ReviewCounterSemantics = 1,

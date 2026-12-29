@@ -959,10 +959,17 @@ public sealed class TrialsTests : IDisposable
         public JobRecord CreateRunningJob(string proposalJson, string createdUtc, string jobId,
             IReadOnlyList<string>? words, bool allWords = false, IReadOnlyList<string>? baselineAssessmentIds = null,
             string? sample = null)
+            => CreateRunningJobNaming(StoredProposalRevision.Content(Database, proposalJson), createdUtc, jobId,
+                words, allWords, baselineAssessmentIds, sample);
+
+        /// <summary>A running Trial whose input names exactly this, which the store may not be able to supply.</summary>
+        public JobRecord CreateRunningJobNaming(ProposalRevisionReference? proposal, string createdUtc, string jobId,
+            IReadOnlyList<string>? words = null, bool allWords = false,
+            IReadOnlyList<string>? baselineAssessmentIds = null, string? sample = null)
         {
             var input = JsonSerializer.Serialize(new
             {
-                proposalJson,
+                proposal,
                 scope = (string?)null,
                 words,
                 allWords,

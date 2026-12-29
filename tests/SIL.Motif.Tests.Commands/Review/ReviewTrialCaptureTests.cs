@@ -311,8 +311,8 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
 
             const string job = "job/attested-words";
             new JobRepository(database).RecordInterrupted(job, inputs.ProjectKey, "trial",
-                JsonSerializer.Serialize(new TrialJobInput(JsonSerializer.Serialize(new { contractVersions = new Dictionary<string, string>(),
-                    proposalId = draft.Value.ProposalId, operations = Array.Empty<object>() }), null, ReviewInputs: reference), MotifJson.CreateOptions()),
+                JsonSerializer.Serialize(new TrialJobInput(StoredProposalRevision.Content(database, JsonSerializer.Serialize(new { contractVersions = new Dictionary<string, string>(),
+                    proposalId = draft.Value.ProposalId, operations = Array.Empty<object>() })), null, ReviewInputs: reference), MotifJson.CreateOptions()),
                 "{}", "2026-01-01T00:00:00Z", JobStatus.Failed);
             const string form = "11111111-1111-1111-1111-111111111111";
             const string msa = "33333333-3333-3333-3333-333333333333";
@@ -395,12 +395,12 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
             async Task<IReadOnlyList<ReviewFlagId>> Publish(string job, object[] operations)
             {
                 new JobRepository(database).RecordInterrupted(job, inputs.ProjectKey, "trial",
-                    JsonSerializer.Serialize(new TrialJobInput(JsonSerializer.Serialize(new
+                    JsonSerializer.Serialize(new TrialJobInput(StoredProposalRevision.Content(database, JsonSerializer.Serialize(new
                     {
                         contractVersions = operations.Length == 0
                             ? new Dictionary<string, string>() : new Dictionary<string, string> { ["analysis"] = "1.0" },
                         proposalId = draft.Value.ProposalId, operations,
-                    }), null, ReviewInputs: reference), MotifJson.CreateOptions()),
+                    })), null, ReviewInputs: reference), MotifJson.CreateOptions()),
                     "{}", "2026-01-01T00:00:00Z", JobStatus.Failed);
                 var ledger = new TrialReviewLedger(job, reference, [Observe(retired)], [Observe(replacement)], []);
                 var id = await new TrialReviewPublisher(database).PublishAsync(new ReviewPublishRequest(job), ledger);

@@ -135,7 +135,7 @@ public sealed class TrialReviewInterruptionTests
             var inputs = ReviewInputArtifacts.Store(database, new(Inputs(), new Dictionary<string, byte[]>()));
             var partial = TrialReviewEvidence.StoreBefore(database,
                 [new TrialReviewObservation("a", "first", "capped", Row("first", capped: true))]);
-            var input = new TrialJobInput("{}", null, ReviewInputs: inputs,
+            var input = new TrialJobInput(null, null, ReviewInputs: inputs,
                 ReviewBeforeStopCode: "assess.parser-memory-limit", ReviewBeforePartial: partial);
             var json = System.Text.Json.JsonSerializer.Serialize(input, SIL.Motif.Contract.MotifJson.CreateOptions());
             new JobRepository(database).RecordInterrupted("job/test", "project", "trial", json, "{}",
@@ -170,7 +170,7 @@ public sealed class TrialReviewInterruptionTests
                 "{}", "sha256:outcome", "sha256:semantic", "sha256:source", null, null, 0,
                 new SIL.Motif.Worker.Store.AssessmentRecordMaterial.Words(
                     [new AssessedWord("first", "no-analysis", []) { Morphology = Row("first") }], null))]);
-            var input = new TrialJobInput("{}", null, ReviewInputs: inputs,
+            var input = new TrialJobInput(null, null, ReviewInputs: inputs,
                 ReviewBeforePartial: partial,
                 ReviewBaselines: [new ReviewBaselinePartition("ws", ["a"], [baselineId])]);
             var json = System.Text.Json.JsonSerializer.Serialize(input, SIL.Motif.Contract.MotifJson.CreateOptions());

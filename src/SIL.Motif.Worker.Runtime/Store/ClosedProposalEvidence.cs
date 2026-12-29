@@ -179,20 +179,22 @@ internal static class ClosedProposalEvidence
         var before = Size(database);
         try { ReviewInputArtifacts.TrySweep(database, allowed); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
-        IReadOnlyList<string> unretainedJobInputs;
-        using (var connection = database.OpenConnection())
-        {
-            unretainedJobInputs = JobWordLists.Unretained(connection, null, database.FullPath, DateTime.UtcNow);
-        }
         foreach (var directory in LegacyDirectories(database.FullPath).Where(path => allowed is null || allowed.Contains(path)))
         {
             cancellationToken.ThrowIfCancellationRequested();
             DeleteDirectory(directory);
         }
-        foreach (var file in unretainedJobInputs.Where(path => allowed is null || allowed.Contains(path)))
+        // Under the write lock, so no job can be stored between reading which files are named and deleting the rest.
+        using (var connection = database.OpenConnection())
+        using (var transaction = connection.BeginTransaction())
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            Delete(file);
+            foreach (var file in JobWordLists.Unretained(connection, transaction, database.FullPath, DateTime.UtcNow)
+                .Where(path => allowed is null || allowed.Contains(path)))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                Delete(file);
+            }
+            transaction.Commit();
         }
         foreach (var file in ParseResumeStore.Expired(MotifDataPaths.ParseResume(database.FullPath), DateTime.UtcNow)
             .Where(path => allowed is null || allowed.Contains(path)))

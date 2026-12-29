@@ -2035,6 +2035,29 @@ public sealed partial class TrialJobHandlerTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ATrialWhoseProposalContentIsGoneOrDamagedFailsForGoodWithQueueItAgain(bool damaged)
+    {
+        using var lanes = new ProjectLaneRegistry(_ => _token);
+        var proposalId = CanonicalId.Mint("proposal/");
+        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "lost content");
+        SaveCommittedProposal(proposalId, proposalJson);
+        var job = CreateTrialJob(proposalJson, [UnanalysedWordform]);
+        var content = Assert.Single(Directory.GetFiles(_database.FullPath + ".job-inputs", "*.proposal.json.gz"));
+        if (damaged) File.WriteAllText(content, "not gzip");
+        else File.Delete(content);
+
+        var outcome = await BuildHandler(lanes, new FakeAssessor("pangloss", [AssessmentKind.Correctness]))
+            .RunAsync(new ClaimedJob(_jobs, job), _project, CancellationToken.None);
+
+        Assert.Equal(JobStatus.Failed, outcome!.Status);
+        Assert.Equal(JobFailureCategory.Semantic, outcome.Category);
+        Assert.Contains("job.proposal-content-unavailable", outcome.ResultJson, StringComparison.Ordinal);
+        Assert.Contains("Queue it again", outcome.ResultJson, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task ARunnerOfAnotherBuildFailsATrialInsteadOfMakingItUnderTheQueuingBuildsName()
     {
@@ -3441,7 +3464,7 @@ public sealed partial class TrialJobHandlerTests : IDisposable
         IReadOnlyList<string>? baselineAssessmentIds = null, TrialAffected? affected = null)
     {
         var inputJson = JsonSerializer.Serialize(new
-            { proposalJson, scope = (string?)null, words, allWords, wordList, reviewInputs, reviewBeforePartial = beforePartial, exportRevision, build, budgetSeconds, baselineAssessmentIds, affected },
+            { proposal = StoredProposalRevision.Content(_database, proposalJson), scope = (string?)null, words, allWords, wordList, reviewInputs, reviewBeforePartial = beforePartial, exportRevision, build, budgetSeconds, baselineAssessmentIds, affected },
             SIL.Motif.Contract.MotifJson.CreateOptions());
         var job = _jobs.Create(Guid.NewGuid().ToString("N"), ProjectWorkspaceKey.Compute(_project),
             TrialJobHandler.TrialKind, inputJson, createdUtc ?? "2026-08-29T00:00:00Z");
