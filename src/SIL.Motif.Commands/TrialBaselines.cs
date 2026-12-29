@@ -288,6 +288,9 @@ public static class TrialBaselines
                 var cause = before.Refusal!;
                 if (cause.Code is RefusalCodes.ChangeRefreshRequired or RefusalCodes.PanGlossSlotsBusy)
                     return CommandOutcome<JobEnqueuedResponse>.Refused(cause);
+                // A Trial with no words measures nothing on either side, so it needs no before side and is never green.
+                if (words is { Count: 0 } && request.ReviewSnapshot is null && cause.Code == "selection.default-missing")
+                    return JobCommands.EnqueueTrialAdmitted(ReleasedRead(request), expectedParserPath, admission);
                 var killed = cause.Code is RefusalCodes.AssessParserKilled or RefusalCodes.AssessOutOfMemory;
                 var stopped = killed || cause.Reason == FailureReason.StoppedByBudget || request.ReviewSnapshot is not null &&
                     (cause.Reason == FailureReason.Cancelled || cause.Code == RefusalCodes.AssessParserMemoryLimit);
