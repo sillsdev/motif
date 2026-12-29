@@ -38,6 +38,8 @@ internal static class DeclaredTrialGateEvaluation
     {
         foreach (var id in blockOn)
         {
+            // A Trial may have frozen this id while it could block; no measure of that name can hold now.
+            if (id == "P-variant-same-shape") continue;
             var measure = parsimony?.Findings.Measures.SingleOrDefault(item => item.MeasureId == id);
             if (measure is null || measure.Limitation is not null)
                 return "The opted-in Parsimony measure " + id + " was not measured.";

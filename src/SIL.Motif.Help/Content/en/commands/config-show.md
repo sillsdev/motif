@@ -81,7 +81,7 @@ min-attested-per-object = 1.5
 block-on = []
 ```
 
-Gain modes are `off`, `advisory` (default) and `hold`. `hold` keeps a declared gate from being green below the threshold. Added phonological rules and affix processes are exempt. Parsimony blocks only opted-in measures: `R-word-disapproved-produced`, `R-word-negative-accepted`, and `P-variant-same-shape`. Missing required measurement remains unmeasured. A person's Apply keeps its existing Readiness checks.
+Gain modes are `off`, `advisory` (default) and `hold`. `hold` keeps a declared gate from being green below the threshold. Added phonological rules and affix processes are exempt. Parsimony blocks only opted-in measures: `R-word-disapproved-produced` and `R-word-negative-accepted`. Missing required measurement remains unmeasured. A person's Apply keeps its existing Readiness checks.
 
 ```toml
 [alerts]

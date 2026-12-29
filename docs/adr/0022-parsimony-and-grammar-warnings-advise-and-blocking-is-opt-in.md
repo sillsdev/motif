@@ -133,8 +133,7 @@ Only `R-word-disapproved-produced` and `R-word-negative-accepted` are block-capa
 only in autonomous mode and only if listed in `[parsimony] block-on` in `<project>.motif.toml`. Both
 need a Trial-measured wrong reading through disable/Trial/bisect/delete evidence; this policy does not add
 those callers' integration. Invalid block-on ids are configuration errors naming the line. Freeze the
-policy into Trial inputs. A missing table means advisory and no fold. A rule-attempt hold is a Trial report
-field, not an additional Readiness field or a universal direct Apply gate.
+policy into Trial inputs. A missing table means advisory and no fold.
 
 **Amendment 2026-12-28 ([ADR 0051](0051-each-words-result-is-decided-once.md) D6):** a `block-on` measure is one of the gate's holds, so in a project that
 declares it a person's Apply stops on it too, and may override with `--force`. The code follows in slices.
@@ -144,7 +143,7 @@ declares it a person's Apply stops on it too, and may override with `--force`. T
 A variant shape comprises variant type, environments, features and minimal string correspondence, with
 vowels replaced by V, initial/medial/final anchor and trailing-hyphen flag. Five or more added objects of one
 shape are reported as a plain hint that one rule may cover them. Motif looks nothing up and holds nothing:
-`R-variant-same-shape` cannot be named in `block-on`. Shapes beyond this string-correspondence variant
+`P-variant-same-shape` cannot be named in `block-on`. Shapes beyond this string-correspondence variant
 contract are undesigned.
 
 Freeze Baseline lexeme forms named by `createVariantRef` (one lookup per link) in FrozenReviewInputs in the
