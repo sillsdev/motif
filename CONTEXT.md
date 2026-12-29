@@ -1050,7 +1050,8 @@ A declaration excuses only what it names: a word declared to stay open is not ex
 parse. A project that registers no corpus is refused a Trial. `apply --autonomous` refuses without a green Gate. The Trial
 review report itself still gives people no verdict
 ([ADR 0021](docs/adr/0021-a-trial-review-report-has-three-levels-and-no-verdict.md) D16). What the Gate will hold for, and
-whom it stops, is decided in [ADR 0051](docs/adr/0051-each-words-result-is-decided-once.md).
+whom it stops, is decided in [ADR 0051](docs/adr/0051-each-words-result-is-decided-once.md) and
+[ADR 0052](docs/adr/0052-unified-trial-gate-delta-check-capped-evidence-and-text-ownership.md).
 _Avoid_: verdict (for people), pass/fail, quality gate, gain gate (a different, advisory check)
 
 **Gate hold**:
@@ -1066,16 +1067,50 @@ _Avoid_: lost reading, failed word, regression
 A reading a word had before a change and no longer has after it. The word may still parse.
 _Avoid_: lost word, lost parse, changed word
 
+**Gold word**:
+A word belonging to a Trial's frozen gold word sets or carrying a person's approved analysis. Losing any reading from a
+gold word holds the Trial until declared, even with no gain and even when the lost reading was unapproved; losing a
+reading from any other word stays advisory. A gold word whose Baseline search stopped and whose search finishes after
+the change is not compared and stays green
+([ADR 0051](docs/adr/0051-each-words-result-is-decided-once.md),
+[ADR 0052](docs/adr/0052-unified-trial-gate-delta-check-capped-evidence-and-text-ownership.md) D1).
+_Avoid_: approved word (only part of the set), reference word, control word
+
 **Not measured**:
 A word, on one side of a comparison, for which there is no finished answer: it was not parsed, or its search was stopped
 before it finished. It shows neither a loss nor that nothing was lost.
 _Avoid_: failed, lost, no parse, unchanged
 
+**Excused incomplete**:
+A word whose search stopped on a parser budget limit (work or memory), with its real stop reason preserved (including
+from an interrupted batch) or its memory-limit fact preserved (including from a partial capped row), and declared
+expected-capped via `--expect-capped`, so it does not hold the Trial on any surface
+([ADR 0052](docs/adr/0052-unified-trial-gate-delta-check-capped-evidence-and-text-ownership.md) D2).
+_Avoid_: skipped, ignored failure, allowed timeout
+
 **Text**:
 FieldWorks' term, kept for FieldWorks' meaning: an interlinearised document **in the language project**.
 Never used for a Corpus or a Document, which Motif holds outside the FieldWorks model even when its files
-sit in the same project folder.
+sit in the same project folder. For deletion and agent ownership, Texts fall into three tiers: **Motif internal Text**,
+**Motif-owned corpus Text**, and **Person / unmarked Text**
+([ADR 0052](docs/adr/0052-unified-trial-gate-delta-check-capped-evidence-and-text-ownership.md) D3).
 _Avoid_: using this for corpus material
+
+**Motif internal Text**:
+A Text Motif writes as its own permanent project storage, such as a Decisions Text, marked by the "Motif" genre (even if
+that genre was later removed). It is left out of corpus counts and can never be deleted through Text deletion.
+_Avoid_: corpus text, exhibit, disposable text
+
+**Motif-owned corpus Text**:
+A corpus Text created by Motif or an agent and durably marked in the project as Motif-owned. An agent may Apply its
+deletion only when it has zero human-approved words, zero person work attached to it, and is not named by a saved
+Selection.
+_Avoid_: Motif internal Text, unmarked Text
+
+**Person / unmarked Text**:
+A Text imported from FieldWorks, added by a person, or carrying no Motif ownership mark. It fails closed: an agent may
+propose and Dry Run its deletion, but only a person may Apply it.
+_Avoid_: Motif-owned corpus Text
 
 **Corpus**:
 A body of running text collected for a project, preserving its Documents, order, repetitions, source
