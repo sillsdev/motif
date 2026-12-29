@@ -378,7 +378,12 @@ public sealed class ReviewReportPagingTests : IDisposable
         var signature = new ReadingSignature([new ReadingMorpheme(ReadingSignatureFixture.StemEntryId, null, [],
             ReadingSenseStatus.Unresolved, ReadingSignatureFixture.StemMsaId, ReadingSignatureFixture.Id(5), null, true, null,
             [.. features])]);
-        var reading = new ReadingRow(signature.Id, Side.Before, IdentityState.Exact, [], true, [], []) { Signature = signature };
+        var circumfix = ReadingSignatureFixture.Id(7).ToString();
+        var half = new Morph(ReadingSignatureFixture.Id(8).ToString(), circumfix, [], "da", "CIRC");
+        var stem = new Morph(ReadingSignatureFixture.Id(5).ToString(), ReadingSignatureFixture.StemMsaId.ToString(), [], "tat", "do");
+        IReadOnlyList<Morph> morphs = [half, stem, half with { FormId = ReadingSignatureFixture.Id(9).ToString(), Form = "at" }];
+        var reading = new ReadingRow(signature.Id, Side.Before, IdentityState.Exact, morphs, true, [], [])
+            { Signature = signature, Occurrences = [morphs] };
         Assert.True(JsonSerializer.SerializeToUtf8Bytes<ReviewRow>(reading, ReviewJson.Options).Length > 192 * 1024);
         var id = await Publish("large-signature", Sample(0, 0) with { Readings = [reading] });
         var child = _repository.ReadChildren(new ReviewChildPageRequest("project", id, "readings", "case-0000", null, 200));
@@ -386,6 +391,7 @@ public sealed class ReviewReportPagingTests : IDisposable
         Assert.Equal(signature.Id, row.IdentityDigest);
         Assert.Equal(IdentityState.Exact, row.IdentityState);
         Assert.Null(row.Signature);
+        Assert.Null(row.Occurrences);
         Assert.Equal(ListAvailability.Partial, child.ListAvailability);
         Assert.True(JsonSerializer.SerializeToUtf8Bytes(child, ReviewJson.Options).Length <= 192 * 1024);
     }
