@@ -1644,6 +1644,40 @@ public sealed partial class TrialJobHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task PublishedTrialReportNamesItsDryRunAndEffectCount()
+    {
+        var proposalId = CanonicalId.Mint("proposal/");
+        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "dry run pin proof");
+        SaveCommittedProposal(proposalId, proposalJson);
+        var inputs = new FrozenReviewInputs(ProjectWorkspaceKey.Compute(_project), proposalId.Value, "scope", "evidence", null, [], [],
+            [new ReviewPlannedCase("case", "word", UnanalysedWordform, null, null, [], [])]);
+        var reference = ReviewInputArtifacts.Store(_database, new(inputs, new Dictionary<string, byte[]>()) { Baseline = _token });
+        var job = CreateTrialJob(proposalJson, [UnanalysedWordform], reviewInputs: reference);
+        using var lanes = new ProjectLaneRegistry(_ => _token);
+        var handler = BuildHandler(lanes, new FakeAssessor("pangloss", [AssessmentKind.Correctness]));
+
+        var finished = RunAndFinish(handler, job);
+
+        Assert.Equal(JobStatus.Completed, finished.Status);
+        Assert.True(finished.DryRunPublished);
+        Assert.NotNull(finished.DryRunJson);
+        using var dryRun = JsonDocument.Parse(finished.DryRunJson!);
+        var root = dryRun.RootElement;
+        var expectedEffectDigest = root.GetProperty("effectDigest").GetString()!;
+        var expectedFootprintDigest = root.GetProperty("anchor").GetProperty("FootprintDigest").GetString()!;
+        var expectedCount = root.GetProperty("expectedEffects").GetArrayLength();
+        Assert.True(expectedCount > 0);
+
+        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(job.JobId));
+        var report = new ReviewReportRepository(_database).ReadManifest(id)!.Summary;
+
+        Assert.Equal(new DryRunPin(job.JobId, expectedEffectDigest, expectedFootprintDigest), report.Pins.DryRun);
+        Assert.Equal(new EffectsSummary(expectedCount, true), report.Summary.Effects);
+        Assert.Contains(report.Limitations, item => item.Code == "effects-detail-unavailable");
+        Assert.DoesNotContain(report.Limitations, item => item.Code == "dry-run-unreadable");
+    }
+
+    [Fact]
     public async Task ReviewKeepsAnEarlierPartitionWhenTheNextBatchRunsOutOfMemory()
     {
         using var cache = new FwDataProjectLoader().LoadScratchCopy(_baselines.GetCurrent(ProjectWorkspaceKey.Compute(_project))!.FwDataPath);

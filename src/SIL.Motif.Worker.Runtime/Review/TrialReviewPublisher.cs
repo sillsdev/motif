@@ -495,7 +495,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var dryRun = ReadDryRun(job.JobId, job.DryRunJson, IntentDigest.Compute(proposal));
         var pins = new ReportPins(inputs.ProjectKey, inputs.ProposalId, null, IntentDigest.Compute(proposal), input.ReviewRevision,
             (input.Prerequisites ?? []).Select(item => new PrerequisitePin(item.ProposalId, item.IntentDigest)).ToArray(),
-            job.JobId, baseline, new CandidatePin(job.JobId, ledger.CandidateFileDigest, null), dryRun?.Pin, checkpoints, inputs.Sets.Count,
+            job.JobId, baseline, new CandidatePin(job.JobId, ledger.CandidateFileDigest, null), dryRun.Found?.Pin, checkpoints, inputs.Sets.Count,
             Digest(inputs.Sets), Digest(inputs.Cases.Select(item => item.Assertions)), new WarningCheckPins(null, null),
             parsimony?.Pins ?? [], inputs.EvidenceManifestDigest, algorithm);
         var parseCost = ParseCostBuilder.Build(work, workPairs,
@@ -504,8 +504,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var summary = BuildSummary(facts, inputs, ledger, overlappingLosses.Count, negativeSets.Order(StringComparer.Ordinal).ToArray(), hasWarnings, warningRows)
             with { Gains = BuildGains(facts, inputs, proposal.Operations, unmeasuredCases), RuleAttempts = BuildRuleAttempts(inputs, proposal.Operations, new HypothesisRuleAttemptLedger(new HypothesisRepository(_database))), GdrSync = ClaimsTouched(ledger, changedWords, proposal.ProposalId.Value), ShadowedAlternates = ledger.ShadowedAlternates,
                 ParseCost = parseCost.PairedWords == 0 && parseCost.Rows.Count == 0 ? null : parseCost };
-        if (dryRun is not null)
-            summary = summary with { Effects = new EffectsSummary(dryRun.Value.Count, true) };
+        if (dryRun.Found is { } found) summary = summary with { Effects = new EffectsSummary(found.Count, true) };
         summary = summary with { WordsInNoText = InNoTextLine(job.DryRunJson, IntentDigest.Compute(proposal)) };
         var (parsedWaivers, waiverError) = CompetingParse.ParseWaivers(
             [.. input.ExpectedGoldDoubled ?? [], .. LaterDeclarations.Lines(later, TrialDeclarationKinds.GoldDoubled)]);
@@ -540,10 +539,12 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             limitations.Add(new Limitation("warnings-unavailable", ["warnings"], "Paired warning evidence is unavailable.", []));
         if (parsimony is null)
             limitations.Add(new Limitation("parsimony-unavailable", ["parsimony"], "Paired Parsimony evidence is unavailable.", []));
-        if (dryRun is not null)
+        if (dryRun.Found is not null)
             limitations.Add(new Limitation("effects-detail-unavailable", ["effects"], "The Dry Run effect rows are not retained in this report.", []));
         if (takenOver is { Warning: { } wrongRows, WrongBaselineWords: { } wrongRowWords })
             limitations.Add(new Limitation(TrialGateEvaluation.BaselineRowsDisagree, ["wordforms"], wrongRows, wrongRowWords));
+        if (dryRun.Error is { } dryRunError)
+            limitations.Add(new Limitation("dry-run-unreadable", ["effects"], dryRunError, []));
         summary = summary with { Incomplete = summary.Incomplete with { EvidenceGapCount = limitations.Count } };
         var evidence = Enum.GetValues<ReviewFlagId>().Select(id => new FlagEvidence(id,
             id == ReviewFlagId.NewWarningsOrParsimony && parsimony is null && !hasWarnings ||
@@ -764,22 +765,22 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         return id;
     }
 
-    private static (DryRunPin Pin, int Count)? ReadDryRun(string job, string? json, string intent)
+    private static ((DryRunPin Pin, int Count)? Found, string? Error) ReadDryRun(string job, string? json, string intent)
     {
-        if (json is null) return null;
+        if (json is null) return (null, null);
         try
         {
-            using var document = JsonDocument.Parse(json);
-            var root = document.RootElement;
-            var anchor = root.GetProperty("anchor");
-            var effect = root.GetProperty("effectDigest").GetString();
-            var footprint = anchor.GetProperty("footprintDigest").GetString();
-            if (root.GetProperty("intentDigest").GetString() != intent || anchor.GetProperty("intentDigest").GetString() != intent ||
-                effect is null || effect != anchor.GetProperty("effectDigest").GetString() || footprint is null) return null;
-            var effects = root.GetProperty("expectedEffects");
-            return (new DryRunPin(job, effect, footprint), effects.GetArrayLength());
+            var published = DryRunJobHandler.ParsePublishedDryRunEnvelope(json);
+            if (published.IntentDigest != intent || published.Anchor.IntentDigest != intent ||
+                published.EffectDigest != published.Anchor.EffectDigest)
+                return (null, "The stored Dry Run does not match this Proposal's intent or effect digest.");
+            return ((new DryRunPin(job, published.EffectDigest, published.Anchor.FootprintDigest),
+                published.ExpectedEffects.GetArrayLength()), null);
         }
-        catch (Exception exception) when (exception is JsonException or InvalidOperationException or KeyNotFoundException) { return null; }
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException or KeyNotFoundException)
+        {
+            return (null, "The stored Dry Run could not be read: " + exception.Message);
+        }
     }
 
     // Reads the effects alone: the line needs no Dry Run pin.

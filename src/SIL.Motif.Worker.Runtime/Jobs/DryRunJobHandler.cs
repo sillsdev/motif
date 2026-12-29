@@ -202,6 +202,21 @@ internal sealed class DryRunJobHandler
     internal static string BuildPublishedDryRunJson(DryRunModel dryRun) =>
         JsonSerializer.Serialize(BuildPublishedDryRun(dryRun), MotifJson.CreateOptions());
 
+    /// <summary>Reads a published Dry Run JSON envelope and anchor using the writer's declared names.</summary>
+    internal static PublishedDryRun ParsePublishedDryRunEnvelope(string dryRunJson)
+    {
+        var published = JsonSerializer.Deserialize<PublishedDryRun>(dryRunJson, MotifJson.CreateOptions())
+            ?? throw new JsonException("Published Dry Run is null.");
+        if (published.IntentDigest is null || published.BaselineNote is null ||
+            published.EffectDigest is null || published.Anchor is null ||
+            published.ExpectedEffects.ValueKind != JsonValueKind.Array ||
+            published.Anchor.IntentDigest is null || published.Anchor.FootprintDigest is null ||
+            published.Anchor.EffectDigest is null)
+            throw new JsonException("Published Dry Run is missing a required field.");
+        // JsonSerializer ties JsonElement to its pooled document until cloned.
+        return published with { ExpectedEffects = published.ExpectedEffects.Clone() };
+    }
+
     private static PublishedDryRun BuildPublishedDryRun(DryRunModel dryRun)
     {
         using var document = JsonDocument.Parse(ExpectedEffectSetJsonWriter.WritePublishedJson(dryRun.ExpectedEffects));
@@ -217,10 +232,10 @@ internal sealed class DryRunJobHandler
         _ => throw new ArgumentOutOfRangeException(nameof(freshness))
     };
 
-    private sealed record PublishedDryRun(
-        [property: JsonPropertyName("intentDigest")] string IntentDigest,
-        [property: JsonPropertyName("baselineNote")] string BaselineNote,
-        [property: JsonPropertyName("expectedEffects")] JsonElement ExpectedEffects,
-        [property: JsonPropertyName("effectDigest")] string EffectDigest,
-        [property: JsonPropertyName("anchor")] BoundDryRunAnchor Anchor);
+    internal sealed record PublishedDryRun(
+        [property: JsonPropertyName("intentDigest"), JsonRequired] string IntentDigest,
+        [property: JsonPropertyName("baselineNote"), JsonRequired] string BaselineNote,
+        [property: JsonPropertyName("expectedEffects"), JsonRequired] JsonElement ExpectedEffects,
+        [property: JsonPropertyName("effectDigest"), JsonRequired] string EffectDigest,
+        [property: JsonPropertyName("anchor"), JsonRequired] BoundDryRunAnchor Anchor);
 }

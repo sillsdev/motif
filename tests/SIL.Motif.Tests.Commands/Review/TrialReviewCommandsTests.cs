@@ -246,8 +246,14 @@ public sealed class TrialReviewCommandsTests : IDisposable
         var input = TrialJobInput.Parse(job.InputJson);
         var intent = SIL.Motif.Contract.Canonicalization.IntentDigest.Compute(
             input.Load(_database).Proposal.Validate());
-        var json = JsonSerializer.Serialize(new { intentDigest = intent, effectDigest = "effect", expectedEffects = new[] { new { field = "label" } },
-            anchor = new { intentDigest = intent, effectDigest = "effect", footprintDigest = "footprint" } });
+        var effect = new SIL.Motif.Model.Effects.ExpectedEffect(
+            CanonicalId.Mint("sense/"), "label",
+            new Dictionary<string, string> { ["en"] = "before" },
+            new Dictionary<string, string> { ["en"] = "after" });
+        var anchor = new SIL.Motif.Model.DryRun.BoundDryRunAnchor(
+            intent, "sha256:footprint", "sha256:effect", "1.0", "1.0", "v1", "20261229T000000Z");
+        var json = DryRunJobHandler.BuildPublishedDryRunJson(
+            new SIL.Motif.Model.DryRun.DryRun(intent, "baseline", [effect], "sha256:effect", anchor));
         using (var connection = _database.OpenConnection())
         using (var command = connection.CreateCommand())
         {
@@ -259,8 +265,41 @@ public sealed class TrialReviewCommandsTests : IDisposable
         var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), ledger);
         var report = new ReviewReportRepository(_database).ReadManifest(id)!.Summary;
         Assert.Equal(1, report.Summary.Effects.ChangeCount);
-        Assert.Equal("effect", report.Pins.DryRun!.EffectDigest);
+        Assert.True(report.Summary.Effects.DryRunAvailable);
+        Assert.Equal(new DryRunPin(Job, "sha256:effect", "sha256:footprint"), report.Pins.DryRun);
         Assert.Contains(report.Limitations, item => item.Code == "effects-detail-unavailable");
+        Assert.DoesNotContain(report.Limitations, item => item.Code == "dry-run-unreadable");
+    }
+
+    [Fact]
+    public async Task UnreadableDryRunIsReportedAsALimitation()
+    {
+        var ledger = CreateInterrupted();
+        var job = new JobRepository(_database).Get(Job)!;
+        var input = TrialJobInput.Parse(job.InputJson);
+        var intent = SIL.Motif.Contract.Canonicalization.IntentDigest.Compute(
+            input.Load(_database).Proposal.Validate());
+        var json = JsonSerializer.Serialize(new
+        {
+            intentDigest = intent,
+            effectDigest = "sha256:effect",
+            expectedEffects = Array.Empty<object>(),
+            anchor = new { intentDigest = intent, effectDigest = "sha256:effect", footprintDigest = "sha256:footprint" },
+        });
+        using (var connection = _database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "UPDATE JobPayloads SET DryRunJson=$json WHERE JobId=$job; UPDATE Jobs SET DryRunPublished=1 WHERE JobId=$job;";
+            command.Parameters.AddWithValue("$json", json);
+            command.Parameters.AddWithValue("$job", Job);
+            command.ExecuteNonQuery();
+        }
+        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), ledger);
+        var report = new ReviewReportRepository(_database).ReadManifest(id)!.Summary;
+        Assert.Null(report.Pins.DryRun);
+        Assert.False(report.Summary.Effects.DryRunAvailable);
+        var limitation = Assert.Single(report.Limitations, item => item.Code == "dry-run-unreadable");
+        Assert.Equal(["effects"], limitation.SectionIds);
     }
 
     [Fact]
