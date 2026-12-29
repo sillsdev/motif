@@ -124,7 +124,8 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : IDispo
         Assert.Equal(new TrialTakenOver(0, first.JobId, StoredParses.SampleSize, 1), second.TakenOver);
         var batches = Batches().Skip(parsed).ToArray();
         Assert.Contains(batches, batch => Names(batch, [.. sample, "extra"]));
-        Assert.Contains(batches, batch => Names(batch, words));
+        // The second parse resumes what the first one parsed, so only the words that had been taken reach the parser.
+        Assert.Contains(batches, batch => Names(batch, [.. stored.Except(sample, StringComparer.Ordinal)]));
         var unchanged = first.Answers[0].Split(' ')[1];
         Assert.Equal(words.Select(word => word + " " + (word == odd ? "capped" : unchanged))
             .Order(StringComparer.Ordinal), second.Answers);

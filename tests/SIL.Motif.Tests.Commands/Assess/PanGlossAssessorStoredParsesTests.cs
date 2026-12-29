@@ -56,6 +56,9 @@ public sealed class PanGlossAssessorStoredParsesTests : IDisposable
     private async Task<(WordAnalysis[] Rows, BatchInvocationEvidence Evidence)> RunAsync(
         IReadOnlyList<string> words, StoredParses? stored = null, List<TrialWordProgress>? progress = null)
     {
+        // Words an earlier run of the test parsed would otherwise be resumed instead of reaching the parser.
+        if (Directory.Exists(_paths.ParseResumeDirectory))
+            Directory.Delete(_paths.ParseResumeDirectory, recursive: true);
         var assessor = new PanGlossAssessor(_paths, _invoker, BatchInvocationEvidence.DigestFile, (_, _) => _casing);
         var produced = await assessor.ProduceAsync(new AssessmentScope.Words(words, [AssessmentKind.Coverage],
             TimeSpan.FromMilliseconds(700), 123), _candidate,
