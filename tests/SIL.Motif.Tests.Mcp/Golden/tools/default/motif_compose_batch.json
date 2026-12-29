@@ -15590,26 +15590,26 @@
                   "type": "string",
                   "description": "Composing verb for this intent.",
                   "enum": [
-                    "compose-delete-text"
+                    "compose-delete-text-segment-note"
                   ]
                 },
                 "intent": {
                   "type": "object",
-                  "description": "Structured intent for compose-delete-text.",
+                  "description": "Structured intent for compose-delete-text-segment-note.",
                   "properties": {
-                    "text": {
+                    "note": {
                       "type": "string",
-                      "description": "Id of the Text to delete."
+                      "description": "Id of the Note to delete."
                     },
-                    "expectedTitle": {
+                    "expectedText": {
                       "type": "string",
-                      "description": "The Text\u0027s current title, in any writing system."
+                      "description": "The Note\u0027s current text, in any writing system."
                     }
                   },
                   "additionalProperties": false,
                   "required": [
-                    "text",
-                    "expectedTitle"
+                    "note",
+                    "expectedText"
                   ]
                 },
                 "citation": {
@@ -15672,26 +15672,26 @@
                   "type": "string",
                   "description": "Composing verb for this intent.",
                   "enum": [
-                    "compose-delete-text-segment-note"
+                    "compose-delete-text"
                   ]
                 },
                 "intent": {
                   "type": "object",
-                  "description": "Structured intent for compose-delete-text-segment-note.",
+                  "description": "Structured intent for compose-delete-text.",
                   "properties": {
-                    "note": {
+                    "text": {
                       "type": "string",
-                      "description": "Id of the Note to delete."
+                      "description": "Id of the Text to delete."
                     },
-                    "expectedText": {
+                    "expectedTitle": {
                       "type": "string",
-                      "description": "The Note\u0027s current text, in any writing system."
+                      "description": "The Text\u0027s current title, in any writing system."
                     }
                   },
                   "additionalProperties": false,
                   "required": [
-                    "note",
-                    "expectedText"
+                    "text",
+                    "expectedTitle"
                   ]
                 },
                 "citation": {

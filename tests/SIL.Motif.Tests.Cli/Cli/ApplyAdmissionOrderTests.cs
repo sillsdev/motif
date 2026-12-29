@@ -109,7 +109,7 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
         var draft = new DraftDocument
         {
             ProposalId = id.Value,
-            ContractVersions = new Dictionary<string, string>(StringComparer.Ordinal) { ["lexical"] = "1.0" },
+            ContractVersions = new Dictionary<string, string>(StringComparer.Ordinal) { ["texts"] = "1.0" },
             Operations =
             [
                 new DraftOperation

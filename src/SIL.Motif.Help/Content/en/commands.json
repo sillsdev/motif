@@ -1243,7 +1243,7 @@
   },
   "compose-delete-text": {
     "title": "Delete a Text",
-    "description": "Deletes one Text and the wordforms only it held, so a copy published afterwards holds neither. The Dry Run lists a person's work that goes and every word kept with the reason. It refuses a Text Motif wrote or one the saved Selection names, and an agent may not Apply it when a person's work is in the Text. Motif stages a Draft for review and Apply.",
+    "description": "Deletes one Text and the wordforms only it held, so a copy published afterwards holds neither, and the Dry Run lists a person's work that goes and every word kept with the reason. It refuses a Text Motif wrote or one the saved Selection names, and an agent may not Apply it when a person's work is in the Text. Motif stages a Draft for review and Apply.",
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
       "draft": "Draft name.",
@@ -1254,7 +1254,7 @@
       "Delete an evaluation word list before publishing a project",
       "Remove a Text and the words only it held"
     ],
-    "redirect": "Use only to delete a whole Text; to remove paragraphs of one, edit its paragraphs, and to stop a Text counting as evidence, leave it out with selection set-default --exclude-texts."
+    "redirect": "Use only if the whole Text should go; otherwise edit its paragraphs, or keep it and leave it out of the evidence with selection set-default --exclude-texts."
   },
   "compose-delete-text-segment-note": {
     "title": "Delete a text segment Note",

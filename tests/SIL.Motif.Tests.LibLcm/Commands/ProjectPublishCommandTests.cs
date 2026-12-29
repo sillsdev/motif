@@ -879,6 +879,11 @@ public sealed class ProjectPublishCommandTests : IDisposable
         var published = Encoding.UTF8.GetString(File.ReadAllBytes(Copy));
         Assert.DoesNotContain("zzheldoutword", published, StringComparison.Ordinal);
         Assert.DoesNotContain(textId.ToString(), published, StringComparison.OrdinalIgnoreCase);
+        Check(Copy);
+        var records = Regex.Matches(published, "<rt [^>]*?guid=\"([^\"]+)\"").Select(match => match.Groups[1].Value)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Assert.All(Regex.Matches(published, "<objsur [^>]*?guid=\"([^\"]+)\""),
+            match => Assert.Contains(match.Groups[1].Value, records));
     }
 
     // BI-1 is the parent; BI-2 carries the label, is closed and names BI-1. A person's record points at BI-1.
