@@ -150,7 +150,7 @@ public sealed class MorphSeqQueryTests : IDisposable
             [RepeatedSuffixRecording.RootForm] = "tat", [RepeatedSuffixRecording.Da] = "da", [RepeatedSuffixRecording.T] = "t",
         });
         var outcome = CorpusQueryCommand.Forms(
-            new CorpusFormsRequest(words, null, GrammarPath: grammarPath, ProjectPath: "p.fwdata", GroupBy: groupBy) { WithMorphSeq = groupBy is null },
+            new CorpusFormsRequest(words, "readings > 0", GrammarPath: grammarPath, ProjectPath: "p.fwdata", GroupBy: groupBy) { WithMorphSeq = groupBy is null },
             TestActors.Person, null, default, new Recorded(RepeatedSuffixRecording.Of(word), true), Path.Combine(_folder, "cache-repeat"), catalog: catalog);
         Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
         return outcome;
