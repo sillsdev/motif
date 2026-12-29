@@ -354,7 +354,7 @@ public static partial class IssueCommands
                 if (Guid.TryParse(SplitToken(token).Target, out var linkedIssue) && kind != IssueLinkKinds.Guide)
                     editor.SeeAlso(node.Guid, linkedIssue, add: true);
                 if (proposalId is not null)
-                    editor.Comment(node.Guid, "Link", by, $"{kind} Proposal {value} ({proposalId})");
+                    editor.PlainComment(node.Guid, "Link", by, $"{kind} Proposal {value} ({proposalId})");
                 if (kind == IssueLinkKinds.NeedsDecision) editor.Question(node.Guid, $"Needs {value}: ", request.Question!.Trim());
             }
             Record(editor, node.Guid, request.Interpretation, by);

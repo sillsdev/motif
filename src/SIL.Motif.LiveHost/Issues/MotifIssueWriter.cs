@@ -206,12 +206,12 @@ public sealed class MotifIssueEditor
     }
 
     /// <summary>Adds a dated entry to the record's Discussion: how a caller read a request, or a remark. The text is FieldWorks Markdown.</summary>
-    public void Comment(Guid issue, string kind, string by, string text)
-    {
-        var record = Record(issue);
-        var head = $"{DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)} {kind} by {by}: ";
-        AppendRich(record, r => r.DiscussionOA, (r, t) => r.DiscussionOA = t, _text.Prefixed(head, text, _cache.DefaultAnalWs));
-    }
+    public void Comment(Guid issue, string kind, string by, string text) =>
+        Discuss(issue, _text.Prefixed(EntryHead(kind, by), text, _cache.DefaultAnalWs));
+
+    /// <summary>Adds a dated entry Motif words itself from names, ids and other data: plain text, stored as it stands.</summary>
+    public void PlainComment(Guid issue, string kind, string by, string plainText) =>
+        Discuss(issue, [_text.Plain(EntryHead(kind, by) + plainText, _cache.DefaultAnalWs)]);
 
     /// <summary>Adds an entry to the record's Further questions: a question for a role, or its decision. The text is FieldWorks Markdown.</summary>
     public void Question(Guid issue, string head, string? text)
@@ -232,6 +232,12 @@ public sealed class MotifIssueEditor
     }
 
     // ---- Helpers ------------------------------------------------------------------------------------------------
+
+    private static string EntryHead(string kind, string by) =>
+        $"{DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)} {kind} by {by}: ";
+
+    private void Discuss(Guid issue, IReadOnlyList<SIL.TextEditing.LCModel.TextParagraph> paragraphs) =>
+        AppendRich(Record(issue), r => r.DiscussionOA, (r, t) => r.DiscussionOA = t, paragraphs);
 
     private static MotifIssueWriteException NotFound(string id) => new(RefusalCodes.IssueNotFound,
         $"'{id}' was not found. Use an id that issue list returns, such as BI-1.", new Dictionary<string, string> { ["itemId"] = id });

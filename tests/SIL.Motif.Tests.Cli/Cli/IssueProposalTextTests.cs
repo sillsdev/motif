@@ -61,6 +61,19 @@ public sealed class IssueProposalTextTests
     }
 
     [Fact]
+    public void ALinkedProposalTheStoreDoesNotHoldStillShowsItsIdAsWritten()
+    {
+        const string id = "AZx-_bcdefghijklmnopqA";
+
+        var text = IssueRenderer.RenderItem(new IssueResponse(new IssueView("BI-1", "Gloss", null, null, null, [], null, null, [], [],
+            false, null, 1, [], "open", null, null, false, null, null, null, null, null,
+            [new IssueLinkItem("resolves", id, false, null, false, null)],
+            [], null, "", null, "", "", "", 1, "record", null, null, [], []) { Proposals = [] }));
+
+        Assert.Contains($"Resolved by {id}", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void RenderListShowsTotalsGroupsLabelsAndActiveBlockers()
     {
         var item = new IssueView(

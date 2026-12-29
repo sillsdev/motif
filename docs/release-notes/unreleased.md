@@ -16,6 +16,7 @@
 - A Text in the Genre "Motif" is one Motif writes itself and is in no count: no frequency, coverage, progress, word list or default Selection reads it. `texts list` names such Texts apart under `notCounted`, and naming one by its GUID still reads it. A project without them counts as before (#2511).
 - A project with no Genres list or no Text Markup Tags list no longer refuses Motif's Texts and tags: the list is made as FieldWorks makes it, and the Dry Run says so (#1068).
 - A Proposal can tag a word of a Text in the Genre "Motif" with one of eight Motif Text Markup Tags (`texts/text/addTags`, #1068).
+- The note `issue link` adds for a Proposal now holds the Proposal's name and id as they are: characters such as `_` or `*` in them are no longer read as formatting.
 - A Proposal can take an agent's evaluation of an analysis back, only while it is the one the Proposal names (`analysis/wfiAnalysis/removeAgentEvaluations`, #1068).
 - `query entries` shows what a complex form is built from: `--select +component,+complex-form-type,+abstract` adds the component entry and sense ids, the complex-form types and whether the lexeme form is abstract, and `--where 'component has <id>'` finds the entries linked to an entry or sense (#2515).
 - `compose-author-lexical-entry` can author a derived word with a meaning of its own: `components` makes the new entry a complex form, `abstract` (required with it) says whether the parser reads its form, and `senses` gives several senses. A new stem also takes `msa.inflFeats` (#2517).

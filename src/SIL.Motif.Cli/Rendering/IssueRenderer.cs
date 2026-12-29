@@ -25,7 +25,8 @@ internal static class IssueRenderer
         if (item.DropReason is not null)
             text.AppendLine($"  Dropped: {item.DropReason}" + (item.SupersededBy is not null ? $" (superseded by {item.SupersededBy})" :
                 item.MergedInto is not null ? $" (merged into {item.MergedInto})" : ""));
-        foreach (var link in item.Links.Where(link => item.Proposals is null || link.Kind != "resolves"))
+        // A Proposal's own line carries its id; one the store does not hold has no such line, so its link stays.
+        foreach (var link in item.Links.Where(link => link.Kind != "resolves" || item.Proposals?.Any(p => p.Id == link.Ref) != true))
             text.AppendLine("  " + LinkText(link));
         foreach (var proposal in item.Proposals ?? []) AppendProposal(text, "  ", proposal);
         foreach (var comment in item.Comments) text.AppendLine($"  Note: {comment}");
