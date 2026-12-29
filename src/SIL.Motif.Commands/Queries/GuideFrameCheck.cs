@@ -33,7 +33,12 @@ internal static class GuideFrameCheck
         if (frame is null) return [];
         var framed = frame.Entries.Where(item => item.Kind == "slot").Select(item => item.Name).ToList();
         var findings = new List<GdrSyncFinding>();
-        var conflicts = Conflicts(templates, out var contested);
+        var conflicts = Cycles(templates);
+        var frameOrder = framed.Distinct(StringComparer.Ordinal).ToList();
+        var constraints = Constraints(templates, frameOrder.Contains);
+        var contested = constraints.Keys.Where(slot => ShortestCycle(constraints, [slot]) is not null)
+            .ToHashSet(StringComparer.Ordinal);
+        var proposed = Satisfying(frameOrder.Where(slot => !contested.Contains(slot)).ToList(), constraints);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var template in templates)
         {
@@ -44,7 +49,7 @@ internal static class GuideFrameCheck
             var at = Enumerable.Range(0, expected.Length).First(index => expected[index] != actual[index]);
             findings.Add(new GdrSyncFinding(GdrSyncCodes.FrameSlotOrder,
                 $"The Frame lists the slots of template '{template.Name}' ({template.Category}) as {Order(actual)}, but the template has them as {Order(expected)} " +
-                $"(prefix slots outermost first, then suffix slots). The first bullet out of place is '- {actual[at]} (slot)': the template has '{expected[at]}' there. Reorder the slot bullets to match.",
+                $"(prefix slots outermost first, then suffix slots). The first bullet out of place is '- {actual[at]} (slot)': the template has '{expected[at]}' there. Reorder the slot bullets to {Order(proposed)}, which every template agrees with.",
                 null, GdrTemplate.FramePartTitle, "slot", 1, [template.Name, .. expected.Take(SubjectCap)]));
         }
         if (findings.Count <= SubjectCap) return [.. findings, .. conflicts.Take(SubjectCap)];
@@ -54,32 +59,91 @@ internal static class GuideFrameCheck
             null, GdrTemplate.FramePartTitle, "slot", extra + 1, findings.Skip(SubjectCap - 1).Take(SubjectCap).Select(item => item.Subjects[0]).ToArray())];
     }
 
-    // Slots two templates order oppositely are left out of the Frame comparison: no Frame can satisfy both.
-    private static List<GdrSyncFinding> Conflicts(IReadOnlyList<GuideFrameTemplate> templates, out HashSet<string> contested)
+    // One finding per group of slots that no flat order satisfies, naming its shortest cycle.
+    private static List<GdrSyncFinding> Cycles(IReadOnlyList<GuideFrameTemplate> templates)
     {
-        contested = new HashSet<string>(StringComparer.Ordinal);
+        var constraints = Constraints(templates, _ => true);
         var found = new List<GdrSyncFinding>();
-        for (var i = 0; i < templates.Count; i++)
-            for (var j = i + 1; j < templates.Count; j++)
-            {
-                var first = templates[i];
-                var second = templates[j];
-                var order = second.Slots.ToList();
-                var shared = first.Slots.Where(second.Slots.Contains).ToArray();
-                for (var a = 0; a < shared.Length; a++)
-                    for (var b = a + 1; b < shared.Length; b++)
-                    {
-                        if (order.IndexOf(shared[a]) < order.IndexOf(shared[b])) continue;
-                        contested.Add(shared[a]);
-                        contested.Add(shared[b]);
-                        if (found.Count(item => item.Subjects[0] == first.Name && item.Subjects[1] == second.Name) > 0) continue;
-                        found.Add(new GdrSyncFinding(GdrSyncCodes.FrameSlotConflict,
-                            $"Templates '{first.Name}' and '{second.Name}' order slots '{shared[a]}' and '{shared[b]}' differently, so no Frame can match both; the Frame's order of those slots is not compared. " +
-                            "Make the templates agree, or accept the difference.",
-                            null, GdrTemplate.FramePartTitle, "slot", 1, [first.Name, second.Name, shared[a], shared[b]]));
-                    }
-            }
+        var reported = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var slot in constraints.Keys)
+        {
+            if (reported.Contains(slot) || ShortestCycle(constraints, [slot]) is null) continue;
+            var tangle = Reachable(constraints, slot).Where(other => Reachable(constraints, other).Contains(slot)).ToList();
+            reported.UnionWith(tangle);
+            var cycle = ShortestCycle(constraints, constraints.Keys.Where(tangle.Contains).ToList())!;
+            var steps = cycle.Select((from, index) => (From: from, To: cycle[(index + 1) % cycle.Count])).ToList();
+            var names = steps.Select(step => constraints[step.From][step.To]).Distinct(StringComparer.Ordinal).ToList();
+            found.Add(new GdrSyncFinding(GdrSyncCodes.FrameSlotConflict,
+                $"Templates {string.Join(", ", names.Take(SubjectCap).Select(name => $"'{name}'"))} order slots in a cycle, " +
+                $"{Order([.. cycle, cycle[0]])} ({string.Join("; ", steps.Take(SubjectCap).Select(step => $"'{constraints[step.From][step.To]}' has {step.From} before {step.To}"))}), " +
+                "so no flat order satisfies them and the Frame's order of these slots is not compared. It is not the order of your bullets. " +
+                "Make the templates agree, or accept the difference.",
+                null, GdrTemplate.FramePartTitle, "slot", 1, [.. names.Take(SubjectCap), .. cycle.Take(SubjectCap)]));
+        }
         return found;
+    }
+
+    // Each slot to the slots some template puts after it, with the first such template's name.
+    private static Dictionary<string, Dictionary<string, string>> Constraints(
+        IReadOnlyList<GuideFrameTemplate> templates, Func<string, bool> included)
+    {
+        var after = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
+        foreach (var template in templates)
+        {
+            var slots = template.Slots.Where(included).Distinct(StringComparer.Ordinal).ToList();
+            foreach (var slot in slots)
+                after.TryAdd(slot, new Dictionary<string, string>(StringComparer.Ordinal));
+            for (var a = 0; a < slots.Count; a++)
+                for (var b = a + 1; b < slots.Count; b++)
+                    after[slots[a]].TryAdd(slots[b], template.Name);
+        }
+        return after;
+    }
+
+    private static List<string>? ShortestCycle(Dictionary<string, Dictionary<string, string>> after, IReadOnlyList<string> starts)
+    {
+        List<string>? shortest = null;
+        foreach (var start in starts)
+        {
+            var paths = new Queue<List<string>>([[start]]);
+            var seen = new HashSet<string>(StringComparer.Ordinal) { start };
+            while (paths.TryDequeue(out var path) && (shortest is null || path.Count < shortest.Count))
+            {
+                if (after[path[^1]].ContainsKey(start))
+                {
+                    shortest = path;
+                    break;
+                }
+                foreach (var next in after[path[^1]].Keys.Where(seen.Add))
+                    paths.Enqueue([.. path, next]);
+            }
+        }
+        return shortest;
+    }
+
+    private static HashSet<string> Reachable(Dictionary<string, Dictionary<string, string>> after, string from)
+    {
+        var reached = new HashSet<string>(StringComparer.Ordinal);
+        var next = new Stack<string>([from]);
+        while (next.TryPop(out var slot))
+            foreach (var later in after[slot].Keys.Where(reached.Add))
+                next.Push(later);
+        return reached;
+    }
+
+    // The order closest to the Frame's that keeps every constraint; the slots given must hold no cycle.
+    private static List<string> Satisfying(List<string> slots, Dictionary<string, Dictionary<string, string>> after)
+    {
+        var left = slots.ToList();
+        var order = new List<string>();
+        while (left.Count > 0)
+        {
+            var next = left.FirstOrDefault(slot => !left.Any(other =>
+                after.TryGetValue(other, out var later) && later.ContainsKey(slot))) ?? left[0];
+            order.Add(next);
+            left.Remove(next);
+        }
+        return order;
     }
 
     private static string Order(IReadOnlyList<string> names) =>
