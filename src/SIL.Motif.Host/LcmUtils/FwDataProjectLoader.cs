@@ -762,6 +762,7 @@ public class FwDataProjectLoader
                 "Refusing to save a cache this loader did not open. Open a live project with LoadCacheForWrite under its lease.");
         RequireProjectPath(cache, opened.Path);
         RequireWritable(opened);
+        CostTally.CountProjectSave();
 
         var ui = cache.ServiceLocator.GetInstance<ILcmUI>() as HeadlessLcmUi;
         ui?.ThrowReportedErrors();

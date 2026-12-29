@@ -23,6 +23,8 @@ public static partial class RefusalCodes
     public const string IssueDataMalformed = "issue.data-malformed";
     /// <summary>The project lacks the issue fields, the Notebook or the issue record type.</summary>
     public const string IssueSchemaMissing = "issue.schema-missing";
+    /// <summary>One or more lines of a batch of issue changes were refused, so nothing was written.</summary>
+    public const string IssueBatchRefused = "issue.batch-refused";
 }
 
 public static partial class RefusalCatalog
@@ -42,5 +44,6 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.IssueValueHasLineBreak, FailureReason.InvalidArgument, NextStep.Repeat()),
         Spec(RefusalCodes.IssueDataMalformed, FailureReason.Refused),
         Spec(RefusalCodes.IssueSchemaMissing, FailureReason.Refused, Command("project initialize", Caller("project"))),
+        Spec(RefusalCodes.IssueBatchRefused, FailureReason.Refused, NextStep.Repeat()),
     ];
 }

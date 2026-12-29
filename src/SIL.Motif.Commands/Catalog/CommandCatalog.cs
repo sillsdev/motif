@@ -2511,6 +2511,19 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("person", "<name>"),
                 ])),
         },
+        new CommandDescriptor("issue batch", typeof(BatchIssueRequest), typeof(IssueBatchResponse),
+            CommandSurface.Released, AgentClass.Draft)
+        {
+            Cli = CliCommandMetadata.FromSyntax("Commands", "issue", new CliCommandSyntax(
+                "issue batch",
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Opt("file", "<changes.jsonl>", required: true),
+                    CliCommandSyntax.Opt("interpretation", "<text>"),
+                    CliCommandSyntax.Opt("person", "<name>"),
+                    CliCommandSyntax.Flag("dry-run"),
+                ])),
+        },
         new CommandDescriptor("issue comment", typeof(CommentIssueRequest), typeof(IssueResponse),
             CommandSurface.Released, AgentClass.Draft)
         {

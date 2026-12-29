@@ -120,6 +120,19 @@ public sealed record IssueFindingItem(string Kind, IReadOnlyList<string> Records
 /// <param name="Note">What changed, in a sentence, or null.</param>
 public sealed record IssueResponse(IssueView Item, string? Note = null);
 
+/// <summary>What one line of a batch did.</summary>
+/// <param name="Line">The line's place in the file, from 1.</param>
+/// <param name="Verb">The line's verb.</param>
+/// <param name="Issue">The issue it wrote, as BI-n.</param>
+/// <param name="Ref">The name the line gave the issue it added.</param>
+/// <param name="Note">What the verb said it did.</param>
+public sealed record IssueBatchLine(int Line, string Verb, string Issue, string? Ref, string? Note);
+
+/// <summary>What a batch of issue changes did, or with a dry run would do.</summary>
+/// <param name="DryRun">Nothing was saved; the numbers are the ones a write made now would give.</param>
+/// <param name="Lines">The changes in file order.</param>
+public sealed record IssueBatchResponse(bool DryRun, IReadOnlyList<IssueBatchLine> Lines);
+
 /// <summary>Counts of matching issues in one group.</summary>
 /// <param name="Group">The matching label, <c>multiple</c> when an item carries more than one matching label, or <c>none</c> when it carries none.</param>
 /// <param name="Total">How many matching items are in this group.</param>

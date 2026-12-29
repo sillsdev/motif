@@ -3216,6 +3216,11 @@
     "description": "Adds an issue to the FieldWorks project: a change to make or, with --question, a question to answer. It returns the next BI-n number. FieldWorks cannot undo it once saved.",
     "source": "Hand-written from the issue design."
   },
+  "issue batch": {
+    "title": "Make several issue changes at once",
+    "description": "Makes several issue changes from one file with one load and one save of the project. One refused line writes nothing.",
+    "source": "Hand-written from the issue design."
+  },
   "issue close": {
     "title": "Close an issue",
     "description": "Closes an issue with one outcome: Done by hand, Answered with the answer text, or Dropped with a reason.",

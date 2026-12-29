@@ -371,7 +371,7 @@ private static (Dictionary<string, string> Flags, List<string> Positionals, IRea
                 positionals.Add(token);
                 continue;
             }
-            if (name is "latest" or "invocations" or "wait-terminal" or "refresh-report" or "trace" or "apply" or "bulk" or "effects" or "no-background" or "verbose" or "replace" or "json" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "affected" or "thorough" or "no-wait" or "with-counts" or "no-run" or "with-store" or "build" or "validate" or "claims" or "check" || (tokens.Length > 0 && tokens[0] == "issue" && name is "done" or "open" or "closed" or "question" or "blocked" or "cascade" or "no-parent"))
+            if (name is "latest" or "invocations" or "wait-terminal" or "refresh-report" or "trace" or "apply" or "bulk" or "effects" or "no-background" or "verbose" or "replace" or "json" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "affected" or "thorough" or "no-wait" or "with-counts" or "no-run" or "with-store" or "build" or "validate" or "claims" or "check" || (tokens.Length > 0 && tokens[0] == "issue" && name is "done" or "open" or "closed" or "question" or "blocked" or "cascade" or "no-parent" or "dry-run"))
             {
                 Set(name, "true");
                 continue;
@@ -3218,10 +3218,10 @@ try
         {
             var issueSub = positionals.Count > 0 ? positionals[0] : "";
             var issueName = issueSub == "label" && positionals.Count > 1 ? "issue label " + positionals[1] : "issue " + issueSub;
-            const string issueUsage = "Usage: motif issue (add | list | show | edit | close | comment | label | link | unlink) ... --project <fwdata>";
+            const string issueUsage = "Usage: motif issue (add | batch | list | show | edit | close | comment | label | link | unlink) ... --project <fwdata>";
             string[]? Names(string? list) => list?.Split(new[] { ',', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             int? Number(string? text) => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null;
-            if (issueName is not ("issue add" or "issue list" or "issue show" or "issue edit" or "issue close" or "issue comment"
+            if (issueName is not ("issue add" or "issue batch" or "issue list" or "issue show" or "issue edit" or "issue close" or "issue comment"
                 or "issue label add" or "issue label remove" or "issue link" or "issue unlink"))
                 return Usage(issueUsage, asJson);
             var issueParsed = CliOptionParser.Parse(SyntaxFor(issueName), rest,
@@ -3234,7 +3234,7 @@ try
                 if (issueParsed.HasOption(numeric) && Number(Given(numeric)) is null)
                     return Usage($"--{numeric} takes a whole number from 1. " + UsageLineFor(issueName), asJson);
             int[]? RungsTried() => Names(Given("rung-tried"))?.Select(text => Number(text) ?? 0).ToArray();
-            var issueId = issueName is "issue add" or "issue list" ? "" : issueParsed.Positionals[0];
+            var issueId = issueName is "issue add" or "issue list" or "issue batch" ? "" : issueParsed.Positionals[0];
             switch (issueName)
             {
                 case "issue add":
@@ -3273,6 +3273,18 @@ try
                     result = RenderCommand(IssueCommands.Close(new CloseIssueRequest(issueProject, CliProductVersion(), issueId,
                         issueParsed.GetFlag("done"), Given("answer"), Given("guide"), Given("drop"), Given("superseded-by"),
                         Given("merged-into"), issueParsed.GetFlag("cascade"), Given("interpretation"), Given("person")), actor));
+                    break;
+                case "issue batch":
+                    var changesFile = Given("file")!;
+                    if (GuardInputRead(changesFile, issueProject, "file") is { } changesRefused)
+                    {
+                        result = RenderCommand(CommandOutcome<object>.Refused(changesRefused));
+                        break;
+                    }
+                    if (!File.Exists(changesFile)) return Usage($"The --file '{changesFile}' does not exist. " + UsageLineFor(issueName), asJson);
+                    result = RenderCommand(IssueCommands.Batch(new BatchIssueRequest(issueProject, CliProductVersion(),
+                        IssueCommands.ReadChanges(File.ReadAllText(changesFile)), Given("interpretation"), Given("person"),
+                        issueParsed.GetFlag("dry-run")), actor));
                     break;
                 case "issue comment":
                     result = RenderCommand(IssueCommands.Comment(new CommentIssueRequest(issueProject, CliProductVersion(), issueId,
