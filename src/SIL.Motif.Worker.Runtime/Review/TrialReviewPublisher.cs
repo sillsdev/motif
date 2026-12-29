@@ -589,7 +589,10 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         { Losses = losses, StoppedWords = named.StoppedWords, StoppedWordsTotal = named.StoppedTotal, HeldWords = unwaivedHeld,
             HeldWaivedWords = heldWaived.Length == 0 ? null : heldWaived,
             DoubledWords = unwaivedDoubled.Length == 0 ? null : unwaivedDoubled,
-            PatternExcused = named.PatternExcused is { Count: > 0 } patterned ? patterned : null,
+            PatternExcused = named.PatternExcused is { Count: > 0 } patterned
+                ? [.. patterned.Take(TrialGateEvaluation.MaxNamedHeldWords)] : null,
+            PatternExcusedTotal = named.PatternExcused.Count is var groups && groups > TrialGateEvaluation.MaxNamedHeldWords
+                ? groups : null,
             // Empty says there is none; only a report from a build that recorded none leaves it out.
             OpenWords = openWords,
             OpenWaivedWords = openWaived.Length == 0 ? null : openWaived,

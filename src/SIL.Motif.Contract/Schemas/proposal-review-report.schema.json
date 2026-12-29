@@ -585,6 +585,7 @@
         "heldWaivedWords": { "type": "array", "items": { "type": "string" } },
         "doubledWords": { "type": "array", "items": { "type": "string" } },
         "patternExcused": { "type": "array", "items": { "$ref": "#/$defs/TrialPatternExcused" } },
+        "patternExcusedTotal": { "type": "integer" },
         "openWords": { "type": "array", "items": { "type": "string" } },
         "openWaivedWords": { "type": "array", "items": { "type": "string" } },
         "declaredOpenButRead": { "type": "array", "items": { "type": "string" } },
