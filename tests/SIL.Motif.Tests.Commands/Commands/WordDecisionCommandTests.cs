@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
@@ -251,7 +252,8 @@ public sealed class WordDecisionCommandTests
     [Fact]
     public void AnAgentDoesNotStandAgainstAPersonInAnotherSource()
     {
-        var file = FileOf(Wrong("sita", "agent", "02", InSecond), Right("sita", "person"));
+        // The agent's Source sorts first, so composing Source by Source would write the agent's before the person's.
+        var file = FileOf(Wrong("sita", "agent", "02"), Right("sita", "person", extra: InSecond));
 
         var response = Import(file);
 
@@ -273,6 +275,59 @@ public sealed class WordDecisionCommandTests
             Assert.Contains("line 1", response.Rows.Single(row => row.Line == 2).Why, StringComparison.Ordinal);
         }
     }
+
+    [Fact]
+    public void AnAppliedIdIsNotTakenByAnotherDeciderWordOrDecision()
+    {
+        Apply(FileOf(Row("numeral", "tatu", extra: "\"id\":\"x\"")), "first");
+
+        foreach (var reused in new[]
+                 {
+                     Row("numeral", "tatu", "person", "02", "\"id\":\"x\""),
+                     Row("numeral", "nne", extra: "\"id\":\"x\""),
+                     Row("name", "tatu", extra: "\"id\":\"x\",\"source\":\"SEC\""),
+                 })
+        {
+            var response = Import(FileOf(reused));
+
+            Assert.Equal((0, 1), (response.Operations, response.Counts.Refused));
+            var why = Assert.Single(response.Rows).Why;
+            Assert.Contains("'x' already belongs to 'tatu'", why, StringComparison.Ordinal);
+            Assert.Contains("decided by an agent; give this decision a new id", why, StringComparison.Ordinal);
+        }
+
+        var again = Import(FileOf(Row("numeral", "tatu", day: "03", extra: "\"id\":\"x\",\"reason\":\"a count\"")));
+        Assert.Equal(1, again.Counts.AlreadyThere);
+    }
+
+    [Theory]
+    [InlineData("none")]
+    [InlineData("current")]
+    [InlineData("older")]
+    public void AnImportWithoutADraftWritesNothing(string store)
+    {
+        var file = FileOf(Row("numeral", "tatu"), Right("sita"));
+        var located = ProjectStoreCommand.Locate(_project);
+        var path = ProjectDatabaseCatalog.DatabasePathFor(located);
+        if (store == "current") ProjectMotifDatabase.Open(_project).Dispose();
+        else if (store == "older") OlderStoreFixture.Create(path, located);
+        var before = Hashes(_root, Path.GetDirectoryName(path)!);
+
+        var outcome = WordDecisionCommands.Import(new(_project, file, "LST"), TestActors.Person);
+
+        if (store == "older") Assert.Equal("store.other-version", outcome.Refusal?.Code);
+        else Assert.Equal(2, outcome.Value?.Counts.Written);
+        Assert.Equal(before, Hashes(_root, Path.GetDirectoryName(path)!));
+    }
+
+    // Every entry and each file's content; SQLite's own index files come and go with any read.
+    private static string[] Hashes(params string[] folders) => folders.Distinct()
+        .SelectMany(folder => Directory.EnumerateFileSystemEntries(folder, "*", SearchOption.AllDirectories))
+        .Where(entry => !entry.EndsWith("-shm", StringComparison.Ordinal) && !entry.EndsWith("-wal", StringComparison.Ordinal))
+        .Select(entry => Directory.Exists(entry)
+            ? entry
+            : $"{entry} {Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(entry)))}")
+        .Order(StringComparer.Ordinal).ToArray();
 
     [Fact]
     public void AReportNeverReplacesAFileAndNothingIsStaged()
