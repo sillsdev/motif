@@ -70,11 +70,14 @@ internal sealed class CreateTextHandler : IOperationHandler
         var text = services.GetInstance<ITextFactory>().Create(entityId.ToGuid());
         text.Name.set_String(nameWs, TsStringUtils.MakeString(payload.NameText, nameWs));
         text.ContentsOA = services.GetInstance<IStTextFactory>().Create(payload.Contents.ToGuid());
+        var makesGenre = payload.MotifGenre && !repository.TryGetObject(MotifGenre.Id, out _);
         if (payload.MotifGenre) text.GenresRC.Add(MotifGenre.Ensure(cache, Kind));
         foreach (var (paragraph, ws) in resolved)
             CreateParagraph(cache, text.ContentsOA, paragraph, ws, analysisWs, wordforms);
         touchedTargets.Add(id);
-        return new ExpectedEffect(id, SnapshotFields.LangProjectTexts, before, Read(cache, entityId));
+        var after = Read(cache, entityId);
+        if (makesGenre) after["genreCreated"] = $"{MotifGenre.Name} ({CanonicalId.FromGuid(MotifGenre.Id).Value})";
+        return new ExpectedEffect(id, SnapshotFields.LangProjectTexts, before, after);
     }
 
     public ExpectedEffect ReadCurrentFootprint(LcmCache cache, OperationEnvelope operation)

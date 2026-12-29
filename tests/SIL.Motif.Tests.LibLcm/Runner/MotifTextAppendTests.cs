@@ -192,6 +192,20 @@ public sealed class MotifTextAppendTests : IDisposable
     }
 
     [Fact]
+    public void TheDryRunSaysWhenTheGenreIsCreated()
+    {
+        var create = Compose(Paragraph("q1", "sita.", "one"));
+        var effects = ScratchDryRun.Of(_cache, Proposal(create)).ExpectedEffects;
+
+        Assert.Single(effects, effect => effect.After.ContainsKey("genreCreated"));
+        Apply(create);
+        var next = MotifTextComposer.Build(_cache, _parsing,
+            new MotifTextIntent("source", 2, "Decisions 2", _ws, [Paragraph("q1", "sita.", "one")]));
+        Assert.DoesNotContain(ScratchDryRun.Of(_cache, Proposal(next)).ExpectedEffects,
+            effect => effect.After.ContainsKey("genreCreated"));
+    }
+
+    [Fact]
     public void TwoThousandParagraphsAreComposedAppliedAndAnsweredAgain()
     {
         var paragraphs = Enumerable.Range(0, 2000)
