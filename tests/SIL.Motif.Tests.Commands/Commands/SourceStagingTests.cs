@@ -287,7 +287,7 @@ public sealed class SourceStagingTests(PristineProjectFixture pristine)
         try
         {
             var applied = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person),
-                dryRunTimeout: TimeSpan.FromMinutes(2), runnerLauncher: runner);
+                runnerLauncher: runner);
             if (applied.Succeeded && applied.Value!.Applied)
             {
                 var drained = runner.WhenIdleAsync();

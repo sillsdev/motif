@@ -38,15 +38,14 @@ public static class PendingChangesWorkflow
     /// before anything is read or changed, until the warning is cleared by reconciling the project in Motif.
     /// </summary>
     /// <param name="request">The project, the pending Draft and revision the caller reviewed, if any.</param>
-    /// <param name="cancellationToken">Cancels the queued Dry Run and reopens the Draft while waiting.</param>
-    /// <param name="dryRunTimeout">The wait bound, or <see langword="null"/> to use the command default.</param>
+    /// <param name="cancellationToken">Cancels the Dry Run and reopens the Draft.</param>
     /// <param name="runnerLauncher">
-    /// Starts the runner for the queued Dry Run, or <see langword="null"/> for
+    /// Says where the Dry Run runs and which parser it uses, or <see langword="null"/> for
     /// <see cref="ProcessRunnerLauncher.FromEnvironment"/>, the command line's own.
     /// </param>
     public static CommandOutcome<ApplyPendingResult> Apply(
         ApplyPendingRequest request, CancellationToken cancellationToken = default,
-        TimeSpan? dryRunTimeout = null, IJobRunnerLauncher? runnerLauncher = null)
+        IJobRunnerLauncher? runnerLauncher = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (ApplyAttributionCheck.Refusal(request.Actor, request.Attribution) is { } attributionRefusal)
@@ -63,7 +62,7 @@ public static class PendingChangesWorkflow
             return RefuseApply("apply.changes-changed", ChangesChanged(isPending: true));
         return ApplyOne(new ApplyTarget(request.ProjectPath, current.DraftId, request.Revision, Force: false,
             DryRunSource.Fresh, request.Actor, request.Attribution, request.NoBackground, LockWait: request.LockWait),
-            cancellationToken, dryRunTimeout, runnerLauncher);
+            cancellationToken, runnerLauncher);
     }
 
     /// <summary>
@@ -75,7 +74,7 @@ public static class PendingChangesWorkflow
     /// <param name="parserPath">The caller's parser, or null for the configured executable.</param>
     /// <remarks>
     /// The Proposal, the pending changes included, takes the Dry Run of its current Trial and is refused when it
-    /// has none; only <c>apply --all-pending</c>, at FieldWorks' save boundary, queues a fresh one. With
+    /// has none; only <c>apply --all-pending</c>, at FieldWorks' save boundary, runs a fresh one. With
     /// <see cref="ApplyProposalRequest.Force"/> it takes the Dry Run already bound by <c>dryrun</c> and overrides Readiness.
     /// </remarks>
     public static CommandOutcome<ApplyPendingResult> Apply(
@@ -89,7 +88,7 @@ public static class PendingChangesWorkflow
         var outcome = ApplyOne(new ApplyTarget(request.ProjectPath, request.ProposalId, request.ExpectedRevision,
             request.Force, request.Force || request.NoTrial ? DryRunSource.Bound : DryRunSource.Trial, request.Actor, request.Attribution, request.NoBackground,
             request.LockWait),
-            cancellationToken, null, null);
+            cancellationToken, null);
         return request.NoTrial && outcome.Refusal is { } refused
             ? CommandOutcome<ApplyPendingResult>.Refused(AutonomousTrialGate.ExplainNoTrial(refused, request.Actor))
             : outcome;
@@ -105,7 +104,7 @@ public static class PendingChangesWorkflow
         ArgumentNullException.ThrowIfNull(request);
         return ApplyOne(new ApplyTarget(request.FwDataPath, request.ProposalId, null, request.Force,
             DryRunSource.Bound, request.Actor, request.Attribution, request.NoBackground,
-            request.LockWait), CancellationToken.None, null, null);
+            request.LockWait), CancellationToken.None, null);
     }
 
     // Lets a test run a second Apply between this one's reads and its Finalize, the window two processes share.
@@ -118,7 +117,7 @@ public static class PendingChangesWorkflow
     // Where the Dry Run Apply binds comes from; it is the only thing the front doors choose.
     private enum DryRunSource
     {
-        // FieldWorks' save boundary: a Dry Run queued now, so the pending changes need no Trial.
+        // FieldWorks' save boundary: a Dry Run run now, so the pending changes need no Trial.
         Fresh,
 
         // A reviewed Proposal: the Dry Run of its current Trial.
@@ -130,14 +129,14 @@ public static class PendingChangesWorkflow
 
     // The one Apply orchestration; every front door above only names the Proposal and its Dry Run source.
     private static CommandOutcome<ApplyPendingResult> ApplyOne(ApplyTarget target,
-        CancellationToken cancellationToken, TimeSpan? dryRunTimeout, IJobRunnerLauncher? runnerLauncher)
+        CancellationToken cancellationToken, IJobRunnerLauncher? runnerLauncher)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (ApplyAttributionCheck.Refusal(target.Actor, target.Attribution, target.Force) is { } attributionRefusal)
             return CommandOutcome<ApplyPendingResult>.Refused(attributionRefusal);
         // Let the project loader report a missing project without leaving a sidecar lease behind.
         if (!File.Exists(target.ProjectPath))
-            return ApplyLeased(target, lease: null, cancellationToken, dryRunTimeout, runnerLauncher);
+            return ApplyLeased(target, lease: null, cancellationToken, runnerLauncher);
         CommandOutcome<ApplyPendingResult> outcome;
         var leaseWait = Contention.Await(
             ContentionResource.ApplyLock,
@@ -150,7 +149,7 @@ public static class PendingChangesWorkflow
         using (var lease = ((ContentionWait<ProjectApplyLease>.Held)leaseWait).Lease)
         {
             HoldLeaseForTest(target.ProjectPath);
-            outcome = ApplyLeased(target, lease, cancellationToken, dryRunTimeout, runnerLauncher);
+            outcome = ApplyLeased(target, lease, cancellationToken, runnerLauncher);
         }
         if (outcome.Succeeded && target.NoBackground && outcome.Value!.Receipt is { } receipt)
             outcome = CommandOutcome<ApplyPendingResult>.Success(ApplyPendingResult.AppliedWith(
@@ -171,7 +170,7 @@ public static class PendingChangesWorkflow
     }
 
     private static CommandOutcome<ApplyPendingResult> ApplyLeased(ApplyTarget target,
-        ProjectApplyLease? lease, CancellationToken cancellationToken, TimeSpan? dryRunTimeout, IJobRunnerLauncher? runnerLauncher)
+        ProjectApplyLease? lease, CancellationToken cancellationToken, IJobRunnerLauncher? runnerLauncher)
     {
         var version = MotifProductVersion.CurrentText;
         var read = ProjectStoreCommand.Run(target.ProjectPath, version, (database, project) =>
@@ -236,9 +235,9 @@ public static class PendingChangesWorkflow
         var unbound = target.DryRun switch
         {
             DryRunSource.Fresh => RunFreshDryRun(target.ProjectPath, version, proposalId, cancellationToken,
-                dryRunTimeout, runnerLauncher, target.NoBackground),
+                runnerLauncher),
             DryRunSource.Trial => BindTrialDryRun(target.ProjectPath, version, proposalId, runnerLauncher?.Options.ParserPath,
-                dryRunTimeout, cancellationToken),
+                cancellationToken),
             _ => null,
         };
         if (unbound is not null) return ReopenAfterRefusal(target.ProjectPath, identity, unbound);
@@ -334,25 +333,27 @@ public static class PendingChangesWorkflow
             content, draft, AlreadyApplied: record.Status == ManifestStatus.Applied));
     }
 
+    // The Dry Run runs inside Apply, as `dry-run` runs it, so no wait limit counts or cancels its work.
     private static Refusal? RunFreshDryRun(string projectPath, string version, string proposalId,
-        CancellationToken cancellationToken, TimeSpan? dryRunTimeout, IJobRunnerLauncher? runnerLauncher,
-        bool noBackground)
+        CancellationToken cancellationToken, IJobRunnerLauncher? runnerLauncher)
     {
-        var queued = JobCommands.EnqueueDryRun(new EnqueueDryRunRequest(projectPath, version, proposalId, noBackground));
-        if (!queued.Succeeded) return queued.Refusal!;
-        var launcher = runnerLauncher ?? ProcessRunnerLauncher.FromEnvironment();
-        launcher.Start(projectPath);
+        var options = (runnerLauncher ?? ProcessRunnerLauncher.FromEnvironment()).Options;
+        var ran = InCommandJobs.DryRun(new EnqueueDryRunRequest(projectPath, version, proposalId),
+            new InCommandRun(options.Root, options.ParserPath), cancellationToken);
+        if (!ran.Succeeded) return ran.Refusal!;
+        if (InCommandJobs.StoppedBeforeFinishing(projectPath, version, ran.Value!.JobId, cancellationToken))
+            return new Refusal(RefusalCodes.AssessmentCancelled, FailureReason.Cancelled,
+                "The Dry Run was cancelled, so nothing was applied. Run apply again.");
         var dryRun = JobCommands.WaitForDryRun(new WaitForDryRunRequest(projectPath, version, proposalId,
-            queued.Value!.JobId, dryRunTimeout ?? JobCommands.DefaultWaitTimeout), cancellationToken,
-            cancelOnTimeout: true, wakeRunner: () => launcher.Start(projectPath));
+            ran.Value.JobId, JobCommands.DefaultWaitTimeout), CancellationToken.None);
         return dryRun.Succeeded ? null : dryRun.Refusal!;
     }
 
     // The Trial's runner may still hold the store's write lock, so the anchor write waits it out like a Dry Run's.
     private static Refusal? BindTrialDryRun(string projectPath, string version, string proposalId, string? parserPath,
-        TimeSpan? patience, CancellationToken cancellationToken) =>
+        CancellationToken cancellationToken) =>
         JobWait.RunStoreWithinAsync(() => BindTrialDryRunOnce(projectPath, version, proposalId, parserPath), proposalId,
-            patience ?? JobCommands.DefaultWaitTimeout, cancellationToken).GetAwaiter().GetResult().Refusal;
+            JobCommands.DefaultWaitTimeout, cancellationToken).GetAwaiter().GetResult().Refusal;
 
     private static CommandOutcome<string> BindTrialDryRunOnce(string projectPath, string version, string proposalId,
         string? parserPath) =>

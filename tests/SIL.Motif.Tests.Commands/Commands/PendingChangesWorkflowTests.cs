@@ -331,7 +331,7 @@ public sealed class PendingChangesWorkflowTests(
         {
             PendingChangesWorkflow.BeforeFinalizeForTests.Value = null;
             overlapping = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person),
-                dryRunTimeout: StepBound, runnerLauncher: runner);
+                runnerLauncher: runner);
         };
         var first = await ApplyStepAsync("the first Apply", new ApplyPendingRequest(path, null, null, TestActors.Person), runner);
 
@@ -375,7 +375,7 @@ public sealed class PendingChangesWorkflowTests(
             return lease is not null;
         }, "The killed Apply releases its lease");
         var next = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person),
-            dryRunTimeout: TimeSpan.FromMilliseconds(50), runnerLauncher: IsolatedRunner.None(root));
+            runnerLauncher: IsolatedRunner.None(root));
         Assert.NotEqual("apply.in-progress", next.Refusal?.Code);
     }
 
@@ -608,27 +608,38 @@ public sealed class PendingChangesWorkflowTests(
     }
 
     [Fact]
-    public async Task ATimedOutDryRunIsCancelledBeforeItsDraftIsReopened()
+    public void AnApplyCancelledAtItsDryRunReopensTheDraft()
     {
         var (path, wordformId) = template.Restore();
         var root = NewManagedRoot(path);
-        var runner = IsolatedRunner.None(root);
         var pending = PutChange(path, LoadPending(path).Revision, wordformId, TemplateWord);
+        using var cancellation = new CancellationTokenSource();
+        PendingChangesWorkflow.BeforeFinalizeForTests.Value = cancellation.Cancel;
 
-        var applying = Task.Run(() => PendingChangesWorkflow.Apply(new ApplyPendingRequest(path,
-            pending.DraftId!, pending.Revision, TestActors.Person), dryRunTimeout: TimeSpan.FromMilliseconds(1),
-                runnerLauncher: runner));
-        var jobId = await WaitForLatestJobAsync(path, JobCommands.DryRunKind);
-        var outcome = await Wait.Bound(applying, "Apply times out during dry-run");
+        var outcome = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, pending.DraftId!, pending.Revision,
+            TestActors.Person), cancellation.Token, IsolatedRunner.None(root));
 
-        Assert.Equal("job.wait-timeout", outcome.Refusal?.Code);
-        Assert.Equal("true", outcome.Refusal!.Facts!["jobCancelled"]);
-        Assert.DoesNotContain("jobs show", outcome.Refusal.Message, StringComparison.Ordinal);
-        Assert.Equal(JobStatus.Cancelled, JobCommands.Show(new ShowJobRequest(path, jobId, ProductVersion))
-            .Value!.Status);
+        Assert.Equal(FailureReason.Cancelled, outcome.Refusal?.Reason);
         var reopened = LoadPending(path);
         Assert.Equal(pending.DraftId, reopened.DraftId);
         Assert.Single(reopened.Changes);
+    }
+
+    [Fact]
+    public async Task ApplyRunsItsDryRunItselfSoNoWaitLimitCancelsIt()
+    {
+        var (path, wordformId) = template.Restore();
+        var root = NewManagedRoot(path);
+        var pending = PutChange(path, LoadPending(path).Revision, wordformId, TemplateWord);
+        await using (var trialRunner = new InProcessRunnerLauncher(IsolatedRunner.Options(root)))
+            await DraftTrials.RunAsync(path, pending.DraftId!, [TemplateWord], trialRunner);
+
+        // No runner ever claims a job, so only a Dry Run run by Apply itself can finish.
+        var applied = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person),
+            runnerLauncher: IsolatedRunner.None(root));
+
+        Assert.True(applied.Succeeded, applied.Refusal?.Code + ": " + applied.Refusal?.Message);
+        Assert.True(applied.Value!.Applied);
     }
 
     [Fact]
@@ -706,6 +717,8 @@ public sealed class PendingChangesWorkflowTests(
         Assert.Equal("job.wait-timeout", outcome.Refusal?.Code);
         Assert.Equal("true", outcome.Refusal!.Facts!["jobCancelled"]);
         Assert.Contains("requested cancellation", outcome.Refusal.Message, StringComparison.Ordinal);
+        // A caller that cancels on timeout may have no wait option, so the refusal names none.
+        Assert.DoesNotContain("--wait-timeout-ms", outcome.Refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -724,7 +737,7 @@ public sealed class PendingChangesWorkflowTests(
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(FailureReason.Cancelled, outcome.Refusal!.Reason);
-        Assert.Equal("job.wait-cancelled", outcome.Refusal.Code);
+        Assert.Equal(RefusalCodes.AssessmentCancelled, outcome.Refusal.Code);
         Assert.Equal(JobStatus.Cancelled, JobCommands.Show(new ShowJobRequest(path, jobId, ProductVersion))
             .Value!.Status);
         var reopened = LoadPending(path);
@@ -762,7 +775,7 @@ public sealed class PendingChangesWorkflowTests(
     private static Task<CommandOutcome<ApplyPendingResult>> ApplyStepAsync(string step,
         ApplyPendingRequest request, IJobRunnerLauncher runner) =>
         WithinStepBoundAsync(step, request.ProjectPath, Task.Run(() => PendingChangesWorkflow.Apply(request,
-            dryRunTimeout: StepBound, runnerLauncher: runner)));
+            runnerLauncher: runner)));
 
     // The workflow's own wait gives up at the bound; this margin catches a hang anywhere else in the step.
     private static async Task<T> WithinStepBoundAsync<T>(string step, string path, Task<T> running)

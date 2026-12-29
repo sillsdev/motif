@@ -60,7 +60,7 @@ public static class JobCommands
     public const string TrialKind = "trial";
 
     /// <summary>The default bound of a wait for a job before it reports the job still unfinished.</summary>
-    public static readonly TimeSpan DefaultWaitTimeout = Contention.Budgets.JobWaitDefaultTimeout;
+    public static TimeSpan DefaultWaitTimeout => Contention.Budgets.JobWaitDefaultTimeout;
 
     // A Dry Run or Trial measures the stored Baseline; one older than the saved project would test the old grammar.
     internal static Refusal? StaleBaselineRefusal(ProjectLocator project, BaselineRecord? baseline, string measure) =>
