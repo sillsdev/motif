@@ -164,6 +164,7 @@ public sealed class MachinePanGlossQueue : IDisposable
             Words = words,
             OnSmallLane = onSmallLane,
             Log = PanGlossSlotWait.CurrentLog,
+            Rejoining = PanGlossSlotWait.IsRejoining,
             Output = InvocationOutput.Capture(),
             // Read here: the lane's own flow began before the caller set anything.
             OneSlot = jobClass == PanGlossJobClass.Batch && PanGlossMemoryLimit.ParallelBatches() > 1,
@@ -354,7 +355,8 @@ public sealed class MachinePanGlossQueue : IDisposable
                 if (Interlocked.Exchange(ref recorded, 1) == 1) return;
                 var overlapped = overlap?.Stop() ?? TimeSpan.Zero;
                 job.Log?.Add(new PanGlossAdmission(job.JobId, jobClass, job.Words,
-                    waitedOverride ?? lease.Waited, overlapped));
+                    // A wait to get a slot back is time stood aside, which the caller counts for itself.
+                    waitedOverride ?? (job.Rejoining ? TimeSpan.Zero : lease.Waited), overlapped));
             }
             if (jobClass == PanGlossJobClass.Small) job.OnSmallLane?.Invoke();
             using var outputScope = InvocationOutput.Reinstate(job.Output);
@@ -720,6 +722,7 @@ public sealed class MachinePanGlossQueue : IDisposable
         public Lane Lane { get; init; } = null!;
         public int Words { get; init; }
         public Action? OnSmallLane { get; init; }
+        public bool Rejoining { get; init; }
         public PanGlossAdmissionLog? Log { get; init; }
         public object? Output { get; init; }
         public bool OneSlot { get; init; }

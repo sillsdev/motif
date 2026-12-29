@@ -53,6 +53,7 @@ public sealed class PanGlossGiveWayTests : IDisposable
 
         // The caller allows no waiting at all, which the free slot needs none of and the wait after giving way ignores.
         Batch limited;
+        using var admissions = PanGlossSlotWait.Collect();
         using (PanGlossSlotWait.Begin("trial before-assess", _project, TimeSpan.Zero))
             limited = new Batch(this, "shared");
         using var batch = limited;
@@ -72,6 +73,8 @@ public sealed class PanGlossGiveWayTests : IDisposable
         Assert.Equal(["one,two,three,four", "three,four"], File.ReadAllLines(_words));
         Assert.Equal(Rows(whole), Rows(shared));
         Assert.Contains(batch.Notices, notice => notice.Contains("2 words finished and saved, 2 to parse"));
+        // The wait to get the slot back is time stood aside, not a wait for a parser slot.
+        Assert.All(admissions.Entries, entry => Assert.Equal(TimeSpan.Zero, entry.Waited));
     }
 
     [Fact]

@@ -755,6 +755,34 @@ public sealed partial class TrialJobHandlerTests : IDisposable
     }
 
     [Fact]
+    public void TimeAParseStoodAsideIsItsOwnPhaseAndNotPartOfTheParse()
+    {
+        var aside = TimeSpan.FromMilliseconds(500);
+        using var lanes = new ProjectLaneRegistry(_ => _token);
+        var handler = BuildHandler(lanes, new SlotWaitingAssessor((_, _, _) =>
+        {
+            var told = PanGlossSlotWait.GiveWayObserver()!;
+            told(true);
+            var clock = Stopwatch.StartNew();
+            SpinWait.SpinUntil(() => clock.Elapsed >= aside);
+            told(false);
+            return Task.CompletedTask;
+        }));
+        var proposalId = CanonicalId.Mint("proposal/");
+        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "stood aside");
+        SaveCommittedProposal(proposalId, proposalJson);
+
+        var completed = RunAndFinish(handler, CreateTrialJob(proposalJson));
+
+        Assert.Equal(JobStatus.Completed, completed.Status);
+        using var result = JsonDocument.Parse(completed.ResultJson!);
+        var phases = result.RootElement.GetProperty("phases").EnumerateArray().ToDictionary(
+            phase => phase.GetProperty("name").GetString()!, phase => phase.GetProperty("seconds").GetDouble());
+        Assert.True(phases[TrialPhaseNames.ParserStoodAside] >= aside.TotalSeconds);
+        Assert.True(phases[TrialPhaseNames.ParseAfter] < aside.TotalSeconds);
+    }
+
+    [Fact]
     public void ATrialJobOpensThePublishedBaselineExactlyOnce()
     {
         using var lanes = new ProjectLaneRegistry(_ => _token);

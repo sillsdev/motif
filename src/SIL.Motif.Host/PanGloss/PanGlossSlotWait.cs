@@ -113,13 +113,22 @@ public static class PanGlossSlotWait
     /// <summary>Told true when a run in this async flow gives its slot up, and false when it parses again.</summary>
     internal static Action<bool>? GiveWayObserver() => AmbientGiveWayObserver.Value;
 
-    /// <summary>Observes every run in this async flow that gives way, until disposed.</summary>
+    /// <summary>Observes every run in this async flow that gives way, beside any observer already there.</summary>
     internal static IDisposable ObserveGiveWay(Action<bool> observer)
     {
         var previous = AmbientGiveWayObserver.Value;
-        AmbientGiveWayObserver.Value = observer;
+        AmbientGiveWayObserver.Value = previous is null ? observer : away =>
+        {
+            previous(away);
+            observer(away);
+        };
         return new RestoreGiveWayObserver(previous);
     }
+
+    private static readonly AsyncLocal<bool> AmbientRejoining = new();
+
+    /// <summary>Whether this flow waits to get back a slot it gave up.</summary>
+    internal static bool IsRejoining => AmbientRejoining.Value;
 
     /// <summary>
     /// For the wait to get a slot back after giving way, until disposed: a job's patience whoever the caller is, and no
@@ -129,6 +138,7 @@ public static class PanGlossSlotWait
     {
         var previous = Ambient.Value;
         var waiter = WaitAsJob();
+        AmbientRejoining.Value = true;
         Ambient.Value = previous is null ? null : previous with { Allowance = null };
         return new RestoreRejoin(previous, waiter);
     }
@@ -138,6 +148,7 @@ public static class PanGlossSlotWait
         public void Dispose()
         {
             Ambient.Value = previous;
+            AmbientRejoining.Value = false;
             waiter.Dispose();
         }
     }
