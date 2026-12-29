@@ -3,7 +3,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-/// <summary>A job wait's limit leaves out the time the job stood aside for another parse.</summary>
+/// <summary>The time a job stood aside for another parse, as a terminal wait adds it up.</summary>
 public sealed class JobWaitGivenAwayTests
 {
     [Fact]
