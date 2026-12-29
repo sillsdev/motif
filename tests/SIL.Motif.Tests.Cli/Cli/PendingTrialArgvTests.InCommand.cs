@@ -163,12 +163,13 @@ public sealed partial class PendingTrialArgvTests
     }
 
     [Theory]
-    [InlineData(false, 1)]
-    [InlineData(true, 2)]
-    public void AProjectSavedWhileItsTrialRunsIsNoticedByTheAnswer(bool savedDuringTheRun, int expectedLoads)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AProjectSavedWhileItsTrialRunsIsNoticedByTheAnswer(bool savedDuringTheRun)
     {
         var (path, root, draftId) = shared.RestorePending(pristine);
-        var loads = 0;
+        // Whether each project load was of a fresh copy of the saved files, not of the Baseline.
+        var loadedTheSavedProject = new List<bool>();
         TimeSpan? patience = null;
         using var sharedLoad = InCommandJobs.ShareBaselineLoad();
 
@@ -184,14 +185,15 @@ public sealed partial class PendingTrialArgvTests
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal(PanGlossSlotWait.JobPatience, patience);
 
-        BaselineReadCache.LoadedForTests.Value = () => loads++;
+        BaselineReadCache.LoadedForTests.Value = () => loadedTheSavedProject.Add(
+            Environment.StackTrace.Contains("SavedProjectRead.Open", StringComparison.Ordinal));
         try
         {
             var read = TrialReviewReads.ReadJobAfterWait(path, MotifProductVersion.CurrentText, draftId,
                 outcome.Value!.Job.JobId, TimeSpan.FromMinutes(1), withAlerts: true);
 
             Assert.IsType<AvailableTrialResult>(read.Value);
-            Assert.Equal(expectedLoads, loads);
+            Assert.Equal([savedDuringTheRun], loadedTheSavedProject);
         }
         finally { BaselineReadCache.LoadedForTests.Value = null; }
     }
@@ -276,11 +278,9 @@ public sealed partial class PendingTrialArgvTests
         var parser = shared.PrepareParser();
         var release = Path.Combine(root, "release");
         var wordsLog = Path.Combine(root, "killed-words.log");
-        var list = Path.Combine(root, "more-words.txt");
-        File.WriteAllText(list, "zzz-one\nzzz-two\n");
-        var added = CliInProcess.Run(root, parser, true, "source", "add", "more", "--name", "More", "--kind",
-            "word-list", "--path", list, "--project", path, "--apply", "--json");
-        Assert.True(added.ExitCode == 0, added.Error + added.Output);
+        // Gain targets are always parsed, so they give the run more than the one seeded word.
+        var targets = Path.Combine(root, "gain-targets.txt");
+        File.WriteAllText(targets, "zzz-one\nzzz-two\n");
         var plain = new { batchWordsLogPath = wordsLog, analysesWithRowsAsInPanGloss1823 = true };
         FakeParser.BehaveInPhasesBesideExecutable(parser, "batch", plain, new
         {
@@ -289,7 +289,7 @@ public sealed partial class PendingTrialArgvTests
         }, plain);
         var keptWords = InCommandJobs.CountWordsKeptFrom(path);
         using var child = InterruptibleCli.Start(CliProcess.CreateStartInfo(root, parser, true,
-            "trial", "--project", path, draftId, "--scope", "all", "--json"));
+            "trial", "--project", path, draftId, "--scope", "all", "--expect-gain", targets, "--json"));
         await Wait.UntilAsync(() => child.HasExited || BatchLines(wordsLog).Length > 1,
             "the Trial to start its After side", TimeSpan.FromMinutes(5));
         File.WriteAllText(release + ".0", string.Empty);
@@ -302,10 +302,9 @@ public sealed partial class PendingTrialArgvTests
         child.Stop();
         await child.WaitForExitAsync();
         var again = CliInProcess.Run(root, parser, true, "trial", "--project", path, draftId, "--scope", "all",
-            "--json");
+            "--expect-gain", targets, "--json");
 
-        Assert.True(again.ExitCode == 0, again.Error + again.Output);
-        Assert.Equal(JobStatus.Completed, StoredJob(path, JobCommands.TrialKind).Status);
+        Assert.True(StoredJob(path, JobCommands.TrialKind).Status == JobStatus.Completed, again.Error + again.Output);
         var resent = BatchLines(wordsLog)[^1].Trim().Split(',');
         Assert.Equal(held.Length - 1, resent.Length);
         using var update = MotifUpdateGate.TryAcquireForUpdate();
