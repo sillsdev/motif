@@ -25,7 +25,7 @@ internal static class CheckText
         Line($"{check.Words} words; before readings from stored evidence: {check.BeforeFromStore}.");
         if (check.GateSetsNotRead.Count > 0)
             Line($"Gate sets not read without a Baseline: {string.Join(", ", check.GateSetsNotRead)}.");
-        if (check.PatternsNotRead is { } unread) Line(unread);
+        if (check.PatternsNotRead is { } unread) text.AppendLine(unread);
         Rows("Words that stopped parsing", check.StoppedParsing, Readings);
         Rows("Words that lost an approved reading", check.LostApproved, Readings);
         if (check.Hold is { } hold) text.AppendLine("Held: " + hold);
