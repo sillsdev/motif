@@ -515,52 +515,69 @@ public class FwDataProjectLoader
     }
 
     /// <summary>
-    /// Creates a project as FieldWorks' New Project does, then removes the template's grammar, and returns it open; the
-    /// caller saves and disposes it.
+    /// Creates a project as FieldWorks' New Project does, removes the template's grammar, applies
+    /// <paramref name="configure"/> and saves it.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Phonemes, natural classes and parts of speech are removed, so only what a person writes is in the grammar; the
     /// boundary markers stay. The project's <c>.fwdata</c> must not exist yet.
+    /// </para>
+    /// <para>
+    /// The project is built and saved in <see cref="CreationStagingFolder"/> inside its folder, and its <c>.fwdata</c>
+    /// moves into place last: a creation stopped earlier leaves no project.
+    /// </para>
     /// </remarks>
-    internal virtual LcmCache CreateProject(string fwDataFilePath, string vernacularTag, string analysisTag,
-        ProjectApplyLease lease)
+    internal virtual void CreateProject(string fwDataFilePath, string vernacularTag, string analysisTag,
+        ProjectApplyLease lease, Action<LcmCache> configure)
     {
         ArgumentNullException.ThrowIfNull(lease);
+        ArgumentNullException.ThrowIfNull(configure);
         RequireLease(lease, fwDataFilePath);
         Init();
         var fullPath = MachineScope.FullPath(fwDataFilePath);
         var projectFolder = Path.GetDirectoryName(fullPath)
             ?? throw new ArgumentException($"Could not determine project folder from '{fwDataFilePath}'.", nameof(fwDataFilePath));
-        var projectsPath = Path.GetDirectoryName(projectFolder)
-            ?? throw new ArgumentException($"Could not determine projects folder from '{fwDataFilePath}'.", nameof(fwDataFilePath));
+        var staging = Path.Combine(projectFolder, CreationStagingFolder);
+        var staged = CreateFromTemplate(staging, vernacularTag, analysisTag);
 
-        CreateFromTemplate(fullPath, vernacularTag, analysisTag);
-        var cache = LoadCacheForWrite(fullPath, lease);
-        try
+        using (var stagedLease = ProjectApplyLease.TryAcquire(staged)
+            ?? throw new IOException($"The new project at '{staged}' is already held."))
+        using (var cache = LoadCacheForWrite(staged, stagedLease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
-                cache.LangProject.LinkedFilesRootDir = Path.Combine(projectFolder, LcmFileHelper.ksLinkedFilesDir);
                 var phonology = cache.LangProject.PhonologicalDataOA;
                 foreach (var set in phonology.PhonemeSetsOS) set.PhonemesOC.Clear();
                 phonology.NaturalClassesOS.Clear();
                 cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Clear();
+                configure(cache);
             });
-            return cache;
+            Save(cache);
         }
-        catch
+
+        var created = Path.GetDirectoryName(staged)!;
+        foreach (var directory in Directory.GetDirectories(created))
+            Directory.Move(directory, Path.Combine(projectFolder, Path.GetFileName(directory)));
+        foreach (var file in Directory.GetFiles(created))
         {
-            cache.Dispose();
-            throw;
+            var name = Path.GetFileName(file);
+            if (!name.StartsWith(PlainName + ".", StringComparison.Ordinal))
+                File.Move(file, Path.Combine(projectFolder, name));
         }
+        PublishProject(staged, fullPath);
+        try { Directory.Delete(staging, recursive: true); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
     }
 
+    /// <summary>The folder inside a project folder that holds a creation until it is finished.</summary>
+    internal const string CreationStagingFolder = ".motif-creating";
+
+    private const string PlainName = "project";
+
     // LibLCM rewrites brackets and non-ASCII letters in a project name, so it creates one under a plain name.
-    private void CreateFromTemplate(string fwDataPath, string vernacularTag, string analysisTag)
+    private string CreateFromTemplate(string staging, string vernacularTag, string analysisTag)
     {
-        const string PlainName = "project";
-        var projectFolder = Path.GetDirectoryName(fwDataPath)!;
-        var staging = Path.Combine(projectFolder, ".creating");
         var templates = MachineScope.UniqueScratch("motif-new-project-");
         Directory.CreateDirectory(templates);
         try
@@ -571,17 +588,7 @@ public class FwDataProjectLoader
             var requested = new WritingSystemManager();
             Serialized(() => LcmCache.CreateNewLangProj(null, PlainName, new LcmDirectories(staging, templates),
                 progress.SynchronizeInvoke, requested.Set(analysisTag), requested.Set(vernacularTag)));
-            var created = Path.Combine(staging, PlainName);
-            foreach (var directory in Directory.GetDirectories(created))
-                Directory.Move(directory, Path.Combine(projectFolder, Path.GetFileName(directory)));
-            foreach (var file in Directory.GetFiles(created))
-            {
-                var name = Path.GetFileName(file);
-                if (name == PlainName + ".fwdata") File.Move(file, fwDataPath);
-                else if (!name.StartsWith(PlainName + ".", StringComparison.Ordinal))
-                    File.Move(file, Path.Combine(projectFolder, name));
-            }
-            Directory.Delete(staging, recursive: true);
+            return Path.Combine(staging, PlainName, PlainName + ".fwdata");
         }
         finally
         {
@@ -589,6 +596,9 @@ public class FwDataProjectLoader
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
         }
     }
+
+    internal virtual void PublishProject(string stagedFwDataPath, string fwDataPath) =>
+        File.Move(stagedFwDataPath, fwDataPath);
 
     internal virtual void PrepareTemplates(string folder) => FieldWorksTemplate.PrepareForNewProject(folder);
 

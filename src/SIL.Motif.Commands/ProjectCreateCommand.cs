@@ -28,7 +28,7 @@ namespace SIL.Motif.Commands;
 /// Word-forming characters go into the vernacular writing system's LDML <c>main</c> character set, which FieldWorks
 /// and Motif's corpus tokeniser both consult before Unicode's letter classes; letters stay word-forming without it.
 /// The command never overwrites: an existing project folder is refused, and a failed creation removes the folder it
-/// made.
+/// made. A folder a stopped creation left, with no <c>.fwdata</c> in it, is not a project and is used again.
 /// </para>
 /// </remarks>
 public static class ProjectCreateCommand
@@ -93,7 +93,7 @@ public static class ProjectCreateCommand
             return Refused("project-create.folder-not-found", FailureReason.NotFound,
                 $"The folder '{Path.GetFileName(Path.TrimEndingDirectorySeparator(parentFolder))}' does not exist. Create it first, or name an existing folder.",
                 ("folder", parentFolder));
-        if (Directory.Exists(projectFolder) || File.Exists(projectFolder))
+        if (File.Exists(projectFolder) || Directory.Exists(projectFolder) && !IsStoppedCreation(projectFolder))
             return Refused("project-create.exists", FailureReason.Refused,
                 $"'{Path.GetFileName(projectFolder)}' already exists. Motif never overwrites a project; choose another name or folder.",
                 ("projectFolder", projectFolder));
@@ -108,20 +108,16 @@ public static class ProjectCreateCommand
                 return Refused("project-create.exists", FailureReason.Refused,
                     $"'{Path.GetFileName(projectFolder)}' already exists. Motif never overwrites a project; choose another name or folder.",
                     ("projectFolder", projectFolder));
-            using (var cache = loader.CreateProject(fwDataPath, vernacularTag, analysisTag, lease))
+            // A creation that was stopped left no project, only what it had built so far.
+            if (IsStoppedCreation(projectFolder)) EmptyUnderLease(projectFolder);
+            loader.CreateProject(fwDataPath, vernacularTag, analysisTag, lease, cache =>
             {
-                FwDataProjectLoader.RequireProjectPath(cache, fwDataPath);
-                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-                {
-                    ConfigureVernacular(cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem,
-                        request.VernacularName, wordForming);
-                    var morphology = cache.LangProject.MorphologicalDataOA;
-                    morphology.ParserParameters = ActiveParserParameters.Write(
-                        morphology.ParserParameters, ActiveParserParameters.HermitCrab);
-                });
-                cache.ServiceLocator.WritingSystemManager.Save();
-                loader.Save(cache, fwDataPath);
-            }
+                ConfigureVernacular(cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem,
+                    request.VernacularName, wordForming);
+                var morphology = cache.LangProject.MorphologicalDataOA;
+                morphology.ParserParameters = ActiveParserParameters.Write(
+                    morphology.ParserParameters, ActiveParserParameters.HermitCrab);
+            });
             return Verify(loader, fwDataPath, request.Name);
         }
         catch (ProjectWritingSystemsUnavailableException)
@@ -139,6 +135,10 @@ public static class ProjectCreateCommand
         }
         finally { lease.Dispose(); }
     }
+
+    private static bool IsStoppedCreation(string projectFolder) =>
+        Directory.Exists(Path.Combine(projectFolder, FwDataProjectLoader.CreationStagingFolder)) &&
+        !Directory.EnumerateFiles(projectFolder, "*.fwdata").Any();
 
     private static void ConfigureVernacular(CoreWritingSystemDefinition vernacular, string? name, IReadOnlyList<string> wordForming)
     {

@@ -126,9 +126,36 @@ public sealed class ProjectCreateCommandTests : IDisposable
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         var folder = Path.Combine(_root, name);
         Assert.Equal(Path.Combine(folder, name + ".fwdata"), outcome.Value!.FwDataPath);
-        Assert.False(Directory.Exists(Path.Combine(folder, ".creating")));
+        Assert.False(Directory.Exists(Path.Combine(folder, FwDataProjectLoader.CreationStagingFolder)));
+        Assert.DoesNotContain(FwDataProjectLoader.CreationStagingFolder, File.ReadAllText(outcome.Value.FwDataPath),
+            StringComparison.Ordinal);
         using var cache = new FwDataProjectLoader().LoadScratchCopy(outcome.Value.FwDataPath);
         AssertHasTemplateLists(cache);
+        Assert.Equal(Path.Combine(folder, "LinkedFiles"), cache.LangProject.LinkedFilesRootDir);
+    }
+
+    [Fact]
+    public void ACreationStoppedBeforeItsLastStepLeavesNoProjectAndTheNameCanBeUsedAgain()
+    {
+        var folder = Path.Combine(_root, "Stopped");
+        var fwData = Path.Combine(folder, "Stopped.fwdata");
+        Directory.CreateDirectory(folder);
+        using (var lease = ProjectApplyLease.TryAcquire(fwData)!)
+            Assert.Throws<OperationCanceledException>(() =>
+                new StoppedBeforePublishLoader().CreateProject(fwData, "swh", "en", lease, _ => { }));
+        Assert.False(File.Exists(fwData));
+        Assert.True(Directory.Exists(Path.Combine(folder, FwDataProjectLoader.CreationStagingFolder)));
+
+        var retry = ProjectCreateCommand.Create(new ProjectCreateRequest(_root, "Stopped", "swh"));
+
+        Assert.True(retry.Succeeded, retry.Refusal?.Message);
+        Assert.False(Directory.Exists(Path.Combine(folder, FwDataProjectLoader.CreationStagingFolder)));
+    }
+
+    private sealed class StoppedBeforePublishLoader : FwDataProjectLoader
+    {
+        internal override void PublishProject(string stagedFwDataPath, string fwDataPath) =>
+            throw new OperationCanceledException("Stopped before the project file moved into place.");
     }
 
     [Fact]
@@ -202,7 +229,7 @@ public sealed class ProjectCreateCommandTests : IDisposable
 
     private void AssertNotSaved(FwDataProjectLoader loader)
     {
-        var path = CreateAsMotifDidBefore("Unsaved", "en");
+        var path = CreateInitializedWithoutSomeLists("Unsaved");
         var original = File.ReadAllBytes(path);
 
         var outcome = Initialize(path, loader);
@@ -210,6 +237,23 @@ public sealed class ProjectCreateCommandTests : IDisposable
         Assert.False(outcome.Succeeded);
         Assert.Equal("initialization.not-saved", outcome.Refusal!.Code);
         Assert.Equal(original, File.ReadAllBytes(path));
+    }
+
+    private string CreateInitializedWithoutSomeLists(string name)
+    {
+        var path = CreateAsMotifDidBefore(name, "en");
+        var initialized = Initialize(path);
+        Assert.True(initialized.Succeeded, initialized.Refusal?.Message);
+        var loader = new FwDataProjectLoader();
+        using var lease = ProjectApplyLease.TryAcquire(path)!;
+        using var cache = loader.LoadCacheForWrite(path, lease);
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            cache.LangProject.GenreListOA = null;
+            cache.LangProject.PeopleOA = null;
+        });
+        loader.Save(cache, path);
+        return path;
     }
 
     private CommandOutcome<ProjectInitializationResponse> Initialize(string path, FwDataProjectLoader? loader = null) =>
