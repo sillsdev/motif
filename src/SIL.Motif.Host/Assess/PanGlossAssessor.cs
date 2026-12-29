@@ -218,9 +218,12 @@ public sealed class PanGlossAssessor : IAssessor
                     held[toParse[index]] = new(earlierRows[index], parsed.Evidence);
                 if (parsed.ArtifactLease is { } rejected) rejected.Dispose();
                 else DiscardBestEffort(parsed.PublishedSource, parsed.Directory);
+                var answered = toParse.Length;
                 toParse = Unheld();
-                parsed = await ParseAsync(wordsScope, toParse, sources[0], onProgress, onAdmissionWait,
-                    importedSnapshot, onPartial, onDispatched, cancellationToken).ConfigureAwait(false);
+                parsed = await ParseAsync(wordsScope, toParse, sources[0], onProgress is null ? null
+                        : wp => onProgress(wp.SecondPass ? wp
+                            : wp with { Completed = answered + wp.Completed, Total = answered + wp.Total }),
+                    onAdmissionWait, importedSnapshot, onPartial, onDispatched, cancellationToken).ConfigureAwait(false);
             }
         }
         var takenOver = taken.Where(held.ContainsKey).Distinct(StringComparer.Ordinal).ToArray();

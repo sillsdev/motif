@@ -284,9 +284,9 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : IDispo
 
         var fourth = await TrialAsync(Many, gain: Many);
 
-        // The fresh Before rows serve, so only an After sample is parsed.
-        Assert.Equal(StoredParses.SampleSize, Assert.Single(Batches().Skip(parsed)).Split(',').Length);
-        Assert.Null(fourth.TakenOver!.Warning);
+        // The fresh Before rows serve and every After word is taken, so nothing is parsed.
+        Assert.Empty(Batches().Skip(parsed));
+        Assert.Equal((Many.Length, null), (fourth.TakenOver!.Words, fourth.TakenOver.Warning));
     }
 
     [Fact]
