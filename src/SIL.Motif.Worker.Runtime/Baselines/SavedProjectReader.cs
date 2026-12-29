@@ -16,6 +16,17 @@ internal static class SavedProjectReader
     /// <summary>Runs between finding the saved project equal to the Baseline and reading the Baseline, in tests.</summary>
     internal static readonly AsyncLocal<Action?> BetweenCheckAndRead = new();
 
+    /// <summary>Whether the saved project has the bytes of <paramref name="baseline"/>, whose copy is still whole.</summary>
+    internal static bool IsBaseline(ProjectLocator project, BaselineRecord baseline, CancellationToken cancellationToken) =>
+        Readable(() => BaselineCapturePublisher.IsIntact(baseline.FwDataPath, baseline.Token.BundleDigest, cancellationToken)) &&
+        SavedHas(project, baseline.Token.BundleDigest, cancellationToken);
+
+    private static bool SavedHas(ProjectLocator project, string digest, CancellationToken cancellationToken) => Readable(() =>
+    {
+        using var startup = ProjectStartupGate.Enter(project.FullFwDataPath, cancellationToken, sourceIndex: true);
+        return BaselineCapturePublisher.SavedProjectHas(project.FullFwDataPath, digest, cancellationToken);
+    });
+
     /// <exception cref="BaselineStagingException">The Baseline could not be hard-linked.</exception>
     internal static BaselineReadCache Open(MotifDatabase database, ProjectLocator project,
         CancellationToken cancellationToken) =>
@@ -47,11 +58,7 @@ internal static class SavedProjectReader
             if (!keep) reader.Dispose();
         }
 
-        bool Saved() => Readable(() =>
-        {
-            using var startup = ProjectStartupGate.Enter(project.FullFwDataPath, cancellationToken, sourceIndex: true);
-            return BaselineCapturePublisher.SavedProjectHas(project.FullFwDataPath, digest, cancellationToken);
-        });
+        bool Saved() => SavedHas(project, digest, cancellationToken);
     }
 
     // What cannot be read is not "the same": the copy reads the project and names the fault.

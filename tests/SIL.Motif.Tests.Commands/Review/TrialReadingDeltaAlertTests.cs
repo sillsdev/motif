@@ -3,13 +3,17 @@ using System.Text.Json.Nodes;
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Dispositions;
+using SIL.Motif.Contract.Gdr;
 using SIL.Motif.Contract.HandAnalysis;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Baselines;
+using SIL.Motif.Host.Gdr;
 using SIL.Motif.Host.HandAnalysis;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
@@ -331,6 +335,84 @@ public sealed partial class TrialReadingDeltaTests
         Assert.Equal(["disapproved-gained"], Kinds(project, job, "bad"));
         Assert.Equal(["misspelled-gained"], Kinds(project, job, "typo"));
         Assert.Equal(["lost"], Kinds(project, job, "plainlost"));
+    }
+
+    [Fact]
+    public void TheAlertsOfADoubledWordLoadTheProjectOnce()
+    {
+        var project = pristine.CopyProjectFile();
+        var added = AddAnalyses(project, ("first", null, [0, 1]), ("second", null, [1, 0]));
+        var job = PublishAndJob(project, Change("twice", [added[0]], [added[0], added[1]]));
+        static Guid G(int value) => new(value, 0, 0, [1, 2, 3, 4, 5, 6, 7, 8]);
+        // A pattern that counts makes the cover rule ask what people said about the doubled word.
+        var pattern = new GdrPattern(G(77), G(5000), "Ambiguity: pair",
+            new GuidePatternBlock("person", "person", DateTimeOffset.UnixEpoch, null, null, null, "c1:0", "c1:0", []),
+            [new GdrPatternForm(G(771), "f0", [G(10)], null, []), new GdrPatternForm(G(772), "f1", [G(20)], null, [])],
+            GdrPattern.Ok, []);
+        var loads = 0;
+        AmbiguityPatternCover.PatternsForTests.Value = GuidePatternMatcher.Of([pattern]);
+        BaselineReadCache.LoadedForTests.Value = () => loads++;
+        try
+        {
+            var read = TrialReadingDelta.ReadAlerts(project, job);
+
+            Assert.True(read.Succeeded, read.Refusal?.Message);
+            Assert.Null(read.Value!.Unavailable);
+            Assert.Equal(1, loads);
+        }
+        finally
+        {
+            BaselineReadCache.LoadedForTests.Value = null;
+            AmbiguityPatternCover.PatternsForTests.Value = null;
+        }
+    }
+
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 2)]
+    public void AWaitingAnswerLoadsEachStateOfTheProjectOnce(bool savedSinceTheBaseline, int expected)
+    {
+        var project = pristine.CopyProjectFile();
+        var added = AddAnalyses(project, ("first", null, [0, 1]), ("second", null, [1, 0]));
+        var proposal = Publish(project, Change("twice", [added[0]], [added[0], added[1]]), Change("gone", [added[1]], []));
+        var job = TrialReadingDelta.Read(new ReadTrialDeltaRequest(project, ProposalId: proposal)).Value!.JobId;
+        var root = MachineScope.Scratch("SIL.Motif.AlertLoads", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project), root);
+        Assert.True(captured.Succeeded, captured.Refusal?.Message);
+        if (savedSinceTheBaseline) AddAnalysis(project, "later", null, 0, 0);
+        var loads = 0;
+        BaselineReadCache.LoadedForTests.Value = () => loads++;
+        try
+        {
+            var read = TrialReviewReads.ReadJobAfterWait(project, MotifProductVersion.CurrentText, proposal, job,
+                TimeSpan.FromMinutes(1), withAlerts: true);
+
+            var available = Assert.IsType<AvailableTrialResult>(read.Value);
+            Assert.NotNull(available.Alerts);
+            Assert.Equal(expected, loads);
+        }
+        finally { BaselineReadCache.LoadedForTests.Value = null; }
+    }
+
+    [Fact]
+    public void AProjectBeingSavedLeavesTheGuideAndAlertsUnavailableAndStillAnswers()
+    {
+        var project = pristine.CopyProjectFile();
+        var added = AddAnalyses(project, ("first", null, [0, 1]));
+        var proposal = Publish(project, Change("gone", [added[0]], []));
+        var job = TrialReadingDelta.Read(new ReadTrialDeltaRequest(project, ProposalId: proposal)).Value!.JobId;
+        // A save in progress: the file ends before its closing element.
+        var saved = File.ReadAllText(project);
+        File.WriteAllText(project, saved[..saved.LastIndexOf("</languageproject>", StringComparison.Ordinal)]);
+
+        var read = TrialReviewReads.ReadJobAfterWait(project, MotifProductVersion.CurrentText, proposal, job,
+            TimeSpan.FromMinutes(1), withAlerts: true);
+
+        Assert.True(read.Succeeded, read.Refusal?.Message);
+        var available = Assert.IsType<AvailableTrialResult>(read.Value);
+        Assert.NotNull(available.Report.GuideSections!.Unavailable);
+        Assert.Contains("FieldWorks is saving the project", available.Alerts!.ToJsonString(), StringComparison.Ordinal);
     }
 
     private static readonly SIL.LCModel.Opinions Opinions_Disapproves = SIL.LCModel.Opinions.disapproves;

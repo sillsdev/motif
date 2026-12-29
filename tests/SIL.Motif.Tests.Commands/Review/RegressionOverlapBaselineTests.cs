@@ -29,7 +29,7 @@ public sealed class RegressionOverlapBaselineTests(PristineProjectFixture pristi
             Operation("lexicon/allomorph.move", target: Guid.NewGuid(), after: seed.FirstLexemeFormId),
             Operation("lexicon/entry.set", target: seed.SecondEntryId),
         ]);
-        using var context = RegressionContext.Build(proposal, BaselineReadCache.Open(pristine.CopyProjectFile()), null);
+        using var context = RegressionContext.Build(proposal, BaselineReadScope.Open(pristine.CopyProjectFile()), null);
         var form = CanonicalId.FromGuid(seed.FirstLexemeFormId).ToString();
         var entry = context.EntryOf(form);
         Assert.Equal(CanonicalId.FromGuid(seed.FirstEntryId).ToString(), entry);

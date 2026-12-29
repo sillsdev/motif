@@ -39,13 +39,16 @@ public static class TrialReviewReads
 
     // Only the summary names the Guide sections the Proposal affects (#1282).
     private static CommandOutcome<TrialReviewResult> WithGuideSections(CommandOutcome<TrialReviewResult> read,
-        SIL.Motif.Host.Store.MotifDatabase database, SIL.Motif.Contract.Projects.ProjectLocator project) =>
+        SIL.Motif.Host.Store.MotifDatabase database, SIL.Motif.Contract.Projects.ProjectLocator project,
+        TrialProjectRead? shared = null) =>
         read.Value is AvailableTrialResult { Report.Detail: DetailLevel.Summary } available
             ? CommandOutcome<TrialReviewResult>.Success(available with
             {
                 Report = available.Report with
                 {
-                    GuideSections = ProposalGuideSections.Read(database, project, available.Report.Pins.ProposalId),
+                    GuideSections = shared is null
+                        ? ProposalGuideSections.Read(database, project, available.Report.Pins.ProposalId)
+                        : ProposalGuideSections.ReadShared(database, project, available.Report.Pins.ProposalId, shared),
                     Reaffirmations = ProposalGuideSections.Reaffirmations(database, available.Report.Pins.ProposalId),
                 },
             })
@@ -123,22 +126,59 @@ public static class TrialReviewReads
     /// <param name="parserPath">The active parser override, when supplied by the caller.</param>
     public static CommandOutcome<TrialReviewResult> ReadJob(
         string projectPath, string productVersion, string proposal, string job, string? parserPath = null) =>
-        ProjectStoreCommand.Run<TrialReviewResult>(projectPath, productVersion, (database, project) =>
+        ReadJob(projectPath, productVersion, proposal, job, parserPath, withAlerts: false, static step => step());
+
+    // Alerts first, so evidence is decoded before a project is held; only store steps retry.
+    private static CommandOutcome<TrialReviewResult> ReadJob(
+        string projectPath, string productVersion, string proposal, string job, string? parserPath, bool withAlerts,
+        Func<Func<CommandOutcome<TrialReviewResult>>, CommandOutcome<TrialReviewResult>> storeStep)
+    {
+        using var reads = TrialProjectRead.Begin();
+        AlertRead? alerts = null;
+        if (withAlerts)
+        {
+            var reported = false;
+            var ready = storeStep(() => ProjectStoreCommand.Run<TrialReviewResult>(projectPath, productVersion, (database, project) =>
+            {
+                var reports = new ReviewReportRepository(database);
+                // Reading a stored report loads the Baseline, so only a missing one is read, and built, here.
+                var built = reports.HasReportForJob(job) ? null : Stored(new TrialReviewCommands(database, parserPath),
+                    ProjectWorkspaceKey.Compute(project), proposal, job);
+                if (built is { Succeeded: false }) return built;
+                reported = reports.HasReportForJob(job);
+                if (reported) reads.ReadAheadOfTheBaseline(database, project, proposal);
+                return CommandOutcome<TrialReviewResult>.Success(
+                    new TrialJobResult(proposal, job, JobStatus.Completed, null, null));
+            }));
+            if (!ready.Succeeded) return ready;
+            if (reported) alerts = ProposalTrialReads.AlertsOfJob(projectPath, job);
+        }
+        var answer = storeStep(() => ProjectStoreCommand.Run<TrialReviewResult>(projectPath, productVersion, (database, project) =>
         {
             var commands = new TrialReviewCommands(database, parserPath);
             var key = ProjectWorkspaceKey.Compute(project);
-            var read = commands.Read(new ReviewReadRequest(key, proposal, JobId: job));
-            if (read.Value is TrialJobResult { ReportId: null })
-                read = commands.ProduceAsync(new ReviewProduceRequest(key, proposal, job, null)).GetAwaiter().GetResult();
+            var read = Stored(commands, key, proposal, job);
             if (!read.Succeeded || read.Value is not AvailableTrialResult available) return read;
             return TrialRetirementPaging.Apply(WithGuideSections(WithDroppedGrammar(CommandOutcome<TrialReviewResult>.Success(available with
             {
                 Gate = available.Report.Gate ?? GateOf(available, [], ReadGateWords(commands, key, proposal, available)),
-            }), database), database, project));
-        });
+            }), database), database, project, shared: withAlerts ? reads : null));
+        }));
+        return alerts is null ? answer : ProposalTrialReads.WithAlertsRead(alerts, answer);
+    }
+
+    // The job's stored report, built from the job's retained evidence when there is none yet.
+    private static CommandOutcome<TrialReviewResult> Stored(TrialReviewCommands commands, string key, string proposal,
+        string job)
+    {
+        var read = commands.Read(new ReviewReadRequest(key, proposal, JobId: job));
+        return read.Value is TrialJobResult { ReportId: null }
+            ? commands.ProduceAsync(new ReviewProduceRequest(key, proposal, job, null)).GetAwaiter().GetResult()
+            : read;
+    }
 
     /// <summary>
-    /// As <see cref="ReadJob"/> for a caller whose wait has just seen the job end: the runner may still hold the store's
+    /// As <see cref="ReadJob(string, string, string, string, string?)"/> for a caller whose wait has just seen the job end: the runner may still hold the store's
     /// write lock then, so a busy store is retried until <paramref name="timeout"/> instead of ending the command.
     /// </summary>
     /// <param name="projectPath">The project file.</param>
@@ -150,10 +190,11 @@ public static class TrialReviewReads
     /// <param name="parserPath">The active parser override, when supplied by the caller.</param>
     /// <param name="reportWait">How long to wait for a report another process is building, or null to wait it out.</param>
     /// <param name="onProgress">Told when the read waits for that report.</param>
+    /// <param name="withAlerts">Whether the Trial's Alerts are read with the result.</param>
     public static CommandOutcome<TrialReviewResult> ReadJobAfterWait(
         string projectPath, string productVersion, string proposal, string job, TimeSpan timeout,
         CancellationToken cancellationToken = default, string? parserPath = null, TimeSpan? reportWait = null,
-        Action<string>? onProgress = null)
+        Action<string>? onProgress = null, bool withAlerts = false)
     {
         var fullPath = SIL.Motif.Host.MachineScope.FullPath(projectPath);
         var store = ProjectDatabaseCatalog.DatabasePathFor(
@@ -179,8 +220,9 @@ public static class TrialReviewReads
                 " --project <fwdata>'.",
                 new Dictionary<string, string>(StringComparer.Ordinal) { ["jobId"] = job }));
         using (turn)
-            return JobWait.RunStoreWithinAsync(() => ReadJob(projectPath, productVersion, proposal, job, parserPath), job,
-                timeout, cancellationToken, startsJob: true).GetAwaiter().GetResult();
+            return ReadJob(projectPath, productVersion, proposal, job, parserPath, withAlerts,
+                step => JobWait.RunStoreWithinAsync(step, job, timeout, cancellationToken, startsJob: true)
+                    .GetAwaiter().GetResult());
     }
 
     /// <summary>The words a report's rows name, when the report can list them.</summary>

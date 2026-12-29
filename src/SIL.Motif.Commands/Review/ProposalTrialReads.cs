@@ -46,10 +46,21 @@ public static class ProposalTrialReads
     public static CommandOutcome<TrialReviewResult> WithAlerts(string projectPath, CommandOutcome<TrialReviewResult> read)
     {
         if (read.Value is not AvailableTrialResult available) return read;
-        var alerts = AlertsOf(AlertsFor(projectPath, available), out var rows);
-        if (rows is not null) alerts["rows"] = rows;
-        return CommandOutcome<TrialReviewResult>.Success(available with { Alerts = alerts });
+        return CommandOutcome<TrialReviewResult>.Success(Beside(available, AlertsFor(projectPath, available)));
     }
+
+    private static AvailableTrialResult Beside(AvailableTrialResult available, AlertRead read)
+    {
+        var alerts = AlertsOf(read, out var rows);
+        if (rows is not null) alerts["rows"] = rows;
+        return available with { Alerts = alerts };
+    }
+
+    /// <summary><see cref="Beside"/> for Alerts read before the result was.</summary>
+    internal static CommandOutcome<TrialReviewResult> WithAlertsRead(AlertRead alerts, CommandOutcome<TrialReviewResult> read) =>
+        read.Value is AvailableTrialResult available
+            ? CommandOutcome<TrialReviewResult>.Success(Beside(available, alerts))
+            : read;
 
     /// <summary>The refusal a flag combination earns before anything is read, or null.</summary>
     public static Refusal? Validate(ProposalTrialRequest request, Actor actor)
@@ -189,9 +200,15 @@ public static class ProposalTrialReads
     {
         if (result is not AvailableTrialResult { Report: { } report })
             return new(null, "The Trial has no report, so no Alerts were raised.");
+        return AlertsOfJob(projectPath, report.Pins.TrialJobId);
+    }
+
+    /// <summary>The Alerts of a Trial job that has a report, or why they could not be raised.</summary>
+    internal static AlertRead AlertsOfJob(string projectPath, string jobId)
+    {
         try
         {
-            var read = TrialReadingDelta.ReadAlerts(projectPath, report.Pins.TrialJobId);
+            var read = TrialReadingDelta.ReadAlerts(projectPath, jobId);
             return read.Succeeded ? read.Value! : new(null, "The Trial's reading changes could not be read (" + read.Refusal!.Message + "), so the Alerts are not raised.");
         }
         catch (Exception exception) when (exception is not OperationCanceledException)

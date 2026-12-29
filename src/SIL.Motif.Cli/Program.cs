@@ -1545,9 +1545,8 @@ try
                     var trialReview = TrialReviewReads.ReadJobAfterWait(
                         trialProject, CliProductVersion(), trialProposalId, trialJobId, trialWaitTimeout, cancellationToken,
                         reportWait: trialParsed.HasOption("wait-timeout-ms") && !waitForTerminal ? trialWaitTimeout : null,
-                        onProgress: Progress);
+                        onProgress: Progress, withAlerts: asJson);
                     var shownReview = TrialCostCli.Apply(trialReview, trialCostTop);
-                    if (asJson) shownReview = ProposalTrialReads.WithAlerts(trialProject, shownReview);
                     var rendered = RenderCommand(shownReview);
                     if (trialParsed.GetFlag("verbose"))
                         WriteTrialPhases(trialProject, trialProposalId, trialJobId, System.Diagnostics.Stopwatch.GetElapsedTime(reportStarted));

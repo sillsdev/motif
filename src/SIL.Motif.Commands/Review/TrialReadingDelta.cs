@@ -218,8 +218,12 @@ public static class TrialReadingDelta
         IReadingCauseSource? Causes, Lazy<AlertRead> Alerts);
 
     /// <summary>The Alerts of the Trial <paramref name="jobId"/>, raised from the project as it stands now.</summary>
-    internal static CommandOutcome<AlertRead> ReadAlerts(string projectPath, string jobId) =>
-        ReadMeasured(projectPath, jobId, new ManifestOptions(AliasCreated: false), false, false, patterns: true, measure => CommandOutcome<AlertRead>.Success(measure.Alerts.Value));
+    internal static CommandOutcome<AlertRead> ReadAlerts(string projectPath, string jobId)
+    {
+        using var reads = TrialProjectRead.Begin();
+        return ReadMeasured(projectPath, jobId, new ManifestOptions(AliasCreated: false), false, false, patterns: true,
+            measure => CommandOutcome<AlertRead>.Success(measure.Alerts.Value));
+    }
 
     /// <summary>Counts the distinct words of the Trial <paramref name="jobId"/> that lost a reading copy and still have others.</summary>
     internal static CommandOutcome<TrialPartialLosses> ReadPartialLosses(string projectPath, string jobId, IEnumerable<string> declaredWords) =>
