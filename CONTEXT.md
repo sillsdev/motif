@@ -519,8 +519,9 @@ identifiers, not vocabulary.
 _Avoid_: diff, delta, grammar delta, score change, improvement
 
 **Trial summary**:
-The older whole-Trial comparison, joined on the word and stored as an Assessment of kind `Difference`
-(`motif difference produce`). It stays as it is and is not extended; a Difference is the newer result.
+The older whole-Trial comparison, joined on the word and stored as an Assessment of kind `Difference`.
+It stays as it is and is not extended; a Difference is the newer result (read Trial comparisons with
+`motif proposal trial` and `motif query readings`).
 _Avoid_: Difference, grammar delta
 
 **Dry Run**:

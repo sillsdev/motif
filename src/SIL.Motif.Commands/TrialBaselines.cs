@@ -121,7 +121,7 @@ public static class TrialBaselines
     }
 
     /// <summary>
-    /// Queues a Trial that carries its Baseline Assessments, so <c>difference produce</c> has a before side.
+    /// Queues a Trial that carries its Baseline Assessments, so the Trial comparison has a before side.
     /// Words are resolved the way <see cref="JobCommands.EnqueueTrial"/> resolves them, then measured first.
     /// </summary>
     internal static CommandOutcome<JobEnqueuedResponse> EnqueueWithBaseline(EnqueueTrialRequest request,

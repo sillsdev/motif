@@ -435,7 +435,8 @@ internal sealed class ComplexFormRefCreateHandler : IOperationHandler
             Dictionary<(Guid, string), IReadOnlyList<ICmObject>>? map = null;
             foreach (var vo in cache.ServiceLocator.GetInstance<IVirtualOrderingRepository>().AllInstances())
             {
-                if (vo.SourceRA is null || vo.Field is not ("VisibleComplexFormBackRefs" or "VisibleComplexFormEntries"))
+                if (vo.SourceRA is null || !_targets.ContainsKey(vo.SourceRA) ||
+                    vo.Field is not ("VisibleComplexFormBackRefs" or "VisibleComplexFormEntries"))
                     continue;
                 map ??= new();
                 map.TryAdd((vo.SourceRA.Guid, vo.Field), vo.ItemsRS.ToList());

@@ -359,7 +359,7 @@ public sealed record ProposalDifferenceResponse(
     IReadOnlyList<ProposalDifferenceDamaged>? SavedDamaged = null, int? WordsListed = null,
     bool WordDetailUnreadable = false);
 
-/// <summary>One word of a Difference as <c>difference produce</c> lists it: what changed, without the parse facts behind it.</summary>
+/// <summary>One word of a Difference row: what changed, without the parse facts behind it.</summary>
 /// <remarks>The parse facts of one word come from asking for that word, which returns its <see cref="ProposalDifferenceWord"/> detail.</remarks>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ProposalDifferenceWordRow(

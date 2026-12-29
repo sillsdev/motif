@@ -4,6 +4,7 @@ using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Output;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Assess;
 using SIL.Motif.Worker.Store;
@@ -416,6 +417,105 @@ public sealed class PanGlossGiveWayTests : IDisposable
         Assert.Equal(4, evidence.StoppedWordRetry!.Recovered);
     }
 
+    [Fact]
+    public async Task RepeatedGiveWayReusesTheLastAttemptDirectoryWhenItWasDeletedAndTheFirstStayedStuck()
+    {
+        _perWord = TimeSpan.FromHours(1);
+        Release(0);
+        var allocations = new List<string>();
+        using var batch = new Batch(this, "sticky-first", freshArtifactDirectory: () =>
+        {
+            var next = Path.Combine(_root, "sticky-first-fresh-" + allocations.Count);
+            allocations.Add(next);
+            return next;
+        });
+        var firstDirectory = batch.ArtifactDirectory;
+        using var lockFirst = new DirectoryLock(firstDirectory);
+        try
+        {
+            await batch.OneWordFinished;
+            lockFirst.Hold();
+            using var firstWaiter = new Other(_slots);
+            await firstWaiter.Waiting;
+            PassOneTurn();
+            await Wait.Bound(firstWaiter.Started, "the first waiting run got the slot");
+            Release(1);
+            firstWaiter.Finish();
+            await Wait.Bound(batch.TwoWordsFinished, "two words finished after the first give-way");
+
+            Assert.Single(allocations);
+            Assert.True(Directory.Exists(firstDirectory));
+
+            using var secondWaiter = new Other(_slots);
+            await secondWaiter.Waiting;
+            PassOneTurn();
+            await Wait.Bound(secondWaiter.Started, "the second waiting run got the slot");
+            Release(2, 3);
+            secondWaiter.Finish();
+            var completed = await batch.FinishAsync();
+
+            Assert.Single(allocations);
+            Assert.Equal(allocations[0], Path.GetDirectoryName(completed.BatchEvidence!.TsvPath));
+        }
+        finally
+        {
+            lockFirst.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task RepeatedGiveWayAllocatesAFreshDirectoryWhenTheLastAttemptStayedStuckAfterTheFirstWasRemoved()
+    {
+        _perWord = TimeSpan.FromHours(1);
+        Release(0);
+        var allocations = new List<string>();
+        using var batch = new Batch(this, "removed-first", freshArtifactDirectory: () =>
+        {
+            var next = Path.Combine(_root, "removed-first-fresh-" + allocations.Count);
+            allocations.Add(next);
+            return next;
+        });
+        var firstDirectory = batch.ArtifactDirectory;
+        using var lockFirst = new DirectoryLock(firstDirectory);
+        DirectoryLock? lockSecond = null;
+        try
+        {
+            await batch.OneWordFinished;
+            lockFirst.Hold();
+            using var firstWaiter = new Other(_slots);
+            await firstWaiter.Waiting;
+            PassOneTurn();
+            await Wait.Bound(firstWaiter.Started, "the first waiting run got the slot");
+            Release(1);
+            firstWaiter.Finish();
+            await Wait.Bound(batch.TwoWordsFinished, "two words finished after the first give-way");
+
+            Assert.Single(allocations);
+            var secondDirectory = allocations[0];
+            lockFirst.Dispose();
+            if (Directory.Exists(firstDirectory)) Directory.Delete(firstDirectory, recursive: true);
+            lockSecond = new DirectoryLock(secondDirectory);
+            lockSecond.Hold();
+
+            using var secondWaiter = new Other(_slots);
+            await secondWaiter.Waiting;
+            PassOneTurn();
+            await Wait.Bound(secondWaiter.Started, "the second waiting run got the slot");
+            Release(2, 3);
+            secondWaiter.Finish();
+            var completed = await batch.FinishAsync();
+
+            Assert.Equal(2, allocations.Count);
+            Assert.False(Directory.Exists(firstDirectory));
+            Assert.Equal(allocations[1], Path.GetDirectoryName(completed.BatchEvidence!.TsvPath));
+        }
+        finally
+        {
+            lockSecond?.Dispose();
+            lockFirst.Dispose();
+        }
+    }
+
     private int ParserRuns()
     {
         using var stream = new FileStream(_words, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
@@ -446,27 +546,32 @@ public sealed class PanGlossGiveWayTests : IDisposable
         private readonly IInvocationOutputScope _output = InvocationOutput.Begin(null, NoticeMode.Collect);
         private readonly MachinePanGlossQueue _queue;
         private readonly PanGlossRequest.Batch _request;
+        private readonly TaskCompletionSource _oneFinished = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource _twoFinished = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource _threeFinished = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource _fourFinished = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource _waiting = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        internal Batch(PanGlossGiveWayTests test, string name, CancellationToken cancel = default)
+        internal Batch(PanGlossGiveWayTests test, string name, CancellationToken cancel = default,
+            Func<string>? freshArtifactDirectory = null)
         {
             _test = test;
             _resume = Path.Combine(test._root, name + "-resume");
+            ArtifactDirectory = Path.Combine(test._root, name);
             _queue = new MachinePanGlossQueue(test._slots);
             Invoker = new PanGlossInvoker(test._parser, _queue) { TurnLane = test._turns };
             _request = new PanGlossRequest.Batch(test._project, FourWords, test._perWord,
-                ArtifactDirectory: Path.Combine(test._root, name))
+                ArtifactDirectory: ArtifactDirectory)
             {
                 CollectAnalyses = true,
                 StreamOutputs = true,
                 KeepStoppedRowsIn = _resume,
+                FreshArtifactDirectory = freshArtifactDirectory,
                 OnPartial = rows => Partial.AddRange(rows.Select(row => row.Word)),
                 OnAdmissionWait = waiting => { if (waiting) _waiting.TrySetResult(); },
                 OnProgress = progress =>
                 {
+                    if (progress.Completed >= 1) _oneFinished.TrySetResult();
                     if (progress.Completed >= 2) _twoFinished.TrySetResult();
                     if (progress.Completed >= 3) _threeFinished.TrySetResult();
                     if (progress.Completed >= 4) _fourFinished.TrySetResult();
@@ -477,6 +582,7 @@ public sealed class PanGlossGiveWayTests : IDisposable
             Running = Invoker.RunAsync(_request, name, cancel);
         }
 
+        internal string ArtifactDirectory { get; }
         internal PanGlossInvoker Invoker { get; }
         private readonly List<string[]> _listings = [];
         internal IReadOnlyList<string[]> StoppedListings { get { lock (_listings) return [.. _listings]; } }
@@ -484,6 +590,7 @@ public sealed class PanGlossGiveWayTests : IDisposable
         internal Task<PanGlossOutcome> Running { get; }
         internal List<string> Partial { get; } = [];
         internal IEnumerable<string> Notices => _output.Notices.Select(notice => notice.Text);
+        internal Task OneWordFinished => Wait.Bound(_oneFinished.Task, "one word finished");
         internal Task TwoWordsFinished => Wait.Bound(_twoFinished.Task, "two words finished");
         internal Task ThreeWordsFinished => Wait.Bound(_threeFinished.Task, "three words finished");
         internal Task FourWordsFinished => Wait.Bound(_fourFinished.Task, "four words finished");
@@ -540,6 +647,38 @@ public sealed class PanGlossGiveWayTests : IDisposable
         {
             _release.TrySetResult(0);
             _queue.Dispose();
+        }
+    }
+
+    // Prevents Directory.Delete(directory, recursive: true) from succeeding until disposed.
+    private sealed class DirectoryLock(string directory) : IDisposable
+    {
+        private string? _lockedChild;
+        private FileStream? _windowsLock;
+
+        internal void Hold()
+        {
+            if (HostPlatform.IsWindows)
+            {
+                _windowsLock = new FileStream(Path.Combine(directory, "held"),
+                    FileMode.Create, FileAccess.ReadWrite, FileShare.Read);
+            }
+            else
+            {
+                _lockedChild = Path.Combine(directory, "locked");
+                Directory.CreateDirectory(_lockedChild);
+                File.WriteAllText(Path.Combine(_lockedChild, "held"), "x");
+                File.SetUnixFileMode(_lockedChild, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            }
+        }
+
+        public void Dispose()
+        {
+            _windowsLock?.Dispose();
+            _windowsLock = null;
+            if (!HostPlatform.IsWindows && _lockedChild is { } locked && Directory.Exists(locked))
+                File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            _lockedChild = null;
         }
     }
 }
