@@ -11,6 +11,7 @@ using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Tests.TestFixtures;
@@ -1165,9 +1166,9 @@ public sealed class PanGlossInvokerTests : IClassFixture<PanGlossInvokerTests.Sh
             "test:batch", CancellationToken.None);
 
         var completed = Assert.IsType<PanGlossOutcome.Completed>(outcome);
-        var rows = completed.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        Assert.Equal(2, rows.Length);
-        Assert.StartsWith("0\tmotifa\t", rows[0], StringComparison.Ordinal);
+        // At one thread the output also holds a STARTED line per word, so count the rows as Motif reads them.
+        var rows = BatchTsvParser.Parse(completed.Output);
+        Assert.Equal(["motifa", "zzz"], rows.Select(row => row.Word));
         var argv = Argv(project);
         Assert.Equal("batch", argv[0]);
         Assert.Equal(project, argv[1]);
