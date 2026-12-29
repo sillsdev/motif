@@ -5,6 +5,7 @@ using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Installation;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Store;
@@ -68,10 +69,12 @@ public static class TrialWorkflow
 
     internal static CommandOutcome<TrialEnqueued> Enqueue(EnqueueTrialRequest request, string managedRoot,
         string? parserPath, CancellationToken cancellationToken, bool requireExplicitRefresh,
-        Action? onAdmitted = null, Action<string>? onProgress = null) =>
-        TrialAffectedFreeze.ScopeOf(request) is { Succeeded: false } badScope
-            ? CommandOutcome<TrialEnqueued>.Refused(badScope.Refusal!) :
-        EnqueueWithUpdateGate(() => TrialBaselines.WithAdmission(request = request.WithPrequeueClock(), (admission, waitedMs) =>
+        Action? onAdmitted = null, Action<string>? onProgress = null)
+    {
+        if (TrialAffectedFreeze.ScopeOf(request) is { Succeeded: false } badScope)
+            return CommandOutcome<TrialEnqueued>.Refused(badScope.Refusal!);
+        using var prequeueCost = CostTally.Start();
+        return EnqueueWithUpdateGate(() => TrialBaselines.WithAdmission(request = request.WithPrequeueClock(), (admission, waitedMs) =>
         {
             // Located once: limits resolved without the parser cannot follow an earlier run's time limit.
             var parser = parserPath ?? SIL.Motif.Host.Parser.PanGlossExecutable.TryLocate();
@@ -80,8 +83,8 @@ public static class TrialWorkflow
                 CommandOutcome<BaselineCaptureResponse> baseline;
                 try
                 {
-                    baseline = TrialBaselines.EnsureCurrentBaseline(request, managedRoot, requireExplicitRefresh,
-                        cancellationToken);
+                    baseline = CostTally.Time("baseline-ensure", () => TrialBaselines.EnsureCurrentBaseline(request, managedRoot, requireExplicitRefresh,
+                        cancellationToken));
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -129,6 +132,7 @@ public static class TrialWorkflow
             return request.Affected is null || !enqueued.Succeeded ? enqueued
                 : CommandOutcome<TrialEnqueued>.Success(enqueued.Value! with { Affected = request.Affected });
         }, onAdmitted, onProgress, cancellationToken));
+    }
 
     /// <summary>As the public overload, with the Baseline measurement supplied by the caller.</summary>
     internal static CommandOutcome<TrialEnqueued> Enqueue(EnqueueTrialRequest request,

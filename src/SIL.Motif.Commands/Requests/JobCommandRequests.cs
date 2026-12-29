@@ -89,10 +89,18 @@ public sealed record EnqueueTrialRequest(
 
     /// <summary>Starts the pre-queue clock once, at the first entry point a Trial passes through.</summary>
     internal EnqueueTrialRequest WithPrequeueClock() => PrequeueStartedTimestamp != 0 ? this
-        : this with { PrequeueStartedTimestamp = System.Diagnostics.Stopwatch.GetTimestamp(), PrequeueStores = ProjectStoreCommand.BeginOpenTally() };
+        : this with
+        {
+            PrequeueStartedTimestamp = System.Diagnostics.Stopwatch.GetTimestamp(),
+            PrequeueStores = ProjectStoreCommand.BeginOpenTally(),
+            PrequeueCost = SIL.Motif.Host.CostTally.Current,
+        };
 
     /// <summary>The stores this Trial's pre-queue work opened; null before the pre-queue clock starts.</summary>
     internal ProjectStoreCommand.OpenTally? PrequeueStores { get; init; }
+
+    /// <summary>The LibLCM load count and sub-stage timings for this Trial's pre-queue work.</summary>
+    internal SIL.Motif.Host.CostTally? PrequeueCost { get; init; }
 
     internal SIL.Motif.Worker.Jobs.ReviewInputReference? ReviewInputs { get; init; }
     internal SIL.Motif.Worker.Store.ProposalRecord? ReviewProposal { get; init; }

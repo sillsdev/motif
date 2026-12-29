@@ -227,7 +227,7 @@ public static class TrialBaselines
         request = frozen.Value!;
         // The Baseline is copied and loaded once for the review capture and every Baseline measurement that follows.
         using var sharedBaselineRead = BaselineReadScope.Begin();
-        var captured = ReviewTrialCapture.Capture(request, words, expectedParserPath, onPinned);
+        var captured = CostTally.Time("review-capture", () => ReviewTrialCapture.Capture(request, words, expectedParserPath, onPinned));
         if (!captured.Succeeded) return CommandOutcome<JobEnqueuedResponse>.Refused(captured.Refusal!);
         request = captured.Value!;
         if (request.ReviewInputs is not null || request.Words is not null) words = request.Words;

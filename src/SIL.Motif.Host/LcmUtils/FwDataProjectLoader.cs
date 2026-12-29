@@ -375,8 +375,9 @@ public class FwDataProjectLoader
                     throw new KeyNotFoundException("The writing system qaa-x-test was not found in this manager.");
                 if (HoldsProjectFileForTest(fwDataFilePath))
                     throw new IOException("Injected sharing violation.", unchecked((int)0x80070020));
+                var loadStarted = System.Diagnostics.Stopwatch.GetTimestamp();
                 var cache = ExclusiveXmlCache.Open(MachineScope.FullPath(fwDataFilePath), lcmDirectories, progress, allowMigration);
-                CostTally.CountProjectLoad();
+                CostTally.RecordProjectLoad(System.Diagnostics.Stopwatch.GetTimestamp() - loadStarted);
                 OpenedProjects.Add(cache, new OpenedProject(MachineScope.FullPath(fwDataFilePath), mode, lease));
                 OpenProjects.Loaded(cache);
                 return cache;

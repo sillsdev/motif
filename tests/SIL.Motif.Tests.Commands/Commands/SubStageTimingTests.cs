@@ -1,0 +1,90 @@
+using System.Text.Json;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
+using Xunit;
+
+namespace SIL.Motif.Tests.Commands;
+
+public sealed class SubStageTimingTests
+{
+    [Fact]
+    public void CostTallyAccumulatesLoadsAndStagesAndRestoresOuterScope()
+    {
+        using var outer = CostTally.Start();
+        CostTally.RecordProjectLoad(TimeSpan.TicksPerSecond);
+        CostTally.Time("store-read", () => { });
+        using (var inner = CostTally.Start())
+        {
+            CostTally.RecordProjectLoad(TimeSpan.TicksPerSecond / 2);
+            CostTally.RecordStage("xml-save", TimeSpan.TicksPerSecond / 4);
+            Assert.Equal(1, inner.ProjectLoads);
+            Assert.True(inner.SnapshotStages().ContainsKey("liblcm-load"));
+            Assert.True(inner.SnapshotStages().ContainsKey("xml-save"));
+        }
+
+        Assert.Same(outer, CostTally.Current);
+        Assert.Equal(1, outer.ProjectLoads);
+        var stages = outer.SnapshotStages();
+        Assert.True(stages.ContainsKey("liblcm-load"));
+        Assert.True(stages.ContainsKey("store-read"));
+        Assert.False(stages.ContainsKey("xml-save"));
+        Assert.Contains("projectLoads 1", outer.Describe());
+    }
+
+    [Fact]
+    public void ApplyPendingResultEmitsAdditiveTimingsOnlyWhenSet()
+    {
+        var receipt = new ApplyProjection("proposal/one", false, "Applied", [], "sha256:effect",
+            new AppliedLogEntrySummary("proposal/one", "2026-01-01", "Motif", "sha256:intent", "person", ""));
+        var without = ProjectionJson.Serialize(ApplyPendingResult.AppliedWith(receipt, "Applied one change."));
+        using (var doc = JsonDocument.Parse(without))
+            Assert.False(doc.RootElement.TryGetProperty("timings", out _));
+
+        var withTimings = ApplyPendingResult.AppliedWith(receipt, "Applied one change.") with
+        {
+            Timings = new ApplyTimings(12.345, 3, new Dictionary<string, double>
+            {
+                ["lock-wait"] = 0.012,
+                ["liblcm-load"] = 8.5,
+                ["xml-save"] = 2.1,
+            }),
+        };
+        var rendered = ProjectionJson.Serialize(withTimings);
+        using var docWith = JsonDocument.Parse(rendered);
+        var timings = docWith.RootElement.GetProperty("timings");
+        Assert.Equal(12.345, timings.GetProperty("totalSeconds").GetDouble());
+        Assert.Equal(3, timings.GetProperty("projectLoads").GetInt32());
+        Assert.Equal(8.5, timings.GetProperty("stages").GetProperty("liblcm-load").GetDouble());
+
+        var roundTripped = JsonSerializer.Deserialize<ApplyPendingResult>(rendered,
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        Assert.Equal(3, roundTripped.Timings!.ProjectLoads);
+        Assert.Equal(2.1, roundTripped.Timings.Stages["xml-save"]);
+    }
+
+    [Fact]
+    public void TrialPhaseEmitsSubStageTimingsAndProjectLoadsOnlyWhenSet()
+    {
+        var plain = ProjectionJson.Serialize(new TrialPhase(TrialPhaseNames.ParseAfter, 5.0));
+        using (var doc = JsonDocument.Parse(plain))
+        {
+            Assert.False(doc.RootElement.TryGetProperty("projectLoads", out _));
+            Assert.False(doc.RootElement.TryGetProperty("stages", out _));
+        }
+
+        var prequeue = new TrialPhase(TrialPhaseNames.CliPrequeue, 20.5)
+        {
+            ProjectLoads = 8,
+            Stages = new Dictionary<string, double>
+            {
+                ["store-open"] = 0.4,
+                ["liblcm-load"] = 14.2,
+                ["review-capture"] = 5.9,
+            },
+        };
+        var json = ProjectionJson.Serialize(prequeue);
+        using var docWith = JsonDocument.Parse(json);
+        Assert.Equal(8, docWith.RootElement.GetProperty("projectLoads").GetInt32());
+        Assert.Equal(14.2, docWith.RootElement.GetProperty("stages").GetProperty("liblcm-load").GetDouble());
+    }
+}
