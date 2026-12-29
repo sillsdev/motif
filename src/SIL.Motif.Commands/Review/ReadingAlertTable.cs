@@ -115,10 +115,12 @@ internal static class ReadingAlertTable
     private static string? Kind(ReadingDeltaForm form, Change change, WordOpinions word, bool misspelled)
     {
         var approved = word.HumanApproved;
+        var personJudged = approved.Concat(word.HumanDisapproved)
+            .Any(item => ReadingSignature.ApprovalKept(item, change.Signature));
         if (change.Side != ReadingChangeIds.Added)
         {
             if (approved.Any(item => Lost(item, change, form))) return ReadingAlertKinds.ApprovedLost;
-            if (word.AssistantApproved.Any(item => Lost(item, change, form))) return ReadingAlertKinds.AssistantApprovedChanged;
+            if (!personJudged && word.AssistantApproved.Any(item => Lost(item, change, form))) return ReadingAlertKinds.AssistantApprovedChanged;
             if (!approved.IsDefaultOrEmpty) return ReadingAlertKinds.ApprovedChanged;
             // A sense-only change is a lexicon edit, not a parser change, so it raises no Alert.
             if (change.Side == ReadingChangeIds.Sense || form.Classes.Contains(ReadingDeltaClasses.Rejected)) return null;
@@ -126,7 +128,7 @@ internal static class ReadingAlertTable
         }
         if (misspelled) return ReadingAlertKinds.MisspelledGained;
         if (word.HumanDisapproved.Any(item => ReadingSignature.ApprovalKept(item, change.Signature))) return ReadingAlertKinds.DisapprovedGained;
-        if (word.AssistantDisapproved.Any(item => ReadingSignature.ApprovalKept(item, change.Signature)))
+        if (!personJudged && word.AssistantDisapproved.Any(item => ReadingSignature.ApprovalKept(item, change.Signature)))
             return ReadingAlertKinds.AssistantDisapprovedGained;
         var replacing = form.Retired.Count > 0 || form.SenseChanges is { Count: > 0 };
         if (!approved.IsDefaultOrEmpty)
@@ -141,7 +143,9 @@ internal static class ReadingAlertTable
     // An approval speaks only for its own Reading, so every Reading the word now has needs one.
     private static bool EveryReadingApproved(ReadingDeltaForm form, WordOpinions word) =>
         form.AfterReadings.Any() && form.AfterReadings.All(reading =>
-            word.HumanApproved.Concat(word.AssistantApproved).Any(approval => ReadingSignature.ApprovalKept(approval, reading)));
+            word.HumanApproved.Any(approval => ReadingSignature.ApprovalKept(approval, reading)) ||
+            word.AssistantApproved.Any(approval => ReadingSignature.ApprovalKept(approval, reading)) &&
+            !word.HumanDisapproved.Any(rejected => ReadingSignature.ApprovalKept(rejected, reading)));
 
     // An approval the change's Reading kept before the Trial and no Reading keeps after it.
     private static bool Lost(ReadingSignature approval, Change change, ReadingDeltaForm form) =>

@@ -153,6 +153,25 @@ public sealed partial class TrialReadingDeltaTests
     }
 
     [Fact]
+    public void AnAssistantsApprovalOfAReadingAPersonRejectsRaisesNoAlertWhenItIsLost()
+    {
+        var person = Alerts([Input("w", [1], [])], 1, opinions: _ => Opinions(humanDisapproved: [1]));
+        var both = Alerts([Input("w", [1], [])], 1, opinions: _ => Opinions(humanDisapproved: [1], assistantApproved: [1]));
+
+        Assert.DoesNotContain(both.Alerts.Rows, alert => alert.Kind == ReadingAlertKinds.AssistantApprovedChanged);
+        Assert.Equal(person.Alerts.Rows.Select(alert => alert.Kind), both.Alerts.Rows.Select(alert => alert.Kind));
+    }
+
+    [Fact]
+    public void AnAssistantsRejectionOfAReadingAPersonApprovesRaisesNoAlertWhenItComesBack()
+    {
+        var result = Alerts([Input("w", [], [1])], 0,
+            opinions: _ => Opinions(humanApproved: [1], assistantDisapproved: [1]));
+
+        Assert.Empty(result.Alerts.Rows);
+    }
+
+    [Fact]
     public void ALostAssistantApprovalIsAnAlertAndNotARegression()
     {
         var result = Alerts([Input("helped", [1], [])], 1, opinions: _ => Opinions(assistantApproved: [1]));

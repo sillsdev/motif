@@ -13,7 +13,9 @@ public sealed record BaselineCaptureResponse(
     bool FieldWorksHeldProject,
     bool ReusedExistingBytes,
     KnownProjectRegistrationFailure? RegistrationFailure = null,
-    string? SourceIndexNote = null);
+    string? SourceIndexNote = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<string>? Warnings = null);
 
 /// <summary>Explains why a published Baseline could not be added to the machine's known-project registry.</summary>
 public sealed record KnownProjectRegistrationFailure(string Message);

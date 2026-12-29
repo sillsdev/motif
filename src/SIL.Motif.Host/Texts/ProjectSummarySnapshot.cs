@@ -65,6 +65,10 @@ public sealed record ProjectTextSummary(
     int OccurrenceCount,
     IReadOnlyDictionary<string, int> OccurrencesByWord)
 {
+    /// <summary>Motif wrote this Text and it has lost the Genre "Motif"; it stays uncounted.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool GenreMissing { get; init; }
+
     /// <summary>The distinct spellings with an analysed occurrence in this captured Text.</summary>
     [System.Text.Json.Serialization.JsonRequired]
     public int InterlinearizedWordCount { get; init; }

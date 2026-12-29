@@ -1556,6 +1556,7 @@ public static class CommandTextRenderer
         if (response.RegistrationFailure is not null)
             text.AppendLine("  Warning: " + response.RegistrationFailure.Message);
         if (response.SourceIndexNote is not null) text.AppendLine("  Warning: " + response.SourceIndexNote);
+        foreach (var warning in response.Warnings ?? []) text.AppendLine("  Warning: " + warning);
         return text.ToString();
     }
 
@@ -1692,8 +1693,9 @@ public static class CommandTextRenderer
         var notCounted = response.NotCounted is not { } apart ? string.Empty
             : $"Not counted: {apart.Total:N0} Texts. {apart.Reason}" + Environment.NewLine +
               string.Concat(apart.Texts.Select(text => $"  {text.Title}  {text.Id:D}" + Environment.NewLine));
+        notCounted += string.Concat((response.Warnings ?? []).Select(warning => "Warning: " + warning + Environment.NewLine));
         if (response.Texts.Count == 0)
-            return (response.NotCounted is null ? "This Baseline has no Texts." + Environment.NewLine : notCounted);
+            return (response.NotCounted is null ? "This Baseline has no Texts." + Environment.NewLine : string.Empty) + notCounted;
         return string.Join(Environment.NewLine, response.Texts.Select(text =>
             $"{text.Title}  {text.InterlinearizationPercent:0}% interlinearized  {text.Id:D}")) + Environment.NewLine +
             (response.NextCursor is { } next ? $"Showing {response.Texts.Count:N0} of {response.Total:N0} Texts. Next page: --cursor {next}" + Environment.NewLine : string.Empty) +
