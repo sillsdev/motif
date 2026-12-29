@@ -844,7 +844,6 @@ public sealed class ProjectPublishCommandTests : IDisposable
 
     private string SourceHash() => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Project)));
 
-    // BI-1 is the parent; BI-2 carries the label, is closed and names BI-1. A person's record points at BI-1.
     [Fact]
     public void ADeletedTextsOwnWordIsNowhereInThePublishedCopy()
     {
@@ -882,6 +881,7 @@ public sealed class ProjectPublishCommandTests : IDisposable
         Assert.DoesNotContain(textId.ToString(), published, StringComparison.OrdinalIgnoreCase);
     }
 
+    // BI-1 is the parent; BI-2 carries the label, is closed and names BI-1. A person's record points at BI-1.
     private List<string> SeedTwoIssues(out List<Guid> removedGuids)
     {
         Ok(IssueCommands.Add(new AddIssueRequest(Project, V, "zzparenttitle", Intent: "zzparentintent"), TestActors.Person));
