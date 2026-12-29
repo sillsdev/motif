@@ -96,7 +96,7 @@ public static class MotifLocalPaths
         return HomeFolder.Matches(read).Any(match => Counts(read, match.Index));
     }
 
-    // The word before is read with and without a JSON escape as its start: a Windows path holds the same two characters.
+    // Read with and without a JSON escape as the word's start, since a Windows path holds the same two characters.
     private static bool Counts(string text, int at)
     {
         for (var start = at; start > 0; start--)
