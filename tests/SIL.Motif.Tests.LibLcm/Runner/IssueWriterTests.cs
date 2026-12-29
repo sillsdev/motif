@@ -295,6 +295,26 @@ public sealed class IssueWriterTests : IDisposable
     }
 
     [Fact]
+    public void ARoleAskedAgainShowsEachQuestionWithItsOwnAnswer()
+    {
+        var project = NewProject();
+        Add(project, "One");
+        IssueView Ask(string question) => Ok(IssueCommands.Link(
+            new LinkIssueRequest(project, V, "BI-1", NeedsDecision: "owner", Question: question), As));
+        void Decide(string answer) =>
+            Ok(IssueCommands.Unlink(new UnlinkIssueRequest(project, V, "BI-1", NeedsDecision: "owner", Answer: answer), As));
+
+        Ask("First?");
+        Decide("Yes.");
+        Ask("Second?");
+        Decide("No.");
+        var links = Ask("Third?").Links.Where(link => link.Kind == "needs-decision").ToList();
+
+        Assert.Equal([("First?", "Yes."), ("Second?", "No."), ("Third?", (string?)null)],
+            links.Select(link => (link.Text, link.Answer)));
+    }
+
+    [Fact]
     public void ARichMultiParagraphDescriptionKeepsItsRunsWritingSystemsAndLinks()
     {
         var project = NewProject();
