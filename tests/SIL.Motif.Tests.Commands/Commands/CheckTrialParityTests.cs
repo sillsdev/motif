@@ -317,6 +317,24 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
         Assert.Equal(count, check.Hold!.Split("declare with the line").Length - 1);
     }
 
+    [Fact]
+    public void CheckNamesTheStopOfTheLowercaseFormOfAWordRejectedAsWritten()
+    {
+        CheckCommand.Answer rejected = new([], "not-segmentable", null);
+        var before = new Dictionary<string, CheckCommand.Answer>
+        {
+            ["Walked"] = rejected, ["walked"] = new([new CheckCommand.Reading("r", "r")], null, null),
+        };
+        var after = new Dictionary<string, CheckCommand.Answer>
+        {
+            ["Walked"] = rejected, ["walked"] = new([], "capped", null),
+        };
+
+        var check = CheckCommand.Compare(["Walked"], [], LowercasePass.ForTag("qaa"), before, after);
+
+        Assert.Equal("capped", Assert.Single(check.Unknown.Rows).Why);
+    }
+
     private (string Path, Dictionary<string, ParseMorph[]> Readings) Project(bool baseline = true)
     {
         string path;

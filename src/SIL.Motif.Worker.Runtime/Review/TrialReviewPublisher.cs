@@ -223,22 +223,45 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 TrialReviewEvidence.Best(extraBeforeWords.GetValueOrDefault((writingSystem, form)), oldRow, form),
                 TrialReviewEvidence.Best(extraAfterWords.GetValueOrDefault((writingSystem, form)), newRow, form))).ToArray();
         }
+        TrialReviewObservation?[] Lowercased(ReviewCaseDelta item,
+            Dictionary<(string? WritingSystemId, string Word), AssessedWord> extra,
+            IReadOnlyDictionary<string, TrialReviewObservation> observations)
+        {
+            var forms = LowercaseForms(item.CaseKey, item.WritingSystemId, item.Word).Order(StringComparer.Ordinal).ToArray();
+            // A lowercase form the word has and no run parsed says nothing.
+            if (forms.Length == 0 && HasLowercaseForm(item.WritingSystemId, item.Word)) return [null];
+            var own = observations.GetValueOrDefault(item.CaseKey);
+            return forms.Select(form => TrialReviewEvidence.Best(extra.GetValueOrDefault((item.WritingSystemId, form)), own,
+                form) is { } found ? new TrialReviewObservation(item.CaseKey, form, found.Outcome, found.Morphology) : null)
+                .ToArray();
+        }
         // A word that parses through its lowercase form has that form's readings to lose.
         (IReadOnlyList<ReadingRow>?, IReadOnlyList<ReadingRow>?)? LostSides(ReviewCaseDelta item)
         {
             if (!TrialGateEvidence.MeantToParse(item)) return null;
-            var forms = LowercaseForms(item.CaseKey, item.WritingSystemId, item.Word).Order(StringComparer.Ordinal).ToArray();
-            var unparsed = forms.Length == 0 && HasLowercaseForm(item.WritingSystemId, item.Word);
             IReadOnlyList<ReadingRow>? Of(Dictionary<(string? WritingSystemId, string Word), AssessedWord> extra,
-                IReadOnlyDictionary<string, TrialReviewObservation> observations, Side side)
-            {
-                var own = observations.GetValueOrDefault(item.CaseKey);
-                TrialReviewObservation? Lower(string form) => TrialReviewEvidence.Best(
-                    extra.GetValueOrDefault((item.WritingSystemId, form)), own, form) is { } found
-                    ? new TrialReviewObservation(item.CaseKey, form, found.Outcome, found.Morphology) : null;
-                return LostReadingSides.Of(item.Assertions, own, unparsed ? new TrialReviewObservation?[] { null } : forms.Select(Lower).ToArray(), side);
-            }
+                IReadOnlyDictionary<string, TrialReviewObservation> observations, Side side) =>
+                LostReadingSides.Of(item.Assertions, observations.GetValueOrDefault(item.CaseKey),
+                    Lowercased(item, extra, observations), side);
             return (Of(extraBeforeWords, before, Side.Before), Of(extraAfterWords, after, Side.After));
+        }
+        // And that form's stop to take over, so the word blocks as one parsed as written would.
+        ReviewCaseDelta WithStops(ReviewCaseDelta item)
+        {
+            if (!TrialGateEvidence.MeantToParse(item)) return item;
+            ReviewCaseSideFacts Of(ReviewCaseSideFacts side, Dictionary<(string? WritingSystemId, string Word), AssessedWord> extra,
+                IReadOnlyDictionary<string, TrialReviewObservation> observations) =>
+                LostReadingSides.StopOf(observations.GetValueOrDefault(item.CaseKey), Lowercased(item, extra, observations))
+                    is not { } stopped ? side : side with
+                    {
+                        Completion = stopped.Completion, Parsed = null, StopReasons = stopped.StopReasons,
+                        Outcome = stopped.Outcome,
+                        StopDetails = ReviewCaseClassifier.InvalidDetails(stopped.Morphology, stopped.Outcome),
+                    };
+            return item with
+            {
+                Before = Of(item.Before, extraBeforeWords, before), After = Of(item.After, extraAfterWords, after),
+            };
         }
         // A word's lowercase twin counts like the word itself.
         ReviewCaseDelta WithTwins(ReviewCaseDelta item)
@@ -307,7 +330,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var measuredCount = 0;
         var parsedBeforeCount = 0;
         var goldParsedBeforeCount = 0;
-        foreach (var item in Classify(inputs, before, after, retargets, merges).Select(WithTwins))
+        foreach (var item in Classify(inputs, before, after, retargets, merges).Select(item => WithStops(WithTwins(item))))
         {
             ct.ThrowIfCancellationRequested();
             accumulator.Add(item);
@@ -681,7 +704,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             SectionItems = Sections(SetRows(inputs).Concat(warningRows ?? []).Concat(parsimony?.Rows ?? []), ct) };
         BeforeStoringForTests.Value?.Invoke();
         var id = await new ReviewReportRepository(_database).PublishAsync(publication,
-            Cases(inputs, before, after, retargets, merges, WithTwins, ct), ct).ConfigureAwait(false);
+            Cases(inputs, before, after, retargets, merges, item => WithStops(WithTwins(item)), ct), ct).ConfigureAwait(false);
         TrialScratchRetention.TrySweepReviewInputs(_database);
         return id;
     }

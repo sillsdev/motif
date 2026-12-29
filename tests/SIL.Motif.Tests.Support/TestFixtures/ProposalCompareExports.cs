@@ -51,6 +51,12 @@ public static class ProposalCompareExports
         /// <summary>The after side hit the parser work limit with no reading; the before side finished.</summary>
         public bool AfterCapped { get; init; }
 
+        /// <summary>Changes the after side's stored evidence, as a parse that stopped would leave it.</summary>
+        public Func<ParseWordEvidence, ParseWordEvidence>? AfterAs { get; init; }
+
+        /// <summary>The same for the lowercase form's after side.</summary>
+        public Func<ParseWordEvidence, ParseWordEvidence>? LowercaseAfterAs { get; init; }
+
         /// <summary>The exact stored rows of both sides, replacing all the above; a null side holds no row for the word.</summary>
         public (AssessedWord? Before, AssessedWord? After)? Rows { get; init; }
 
@@ -236,19 +242,29 @@ public static class ProposalCompareExports
                 if (spec.BeforeRejected) bEvidence = bEvidence with { InvalidShape = true, Analyses = [] };
                 if (spec.AfterRejected) aEvidence = aEvidence with { InvalidShape = true, Analyses = [] };
                 if (spec.AfterCapped) aEvidence = aEvidence with { Capped = true, Analyses = [] };
+                if (spec.AfterAs is { } stop) aEvidence = stop(aEvidence);
 
                 if (spec.Dispatched)
                 {
                     var bOutcome = !spec.Complete ? "capped" : bEvidence.Analyses.Count > 0 ? "analysed" : "no-analysis";
-                    var aOutcome = !spec.Complete ? "capped" : spec.AfterCapped ? "capped" : aEvidence.Analyses.Count > 0 ? "analysed" : "no-analysis";
+                    var aOutcome = !spec.Complete ? "capped" : spec.AfterCapped || aEvidence.Capped ? "capped" : aEvidence.TimedOut ? "timed-out" : aEvidence.Analyses.Count > 0 ? "analysed" : "no-analysis";
                     beforeWords.Add(new AssessedWord(spec.Form, bOutcome, []) { Morphology = bEvidence });
                     afterWords.Add(new AssessedWord(spec.Form, aOutcome, []) { Morphology = aEvidence });
                     ParseWordEvidence[]? Lower(int[]? numbers) => numbers is null ? null :
                         [BuildEvidence(spec with { Form = spec.Form.ToLowerInvariant() }, numbers, null, withoutSignature: false)];
                     beforeObs.Add(new TrialReviewObservation(caseKey, spec.Form, bOutcome, bEvidence)
                         { ExpandedForms = Lower(spec.Lowercase?.Before) });
+                    var lowerAfter = Lower(spec.Lowercase?.After);
+                    if (spec.LowercaseAfterAs is { } lowerStop && lowerAfter is not null)
+                    {
+                        lowerAfter = lowerAfter.Select(lowerStop).ToArray();
+                        // A finished run keeps the after form only as its own row, which says why it stopped.
+                        foreach (var row in lowerAfter)
+                            afterWords.Add(new AssessedWord(row.Word, row.Capped ? "capped" : row.TimedOut ? "timed-out" : "analysed",
+                                []) { Morphology = row, LowercaseOf = spec.Form });
+                    }
                     afterObs.Add(new TrialReviewObservation(caseKey, spec.Form, aOutcome, aEvidence)
-                        { ExpandedForms = Lower(spec.Lowercase?.After) });
+                        { ExpandedForms = spec.LowercaseAfterAs is null ? lowerAfter : null });
                 }
                 else
                 {
