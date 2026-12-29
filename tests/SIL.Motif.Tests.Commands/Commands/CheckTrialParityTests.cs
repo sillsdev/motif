@@ -167,6 +167,156 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
         Assert.Equal(TrialGateState.Green, check.Verdict);
     }
 
+    [Fact]
+    public void CheckAndATrialAgreeOnAnApprovedReadingCarriedThroughAMerge()
+    {
+        var (project, readings) = Project();
+        string[] words = [SeededProject.AnalysedWordForm, SeededProject.UnanalysedWordForm];
+        string firstMsa, secondMsa, firstForm, secondForm, firstSense, secondSense;
+        using (var cache = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(project))
+        {
+            var entries = cache.ServiceLocator.GetInstance<ILexEntryRepository>();
+            var first = entries.GetObject(pristine.Seed.FirstEntryId);
+            var second = entries.GetObject(pristine.Seed.SecondEntryId);
+            static string Id(Guid guid) => CanonicalId.FromGuid(guid).Value;
+            (firstMsa, secondMsa) = (Id(first.MorphoSyntaxAnalysesOC.First().Guid), Id(second.MorphoSyntaxAnalysesOC.First().Guid));
+            (firstForm, secondForm) = (Id(first.LexemeFormOA.Guid), Id(second.LexemeFormOA.Guid));
+            (firstSense, secondSense) = (Id(first.SensesOS[0].Guid), Id(second.SensesOS[0].Guid));
+        }
+        var end = readings["approved"][1];
+        var start = readings["approved"][0];
+        // The check really merges, which keeps the moved form; the Trial's recorded merge absorbs it.
+        readings["checked"] = [start with { Msa = end.Msa }, end];
+        readings["checkedPlain"] = [readings["plain"][0] with { Msa = end.Msa }];
+        readings["recorded"] = [end, end];
+        readings["recordedPlain"] = [end];
+        var composed = ProposalCommands.ComposeIntent(new(project, Version, "parity", "compose-merge-lexical-entries",
+            JsonSerializer.Serialize(new
+            {
+                entry = CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value,
+                into = CanonicalId.FromGuid(pristine.Seed.SecondEntryId).Value,
+            })), TestActors.Person);
+        Assert.True(composed.Succeeded, composed.Refusal?.Message);
+        var step = JsonSerializer.SerializeToElement(new
+        {
+            entry = CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value,
+            into = CanonicalId.FromGuid(pristine.Seed.SecondEntryId).Value,
+            msas = new Dictionary<string, string> { [firstMsa] = secondMsa },
+            allomorphs = new Dictionary<string, string> { [firstForm] = secondForm },
+            senses = new Dictionary<string, string> { [firstSense] = secondSense },
+        });
+
+        var check = Check(project, words, readings, ["approved", "plain"], ["checked", "checkedPlain"]);
+        var trial = TrialOf(project, words, readings, ["approved", "plain"], ["recorded", "recordedPlain"],
+            merges: [step]);
+
+        Assert.Equal(0, check.LostApproved.Total);
+        Assert.Null(check.Hold);
+        Assert.Equal(TrialGateState.Green, check.Verdict);
+        Assert.Equal(TrialGateState.Green, trial.State);
+    }
+
+    [Fact]
+    public void CheckAndATrialAgreeOnACapitalisedGoldWordTheParserRejectsAsWritten()
+    {
+        var (project, readings) = Project();
+        const string word = "Walked";
+        const string lower = "walked";
+        string writingSystem;
+        using (var cache = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(project))
+            writingSystem = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
+        var located = new ProjectLocator(project, Path.GetFileNameWithoutExtension(project));
+        File.WriteAllText(ProjectConfigurationReader.PathFor(located),
+            "[gate]\nword-sets = [\"gold\"]\n[[review-word-set]]\nid = \"gold\"\nname = \"Gold\"\nrole = \"regression\"\nmanifest = \"gold.jsonl\"\n");
+        File.WriteAllLines(Path.Combine(Path.GetDirectoryName(project)!, "gold.jsonl"),
+        [
+            "{\"schema\":\"motif.review-word-set\",\"schemaVersion\":1}",
+            "{\"caseId\":\"one\",\"word\":\"" + word + "\",\"writingSystemId\":\"" + writingSystem +
+                "\",\"source\":{\"citation\":\"s\"},\"expectationRefs\":[]}",
+        ]);
+        var batches = 0;
+        var invoker = new FakeInvoker
+        {
+            Respond = request =>
+            {
+                var batch = Assert.IsType<PanGlossRequest.Batch>(request);
+                var named = batches++ == 0 ? "plain plain2" : "plain";
+                Directory.CreateDirectory(batch.WorkDirectory!);
+                File.WriteAllLines(Path.Combine(batch.WorkDirectory!, "out.tsv"), []);
+                File.WriteAllLines(Path.Combine(batch.WorkDirectory!, "analyses.jsonl"), batch.Words.Select((form, index) =>
+                    JsonSerializer.Serialize(Evidence(index, form, form == word ? NotSegmentable : named, readings),
+                        new JsonSerializerOptions(JsonSerializerDefaults.Web))));
+                return new PanGlossOutcome.Completed(string.Empty, string.Empty, TimeSpan.Zero);
+            },
+        };
+        var outcome = CheckCommand.Run(new CheckRequest(project, "parity", [word]), "pangloss", CancellationToken.None,
+            invoker);
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+
+        ParseWordEvidence rejected, two, one;
+        using (var cache = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(project))
+        {
+            var signatures = new ReadingSignatureReader(cache);
+            ParseWordEvidence Signed(string form, string named)
+            {
+                var evidence = Evidence(0, form, named, readings);
+                return evidence with { Analyses = evidence.Analyses.Select(signatures.CaptureVerified).ToArray() };
+            }
+            (rejected, two, one) = (Signed(word, NotSegmentable), Signed(lower, "plain plain2"), Signed(lower, "plain"));
+        }
+        using var fixture = new SqliteProjectFixture();
+        AssessedWord row = new(word, "no-analysis", []) { Morphology = rejected };
+        string proposal = null!;
+        Assert.True(ProjectStoreCommand.Run(fixture.Project, MotifProductVersion.CurrentText, (database, at) =>
+        {
+            proposal = ProposalCompareExports.AddTrial(database, at,
+                [new ProposalCompareExports.FormSpec(word, [], []) { Rows = (row, row), LowercaseRows = ([two], [one]) }],
+                jobId: "job/capital", freeze: inputs => inputs with
+                {
+                    Cases = [.. inputs.Cases.Select(item => item with
+                        { Memberships = [new ReviewMembership("gold", "one", "regression", 1, null, null, [])] })],
+                });
+            return CommandOutcome<string>.Success(proposal);
+        }).Succeeded);
+        var read = TrialReviewReads.ReadJobAfterWait(fixture.Project, MotifProductVersion.CurrentText, proposal, "job/capital",
+            TimeSpan.FromMinutes(1));
+        Assert.True(read.Succeeded, read.Refusal?.Message);
+        var trial = Assert.IsType<AvailableTrialResult>(read.Value).Gate!;
+
+        const string held = "1 gold word(s) lost a reading";
+        Assert.Contains(held, outcome.Value!.Hold ?? "", StringComparison.Ordinal);
+        Assert.Contains(held, trial.Reason ?? "", StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ACheckWithMoreCausesThanAReportNamesGivesEveryDeclarationLine()
+    {
+        const int count = 12;
+        var words = Enumerable.Range(10, count).Select(number => "w" + number).ToArray();
+        static CheckCommand.Answer Answer(string word, params int[] numbers)
+        {
+            var analyses = numbers.Select(number => new ParseAnalysis(
+                [new ParseMorph(Guid.NewGuid().ToString("D"), Guid.NewGuid().ToString("D"), null, null)])
+            {
+                Signature = Review.TrialReadingDeltaTests.Sig(number),
+                MorphemeAcceptance = [ReadingAcceptance.LexiconBacked],
+            }).ToArray();
+            return new CheckCommand.Answer([.. numbers.Select(number =>
+                new CheckCommand.Reading("r" + number, "r" + number, "s" + number, analyses[0]))], null, null)
+            {
+                Evidence = new ParseWordEvidence("pangloss.parse-analysis", 0, word, 1, false, false, false, analyses, []),
+            };
+        }
+        var cases = words.Select((word, index) => new ReviewPlannedCase("case/" + index, "key/" + word, word, "qaa", null,
+            [new ReviewMembership("gold", word, "regression", 1, null, null, [])], [])).ToArray();
+
+        var check = CheckCommand.Compare(words, [], LowercasePass.ForTag("qaa"),
+            words.Select((word, index) => (word, Answer: Answer(word, index + 1, 500))).ToDictionary(item => item.word, item => item.Answer),
+            words.ToDictionary(word => word, word => Answer(word, 500)), cases);
+
+        Assert.Equal(count, check.Hold!.Split("declare with the line").Length - 1);
+    }
+
     private (string Path, Dictionary<string, ParseMorph[]> Readings) Project(bool baseline = true)
     {
         string path;
@@ -245,7 +395,7 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
     }
 
     private TrialGate TrialOf(string path, string[] words, Dictionary<string, ParseMorph[]> readings, string[] before,
-        string[] after, (long Before, long After)? work = null)
+        string[] after, (long Before, long After)? work = null, IReadOnlyList<JsonElement>? merges = null)
     {
         IReadOnlyList<ReviewAssertion> approved;
         ParseWordEvidence[] oldRows, newRows;
@@ -273,6 +423,7 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
         Assert.True(ProjectStoreCommand.Run(fixture.Project, MotifProductVersion.CurrentText, (database, project) =>
         {
             proposal = ProposalCompareExports.AddTrial(database, project, forms, jobId: "job/parity",
+                entryMerges: merges,
                 freeze: inputs => inputs with
                 {
                     Cases = inputs.Cases.Select(item => item.Word == SeededProject.AnalysedWordForm
