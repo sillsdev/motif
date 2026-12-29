@@ -140,8 +140,7 @@ public static class DuplicateEntryGuard
         _ => "",
     };
 
-    // A stem authored without features says nothing about them: record import cannot write them, so its copy of a
-    // stem that holds some is still that stem.
+    // A stem stating no features is compared without them: record import cannot write them on a copy.
     private static string[] Differences(IReadOnlyList<string> existing, IReadOnlyList<string> authored, AuthorLexicalEntryIntent intent)
     {
         var unstated = intent.Msa.Kind == LexicalEntryMsaKind.Stem && intent.Msa.InflFeats is not { Count: > 0 };
