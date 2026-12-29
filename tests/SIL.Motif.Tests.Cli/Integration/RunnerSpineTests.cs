@@ -2,6 +2,8 @@ using SIL.Motif.Host;
 using System.Diagnostics;
 using System.Text.Json;
 using SIL.Motif.Cli;
+using SIL.Motif.Commands;
+using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker;
@@ -180,8 +182,11 @@ public sealed class RunnerSpineTests : IDisposable
         Assert.Equal(0, finalized.ExitCode);
         var proposalId = ExtractProposalId(finalized.Output);
 
-        var jobId = Cli($"dry-run --project \"{project}\" {proposalId}").Output.Trim();
-        Assert.False(string.IsNullOrWhiteSpace(jobId));
+        // The `dry-run` command runs its own job; only a queued one is a runner's to park.
+        var queued = JobCommands.EnqueueDryRun(new EnqueueDryRunRequest(
+            project, SIL.Motif.Host.MotifProductVersion.CurrentText, proposalId));
+        Assert.True(queued.Succeeded, queued.Refusal?.Message);
+        var jobId = queued.Value!.JobId;
         Assert.Equal("queued", StatusOf(project, jobId));
 
         var runner = StartRunner(leaseSeconds: 30);
