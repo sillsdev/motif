@@ -18,7 +18,7 @@ motif compose-author-adhoc-prohibition --project language.fwdata --draft <name> 
   --intent '{"kind":"morpheme","first":"<msa-id>","restAnyOf":["<msa-id>","<msa-id>"]}'
 ```
 
-The command stages one prohibition per member, all in the same Proposal, and the Dry Run states each in full. A member that duplicates an existing prohibition, or equals the first, is refused and nothing is staged. Give `rest` or `restAnyOf`, not both.
+The command stages one prohibition per member, all in the same Proposal, and the Dry Run states each in full. A member that duplicates an existing prohibition is refused and nothing is staged. Self-pairs (where the first also appears in the rest) are allowed. Give `rest` or `restAnyOf`, not both.
 
 ## Which side is the first on
 
@@ -28,7 +28,17 @@ The adjacency says where the **first** sits relative to the **rest**, read as th
 - A suffix as the first, a stem as the rest: the stem is to the suffix's left, so the first is on the right of the rest. Use `anywhere`, `somewhere-to-right` or `adjacent-to-right`. With a left adjacency the rule can never match.
 - With several in the rest, they are read left to right.
 
-The Dry Run states the rule as a full sentence, for example "morpheme 'pa-' cannot occur in the same word as bago", or "allomorph 'pa-' cannot occur immediately to the left of bago (the first comes before the rest in the word)", so a reversed direction shows at review. When the first is a prefix and the adjacency points to its right (or a suffix and a left adjacency) and every one of the rest is a stem or the opposite kind of affix, the Dry Run adds a `warning` that the rule can never match and names the adjacency to use; the rule is still staged. The command refuses an unknown morpheme or allomorph, an empty rest, and a prohibition that already exists in the project or earlier in the Draft. It also refuses a first morpheme or allomorph that appears in the rest, because the parser would ban it from every word or ignore the rule. Review the Dry Run and compare Trials before a person Applies the Proposal; the CLI verb always stages a Draft, MCP offers `motif_author_adhoc_prohibition` in the default tool list, and MCP cannot Apply it.
+| Motif `adjacency` | Stored int | FieldWorks `HCLoader` enum | Banned word order (`first = A`, `rest = [B]`) |
+| --- | ---: | --- | --- |
+| `anywhere` | 0 | `Anywhere` | `A` and `B` anywhere in the same word |
+| `somewhere-to-right` | 1 | `SomewhereToLeft` | `B ... A` (`A` is after `B`) |
+| `somewhere-to-left` | 2 | `SomewhereToRight` | `A ... B` (`A` is before `B`) |
+| `adjacent-to-right` | 3 | `AdjacentToLeft` | `B A` (`A` immediately follows `B`) |
+| `adjacent-to-left` | 4 | `AdjacentToRight` | `A B` (`A` immediately precedes `B`) |
+
+Motif names describe where **first** sits relative to **rest**, whereas FieldWorks `HCLoader` enum names describe where **rest** sits relative to **first**. The stored integers match the real parser in every case.
+
+The Dry Run states the rule as a full sentence, for example "morpheme 'pa-' cannot occur in the same word as bago", or "allomorph 'pa-' cannot occur immediately to the left of bago (the first comes before the rest in the word)", so a reversed direction shows at review. When the first is a prefix and the adjacency points to its right (or a suffix and a left adjacency) and every one of the rest is a stem or the opposite kind of affix, the Dry Run adds a `warning` that the rule can never match and names the adjacency to use; the rule is still staged. The command refuses an unknown morpheme or allomorph, an empty rest, and a prohibition that already exists in the project or earlier in the Draft. Self-pairs (such as reduplication bans where `first` also appears in `rest`) are allowed. Review the Dry Run and compare Trials before a person Applies the Proposal; the CLI verb always stages a Draft, MCP offers `motif_author_adhoc_prohibition` in the default tool list, and MCP cannot Apply it.
 
 ## Two entries with the same spelling
 

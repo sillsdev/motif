@@ -162,14 +162,42 @@ public sealed class AuthorAdhocProhibitionComposerTests : IDisposable
     }
 
     [Fact]
-    public void AFirstMorphemeOrAllomorphThatIsAlsoInTheRestIsRefused()
+    public void EveryAdjacencyRoundTripsItsStoredFieldWorksInteger()
+    {
+        var (a, b, _) = Seed();
+        var expected = new (string Name, int Stored)[]
+        {
+            ("anywhere", 0),
+            ("somewhere-to-right", 1),
+            ("somewhere-to-left", 2),
+            ("adjacent-to-right", 3),
+            ("adjacent-to-left", 4),
+        };
+        foreach (var (name, stored) in expected)
+        {
+            var proposal = Proposal(Build("allomorph", a, [b], name));
+            ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "tester", "",
+                SIL.Motif.Contract.Requests.ApplyModes.Person);
+            var created = _cache.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC.Last();
+            Assert.Equal(stored, created.Adjacency);
+        }
+    }
+
+    [Fact]
+    public void AFirstMorphemeOrAllomorphThatIsAlsoInTheRestIsAllowed()
     {
         var (a, b, _) = Seed();
         var msa = Id(a.MorphoSyntaxAnalysesOC.Single());
-        Assert.Equal(RefusalCodes.AdhocProhibitionSelf, Code(() => AuthorAdhocProhibitionComposer.Build(_cache,
-            new("morpheme", msa, [Id(b.MorphoSyntaxAnalysesOC.Single()), msa], "anywhere"))));
-        Assert.Equal(RefusalCodes.AdhocProhibitionSelf, Code(() => AuthorAdhocProhibitionComposer.Build(_cache,
-            new("allomorph", Id(a.LexemeFormOA), [Id(a.LexemeFormOA)], "adjacent-to-left"))));
+        Assert.Single(AuthorAdhocProhibitionComposer.Build(_cache,
+            new("morpheme", msa, [Id(b.MorphoSyntaxAnalysesOC.Single()), msa], "anywhere")));
+        var self = Proposal(AuthorAdhocProhibitionComposer.Build(_cache,
+            new("allomorph", Id(a.LexemeFormOA), [Id(a.LexemeFormOA)], "adjacent-to-left")));
+        ProposalApplier.Apply(_cache, self, ScratchDryRun.Of(_cache, self).Anchor, "tester", "",
+            SIL.Motif.Contract.Requests.ApplyModes.Person);
+        var created = Assert.IsAssignableFrom<IMoAlloAdhocProhib>(
+            Assert.Single(_cache.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC));
+        Assert.Equal(a.LexemeFormOA.Guid, created.FirstAllomorphRA.Guid);
+        Assert.Equal([a.LexemeFormOA.Guid], created.RestOfAllosRS.Select(x => x.Guid));
     }
 
     [Fact]
@@ -215,10 +243,10 @@ public sealed class AuthorAdhocProhibitionComposerTests : IDisposable
     }
 
     [Fact]
-    public void AnAlternativeEqualToTheFirstRefusesTheWholeSetAsSelfProhibition()
+    public void AnAlternativeEqualToTheFirstIsAllowedInRestAnyOf()
     {
         var (a, b, _) = Seed();
-        Assert.Equal(RefusalCodes.AdhocProhibitionSelf, Code(() => AnyOf(a, [b, a])));
+        Assert.Equal(2, AnyOf(a, [b, a]).Count);
     }
 
     [Fact]

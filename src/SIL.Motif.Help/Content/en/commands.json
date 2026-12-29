@@ -1294,8 +1294,10 @@
     "fields": {
       "draft": "The draft name from motif_start_proposal.",
       "target": "Canonical id of one flat allomorph or morpheme prohibition.",
-      "expectedDisabled": "The value the target must currently have.",
-      "disabled": "The explicit Disabled value to write."
+      "expectedDisabled": "The Disabled value the target must currently have when changing Disabled.",
+      "disabled": "The explicit Disabled value to write (given together with expectedDisabled).",
+      "expectedAdjacency": "The adjacency name the target must currently have when changing Adjacency (optional).",
+      "adjacency": "The new adjacency name to write: anywhere, somewhere-to-right, somewhere-to-left, adjacent-to-right or adjacent-to-left."
     },
     "goals": [
       "Turn off a rule that forbids two forms together",

@@ -191,6 +191,22 @@ public sealed class EditAdhocProhibitionComposerTests : IDisposable
         Assert.Empty(ProjectAppliedLog.ReadAll(_cache));
     }
 
+    [Fact]
+    public void EditingAdjacencyUpdatesStoredValueAndChecksExpectedAdjacency()
+    {
+        var rule = CreateAllomorphRule(disabled: false);
+        var mismatch = Assert.Throws<InvalidOperationException>(() => EditAdhocProhibitionComposer.Build(_cache,
+            new EditAdhocProhibitionIntent(Id(rule), ExpectedAdjacency: "adjacent-to-left", Adjacency: "adjacent-to-right")));
+        Assert.Contains("expected Adjacency=4", mismatch.Message, StringComparison.Ordinal);
+
+        var proposal = Proposal(new EditAdhocProhibitionIntent(Id(rule), ExpectedAdjacency: "anywhere", Adjacency: "adjacent-to-left"));
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        var receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
+
+        Assert.Equal(4, rule.Adjacency);
+        Assert.Equal("4", Assert.Single(receipt.ActualEffects).After["value"]);
+    }
+
     private IMoAlloAdhocProhib CreateAllomorphRule(bool disabled)
     {
         var rule = _cache.ServiceLocator.GetInstance<IMoAlloAdhocProhibFactory>().Create();
