@@ -109,12 +109,11 @@ internal static class AffectedRunner
         }
         if (!resolved.Succeeded) return CommandOutcome<AffectedRun>.Refused(resolved.Refusal!);
         using var after = resolved.Value!;
-        using var before = BaselineReadCache.Open(baseline.FwDataPath);
-        using var afterCache = after.OpenRead();
-        var operations = OperationsOf(database, proposalId, before.Cache);
-        if (!operations.Succeeded) return CommandOutcome<AffectedRun>.Refused(operations.Refusal!);
-        var marks = AffectedMarks.Compute(operations.Value!, before.Cache, afterCache.Cache);
-        var universe = AffectedSet.UniverseOf(LcmWordformCorpus.ExtractForms(before.Cache), corpus);
+        var read = ReadWordsAndMarks(database, baseline, proposalId, corpus, after);
+        if (!read.Succeeded) return CommandOutcome<AffectedRun>.Refused(read.Refusal!);
+        var (marks, universe, lowered) = read.Value!;
+        // The waits below have no known end, so no loaded project may outlive the read above.
+        BaselineReadScope.ReleaseActiveCache();
         MarkedScreenRun? screen = null;
         var marksSent = 0;
         if (scope == TrialUniverse.ScopeAll)
@@ -173,15 +172,31 @@ internal static class AffectedRunner
         var baselineBudget = screen is null ? null : BaselineBudgetOf(database, baseline.Token, limits);
         var forced = requireBaselineRows && baselineBudget is { Count: 0 } && screen is { WholeCorpusReason: null } && universe.Count > 0
             ? BaselineRowsMissing : null;
-        // Read while the cache is open, so a later Remeasure needs none.
-        var lowered = screen is null ? null : LowercasedForms(universe, LowercasePass.ForCache(before.Cache));
-        Func<string, string?>? lowercaseOf = lowered is null ? null : form => lowered.GetValueOrDefault(form);
+        Func<string, string?>? lowercaseOf = screen is null ? null : form => lowered.GetValueOrDefault(form);
         var set = AffectedSet.Compute(universe, marks, screen, baselineBudget, lowercaseOf, forced);
         return CommandOutcome<AffectedRun>.Success(new AffectedRun(set, universe, screen, marksSent, after.TracedAgainst, after.BuiltFrom)
         {
             Remeasure = () => AffectedSet.Compute(universe, marks, screen,
                 screen is null ? null : BaselineBudgetOf(database, baseline.Token, limits), lowercaseOf),
         });
+    }
+
+    // Everything the screen and a later Remeasure need from the two loaded projects, as plain data.
+    private sealed record WordsAndMarks(AffectedMarks Marks, IReadOnlyList<UniverseWord> Universe,
+        Dictionary<string, string> Lowered);
+
+    private static CommandOutcome<WordsAndMarks> ReadWordsAndMarks(MotifDatabase database, BaselineRecord baseline,
+        string proposalId, IReadOnlyList<SourceWords> corpus, ProposalAfterGrammar after)
+    {
+        using var before = BaselineReadCache.Open(baseline.FwDataPath);
+        using var afterCache = after.OpenRead();
+        var operations = OperationsOf(database, proposalId, before.Cache);
+        if (!operations.Succeeded)
+            return CommandOutcome<WordsAndMarks>.Refused(operations.Refusal!);
+        var marks = AffectedMarks.Compute(operations.Value!, before.Cache, afterCache.Cache);
+        var universe = AffectedSet.UniverseOf(LcmWordformCorpus.ExtractForms(before.Cache), corpus);
+        return CommandOutcome<WordsAndMarks>.Success(
+            new(marks, universe, LowercasedForms(universe, LowercasePass.ForCache(before.Cache))));
     }
 
     private static Dictionary<string, string> LowercasedForms(IReadOnlyList<UniverseWord> universe, LowercasePass pass)

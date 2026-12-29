@@ -83,6 +83,24 @@ public static class TrialPhaseNames
     /// <summary>The part of the total that no phase names; computed for an answer, never stored.</summary>
     public const string Other = "other";
 
+    /// <summary>A report refresh reading the Trial's retained parses.</summary>
+    public const string Load = "load";
+
+    /// <summary>A report refresh judging each word.</summary>
+    public const string Classify = "classify";
+
+    /// <summary>A report refresh computing the report's digest.</summary>
+    public const string Digest = "digest";
+
+    /// <summary>A report refresh writing the report to the store.</summary>
+    public const string Store = "store";
+
+    /// <summary>A report refresh raising the Alerts.</summary>
+    public const string Alerts = "alerts";
+
+    /// <summary>A report refresh writing its <c>--out</c> file.</summary>
+    public const string WriteOut = "write-out";
+
     /// <summary>The note on a before-side parse that an earlier Trial's result served.</summary>
     public const string Reused = "reused";
 
@@ -91,6 +109,9 @@ public static class TrialPhaseNames
 
     /// <summary>Whether a phase's seconds are already inside another phase, so a total leaves them out.</summary>
     public static bool IsPartOfAnother(string name) => name is ParserOverlap or SecondPassBefore or SecondPassAfter;
+
+    /// <summary>The phases of a report refresh, in the order an answer lists them.</summary>
+    public static IReadOnlyList<string> Refresh { get; } = [Load, Classify, Digest, Store, Alerts, WriteOut];
 
     /// <summary>Every stored phase name, in the order a receipt lists them.</summary>
     public static IReadOnlyList<string> All { get; } =
