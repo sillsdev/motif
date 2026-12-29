@@ -56,7 +56,8 @@ public sealed class ProhibitionMsaCleanupTests(PristineProjectFixture pristine) 
         }
         var projected = EffectProjectionBuilder.Build(dry.ExpectedEffects, proposal);
         Assert.All(projected, effect => Assert.Contains(proposal.Operations[0].OperationId.Value, effect.OperationIds));
-        var receipt = ProposalApplier.Apply(_cache, proposal, dry.Anchor, "cleanup-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
+        var receipt = ProposalApplier.Apply(_cache, proposal, dry.Anchor, "cleanup-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person,
+            dryRunEffects: dry.ExpectedEffects);
         Assert.Equal(dry.EffectDigest, receipt.EffectDigest);
         Assert.False(Exists(_cache, oldId));
         Assert.Equal(!delete, Exists(_cache, ruleId));
@@ -81,7 +82,8 @@ public sealed class ProhibitionMsaCleanupTests(PristineProjectFixture pristine) 
         if (sense)
             NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () => ((ILexEntry)old.Owner).SensesOS[0].MorphoSyntaxAnalysisRA = old);
         else Bundle(old);
-        Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(_cache, proposal, dry.Anchor, "cleanup-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
+        Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(_cache, proposal, dry.Anchor, "cleanup-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person,
+            dryRunEffects: dry.ExpectedEffects));
         Assert.True(old.IsValidObject);
         Assert.Equal(old, rule.FirstMorphemeRA);
     }
@@ -125,7 +127,8 @@ public sealed class ProhibitionMsaCleanupTests(PristineProjectFixture pristine) 
         var proposal = Proposal(rule, replacement, delete, false);
         var dry = ScratchDryRun.Of(_cache, proposal);
         Assert.DoesNotContain(dry.ExpectedEffects, effect => effect.CanonicalId == Id(old) || effect.CanonicalId == Id(bundle));
-        var receipt = ProposalApplier.Apply(_cache, proposal, dry.Anchor, "cleanup-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
+        var receipt = ProposalApplier.Apply(_cache, proposal, dry.Anchor, "cleanup-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person,
+            dryRunEffects: dry.ExpectedEffects);
         Assert.Equal(dry.EffectDigest, receipt.EffectDigest);
         Assert.True(old.IsValidObject);
         Assert.Equal(old, bundle.MsaRA);
@@ -143,7 +146,8 @@ public sealed class ProhibitionMsaCleanupTests(PristineProjectFixture pristine) 
         foreach (var bundle in bundles)
             Assert.Contains(dry.ExpectedEffects, effect => effect.CanonicalId == Id(bundle) && effect.After.Count == 0);
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () => bundles[0].MsaRA = replacement);
-        Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(_cache, proposal, dry.Anchor, "cleanup-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
+        Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(_cache, proposal, dry.Anchor, "cleanup-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person,
+            dryRunEffects: dry.ExpectedEffects));
         Assert.True(old.IsValidObject);
         Assert.True(rule.IsValidObject);
     }
@@ -167,7 +171,8 @@ public sealed class ProhibitionMsaCleanupTests(PristineProjectFixture pristine) 
         var dry = ScratchDryRun.Of(_cache, proposal);
         Assert.Contains(dry.ExpectedEffects, effect => effect.CanonicalId == componentId && effect.After.Count == 0);
         Assert.Contains(dry.ExpectedEffects, effect => effect.CanonicalId == bundleId && effect.After.Count == 0);
-        var receipt = ProposalApplier.Apply(_cache, proposal, dry.Anchor, "cleanup-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
+        var receipt = ProposalApplier.Apply(_cache, proposal, dry.Anchor, "cleanup-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person,
+            dryRunEffects: dry.ExpectedEffects);
         Assert.Equal(dry.EffectDigest, receipt.EffectDigest);
         new FwDataProjectLoader().SavePrivate(_cache);
         using var reopened = new FwDataProjectLoader().LoadScratchCopy(_cache.ProjectId.Path);

@@ -85,6 +85,10 @@ public static class DeletedObjectFootprint
         return roots.Values.ToArray();
     }
 
+    /// <summary>The ids <paramref name="proposal"/>'s operations delete by name, whether or not they exist.</summary>
+    public static HashSet<Guid> Named(LcmCache cache, Proposal proposal) =>
+        proposal.Operations.SelectMany(operation => Deletes(cache, operation)).Select(id => id.ToGuid()).ToHashSet();
+
     private static int[]? MergeSurvivorHvos(LcmCache cache, OperationEnvelope operation, IReadOnlySet<CanonicalId> minted)
     {
         try

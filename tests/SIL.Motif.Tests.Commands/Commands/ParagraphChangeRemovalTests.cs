@@ -163,7 +163,8 @@ public sealed class ParagraphChangeRemovalTests(PristineProjectFixture pristine)
     {
         var proposal = _proposal = Draft(contents);
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        _receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person);
+        _receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person,
+            dryRunEffects: dryRun.ExpectedEffects);
         return dryRun;
     }
 
@@ -197,7 +198,8 @@ public sealed class ParagraphChangeRemovalTests(PristineProjectFixture pristine)
         var annotations = Annotations().Select(item => item.Guid).Order().ToArray();
 
         var refused = Assert.ThrowsAny<ProposalRefusalException>(() =>
-            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person,
+                dryRunEffects: dryRun.ExpectedEffects));
 
         Assert.Equal(RefusalCodes.TextTagBlocksChange, refused.Code);
         Assert.Equal(Two, _paragraph.Contents.Text);
