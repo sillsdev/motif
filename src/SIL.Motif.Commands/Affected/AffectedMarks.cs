@@ -86,7 +86,7 @@ public sealed record OperationMarks(string OperationId, string Kind, OperationDi
 /// </summary>
 public sealed class AffectedMarks
 {
-    private AffectedMarks(IReadOnlyList<OperationMarks> operations) => Operations = operations;
+    internal AffectedMarks(IReadOnlyList<OperationMarks> operations) => Operations = operations;
 
     /// <summary>No operation and so no mark: the marks of a Trial that parses the whole corpus without asking a screen.</summary>
     public static AffectedMarks None => new([]);
@@ -123,15 +123,28 @@ public sealed class AffectedMarks
     /// </summary>
     public static AffectedMarks Compute(IReadOnlyList<OperationEnvelope> operations, LcmCache before, LcmCache after)
     {
-        var context = new MarkContext(before, after);
-        return new AffectedMarks(MergeEnvironmentQueries([.. operations.Select(operation => MarkRules.Mark(operation, context))]));
+        OperationMarks[] Mark(bool keepNamedClasses)
+        {
+            var context = new MarkContext(before, after) { KeepNamedClasses = keepNamedClasses };
+            return [.. operations.Select(operation => MarkRules.Mark(operation, context))];
+        }
+
+        var marked = Mark(keepNamedClasses: false);
+        // PanGloss judges a Proposal's environments together, so none may be split off into its own query.
+        if (marked.Any(EnvironmentsOnly) && marked.Any(op => NamesAnEnvironment(op) && !EnvironmentsOnly(op)))
+            marked = Mark(keepNamedClasses: true);
+        return new AffectedMarks(MergeEnvironmentQueries(marked));
     }
+
+    private static bool EnvironmentsOnly(OperationMarks op) => op.Query is { } query &&
+        query.Before.Concat(query.After).All(item => item.Kind == MarkKinds.Wire(MarkKind.Environment));
+
+    private static bool NamesAnEnvironment(OperationMarks op) => op.Query is { } query &&
+        query.Before.Concat(query.After).Any(item => item.Kind == MarkKinds.Wire(MarkKind.Environment));
 
     // Environment-only marks share one query: PanGloss judges a query's environments jointly.
     private static IReadOnlyList<OperationMarks> MergeEnvironmentQueries(OperationMarks[] marked)
     {
-        static bool EnvironmentsOnly(OperationMarks op) => op.Query is { } query &&
-            query.Before.Concat(query.After).All(item => item.Kind == MarkKinds.Wire(MarkKind.Environment));
         var group = marked.Where(EnvironmentsOnly).ToArray();
         if (group.Length < 2) return marked;
         static IReadOnlyList<MarkedObject> Union(IEnumerable<IReadOnlyList<MarkedObject>> sides) => [.. sides.SelectMany(side => side)

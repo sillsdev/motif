@@ -469,7 +469,10 @@
         "decision": { "type": "string" },
         "line": { "type": "string" },
         "parseSeconds": { "type": ["number", "null"] },
-        "screenSeconds": { "type": ["number", "null"] }
+        "screenSeconds": { "type": ["number", "null"] },
+        "class": { "type": "string" },
+        "share": { "type": "number" },
+        "skips": { "type": "integer", "minimum": 1 }
       },
       "required": ["decision", "line", "parseSeconds", "screenSeconds"],
       "additionalProperties": false

@@ -17,6 +17,9 @@ internal sealed class MarkContext(LcmCache before, LcmCache after)
 
     public LcmCache After { get; } = after;
 
+    /// <summary>Whether a natural class an operation only names stays in its query even when it did not change.</summary>
+    public bool KeepNamedClasses { get; init; }
+
     public IEnumerable<LcmCache> Sides => [Before, After];
 }
 
@@ -44,6 +47,9 @@ internal sealed class Collector
 
     public List<string> Inert { get; } = [];
 
+    /// <summary>The natural classes whose referrers were followed, as opposed to classes an operation only names.</summary>
+    public HashSet<Guid> FollowedClasses { get; } = [];
+
     public HashSet<string> Words { get; } = new(StringComparer.Ordinal);
 
     /// <summary>True when the walk reached a Grammar Guide section's StText: its prose names no corpus word.</summary>
@@ -58,6 +64,8 @@ internal sealed class Collector
         var key = (kind, id);
         _marks[key] = !mayBeAbsent || (_marks.TryGetValue(key, out var firm) && firm);
     }
+
+    public void Remove(MarkKind kind, Guid id) => _marks.Remove((kind, id));
 }
 
 /// <summary>
@@ -556,6 +564,48 @@ internal static class ObjectMarks
         if (found.Marks.Count + found.Unmarkable.Count == before) found.Inert.Add("a context no environment or rule refers to is read by no parse");
     }
 
+    /// <summary>
+    /// Takes out each natural class an operation only names and both grammars hold alike, where an environment or
+    /// phonological rule that names it is marked too: that mark reaches the changed words, the class every user of it.
+    /// </summary>
+    public static void DropUnchangedNamedClasses((LcmCache Cache, Collector Found)[] sides)
+    {
+        var marks = sides.SelectMany(side => side.Found.Marks.Keys).ToHashSet();
+        foreach (var (kind, id) in marks)
+            if (kind == MarkKind.NaturalClass && id is { } classId && !sides.Any(side => side.Found.FollowedClasses.Contains(classId)) &&
+                sides.Any(side => NamedByAMarked(side.Cache, classId, marks)) &&
+                ReadClass(sides[0].Cache, classId) is { } before && before == ReadClass(sides[1].Cache, classId))
+                foreach (var side in sides) side.Found.Remove(kind, classId);
+    }
+
+    private static bool NamedByAMarked(LcmCache cache, Guid classId, IEnumerable<(MarkKind Kind, Guid? Id)> marks)
+    {
+        var objects = cache.ServiceLocator.ObjectRepository;
+        if (!objects.TryGetObject(classId, out var obj) || obj is not IPhNaturalClass naturalClass) return false;
+        var labels = UnusedObjects.Labels(naturalClass).ToHashSet(StringComparer.Ordinal);
+        var rules = naturalClass.ReferringObjects
+            .Select(referrer => (referrer as ICmObject)?.OwnerOfClass<IPhSegmentRule>()?.Guid).OfType<Guid>().ToHashSet();
+        return marks.Any(mark => mark.Id is { } id && (mark.Kind == MarkKind.PhonRule ? rules.Contains(id)
+            : mark.Kind == MarkKind.Environment && objects.TryGetObject(id, out var marked) &&
+                marked is IPhEnvironment environment &&
+                UnusedObjects.BracketedNames(environment.StringRepresentation?.Text).Any(labels.Contains)));
+    }
+
+    // What environment strings and rules read of a class; null when it is absent or of a shape not compared.
+    private static string? ReadClass(LcmCache cache, Guid id)
+    {
+        if (!cache.ServiceLocator.ObjectRepository.TryGetObject(id, out var obj) || obj is not IPhNaturalClass naturalClass) return null;
+        IEnumerable<string>? members = naturalClass switch
+        {
+            IPhNCSegments segments => segments.SegmentsRC.Select(segment => segment.Guid.ToString("D")),
+            IPhNCFeatures { FeaturesOA: { } features } when features.FeatureSpecsOC.All(spec => spec is IFsClosedValue) =>
+                features.FeatureSpecsOC.Cast<IFsClosedValue>().Select(value => $"{value.FeatureRA?.Guid}={value.ValueRA?.Guid}"),
+            _ => null,
+        };
+        return members is null ? null : string.Join('\n', UnusedObjects.Labels(naturalClass).Order(StringComparer.Ordinal)
+            .Append(naturalClass.ClassName).Concat(members.Order(StringComparer.Ordinal)));
+    }
+
     private static bool NamedByAnEnvironment(LcmCache cache, IPhNaturalClass naturalClass)
     {
         var labels = UnusedObjects.Labels(naturalClass).ToHashSet(StringComparer.Ordinal);
@@ -572,6 +622,7 @@ internal static class ObjectMarks
         }
         found.Add(MarkKind.NaturalClass, naturalClass.Guid);
         if (shallow) return;
+        found.FollowedClasses.Add(naturalClass.Guid);
         foreach (var referrer in naturalClass.ReferringObjects)
         {
             var followed = false;

@@ -183,7 +183,8 @@ internal static class AffectedSubject
             header["affected"]!["wholeCorpusDetail"] = unmarkableDetail;
         if (fallbacks.Count > 0) header["fallbacks"] = fallbacks;
         if (screen?.Cost is { } cost)
-            header["screenCost"] = System.Text.Json.JsonSerializer.SerializeToNode(cost, SIL.Motif.Contract.MotifJson.CreateOptions());
+            header["screenCost"] = System.Text.Json.JsonSerializer.SerializeToNode(cost with { Class = null, Share = null, Skips = null },
+                SIL.Motif.Contract.MotifJson.CreateOptions());
         if (screen?.FailureDetail is { Length: > 0 } detail) header["screenDetail"] = detail;
         if (screen is { EnvGates.Count: > 0 })
             header["envGate"] = new JsonArray([.. screen.EnvGates.Select(gate => (JsonNode)new JsonObject

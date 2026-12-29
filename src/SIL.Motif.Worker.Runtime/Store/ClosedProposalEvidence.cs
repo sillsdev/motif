@@ -99,8 +99,9 @@ internal static class ClosedProposalEvidence
         var active = new HashSet<string>(StringComparer.Ordinal);
         var jobIds = new HashSet<string>(StringComparer.Ordinal);
         var owners = new HashSet<string>(StringComparer.Ordinal);
-        // The project's screen rule has no memory but this job's row, so it stays as an active job does.
-        if (JobRepository.ScreenRecordsNewestFirst(connection, transaction).FirstOrDefault() is { } screened)
+        // The project's screen rule has no memory but these jobs' rows, so the newest of each class stays.
+        foreach (var screened in JobRepository.ScreenRecordsNewestFirst(connection, transaction)
+                     .DistinctBy(record => record.Affected.ScreenCost?.Class))
             active.Add(screened.JobId);
         using (var jobs = connection.CreateCommand())
         {

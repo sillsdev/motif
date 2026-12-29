@@ -6,7 +6,7 @@
 2. `motif dry-run --project <p>.fwdata <proposalId>`. Read the effects and any refusal before going on.
    MCP `motif_dry_run` (default).
 3. `motif trial --project <p>.fwdata <proposalId>` runs until it ends and measures the Proposal's Affected Set and a seeded canary, or the whole
-   corpus unless the project's last screen cost under half of parsing every word (`screen-skipped:cost`);
+   corpus when the project's figures say finding the set costs more than it saves (`screen-skipped:cost`);
    `--scope affected` always finds the set and `--scope all` measures the whole corpus. MCP `motif_trial` (default). Refused with `baseline.missing`:
    `motif baseline capture --project <p>.fwdata`, then run the Trial again.
 4. Read the report with `motif proposal trial --project <p>.fwdata <proposalId>` (an 8 KB summary: red flags,

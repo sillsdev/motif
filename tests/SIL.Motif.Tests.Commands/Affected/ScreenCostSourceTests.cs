@@ -82,6 +82,8 @@ public sealed class ScreenCostSourceTests(PristineProjectFixture pristine)
 
         Assert.Equal([TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(2)], invoker.Calls.Select(call => call.Cap!.Value));
         Assert.Equal("screen-stopped:cost", run.WholeCorpusReason);
+        // The side that finished contributes nothing: a stopped screen is no answer for any word.
+        Assert.Empty(run.Words);
         Assert.False(budget.Exceeded);
     }
 

@@ -337,11 +337,29 @@ public sealed class ClosedProposalEvidenceTests : IDisposable
         Assert.Empty(JobRepository.ScreenRecordsNewestFirst(connection));
     }
 
-    private void Screened(Seeded seeded, string createdUtc) => Execute(
+    [Fact]
+    public void TheNewestScreenedTrialOfEachClassStays()
+    {
+        var lexical = Seed("applied");
+        Screened(lexical, "2026-01-01T00:00:00Z", TrialScreenCost.Lexical);
+        var grammar = Seed("rejected");
+        Screened(grammar, "2026-01-02T00:00:00Z", TrialScreenCost.Grammar);
+
+        Evict();
+        ClosedProposalEvidence.SweepFiles(_database);
+
+        Assert.True(lexical.Survives(this));
+        Assert.True(grammar.Survives(this));
+    }
+
+    private void Screened(Seeded seeded, string createdUtc, string? markClass = null) => Execute(
         $"UPDATE Jobs SET CreatedUtc = '{createdUtc}' WHERE JobId = '{seeded.Job}';" +
         "UPDATE JobPayloads SET InputJson = json_set(InputJson, '$.affected', json('" +
         JsonSerializer.Serialize(new TrialAffected("auto", TrialUniverse.Affected, 1, 2, "sha256:d", null, [],
-            new TrialAffectedMarks(1, 1, 0), new TrialAffectedScreen(ScreenRecords.Backend, 1)), MotifJson.CreateOptions()) +
+            new TrialAffectedMarks(1, 1, 0), new TrialAffectedScreen(ScreenRecords.Backend, 1))
+        {
+            ScreenCost = markClass is null ? null : new TrialScreenCost(TrialScreenCost.Screened, "line", 1, null) { Class = markClass },
+        }, MotifJson.CreateOptions()) +
         $"')) WHERE JobId = '{seeded.Job}';");
 
     private ClosedEvidenceEviction Evict(bool fullPass = false)
