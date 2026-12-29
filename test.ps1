@@ -847,7 +847,11 @@ $jobs = foreach ($run in $testRuns) {
         $arguments += @('--environment', ('"TESTINGPLATFORM_TELEMETRY_OPTOUT={0}"' -f $env:TESTINGPLATFORM_TELEMETRY_OPTOUT))
         $arguments += @('--environment', ('"MOTIF_TEST_STDIN_TOKEN={0}"' -f $inputToken))
         # RunSettings arguments follow a literal -- and must come last; xUnit hands them to the sharded framework.
-        if ($threads -gt 0) { $arguments += @('--', ('xUnit.MaxParallelThreads={0}' -f $threads)) }
+        $runSettings = @()
+        if ($threads -gt 0) { $runSettings += ('xUnit.MaxParallelThreads={0}' -f $threads) }
+        # Slow tests run one at a time: they share the host's heap limit, so a neighbour would change their figures.
+        if ($env:MOTIF_SLOW_SCALE -eq '1') { $runSettings += 'xUnit.ParallelizeTestCollections=false' }
+        if ($runSettings.Count -gt 0) { $arguments += @('--') + $runSettings }
         # Without -NoNewWindow, Start-Process gives every project its own console window for the whole run.
         $command = 'dotnet'
         if ($countingPython) {

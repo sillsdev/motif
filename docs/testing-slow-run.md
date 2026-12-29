@@ -11,6 +11,10 @@ The run selects the whole `Category=SlowScale` trait in the Worker and Contract 
 tests, so the Difference measurement below stays out. `./test.ps1 -All` does not set `MOTIF_SLOW_SCALE`, so these
 report as skipped there.
 
+Slow tests run one at a time (`test.ps1` turns xUnit's collection parallelism off under `MOTIF_SLOW_SCALE=1`):
+tests in one process share the heap limit that loading a project sets, so neighbours would change each other's
+figures and failures. The Trial of 10,000 approvals also has a selection of its own, so its peak memory is its own.
+
 The two named Commands tests:
 
 | Test | What it pins |

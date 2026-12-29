@@ -16,6 +16,7 @@ using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Store;
 using SIL.Motif.Commands.Requests;
@@ -199,21 +200,59 @@ public sealed class SourceApprovalTests(PristineProjectFixture pristine, SourceA
         FakeParser.WriteGrammarDigest(parser, new string('b', 64));
         await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(Root(world.Path), parser));
 
+        // Linux restarts the peak working set here, so the figure is the Trial's and not the staging's.
+        if (HostPlatform.IsLinux) File.WriteAllText("/proc/self/clear_refs", "5");
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         var before = GC.GetTotalAllocatedBytes();
         var jobId = await DraftTrials.RunAsync(world.Path, draftId, ["lamp"], runner);
         var allocated = GC.GetTotalAllocatedBytes() - before;
         await runner.WhenIdleAsync();
+        var seconds = clock.Elapsed.TotalSeconds;
+        var peak = System.Diagnostics.Process.GetCurrentProcess().PeakWorkingSet64;
 
         using var database = ProjectMotifDatabase.Open(world.Path);
         var input = new JobRepository(database).Get(jobId)!.InputJson;
         var content = TrialJobInput.Parse(input).Load(database).Proposal.ProposalJson;
         var stored = Directory.GetFiles(database.FullPath + ".job-inputs", "*.proposal.json.gz")
             .Sum(file => new FileInfo(file).Length);
-        output.WriteLine($"10,000 approvals: Proposal {Encoding.UTF8.GetByteCount(content)} bytes, " +
-            $"{JsonSerializer.SerializeToUtf8Bytes(content).Length} as a JSON string; job input {input.Length}; " +
+        // This process has a Motif command's heap limit once it loads a project, so write no second copy.
+        output.WriteLine($"10,000 approvals: Proposal {Encoding.UTF8.GetByteCount(content)} bytes; job input {input.Length}; " +
             $"stored content {stored}; Trial allocated {allocated} bytes, " +
-            $"peak working set {System.Diagnostics.Process.GetCurrentProcess().PeakWorkingSet64} bytes.");
+            $"took {seconds:F1} s; peak working set {peak} bytes; heap limit {MemoryBudget.LimitBytes} bytes.");
         Assert.InRange(input.Length, 1, 4_000);
+    }
+
+    [Fact]
+    public void AQueuedDryRunOrTrialInputHoldsAsMuchForManyApprovalsAsForFew()
+    {
+        // Verses of 5 and then 50 words: 10 approvals and then 100.
+        (int DryRun, int Trial) Queued(int words)
+        {
+            var world = World_(usfm: Repeated("lamp", chapters: 1, verses: 2, words: words));
+            Assert.Equal(2 * words, Stage(world, "MAT 1:1#1", world.LampA, bulk: true).Approved);
+            var version = MotifProductVersion.CurrentText;
+            var draftId = PendingChanges.Load(new PendingChangesRequest(world.Path, version)).Value!.DraftId!;
+            var parser = FakeParser.Copy(Path.Combine(Path.GetDirectoryName(world.Path)!, "fake-parser"));
+            FakeParser.WriteGrammarDigest(parser, new string('b', 64));
+            var trial = TrialWorkflow.Enqueue(new EnqueueTrialRequest(world.Path, version, draftId, Words: ["lamp"]),
+                Root(world.Path), parser, BaselineMode.BestEffort, CancellationToken.None);
+            Assert.True(trial.Succeeded, trial.Refusal?.Message);
+            var dryRun = JobCommands.EnqueueDryRun(new EnqueueDryRunRequest(world.Path, version, draftId));
+            Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
+
+            using var database = ProjectMotifDatabase.Open(world.Path);
+            var jobs = new JobRepository(database);
+            int Bytes(string jobId) => Encoding.UTF8.GetByteCount(jobs.Get(jobId)!.InputJson);
+            return (Bytes(dryRun.Value!.JobId), Bytes(trial.Value!.Job.JobId));
+        }
+        var few = Queued(5);
+        var many = Queued(50);
+        output.WriteLine($"Job input bytes for 10 and 100 approvals: Dry Run {few.DryRun}, {many.DryRun}; " +
+            $"Trial {few.Trial}, {many.Trial}.");
+
+        // Only folder names and timestamps may differ; one approval alone is several hundred bytes.
+        Assert.InRange(many.DryRun - few.DryRun, -100, 100);
+        Assert.InRange(many.Trial - few.Trial, -100, 100);
     }
 
     [Fact]

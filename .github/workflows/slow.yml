@@ -67,7 +67,9 @@ jobs:
             # Query scale tests.
             @{ Project = 'SIL.Motif.Tests.Cli'; Filter = 'Category=SlowScale' }
             @{ Project = 'SIL.Motif.Tests.Worker'; Filter = 'Category=SlowScale' }
-            @{ Project = 'SIL.Motif.Tests.Commands'; Filter = 'FullyQualifiedName~SourcePassageQueryTests.CebSizedIndexReportsWarmPageAndPendingPublicationCosts|FullyQualifiedName~SourceApprovalTests.TenThousandApprovalsInOneApplyDoLinearWork|FullyQualifiedName~SourceApprovalTests.ATrialOfTenThousandApprovalsIsQueuedAndRunWithoutCopyingTheProposal|FullyQualifiedName~WordsParseOutScaleTests.PlusParseOutStreamsTwoHundredEightyThousandTypesWellBelowBudget|FullyQualifiedName~TrialWriteBudgetTests.HundredThousandWordTrialWritesUnderTenMegabytesWithFullReaderAndCompactionParity|FullyQualifiedName~StorePruneCommandTests.TwentyApplyCyclesLeaveABoundedWorkerRoot|FullyQualifiedName~HypothesisCommandsTests.EveryLookupSeeksAnIndexAndStaysFastOnTenThousandHypotheses|FullyQualifiedName~ProposalDifferenceCommandsTests.ListingTwoThousandWordsAgainChoosesTheSameWords|FullyQualifiedName~ProposalDifferenceCommandsTests.EveryCountOnSixThousandWordsSaysHowManyOfItsWordsAreListed|FullyQualifiedName~ProposalDifferenceCommandsTests.TheSummaryOfSixThousandVariedAndLimitedWordsStaysUnderEightKilobytes|FullyQualifiedName~ProposalDifferenceCommandsTests.ASourceValidatedSummaryOverTwoThousandWordsStaysSmall|FullyQualifiedName~ProposalListScaleTests.ListingAProjectWithManyLargeProposalsFinishes|FullyQualifiedName~LargeLaneScaleTests.ADryRunTrialAndApplyOfALargeLanesDraft' }
+            @{ Project = 'SIL.Motif.Tests.Commands'; Filter = 'FullyQualifiedName~SourcePassageQueryTests.CebSizedIndexReportsWarmPageAndPendingPublicationCosts|FullyQualifiedName~SourceApprovalTests.TenThousandApprovalsInOneApplyDoLinearWork|FullyQualifiedName~WordsParseOutScaleTests.PlusParseOutStreamsTwoHundredEightyThousandTypesWellBelowBudget|FullyQualifiedName~TrialWriteBudgetTests.HundredThousandWordTrialWritesUnderTenMegabytesWithFullReaderAndCompactionParity|FullyQualifiedName~StorePruneCommandTests.TwentyApplyCyclesLeaveABoundedWorkerRoot|FullyQualifiedName~HypothesisCommandsTests.EveryLookupSeeksAnIndexAndStaysFastOnTenThousandHypotheses|FullyQualifiedName~ProposalDifferenceCommandsTests.ListingTwoThousandWordsAgainChoosesTheSameWords|FullyQualifiedName~ProposalDifferenceCommandsTests.EveryCountOnSixThousandWordsSaysHowManyOfItsWordsAreListed|FullyQualifiedName~ProposalDifferenceCommandsTests.TheSummaryOfSixThousandVariedAndLimitedWordsStaysUnderEightKilobytes|FullyQualifiedName~ProposalDifferenceCommandsTests.ASourceValidatedSummaryOverTwoThousandWordsStaysSmall|FullyQualifiedName~ProposalListScaleTests.ListingAProjectWithManyLargeProposalsFinishes|FullyQualifiedName~LargeLaneScaleTests.ADryRunTrialAndApplyOfALargeLanesDraft' }
+            # Alone in its test host, so its peak memory is its own.
+            @{ Project = 'SIL.Motif.Tests.Commands'; Name = 'approvals-trial'; Filter = 'FullyQualifiedName~SourceApprovalTests.ATrialOfTenThousandApprovalsIsQueuedAndRunWithoutCopyingTheProposal' }
             @{ Project = 'SIL.Motif.Tests.Contract'; Filter = 'Category=SlowScale' }
           )
           $kept = 'bin/slow-results'
@@ -76,7 +78,7 @@ jobs:
             Write-Host "==> $($selection.Project) $($selection.Filter)"
             ./test.ps1 -Configuration Release -SkipBuild -All -Project $selection.Project -Filter $selection.Filter
             if ($LASTEXITCODE -ne 0) { $failed = $true }
-            $destination = Join-Path $kept $selection.Project
+            $destination = Join-Path $kept ($selection.Name ?? $selection.Project)
             New-Item -ItemType Directory -Force $destination | Out-Null
             Copy-Item -Path (Join-Path $env:MOTIF_TEST_RESULTS_ROOT 'test-results/*') -Destination $destination -Recurse -Force
           }
