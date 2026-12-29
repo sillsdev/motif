@@ -203,7 +203,7 @@ public static class MotifPublicationCheck
         var number = record.Elements("Custom").FirstOrDefault(custom => (string?)custom.Attribute("name") == "MotifIssueNumber")
             ?.Value.Trim() ?? "";
         return new MotifPublishedIssue(number.Length > 0 ? "BI-" + number : Guid(record),
-            record.Element("Title")?.Value ?? "", other.Distinct(StringComparer.Ordinal).ToList(), number.Length > 0)
+            record.Element("Title")?.Value.Trim() ?? "", other.Distinct(StringComparer.Ordinal).ToList(), number.Length > 0)
         {
             Record = System.Guid.Parse(Guid(record)),
             Description = description,

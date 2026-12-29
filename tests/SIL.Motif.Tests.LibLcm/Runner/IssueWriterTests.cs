@@ -122,6 +122,24 @@ public sealed class IssueWriterTests : IDisposable
             StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ATitleIsReadWithoutTheBlankLinesAroundIt()
+    {
+        var project = NewProject();
+        Add(project, "One");
+        var loader = new FwDataProjectLoader();
+        using (var cache = FwDataProjectLoader.AdoptPrivateProject(loader.LoadCache(project)))
+        {
+            var issue = Assert.Single(MotifIssueReader.Read(cache).All);
+            var record = cache.ServiceLocator.GetInstance<IRnGenericRecRepository>().GetObject(issue.Guid);
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                record.Title = TsStringUtils.MakeString("\n\nOne\n", cache.DefaultAnalWs));
+            loader.Save(cache, project);
+        }
+
+        Assert.Equal("One", Show(project, "BI-1").Title);
+    }
+
     private void Renumber(string project, string id, string number)
     {
         var loader = new FwDataProjectLoader();
