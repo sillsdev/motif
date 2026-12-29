@@ -214,6 +214,7 @@ public static class ProposalApplier
         using (var undoHelper = new UndoableUnitOfWorkHelper(actionHandler, "Motif apply", "Motif apply"))
         {
             var processBefore = AffixProcessSnapshots.Read(cache);
+            var segmentsBefore = RemovedSegmentEffects.Read(cache, proposal);
             var ruleTextBefore = PhonologicalRuleTextEffects.Read(cache);
             var operationIndex = 0;
             var answerEffectIndexes = new HashSet<int>();
@@ -238,6 +239,7 @@ public static class ProposalApplier
             InflFeatsSemanticValidator.ValidateProposal(cache, proposal.Operations);
             AffixProcessSnapshots.AppendGraphEffects(processBefore, cache, effects);
             PhonologicalRuleTextEffects.Append(ruleTextBefore, cache, effects);
+            RemovedSegmentEffects.Append(segmentsBefore, cache, effects);
             ProhibitionMsaCleanup.ValidateSlots(proposal, effects);
 
             // The host's last look at the after-state; a refusal thrown here rolls the unit of work back.

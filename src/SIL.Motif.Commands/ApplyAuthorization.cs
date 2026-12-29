@@ -192,12 +192,8 @@ internal static class ApplyAuthorization
             GdrReader.List(cache).Select(item => item.Id).ToHashSet(StringComparer.Ordinal)));
         var exemptionReason = boundDryRun is null
             ? null
-            : JudgmentOnlyProposalReadiness.ExemptionFor(content, boundDryRun.ExpectedEffects) ??
-                ProseOnlyProposalReadiness.ExemptionFor(content, boundDryRun.ExpectedEffects, operation =>
-                    operation.Target is { } target && gdrTitles.Value.Contains(target.Value)) ??
-                SourceOnlyProposalReadiness.ExemptionFor(content, boundDryRun.ExpectedEffects) ??
-                WritingSystemAddOnlyReadiness.ExemptionFor(content, boundDryRun.ExpectedEffects) ??
-                (ActiveParserOnlyProposal.Matches(content.Operations) ? ActiveParserOnlyProposal.ExemptionReason : null);
+            : ProposalReadinessExemption.For(content, boundDryRun.ExpectedEffects, operation =>
+                operation.Target is { } target && gdrTitles.Value.Contains(target.Value));
         var changedWords = ProposalCommands.ChangedWords(content);
 
         // The current Assessment and whether it sits on the current Baseline do not depend on the candidate.

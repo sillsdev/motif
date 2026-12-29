@@ -5,6 +5,7 @@ using SIL.Motif.Contract.Model;
 using SIL.Motif.Model.Effects;
 using SIL.Motif.Runner.Composers;
 using SIL.Motif.Runner.DryRun;
+using SIL.Motif.Runner.Snapshotting;
 
 namespace SIL.Motif.Runner.Operations;
 
@@ -17,6 +18,7 @@ internal static class DryRunWarnings
     /// <summary>Every type that adds <see cref="ExpectedEffect.WarningField"/> effects, in the order <see cref="Append"/> runs them.</summary>
     internal static readonly IReadOnlyList<Type> Producers =
     [
+        typeof(RemovedSegmentEffects),
         typeof(AffixProcessSemanticValidator),
         typeof(DerivationalFeedWarnings),
         typeof(InflectionClassStrandWarnings),
@@ -55,8 +57,11 @@ internal static class DryRunWarnings
     internal static void Append(LcmCache cache, IReadOnlyList<OperationEnvelope> operations, BaselineParseUse? baselineParse,
         Dictionary<Guid, (Guid Entry, string Name)> formOwnersBefore, Dictionary<Guid, (List<Guid> Chain, List<Guid> Subtree)> reachBefore,
         Dictionary<(Guid Msa, string Side), MsaCategoryChangeWarnings.Before> categoryBefore,
-        Dictionary<Guid, CompoundRuleDeleteWarnings.Before> compoundRulesBefore, List<ExpectedEffect> effects)
+        Dictionary<Guid, CompoundRuleDeleteWarnings.Before> compoundRulesBefore,
+        IReadOnlyList<(Guid Paragraph, IReadOnlyList<RemovedSegmentEffects.Segment> Segments)> segmentsBefore,
+        List<ExpectedEffect> effects)
     {
+        RemovedSegmentEffects.Append(segmentsBefore, cache, effects);
         AffixProcessSemanticValidator.AppendUnparsedShapeWarnings(cache, operations, effects);
         DerivationalFeedWarnings.Append(cache, operations, effects);
         InflectionClassStrandWarnings.Append(cache, operations, effects);

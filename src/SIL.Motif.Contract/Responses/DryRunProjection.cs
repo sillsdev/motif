@@ -73,4 +73,7 @@ public static class DryRunWarningMarkers
     /// <c>blockedId</c>, <c>blockedBy</c>, <c>blockedById</c>, <c>cause</c> and <c>nextSteps</c> (runnable commands).
     /// </summary>
     public const string AlternateFormBlocked = "dry-run.alternate-form-blocked";
+
+    /// <summary>Opens the warning for removed segments that hold a translation, a note or a chosen analysis.</summary>
+    public const string RemovedSegmentWork = "dry-run.removed-segment-work";
 }
