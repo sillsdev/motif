@@ -160,6 +160,14 @@ public static class TrialReviewTextRenderer
         if (report.Limitations.Count != 0 || report.Summary.Incomplete.EvidenceGapCount != 0)
             text.AppendLine("Some comparisons could not be made; see Incomplete and limitations.");
         text.AppendLine("Wordforms: " + Coverage(report.Summary.Wordforms.Before) + " before; " + Coverage(report.Summary.Wordforms.After) + " after");
+        if (report.Summary.Wordforms.DeclaredOnly is { Count: > 0 } declaredOnly)
+        {
+            var noun = declaredOnly.Count == 1 ? "word" : "words";
+            var parsed = declaredOnly.BeforeParsed == declaredOnly.AfterParsed
+                ? $"{Count(declaredOnly.AfterParsed)} parsed"
+                : $"{Count(declaredOnly.BeforeParsed)} before, {Count(declaredOnly.AfterParsed)} after parsed";
+            text.AppendLine($"{Count(declaredOnly.Count)} more {noun} only this Trial's declarations name, {parsed}.");
+        }
         text.AppendLine("Sampled tokens: " + Coverage(report.Summary.SampledTokens.Before) + " before; " + Coverage(report.Summary.SampledTokens.After) + " after");
         text.AppendLine("Paradigm cells: " + Coverage(report.Summary.ParadigmCells.Before) + " before; " + Coverage(report.Summary.ParadigmCells.After) + " after");
         if (report.Summary.Gains is { } gains) AppendGains(text, gains);

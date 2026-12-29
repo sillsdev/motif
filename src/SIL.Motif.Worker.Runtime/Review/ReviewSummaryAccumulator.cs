@@ -29,6 +29,8 @@ public sealed class ReviewSummaryAccumulator
     private readonly Counter _tokenBefore = new(), _tokenAfter = new();
     private readonly Dictionary<string, (bool? Before, bool? After, bool BeforePartial, bool AfterPartial)> _words =
         new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (bool? Before, bool? After, bool BeforePartial, bool AfterPartial)> _declaredOnlyWords =
+        new(StringComparer.Ordinal);
     private readonly ReviewWordIdentity _identity;
     private readonly HashSet<string> _incompleteWords = new(StringComparer.Ordinal);
     private readonly Dictionary<(string Set, string Cell), (bool? Before, bool? After, bool BeforePartial, bool AfterPartial)> _cells = [];
@@ -74,7 +76,9 @@ public sealed class ReviewSummaryAccumulator
         var observed = (Before: ReviewCoverage.Observed(item.Before), After: ReviewCoverage.Observed(item.After),
             BeforePartial: item.Before.Completion != Completion.Complete,
             AfterPartial: item.After.Completion != Completion.Complete);
-        _words[word] = _words.TryGetValue(word, out var seen)
+        // Declared-only words stay out of Wordforms coverage and requested so Trials on the same lists compare.
+        var bucket = item.DeclaredOnly ? _declaredOnlyWords : _words;
+        bucket[word] = bucket.TryGetValue(word, out var seen)
             ? (Merge(seen.Before, observed.Before), Merge(seen.After, observed.After),
                 seen.BeforePartial || observed.BeforePartial, seen.AfterPartial || observed.AfterPartial)
             : observed;
@@ -209,6 +213,10 @@ public sealed class ReviewSummaryAccumulator
             _incompleteCells.Count, _sets.Count)
         {
             Words = _words.Count,
+            DeclaredOnly = _declaredOnlyWords.Count == 0 ? null : new DeclaredOnlySummary(
+                _declaredOnlyWords.Count,
+                _declaredOnlyWords.Values.Count(value => value.Before == true),
+                _declaredOnlyWords.Values.Count(value => value.After == true)),
             AttestedGained = _gained.Count(_attestedWords.Contains),
             GeneratedGained = _gained.Count(word => !_attestedWords.Contains(word)),
             ApprovedExpected = _approvedIdentityIncomplete ? null : _approvedExpectations.Count,
@@ -396,6 +404,8 @@ public sealed record ReviewAccumulatedFacts(Coverage WordBefore, Coverage WordAf
 {
     /// <summary>Different words measured: a spelling in one writing system counts once.</summary>
     public long Words { get; init; }
+    /// <summary>Words named only by this Trial's declaration files, kept out of <see cref="Words"/> and coverage; null when none.</summary>
+    public DeclaredOnlySummary? DeclaredOnly { get; init; }
     /// <summary>Words that gain a parse and are in the texts or carry an approved analysis.</summary>
     public long AttestedGained { get; init; }
     /// <summary>Words that gain a parse and are neither in the texts nor approved: synthetic probes.</summary>

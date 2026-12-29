@@ -771,4 +771,44 @@ public sealed class ReviewInputArtifactsTests : IDisposable
             if (Directory.Exists(linkDir)) Directory.Delete(linkDir);
         }
     }
+
+    [Fact]
+    public void RoundTripsDeclaredOnlyFlagInUnresolvedCatalogAndExtraCases()
+    {
+        var cases = new List<ReviewPlannedCase>();
+        for (var i = 0; i < ReviewInputCatalog.MinWordCatalogCount + 2; i++)
+        {
+            var word = $"ghost{i:00}";
+            var wk = CaptureHash(new { unresolved = word });
+            cases.Add(new ReviewPlannedCase(OrdinaryCaseKey(wk), wk, word, null, null, [], [])
+            {
+                DeclaredOnly = i % 3 == 0,
+            });
+        }
+        cases.Sort((a, b) => StringComparer.Ordinal.Compare(a.CaseKey, b.CaseKey));
+        var artifact = new ReviewInputArtifact(
+            new FrozenReviewInputs("project", CanonicalId.Mint("proposal/").Value, "sha256:scope", "sha256:manifest",
+                "sha256:parser", [], [], cases),
+            new Dictionary<string, byte[]>(StringComparer.Ordinal));
+
+        var reference = ReviewInputArtifacts.Store(_database, artifact);
+        var loaded = ReviewInputArtifacts.Read(_database, reference);
+
+        Assert.Equal(cases.Count, loaded.Inputs.Cases.Count);
+        for (var i = 0; i < cases.Count; i++)
+            Assert.Equal(cases[i].DeclaredOnly, loaded.Inputs.Cases[i].DeclaredOnly);
+
+        var fewWk = CaptureHash(new { unresolved = "single-declared-only" });
+        var few = new[]
+        {
+            new ReviewPlannedCase(OrdinaryCaseKey(fewWk), fewWk, "single-declared-only", null, null, [], [])
+            { DeclaredOnly = true },
+        };
+        var fewRef = ReviewInputArtifacts.Store(_database, new ReviewInputArtifact(
+            new FrozenReviewInputs("project", CanonicalId.Mint("proposal/").Value, "sha256:scope2", "sha256:manifest2",
+                "sha256:parser", [], [], few),
+            new Dictionary<string, byte[]>(StringComparer.Ordinal)));
+        var fewLoaded = ReviewInputArtifacts.Read(_database, fewRef);
+        Assert.True(Assert.Single(fewLoaded.Inputs.Cases).DeclaredOnly);
+    }
 }

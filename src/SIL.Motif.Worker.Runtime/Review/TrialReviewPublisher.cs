@@ -837,7 +837,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 !string.IsNullOrWhiteSpace(item.WritingSystemId), Retargeted = Retargeted(retargets, merges, item.Assertions) };
             var delta = ReviewCaseClassifier.Compare(facts, b?.Outcome, a?.Outcome);
             var readings = Readings(item.Assertions, b, Side.Before).Concat(Readings(item.Assertions, a, Side.After)).ToArray();
-            yield return delta with { Attested = item.Attested, Before = SideState(delta.Before, b), After = SideState(delta.After, a),
+            yield return delta with { Attested = item.Attested, DeclaredOnly = item.DeclaredOnly, Before = SideState(delta.Before, b), After = SideState(delta.After, a),
                 Readings = ReadingsCaptured(b) && ReadingsCaptured(a) && (b?.Morphology is not null || a?.Morphology is not null)
                     ? readings : null };
         }
@@ -1071,7 +1071,10 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         return new ReviewSummary("No red flags means only 'not bad', never 'good'.", flags,
             new IncompleteSummary("Incomplete", inputs.Cases.Count, facts.IncompleteWords,
                 facts.BeforeIncomplete, facts.AfterIncomplete, interruptions, 2),
-            new WordformSummary(facts.Words, facts.WordBefore, facts.WordAfter, facts.NewNoParseWords, facts.NewApprovedLossWords),
+            new WordformSummary(facts.Words, facts.WordBefore, facts.WordAfter, facts.NewNoParseWords, facts.NewApprovedLossWords)
+            {
+                DeclaredOnly = facts.DeclaredOnly,
+            },
             new ApprovedSummary(facts.ApprovedExpected, facts.ApprovedBeforeMatched, facts.ApprovedAfterMatched,
                 facts.ApprovedNewlyLost, facts.ApprovedAfterUnknown),
             new CoverageSummary(facts.SetCountsByRole.GetValueOrDefault("sampled-tokens"), facts.TokensBefore, facts.TokensAfter,

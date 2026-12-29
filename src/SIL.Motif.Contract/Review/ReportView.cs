@@ -676,6 +676,10 @@ public sealed record WordformSummary(
     [property: JsonRequired]
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] long? NewApprovedLossWords) : IJsonOnDeserialized, IJsonOnSerializing
 {
+    /// <summary>Words only this Trial's declarations name, kept out of <see cref="Requested"/> and coverage; absent when none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DeclaredOnlySummary? DeclaredOnly { get; init; }
+
     void IJsonOnDeserialized.OnDeserialized() => Validate();
     void IJsonOnSerializing.OnSerializing() => Validate();
 
@@ -687,6 +691,27 @@ public sealed record WordformSummary(
             NewNoParseWords is < 0 or > 9007199254740991L ||
             NewApprovedLossWords is < 0 or > 9007199254740991L)
             throw new JsonException("Invalid WordformSummary.");
+    }
+}
+
+/// <summary>Counts words named only by this Trial's declaration files, in no corpus, word set or project wordform.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record DeclaredOnlySummary(
+    [property: JsonRequired] long Count,
+    [property: JsonRequired] long BeforeParsed,
+    [property: JsonRequired] long AfterParsed) : IJsonOnDeserialized, IJsonOnSerializing
+{
+    void IJsonOnDeserialized.OnDeserialized() => Validate();
+    void IJsonOnSerializing.OnSerializing() => Validate();
+
+    private void Validate()
+    {
+        if (Count is < 0 or > 9007199254740991L ||
+            BeforeParsed is < 0 or > 9007199254740991L ||
+            AfterParsed is < 0 or > 9007199254740991L ||
+            BeforeParsed > Count ||
+            AfterParsed > Count)
+            throw new JsonException("Invalid DeclaredOnlySummary.");
     }
 }
 

@@ -23,7 +23,8 @@ public static class ReviewInputCapture
         IReadOnlyList<string> touchedWords, IReadOnlyList<ReviewProjectWordIdentity> identities,
         IReadOnlyList<ReviewAssertion> assertions, IReadOnlyList<ReviewNegativeExpectation> negatives,
         CancellationToken cancellationToken = default, string? policyDigest = null,
-        IReadOnlyList<string>? explicitWords = null, IReadOnlySet<string>? corpusWords = null)
+        IReadOnlyList<string>? explicitWords = null, IReadOnlySet<string>? corpusWords = null,
+        IReadOnlySet<string>? declaredOnlyWords = null)
     {
         ArgumentNullException.ThrowIfNull(sets);
         ArgumentNullException.ThrowIfNull(touchedWords);
@@ -113,7 +114,10 @@ public static class ReviewInputCapture
         }
         var ordinaryWords = explicitWords is null
             ? touchedWords.Select(word => word.Normalize(NormalizationForm.FormD)).Distinct(StringComparer.Ordinal)
-            : explicitInputs.Keys;
+            : declaredOnlyWords is { Count: > 0 }
+                ? explicitInputs.Keys.Concat(declaredOnlyWords.Select(word => word.Normalize(NormalizationForm.FormD)))
+                    .Distinct(StringComparer.Ordinal)
+                : explicitInputs.Keys;
         foreach (var word in ordinaryWords)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -136,10 +140,21 @@ public static class ReviewInputCapture
                     item.Assertions.TryAdd(assertion.Id, FreezeAssertion(assertion));
             }
         }
-        var rows = cases.Values.Select(item => item.Freeze() with
+        var normalizedDeclaredOnly = declaredOnlyWords is { Count: > 0 }
+            ? declaredOnlyWords.Select(word => word.Normalize(NormalizationForm.FormD)).ToHashSet(StringComparer.Ordinal)
+            : null;
+        var rows = cases.Values.Select(item =>
             {
-                ExplicitInput = explicitInputs.GetValueOrDefault(item.Word),
-                Attested = corpusWords?.Contains(item.Word) == true,
+                var attested = corpusWords?.Contains(item.Word) == true;
+                var declaredOnly = normalizedDeclaredOnly?.Contains(item.Word) == true &&
+                    item.Memberships.Count == 0 && item.WordformId is null && !attested &&
+                    !explicitInputs.ContainsKey(item.Word);
+                return item.Freeze() with
+                {
+                    ExplicitInput = explicitInputs.GetValueOrDefault(item.Word),
+                    Attested = attested,
+                    DeclaredOnly = declaredOnly,
+                };
             })
             .OrderBy(item => item.CaseKey, StringComparer.Ordinal).ToArray();
         var scopeDigest = Hash(new

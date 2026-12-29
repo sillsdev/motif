@@ -194,14 +194,7 @@ public static class TrialBaselines
                         : CommandOutcome<SelectionPresent>.Success(new SelectionPresent())).Refusal is { } excluded)
                 return CommandOutcome<JobEnqueuedResponse>.Refused(excluded);
         }
-        // Declared words join the sample after the caps, so none is trimmed.
-        if (!request.AllWords && words is not null &&
-            TrialDeclaredWords.Of(request.ExpectedLosses, request.ExpectedGoldDoubled, request.ExpectedCapped, request.ExpectedGain, request.ExpectedOpen,
-            request.ExpectedLostReadings) is { Count: > 0 } declared)
-        {
-            words = [.. TrialDeclaredWords.Merge(words, declared.Select(word => word.Normalize(System.Text.NormalizationForm.FormD)))];
-            request = request with { Words = words };
-        }
+        // Declared words join inside ReviewTrialCapture so it knows which words only declarations name.
         var frozen = JobCommands.FreezeTrialLimitsForReuse(request, expectedParserPath);
         if (!frozen.Succeeded) return CommandOutcome<JobEnqueuedResponse>.Refused(frozen.Refusal!);
         request = frozen.Value!;
@@ -210,7 +203,7 @@ public static class TrialBaselines
         var captured = ReviewTrialCapture.Capture(request, words, expectedParserPath, onPinned);
         if (!captured.Succeeded) return CommandOutcome<JobEnqueuedResponse>.Refused(captured.Refusal!);
         request = captured.Value!;
-        if (request.ReviewInputs is not null) words = request.Words;
+        if (request.ReviewInputs is not null || request.Words is not null) words = request.Words;
         IReadOnlyList<ReviewParsePartition> partitions = PartitionsForTests.Value ?? (request.ReviewSnapshot is { } review
             ? ReviewInputPartitions.Create(review) : [new ReviewParsePartition(null, words ?? [], [])]);
         if (partitions.Count == 0) partitions = [new ReviewParsePartition(null, words ?? [], [])];

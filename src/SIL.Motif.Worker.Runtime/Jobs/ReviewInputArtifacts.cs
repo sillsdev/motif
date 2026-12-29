@@ -443,6 +443,9 @@ public static class ReviewInputArtifacts
         public byte[]? UnresolvedAttestedBits { get; init; }
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public byte[]? UnresolvedDeclaredOnlyBits { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public SparseEntry<IReadOnlyList<ReviewMembership>>[]? UnresolvedMemberships { get; init; }
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -557,6 +560,7 @@ public static class ReviewInputArtifacts
 
         string? unresolvedCatalogSha256 = null;
         byte[]? unresolvedAttestedBits = null;
+        byte[]? unresolvedDeclaredOnlyBits = null;
         var unresolvedMemberships = new List<(int Index, IReadOnlyList<ReviewMembership> Value)>();
         var unresolvedAssertions = new List<(int Index, IReadOnlyList<ReviewAssertion> Value)>();
         var unresolvedExplicits = new List<(int Index, ExplicitTrialInput Value)>();
@@ -572,18 +576,22 @@ public static class ReviewInputArtifacts
             });
             var entries = new ReviewInputCatalog.WordEntry[unresolvedCases.Count];
             var anyAttested = false;
+            var anyDeclaredOnly = false;
             var bits = new byte[(unresolvedCases.Count + 7) / 8];
+            var declaredOnlyBits = new byte[(unresolvedCases.Count + 7) / 8];
             for (var i = 0; i < unresolvedCases.Count; i++)
             {
                 var (item, entry) = unresolvedCases[i];
                 entries[i] = entry;
                 unresolvedKeyToIndex[item.CaseKey] = i;
                 if (item.Attested) { bits[i >> 3] |= (byte)(1 << (i & 7)); anyAttested = true; }
+                if (item.DeclaredOnly) { declaredOnlyBits[i >> 3] |= (byte)(1 << (i & 7)); anyDeclaredOnly = true; }
                 if (item.Memberships.Count > 0) unresolvedMemberships.Add((i, item.Memberships));
                 if (item.Assertions.Count > 0) unresolvedAssertions.Add((i, item.Assertions));
                 if (item.ExplicitInput is not null) unresolvedExplicits.Add((i, item.ExplicitInput));
             }
             if (anyAttested) unresolvedAttestedBits = bits;
+            if (anyDeclaredOnly) unresolvedDeclaredOnlyBits = declaredOnlyBits;
             unresolvedCatalogSha256 = ReviewInputCatalog.EnsureWordsStored(directory, entries);
         }
 
@@ -611,6 +619,7 @@ public static class ReviewInputArtifacts
             UnresolvedCatalogSha256 = unresolvedCatalogSha256,
             UnresolvedCatalogCount = unresolvedCases.Count,
             UnresolvedAttestedBits = unresolvedAttestedBits,
+            UnresolvedDeclaredOnlyBits = unresolvedDeclaredOnlyBits,
             UnresolvedMemberships = EncodeSparse(unresolvedMemberships),
             UnresolvedAssertions = EncodeSparse(unresolvedAssertions),
             UnresolvedExplicitInputs = EncodeSparse(unresolvedExplicits),
@@ -642,6 +651,8 @@ public static class ReviewInputArtifacts
             throw new InvalidOperationException("The shared review input word catalog size does not match the artifact.");
         if (compact.UnresolvedAttestedBits is not null && compact.UnresolvedAttestedBits.Length < (wordEntries.Length + 7) / 8)
             throw new InvalidOperationException("The review input artifact attested bitmask is truncated.");
+        if (compact.UnresolvedDeclaredOnlyBits is not null && compact.UnresolvedDeclaredOnlyBits.Length < (wordEntries.Length + 7) / 8)
+            throw new InvalidOperationException("The review input artifact declared-only bitmask is truncated.");
 
         var membershipsByIndex = DecodeSparse(compact.Memberships, entries.Length);
         var assertionsByIndex = DecodeSparse(compact.Assertions, entries.Length);
@@ -681,13 +692,14 @@ public static class ReviewInputArtifacts
             var assertions = wordAssertionsByIndex?.GetValueOrDefault(i) is { } a ? Array.AsReadOnly(a.ToArray()) : (IReadOnlyList<ReviewAssertion>)[];
             var explicitInput = wordExplicitsByIndex?.GetValueOrDefault(i);
             var attested = compact.UnresolvedAttestedBits is not null && (compact.UnresolvedAttestedBits[i >> 3] & (1 << (i & 7))) != 0;
+            var declaredOnly = compact.UnresolvedDeclaredOnlyBits is not null && (compact.UnresolvedDeclaredOnlyBits[i >> 3] & (1 << (i & 7))) != 0;
             var wordKey = ReviewInputCatalog.WordKeyFor(entry);
             var caseKey = memberships.Count > 0
                 ? ReviewInputCatalog.MembershipCaseKey(wordKey, memberships[0].CaseId)
                 : ReviewInputCatalog.OrdinaryCaseKey(wordKey);
             wordCaseKeys[i] = caseKey;
             cases[wordOffset + i] = new ReviewPlannedCase(caseKey, wordKey, entry.Word, entry.WritingSystemId, null,
-                memberships, assertions) { ExplicitInput = explicitInput, Attested = attested };
+                memberships, assertions) { ExplicitInput = explicitInput, Attested = attested, DeclaredOnly = declaredOnly };
         }
         var extraOffset = wordOffset + wordEntries.Length;
         for (var i = 0; i < compact.ExtraCases.Count; i++) cases[extraOffset + i] = compact.ExtraCases[i];
