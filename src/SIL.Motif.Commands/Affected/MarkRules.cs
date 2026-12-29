@@ -243,14 +243,14 @@ public static class MarkRules
         var written = operation.Kind == LangProjectTextsOperationKinds.Create ? operation.EntityId
             : rule.Family == MarkFamily.AppendedText ? operation.Target : null;
         if (written is { } textId &&
-            context.Sides[1].ServiceLocator.ObjectRepository.TryGetObject(textId.ToGuid(), out var found) &&
+            context.After.ServiceLocator.ObjectRepository.TryGetObject(textId.ToGuid(), out var found) &&
             found is SIL.LCModel.IText writtenText && !CountedTexts.Counts(writtenText))
             return Done(OperationDisposition.Inert, "a Text Motif writes itself is not evidence");
         switch (rule.Family)
         {
             case MarkFamily.Inert: return Done(OperationDisposition.Inert, rule.Reason);
             case MarkFamily.AppendedText:
-                var appended = ObjectMarks.AppendedWords(context.Sides[1], TextAppendPayload.Parse(operation.After!.Value));
+                var appended = ObjectMarks.AppendedWords(context.After, TextAppendPayload.Parse(operation.After!.Value));
                 return appended.Count > 0 ? Done(OperationDisposition.DirectWords, null, words: appended)
                     : Done(OperationDisposition.Unmarkable, "the operation names no word either grammar holds");
             case MarkFamily.Unmarkable: return Done(OperationDisposition.Unmarkable, rule.Reason);
