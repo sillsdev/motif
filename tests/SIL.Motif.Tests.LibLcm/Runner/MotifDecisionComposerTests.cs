@@ -1,3 +1,4 @@
+using System.Text;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.DomainServices;
