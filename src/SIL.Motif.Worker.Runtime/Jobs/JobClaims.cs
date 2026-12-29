@@ -163,7 +163,7 @@ public sealed class JobClaims : IJobClaimProtocol
             claimed = JobRepository.Read(reader);
         }
         transaction.Commit();
-        ClaimTimers.Add(claimed, System.Diagnostics.Stopwatch.StartNew());
+        StartClaimTimer(claimed);
         if (_clock is { } clock)
         {
             var started = clock.GetTimestamp();
@@ -171,6 +171,10 @@ public sealed class JobClaims : IJobClaimProtocol
         }
         return claimed;
     }
+
+    /// <summary>Starts the clock a claimed job's time limit is measured on.</summary>
+    internal static void StartClaimTimer(JobRecord claimed) =>
+        ClaimTimers.Add(claimed, System.Diagnostics.Stopwatch.StartNew());
 
     /// <summary>Reads whether a cancellation has been requested for one job, by id rather than by token.</summary>
     /// <remarks>This is what the loop's heartbeat polls to cancel a running handler's token.</remarks>

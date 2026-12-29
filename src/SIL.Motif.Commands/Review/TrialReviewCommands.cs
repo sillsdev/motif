@@ -51,6 +51,10 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         var job = request.ReportId is null ? SelectJob(request.ProjectKey, request.ProposalId, request.JobId) : null;
         if (job is not null && request.JobId is null && !request.Latest &&
             Trials.SelectGateJob(_database, request.ProjectKey, request.ProposalId) is { } gateJob) job = gateJob;
+        // A killed command leaves its row running; reading it says so and writes nothing.
+        var status = job is null ? default
+            : new JobRepository(_database).Get(job.JobId) is { } row && SIL.Motif.Worker.Jobs.InCommandClaim.IsAbandoned(_database, row)
+                ? JobStatus.Interrupted : job.Status;
         if (request.ReportId is null && job is null)
             return request.Latest ? BoundLatest(NoTrial(request.ProposalId))
                 : CommandOutcome<TrialReviewResult>.Success(NoTrial(request.ProposalId));
@@ -59,17 +63,17 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
             var identity = LatestReport(request.ProjectKey, request.ProposalId, job!.JobId);
             var latestJob = new JobRepository(_database).Get(job.JobId)!;
             var frozen = SIL.Motif.Worker.Jobs.TrialJobInput.Parse(latestJob.InputJson);
-            return BoundLatest(new TrialJobResult(request.ProposalId, job.JobId, job.Status, identity?.Id, identity?.Digest)
+            return BoundLatest(new TrialJobResult(request.ProposalId, job.JobId, status, identity?.Id, identity?.Digest)
                 { Affected = frozen.Affected, Canary = frozen.Canary, Build = SIL.Motif.Worker.Jobs.TrialBuildIdentity.MadeBy(latestJob.ResultJson) });
         }
-        if (job is not null && !JobStateMachine.IsTerminal(job.Status))
+        if (job is not null && !JobStateMachine.IsTerminal(status))
             return CommandOutcome<TrialReviewResult>.Success(new PendingTrialResult(request.ProposalId, job.JobId,
-                job.Status.ToString(), null, []));
+                status.ToString(), null, []));
         var reportId = request.ReportId ?? LatestReport(request.ProjectKey, request.ProposalId, job!.JobId)?.Id;
         if (reportId is null)
         {
             return CommandOutcome<TrialReviewResult>.Success(new TrialJobResult(
-                request.ProposalId, job!.JobId, job.Status, null, null));
+                request.ProposalId, job!.JobId, status, null, null));
         }
         var repository = new ReviewReportRepository(_database);
         var stored = repository.ReadManifest(new ReviewReportId(reportId));

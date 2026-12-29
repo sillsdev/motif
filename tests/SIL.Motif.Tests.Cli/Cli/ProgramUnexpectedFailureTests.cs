@@ -147,10 +147,8 @@ public sealed class ProgramUnexpectedFailureTests(PristineProjectFixture pristin
     private FailureEnvelope WaitForATrialWhoseStatusReadsFail(
         int code, string timeoutMilliseconds, out int exitCode, bool onlyOnce = false)
     {
-        // With a registered corpus the Trial needs a before side, which only the fake parser can give this fixture.
-        using var parser = AmbientEnvironment.Push(new Dictionary<string, string?>
-            { [SIL.Motif.Host.Parser.PanGlossExecutable.PathVariable] = FakeParser.ExecutablePath });
         var (path, proposalId) = CreateProposal();
+        var jobId = QueueDryRun(path, proposalId);
         var workerRoot = MachineScope.UniqueScratch("motif-cli-wait-failure-");
         Directory.CreateDirectory(workerRoot);
         var environment = new Dictionary<string, string?>(StringComparer.Ordinal) { [MotifSettings.WorkerRoot] = workerRoot };
@@ -166,7 +164,7 @@ public sealed class ProgramUnexpectedFailureTests(PristineProjectFixture pristin
         try
         {
             exitCode = global::SIL.Motif.Cli.Program.Run(
-                ["trial", "--project", path, proposalId, "--wait", "--wait-timeout-ms", timeoutMilliseconds, "--json"],
+                ["jobs", "wait", jobId, "--project", path, "--wait-timeout-ms", timeoutMilliseconds, "--json"],
                 output, error, environment, (_, _) => { });
             var text = error.ToString();
             return ProjectionJson.Deserialize<FailureEnvelope>(text[text.IndexOf('{')..])!;
@@ -234,6 +232,7 @@ public sealed class ProgramUnexpectedFailureTests(PristineProjectFixture pristin
     public void AJsonCallPutsEveryNoticeInTheOneEnvelopeOnStandardError(string source)
     {
         var (path, proposalId) = CreateProposal();
+        var jobId = QueueDryRun(path, proposalId);
         var workerRoot = MachineScope.UniqueScratch("motif-cli-notices-");
         Directory.CreateDirectory(workerRoot);
         var environment = new Dictionary<string, string?>(StringComparer.Ordinal) { [MotifSettings.WorkerRoot] = workerRoot };
@@ -241,7 +240,7 @@ public sealed class ProgramUnexpectedFailureTests(PristineProjectFixture pristin
         using var error = new StringWriter();
         try
         {
-            global::SIL.Motif.Cli.Program.Run(["dry-run", "--project", path, proposalId, "--json"], output, error, environment,
+            global::SIL.Motif.Cli.Program.Run(["jobs", "show", jobId, "--project", path, "--json"], output, error, environment,
                 (_, warn) =>
                 {
                     switch (source)
@@ -288,6 +287,14 @@ public sealed class ProgramUnexpectedFailureTests(PristineProjectFixture pristin
         public object Invoke(Delegate method, object?[]? args) => method.DynamicInvoke(args)!;
     }
 
+    // A job no runner has taken: showing it starts one, and waiting on it never ends by itself.
+    private static string QueueDryRun(string path, string proposalId)
+    {
+        var queued = JobCommands.EnqueueDryRun(new EnqueueDryRunRequest(path, MotifProductVersion.CurrentText, proposalId));
+        Assert.True(queued.Succeeded, queued.Refusal?.Message);
+        return queued.Value!.JobId;
+    }
+
     private (string Path, string ProposalId) CreateProposal()
     {
         var seed = pristine.Seed;
@@ -318,12 +325,13 @@ public sealed class ProgramUnexpectedFailureTests(PristineProjectFixture pristin
         };
         using var output = new StringWriter();
         using var error = new StringWriter();
+        var jobId = QueueDryRun(path, proposalId);
 
         try
         {
             var arguments = asJson
-                ? new[] { "dry-run", "--project", path, proposalId, "--json" }
-                : new[] { "dry-run", "--project", path, proposalId };
+                ? new[] { "jobs", "show", jobId, "--project", path, "--json" }
+                : new[] { "jobs", "show", jobId, "--project", path };
             var exitCode = global::SIL.Motif.Cli.Program.Run(arguments, output, error, environment,
                 (_, _) => throw failure);
             return new CliProcessResult(exitCode, output.ToString(), error.ToString());

@@ -20,15 +20,20 @@ public sealed class InterruptibleCli : IDisposable
     /// <summary>
     /// Starts the CLI as a POSIX shell starts a background job: with SIGINT ignored, a disposition that survives exec.
     /// </summary>
-    public static InterruptibleCli StartWithInterruptIgnored(ProcessStartInfo start)
+    public static InterruptibleCli StartWithInterruptIgnored(ProcessStartInfo start) => StartIgnoring("INT", start);
+
+    /// <summary>Starts the CLI as <c>nohup</c> does: with SIGHUP ignored.</summary>
+    public static InterruptibleCli StartWithHangUpIgnored(ProcessStartInfo start) => StartIgnoring("HUP", start);
+
+    private static InterruptibleCli StartIgnoring(string signal, ProcessStartInfo start)
     {
         ArgumentNullException.ThrowIfNull(start);
         if (HostPlatform.IsWindows)
-            throw new PlatformNotSupportedException("An ignored SIGINT is a Unix process state.");
+            throw new PlatformNotSupportedException("An ignored signal is a Unix process state.");
         var arguments = start.ArgumentList.ToArray();
         start.ArgumentList.Clear();
         start.ArgumentList.Add("-c");
-        start.ArgumentList.Add("trap '' INT; exec \"$0\" \"$@\"");
+        start.ArgumentList.Add("trap '' " + signal + "; exec \"$0\" \"$@\"");
         start.ArgumentList.Add(start.FileName);
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         start.FileName = "/bin/sh";
@@ -47,6 +52,12 @@ public sealed class InterruptibleCli : IDisposable
 
     /// <summary>Sends SIGTERM, as a harness or a unit stop does; Unix only.</summary>
     public bool Terminate() => !HostPlatform.IsWindows && !_child.HasExited && UnixNative.Kill(_child.Id, UnixTerminateSignal) == 0;
+
+    /// <summary>Sends SIGHUP, as a closed terminal does; Unix only.</summary>
+    public bool HangUp() => !HostPlatform.IsWindows && !_child.HasExited && UnixNative.Kill(_child.Id, 1) == 0;
+
+    /// <summary>Sends SIGKILL to the CLI alone, leaving whatever it started to fend for itself; Unix only.</summary>
+    public bool HardKill() => !HostPlatform.IsWindows && !_child.HasExited && UnixNative.Kill(_child.Id, 9) == 0;
 
     public async Task WaitForExitAsync()
     {

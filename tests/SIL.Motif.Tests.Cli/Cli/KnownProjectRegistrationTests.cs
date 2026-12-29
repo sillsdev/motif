@@ -64,7 +64,7 @@ public sealed class KnownProjectRegistrationTests : IDisposable
         File.WriteAllText(contested, "<languageproject version=\"7000072\"><rt class=\"LangProject\" guid=\"" +
             Guid.NewGuid().ToString("D") + "\" ownerguid=\"\"><CurVernWss><Uni>ceb</Uni></CurVernWss></rt></languageproject>");
 
-        var result = Run($"{verb} --project \"{contested}\" some-proposal --wait");
+        var result = Run($"{verb} --project \"{contested}\" some-proposal");
 
         Assert.Equal(2, result.ExitCode);
         Assert.Contains("'ceb'", result.Error, StringComparison.Ordinal);
@@ -87,7 +87,7 @@ public sealed class KnownProjectRegistrationTests : IDisposable
 
         foreach (var project in new[] { Make("app"), Make("cli"), Make("third") })
         {
-            var result = Run($"dry-run --project \"{project}\" some-proposal --wait");
+            var result = Run($"dry-run --project \"{project}\" some-proposal");
             Assert.DoesNotContain("project tag", result.Error, StringComparison.Ordinal);
             Assert.DoesNotContain("could not be recorded", result.Error, StringComparison.Ordinal);
         }

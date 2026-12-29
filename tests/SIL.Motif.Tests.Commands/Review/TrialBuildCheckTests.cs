@@ -31,7 +31,7 @@ public sealed class TrialBuildCheckTests
         Assert.Equal(RefusalCodes.ApplyTrialBuildDiffers, refusal?.Code);
         Assert.Contains(OtherSha, refusal!.Message, StringComparison.Ordinal);
         Assert.Contains(Sha, refusal.Message, StringComparison.Ordinal);
-        Assert.Contains("Run the Trial again on this build: motif trial --project /p/swh.fwdata proposal/p1 --wait", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("Run the Trial again on this build: motif trial --project /p/swh.fwdata proposal/p1", refusal.Message, StringComparison.Ordinal);
         Assert.Equal("job/j1", refusal.Facts!["trialJobId"]);
     }
 
@@ -51,7 +51,7 @@ public sealed class TrialBuildCheckTests
 
         Assert.Equal(RefusalCodes.ApplyTrialBuildDiffers, refusal?.Code);
         Assert.Contains("records no Motif or PanGloss build", refusal!.Message, StringComparison.Ordinal);
-        Assert.Contains("motif trial --project /p/swh.fwdata proposal/p1 --wait", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("motif trial --project /p/swh.fwdata proposal/p1", refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]

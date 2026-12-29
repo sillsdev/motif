@@ -67,10 +67,14 @@ public sealed class ProjectParseLease : IDisposable
         "A parse is already running for this project in another Motif window or process. " +
         "Use that window to see its progress or cancel it.");
 
-    /// <summary>The refusal for a queued acquire that gave up: it says how long it waited and where to look.</summary>
-    public static Refusal BusyRefusal(TimeSpan waited) => new(RefusalCodes.ParseAlreadyRunning, FailureReason.Busy,
-        $"Waited {waited.TotalSeconds:0}s for another parse of this project to finish and it is still running. " +
-        "Check it with `jobs list` (or the Motif window that started it), then repeat this call.");
+    /// <summary>The refusal for a queued acquire that gave up: it says how long it waited and what to do next.</summary>
+    /// <param name="waited">How long the caller waited.</param>
+    /// <param name="holder">Who holds the other parse, when that is known.</param>
+    /// <param name="retry">What the caller is to do once that parse ends.</param>
+    public static Refusal BusyRefusal(TimeSpan waited, string? holder = null, string retry = "Run this again") =>
+        new(RefusalCodes.ParseAlreadyRunning, FailureReason.Busy,
+            $"Waited {waited.TotalSeconds:0}s for another parse of this project to finish and it is still running" +
+            (holder is null ? "" : " (" + holder + ")") + $". {retry} when that one ends.");
 
     /// <summary>Checks that this lease is still held and belongs to the connection's project store.</summary>
     public void EnsureHeld(SqliteConnection connection)
@@ -87,6 +91,14 @@ public sealed class ProjectParseLease : IDisposable
         var owner = _owner;
         _owner = null;
         owner?.Dispose();
+    }
+
+    /// <summary>Moves the admission to a new holder; releasing or disposing this one then does nothing.</summary>
+    internal ProjectParseLease? Transfer()
+    {
+        var owner = _owner;
+        _owner = null;
+        return owner is null ? null : new ProjectParseLease(_dataSource, owner);
     }
 
     public void Dispose() => Release();

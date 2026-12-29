@@ -493,8 +493,7 @@ public sealed class HelpCommandTests : HelpTestBase
     }
 
     [Theory]
-    [InlineData("dry-run --wait")]
-    [InlineData("trial --wait")]
+    [InlineData("trial")]
     public void JobWaitUsageIncludesTheWaitTimeoutOption(string command)
     {
         var descriptor = Assert.Single(CommandCatalog.CliCommands, item => item.Name == command);
@@ -682,7 +681,7 @@ public sealed class HelpCommandTests : HelpTestBase
         var commands = help.RootElement.GetProperty("entries").EnumerateArray()
             .Where(entry => entry.GetProperty("kind").GetString() == "command")
             .ToDictionary(entry => entry.GetProperty("code").GetString()!, StringComparer.Ordinal);
-        foreach (var name in new[] { "dry-run --wait", "parsimony --dry-run --wait" })
+        foreach (var name in new[] { "parsimony --dry-run --wait" })
             Assert.Contains("--wait", commands[name].GetRawText(), StringComparison.Ordinal);
     }
 
@@ -763,20 +762,6 @@ public sealed class HelpCommandTests : HelpTestBase
             .ToArray();
 
         Assert.Empty(missing);
-    }
-
-    [Theory]
-    [InlineData("trial")]
-    [InlineData("dry-run")]
-    public void WaitHelpStatesTheDefaultTimeoutAndWhatItsExpiryMeans(string command)
-    {
-        var result = Run(true, "help", command, "--full");
-
-        Assert.Equal(0, result.ExitCode);
-        Assert.Contains("120 seconds", result.Output, StringComparison.Ordinal);
-        Assert.Contains("job.wait-timeout", result.Output, StringComparison.Ordinal);
-        Assert.Contains("code 3", result.Output, StringComparison.Ordinal);
-        Assert.Contains("jobs wait", result.Output, StringComparison.Ordinal);
     }
 
     [Fact]

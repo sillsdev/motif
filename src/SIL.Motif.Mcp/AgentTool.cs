@@ -74,13 +74,17 @@ internal sealed class ToolArgs
 {
     private readonly JsonObject _arguments;
 
-    public ToolArgs(JsonObject arguments, IEnumerable<string> allowed)
+    public ToolArgs(JsonObject arguments, IEnumerable<string> allowed, string? tool = null)
     {
         _arguments = arguments;
         var known = allowed.ToHashSet(StringComparer.Ordinal);
         foreach (var (name, _) in arguments)
             if (!known.Contains(name))
-                throw new ToolArgumentException("tool.unknown-argument", $"This tool has no argument '{name}'. " +
+                throw tool is "motif_trial" or "motif_dry_run" &&
+                    name is "wait_seconds" or "wait_terminal" or "no_background"
+                    ? new ToolArgumentException("tool.unknown-argument",
+                        $"Leave out {name}: {tool} always waits for its result.")
+                    : new ToolArgumentException("tool.unknown-argument", $"This tool has no argument '{name}'. " +
                     $"Its arguments are: {string.Join(", ", known.Order(StringComparer.Ordinal))}.");
     }
 

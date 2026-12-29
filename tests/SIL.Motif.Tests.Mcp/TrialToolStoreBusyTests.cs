@@ -47,6 +47,21 @@ public sealed class TrialToolStoreBusyTests(PristineProjectFixture pristine)
             Path.GetFileNameWithoutExtension(projectFiles.FwDataPath));
         var workspaceKey = ProjectWorkspaceKey.Compute(project);
         var databasePath = ProjectDatabaseCatalog.DatabasePathFor(project);
+        var context = new ServerContext(projectFiles.FwDataPath, MotifProductVersion.CurrentText,
+            new NoRunnerLauncher(new JobRunnerLaunchOptions(projectFiles.ManagedRoot, parserPath)), new ActivityLog(),
+            ToolProfile.Builtin, TextWriter.Null, parserPath);
+        var entry = AgentTools.All.Single(item => item.Name == "motif_trial");
+        var args = new JsonObject
+        {
+            ["proposal"] = created.Value.ProposalId, ["job"] = queued.Value!.Job.JobId,
+        };
+        var early = await entry.Run(context, new ToolArgs(args.DeepClone().AsObject(), entry.ArgumentNames),
+            CancellationToken.None);
+        Assert.Null(early.Refusal);
+        Assert.Equal("queued", early.Value!["status"]!.GetValue<string>());
+        Assert.Contains("Call motif_trial again", early.Next);
+        Assert.Contains("motif jobs show", early.Next);
+
         using (var database = ProjectMotifDatabase.Open(projectFiles.FwDataPath))
         {
             var baselines = new BaselineRepository(database);
@@ -57,15 +72,6 @@ public sealed class TrialToolStoreBusyTests(PristineProjectFixture pristine)
                 invoker, "mcp-busy-runner", lanes);
             await loop.RunUntilIdleAsync(CancellationToken.None);
         }
-
-        var context = new ServerContext(projectFiles.FwDataPath, MotifProductVersion.CurrentText,
-            new NoRunnerLauncher(new JobRunnerLaunchOptions(projectFiles.ManagedRoot, parserPath)), new ActivityLog(),
-            ToolProfile.Builtin, TextWriter.Null, parserPath);
-        var entry = AgentTools.All.Single(item => item.Name == "motif_trial");
-        var args = new JsonObject
-        {
-            ["proposal"] = created.Value.ProposalId, ["job"] = queued.Value!.Job.JobId, ["wait_seconds"] = 60,
-        };
 
         // The runner's write lock outlasts the store's busy timeout and is released once the read has been refused.
         var release = new ManualResetEventSlim();

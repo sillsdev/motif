@@ -79,6 +79,14 @@ public static class ProjectJobHandlers
     public static JobRunnerLoop CreateLoop(MotifDatabase database, BaselineRepository baselines,
         string workspaceKey, ProjectLocator project, RunnerOptions options, IPanGlossInvoker invoker,
         string ownerId, ProjectLaneRegistry lanes, IDefaultProposalChecksStore? defaultChecks = null)
+        => CreateLoop(database, baselines, workspaceKey, project, options, invoker, ownerId, lanes, defaultChecks,
+            null);
+
+    /// <summary>As above, for a command that runs the one job it claimed itself.</summary>
+    internal static JobRunnerLoop CreateLoop(MotifDatabase database, BaselineRepository baselines,
+        string workspaceKey, ProjectLocator project, RunnerOptions options, IPanGlossInvoker invoker,
+        string ownerId, ProjectLaneRegistry lanes, IDefaultProposalChecksStore? defaultChecks,
+        InCommandClaim? inCommand)
     {
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(baselines);
@@ -141,6 +149,7 @@ public static class ProjectJobHandlers
                 defaultChecks ?? FileDefaultProposalChecksStore.ForInstallation()) is { } trial)
         {
             trial.Parsimony = new TrialParsimonyRun(invoker, options.ParserPath!);
+            if (inCommand is not null) trial.TakeHeldParseLease = inCommand.TakeParseLease;
             trial.AfterInterrupted = ledger => interruptedLedgers[ledger.JobId] = ledger;
             trial.AfterPublishFailed = (jobId, exception) =>
             {

@@ -447,7 +447,7 @@ public sealed class StructuralWhatIfTests(PristineProjectFixture pristine) : IDi
         Assert.Equal((StructuralPrecision.Refused, RefusalCodes.QueryDraftOperationNeedsTrial, "compound"), (row.Precision, row.Refusal, row.ObjectKind));
         Assert.Contains($"'{kind}'", row.Note, StringComparison.Ordinal);
         Assert.Contains("motif finalize --project <fwdata> --draft <name>", row.Note, StringComparison.Ordinal);
-        Assert.Contains("motif trial --project <fwdata> <proposalId> --wait", row.Note, StringComparison.Ordinal);
+        Assert.Contains("motif trial --project <fwdata> <proposalId>", row.Note, StringComparison.Ordinal);
         Assert.Empty(report.Words);
     }
 

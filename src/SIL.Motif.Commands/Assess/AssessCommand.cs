@@ -1093,7 +1093,7 @@ public static class AssessCommand
     // No Baseline yet: capture and publish one. One already current: reuse it rather than recapturing.
     internal static CommandOutcome<BaselineCaptureResponse> EnsureBaseline(string projectPath, string managedRoot,
         ProjectLocator project, string workspaceKey, BaselineRepository baselines, bool requireExplicitRefresh = false,
-        bool noBackground = false)
+        bool noBackground = false, CancellationToken cancellationToken = default)
     {
         var current = baselines.GetCurrentPublished(workspaceKey);
         if (requireExplicitRefresh && JobCommands.StaleBaselineRefusal(project, current, "Trial") is { } stale)
@@ -1102,7 +1102,8 @@ public static class AssessCommand
         var savedSince = !requireExplicitRefresh && current is not null && File.Exists(project.FullFwDataPath) &&
             File.GetLastWriteTimeUtc(project.FullFwDataPath).Ticks != current.SourceLastWriteUtc.UtcDateTime.Ticks;
         if (current is null || savedSince)
-            return BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath, noBackground), managedRoot);
+            return BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath, noBackground), managedRoot,
+                TimeProvider.System, cancellationToken);
 
         var held = File.Exists(project.FullFwDataPath + ".lock");
         return CommandOutcome<BaselineCaptureResponse>.Success(new BaselineCaptureResponse(

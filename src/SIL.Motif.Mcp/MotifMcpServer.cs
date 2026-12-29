@@ -212,7 +212,7 @@ public static class MotifMcpServer
             static string? Text(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
             if (SIL.Motif.Commands.OutFileGuard.ForbiddenOutput(Text(args["out"]), context.Actor) is { } forbidden)
                 return ToolOutcome.Refused(forbidden);
-            var toolArgs = new ToolArgs(args, tool.Tool.ArgumentNames);
+            var toolArgs = new ToolArgs(args, tool.Tool.ArgumentNames, tool.Tool.Name);
             ValidateDetailAndLimit(tool, args);
             if (tool.Tool.ArgumentNames.Contains("project"))
                 context = context.ForProject(ProjectResolver.Resolve(toolArgs.Required("project"),

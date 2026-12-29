@@ -36,7 +36,7 @@ public static class TrialGateEvaluation
 
     /// <summary>How the reason of a canary hold ends: the whole-project Trial has no canary, so nothing else is needed.</summary>
     public const string CanaryRemedy =
-        "Run `motif trial --project <fwdata> <proposalId> --scope all --wait`, which parses every word and draws no canary; " +
+        "Run `motif trial --project <fwdata> <proposalId> --scope all`, which parses every word and draws no canary; " +
         "Apply reads that Trial.";
 
     private const string NothingMeasured = "No text was measured:";
@@ -187,10 +187,10 @@ public static class TrialGateEvaluation
                     "`motif assess <fwdata> --words <corpus-words-file> --all-wordforms --no-background`"));
         if (report.Affected?.MaxWords is { Limited: true } limited)
             yield return new(Hold(TrialHoldKind.MaxWords, limited.NotParsed,
-                    "`motif trial --project <fwdata> <proposalId> --max-words all --wait`"),
+                    "`motif trial --project <fwdata> <proposalId> --max-words all`"),
                 LimitedTrialPrefix + limited.Limit + "; seed " + limited.Seed + "): " + limited.NotParsed + " of " + limited.Total +
                 " word(s) were not parsed, so this Trial cannot authorize an Apply. " +
-                "Run `motif trial --project <fwdata> <proposalId> --max-words all --wait` over its Affected Set; Apply reads that Trial.");
+                "Run `motif trial --project <fwdata> <proposalId> --max-words all` over its Affected Set; Apply reads that Trial.");
         if (report.Summary is { } summary)
         {
             var notMeasured = (summary.Incomplete.Before.NotMeasured ?? 0) + (summary.Incomplete.After.NotMeasured ?? 0);

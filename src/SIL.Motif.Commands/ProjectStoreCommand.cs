@@ -345,7 +345,12 @@ public static class ProjectStoreCommand
         if (published is not null) Active.Value = published;
         try
         {
-            var outcome = RunOperation(fwDataPath, () => act(database, project));
+            var outcome = RunOperation(fwDataPath, () =>
+            {
+                // A command that was killed left its job running; the next one that writes records it.
+                SIL.Motif.Worker.Jobs.InCommandClaim.RecordAbandoned(database);
+                return act(database, project);
+            });
             transferred = retainDatabase && outcome.Succeeded;
             return outcome;
         }

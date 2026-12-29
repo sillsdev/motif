@@ -1213,7 +1213,7 @@ public sealed class McpRoundTripTests(
             ("msa", new { kind = "inflectional", category = categoryId, slots = new[] { slotId } }));
         Assert.True(affix.GetProperty("result").GetProperty("operationCount").GetInt32() > 0);
 
-        var dryRun = await session.CallAsync("motif_dry_run", ("proposal", proposalId), ("wait_seconds", 120));
+        var dryRun = await session.CallAsync("motif_dry_run", ("proposal", proposalId));
         Assert.True(dryRun.GetProperty("ok").GetBoolean(), dryRun.ToString());
         Assert.True(dryRun.GetProperty("result").GetProperty("evidenceCurrent").GetBoolean());
 
@@ -1305,6 +1305,23 @@ public sealed class McpRoundTripTests(
         var result = composed.StructuredContent!.Value.GetProperty("result");
         Assert.Equal("RetireAllomorph", result.GetProperty("intents")[0].GetProperty("composerName").GetString());
         Assert.True(result.GetProperty("operationCount").GetInt32() > 0);
+    }
+
+    [Theory]
+    [InlineData("motif_trial", "wait_seconds")]
+    [InlineData("motif_trial", "no_background")]
+    [InlineData("motif_dry_run", "wait_terminal")]
+    public async Task ARemovedWaitArgumentIsRefusedWithWhatToDo(string tool, string argument)
+    {
+        var (project, session) = await seeded.GetReadOnlyNoBaselineAsync(pristine);
+        var refused = await session.Client.CallToolAsync(tool, new Dictionary<string, object?>
+        {
+            ["project"] = project.FwDataPath,
+            [argument] = 1,
+        });
+        Assert.True(refused.IsError);
+        Assert.Contains($"Leave out {argument}: {tool} always waits",
+            ((TextContentBlock)refused.Content[0]).Text, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -1781,8 +1798,7 @@ public sealed class McpRoundTripTests(
         var sense = lexicon.GetProperty("result").GetProperty("rows")[0].GetProperty("senses")[0];
         await session.CallAsync("motif_set_gloss", ("draft", "try-draft"), ("sense", sense.GetProperty("id").GetString()!),
             ("ws", lexicon.GetProperty("result").GetProperty("glossWs").GetString()!), ("text", "traced gloss"));
-        var trial = await session.CallAsync("motif_trial", ("proposal", proposalId),
-            ("wait_seconds", 120));
+        var trial = await session.CallAsync("motif_trial", ("proposal", proposalId));
         Assert.True(trial.GetProperty("ok").GetBoolean(), trial.ToString());
 
         var baseline = (await session.CallAsync("motif_explain", ("word", word), ("show", "steps"))).GetProperty("result");
@@ -1884,12 +1900,11 @@ public sealed class McpRoundTripTests(
             ("text", "reworded gloss"));
         Assert.Equal(1, glossed.GetProperty("result").GetProperty("operationCount").GetInt32());
 
-        var dryRun = await session.CallAsync("motif_dry_run", ("proposal", proposalId), ("wait_seconds", 120));
+        var dryRun = await session.CallAsync("motif_dry_run", ("proposal", proposalId));
         Assert.True(dryRun.GetProperty("ok").GetBoolean(), dryRun.ToString());
         Assert.True(dryRun.GetProperty("result").GetProperty("evidenceCurrent").GetBoolean());
 
-        var trial = await session.CallAsync("motif_trial", ("proposal", proposalId),
-            ("wait_seconds", 120));
+        var trial = await session.CallAsync("motif_trial", ("proposal", proposalId));
         Assert.True(trial.GetProperty("ok").GetBoolean(), trial.ToString());
         var evidence = trial.GetProperty("result");
         Assert.NotEqual("historical", evidence.GetProperty("freshness").GetProperty("relation").GetString());
@@ -1897,11 +1912,10 @@ public sealed class McpRoundTripTests(
         var noted = SIL.Motif.Commands.ProposalComments.Add(new SIL.Motif.Commands.Requests.AddCommentRequest(
             project.FwDataPath, SIL.Motif.Host.MotifProductVersion.CurrentText, proposalId, "Check the other gloss too.", "John"));
         Assert.True(noted.Succeeded, noted.Refusal?.Message);
-        var dryRunAgain = await session.CallAsync("motif_dry_run", ("proposal", proposalId), ("wait_seconds", 120));
+        var dryRunAgain = await session.CallAsync("motif_dry_run", ("proposal", proposalId));
         Assert.True(dryRunAgain.GetProperty("result").GetProperty("commentsChanged").GetBoolean(), dryRunAgain.ToString());
         Assert.Contains("left a Comment", dryRunAgain.GetProperty("next").GetString(), StringComparison.Ordinal);
-        var trialAgain = await session.CallAsync("motif_trial", ("proposal", proposalId),
-            ("wait_seconds", 120));
+        var trialAgain = await session.CallAsync("motif_trial", ("proposal", proposalId));
         Assert.Equal("report", trialAgain.GetProperty("result").GetProperty("state").GetString());
 
         var operationId = glossed.GetProperty("result").GetProperty("operationId").GetString()!;
@@ -1917,9 +1931,8 @@ public sealed class McpRoundTripTests(
             ("job", evidence.GetProperty("pins").GetProperty("trialJobId").GetString()));
         Assert.Equal(evidence.GetProperty("pins").GetProperty("intentDigest").GetString(),
             oldTrial.GetProperty("result").GetProperty("pins").GetProperty("intentDigest").GetString());
-        dryRun = await session.CallAsync("motif_dry_run", ("proposal", proposalId), ("wait_seconds", 120));
-        trial = await session.CallAsync("motif_trial", ("proposal", proposalId),
-            ("wait_seconds", 120));
+        dryRun = await session.CallAsync("motif_dry_run", ("proposal", proposalId));
+        trial = await session.CallAsync("motif_trial", ("proposal", proposalId));
         var revisedEvidence = trial.GetProperty("result");
         Assert.NotEqual(evidence.GetProperty("pins").GetProperty("intentDigest").GetString(), revisedEvidence.GetProperty("pins").GetProperty("intentDigest").GetString());
         Assert.NotEqual("historical", revisedEvidence.GetProperty("freshness").GetProperty("relation").GetString());

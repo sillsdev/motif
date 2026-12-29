@@ -22,6 +22,9 @@ internal static partial class UnixNative
     [LibraryImport("libc", EntryPoint = "kill", SetLastError = true)]
     internal static partial int Kill(int processId, int signal);
 
+    [LibraryImport("libc", EntryPoint = "sigaction", SetLastError = true)]
+    internal static partial int QuerySignalAction(int signal, IntPtr action, IntPtr previous);
+
     [LibraryImport("libc", EntryPoint = "flock", SetLastError = true)]
     internal static partial int Flock(int fileDescriptor, int operation);
 

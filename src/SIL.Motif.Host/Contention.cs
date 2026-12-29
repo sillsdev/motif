@@ -182,7 +182,8 @@ internal static class Contention
         MotifDatabase database,
         Action onWait,
         Func<Refusal> onCancelled,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<TimeSpan, Refusal>? onBusy = null)
     {
         var waited = false;
         var wait = AwaitParseLease(
@@ -194,7 +195,7 @@ internal static class Contention
                 waited = true;
                 onWait();
             },
-            onBusy: ProjectParseLease.BusyRefusal,
+            onBusy: onBusy ?? (elapsed => ProjectParseLease.BusyRefusal(elapsed)),
             onCancelled: onCancelled);
         return wait switch
         {

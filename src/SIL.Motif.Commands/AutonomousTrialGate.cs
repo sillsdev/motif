@@ -168,7 +168,7 @@ internal static class AutonomousTrialGate
                 " Review the Trial's named losses, held second readings, stopped words, words without a reading and any rise in parser work. If each is intended, declare it with " +
                 "'proposal trial --refresh-report [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-open <file>] [--expect-work <reason>]', " +
                 "which rebuilds the gate from the retained evidence without a new parse and excuses only what is named. " +
-                "Otherwise change the Proposal and run a fresh Trial with --wait."),
+                "Otherwise change the Proposal and run a fresh Trial."),
             new Dictionary<string, string> { ["proposalId"] = proposal.ProposalId.Value, ["jobId"] = jobId ?? "" });
         try
         {

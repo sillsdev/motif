@@ -3001,13 +3001,8 @@
   },
   "dry-run": {
     "title": "Dry Run a Proposal",
-    "description": "Queues a Dry Run of a Draft or finalized Proposal on a throwaway copy of its Baseline. Its effects are bound to that content and project state.",
+    "description": "Runs a Dry Run of a Draft or finalized Proposal on a throwaway copy of its Baseline and prints operation counts, warnings, the Baseline hash and the effects-file path; --effects also lists every effect in the terminal. Its effects are bound to that content and project state. Entry merges that keep equal-text forms apart raise a dry-run.kept-apart warning and appear in effectsSummary.keptApart (count, entry pairs, differing fields).",
     "source": "The shared command catalog and typed request contract."
-  },
-  "dry-run --wait": {
-    "title": "Read a Dry Run",
-    "description": "Waits for a Draft or finalized Proposal's Dry Run and prints operation counts, warnings, the Baseline hash and the effects-file path. Entry merges that keep equal-text forms apart raise a dry-run.kept-apart warning and appear in effectsSummary.keptApart (count, entry pairs, differing fields). Add --effects for the full terminal list; --json keeps the full operations and effects arrays with an effectsSummary.",
-    "source": "Authored from ADR 0009 and the typed command contract."
   },
   "evidence export": {
     "title": "Export decision evidence",
@@ -3817,11 +3812,6 @@
   "trial": {
     "title": "Trial a Proposal",
     "description": "Measures a Proposal on a throwaway copy and records review evidence, always including declared gate word sets. Read named losses, incomplete cases and new second readings held for review before deciding what to do.",
-    "source": "Authored from ADR 0009 and the typed command contract."
-  },
-  "trial --wait": {
-    "title": "Read Trial progress",
-    "description": "Waits for a Trial job and reads its state. Read the stored review report after the Trial completes.",
     "source": "Authored from ADR 0009 and the typed command contract."
   },
   "undefer": {

@@ -35,11 +35,11 @@ public sealed class JobRepository
         Insert(connection, transaction, Normalize(requested));
 
     internal JobRecord Create(JobRecord requested, IReadOnlyList<string>? requiredAssessments)
-        => Create(requested, requiredAssessments, null, null, null, null, null);
+        => Create(requested, requiredAssessments, null, null, null, null, null, null);
 
     private JobRecord Create(JobRecord requested, IReadOnlyList<string>? requiredAssessments,
         CanonicalId? proposalId, string? draftName, ProjectParseLease? admission,
-        string? expectedDraftJson, string? expectedIntentDigest)
+        string? expectedDraftJson, string? expectedIntentDigest, InCommandClaim? claim)
     {
         var record = Normalize(requested);
         using var connection = _database.OpenConnection();
@@ -59,6 +59,7 @@ public sealed class JobRepository
                     expectedDraftJson, expectedIntentDigest))
                 throw new TrialProposalGoneException(id.Value, draftName);
             Insert(connection, transaction, record);
+            if (claim is not null) record = ClaimInserted(connection, transaction, record, claim);
             transaction.Commit();
         }
         catch
@@ -66,9 +67,52 @@ public sealed class JobRepository
             try { transaction.Rollback(); } catch (SqliteException) { }
             throw;
         }
-        // The job is visible now; a worker that claims it before this runs waits briefly for the lease.
-        admission?.Release();
+        if (claim is null)
+        {
+            // The job is visible now; a worker that claims it before this runs waits briefly for the lease.
+            admission?.Release();
+        }
+        else
+        {
+            claim.ParseLease = admission?.Transfer();
+            claim.Claimed = record;
+            JobClaims.StartClaimTimer(record);
+        }
         return record;
+    }
+
+    // The same transaction as the insert, so no other claimant ever sees this row queued.
+    private static JobRecord ClaimInserted(SqliteConnection connection, SqliteTransaction transaction,
+        JobRecord record, InCommandClaim claim)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "UPDATE Jobs SET Status = 'running', OwnerId = $owner, ClaimToken = $token, " +
+            "LeaseUntilUtc = $until, HeartbeatUtc = $now, Version = Version + 1 WHERE JobId = $id;";
+        command.Parameters.AddWithValue("$owner", claim.OwnerId);
+        command.Parameters.AddWithValue("$token", claim.Token);
+        command.Parameters.AddWithValue("$until", JobTimestamp.FormatUtc(
+            DateTimeOffset.Parse(record.CreatedUtc, System.Globalization.CultureInfo.InvariantCulture) +
+            InCommandClaim.Lease));
+        command.Parameters.AddWithValue("$now", record.CreatedUtc);
+        command.Parameters.AddWithValue("$id", record.JobId);
+        command.ExecuteNonQuery();
+        return ReadRequired(connection, transaction, record.JobId);
+    }
+
+    /// <summary>The unfinished jobs whose owner starts with <paramref name="ownerPrefix"/>.</summary>
+    internal IReadOnlyList<string> ListUnfinishedOwnedBy(string ownerPrefix)
+    {
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT JobId FROM Jobs WHERE Status IN " +
+            "('running', 'waiting-for-baseline', 'waiting-for-project-host') AND substr(OwnerId, 1, $length) = $prefix;";
+        command.Parameters.AddWithValue("$length", ownerPrefix.Length);
+        command.Parameters.AddWithValue("$prefix", ownerPrefix);
+        using var reader = command.ExecuteReader();
+        var ids = new List<string>();
+        while (reader.Read()) ids.Add(reader.GetString(0));
+        return ids;
     }
 
     /// <summary>
@@ -115,6 +159,11 @@ public sealed class JobRepository
         string? lineageId = null) => Create(new JobRecord(jobId, projectKey, kind, JobStatus.Queued, 1, inputJson,
             null, createdUtc, createdUtc, null, lineageId));
 
+    /// <summary>Creates a job already claimed by the command that will run it.</summary>
+    internal JobRecord CreateClaimed(string projectKey, string kind, string inputJson, string createdUtc,
+        InCommandClaim claim) => Create(new JobRecord(claim.JobId, projectKey, kind, JobStatus.Queued, 1, inputJson,
+            null, createdUtc, createdUtc, null, null), null, null, null, null, null, null, claim);
+
     internal JobRecord CreateWithAssessments(string jobId, string projectKey, string kind, string inputJson,
         string createdUtc, IReadOnlyList<string> requiredAssessments) =>
         Create(new JobRecord(jobId, projectKey, kind, JobStatus.Queued, 1, inputJson, null, createdUtc, createdUtc,
@@ -127,10 +176,11 @@ public sealed class JobRepository
     /// <exception cref="TrialProposalGoneException">The Proposal or its Draft no longer exists.</exception>
     internal JobRecord CreateTrial(string jobId, string projectKey, string inputJson, string createdUtc,
         IReadOnlyList<string>? requiredAssessments, CanonicalId proposalId, string? draftName,
-        ProjectParseLease? admission = null, string? expectedDraftJson = null, string? expectedIntentDigest = null) => Create(
+        ProjectParseLease? admission = null, string? expectedDraftJson = null, string? expectedIntentDigest = null,
+        InCommandClaim? claim = null) => Create(
             new JobRecord(jobId, projectKey, TrialJobHandler.TrialKind, JobStatus.Queued, 1, inputJson, null,
                 createdUtc, createdUtc, null, null), requiredAssessments, proposalId, draftName, admission,
-            expectedDraftJson, expectedIntentDigest);
+            expectedDraftJson, expectedIntentDigest, claim);
 
     private static bool ProposalStillThere(SqliteConnection connection, SqliteTransaction transaction,
         CanonicalId proposalId, string? draftName, string? expectedDraftJson, string? expectedIntentDigest)

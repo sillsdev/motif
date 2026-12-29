@@ -60,7 +60,7 @@ The guides name MCP tools. From the CLI, use the matching `motif` command; run `
 | the add and edit tools, such as `motif_add_phonological_rule` or `motif_edit_allomorph_condition` | the `compose-author-*` and `compose-edit-*` commands, such as `motif compose-author-phonological-rule` |
 | `motif_compose_batch` | `motif compose-batch` |
 | `motif_finalize_proposal` | `motif finalize` |
-| `motif_dry_run`, `motif_trial` | `motif dry-run`, `motif trial` (add `--wait` to read the result) |
+| `motif_dry_run`, `motif_trial` | `motif dry-run`, `motif trial` (both wait for the result) |
 | `motif_proposal_trial` | `motif proposal trial` |
 | `motif_guide` | `motif help guide:encoding/<topic> --full` |
 

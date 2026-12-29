@@ -300,7 +300,6 @@ public sealed class PendingApplyArgvTests(
         arguments.Add(id);
         if (!before) arguments.Add("--effects");
         arguments.AddRange(["--project", path, "--json"]);
-        if (verb == "dry-run") arguments.Add("--wait");
 
         var result = await CliInProcess.RunAsync(root, null, true, arguments.ToArray());
 
@@ -513,7 +512,7 @@ public sealed class PendingApplyArgvTests(
             Assert.True(receipt.GetProperty("effects").GetArrayLength() > 0);
         }
 
-        var dryRun = await Cli("dry-run", "--project", path, laterId, "--wait", "--json");
+        var dryRun = await Cli("dry-run", "--project", path, laterId, "--json");
         Assert.True(dryRun.ExitCode == 0, dryRun.Error + dryRun.Output);
         using (var dryRunResult = JsonDocument.Parse(dryRun.Output))
         {
@@ -523,7 +522,7 @@ public sealed class PendingApplyArgvTests(
             Assert.True(projection.GetProperty("operations").GetArrayLength() > 0);
             Assert.True(projection.GetProperty("effects").GetArrayLength() > 0);
         }
-        var trial = await Cli("trial", "--project", path, laterId, "--wait", "--json");
+        var trial = await Cli("trial", "--project", path, laterId, "--json");
         Assert.True(trial.ExitCode == 0, trial.Error + trial.Output);
         // A waited Trial prints its review summary with the gate, not the job's status.
         using (var summary = System.Text.Json.JsonDocument.Parse(trial.Output))
@@ -543,12 +542,12 @@ public sealed class PendingApplyArgvTests(
         Assert.Contains("change.refresh-required", refusedDryRun.Error);
         var capture = await ReadCli("baseline", "capture", "--project", path, "--json");
         Assert.True(capture.ExitCode == 0, capture.Error + capture.Output);
-        var accepted = await Cli("dry-run", "--project", path, laterId, "--wait", "--json");
+        var accepted = await Cli("dry-run", "--project", path, laterId, "--json");
         Assert.True(accepted.ExitCode == 0, accepted.Error + accepted.Output);
 
         // `trial` measures the Baseline before it queues, so it recaptures a saved project by itself.
         new FieldWorksSimulator(path).AddWordform("another-outside-word");
-        var recaptured = await Cli("trial", "--project", path, laterId, "--wait", "--json");
+        var recaptured = await Cli("trial", "--project", path, laterId, "--json");
         Assert.True(recaptured.ExitCode == 0, recaptured.Error + recaptured.Output);
     }
 
@@ -576,7 +575,7 @@ public sealed class PendingApplyArgvTests(
 
         await using var inProcess = new InProcessRunnerLauncher(runnerOptions);
         var trial = await RunInProcessAsync(runnerOptions, ["trial", "--project", path, later.Value!.ProposalId,
-            "--wait", "--json"], inProcess);
+            "--json"], inProcess);
 
         Assert.True(trial.ExitCode == SIL.Motif.Contract.Responses.FailureEnvelope.TrialLossExitCode, trial.Error + trial.Output);
         using var summary = JsonDocument.Parse(trial.Output);

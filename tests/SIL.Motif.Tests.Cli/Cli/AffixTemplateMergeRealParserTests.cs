@@ -123,8 +123,8 @@ public sealed class AffixTemplateMergeRealParserTests(PristineProjectFixture pri
         var finalized = DraftRationale.Finalize(new FinalizeRequest(path, ProductVersion, draft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var proposal = finalized.Value!.ProposalId;
-        await Succeeds(runner, "dry-run", "--project", path, proposal, "--wait");
-        var waited = await RunAsync(runner, "trial", "--project", path, proposal, "--wait", "--wait-timeout-ms", "180000");
+        await Succeeds(runner, "dry-run", "--project", path, proposal);
+        var waited = await RunAsync(runner, "trial", "--project", path, proposal, "--wait-timeout-ms", "180000");
         var read = await RunAsync(runner, "proposal", "trial", proposal, "--project", path, "--json");
         output.WriteLine($"== trial: exit {waited.ExitCode}\n{waited.Output}\n{waited.Error}\n== read: exit {read.ExitCode}\n{read.Output}\n{read.Error}");
         Assert.Equal(read.Output.Contains("apply.dropped-grammar", StringComparison.Ordinal),

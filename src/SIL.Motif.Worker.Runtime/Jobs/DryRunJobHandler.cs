@@ -164,7 +164,7 @@ internal sealed class DryRunJobHandler
         return new JobOutcome(JobStatus.CompletedDryRunOnly, JobFailureCategory.None, completionJson);
     }
 
-    // Bind the anchor on completion so apply skips --wait; leave edited, closed, or stale Proposals alone.
+    // Bind the anchor on completion so apply skips the Dry Run; leave edited, closed, or stale Proposals alone.
     private void BindAnchorIfCurrent(string jobId, string workspaceKey, SIL.Motif.Contract.Ids.CanonicalId proposalId,
         DryRunModel dryRun, BaselineToken token)
     {

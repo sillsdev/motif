@@ -24,6 +24,10 @@ using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
+using SIL.Motif.Commands.Requests;
+using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Installation;
+using System.Threading;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
@@ -277,6 +281,58 @@ public sealed class BaselineCaptureCommandTests : IClassFixture<BaselineCaptureC
     {
         SharedBaselineFixture.QuiesceAllDatabases(_managedRootsParent.FullName);
         _managedRootsParent.Dispose();
+    }
+
+    private static bool HasPublishedBaseline(string path)
+    {
+        var published = false;
+        ProjectStoreCommand.Run(path, MotifProductVersion.CurrentText, (database, project) =>
+        {
+            published = new BaselineRepository(database)
+                .GetCurrentPublished(ProjectWorkspaceKey.Compute(project)) is not null;
+            return CommandOutcome<string>.Success(string.Empty);
+        });
+        return published;
+    }
+
+    [Theory]
+    [InlineData("Trial")]
+    [InlineData("Dry Run")]
+    public void ACancellationDuringTheCommandsBaselineCaptureIsAnsweredAndPublishesNothing(string command)
+    {
+        var path = _pristine.CopyProjectFile();
+        var root = _managedRootsParent.Combine("cancelled");
+        using var cancel = new CancellationTokenSource();
+        BaselineCaptureCommand.StartingForTests.Value = cancel.Cancel;
+
+        var refusal = command == "Trial"
+            ? TrialWorkflow.Enqueue(new EnqueueTrialRequest(path, MotifProductVersion.CurrentText, "proposal/one"),
+                root, "unused", BaselineMode.BestEffort, cancel.Token).Refusal
+            : InCommandJobs.DryRun(new EnqueueDryRunRequest(path, MotifProductVersion.CurrentText, "proposal/one"),
+                new InCommandRun(root, null), cancel.Token).Refusal;
+
+        Assert.True(cancel.IsCancellationRequested);
+        Assert.Equal(RefusalCodes.AssessmentCancelled, refusal!.Code);
+        Assert.Equal($"The {command} was cancelled while it captured a Baseline. Run it again.", refusal.Message);
+        Assert.False(HasPublishedBaseline(path));
+    }
+
+    [Fact]
+    public void TheBeforeSideStartsItsSlotWaitAfterTheBaselineCapture()
+    {
+        var path = _pristine.CopyProjectFile();
+        using var outer = PanGlossSlotWait.Begin("trial before-assess", path, TimeSpan.FromHours(1));
+        long? atCapture = null;
+        PanGlossSlotWait.Scope? before = null;
+        BaselineCaptureCommand.StartingForTests.Value = () => atCapture = System.Diagnostics.Stopwatch.GetTimestamp();
+        TrialWorkflow.BeforeSideForTests.Value = () => before = PanGlossSlotWait.Current;
+
+        TrialWorkflow.Enqueue(new EnqueueTrialRequest(path, MotifProductVersion.CurrentText, "proposal/one"),
+            _managedRootsParent.Combine("renewed"), "unused", BaselineMode.BestEffort, CancellationToken.None);
+
+        var hour = (long)TimeSpan.FromHours(1).TotalSeconds * System.Diagnostics.Stopwatch.Frequency;
+        Assert.True(before!.DeadlineTimestamp >= atCapture + hour);
+        Assert.Equal(TimeSpan.FromHours(1), before.Timeout);
     }
 
     [Fact]

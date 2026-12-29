@@ -27,7 +27,7 @@ using SIL.Motif.Contract.Settings;
 namespace SIL.Motif.Tests.Cli;
 
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
-public sealed class PendingTrialArgvTests(
+public sealed partial class PendingTrialArgvTests(
     PristineProjectFixture pristine,
     PendingTrialArgvTests.SharedPendingTrialFixture shared)
     : IClassFixture<PendingTrialArgvTests.SharedPendingTrialFixture>
@@ -252,10 +252,10 @@ public sealed class PendingTrialArgvTests(
 
         var result = beforeOnly
             ? await RunInProcessWithParserAsync(root, parser, "trial", "--project", path, draftId,
-                "--wait", "--json")
+                "--json")
             // Subprocess smoke test: verifies real CLI exit code, stdout JSON, and detached worker handling.
             : await RunWithParserAsync(root, parser, "trial", "--project", path, draftId,
-                "--wait", "--json");
+                "--json");
 
         Assert.True(result.ExitCode == 2, result.Error + result.Output);
         using var json = JsonDocument.Parse(result.Output);
@@ -286,7 +286,7 @@ public sealed class PendingTrialArgvTests(
         File.WriteAllText(words, "trial-word\n");
 
         var result = await RunInProcessWithParserAsync(root, parser, "trial", "--project", path, draftId,
-            "--wait", "--json");
+            "--json");
 
         Assert.True(result.ExitCode == 2, result.Error + result.Output);
         using var json = JsonDocument.Parse(result.Output);
@@ -316,7 +316,7 @@ public sealed class PendingTrialArgvTests(
         File.WriteAllText(words, "trial-word\n");
 
         var result = await RunInProcessWithParserAsync(root, parser, "trial", "--project", path, draftId,
-            "--wait", "--json");
+            "--json");
 
         Assert.True(result.ExitCode == 2, result.Error + result.Output);
         using var json = JsonDocument.Parse(result.Output);
@@ -381,7 +381,7 @@ public sealed class PendingTrialArgvTests(
                     saved.AddMilliseconds(i + 1).ToString("O")));
 
         var result = await RunInProcessWithParserAsync(root, FakeParser.ExecutablePath, "trial", "--project", path, pending.Value!.DraftId!,
-            "--wait", "--wait-timeout-ms", ((int)(JobProgress.Cap + TimeSpan.FromMinutes(1)).TotalMilliseconds)
+            "--wait-timeout-ms", ((int)(JobProgress.Cap + TimeSpan.FromMinutes(1)).TotalMilliseconds)
                 .ToString(System.Globalization.CultureInfo.InvariantCulture), "--json");
 
         Assert.True(result.ExitCode == 0, PendingTrialFailure(path, result));

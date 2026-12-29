@@ -7,7 +7,11 @@ namespace SIL.Motif.Commands.Requests;
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
 /// <param name="ProposalId">The exact canonical Proposal identity.</param>
 /// <param name="NoBackground">True keeps the Dry Run foreground only, so nothing commits after the command returns.</param>
-public sealed record EnqueueDryRunRequest(string FwDataPath, string ProductVersion, string ProposalId, bool NoBackground = false);
+public sealed record EnqueueDryRunRequest(string FwDataPath, string ProductVersion, string ProposalId, bool NoBackground = false)
+{
+    /// <summary>Set when this command creates the job already claimed and runs it itself.</summary>
+    internal SIL.Motif.Worker.Jobs.InCommandClaim? Claim { get; init; }
+}
 
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
@@ -90,6 +94,9 @@ public sealed record EnqueueTrialRequest(
     internal IReadOnlyDictionary<string, string>? ReviewBeforeExpansions { get; init; }
     internal IReadOnlyList<SIL.Motif.Worker.Jobs.TrialBeforeDispatch>? ReviewBeforeDispatches { get; init; }
     internal IReadOnlyList<SIL.Motif.Worker.Jobs.TrialReviewObservation>? ReviewBeforePartial { get; init; }
+
+    /// <summary>Set when this command creates the job already claimed and runs it itself.</summary>
+    internal SIL.Motif.Worker.Jobs.InCommandClaim? Claim { get; init; }
 }
 
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>

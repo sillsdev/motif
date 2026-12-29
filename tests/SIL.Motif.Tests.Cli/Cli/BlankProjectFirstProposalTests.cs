@@ -95,12 +95,12 @@ public sealed class BlankProjectFirstProposalTests(ITestOutputHelper output)
             var proposalId = finalized.Value!.ProposalId;
 
             var dryRun = await RunAsync(runner, "dry-run", "--project", projectPath,
-                proposalId, "--wait", "--json");
+                proposalId, "--json");
             Report("dry-run", dryRun);
             Assert.True(dryRun.ExitCode == 0, dryRun.Error + Environment.NewLine + dryRun.Output);
 
             var trial = await RunAsync(runner, "trial", "--project", projectPath,
-                proposalId, "--wait", "--wait-timeout-ms", "180000", "--json");
+                proposalId, "--wait-timeout-ms", "180000", "--json");
             Report("trial", trial);
             Assert.True(trial.ExitCode == 0, trial.Error + Environment.NewLine + trial.Output);
             using (var answer = JsonDocument.Parse(trial.Output))

@@ -1,6 +1,6 @@
 {
   "name": "motif_dry_run",
-  "description": "Dry Run a Proposal. Queues a Dry Run of a Draft or finalized Proposal on a throwaway copy of its Baseline. Its effects are bound to that content and project state.\nCommand: dry-run. Agent class: Evaluate.\nproposal: The exact canonical Proposal identity.\nno_background: True keeps the Dry Run foreground only, so nothing commits after the command returns.\nRead a Dry Run. Waits for a Draft or finalized Proposal\u0027s Dry Run and prints operation counts, warnings, the Baseline hash and the effects-file path. Entry merges that keep equal-text forms apart raise a dry-run.kept-apart warning and appear in effectsSummary.keptApart (count, entry pairs, differing fields). Add --effects for the full terminal list; --json keeps the full operations and effects arrays with an effectsSummary.\nCommand: dry-run --wait. Agent class: Evaluate.\nproposal: The exact canonical Proposal identity.\njob: The exact job identity returned when evidence was queued.\nwait_seconds: The deadline for normal completion.\nwait_terminal: Cancel the job at the deadline and wait for its execution to end.",
+  "description": "Dry Run a Proposal. Runs a Dry Run of a Draft or finalized Proposal on a throwaway copy of its Baseline and prints operation counts, warnings, the Baseline hash and the effects-file path; --effects also lists every effect in the terminal. Its effects are bound to that content and project state. Entry merges that keep equal-text forms apart raise a dry-run.kept-apart warning and appear in effectsSummary.keptApart (count, entry pairs, differing fields).\nCommand: dry-run. Agent class: Evaluate.\nproposal: The exact canonical Proposal identity.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -10,25 +10,11 @@
       },
       "job": {
         "type": "string",
-        "description": "A job id from an earlier \u0027running\u0027 result, to keep waiting for it."
-      },
-      "wait_seconds": {
-        "type": "integer",
-        "description": "How long to wait for the result. Default 40.",
-        "minimum": 1,
-        "maximum": 300
-      },
-      "wait_terminal": {
-        "type": "boolean",
-        "description": "Cancel the job on timeout and wait for its execution to end."
+        "description": "The job id of an earlier Dry Run, to read its result without running it again."
       },
       "effects": {
         "type": "boolean",
         "description": "Include the complete operation and effects lists in the result."
-      },
-      "no_background": {
-        "type": "boolean",
-        "description": "True keeps the Dry Run foreground only, so nothing commits after the tool returns."
       },
       "detail": {
         "type": "string",

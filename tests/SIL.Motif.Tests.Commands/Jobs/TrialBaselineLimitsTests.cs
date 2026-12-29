@@ -558,7 +558,7 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
     [Theory]
     [InlineData(BaselineMode.BestEffort)]
     [InlineData(BaselineMode.Required)]
-    public async Task ATrialWaitsPastThePatienceForARunningParseThenRefusesBusyNamingJobsList(BaselineMode mode)
+    public async Task ATrialWaitsPastThePatienceForARunningParseThenRefusesBusySayingToRunAgain(BaselineMode mode)
     {
         var request = NewRequest();
         using var database = ProjectMotifDatabase.Open(FwDataPath);
@@ -589,7 +589,7 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
         Assert.False(result.Succeeded);
         Assert.Equal(RefusalCodes.ParseAlreadyRunning, result.Refusal!.Code);
         Assert.Equal(FailureReason.Busy, result.Refusal.Reason);
-        Assert.Contains("jobs list", result.Refusal.Message);
+        Assert.Contains("Run the Trial again when that one ends.", result.Refusal.Message);
         lock (lines) Assert.Contains(lines, line => line.Contains("waiting for it to finish"));
     }
 

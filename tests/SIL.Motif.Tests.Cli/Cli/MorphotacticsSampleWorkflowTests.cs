@@ -105,11 +105,11 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
             var proposalId = finalizedDraft.Value!.ProposalId;
 
             var dryRun = await RunAsync(runner, "dry-run", "--project", projectPath,
-                proposalId, "--wait", "--json");
+                proposalId, "--json");
             Assert.True(dryRun.ExitCode == 0, dryRun.Error + Environment.NewLine + dryRun.Output);
 
             var trial = await RunAsync(runner, "trial", "--project", projectPath, proposalId,
-                "--wait", "--wait-timeout-ms", "55000", "--json");
+                "--wait-timeout-ms", "55000", "--json");
             Assert.True(trial.ExitCode == 0, trial.Error + Environment.NewLine + trial.Output);
             // A waited Trial prints its review summary, so the job's own status is read back.
             var shown = await RunAsync(runner, "jobs", "show", JobProgress.LatestJobId(projectPath, JobCommands.TrialKind)!,
@@ -245,11 +245,11 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
             var slotId = CanonicalId.Parse(proposal.Value!.Operations
                 .Single(operation => operation.EntityId is not null).EntityId!);
             var dryRun = await RunAsync(runner, "dry-run", "--project", projectPath,
-                proposalId, "--wait", "--json");
+                proposalId, "--json");
             Assert.True(dryRun.ExitCode == 0, dryRun.Error + Environment.NewLine + dryRun.Output);
 
             var trial = await RunAsync(runner, "trial", "--project", projectPath,
-                proposalId, "--wait", "--wait-timeout-ms", "180000", "--json");
+                proposalId, "--wait-timeout-ms", "180000", "--json");
             Assert.True(trial.ExitCode == 0, trial.Error + Environment.NewLine + trial.Output);
             // A waited Trial prints its review summary, so the job's own status is read back.
             var shown = await RunAsync(runner, "jobs", "show", JobProgress.LatestJobId(projectPath, JobCommands.TrialKind)!,
@@ -397,10 +397,10 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
                 .EntityId ?? throw new InvalidOperationException("The template create has no entity id."));
 
             var dryRun = await RunAsync(runner, "dry-run", "--project", projectPath,
-                proposalId, "--wait", "--json");
+                proposalId, "--json");
             Assert.True(dryRun.ExitCode == 0, dryRun.Error + Environment.NewLine + dryRun.Output);
             var trial = await RunAsync(runner, "trial", "--project", projectPath,
-                proposalId, "--wait", "--wait-timeout-ms", "180000", "--json");
+                proposalId, "--wait-timeout-ms", "180000", "--json");
             Assert.True(trial.ExitCode == 0, trial.Error + Environment.NewLine + trial.Output);
             // A waited Trial prints its review summary, so the job's own status is read back.
             var shown = await RunAsync(runner, "jobs", "show", JobProgress.LatestJobId(projectPath, JobCommands.TrialKind)!,

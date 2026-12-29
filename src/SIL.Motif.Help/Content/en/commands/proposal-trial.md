@@ -32,7 +32,7 @@ The gate holds while an approved or gold word has no reading before or after the
 1. Once, write the file from a finished Trial: `motif proposal trial --project <fwdata> <proposalId> --out open.txt --select open`.
 2. Review it. Delete each word that ought to parse, and give each other line its reason after the TAB.
 3. Clear that Trial without a parse: `motif proposal trial --project <fwdata> <proposalId> --refresh-report --expect-open open.txt`.
-4. Give the same file to each later Trial: `motif trial --project <fwdata> <proposalId> --wait --expect-open open.txt`.
+4. Give the same file to each later Trial: `motif trial --project <fwdata> <proposalId> --expect-open open.txt`.
 
 A listed word that now has a reading does not hold. The report names it under `noLongerOpen` (`declaredOpenButRead` in the whole report); delete its line, so the file only shrinks. A new open word holds until you add its line.
 

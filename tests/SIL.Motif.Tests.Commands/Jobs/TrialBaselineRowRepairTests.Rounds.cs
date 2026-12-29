@@ -65,7 +65,7 @@ public sealed partial class TrialBaselineRowRepairTests
 
             // No parser path: the command finds the parser itself.
             var trial = await CliInProcess.RunDrainingAsync(CliProcess.CreateStartInfo(_managedRoot, _parser, false,
-                ["trial", "--project", _fwDataPath, finalized.Value!.ProposalId, "--scope", scope, "--wait"]));
+                ["trial", "--project", _fwDataPath, finalized.Value!.ProposalId, "--scope", scope]));
             var read = Trials.Read(new ReadTrialRequest(_fwDataPath, finalized.Value!.ProposalId));
             Assert.True(read.Succeeded, read.Refusal?.Message);
             Assert.True(read.Value?.Phases is not null, $"exit {trial.ExitCode}: {trial.Output}{trial.Error}");

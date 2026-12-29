@@ -1,6 +1,7 @@
 using System.Globalization;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Settings;
+using SIL.Motif.Host.Platform;
 
 namespace SIL.Motif.Host.PanGloss;
 
@@ -146,6 +147,29 @@ public static class PanGlossSlotWait
         var previous = Ambient.Value;
         Ambient.Value = previous ?? new Scope(null, projectPath, null);
         return new Restore(previous);
+    }
+
+    /// <summary>
+    /// <see cref="BeginPreservingDeadline"/>, except that any ambient timeout starts again, so an earlier stage
+    /// cannot use up a later stage's wait.
+    /// </summary>
+    internal static IDisposable BeginRenewingDeadline(string purpose, string projectPath) =>
+        Ambient.Value?.Timeout is { } timeout
+            ? Begin(purpose, projectPath, timeout)
+            : BeginPreservingDeadline(purpose, projectPath);
+
+    /// <summary>One line naming the holder of a slot set for <paramref name="projectPath"/>, or null when none is recorded.</summary>
+    internal static string? DescribeProjectHolder(string projectPath, IReadOnlyList<string>? slotNames = null)
+    {
+        var slots = slotNames ?? MachinePanGlossQueue.GetDefaultSlotNames(MachineScope.SlotScope);
+        foreach (var names in new[] { slots, [MachineScope.PanGlossSmallLane(slots)] })
+        {
+            if (PanGlossSlotHolder.Read(PanGlossSlotHolder.PathFor(names)) is { ProjectPath.Length: > 0 } holder &&
+                string.Equals(MachineScope.FullPath(holder.ProjectPath), MachineScope.FullPath(projectPath),
+                    HostPaths.Comparison))
+                return holder.Describe(DateTime.UtcNow);
+        }
+        return null;
     }
 
     /// <summary>One line naming whoever holds the slots now, or null when no live holder is recorded.</summary>

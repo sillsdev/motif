@@ -688,7 +688,7 @@ public sealed partial class TrialJobHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task ACommandWaitingBehindATrialsAfterMeasurementIsToldItsProjectAndTheDeadlineStays()
+    public async Task ACommandWaitingBehindATrialsAfterMeasurementIsToldItsProjectAndAfterGetsItsOwnWholeWait()
     {
         using var lanes = new ProjectLaneRegistry(_ => _token);
         string? told = null;
@@ -708,7 +708,7 @@ public sealed partial class TrialJobHandlerTests : IDisposable
         await BuildHandler(lanes, assessor).RunAsync(new ClaimedJob(_jobs, job), _project, CancellationToken.None);
 
         Assert.Contains($", trial after-assess, project {_project.FullFwDataPath}, motif ", told, StringComparison.Ordinal);
-        Assert.Equal(deadline, during!.DeadlineTimestamp);
+        Assert.True(during!.DeadlineTimestamp > deadline);
         Assert.Equal(TimeSpan.FromHours(1), during.Timeout);
     }
 

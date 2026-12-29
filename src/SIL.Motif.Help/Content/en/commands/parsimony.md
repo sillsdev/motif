@@ -15,7 +15,7 @@ motif baseline capture --project "<fwdata>" --json
 motif parsimony --project "<fwdata>" --measure P-adhoc-duplicate --evidence-scope project-approved --wait --json
 ```
 
-To compare a Proposal, run `dry-run --wait` first, then pass its job id:
+To compare a Proposal, run `dry-run` first, then pass its job id:
 
 ```powershell
 motif parsimony --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --dry-run <job-id> --wait --json

@@ -85,7 +85,9 @@ public static class TrialBaselines
                 database,
                 () => onProgress?.Invoke("Another parse is running for this project; waiting for it to finish before starting the Trial..."),
                 WaitCancelled,
-                cancellationToken);
+                cancellationToken,
+                elapsed => ProjectParseLease.BusyRefusal(elapsed,
+                    SIL.Motif.Host.PanGloss.PanGlossSlotWait.DescribeProjectHolder(request.FwDataPath), "Run the Trial again"));
             if (refusal is not null) return CommandOutcome<T>.Refused(refusal);
             using (admission!)
             {
@@ -101,11 +103,11 @@ public static class TrialBaselines
         "The Trial was cancelled while it waited for another parse of this project; nothing was queued.");
 
     internal static CommandOutcome<BaselineCaptureResponse> EnsureCurrentBaseline(EnqueueTrialRequest request,
-        string managedRoot, bool requireExplicitRefresh = false) =>
+        string managedRoot, bool requireExplicitRefresh = false, CancellationToken cancellationToken = default) =>
         ProjectStoreCommand.Run(request.FwDataPath, MotifProductVersion.CurrentText, (database, project) =>
             AssessCommand.EnsureBaseline(request.FwDataPath, managedRoot, project,
                 ProjectWorkspaceKey.Compute(project), new SIL.Motif.Worker.Baselines.BaselineRepository(database),
-                requireExplicitRefresh, request.NoBackground));
+                requireExplicitRefresh, request.NoBackground, cancellationToken));
 
     internal static Refusal? RequireDefault(EnqueueTrialRequest request)
     {

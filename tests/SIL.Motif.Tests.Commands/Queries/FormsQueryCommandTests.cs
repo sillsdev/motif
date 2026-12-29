@@ -119,7 +119,7 @@ public sealed class FormsQueryCommandTests
             Assert.False(absent.Succeeded);
             Assert.Equal("query.no-trial-rows", absent.Refusal!.Code);
             Assert.Contains("Run: motif trial --project", absent.Refusal.Message);
-            Assert.Contains("--wait", absent.Refusal.Message);
+            Assert.DoesNotContain("--wait", absent.Refusal.Message);
             void Publish(string trial, long ticks)
             {
                 var stored = new QuerySnapshotStore.Stored(trial, "grammar", "bundle", "ws",

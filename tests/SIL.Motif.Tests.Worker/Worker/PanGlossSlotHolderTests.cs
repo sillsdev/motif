@@ -17,6 +17,35 @@ public sealed class PanGlossSlotHolderTests : IDisposable
         new DateTime(2026, 12, 1, 9, 46, 5, DateTimeKind.Utc));
 
     [Fact]
+    public void ARenewedDeadlineGivesTheNextStageTheWholeTimeoutAgain()
+    {
+        using var scope = PanGlossSlotWait.Begin("trial before-assess", "/work/tam/tam.fwdata", TimeSpan.FromHours(1));
+        var first = PanGlossSlotWait.Current!.DeadlineTimestamp;
+        var passed = System.Diagnostics.Stopwatch.GetTimestamp();
+        SpinWait.SpinUntil(() => System.Diagnostics.Stopwatch.GetTimestamp() > passed);
+
+        using (PanGlossSlotWait.BeginRenewingDeadline("trial after-assess", "/work/tam/tam.fwdata"))
+            Assert.True(PanGlossSlotWait.Current!.DeadlineTimestamp > first);
+
+        Assert.Equal(first, PanGlossSlotWait.Current!.DeadlineTimestamp);
+    }
+
+    [Fact]
+    public void AProjectsHolderIsNamedOnlyForThatProject()
+    {
+        string[] slots = ["holder-test-" + Guid.NewGuid().ToString("N")];
+        var project = Path.Combine(_directory, "tam.fwdata");
+        var record = PanGlossSlotHolder.PathFor(slots);
+        PanGlossSlotHolder.Record(record, "trial before-assess", project);
+        try
+        {
+            Assert.Contains("trial before-assess", PanGlossSlotWait.DescribeProjectHolder(project, slots));
+            Assert.Null(PanGlossSlotWait.DescribeProjectHolder(Path.Combine(_directory, "swh.fwdata"), slots));
+        }
+        finally { PanGlossSlotHolder.Delete(record, Environment.ProcessId); }
+    }
+
+    [Fact]
     public void ARecordRoundTripsAndNamesItsHolder()
     {
         var holder = Holder();

@@ -49,6 +49,9 @@ public sealed record BaselineCaptureRequest(string ProjectPath, bool NoBackgroun
 /// </remarks>
 public static class BaselineCaptureCommand
 {
+    /// <summary>Observes each capture of this flow as it starts.</summary>
+    internal static readonly AsyncLocal<Action?> StartingForTests = new();
+
     /// <summary>Captures and publishes a Baseline, resolving the managed root the real installation uses.</summary>
     public static CommandOutcome<BaselineCaptureResponse> Capture(BaselineCaptureRequest request) =>
         Capture(request, RunnerOptions.ResolveRoot(), TimeProvider.System);
@@ -63,24 +66,29 @@ public static class BaselineCaptureCommand
 
     /// <summary>Captures and publishes a Baseline using the caller's clock.</summary>
     public static CommandOutcome<BaselineCaptureResponse> Capture(
-        BaselineCaptureRequest request, string managedRoot, TimeProvider timeProvider)
+        BaselineCaptureRequest request, string managedRoot, TimeProvider timeProvider,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(timeProvider);
         SIL.Motif.Commands.Queries.TryWordSessions.Evict(request.ProjectPath);
         return ProjectStoreCommand.Run(request.ProjectPath, ResolveProductVersion(),
-            (database, project) => CaptureWithin(database, project, request, managedRoot, timeProvider),
+            (database, project) => CaptureWithin(database, project, request, managedRoot, timeProvider,
+                cancellationToken),
             timeProvider: timeProvider);
     }
 
     // One capture path for the verb and for a store that recaptures a Baseline whose folder is gone.
     internal static CommandOutcome<BaselineCaptureResponse> CaptureWithin(MotifDatabase database, ProjectLocator project,
-        BaselineCaptureRequest request, string managedRoot, TimeProvider timeProvider)
+        BaselineCaptureRequest request, string managedRoot, TimeProvider timeProvider,
+        CancellationToken cancellationToken = default)
     {
+        StartingForTests.Value?.Invoke();
+        cancellationToken.ThrowIfCancellationRequested();
         // Decided before any copy or model load: an unchanged project costs only reading and hashing its files.
         (BaselineCapturePublication Publication, DateTimeOffset SavedUtc)? unchanged;
         try
         {
-            unchanged = new BaselineCapturePublisher(database, managedRoot).TryReuse(project, CancellationToken.None);
+            unchanged = new BaselineCapturePublisher(database, managedRoot).TryReuse(project, cancellationToken);
         }
         catch (NewerBaselineLayoutException ex) { return NewerLayoutRefused(request, ex); }
         if (unchanged is { } reused)
@@ -103,7 +111,7 @@ public static class BaselineCaptureCommand
             try
             {
                 copy = new SavedProjectFileCopier()
-                    .CopyAsync(project.FullFwDataPath, staging.Path, CancellationToken.None)
+                    .CopyAsync(project.FullFwDataPath, staging.Path, cancellationToken)
                     .GetAwaiter().GetResult();
             }
             catch (SavedProjectChangedException ex)
@@ -125,11 +133,11 @@ public static class BaselineCaptureCommand
                 using var cache = new FwDataProjectLoader().LoadScratchCache(copy.Copy);
                 sources = SIL.Motif.Scripture.SourceList.Read(cache);
                 projectIdentity = cache.LangProject.Guid.ToString("D");
-                semanticDigest = BaselineSemanticDigest.Compute(cache, CancellationToken.None);
+                semanticDigest = BaselineSemanticDigest.Compute(cache, cancellationToken);
                 projectSummary = ProjectSummaryReader.Read(cache);
                 try
                 {
-                    textWordsProjection = TextWordsProjectionBuilder.Build(cache, CancellationToken.None, includeCoverage: true);
+                    textWordsProjection = TextWordsProjectionBuilder.Build(cache, cancellationToken, includeCoverage: true);
                 }
                 catch (Exception ex) when (ex is not (OperationCanceledException or ProjectWritingSystemsUnavailableException))
                 {
@@ -152,7 +160,7 @@ public static class BaselineCaptureCommand
                 publication = new BaselineCapturePublisher(database, managedRoot).Publish(
                     project, copy.FwDataPath, projectIdentity, semanticDigest,
                     timeProvider.GetUtcNow().UtcDateTime.ToString("O", CultureInfo.InvariantCulture),
-                    copy.SourceLastWriteUtc, textWordsProjection, CancellationToken.None, projectSummary,
+                    copy.SourceLastWriteUtc, textWordsProjection, cancellationToken, projectSummary,
                     sourceIdentity);
             }
             catch (NewerBaselineLayoutException ex)

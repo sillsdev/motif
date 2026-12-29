@@ -11,11 +11,13 @@ using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.HumanJudgments;
+using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Worker;
+using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Mcp;
@@ -841,56 +843,44 @@ internal static class AgentTools
             string.Empty,
             AgentClass.Evaluate,
             Schema.Object([("proposal", Schema.String("The proposal id."), true),
-                ("job", Schema.String("A job id from an earlier 'running' result, to keep waiting for it."), false),
-                ("wait_seconds", Schema.Integer("How long to wait for the result. Default 40.", 1, 300), false),
-                ("wait_terminal", Schema.Boolean("Cancel the job on timeout and wait for its execution to end."), false),
+                ("job", Schema.String("The job id of an earlier Dry Run, to read its result without running it again."), false),
                 ("effects", Schema.Boolean("Include the complete operation and effects lists in the result."), false),
-                ("no_background", Schema.Boolean("True keeps the Dry Run foreground only, so nothing commits after the tool returns."), false),
                 ..Schema.Verbosity()]),
             false,
             false,
             true,
             false,
-            DryRun) { Requests = [typeof(EnqueueDryRunRequest), typeof(WaitForDryRunRequest)],
-                FieldNames = new Dictionary<string, string?>
-                {
-                    ["ProposalId"] = "proposal", ["JobId"] = "job", ["Timeout"] = "wait_seconds",
-                    ["WaitForTerminal"] = "wait_terminal",
-                    ["NoBackground"] = "no_background",
-                } },
+            DryRun) { Requests = [typeof(EnqueueDryRunRequest)],
+                FieldNames = new Dictionary<string, string?> { ["ProposalId"] = "proposal", ["NoBackground"] = null } },
 
         new("motif_trial",
             string.Empty,
             AgentClass.Evaluate,
             Schema.Object([("proposal", Schema.String("The full Proposal id, as motif_start_proposal or motif_proposals returned it."), true),
-                ("job", Schema.String("Resume this queued Trial job; no other input may change."), false),
+                ("job", Schema.String("The job id of an earlier Trial, to read its report without running it again; no other input applies."), false),
                 ("scope", Schema.String("What to parse: 'auto' (default) is the words the Proposal can change, which Motif computes and freezes, plus a seeded canary from outside it, only if this project's last screen took under half a full parse, or on a first try of a long parse; otherwise every word; 'affected' always finds them; 'all' is every word of the Texts and the corpus. Not with job.", "auto", "affected", "all"), false),
                 ("max_words", Schema.String("Cap full parses for this Trial to a positive whole number, or 'all' to parse every selected word. A limited Trial is never green and cannot pass the gate. Not with job."), false),
                 ("negative_words", Schema.StringArray("Attested counterexamples that should not parse."), false),
-                ("expect_loss", Schema.StringArray("Words the change intends to lose, frozen when the Trial is queued. They are reported in the saved gate and do not make it a loss; any other lost word does. A resumed Trial cannot change them."), false),
-                ("expect_gold_doubled", Schema.StringArray("Words allowed to gain a Reading, each as the word, a tab and the reason, frozen when the Trial is queued. They are reported and do not hold the report. A resumed Trial cannot change them."), false),
-                ("expect_open", Schema.StringArray("Approved or gold words meant to stay without a reading, each as the word, a tab and the reason, frozen when the Trial is queued. They are reported and do not hold the report; a lost reading, a stopped parse or an unmeasured word is never excused. A resumed Trial cannot change them."), false),
-                ("expect_work", Schema.String("Why the change is meant to raise parser work above 1.5 times what it was, frozen when the Trial is queued. It is reported and the rise then does not hold the report. A resumed Trial cannot change it."), false),
-                ("expect_capped", Schema.StringArray("Words expected to stop on a parser budget, frozen when the Trial is queued. A declared word stopped at either budget (the work limit or the memory limit) is excused. Each is always measured; one that stops on a budget is reported as expected-capped with the limit it hit (work-limit or memory-limit; a word stopped for several reasons shows them joined, such as memory-limit+work-limit) and does not fail the gate, one that parses within the budgets is reported as declared-capped-but-parsed, and any other word that stops on a budget still fails. A resumed Trial cannot change them."), false),
-                ("expect_gain", Schema.StringArray("Words the change is meant to gain, frozen when the Trial is queued. Each is always measured, whatever the sample, and reported in gainTargets as gained, not gained or already parsed, by the same rule as the Reading delta's gained class (no Reading before, one after). They are reported only and never hold the report. A resumed Trial cannot change them."), false),
-                ("no_background", Schema.Boolean("True keeps the Trial foreground only: any Baseline recapture runs inline and no Parsimony job is queued after the Trial commits, so nothing commits after the tool returns. Not with job."), false),
-                ("wait_seconds", Schema.Integer("How long to wait. Default 40.", 1, 300), false),
-                ("wait_terminal", Schema.Boolean("Cancel the job on timeout and wait for its execution to end."), false),
+                ("expect_loss", Schema.StringArray("Words the change intends to lose, frozen when the Trial is queued. They are reported in the saved gate and do not make it a loss; any other lost word does. Not with job."), false),
+                ("expect_gold_doubled", Schema.StringArray("Words allowed to gain a Reading, each as the word, a tab and the reason, frozen when the Trial is queued. They are reported and do not hold the report. Not with job."), false),
+                ("expect_open", Schema.StringArray("Approved or gold words meant to stay without a reading, each as the word, a tab and the reason, frozen when the Trial is queued. They are reported and do not hold the report; a lost reading, a stopped parse or an unmeasured word is never excused. Not with job."), false),
+                ("expect_work", Schema.String("Why the change is meant to raise parser work above 1.5 times what it was, frozen when the Trial is queued. It is reported and the rise then does not hold the report. Not with job."), false),
+                ("expect_capped", Schema.StringArray("Words expected to stop on a parser budget, frozen when the Trial is queued. A declared word stopped at either budget (the work limit or the memory limit) is excused. Each is always measured; one that stops on a budget is reported as expected-capped with the limit it hit (work-limit or memory-limit; a word stopped for several reasons shows them joined, such as memory-limit+work-limit) and does not fail the gate, one that parses within the budgets is reported as declared-capped-but-parsed, and any other word that stops on a budget still fails. Not with job."), false),
+                ("expect_gain", Schema.StringArray("Words the change is meant to gain, frozen when the Trial is queued. Each is always measured, whatever the sample, and reported in gainTargets as gained, not gained or already parsed, by the same rule as the Reading delta's gained class (no Reading before, one after). They are reported only and never hold the report. Not with job."), false),
                 ]),
             false,
             false,
             false,
             false,
-            Trial) { Requests = [typeof(EnqueueTrialRequest), typeof(WaitForJobRequest)],
+            Trial) { Requests = [typeof(EnqueueTrialRequest)],
                 FieldNames = new Dictionary<string, string?>
                 {
-                    ["ProposalId"] = "proposal", ["JobId"] = "job",
+                    ["ProposalId"] = "proposal",
                     ["Scope"] = "scope", ["MaxWords"] = "max_words", ["MaxWordsSeed"] = null, ["NegativeWords"] = "negative_words",
-                    ["Timeout"] = "wait_seconds", ["WaitForTerminal"] = "wait_terminal",
                     ["Words"] = null, ["AllWords"] = null,
                     ["ExpectedDraftRevision"] = null, ["Limits"] = null, ["BaselineAssessmentIds"] = null,
                     ["BudgetSeconds"] = null,
-                    ["ExpectedLosses"] = "expect_loss", ["ExpectedGoldDoubled"] = "expect_gold_doubled", ["ExpectedCapped"] = "expect_capped", ["ExpectedGain"] = "expect_gain", ["ExpectedOpen"] = "expect_open", ["ExpectedWork"] = "expect_work", ["NoBackground"] = "no_background",
+                    ["ExpectedLosses"] = "expect_loss", ["ExpectedGoldDoubled"] = "expect_gold_doubled", ["ExpectedCapped"] = "expect_capped", ["ExpectedGain"] = "expect_gain", ["ExpectedOpen"] = "expect_open", ["ExpectedWork"] = "expect_work", ["NoBackground"] = null,
                     ["ProjectKey"] = null, ["EffectiveDetail"] = null, ["EffectiveSide"] = null,
                 } },
 
@@ -1619,21 +1609,21 @@ internal static class AgentTools
     private static async Task<ToolOutcome> DryRun(ServerContext context, ToolArgs args, CancellationToken cancellation)
     {
         var proposal = args.Required("proposal");
-        var waitForTerminal = args.Flag("wait_terminal");
-        var wait = TimeSpan.FromSeconds(Math.Clamp(args.Int("wait_seconds", 40), 1, 300));
+        // The job has ended when this call ran it; an earlier one that has not is reported, never waited for.
         var job = args.Optional("job");
         if (job is null)
         {
-            var queued = JobCommands.EnqueueDryRun(new EnqueueDryRunRequest(context.ProjectPath, context.ProductVersion, proposal,
-                args.Flag("no_background")));
-            if (!queued.Succeeded) return ToolOutcome.Refused(queued.Refusal!);
-            job = queued.Value!.JobId;
+            var ran = await Task.Run(() => InCommandJobs.DryRun(
+                new EnqueueDryRunRequest(context.ProjectPath, context.ProductVersion, proposal),
+                new InCommandRun(context.WorkerRoot, context.JobParserPath), cancellation));
+            if (!ran.Succeeded) return ToolOutcome.Refused(ran.Refusal!);
+            job = ran.Value!.JobId;
         }
+        if (StillRunning(context, "motif_dry_run", JobCommands.DryRunKind, proposal, job) is { } unfinished) return unfinished;
+        // The job has ended, so this wait only waits out a store another process is writing.
         var waited = await Task.Run(() => JobCommands.WaitForDryRun(new WaitForDryRunRequest(
-            context.ProjectPath, context.ProductVersion, proposal, job, wait, waitForTerminal), cancellation,
-            wakeRunner: context.StartRunner, wakeImmediately: true));
-        if (!waited.Succeeded)
-            return (waitForTerminal ? null : StillRunning(context, waited.Refusal!, job)) ?? ToolOutcome.Refused(waited.Refusal!);
+            context.ProjectPath, context.ProductVersion, proposal, job, JobCommands.DefaultWaitTimeout), cancellation));
+        if (!waited.Succeeded) return ToolOutcome.Refused(waited.Refusal!);
         var projection = waited.Value!;
         try
         {
@@ -1656,6 +1646,20 @@ internal static class AgentTools
         }
         result["job"] = job;
         return ToolOutcome.Ok(result, "If the changes fit, run motif_trial on sample words; if not, fix the draft first.", job);
+    }
+
+    // The answer for a job another command or runner has not finished, or null once there is a result to read.
+    private static ToolOutcome? StillRunning(ServerContext context, string tool, string kind, string proposal,
+        string job)
+    {
+        var shown = JobCommands.ShowForProposal(
+            new ShowJobRequest(context.ProjectPath, job, context.ProductVersion), kind, proposal);
+        if (!shown.Succeeded) return ToolOutcome.Refused(shown.Refusal!);
+        if (shown.Value!.Status is not { } status || JobStateMachine.IsTerminal(status)) return null;
+        return ToolOutcome.Ok(new JsonObject { ["job"] = job, ["status"] = JobStatusJson.ToWire(status) },
+            $"The job has not finished, so there is no result yet. Run `motif jobs show {job} --project <fwdata>`, " +
+            "which starts a runner if the job is still queued. " +
+            $"Call {tool} again with proposal={proposal} and job={job} once the job has ended.", job);
     }
 
     private static ToolOutcome AssessWords(ServerContext context, ToolArgs args, CancellationToken cancellation)
@@ -1717,13 +1721,11 @@ internal static class AgentTools
     private static async Task<ToolOutcome> Trial(ServerContext context, ToolArgs args, CancellationToken cancellation)
     {
         var proposal = args.Required("proposal");
-        var waitForTerminal = args.Flag("wait_terminal");
-        var wait = TimeSpan.FromSeconds(Math.Clamp(args.Int("wait_seconds", 40), 1, 300));
         var job = args.Optional("job");
         string? affectedNote = null;
         string? parserWarning = null;
-        if (job is not null && (args.Has("scope") || args.Has("max_words") || args.Has("negative_words") || args.Has("expect_loss") || args.Has("expect_gold_doubled") || args.Has("expect_capped") || args.Has("expect_gain") || args.Has("expect_open") || args.Has("expect_work") || args.Has("no_background")))
-            return ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument, "A resumed Trial cannot change its inputs.");
+        if (job is not null && (args.Has("scope") || args.Has("max_words") || args.Has("negative_words") || args.Has("expect_loss") || args.Has("expect_gold_doubled") || args.Has("expect_capped") || args.Has("expect_gain") || args.Has("expect_open") || args.Has("expect_work")))
+            return ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument, "An earlier Trial's inputs cannot change.");
         long? waitedMs = null;
         if (job is null)
         {
@@ -1739,48 +1741,31 @@ internal static class AgentTools
                 TrialGateEvaluation.WorkReasonProblem(meantWork ?? "", "expect_work") is { } workProblem)
                 return ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument, workProblem);
             var request = new EnqueueTrialRequest(context.ProjectPath, context.ProductVersion, proposal,
-                Scope: args.Optional("scope"), NegativeWords: negatives, NoBackground: args.Flag("no_background"))
+                Scope: args.Optional("scope"), NegativeWords: negatives)
                 { MaxWords = args.Optional("max_words"), ExpectedLosses = args.List("expect_loss"),
                     ExpectedGoldDoubled = goldDoubled.Count == 0 ? null : goldDoubled, ExpectedCapped = args.Has("expect_capped") ? args.List("expect_capped") : null,
                     ExpectedGain = args.Has("expect_gain") ? args.List("expect_gain") : null,
                     ExpectedOpen = stayOpen.Count == 0 ? null : stayOpen, ExpectedWork = meantWork };
-            var queued = await Task.Run(() => TrialWorkflow.Enqueue(request,
-                RunnerOptions.ResolveRoot(), context.JobParserPath, BaselineMode.Required, cancellation), cancellation);
+            var queued = await Task.Run(() => InCommandJobs.Trial(request,
+                new InCommandRun(context.WorkerRoot, context.JobParserPath), BaselineMode.Required, cancellation));
             if (!queued.Succeeded) return ToolOutcome.Refused(queued.Refusal!);
             job = queued.Value!.Job.JobId;
             waitedMs = queued.Value.Job.WaitedMs;
             affectedNote = queued.Value.AffectedNote;
             parserWarning = queued.Value.ParserWarning;
         }
+        if (StillRunning(context, "motif_trial", JobCommands.TrialKind, proposal, job) is { } unfinished) return unfinished;
         var waited = await Task.Run(() => JobCommands.WaitForJob(
-            new WaitForJobRequest(context.ProjectPath, job, context.ProductVersion, wait, waitForTerminal), context.StartRunner,
-            cancellationToken: cancellation, trialProposal: proposal,
-            wakeImmediately: true));
-        if (!waited.Succeeded && (waitForTerminal || waited.Refusal!.Code is not ("job.wait-timeout" or "job.wait-cancelled")))
-            return ToolOutcome.Refused(waited.Refusal!);
-        var answer = await Task.Run(() => TrialReviewTools.ReadJob(context, proposal, job, wait, cancellation));
+            new WaitForJobRequest(context.ProjectPath, job, context.ProductVersion, JobCommands.DefaultWaitTimeout),
+            cancellationToken: cancellation, trialProposal: proposal));
+        if (!waited.Succeeded) return ToolOutcome.Refused(waited.Refusal!);
+        var answer = await Task.Run(() => TrialReviewTools.ReadJob(context, proposal, job, JobCommands.DefaultWaitTimeout, cancellation));
         var withNote = affectedNote is null || answer.Refusal is not null ? answer
             : answer with { Next = affectedNote + (answer.Next is null ? "" : " " + answer.Next) };
         // A Trial that queued behind another parse says how long, beside the report.
         if (waitedMs is { } waitedFor && withNote.Value is JsonObject reportObject) reportObject["waitedMs"] = waitedFor;
         if (parserWarning is not null && withNote.Value is JsonObject warned) warned["parserWarning"] = parserWarning;
         return withNote;
-    }
-
-    // A wait that ran out is progress, not a failure: say where the job is and how to keep waiting.
-    private static ToolOutcome? StillRunning(ServerContext context, Refusal refusal, string job)
-    {
-        if (refusal.Code != "job.wait-timeout" || RefusalCatalog.WaitOutcomeHelp(refusal) is not null) return null;
-        var running = new JsonObject
-        {
-            ["status"] = "running",
-            ["job"] = job,
-            ["detail"] = refusal.Message,
-        };
-        if (context.RunnerWarning is { } warning) running["runnerWarning"] = warning;
-        return ToolOutcome.Ok(running, context.RunnerWarning is null
-            ? "Call this tool again with job set to " + job + " to keep waiting."
-            : "No runner could start, so this job will not progress: fix the runnerWarning, then call this tool again with job set to " + job + ".", job);
     }
 
     private static ToolOutcome Activity(ServerContext context)

@@ -2171,8 +2171,7 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
             File.WriteAllText(file, "word\n");
             foreach (var (args, expected) in new[]
                      {
-                         (new[] { "trial", "--project", "absent.fwdata", "proposal", "--expect-gold-doubled", file }, "--expect-gold-doubled needs --wait"),
-                         (new[] { "trial", "--project", "absent.fwdata", "proposal", "--wait", "--expect-gold-doubled", file }, "reason is required"),
+                         (new[] { "trial", "--project", "absent.fwdata", "proposal", "--expect-gold-doubled", file }, "reason is required"),
                      })
             {
                 using var output = new StringWriter();
@@ -2545,19 +2544,6 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
             Assert.False(SIL.Motif.Commands.Assess.WordListFile.Resolve(null, Path.Combine(dir, "absent.txt")).Succeeded);
         }
         finally { Directory.Delete(dir, recursive: true); }
-    }
-
-    [Fact]
-    public void ExpectLossWithoutWaitIsExplained()
-    {
-        using var output = new StringWriter();
-        using var error = new StringWriter();
-        var exitCode = SIL.Motif.Cli.Program.Run(
-            ["trial", "--project", "absent.fwdata", "proposal", "--expect-loss", "expected.txt"], output, error,
-            new Dictionary<string, string?>(StringComparer.Ordinal), static (_, _) => { });
-
-        Assert.Equal(1, exitCode);
-        Assert.Contains("--expect-loss needs --wait", error.ToString() + output.ToString());
     }
 
     [Theory]
