@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands.Queries;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Query.Readings;
 using Xunit;
@@ -80,8 +81,57 @@ public sealed class ShownReadingsTests : IDisposable
     public void AParseThatDidNotRecordOccurrencesLeavesThemOut()
     {
         Assert.False(Row(Word(null)).ContainsKey("occurrences"));
-        Assert.Equal([2], Lengths(Row(Word(1))));
+        Assert.Null(Word(null).Readings[0].Occurrences);
+        Assert.NotNull(Word(1).Readings[0].Occurrences);
     }
+
+    [Fact]
+    public void AnOrdinaryReadingGetsNoExtraFieldInAnAnswer()
+    {
+        Assert.False(Row(Word(1)).ContainsKey("occurrences"));
+        var morph = new ParseMorph("f", "m", null, null);
+
+        Assert.DoesNotContain("occurrences", ProjectionJson.Serialize(new ParseAnalysis([morph]) { Occurrences = [[morph]] }));
+        Assert.Contains("occurrences", ProjectionJson.Serialize(new ParseAnalysis([morph]) { Occurrences = [[morph, morph]] }));
+    }
+
+    // Two allomorphs of one entry spelled alike; --signature morphs does not tell them apart.
+    private static WordReadings ByMorphs(params string[] allomorphs)
+    {
+        ReadingMorph[] morphs = [.. allomorphs.Distinct(StringComparer.Ordinal).Select(allomorph =>
+            new ReadingMorph(allomorph, "msa", "ta", new MorphPlace.Unrecorded(), Entry: allomorph == "root" ? "e-root" : "e-ending"))];
+        return new(ReadingStates.Parsed, [new WordReading(morphs, Shape: ParsedReadings.ShapeOf(morphs),
+            Occurrences: [[.. allomorphs.Select(allomorph => new ShownMorph(allomorph, "msa"))]])]);
+    }
+
+    [Theory]
+    [InlineData("root,a", "root,b", BaselineSet.Same)]
+    [InlineData("root,a,a", "root,b,b", BaselineSet.Same)]
+    [InlineData("root,a,a", "root,b", BaselineSet.ReadingsChanged)]
+    public void ComparingByShapeCountsARepeatButNotWhichAllomorphSpelledIt(string before, string after, string kind) =>
+        Assert.Equal(kind, BaselineSet.Compare(ByMorphs(before.Split(',')), ByMorphs(after.Split(','))).ChangeKind);
+
+    [Fact]
+    public void AnExportKeepsThatARepeatWasRecordedWithoutWritingAPlainReadingsList()
+    {
+        var ordinary = Word(1);
+        var path = Path.Combine(_folder, "export.jsonl");
+        using (var writer = new StreamWriter(path))
+        {
+            WordsExportFile.Write(writer, WordsExportFile.HeaderOf("sha256:test", "baseline", "corpus", null, null, 2, null),
+                [Exported("tat", ordinary), Exported("old", Word(null))]);
+        }
+
+        var read = new ExportReadings(WordsExportFile.Read(path), SignatureForm.Allomorphs);
+
+        Assert.DoesNotContain("\"occurrences\"", File.ReadAllText(path));
+        Assert.NotNull(read.Get("tat")!.Readings[0].Occurrences);
+        Assert.Null(read.Get("old")!.Readings[0].Occurrences);
+    }
+
+    private static WordsExportWord Exported(string form, WordReadings readings) => new(form, 1, readings.State,
+        [.. readings.Readings.Select(reading => new WordsExportReading(reading with { Identity = "same" }, "same",
+            [.. reading.Morphs.Select(morph => morph.Entry)]))]);
 
     [Theory]
     [InlineData(3, 2, BaselineSet.ReadingsChanged)]

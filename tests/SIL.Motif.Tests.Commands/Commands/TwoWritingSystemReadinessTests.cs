@@ -184,6 +184,29 @@ public sealed class TwoWritingSystemReadinessTests : IDisposable
         Assert.Equal("no-analysis", Assert.Single(after.Words!).Outcome);
     }
 
+    [Fact]
+    public void ARunThatNewlyRecordsRepeatsDoesNotHideALossInAnotherWritingSystem()
+    {
+        AssessmentRecord Coverage(params ParseAnalysis[] analyses) => new AssessmentRepository(_fixture.Database).Get(Record(
+            _proposal, AssessmentKinds.Coverage, null, [new AssessedWord("cat", "analysed", [])
+            {
+                Morphology = new ParseWordEvidence("pangloss.parse-analysis", 0, "cat", 0, false, false, false, analyses, []),
+            }]));
+        static ParseAnalysis Analysis(string msa, bool recorded)
+        {
+            var morph = new ParseMorph("form", msa, null, null);
+            return new ParseAnalysis([morph]) { Occurrences = recorded ? [[morph]] : null };
+        }
+
+        var (before, _) = WritingSystemEvidence.Worst(
+        [
+            (Coverage(Analysis("one", false)), Coverage(Analysis("one", true))),
+            (Coverage(Analysis("two", false), Analysis("three", false)), Coverage(Analysis("two", true))),
+        ]);
+
+        Assert.Equal(2, Assert.Single(before!.Words!).Morphology!.Analyses.Count);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

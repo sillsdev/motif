@@ -126,20 +126,38 @@ public sealed class SharedWordParseTests : IDisposable
 
         var answer = Parse(new Builder { Reads = true, Times = 1 }, ["a", "c"]);
 
-        Assert.False(Shown(answer, "a").ContainsKey("occurrences"));
-        Assert.True(Shown(answer, "c").ContainsKey("occurrences"));
+        Assert.Null(new ParsedReadings(answer.Index, null).Get("a")!.Readings[0].Occurrences);
+        Assert.NotNull(new ParsedReadings(answer.Index, null).Get("c")!.Readings[0].Occurrences);
     }
 
-    [Theory]
-    [InlineData(1, 1)]
-    [InlineData(2, 1)]
-    public void AQueryCountsTheWordsWhoseStoredParseDidNotRecordRepeats(int words, int unrecorded)
+    [Fact]
+    public void AQueryThatNamesNoWordSaysNothingOfUnrecordedRepeats()
     {
         Query(new Builder { Reads = true }, 1, 10);
 
-        var answer = Query(new Builder { Reads = true, Times = 1 }, words, 10);
+        var answer = Query(new Builder { Reads = true, Times = 1 }, 2, 10);
 
-        Assert.Contains($"{unrecorded} words come from parses that did not record repeated endings", answer.ReadingsInfo!.Note);
+        Assert.DoesNotContain("repeated ending", answer.ReadingsInfo?.Note ?? "");
+    }
+
+    [Fact]
+    public void AQueryOfANamedWordSaysItsStoredParseDidNotRecordRepeats()
+    {
+        Query(new Builder { Reads = true }, 1, 10);
+
+        var answer = Ask(new Builder { Reads = true, Times = 1 }, Paged(2, "form = word0001")).Value!;
+
+        Assert.Contains("1 word comes from a parse that did not record repeated endings", answer.ReadingsInfo!.Note);
+    }
+
+    [Fact]
+    public void ASelectedMorphSequenceShowsARepeatedEnding()
+    {
+        var request = Paged(1, "form = word0001") with { WithMorphSeq = true, ReadParse = true };
+
+        var answer = Ask(new Builder { Reads = true, Times = 2 }, request).Value!;
+
+        Assert.Equal(["22222222 + 22222222"], Assert.Single(answer.Rows).MorphSeq!);
     }
 
     [Fact]
