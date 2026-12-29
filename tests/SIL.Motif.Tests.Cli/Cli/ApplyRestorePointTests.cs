@@ -1,3 +1,7 @@
+using SIL.LCModel;
+using SIL.LCModel.Core.Text;
+using SIL.LCModel.DomainServices;
+using SIL.LCModel.Infrastructure;
 using SIL.Motif.Host.LcmUtils;
 using System.Security.Cryptography;
 using SIL.Motif.Commands;
@@ -48,6 +52,67 @@ public sealed class ApplyRestorePointTests(PristineProjectFixture pristine) : Ap
         count.Parameters.AddWithValue("$id", CanonicalId.Parse(proposalId).Value);
         Assert.Equal(0L, count.ExecuteScalar());
         Assert.Empty(ApplyRestorePoint.ListPoints(_fwDataPath));
+    }
+
+    [Fact]
+    public void RestoreBringsBackADeletedTextWithItsAnalysesTranslationsNotesAndTags()
+    {
+        var (textId, parts) = SeedWorkedText();
+        var proposalId = FinalizeAndTrial("restore-text", draft =>
+        {
+            var composed = ProposalCommands.ComposeIntent(new(_fwDataPath, ProductVersion, draft, "compose-delete-text",
+                "{\"text\":\"" + CanonicalId.FromGuid(textId).Value + "\",\"expectedTitle\":\"" +
+                SeededProject.TextTitle + "\"}"), TestActors.Person);
+            Assert.True(composed.Succeeded, composed.Refusal?.Message);
+        });
+        var before = File.ReadAllBytes(_fwDataPath);
+        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+
+        var applied = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person));
+
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+        var without = File.ReadAllText(_fwDataPath);
+        Assert.All(parts, id => Assert.DoesNotContain(id.ToString("D"), without, StringComparison.OrdinalIgnoreCase));
+
+        var restored = ApplyRestorePoint.Restore(new StoreRestorePointRequest(_fwDataPath));
+
+        Assert.True(restored.Succeeded, restored.Refusal?.Message);
+        Assert.Equal(before, File.ReadAllBytes(_fwDataPath));
+        var back = File.ReadAllText(_fwDataPath);
+        Assert.All(parts, id => Assert.Contains(id.ToString("D"), back, StringComparison.OrdinalIgnoreCase));
+    }
+
+    // The seeded Text with a free translation, a paragraph translation, a note and a tag beside its approved analysis.
+    private (Guid Text, Guid[] Parts) SeedWorkedText()
+    {
+        var loader = new FwDataProjectLoader();
+        using var lease = ProjectApplyLease.TryAcquire(_fwDataPath)!;
+        using var cache = loader.LoadCacheForWrite(_fwDataPath, lease);
+        var seeded = SeededProject.SeedText(cache, _seed);
+        var parts = new List<Guid> { seeded.TextId, seeded.FirstParagraphId, seeded.FirstSegmentId };
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var services = cache.ServiceLocator;
+            var analysis = TsStringUtils.MakeString("a person's words", cache.DefaultAnalWs);
+            var segment = services.GetInstance<ISegmentRepository>().GetObject(seeded.FirstSegmentId);
+            segment.FreeTranslation.set_String(cache.DefaultAnalWs, analysis);
+            var note = services.GetInstance<INoteFactory>().Create();
+            segment.NotesOS.Add(note);
+            note.Content.set_String(cache.DefaultAnalWs, analysis);
+            var paragraph = services.GetInstance<IStTxtParaRepository>().GetObject(seeded.FirstParagraphId);
+            var free = services.GetInstance<ICmPossibilityFactory>();
+            cache.LangProject.TranslationTagsOA ??= services.GetInstance<ICmPossibilityListFactory>().Create();
+            var type = free.Create(Guid.NewGuid(), cache.LangProject.TranslationTagsOA);
+            var translation = services.GetInstance<ICmTranslationFactory>().Create(paragraph, type);
+            translation.Translation.set_String(cache.DefaultAnalWs, analysis);
+            cache.LangProject.TextMarkupTagsOA ??= services.GetInstance<ICmPossibilityListFactory>().Create();
+            var group = free.Create(Guid.NewGuid(), cache.LangProject.TextMarkupTagsOA);
+            var tag = services.GetInstance<ITextTagFactory>().CreateOnText(
+                new AnalysisOccurrence(segment, 0), new AnalysisOccurrence(segment, 0), group);
+            parts.AddRange([note.Guid, translation.Guid, tag.Guid]);
+        });
+        loader.Save(cache);
+        return (seeded.TextId, [.. parts]);
     }
 
     [Fact]

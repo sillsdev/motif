@@ -605,6 +605,10 @@ public sealed record ReviewSummary(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SIL.Motif.Contract.Responses.GdrCheckResponse? GdrSync { get; init; }
 
+    /// <summary>One line naming the words that stand in no Text any more; absent when the change leaves none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? WordsInNoText { get; init; }
+
     void IJsonOnDeserialized.OnDeserialized() => Validate();
     void IJsonOnSerializing.OnSerializing() => Validate();
 

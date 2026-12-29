@@ -101,6 +101,6 @@ internal sealed class DeleteTextHandler : IOperationHandler
                 : $"{gone.Length} words in no Text any more: {string.Join(", ", gone.Take(NamedWords))}" +
                     (gone.Length > NamedWords ? ", and more." : "."));
         return new ExpectedEffect(id, LangProjectTextsDeleteOperationKinds.Field, goes, stays,
-            JsonSerializer.SerializeToElement(new { summary }));
+            JsonSerializer.SerializeToElement(new { summary, wordsInNoText = gone }));
     }
 }

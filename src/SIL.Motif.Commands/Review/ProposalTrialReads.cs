@@ -375,6 +375,7 @@ public static class ProposalTrialReads
         var steps = summary["next"]!.AsArray();
         foreach (var step in DroppedGrammarSteps(((AvailableTrialResult)result).Report).Reverse())
             steps.Insert(0, JsonValue.Create(step));
+        if (report["summary"]?["wordsInNoText"] is { } inNoText) summary["wordsInNoText"] = inNoText.DeepClone();
         if (report["affected"] is { } affected) summary["affected"] = affected.DeepClone();
         if (report["canary"] is { } canary) summary["canary"] = canary.DeepClone();
         if (report["build"] is { } build) summary["build"] = build.DeepClone();
