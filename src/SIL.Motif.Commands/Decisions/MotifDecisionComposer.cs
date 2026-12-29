@@ -84,7 +84,7 @@ public sealed record MotifDecisionPlan(IReadOnlyDictionary<MotifDecisionState, i
     IReadOnlyList<MotifWritten> Written, IReadOnlyList<OperationEnvelope> Operations);
 
 /// <summary>
-/// Composes decisions about words (ADR 0024, D16 and D17): each is a paragraph in the Source's Decisions Text, with a
+/// Composes decisions about words (ADR 0024): each is a paragraph in the Source's Decisions Text, with a
 /// tag on the word, a Note that says who decided, and for a reading the decider's evaluation of the analysis.
 /// </summary>
 public static class MotifDecisionComposer
