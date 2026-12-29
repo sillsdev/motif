@@ -475,7 +475,7 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
         Assert.Equal(3000, followed.ExplicitPerWordLimitMs);
         Assert.Equal(90, followed.AssessBudgetSeconds);
         Assert.Equal(explicitSaved, SelectionLimitPolicy.FollowingProject(explicitSaved, customProjectLimit));
-        Assert.Equal(SelectionTimeLimitMode.Estimated, SelectionLimitPolicy.WithWorkLimit(defaultSaved, ParserWorkLimit.Unbounded).TimeMode);
+        Assert.Equal(SelectionTimeLimitMode.Explicit, SelectionLimitPolicy.WithWorkLimit(defaultSaved, ParserWorkLimit.Unbounded).TimeMode);
     }
 
     [Fact]
@@ -1087,6 +1087,48 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
         var (_, trial) = RunPair(NewRequest());
 
         Assert.Equal(TimeSpan.FromMilliseconds(2500), trial.Limits!.SecondPass!.PerWordLimit);
+    }
+
+    [Fact]
+    public void ASavedTimeLimitHoldsForATrialWhenTheProjectHasNoWorkLimit()
+    {
+        File.WriteAllText(Path.ChangeExtension(FwDataPath, ".motif.toml"), "[parser]\nwork-limit = unbounded\n");
+        SaveDefault(SelectionLimitPolicy.Explicit(ParserWorkLimit.Default, 2500));
+
+        var (_, trial) = RunPair(NewRequest());
+
+        Assert.True(trial.Limits!.PerWordParserWorkLimit.IsUnbounded);
+        Assert.Equal(TimeSpan.FromMilliseconds(2500), trial.Limits.PerWordLimit);
+        Assert.Null(trial.Limits.SecondPass);
+    }
+
+    [Theory]
+    [InlineData(500L, 100L, null)]
+    [InlineData(500L, 500L, null)]
+    [InlineData(500L, 5000L, 5000L)]
+    [InlineData(null, 5000L, null)]
+    public void ADeclaredSecondPassLimitRunsOnlyWhenItIsHigherThanTheFirst(long? first, long declared, long? second)
+    {
+        var limits = new TrialLimits(TimeSpan.FromSeconds(10),
+            first is { } work ? new ParserWorkLimit(work) : ParserWorkLimit.Unbounded);
+
+        var planned = ParseRunLimits.WithSecondPass(limits, ParserWorkLimitEstimator.TypicalMachineRate,
+            new ParserWorkLimit(declared), explicitTime: false);
+
+        Assert.Equal(second, planned.SecondPass?.PerWordParserWorkLimit.Work);
+    }
+
+    [Fact]
+    public void ATrialSaysWhyItRunsNoSecondPass()
+    {
+        File.WriteAllText(Path.ChangeExtension(FwDataPath, ".motif.toml"), "[parser]\nsecond-pass-work-limit = 100\n");
+        SaveDefault(SelectionLimitPolicy.Estimated(new ParserWorkLimit(5000)));
+
+        using var database = ProjectMotifDatabase.Open(FwDataPath);
+        var resolved = JobCommands.ResolveTrialLimits(database, new SIL.Motif.Contract.Projects.ProjectLocator(FwDataPath, "project"), null, _parser)!;
+
+        Assert.Null(resolved.Limits.SecondPass);
+        Assert.Contains("second-pass-work-limit", resolved.Detail);
     }
 
     [Fact]

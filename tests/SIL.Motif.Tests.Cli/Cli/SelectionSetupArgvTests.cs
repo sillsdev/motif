@@ -383,6 +383,20 @@ public sealed class SelectionSetupArgvTests : IClassFixture<SelectionSetupArgvTe
     }
 
     [Fact]
+    public void ATimeLimitIsSavedWithNoParserWorkLimit()
+    {
+        var set = Run($"selection set-default --project \"{Project}\" --name Default --add-words motifa " +
+                      "--time-mode explicit --time-limit-ms 750 --parser-work-limit none --json");
+
+        Assert.True(set.ExitCode == 0, set.Output + set.Error);
+        var show = Run($"selection show --project \"{Project}\" --json");
+        using var document = JsonDocument.Parse(show.Output);
+        var limits = document.RootElement.GetProperty("selection").GetProperty("limits");
+        Assert.Equal(750, limits.GetProperty("explicitPerWordLimitMs").GetInt32());
+        Assert.True(limits.GetProperty("perWordParserWorkLimit").GetProperty("isUnbounded").GetBoolean());
+    }
+
+    [Fact]
     public void TheParsimonySelectionIsSavedApartFromTheDefaultSelectionAndShownWithIt()
     {
         var text = Guid.NewGuid();

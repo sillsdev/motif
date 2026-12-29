@@ -1,8 +1,12 @@
+using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Settings;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Output;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker.Assess;
+using SIL.Motif.Worker.Store;
 using Xunit;
 
 namespace SIL.Motif.Tests.PanGloss;
@@ -362,6 +366,52 @@ public sealed class PanGlossGiveWayTests : IDisposable
         await first.FinishAsync();
         await second.FinishAsync();
         other.Finish();
+    }
+
+    [Fact]
+    public async Task ASecondPassGivesWayToAWaitingRunAndGoesOnWithItsFinishedWordsKept()
+    {
+        var candidate = Path.Combine(_root, "candidate");
+        Directory.CreateDirectory(candidate);
+        File.WriteAllText(Path.Combine(candidate, "project.fwdata"), "fake grammar bytes");
+        FakeParser.BehaveBesideExecutable(_parser, new
+        {
+            streamProgress = true, holdEachWordUntil = _release, batchWordsLogPath = _words,
+            words = FourWords.Select(word => new { word, outcome = "capped", recoversAtWorkCap = 5000L }).ToArray(),
+        });
+        Release(0, 1, 2, 3);
+        using var queue = new MachinePanGlossQueue(_slots);
+        using var invoker = new PanGlossInvoker(_parser, queue) { TurnLane = _turns };
+        var assessor = new PanGlossAssessor(
+            new AssessmentRunStore(WorkspaceOwnership.Bootstrap(Path.Combine(_root, "worker"))), invoker);
+        // Long enough that the run queues as whole-corpus work.
+        var scope = new AssessmentScope.Words(FourWords, [AssessmentKind.Coverage], TimeSpan.FromHours(1), 500)
+        { SecondPass = new TrialLimits(TimeSpan.FromHours(1), new ParserWorkLimit(5000)) };
+        var twoDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var run = assessor.ProduceAsync(scope, candidate, progress =>
+        {
+            if (!progress.SecondPass) return;
+            // Told before the second pass starts its parser, so its last two words can still be held.
+            if (progress.Completed == 0)
+            {
+                File.Delete(_release + ".2");
+                File.Delete(_release + ".3");
+            }
+            if (progress.Completed == 2) twoDone.TrySetResult();
+        }, CancellationToken.None);
+        await Wait.Bound(twoDone.Task, "two words of the second pass finished");
+        using var other = new Other(_slots);
+        await other.Waiting;
+        PassOneTurn();
+        await Wait.Bound(other.Started, "the waiting run got the slot");
+        Release(2, 3);
+        other.Finish();
+        var produced = await Wait.Bound(run, "the assessment finished");
+
+        Assert.Equal(["one,two,three,four", "one,two,three,four", "three,four"], File.ReadAllLines(_words));
+        var evidence = Assert.IsType<BatchInvocationEvidence>(produced[0].Invocation);
+        Assert.Equal(4, evidence.StoppedWordRetry!.Recovered);
     }
 
     private int ParserRuns()

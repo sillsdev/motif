@@ -13,6 +13,10 @@ public sealed record TrialWordProgress(int Completed, int Total, string? Current
     /// <summary>Whether the counts are those of the second pass over the words a limit stopped.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool SecondPass { get; init; }
+
+    /// <summary>The second pass's per-word parser work limit; null for the first pass.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SIL.Motif.Contract.Assess.ParserWorkLimit? PerWordParserWorkLimit { get; init; }
 }
 
 /// <summary>A completed word's measured search time, in milliseconds, and the parser work it took.</summary>
