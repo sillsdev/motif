@@ -22,7 +22,7 @@ One line per ADR, with its status, then the crosswalk from earlier file numbers.
 - [0018](0018-one-command-catalog-behind-the-cli-window-and-mcp.md) One command catalog behind the CLI, the window and MCP. Accepted, 2026-11-14.
 - [0019](0019-every-parser-run-is-one-contained-pangloss-invocation.md) Every parser run is one contained PanGloss invocation. Accepted, 2026-11-14.
 - [0020](0020-a-job-produces-assessments-and-scope-decides-comparability.md) A Job produces Assessments; scope decides comparability. Accepted; word part of "scope" superseded by 0040.
-- [0021](0021-a-trial-review-report-has-three-levels-and-no-verdict.md) A Trial's review report: three levels, red flags, no verdict. Accepted; D6 superseded by 0040, D13 by 0046, D2 to D5 by 0046 D4 once removed.
+- [0021](0021-a-trial-review-report-has-three-levels-and-no-verdict.md) A Trial's review report: three levels, red flags, no verdict. Accepted; D6 superseded by 0040, D13 by 0046, D2 to D5 by 0046 D4 once removed; D16 amended by 0051 and 0052.
 - [0022](0022-parsimony-and-grammar-warnings-advise-and-blocking-is-opt-in.md) Parsimony and grammar warnings advise; blocking is opt-in. Accepted, 2026-11-14.
 - [0023](0023-one-store-beside-each-project-inside-a-byte-budget.md) One store beside each project, inside a byte budget. Accepted, 2026-11-14.
 - [0024](0024-sources-are-read-in-place-and-scripture-stays-in-paratext.md) Sources are read in place; scripture stays in Paratext. Accepted; D15 Proposed.
@@ -47,6 +47,7 @@ One line per ADR, with its status, then the crosswalk from earlier file numbers.
 - [0049](0049-deployable-tech-lives-in-pangloss-and-grammar-building-lives-in-motif.md) Deployable tech lives in PanGloss; grammar building lives in Motif. Accepted.
 - [0050](0050-each-cost-has-one-limit-that-warns.md) Each cost has one limit that warns and only goes down. Accepted, 2026-12-22.
 - [0051](0051-each-words-result-is-decided-once.md) Each word's result is decided once. Accepted, 2026-12-28; a decision, the code follows in slices.
+- [0052](0052-unified-trial-gate-delta-check-capped-evidence-and-text-ownership.md) Unified Trial Gate, Delta Check, capped evidence, and Motif-owned Text deletion semantics. Accepted, 2026-12-29; amends 0021 D16 and refines 0051.
 
 ## Historical crosswalk
 

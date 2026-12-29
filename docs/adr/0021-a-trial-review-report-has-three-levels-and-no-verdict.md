@@ -233,6 +233,11 @@ the review describes grammar evidence. Parsimony's narrowly opted-in autonomous 
 reading lost from a gold word holds, confirmed or not (D3); one declaration clears a hold on every surface (D4); and Apply
 stops on a removal the Dry Run did not list (D7).
 
+**Amendment 2026-12-29 ([ADR 0052](0052-unified-trial-gate-delta-check-capped-evidence-and-text-ownership.md)):** records the
+owner-confirmed Q1–Q9 gate and Delta Check rulings (D1), including stopped gold words and never-forms counting as `lost`
+and already-accepted negatives gaining a reading staying reported, plus excusal of capped rows with preserved stop
+reasons or memory-limit facts (D2).
+
 The report gives people no verdict (D15). A project may also declare a gate in `<project>.motif.toml`: the named
 word sets that must show no attested word lost and be fully measured, the gain-gate mode of D14, and the
 `[parsimony] block-on` list of ADR 0022. A Trial then carries one gate verdict, shared by the CLI and MCP:
