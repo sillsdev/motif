@@ -1,6 +1,7 @@
 using SIL.LCModel;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.PanGloss;
 using SIL.Motif.LiveHost.Baselines;
 using SIL.Motif.Runner.AppliedLog;
 using SIL.Motif.Runner.DryRun;
@@ -24,14 +25,20 @@ internal sealed class ProposedProject : IDisposable
 
     private readonly ScratchFolder _folder;
     private readonly FwDataProjectLoader _loader;
-    private readonly DryRunScratch _scratch;
+    private readonly PrivateProjectCopy _copy;
+    private readonly string _source;
+    private DryRunScratch? _scratch;
 
-    private ProposedProject(ScratchFolder folder, FwDataProjectLoader loader, DryRunScratch scratch, string fwDataPath)
+    private ProposedProject(ScratchFolder folder, FwDataProjectLoader loader, DryRunScratch scratch, PrivateProjectCopy copy,
+        string source)
     {
         _folder = folder;
         _loader = loader;
         _scratch = scratch;
-        FwDataPath = fwDataPath;
+        _copy = copy;
+        _source = source;
+        // A load resolves links in the path, and the parser is given the same spelling.
+        FwDataPath = MachineScope.FullPath(scratch.PeekCache().ProjectId.Path);
     }
 
     /// <summary>The copy's project file, which the parser reads.</summary>
@@ -40,8 +47,15 @@ internal sealed class ProposedProject : IDisposable
     /// <summary>The folder holding <see cref="FwDataPath"/>.</summary>
     internal string RootDirectory => Path.GetDirectoryName(FwDataPath)!;
 
-    /// <summary>The opened copy.</summary>
-    internal LcmCache Cache => _scratch.PeekCache();
+    /// <summary>
+    /// The opened copy, loaded again from its saved file after <see cref="Close"/>. Objects read before the close
+    /// belong to the closed load and must be read again.
+    /// </summary>
+    internal LcmCache Cache => Scratch.PeekCache();
+
+    private DryRunScratch Scratch => _scratch ??= DryRunScratch.Adopt(
+        new ScratchCacheFactory(_loader).OpenPrivateCopy(_copy, _source),
+        "a private copy of " + Path.GetFileName(_source));
 
     /// <summary>Where a reader of the closed copy stages its link: in memory when the copy is, and deleted with it.</summary>
     internal string LinkStagingRoot => Path.Combine(_folder.Path, "links");
@@ -64,7 +78,7 @@ internal sealed class ProposedProject : IDisposable
             var loader = new FwDataProjectLoader();
             cache = new ScratchCacheFactory(loader).OpenPrivateCopy(copy.Copy, source.FullName);
             var scratch = DryRunScratch.Adopt(cache, "a private copy of " + source.Name);
-            return new ProposedProject(folder, loader, scratch, MachineScope.FullPath(cache.ProjectId.Path));
+            return new ProposedProject(folder, loader, scratch, copy.Copy, source.FullName);
         }
         catch
         {
@@ -82,7 +96,7 @@ internal sealed class ProposedProject : IDisposable
         var applied = ProjectAppliedLog.ReadAll(Cache).Select(entry => entry.ProposalId).ToArray();
         var plan = PrerequisiteExecutionPlan.CreateFromFrozen(proposal,
             prerequisites.Select(item => item.Validate()).ToArray(), applied);
-        var run = ProposalDryRunner.Run(_scratch, plan, cancellationToken: cancellationToken);
+        var run = ProposalDryRunner.Run(Scratch, plan, cancellationToken: cancellationToken);
         _loader.Save(Cache);
         // The save's backup doubles what the copy holds in memory and nothing reads it.
         File.Delete(Path.ChangeExtension(FwDataPath, ".bak"));
@@ -90,12 +104,41 @@ internal sealed class ProposedProject : IDisposable
     }
 
     /// <summary>Releases the opened copy and keeps its files, for a caller that only reads them from here on.</summary>
-    internal void Close() => _scratch.Dispose();
+    internal void Close()
+    {
+        _scratch?.Dispose();
+        _scratch = null;
+    }
+
+    /// <summary>
+    /// Runs a parser job over the copy, closing the copy first if the job has to wait for a parser slot: the wait has
+    /// no known end, and the parser reads the file, not the loaded project. A job that starts at once costs no load.
+    /// </summary>
+    internal PanGlossOutcome RunParser(Func<Task<PanGlossOutcome>> job)
+    {
+        using var waiting = new ManualResetEventSlim();
+        using var closed = new ManualResetEventSlim();
+        // The observer holds the queue until the close is done, so the queue's compaction comes after it.
+        using var observed = PanGlossSlotWait.ObserveAdmissionWaits(isWaiting =>
+        {
+            if (!isWaiting) return;
+            waiting.Set();
+            closed.Wait();
+        });
+        // Off this thread, so the thread that loaded the project is free to close it.
+        var run = Task.Run(job);
+        try
+        {
+            if (WaitHandle.WaitAny([((IAsyncResult)run).AsyncWaitHandle, waiting.WaitHandle]) == 1) Close();
+        }
+        finally { closed.Set(); }
+        return run.GetAwaiter().GetResult();
+    }
 
     /// <inheritdoc />
     public void Dispose()
     {
-        _scratch.Dispose();
+        Close();
         _folder.Dispose();
     }
 }

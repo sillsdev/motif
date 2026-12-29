@@ -121,13 +121,12 @@ public static class CheckCommand
                 ProjectSummaryReader.ReadActiveParser(proposed.Cache), project.FullFwDataPath);
             var casing = LowercasePass.ForCache(proposed.Cache);
             var forms = casing.Expand(words).Words;
-            var names = new ReadingNames(proposed.Cache, project);
 
             var stored = baseline is null
                 ? new Dictionary<string, Answer>(StringComparer.Ordinal)
-                : Stored(database, baseline, words, casing, limits, proposed.Cache, parserPath, names, cancellationToken);
+                : Stored(database, baseline, words, casing, limits, proposed.Cache, parserPath, project, cancellationToken);
             var missing = forms.Where(form => !stored.ContainsKey(form)).ToArray();
-            var before = Parse(invoker, proposed, missing, limits, names, cancellationToken);
+            var before = Parse(invoker, proposed, missing, limits, project, cancellationToken);
             foreach (var (form, answer) in stored) before[form] = answer;
 
             // A Trial judges against the Baseline's approvals and gold sets, so they are read before the Draft goes in.
@@ -147,12 +146,14 @@ public static class CheckCommand
                     $"The Draft does not apply to a copy of the project ({exception.Code}): {exception.Message}");
             }
 
-            var added = AlreadyBuiltWords.Cap(AlreadyBuiltWords.Read(proposed.Cache, proposal),
-                MaxWords - words.Count - never.Count);
+            IReadOnlyList<AlreadyBuiltWords.Added> Added() => AlreadyBuiltWords.Cap(
+                AlreadyBuiltWords.Read(proposed.Cache, proposal), MaxWords - words.Count - never.Count);
+            var added = Added();
             var after = Parse(invoker, proposed, forms.Union(casing.Expand(never).Words, StringComparer.Ordinal)
                     .Union(casing.Expand(added.Where(word => word.NotJudged is null).Select(word => word.Form).ToArray()).Words, StringComparer.Ordinal).ToArray(),
-                limits, new ReadingNames(proposed.Cache, project), cancellationToken);
-            var (built, notTold) = AlreadyBuilt(proposed.Cache, casing, added, after);
+                limits, project, cancellationToken);
+            // Read again: the parse may have closed the project the first list was read from.
+            var (built, notTold) = AlreadyBuilt(proposed.Cache, casing, Added(), after);
             var declaredSets = (configuration.GateWordSets ?? []).ToHashSet(StringComparer.Ordinal);
             var compared = Compare(words, never, casing, before, after, cases, declaredSets, retargets, merges,
                 new PatternExcuses(database, ProjectWorkspaceKey.Compute(project)));
@@ -292,16 +293,13 @@ public static class CheckCommand
                     string.Join('|', analysis.Morphs.Select(Shape)), analysis))
                 .DistinctBy(reading => reading.Key).ToArray();
             var warnings = BatchInvocationEvidence.UnsupportedGrammarWarnings(evidence.Unavailable);
-            var unknown = evidence.InvalidShape ? "not-segmentable" : warnings.Length > 0 ? "rule-not-loaded"
-                : evidence.Capped ? "capped" : evidence.TimedOut ? "timed-out"
-                : evidence.Unavailable.Count > 0 ? "no-answer" : null;
             // Each side's readings are identified against the project that produced them, as a Trial freezes them.
             var identified = evidence with
             {
                 Analyses = evidence.Analyses.Select(analysis => analysis.MorphemeAcceptance is null
                     ? _signatures.CaptureVerified(analysis) : analysis).ToArray(),
             };
-            return new Answer(readings, unknown, work) { Warnings = warnings, Evidence = identified };
+            return new Answer(readings, UnknownOf(evidence), work) { Warnings = warnings, Evidence = identified };
         }
 
         private string Shape(ParseMorph morph)
@@ -331,7 +329,7 @@ public static class CheckCommand
 
     private static Dictionary<string, Answer> Stored(MotifDatabase database, BaselineRecord baseline,
         IReadOnlyList<string> words, LowercasePass casing, TrialLimits limits, LcmCache cache, string parserPath,
-        ReadingNames names, CancellationToken cancellationToken)
+        ProjectLocator project, CancellationToken cancellationToken)
     {
         var answers = new Dictionary<string, Answer>(StringComparer.Ordinal);
         var assessments = new AssessmentRepository(database);
@@ -340,6 +338,7 @@ public static class CheckCommand
         if (BeforeAssessmentReuse.FindPartial(database, assessments, baseline.Token, scope, cache, parserPath,
                 cancellationToken) is not { } reuse)
             return answers;
+        var names = new ReadingNames(cache, project);
         foreach (var assessment in reuse.AssessmentIds)
             foreach (var row in assessments.ReadWords(assessment, reuse.ServedWords))
                 if (row.Morphology is { } evidence && reuse.ServedWords.Contains(row.Word))
@@ -349,23 +348,34 @@ public static class CheckCommand
 
     // One batch of the words, and one more under the second-pass limits for those the first left unfinished.
     private static Dictionary<string, Answer> Parse(IPanGlossInvoker invoker, ProposedProject proposed,
-        IReadOnlyList<string> forms, TrialLimits limits, ReadingNames names, CancellationToken cancellationToken)
+        IReadOnlyList<string> forms, TrialLimits limits, ProjectLocator project, CancellationToken cancellationToken)
     {
-        var answers = new Dictionary<string, Answer>(StringComparer.Ordinal);
-        if (forms.Count == 0) return answers;
+        var parsed = new Dictionary<string, (ParseWordEvidence Evidence, long? Work)>(StringComparer.Ordinal);
+        if (forms.Count == 0) return new Dictionary<string, Answer>(StringComparer.Ordinal);
         var (rows, warnings) = Batch(invoker, proposed, forms, limits, cancellationToken);
         foreach (var (word, evidence, work) in rows)
-            answers[word] = names.Read(BatchInvocationEvidence.WithUnsupportedGrammar(evidence, warnings), work);
-        var stopped = forms.Where(form => answers.GetValueOrDefault(form)?.Unknown is "capped" or "timed-out").ToArray();
+            parsed[word] = (BatchInvocationEvidence.WithUnsupportedGrammar(evidence, warnings), work);
+        var stopped = forms.Where(form => parsed.TryGetValue(form, out var row) &&
+            UnknownOf(row.Evidence) is "capped" or "timed-out").ToArray();
         if (limits.SecondPass is { } second && stopped.Length > 0)
         {
             var (again, more) = Batch(invoker, proposed, stopped, second, cancellationToken);
             var both = warnings.Union(more, StringComparer.Ordinal).ToArray();
             foreach (var (word, evidence, work) in again)
-                answers[word] = names.Read(BatchInvocationEvidence.WithUnsupportedGrammar(evidence, both), work);
+                parsed[word] = (BatchInvocationEvidence.WithUnsupportedGrammar(evidence, both), work);
         }
-        return answers;
+        // Names are read once, after both batches, so a project closed for a wait is loaded again only once.
+        var names = new ReadingNames(proposed.Cache, project);
+        return parsed.ToDictionary(row => row.Key, row => names.Read(row.Value.Evidence, row.Value.Work),
+            StringComparer.Ordinal);
     }
+
+    // Why the search of a word says less than a finished one, or null when it finished.
+    private static string? UnknownOf(ParseWordEvidence evidence) =>
+        evidence.InvalidShape ? "not-segmentable"
+        : BatchInvocationEvidence.UnsupportedGrammarWarnings(evidence.Unavailable).Length > 0 ? "rule-not-loaded"
+        : evidence.Capped ? "capped" : evidence.TimedOut ? "timed-out"
+        : evidence.Unavailable.Count > 0 ? "no-answer" : null;
 
     private static (IReadOnlyList<(string Word, ParseWordEvidence Evidence, long? Work)> Rows,
         IReadOnlyList<string> Warnings) Batch(IPanGlossInvoker invoker,
@@ -380,7 +390,7 @@ public static class CheckCommand
             WorkDirectory = folder,
             StallWindow = ParseRunLimits.BatchStallWindow((int?)limits.PerWordLimit?.TotalMilliseconds),
         };
-        var outcome = invoker.RunAsync(request, "check", cancellationToken).GetAwaiter().GetResult();
+        var outcome = proposed.RunParser(() => invoker.RunAsync(request, "check", cancellationToken));
         var warnings = Array.Empty<string>();
         var project = proposed.FwDataPath;
         switch (outcome)

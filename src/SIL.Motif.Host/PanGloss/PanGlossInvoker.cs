@@ -12,6 +12,8 @@ using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Processes;
 using SIL.Motif.Host.Timing;
 
+using SIL.Motif.Host.LcmUtils;
+
 namespace SIL.Motif.Host.PanGloss;
 
 /// <summary>
@@ -250,6 +252,7 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
         CancellationToken cancellationToken, TimeSpan wallClockCap)
     {
         request.Validate();
+        OpenProjects.WatchedForTests.Value?.AtParserWait(label);
         var frame = PanGlossInvocationStore.Capture();
         PanGlossContainmentJob job;
         try { job = PanGlossContainment.CreateJob(PanGlossMemoryLimit.FromEnvironment(PanGlossJobClass.Small)); }
