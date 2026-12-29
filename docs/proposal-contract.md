@@ -229,6 +229,10 @@ and the effect shows `tagListCreated`. A Text that is not in the Genre "Motif" i
 a segment or word that is not where the operation says with `text.tag-target-missing`, and an id that already names
 something else with `text.tag-conflict`.
 
+`texts/text/restoreMotifGenre` targets a Text Motif wrote that has lost the Genre "Motif", with `{}`. Motif recognises
+such a Text by its id, which it derives from the Source and number the title names; any other Text is refused with
+`text.not-written-by-motif`, so a retitled Text has to be repaired in FieldWorks.
+
 The Notes of an existing Segment are replaced by `texts/segment/setNotes`, which targets the Segment with the closed payload
 `{ "ws": <tag>, "note": { "id", "text" }, "expected": [ { <tag>: <text>, ... }, ... ] }`. `expected` lists each current Note's
 nonempty text per writing system, in order; Apply stops with `text-notes.stale-source` if any differ. The Segment then holds

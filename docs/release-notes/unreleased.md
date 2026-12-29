@@ -47,6 +47,8 @@
 - Breaking: a `proposal trial` check (`--max-doubled*`, `--expect-*`) with `--out` and no `--select` writes only the `check` line; add `--select report,rows` for the report and word rows. The `check` line also gives the report's own gate `state` and `reason`. The `--out` receipt names what was written in `written`, which replaces `select` (#2151).
 - A Trial now says where its time went (#2626): `trial`, `proposal trial`, `jobs show` and the MCP answer carry `totalSeconds` and `phases`, with the second pass and report publication named and the rest as `other`, and `trial` and `jobs show` print one `Took` line with the phases over 10 s.
 - In a Trial's Alerts a person's opinion on a reading now outranks Motif's assistant's: where a person approved or rejected a reading, the assistant's opinion on it raises no Alert and no longer counts it as approved (#2581).
+- A Motif Decisions Text that lost the Genre "Motif" stays uncounted, `texts list` and `baseline capture` warn about it,
+  and `texts/text/restoreMotifGenre` puts it back.
 - `--out` and `--write-receipt` name a destination that the caller may not write before the command reads or computes anything (#2158).
 - Breaking: a project with no registered corpus Source refuses a Trial (`corpus.no-source`). A Trial that measured no words, or in which a canary word changed or could not be compared, is no longer green (#2141, #2142).
 - A Trial over several writing systems judges each word in each of them, so a loss in one is no longer hidden by another (#2074, #2114).

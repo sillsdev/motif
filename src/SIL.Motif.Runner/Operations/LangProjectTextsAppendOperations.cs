@@ -211,5 +211,6 @@ internal sealed class TextParagraphConflictException(CanonicalId text, Canonical
 internal sealed class MotifGenreMissingException(CanonicalId text)
     : ProposalRefusalException(RefusalCodes.TextMotifGenreMissing, FailureReason.Refused,
         $"Text {text.Value} is no longer in the Genre \"{MotifGenre.Name}\", so it counts as evidence; nothing was applied. " +
-        "Set its Genre again in FieldWorks, then try again.",
+        $"Restore it with the operation {LangProjectTextsGenreOperationKinds.Restore} on that Text, or in FieldWorks, " +
+        "then try again.",
         new Dictionary<string, string> { ["text"] = text.Value });

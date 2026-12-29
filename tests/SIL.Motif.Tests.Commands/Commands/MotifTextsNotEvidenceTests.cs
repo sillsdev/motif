@@ -123,6 +123,31 @@ public sealed class MotifTextsNotEvidenceTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void TextsListAndBaselineCaptureWarnAboutADecisionsTextThatLostItsGenre()
+    {
+        var fwDataPath = pristine.CopyProjectFile();
+        var id = MotifTextComposer.TextIdentity("Source", 1).ToGuid();
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(fwDataPath))
+        {
+            var text = AddText(cache, id, OnlyInTheNewText);
+            Do(cache, () => text.Name.set_String(cache.DefaultAnalWs, "Motif · Decisions · Source"));
+            new FwDataProjectLoader().SavePrivate(cache);
+        }
+        var managedRoot = MachineScope.Scratch("SIL.Motif.MotifTextsTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(managedRoot);
+
+        var first = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), managedRoot);
+        var reused = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), managedRoot);
+        var listed = TextInventoryQuery.Query(new TextInventoryRequest(fwDataPath));
+
+        Assert.True(listed.Succeeded, listed.Refusal?.Message);
+        var warning = Assert.Single(listed.Value!.Warnings!);
+        Assert.Contains("texts/text/restoreMotifGenre", warning, StringComparison.Ordinal);
+        Assert.Equal(warning, Assert.Single(first.Value!.Warnings!));
+        Assert.Equal(warning, Assert.Single(reused.Value!.Warnings!));
+    }
+
+    [Fact]
     public void AProjectWithoutMotifTextsStoresAndMeasuresWhatItDidBefore()
     {
         using var cache = pristine.NewScratch();

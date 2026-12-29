@@ -194,7 +194,7 @@ public static partial class WordDecisionCommands
     private static int Unrecorded(LcmCache cache, AppliedParagraphs applied)
     {
         var known = applied.Written.Select(item => item.Paragraph.ToGuid()).ToHashSet();
-        var prefix = MotifDecisionComposer.Title("", 1);
+        var prefix = MotifGenre.DecisionsTitle("", 1);
         return cache.ServiceLocator.GetInstance<ITextRepository>().AllInstances()
             .Where(text => MotifGenre.Holds(text) &&
                 (text.Name.BestVernacularAnalysisAlternative.Text ?? "").StartsWith(prefix, StringComparison.Ordinal))

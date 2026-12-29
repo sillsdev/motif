@@ -1,8 +1,11 @@
+using System.Globalization;
+using System.Text;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Runner.Composers;
 using SIL.Motif.Runner.Execution;
 
 namespace SIL.Motif.Runner.Operations;
@@ -21,6 +24,34 @@ public static class MotifGenre
 
     /// <summary>Whether <paramref name="text"/> is in the Genre.</summary>
     public static bool Holds(IText text) => text.GenresRC.Any(genre => genre.Guid == Id);
+
+    private const string DecisionsPrefix = "Motif · Decisions · ";
+
+    /// <summary>The name of the Source's Decisions Text with that number.</summary>
+    public static string DecisionsTitle(string source, int number) => number == 1
+        ? DecisionsPrefix + source
+        : string.Create(CultureInfo.InvariantCulture, $"{DecisionsPrefix}{source} {number}");
+
+    /// <summary>
+    /// Whether Motif wrote <paramref name="text"/> and it is no longer in the Genre: its id is the one Motif derives from
+    /// the Source and number its title names, so a retitled Text is not recognised.
+    /// </summary>
+    public static bool Lost(IText text) => !Holds(text) && text.Name.AvailableWritingSystemIds
+        .Select(ws => text.Name.get_String(ws).Text ?? string.Empty)
+        .Where(name => name.Normalize(NormalizationForm.FormC).StartsWith(DecisionsPrefix, StringComparison.Ordinal))
+        .SelectMany(name => Identities(name.Normalize(NormalizationForm.FormC)[DecisionsPrefix.Length..]))
+        .Any(id => id.ToGuid() == text.Guid);
+
+    private static IEnumerable<CanonicalId> Identities(string named)
+    {
+        var candidates = new List<(string Source, int Number)> { (named, 1) };
+        var space = named.LastIndexOf(' ');
+        if (space > 0 && int.TryParse(named[(space + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out var number))
+            candidates.Add((named[..space], number));
+        // LibLCM stores a title decomposed, whatever form the Source was in when the id was derived from it.
+        return candidates.SelectMany(candidate => new[] { NormalizationForm.FormC, NormalizationForm.FormD }
+            .Select(form => MotifTextComposer.TextIdentity(candidate.Source.Normalize(form), candidate.Number)));
+    }
 
     /// <summary>The project's Genre "Motif", made, with the Genres list, when the project has none.</summary>
     internal static ICmPossibility Ensure(LcmCache cache, string kind)
