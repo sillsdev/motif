@@ -37,6 +37,23 @@ internal static class WordReader
         return words;
     }
 
+    /// <summary>
+    /// The morphology of those of <paramref name="wordForms"/> the Assessment holds, decoded a batch at a time so that
+    /// a whole corpus is never held as full words at once.
+    /// </summary>
+    public static IEnumerable<AssessedWord> StreamMorphology(SqliteConnection connection, SqliteTransaction? transaction,
+        string assessmentId, IReadOnlySet<string> wordForms)
+    {
+        RepositoryReadCounters.QueryExecuted();
+        if (LayerOf(connection, transaction, assessmentId) is not { } layer) yield break;
+        foreach (var batch in WordLayers.ReadBatches(connection, transaction, layer, [.. wordForms], layerOrder: true))
+            foreach (var word in batch)
+            {
+                RepositoryReadCounters.RecordDeserialized();
+                yield return Project(word, AssessmentRepository.WordProjection.MorphologyOnly);
+            }
+    }
+
     /// <summary>The chain's winning raw rows for <paramref name="wordForms"/> (or every word when null), without decoding morphs or judgements.</summary>
     public static Dictionary<string, WordLayers.RawRow> ReadRaw(SqliteConnection connection, SqliteTransaction? transaction,
         string assessmentId, IReadOnlySet<string>? wordForms = null)

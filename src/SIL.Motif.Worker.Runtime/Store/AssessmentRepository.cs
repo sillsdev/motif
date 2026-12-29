@@ -1588,6 +1588,15 @@ public sealed class AssessmentRepository : IAssessmentRepository
         return WordReader.Read(connection, transaction, assessmentId, wordForms);
     }
 
+    /// <inheritdoc cref="WordReader.StreamMorphology"/>
+    internal IEnumerable<AssessedWord> StreamMorphology(string assessmentId, IReadOnlySet<string> wordForms)
+    {
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction(deferred: true);
+        foreach (var word in WordReader.StreamMorphology(connection, transaction, assessmentId, wordForms))
+            yield return word;
+    }
+
     internal Dictionary<(string? WritingSystemId, string Word), bool>? ReadWordParsedMapByPartition(
         IReadOnlyList<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)> partitions)
     {
@@ -1666,7 +1675,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
 
     /// <summary>Reads only word-level reuse columns without decompressing any stored JSON payloads.</summary>
     internal AssessmentWordReuseFacts? ReadWordReuseFacts(
-        string assessmentId, IReadOnlySet<string>? filterWords = null)
+        string assessmentId, IReadOnlySet<string>? filterWords = null, Func<int?, long?, bool>? serves = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(assessmentId);
         using var connection = _database.OpenConnection();
@@ -1693,7 +1702,8 @@ public sealed class AssessmentRepository : IAssessmentRepository
             if (incomplete) anyIncomplete = true;
             if (!hasCorrectness) anyMissingCorrectness = true;
             words.Add(word);
-            if (filterWords is not null && !incomplete && filterWords.Contains(word))
+            if (filterWords is not null && !incomplete && filterWords.Contains(word) &&
+                serves?.Invoke(item.ElapsedMs, item.ParserWork) != false)
             {
                 completeWords!.Add(word);
                 if (hasCorrectness) completeWithCorrectnessWords!.Add(word);

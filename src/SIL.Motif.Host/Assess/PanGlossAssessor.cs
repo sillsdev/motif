@@ -119,7 +119,7 @@ public sealed class PanGlossAssessor : IAssessor
         AssessmentScope scope, string exportedCandidate, Action<TrialWordProgress>? onProgress,
         Action<bool>? onAdmissionWait, CancellationToken cancellationToken, PanGlossImportedSnapshot? importedSnapshot,
         Action<IReadOnlyList<SIL.Motif.Contract.Responses.ParseWordEvidence>>? onPartial = null,
-        Action<IReadOnlyList<string>, string?>? onDispatched = null)
+        Action<IReadOnlyList<string>, string?>? onDispatched = null, StoredParses? stored = null)
     {
         ArgumentNullException.ThrowIfNull(scope);
         if (scope is AssessmentScope.PhonologyExamples examples)
@@ -160,18 +160,63 @@ public sealed class PanGlossAssessor : IAssessor
         var (parsedWords, lowercaseOrigin) = casing.Expand(requestedWords);
         requestedWords = parsedWords.ToArray();
         var shared = SharedParses.Current;
-        var held = shared?.Find(requestedWords, _sourceDigest(sources[0]), wordsScope) ??
-            new Dictionary<string, SharedParses.Parsed>();
-        if (held.Count > 0)
+        var held = new Dictionary<string, SharedParses.Parsed>(
+            shared?.Find(requestedWords, _sourceDigest(sources[0]), wordsScope) ??
+                new Dictionary<string, SharedParses.Parsed>(), StringComparer.Ordinal);
+        void Show(IReadOnlyCollection<string> words)
         {
-            onPartial?.Invoke(requestedWords.Where(held.ContainsKey).Select(word => held[word].Row.Morphology!).ToArray());
-            foreach (var group in held.Values.GroupBy(item => item.Evidence.ExecutableBytesSha256))
-                onDispatched?.Invoke(group.Select(item => item.Row.Word).ToArray(), group.Key);
+            if (words.Count == 0) return;
+            onPartial?.Invoke(words.Select(word => held[word].Row.Morphology!).ToArray());
+            foreach (var group in words.GroupBy(word => held[word].Evidence.ExecutableBytesSha256))
+                onDispatched?.Invoke(group.ToArray(), group.Key);
         }
-        var toParse = requestedWords.Where(word => !held.ContainsKey(word)).ToArray();
+        Show(requestedWords.Where(held.ContainsKey).ToArray());
+        var sharedCount = held.Count;
+        var offered = requestedWords.Where(word => !held.ContainsKey(word) && stored?.Offers(word) == true).ToArray();
+        // The sample rides along with a batch that runs anyway and never causes the only grammar load.
+        var sample = offered.Length > 0 && (stored!.BatchRunsAnyway || offered.Length + sharedCount < requestedWords.Length)
+            ? stored.Sample(offered) : [];
+        var taken = offered.Except(sample, StringComparer.Ordinal).ToArray();
+        foreach (var word in taken) held[word] = stored!.Parsed(word);
+        string[] Unheld() => requestedWords.Where(word => !held.ContainsKey(word)).ToArray();
+        var toParse = Unheld();
+        ParsedBatch? parsed = null;
+        var takenFirst = stored?.Take(taken) ?? [];
+        var newlyTaken = takenFirst.Count;
+        Action<TrialWordProgress>? parseProgress = newlyTaken > 0 && onProgress is not null
+            // A second pass counts only the words it parses again, none of which were taken.
+            ? wp => onProgress(wp.SecondPass ? wp
+                : wp with { Completed = newlyTaken + wp.Completed, Total = newlyTaken + wp.Total })
+            : onProgress;
         // An empty list still runs its own batch; only a list wholly answered earlier runs none.
-        var parsed = toParse.Length == 0 && held.Count > 0 ? null : await ParseAsync(wordsScope, toParse, sources[0], onProgress,
-            onAdmissionWait, importedSnapshot, onPartial, onDispatched, cancellationToken).ConfigureAwait(false);
+        if (toParse.Length > 0 || held.Count == 0)
+            parsed = await ParseAsync(wordsScope, toParse, sources[0], parseProgress, onAdmissionWait, importedSnapshot,
+                onPartial, onDispatched, cancellationToken).ConfigureAwait(false);
+        else if (taken.Length > 0)
+        {
+            onProgress?.Invoke(new TrialWordProgress(newlyTaken, newlyTaken, null));
+            parsed = await WithoutParsingAsync(wordsScope, sources[0], importedSnapshot,
+                held[taken[0]].Evidence, onProgress, onAdmissionWait, cancellationToken).ConfigureAwait(false);
+        }
+        if (sample.Count > 0)
+        {
+            var sampled = sample.ToHashSet(StringComparer.Ordinal);
+            var comparedEarlier = stored!.Compared;
+            stored.Compare(parsed!.Rows.Where(row => sampled.Contains(row.Word)));
+            // A sample stopped to its last word confirms nothing, so this list takes nothing either.
+            if (stored.Rejected || stored.Compared == comparedEarlier)
+            {
+                stored.Return(takenFirst);
+                foreach (var word in taken) held.Remove(word);
+                if (parsed.ArtifactLease is { } rejected) rejected.Dispose();
+                else DiscardBestEffort(parsed.PublishedSource, parsed.Directory);
+                toParse = Unheld();
+                parsed = await ParseAsync(wordsScope, toParse, sources[0], onProgress, onAdmissionWait,
+                    importedSnapshot, onPartial, onDispatched, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        var takenOver = taken.Where(held.ContainsKey).Distinct(StringComparer.Ordinal).ToArray();
+        Show(takenOver);
         var artifactLease = parsed?.ArtifactLease;
         var publishedSource = parsed?.PublishedSource;
         var directory = parsed?.Directory;
@@ -187,7 +232,7 @@ public sealed class PanGlossAssessor : IAssessor
                 var earlier = held.GetValueOrDefault(word);
                 var row = earlier?.Row ?? parsed!.Rows[fresh++];
                 rows[i] = row with { Index = i, LowercaseOf = lowercaseOrigin.GetValueOrDefault(word) };
-                // A word tried again keeps the record of it, which reuse reads to leave retried evidence alone.
+                // A word tried again in this run keeps the record of it, which reuse reads to leave retried evidence alone.
                 if (earlier is { Row.WasRetried: true })
                     evidence = evidence with
                     {
@@ -197,6 +242,7 @@ public sealed class PanGlossAssessor : IAssessor
             }
             if (parsed is not null)
                 shared?.Keep(evidence, wordsScope, parsed.Rows.Select(row => new SharedParses.Parsed(row, evidence)));
+            evidence = evidence with { TakenOver = stored?.Record(takenOver) };
             try
             {
                 if (held.Count > 0) evidence = WithOwnWords(evidence, requestedWords);
@@ -514,6 +560,24 @@ public sealed class PanGlossAssessor : IAssessor
         }
     }
 
+    // Evidence for this source over no words, so a list answered wholly from stored rows loads no grammar.
+    private async Task<ParsedBatch> WithoutParsingAsync(AssessmentScope.Words wordsScope, string source,
+        PanGlossImportedSnapshot? importedSnapshot, BatchInvocationEvidence earlier,
+        Action<TrialWordProgress>? onProgress, Action<bool>? onAdmissionWait, CancellationToken cancellationToken)
+    {
+        var invocationId = Guid.NewGuid().ToString("N");
+        var directory = _paths.DirectoryFor(invocationId);
+        using var cacheLock = AssessmentRunLock.Create(directory);
+        while (!cacheLock.TryAcquire())
+            await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+        var loaded = new LoadedResume(new Dictionary<string, ResumedParse>(StringComparer.Ordinal),
+            GrammarWarnings: earlier.GrammarWarnings, WarningsKnown: true);
+        return await AssembleFullyResumedAsync(invocationId, directory, wordsScope, [], source, importedSnapshot,
+            _paths.ParseResumeDirectory, null, earlier.ExecutableBytesSha256, _sourceDigest(source),
+            earlier.ExecutableVersion!, _invoker.ExecutablePath ?? earlier.ExecutablePath, loaded, onProgress, onAdmissionWait,
+            cancellationToken).ConfigureAwait(false);
+    }
+
     private (ParseInputs? Inputs, string? Key, string? ExecutableDigest, string? SourceDigest, LoadedResume Loaded) TryLoadResumed(
         string resumeDir, AssessmentScope.Words wordsScope, string[] requestedWords, string source,
         PanGlossImportedSnapshot? importedSnapshot)
@@ -542,7 +606,7 @@ public sealed class PanGlossAssessor : IAssessor
 
     private async Task<ParsedBatch> AssembleFullyResumedAsync(
         string invocationId, string directory, AssessmentScope.Words wordsScope, string[] requestedWords,
-        string source, PanGlossImportedSnapshot? importedSnapshot, string resumeDir, string resumeKey,
+        string source, PanGlossImportedSnapshot? importedSnapshot, string? resumeDir, string? resumeKey,
         string executableDigest, string expectedFwDataDigest, string executableVersion, string? executablePath,
         LoadedResume loaded, Action<TrialWordProgress>? onProgress, Action<bool>? onAdmissionWait,
         CancellationToken cancellationToken)

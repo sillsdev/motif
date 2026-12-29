@@ -71,13 +71,6 @@ internal sealed record AssessBudgetPlan(
     WordBudgetSelection? Selection, bool IsLimited,
     string? RefusalCode = null, string? RefusalMessage = null);
 
-/// <summary>Plain invocation header fields checked for Assessment reuse eligibility.</summary>
-internal sealed record ReuseInvocationFacts(
-    string? ExecutableBytesSha256, string? ExecutableVersion,
-    GrammarExportFormat? GrammarExportFormat, string? ApprovedExpectationsSha256,
-    ParserWorkLimit? PerWordParserWorkLimit, int? PerWordTimeoutMs,
-    bool IsUnboundedStoppedWordRetry, ParserWorkLimit? SecondPassWorkLimit);
-
 /// <summary>Plain candidate Assessment facts evaluated for full-run reuse.</summary>
 internal sealed record ReuseCandidate(
     string AssessmentId, string Kind, string Assessor, bool IsBound, bool SameBaseline,
@@ -153,9 +146,6 @@ internal static class AssessPlanner
         var collected = storedCollect.Count == 0 ? DefaultWordCollect : storedCollect;
         return collected.ToHashSet().SetEquals(requested);
     }
-
-    internal static bool SecondPassAgrees(ParserWorkLimit? storedSecondPass, TrialLimits? requestedSecondPass) =>
-        storedSecondPass is not { } stored || requestedSecondPass?.PerWordParserWorkLimit == stored;
 
     internal static CollectResolution ResolveCollect(
         IReadOnlyList<string>? requestCollect,
@@ -258,43 +248,6 @@ internal static class AssessPlanner
     internal static string SafetyNetDetail(SafetyNetCandidate candidate) =>
         $"time limit {candidate.PerWordTimeoutMs} ms kept from {(candidate.IsBound ? "Apply-bound " : string.Empty)}assessment {candidate.AssessmentId} saved {candidate.SavedUtc}";
 
-    internal static string? HeaderRefusal(
-        ReuseInvocationFacts? invocation,
-        string expectedParserHash,
-        string expectedParserVersion,
-        GrammarExportFormat? expectedExportFormat,
-        IReadOnlyList<AssessmentKind> collect,
-        TrialLimits limits,
-        string? expectedApprovedExpectationsSha256,
-        IReadOnlyList<string>? selectionWords = null,
-        string? selectionSha256 = null,
-        bool selectionHashMatchesStoredWords = true,
-        IReadOnlyList<string>? expectedSelectionWords = null,
-        string? expectedSelectionSha256 = null)
-    {
-        if (invocation is null) return "has no recorded invocation";
-        if (invocation.ExecutableBytesSha256 != expectedParserHash || invocation.ExecutableVersion != expectedParserVersion)
-            return "was parsed by a different parser";
-        if (invocation.GrammarExportFormat is null || invocation.GrammarExportFormat != expectedExportFormat)
-            return "used a different grammar export format";
-        if (invocation.PerWordParserWorkLimit != limits.PerWordParserWorkLimit)
-            return "used a different parser work limit";
-        if (!ParserTimeLimitRule.StoredServes(invocation.PerWordTimeoutMs,
-                limits.PerWordLimit is { } wordLimit ? (int)wordLimit.TotalMilliseconds : null, []))
-            return $"used a per-word time limit of {invocation.PerWordTimeoutMs?.ToString() ?? "none"} ms, which is not " +
-                $"within the current {(limits.PerWordLimit is { } limit ? (int)limit.TotalMilliseconds + " ms" : "none")}";
-        // A limit keeps out every word while another list can serve in part; another list has its own approvals digest.
-        if (expectedSelectionWords is not null && (!selectionHashMatchesStoredWords ||
-            selectionSha256 != expectedSelectionSha256 ||
-            selectionWords is null ||
-            !selectionWords.SequenceEqual(expectedSelectionWords, StringComparer.Ordinal)))
-            return "covers a different word list";
-        if (expectedApprovedExpectationsSha256 is not null && collect.Contains(AssessmentKind.Correctness) &&
-            invocation.ApprovedExpectationsSha256 != expectedApprovedExpectationsSha256)
-            return "used different approved expectations";
-        return null;
-    }
-
     internal static FullReuseResult SelectFullReuse(
         IReadOnlyList<string> scopeWords,
         IReadOnlyList<string> parsedWords,
@@ -323,12 +276,12 @@ internal static class AssessPlanner
                 retried = "a stored word timed out or was capped and was retried";
                 continue;
             }
-            if (!SecondPassAgrees(candidate.Invocation?.SecondPassWorkLimit, limits.SecondPass))
+            if (!StoredParseRules.SecondPassAgrees(candidate.Invocation?.SecondPassWorkLimit, limits.SecondPass))
             {
                 retried = "a stored word was measured again under a different second-pass work limit";
                 continue;
             }
-            var why = HeaderRefusal(candidate.Invocation, expectedParserHash, expectedParserVersion,
+            var why = StoredParseRules.HeaderRefusal(candidate.Invocation, expectedParserHash, expectedParserVersion,
                 expectedExportFormat, collect, limits, expectedApprovedExpectationsSha256,
                 candidate.SelectionWords, candidate.SelectionSha256, candidate.SelectionHashMatchesStoredWords,
                 scopeWords, expectedSelectionSha256);
