@@ -134,8 +134,7 @@ public sealed partial class TrialReadingDeltaTests
         // The words a read measured are what expectations and gate checks look a word up in.
         string Measured(string jobId)
         {
-            var read = TrialReadingDelta.ReadMeasured(fixture.Project, jobId, new ManifestOptions(AliasCreated: false),
-                needCauses: false, beforeIsBaseline: false, patterns: false, measure => CommandOutcome<string>.Success(
+            var read = TrialReadingDelta.ReadMeasured(fixture.Project, jobId, needCauses: false, beforeIsBaseline: false, patterns: false, measure => CommandOutcome<string>.Success(
                     string.Join(",", measure.Measured.MeasuredWords.Order(StringComparer.Ordinal)) + " | " +
                     string.Join(",", measure.Measured.Unmeasured.Order(StringComparer.Ordinal))));
             Assert.True(read.Succeeded, read.Refusal?.Message);

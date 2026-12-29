@@ -148,6 +148,29 @@ public sealed class TrialRuleCasesTests
     }
 
     [Theory]
+    [InlineData("negative-replaced")]
+    [InlineData("negative-one-of-two-replaced")]
+    [InlineData("gold-features-changed")]
+    [InlineData("gold-features-changed-beside-kept")]
+    public async Task TheAnswerNamesTheWordAsChanged(string name)
+    {
+        using var trial = await RecordedTrial.Run(Cases.Single(candidate => candidate.Name == name));
+
+        Assert.Equal(["subject"], trial.ChangedInAnswer());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AShortAnswerNamesANeverFormOrAGoldWordBeforeAnyOther(bool negative)
+    {
+        Word[] words = [new("3", "4", Form: "alpha"), new("1", "2", Gold: !negative, Negative: negative)];
+        using var trial = await RecordedTrial.Run(new Case("order", words, ""));
+
+        Assert.Equal(["subject"], trial.ChangedInAnswer(limit: 1));
+    }
+
+    [Theory]
     [InlineData("1")]
     [InlineData("14")]
     public async Task AGoldLossThatAnotherWritingSystemsGainHidesStillHolds(string after)
@@ -216,6 +239,22 @@ public sealed class TrialRuleCasesTests
                 return Task.CompletedTask;
             }).GetAwaiter().GetResult();
             return words;
+        }
+
+        internal string[] ChangedInAnswer(int? limit = null)
+        {
+            var job = "";
+            Change((database, project) =>
+            {
+                job = Job(database, project, _proposal);
+                return Task.CompletedTask;
+            }).GetAwaiter().GetResult();
+            var answer = ProposalTrialReads.Run(new ProposalTrialRequest(_fixture.Project, _proposal, JobId: job, Limit: limit),
+                TestActors.Person, FakeParser.ExecutablePath);
+            Assert.True(answer.Succeeded, answer.Refusal?.Message);
+            using var json = JsonDocument.Parse(answer.Value!.Json);
+            return [.. json.RootElement.GetProperty("top").GetProperty("changed").GetProperty("words").EnumerateArray()
+                .Select(word => word.GetString()!)];
         }
 
         // Apply's own choice over this Trial's Assessments, one for each writing system.

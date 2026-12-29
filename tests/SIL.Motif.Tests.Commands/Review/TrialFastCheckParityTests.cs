@@ -675,8 +675,7 @@ public sealed class TrialFastCheckParityTests(ITestOutputHelper output)
             TrialReadingDelta.ForceFullDecodeForTests.Value = forceFull;
             try
             {
-                var result = TrialReadingDelta.ReadMeasured(fixture.Project, jobId, new ManifestOptions(AliasCreated: false),
-                    needCauses: false, beforeIsBaseline: false, patterns: false,
+                var result = TrialReadingDelta.ReadMeasured(fixture.Project, jobId, needCauses: false, beforeIsBaseline: false, patterns: false,
                     measure => CommandOutcome<string>.Success(JsonSerializer.Serialize(new
                     {
                         measure.Measured.Counts,

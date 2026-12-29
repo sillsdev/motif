@@ -259,6 +259,8 @@ public static class TrialReadingDelta
     /// <summary>When true, disables the SQL-first unchanged-row fast path so parity tests can compare against full decode.</summary>
     internal static readonly AsyncLocal<bool> ForceFullDecodeForTests = new();
 
+    private static readonly HashSet<string> EmptyClasses = new(StringComparer.Ordinal);
+
     private sealed record MeasureTargets(
         IReadOnlyList<ResolvedGateSet> DeclaredSets,
         JobFacts JobFacts,
@@ -842,11 +844,17 @@ public static class TrialReadingDelta
         ReadTrialDeltaRequest request, IReadOnlyList<string> classes, IReadingCauseSource? causes)
     {
         var measured = Measure(database, handle);
-        var (unmeasured, limitations, _, _, job, forms, counts) = measured.Parts();
+        var (unmeasured, limitations, _, declaredSets, job, forms, counts) = measured.Parts();
+        var gold = declaredSets.Where(set => TrialCoverage.KindOf(set.Role) == "gold").SelectMany(set => set.Words)
+            .Select(word => SIL.Motif.Contract.Dispositions.WordTypeKey.Of(word))
+            .ToHashSet(TrialCoverage.Comparer(keepCase: false));
         var grouped = request.GroupBy is not null;
         var shown = classes.Distinct(StringComparer.Ordinal).Select(name =>
         {
-            var members = forms.Where(form => form.Classes.Contains(name)).ToArray();
+            // A never-form or a gold word is named before any other, so a short list does not leave it out.
+            var members = forms.Where(form => form.Classes.Contains(name))
+                .OrderByDescending(form => form.Negative || gold.Contains(SIL.Motif.Contract.Dispositions.WordTypeKey.Of(form.Word)))
+                .ToArray();
             var rows = grouped ? [] : members.Skip(request.CursorOffset()).Take(request.Limit).Select(Row).ToArray();
             return new ReadingDeltaClass(name, members.Length, rows,
                 grouped ? null : ResultPaging.NextCursor(request.CursorOffset(), rows.Length, members.Length));
@@ -891,7 +899,7 @@ public static class TrialReadingDelta
     internal sealed record JobFacts(IReadOnlyList<string> IntendedLosses, IReadOnlyList<string> GoldDoubled,
         IReadOnlyList<string> GainTargets);
 
-    // Declared losses, waivers and gain targets from the job input, whose words a manifest read also looks up.
+    // Declared losses, waivers and gain targets from the job input.
     private static JobFacts JobDeclarations(MotifDatabase database, TrialHandle handle)
     {
         try
@@ -941,7 +949,6 @@ public static class TrialReadingDelta
         }
     }
 
-    // The ids the Proposal creates, named created:N as the lane gate names them; null when real ids are asked for.
     // The ids the merge steps recorded while the Trial ran; with no record nothing is dropped.
     private static EntryMergeMap EntryMerges(MotifDatabase database, TrialHandle handle, SortedSet<string> limitations)
     {

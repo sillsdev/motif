@@ -277,24 +277,6 @@ public sealed class ReadingsSubjectTests(ReadingsSubjectTests.SharedReadingsFixt
         Assert.Equal(rows.SelectMany(entries => entries.Distinct()).GroupBy(entry => entry).ToDictionary(group => group.Key, group => group.Count()), byMorph);
     }
 
-    static void AssertSameSensesExceptCreatedAliases(JsonNode? fromFile, JsonNode? fromRow)
-    {
-        if (fromFile is JsonValue value && value.TryGetValue<string>(out var text) && text.StartsWith("created:", StringComparison.Ordinal)) return;
-        if (fromFile is JsonArray fileArray)
-        {
-            var rowArray = Assert.IsType<JsonArray>(fromRow);
-            Assert.Equal(fileArray.Count, rowArray.Count);
-            for (var index = 0; index < fileArray.Count; index++) AssertSameSensesExceptCreatedAliases(fileArray[index], rowArray[index]);
-        }
-        else if (fromFile is JsonObject fileObject)
-        {
-            var rowObject = Assert.IsType<JsonObject>(fromRow);
-            Assert.Equal(fileObject.Count, rowObject.Count);
-            foreach (var (key, child) in fileObject) AssertSameSensesExceptCreatedAliases(child, rowObject[key]);
-        }
-        else Assert.Equal(fromFile?.ToJsonString(), fromRow?.ToJsonString());
-    }
-
     [Fact]
     public void AMovedBaselineRefusesVsBaseline()
     {

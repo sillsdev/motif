@@ -96,6 +96,7 @@ public sealed class ReadingDeltaBuilderTests
             InputOf("doubled", [Sig(5)], [Sig(5), Sig(6)]),
             InputOf("partial", [Sig(7), Sig(7)], [Sig(7)]),
             InputOf("same", [Sig(8)], [Sig(8)]),
+            InputOf("one-of-two", [Sig(9), Sig(10)], [Sig(9), Sig(11)]),
         ]).ToDictionary(form => form.Word, StringComparer.Ordinal);
 
         Assert.Equal([ReadingDeltaClasses.Lost], forms["lost"].Classes);
@@ -105,6 +106,7 @@ public sealed class ReadingDeltaBuilderTests
         Assert.Empty(forms["partial"].Classes);
         Assert.Equal(1, forms["partial"].Retired.Single().Count);
         Assert.Empty(forms["same"].Classes);
+        Assert.Equal([ReadingDeltaClasses.Changed], forms["one-of-two"].Classes);
     }
 
     [Fact]

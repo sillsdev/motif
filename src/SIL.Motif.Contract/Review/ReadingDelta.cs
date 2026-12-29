@@ -13,7 +13,9 @@ public static class ReadingDeltaClasses
     /// <summary>Had no Reading before the change and has one after it.</summary>
     public const string Gained = "gained";
 
-    /// <summary>Parsed on both sides and shares no Reading between them.</summary>
+    /// <summary>
+    /// Parsed on both sides, lost at least one Reading and gained at least one. New feature values make a new Reading.
+    /// </summary>
     public const string Changed = "changed";
 
     /// <summary>Parsed before the change and has more Readings after it, whether or not an old Reading was replaced.</summary>
@@ -214,6 +216,9 @@ public sealed record ReadingDeltaForm(string Word, string CaseKey, long BeforeCo
     public IReadOnlyDictionary<string, IReadOnlyList<string>> AfterRepeats { get; init; } =
         new Dictionary<string, IReadOnlyList<string>>();
 
+    /// <summary>Whether the word is in a set of words that should never parse.</summary>
+    public bool Negative { get; init; }
+
     /// <summary>The entries the Proposal merges away, so a manifest classifies a row against them; null when it merges none.</summary>
     public EntryMergeMap? EntryMerges { get; init; }
 
@@ -252,8 +257,8 @@ public static class ReadingDeltaBuilder
 {
     /// <summary>
     /// Subtracts each form's Reading multisets both ways and classifies the form. Lost, gained, changed and doubled
-    /// follow the grammar lanes' gate: changed means the sides share no Reading, doubled means it parsed before and
-    /// has more copies after. A known non-word that stopped parsing is rejected, never lost.
+    /// follow the grammar lanes' gate: changed means a Reading is gone and another is new, doubled means it parsed
+    /// before and has more copies after. A known non-word that stopped parsing is rejected, never lost.
     /// </summary>
     /// <param name="forms">The measured forms; a spelling that appears twice keeps its first row.</param>
     /// <returns>One delta per spelling, ordered by spelling.</returns>
@@ -285,14 +290,13 @@ public static class ReadingDeltaBuilder
             var classes = new HashSet<string>(StringComparer.Ordinal);
             if (beforeCount > 0 && afterCount == 0) classes.Add(form.Negative ? ReadingDeltaClasses.Rejected : ReadingDeltaClasses.Lost);
             if (beforeCount == 0 && afterCount > 0) classes.Add(ReadingDeltaClasses.Gained);
-            if (beforeCount > 0 && afterCount > 0 && senseChanges.Count == 0 &&
-                !before.Keys.Any(after.ContainsKey)) classes.Add(ReadingDeltaClasses.Changed);
+            if (beforeCount > 0 && retired.Count > 0 && added.Count > 0) classes.Add(ReadingDeltaClasses.Changed);
             if (beforeCount > 0 && afterCount > beforeCount) classes.Add(ReadingDeltaClasses.Doubled);
             if (senseChanges.Count > 0) classes.Add(ReadingDeltaClasses.SenseChanged);
             result.Add(new ReadingDeltaForm(form.Word, form.CaseKey, beforeCount, afterCount, Ordered(retired), Ordered(added), classes,
                 senseChanges)
             {
-                EntryMerges = merges, EntryMerged = remapped, EntryMergedPairs = pairs, BeforeReadings = beforeReadings,
+                Negative = form.Negative, EntryMerges = merges, EntryMerged = remapped, EntryMergedPairs = pairs, BeforeReadings = beforeReadings,
                 AfterReadings = [.. after.Values.Select(item => item.Signature)],
                 BeforeRepeats = RepeatsOf(form.Before), AfterRepeats = RepeatsOf(form.After),
             });

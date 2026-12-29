@@ -39,7 +39,7 @@ A Gate hold is one reason a gate is not green. A word's result holds the Trial f
   surface.
 
 Only reported: a lost reading on a word that is not gold, and a replaced reading on a never-form that already parsed,
-which holds only when it parses in more ways than before, as a new double reading.
+which holds only when it parses in more ways than before, as a new double reading; the report lists its word as changed.
 
 The gate's other holds, such as for a word that was not measured or a never-form that newly parses, stay as they are.
 
