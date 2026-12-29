@@ -60,7 +60,7 @@ A declaration is refused for a Trial that measured only a chosen word list, one 
 
 ## Refusals
 
-`trial.check-invalid` for a flag combination that cannot work (it lists the allowed flags), `trial.none`, `trial.check-incomplete`, `trial.summary-over-budget` and `trial.export-unavailable`. Nothing is written when one of these is returned.
+`trial.check-invalid` for a flag combination that cannot work (it lists the allowed flags), `trial.none`, `trial.summary-over-budget` and `trial.export-unavailable`. Nothing is written when one of these is returned.
 
 A report is current when it belongs to the newest completed Trial, its Proposal and Baseline identities match, and the active parser executable matches both checkpoint digests. A missing parser gives the freshness reason `parser-unavailable`; set `MOTIF_PANGLOSS_EXE` or put `pangloss` beside `motif`. No red flags means only "not bad", never "good". Autonomous Apply judges the same gate Trial and needs a [declared gate](cmd:config%20show).
 

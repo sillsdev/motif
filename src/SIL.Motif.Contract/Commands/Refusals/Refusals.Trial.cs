@@ -22,8 +22,6 @@ public static partial class RefusalCodes
     public const string TrialSummaryOverBudget = "trial.summary-over-budget";
     /// <summary>A grouping the Reading identity cannot support (rule), or one the Baseline cannot name (slot without a readable project).</summary>
     public const string TrialDeltaGroupUnsupported = "trial.delta-group-unsupported";
-    /// <summary>Some forms were not measured on both sides or have no complete Reading identity, so no check or manifest is exact.</summary>
-    public const string TrialCheckIncomplete = "trial.check-incomplete";
     /// <summary>The Trial was queued with an expect-gold-doubled line that is not a word, a tab and a reason.</summary>
     public const string TrialGoldDoubledWaiversUnreadable = "trial.gold-doubled-waivers-unreadable";
     /// <summary>A refresh named a declared-sets digest that differs from the one the Trial gated.</summary>
@@ -64,7 +62,6 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.TrialCheckInvalid, FailureReason.InvalidArgument),
         Spec(RefusalCodes.TrialSummaryOverBudget, FailureReason.Refused),
         Spec(RefusalCodes.TrialDeltaGroupUnsupported, FailureReason.Refused),
-        Spec(RefusalCodes.TrialCheckIncomplete, FailureReason.Refused),
         Spec(RefusalCodes.TrialGoldDoubledWaiversUnreadable, FailureReason.InvalidArgument),
         Spec(RefusalCodes.TrialDeclaredSetsMismatch, FailureReason.Refused),
         Spec(RefusalCodes.TrialReviewInputUnavailable, FailureReason.Refused),
