@@ -24,3 +24,8 @@
 6. `motif list requests --project <p>.fwdata` lists what the linguist asked an assistant to do (open ones
    first). Start a Draft for one with `motif new --project <p>.fwdata --draft <name> --request <requestId>`. MCP `motif_list_requests` (default).
 7. `motif proposals --project <p>.fwdata` shows Proposals already open. MCP `motif_proposals` (default).
+
+## Live state and troubleshooting
+
+- `motif status --project <p>.fwdata` checks live state without changing the `.fwdata` file (whether FieldWorks holds the project open, external changes, cache health, active job, and pending undo count). MCP `motif_status` (default).
+- `motif report-problem --preview --project <p>.fwdata` (or without `--project`) builds a local, redacted diagnostic bundle for inspection; nothing is sent automatically. MCP `motif_report_problem` (default).

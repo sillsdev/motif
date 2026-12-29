@@ -100,7 +100,7 @@ internal static class AgentTools
             true,
             false,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(
-                ReportProblemCommand.BuildPreview(new ReportProblemRequest(a.Optional("project") ?? (string.IsNullOrWhiteSpace(c.ProjectPath) ? null : c.ProjectPath), Preview: true)),
+                ReportProblemCommand.BuildPreview(new ReportProblemRequest(string.IsNullOrWhiteSpace(c.ProjectPath) ? null : c.ProjectPath, Preview: true)),
                 _ => "Inspect the local redacted bundle. Nothing was sent.")))
             {
                 Requests = [typeof(ReportProblemRequest)],

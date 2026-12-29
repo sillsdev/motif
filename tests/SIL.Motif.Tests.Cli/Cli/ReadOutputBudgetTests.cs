@@ -152,6 +152,8 @@ public sealed class ReadOutputBudgetTests(
         ("query forms", "query forms --project {p} --at baseline"),
         ("query subject", "query entries --project {p}"),
         ("overview", "overview --project {p}"),
+        ("status", "status --project {p}"),
+        ("report-problem", "report-problem --preview --project {p}"),
         ("grammar progress", "grammar progress --project {p}"),
         ("progress", "progress --project {p}"),
         ("writing-systems", "writing-systems --project {p}"),

@@ -2070,7 +2070,7 @@ try
 
         case "report-problem":
             var problemParsed = CliOptionParser.Parse(SyntaxFor("report-problem"), rest);
-            if (!problemParsed.Ok)
+            if (!problemParsed.Ok || (!problemParsed.GetFlag("preview") && string.IsNullOrWhiteSpace(problemParsed.GetValue("project"))))
                 return Usage(UsageLineFor("report-problem"), asJson);
             result = RenderCommand(ReportProblemCommand.BuildPreview(new ReportProblemRequest(
                 problemParsed.GetValue("project"), Preview: true)));
