@@ -515,7 +515,60 @@ public sealed partial class ProposalDifferenceCommandsTests
         var outcome = TrialWorkflow.Enqueue(request, refused);
 
         Assert.Equal("assess.parser-unavailable", outcome.Refusal!.Code);
-        Assert.Equal("Trial not started: no usable Baseline. parser missing", outcome.Refusal.Message);
+        Assert.Equal("Trial not started: parser missing", outcome.Refusal.Message);
+    }
+
+    [Theory]
+    [InlineData("selection.default-missing", "no default selection")]
+    [InlineData("config.invalid", "bad toml")]
+    [InlineData("project.not-found", "missing fwdata")]
+    [InlineData(RefusalCodes.AssessParserUnavailable, "parser missing")]
+    public void NotStartedOmitsNoUsableBaselineForNonBaselineCauses(string code, string detail)
+    {
+        var refused = TrialBaselines.NotStarted(new Refusal(code, FailureReason.Refused, detail), "/p.fwdata", capturing: true);
+
+        Assert.Equal(code, refused.Code);
+        Assert.Equal("Trial not started: " + detail, refused.Message);
+        Assert.DoesNotContain("no usable Baseline", refused.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("fix that", refused.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void NotStartedOmitsFixThatAfterMemoryKillAndNamesRepairsForBaselineCauses()
+    {
+        var kill = new PanGlossMemoryKill(4UL << 30, 4UL << 30).Describe();
+        var oomWithFact = TrialBaselines.NotStarted(new Refusal(RefusalCodes.AssessOutOfMemory, FailureReason.Refused, kill,
+            new Dictionary<string, string> { ["setting"] = SIL.Motif.Contract.Settings.MotifSettings.ParserMemoryLimit }),
+            "/p.fwdata", capturing: false);
+        Assert.StartsWith("Trial not started: no usable Baseline. " + kill, oomWithFact.Message, StringComparison.Ordinal);
+        Assert.Equal("Trial not started: no usable Baseline. " + kill, oomWithFact.Message);
+
+        var oomWithMessage = TrialBaselines.NotStarted(new Refusal(RefusalCodes.AssessOutOfMemory, FailureReason.Refused, kill),
+            "/p.fwdata", capturing: false);
+        Assert.Equal("Trial not started: no usable Baseline. " + kill, oomWithMessage.Message);
+
+        var memLimit = TrialBaselines.NotStarted(new Refusal(RefusalCodes.AssessParserMemoryLimit, FailureReason.Refused, kill),
+            "/p.fwdata", capturing: false);
+        Assert.Equal("Trial not started: no usable Baseline. " + kill, memLimit.Message);
+
+        var unavailable = TrialBaselines.NotStarted(new Refusal(RefusalCodes.TrialBaselineUnavailable, FailureReason.Refused,
+            "The words could not be parsed: boom"), "/p.fwdata", capturing: false);
+        Assert.Contains("resolve the parse failure and rerun the Trial", unavailable.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("fix that", unavailable.Message, StringComparison.OrdinalIgnoreCase);
+
+        var changed = TrialBaselines.NotStarted(new Refusal(RefusalCodes.AssessBaselineChanged, FailureReason.StoreInconsistent,
+            "The Baseline changed."), "/p.fwdata", capturing: false);
+        Assert.Contains("rerun the Trial so it captures and measures the current Baseline", changed.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("fix that", changed.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData(FailureReason.Busy)]
+    [InlineData(FailureReason.Cancelled)]
+    public void NotStartedReturnsBusyAndCancelledUnchanged(FailureReason reason)
+    {
+        var original = new Refusal("some.code", reason, "original message");
+        Assert.Same(original, TrialBaselines.NotStarted(original, "/p.fwdata", capturing: true));
     }
 
     [Fact]

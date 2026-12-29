@@ -36,7 +36,7 @@ public static partial class RefusalCodes
     public const string TrialTraceUnavailable = "trial.trace-unavailable";
     /// <summary>The Proposal or its Draft was discarded, deleted or finalized while its Trial was being queued.</summary>
     public const string TrialProposalGone = "trial.proposal-gone";
-    /// <summary>The Trial's gate needs its before side and measuring it failed, so the Trial was refused before queuing its after side.</summary>
+    /// <summary>Every Trial needs a usable Baseline and measuring its before side failed, so the Trial was refused before queuing its after side.</summary>
     public const string TrialBaselineUnavailable = "trial.baseline-unavailable";
     /// <summary>A Motif update is being installed, so no Trial can be queued until it finishes.</summary>
     public const string TrialUpdateInProgress = "trial.update-in-progress";

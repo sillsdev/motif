@@ -502,6 +502,62 @@ public sealed class TrialBeforePruneTests : IClassFixture<TrialBeforePruneTests.
     }
 
     [Fact]
+    public void ABusyRetryResetsMeasuredAnySoAStoppedRetryWithNoWordsIsNotStarted()
+    {
+        UseBaseline();
+        var proposal = ProposalCommands.New(new NewDraftRequest(_fwDataPath, "1.0", "retry-measured-reset", null), TestActors.Person);
+        Assert.True(proposal.Succeeded, proposal.Refusal?.Message);
+        var request = new EnqueueTrialRequest(_fwDataPath, "1.0", proposal.Value!.ProposalId,
+            Words: [SeededProject.FirstForm]);
+        Assert.True(TrialBaselines.EnsureCurrentBaseline(request, _managedRoot).Succeeded);
+        using var backoff = Contention.OverrideBackoff(Contention.Budgets.TrialBeforeAssessName, TimeSpan.FromMilliseconds(10));
+        var attempts = 0;
+
+        var queued = TrialBaselines.EnqueueWithBaseline(request, (_, _, _, onPartial, _, _) =>
+        {
+            attempts++;
+            if (attempts == 1)
+            {
+                onPartial([new("pangloss.parse-analysis", 0, SeededProject.FirstForm, 0, false, false, false, [], [])]);
+                throw new SqliteException("database is locked", 5);
+            }
+            return SIL.Motif.Contract.Commands.CommandOutcome<SIL.Motif.Contract.Responses.AssessCommandResponse>.Refused(
+                new(SIL.Motif.Contract.Commands.RefusalCodes.AssessmentStoppedByBudget,
+                    SIL.Motif.Contract.Responses.FailureReason.StoppedByBudget, "Stopped",
+                    new Dictionary<string, string> { ["wordsDone"] = "0" }));
+        });
+
+        Assert.Equal(2, attempts);
+        Assert.False(queued.Succeeded);
+        Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.AssessmentStoppedByBudget, queued.Refusal?.Code);
+        Assert.StartsWith("Trial not started: no usable Baseline.", queued.Refusal?.Message);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("none")]
+    [InlineData("-1")]
+    public void NonPositiveOrNonNumericWordsDoneDoesNotCountAsMeasured(string wordsDone)
+    {
+        UseBaseline();
+        var proposal = ProposalCommands.New(new NewDraftRequest(_fwDataPath, "1.0", "bad-words-done", null), TestActors.Person);
+        Assert.True(proposal.Succeeded, proposal.Refusal?.Message);
+        var request = new EnqueueTrialRequest(_fwDataPath, "1.0", proposal.Value!.ProposalId,
+            Words: [SeededProject.FirstForm]);
+        Assert.True(TrialBaselines.EnsureCurrentBaseline(request, _managedRoot).Succeeded);
+
+        var queued = TrialBaselines.EnqueueWithBaseline(request, (_, _, _, _, _, _) =>
+            SIL.Motif.Contract.Commands.CommandOutcome<SIL.Motif.Contract.Responses.AssessCommandResponse>.Refused(
+                new(SIL.Motif.Contract.Commands.RefusalCodes.AssessmentStoppedByBudget,
+                    SIL.Motif.Contract.Responses.FailureReason.StoppedByBudget, "Stopped",
+                    new Dictionary<string, string> { ["wordsDone"] = wordsDone })));
+
+        Assert.False(queued.Succeeded);
+        Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.AssessmentStoppedByBudget, queued.Refusal?.Code);
+        Assert.StartsWith("Trial not started: no usable Baseline.", queued.Refusal?.Message);
+    }
+
+    [Fact]
     public void SuppliedAssessmentsRefuseTheTrialWhenTheProjectHasNoBaseline()
     {
         UseFreshProject();

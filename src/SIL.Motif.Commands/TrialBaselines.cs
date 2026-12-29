@@ -166,26 +166,35 @@ public static class TrialBaselines
             cancellationToken: cancellationToken);
 
     /// <summary>
-    /// Why a Trial did not start for want of a usable Baseline: the cause's own refusal, with what repairs it where it
-    /// does not say. A busy or cancelled start is not about the Baseline and is returned as it is.
+    /// Why a Trial did not start: the cause's own refusal, with what repairs it where it does not say. A busy or
+    /// cancelled start is returned as it is.
     /// </summary>
     internal static Refusal NotStarted(Refusal cause, string fwDataPath, bool capturing)
     {
         if (cause.Reason is FailureReason.Busy or FailureReason.Cancelled || cause.Code == RefusalCodes.ChangeRefreshRequired)
             return cause;
+        var nonBaseline = cause.Code is RefusalCodes.AssessParserUnavailable or "selection.default-missing" or
+            "config.invalid" or "project.not-found";
+        var memoryKill = cause.Code is RefusalCodes.AssessParserMemoryLimit ||
+            cause.Code == RefusalCodes.AssessOutOfMemory &&
+            (cause.Facts.GetValueOrDefault("setting") == SIL.Motif.Contract.Settings.MotifSettings.ParserMemoryLimit ||
+                cause.Message.Contains(SIL.Motif.Contract.Settings.MotifSettings.ParserMemoryLimit, StringComparison.Ordinal));
         var outOfTime = cause.Reason == FailureReason.StoppedByBudget;
         var next = cause.Code switch
         {
             "baseline.source-incomplete" => " Next: save the project and close it in FieldWorks, then rerun the Trial.",
             RefusalCodes.BaselineCopyUnloadable => $" Next: check that FieldWorks opens `{fwDataPath}`, then rerun the Trial.",
+            RefusalCodes.AssessBaselineChanged => " Next: rerun the Trial so it captures and measures the current Baseline.",
+            RefusalCodes.TrialBaselineUnavailable => " Next: resolve the parse failure and rerun the Trial.",
             // These name their own repair.
             RefusalCodes.AssessParserUnavailable or "selection.default-missing" or RefusalCodes.BaselineNewerLayout or
                 "config.invalid" or "project.not-found" => "",
-            _ when outOfTime => "",
+            _ when memoryKill || outOfTime => "",
             _ when capturing => $" Next: run `motif baseline capture --project \"{fwDataPath}\"` to see the full error.",
             _ => " Next: fix that, then rerun the Trial.",
         };
-        return new Refusal(cause.Code, cause.Reason, "Trial not started: no usable Baseline. " + cause.Message + next, cause.Facts,
+        var prefix = nonBaseline ? "Trial not started: " : "Trial not started: no usable Baseline. ";
+        return new Refusal(cause.Code, cause.Reason, prefix + cause.Message + next, cause.Facts,
             cause.ParserDiagnostic);
     }
 
@@ -244,6 +253,7 @@ public static class TrialBaselines
             beforeStarted = System.Diagnostics.Stopwatch.GetTimestamp();
             var rowsBefore = partialRows.Count;
             var dispatchedBefore = dispatched.Count;
+            var measuredAnyBefore = measuredAny;
             CommandOutcome<AssessCommandResponse> before;
             try { before = AssessRetryingBusy(request.FwDataPath, () => assess(partition.Words, request.Limits, partition.WritingSystemId, rows =>
             {
@@ -278,6 +288,7 @@ public static class TrialBaselines
                     sharedParses.Discard();
                     partialRows.RemoveRange(rowsBefore, partialRows.Count - rowsBefore);
                     dispatched.RemoveRange(dispatchedBefore, dispatched.Count - dispatchedBefore);
+                    measuredAny = measuredAnyBefore;
                 }, cancellationToken); }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
@@ -292,13 +303,13 @@ public static class TrialBaselines
                 // A Trial with no words measures nothing on either side, so it needs no before side and is never green.
                 if (partition.Words.Count == 0 && partition.CaseKeys.Count == 0 && cause.Code == "selection.default-missing" &&
                     (words is not null || request.ReviewSnapshot is not null))
-                    return JobCommands.EnqueueTrialAdmitted(ReleasedRead(RetainBefore(cause.Code)), expectedParserPath, admission);
+                    return JobCommands.EnqueueTrialAdmitted(ReleasedRead(request), expectedParserPath, admission);
                 var killed = cause.Code is RefusalCodes.AssessParserKilled or RefusalCodes.AssessOutOfMemory;
                 var stopped = killed || cause.Reason == FailureReason.StoppedByBudget || request.ReviewSnapshot is not null &&
                     (cause.Reason == FailureReason.Cancelled || cause.Code == RefusalCodes.AssessParserMemoryLimit);
                 // A stop is recorded as a Trial only once some word has a result to compare with.
                 measuredAny |= assessmentIds.Count > 0 ||
-                    cause.Facts.TryGetValue("wordsDone", out var done) && done != "0";
+                    cause.Facts.TryGetValue("wordsDone", out var done) && int.TryParse(done, out var count) && count > 0;
                 return stopped && measuredAny
                     ? JobCommands.EnqueueStoppedTrial(ReleasedRead(RetainBefore(cause.Code) with { Words = words }), expectedParserPath, cause)
                     : CommandOutcome<JobEnqueuedResponse>.Refused(NotStarted(cause, request.FwDataPath, capturing: false));

@@ -826,4 +826,41 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
         }
         finally { Directory.Delete(root, recursive: true); }
     }
+
+    [Fact]
+    public void ZeroWordZeroCaseReviewTrialDoesNotRecordBeforeStopCode()
+    {
+        string path;
+        using (var cache = pristine.NewScratch())
+        {
+            new FwDataProjectLoader().SavePrivate(cache);
+            path = cache.ProjectId.Path;
+        }
+        var root = Directory.CreateTempSubdirectory("motif-review-empty-").FullName;
+        try
+        {
+            var baseline = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root);
+            Assert.True(baseline.Succeeded, baseline.Refusal?.Message);
+            var draft = ProposalCommands.New(new(path, "1.0", "empty-review", null), TestActors.Person);
+            Assert.True(draft.Succeeded, draft.Refusal?.Message);
+            var request = new EnqueueTrialRequest(path, "1.0", draft.Value!.ProposalId, Words: []);
+
+            var queued = TrialBaselines.EnqueueWithBaseline(request, (_, _, _, _, _, _) =>
+                SIL.Motif.Contract.Commands.CommandOutcome<AssessCommandResponse>.Refused(
+                    new("selection.default-missing", FailureReason.Refused, "No default selection.")));
+
+            Assert.True(queued.Succeeded, queued.Refusal?.Message);
+            var project = new ProjectLocator(path, Path.GetFileNameWithoutExtension(path));
+            using var database = MotifDatabase.OpenOwned(ProjectDatabaseCatalog.DatabasePathFor(project), project,
+                MotifSchema.CurrentSchema, new Version(1, 0));
+            var saved = new JobRepository(database).Get(queued.Value!.JobId)!;
+            var input = TrialJobInput.Parse(saved.InputJson);
+            Assert.NotNull(input.ReviewInputs);
+            Assert.Null(input.ReviewBeforeStopCode);
+            var ledger = TrialReviewEvidence.BuildFromStore(database, saved.JobId);
+            Assert.NotNull(ledger);
+            Assert.Empty(ledger!.Interruptions);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
 }

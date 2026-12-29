@@ -89,9 +89,15 @@ public static class TrialWorkflow
                         FailureReason.Cancelled, "The Trial was cancelled while it captured a Baseline. Run it again."));
                 }
                 if (!baseline.Succeeded)
+                {
+                    var refusal = baseline.Refusal!;
+                    // Skip reopening the store when capture failed because it was busy or cancelled.
+                    if (refusal.Reason is FailureReason.Busy or FailureReason.Cancelled)
+                        return CommandOutcome<TrialEnqueued>.Refused(refusal);
                     // What the caller can put right in the request is refused first.
                     return CommandOutcome<TrialEnqueued>.Refused(JobCommands.TrialRequestProblem(request) ??
-                        TrialBaselines.NotStarted(baseline.Refusal!, request.FwDataPath, capturing: true));
+                        TrialBaselines.NotStarted(refusal, request.FwDataPath, capturing: true));
+                }
             }
             // The Baseline and the queue for this project's parse do not use up the wait for a parser slot.
             using var beforeWait = SIL.Motif.Host.PanGloss.PanGlossSlotWait.BeginRenewingDeadline(
