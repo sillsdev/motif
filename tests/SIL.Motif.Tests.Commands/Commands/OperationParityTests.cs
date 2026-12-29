@@ -276,6 +276,18 @@ public sealed class OperationParityTests(
             })];
         });
 
+    private static Sample TextGenreSample() => new(
+        LangProjectTextsGenreOperationKinds.Restore,
+        cache => InUnitOfWork(cache, () =>
+        {
+            cache.LangProject.GenreListOA ??= cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().Create();
+            var id = MotifTextComposer.TextIdentity("Source", 1).ToGuid();
+            var text = cache.ServiceLocator.GetInstance<ITextFactory>().Create(id);
+            text.Name.set_String(cache.DefaultAnalWs, MotifGenre.DecisionsTitle("Source", 1));
+            return text.Guid;
+        }),
+        (_, textGuid) => [Op(LangProjectTextsGenreOperationKinds.Restore, CanonicalId.FromGuid(textGuid), after: new { })]);
+
     private static Sample TextAppendSample() => new(
         LangProjectTextsAppendOperationKinds.Append,
         cache => InUnitOfWork(cache, () =>
@@ -603,6 +615,7 @@ public sealed class OperationParityTests(
         Add(LangProjectTextsOperationKinds.Create + " parsed", TextCreateSample(parsed: true));
         Add(LangProjectTextsAppendOperationKinds.Append, TextAppendSample());
         Add(LangProjectTextsTagOperationKinds.Add, TextTagSample());
+        Add(LangProjectTextsGenreOperationKinds.Restore, TextGenreSample());
         Add(StyleCreateOperationKinds.Create, StyleCreateSample());
         Add(AdhocProhibitionCreateOperationKinds.Create + " morpheme", AdhocProhibitionSample(morpheme: true));
         Add(AdhocProhibitionCreateOperationKinds.Create + " allomorph", AdhocProhibitionSample(morpheme: false));

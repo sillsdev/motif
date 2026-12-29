@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using SIL.LCModel;
@@ -21,7 +20,7 @@ namespace SIL.Motif.Commands.Decisions;
 /// <param name="Decision">The tag the word gets, or null when the word is undecided.</param>
 /// <param name="ByAgent">Whether an agent decided, not a person.</param>
 /// <param name="When">When it was decided.</param>
-/// <param name="Sentence">The sentence read, for a right, wrong or withdrawn reading; else the bare word is written.</param>
+/// <param name="Sentence">A sentence that holds the word, read by the decider or picked; without one the bare word is written.</param>
 /// <param name="Occurrence">Which occurrence of the word in the sentence, from 0.</param>
 /// <param name="Reading">The reading that is right or wrong.</param>
 /// <param name="IntendedForm">The intended spelling of a misspelling.</param>
@@ -111,11 +110,6 @@ public static class MotifDecisionComposer
     /// <summary>How the answer for a held decision ends when its tag is not the one written.</summary>
     internal const string TagDiffers = "its tag differs";
 
-    /// <summary>The name of the Source's Decisions Text with that number.</summary>
-    public static string Title(string source, int number) => number == 1
-        ? $"Motif · Decisions · {source}"
-        : string.Create(CultureInfo.InvariantCulture, $"Motif · Decisions · {source} {number}");
-
     /// <summary>The operations that write the intent's new decisions, and an answer for every decision.</summary>
     /// <param name="cache">The project.</param>
     /// <param name="scratch">A disposable copy with the same wordforms and writing-system definitions.</param>
@@ -179,7 +173,8 @@ public static class MotifDecisionComposer
         }
 
         MotifTextPlan Compose(string source, int number, IReadOnlyList<int> indexes) => MotifTextComposer.Build(cache,
-            scratch, new MotifTextIntent(source, number, Title(source, number), intent.WritingSystem,
+            scratch, new MotifTextIntent(source, number, MotifGenre.DecisionsTitle(source, number),
+                intent.WritingSystem,
                 indexes.Select(index => Paragraph(decisions[index])).ToArray(), intent.AnalysisWritingSystem));
 
         var vernacular = cache.WritingSystemFactory.GetWsFromStr(intent.WritingSystem);
@@ -208,8 +203,8 @@ public static class MotifDecisionComposer
         {
             var missing = Enumerable.Range(1, numbers.LastOrDefault()).Except(numbers).ToArray();
             if (writtenBefore.Count == 0 && missing.Length > 0)
-                notices.Add($"The Text \"{Title(source, missing[0])}\" is missing, so decisions written in it cannot " +
-                    "be told from new ones.");
+                notices.Add($"The Text \"{MotifGenre.DecisionsTitle(source, missing[0])}\" is missing, so " +
+                    "decisions written in it cannot be told from new ones.");
         }
         var standing = DecisionStanding.Read(cache);
         // A withdrawal whose paragraph a person removed no longer counts.
@@ -252,8 +247,8 @@ public static class MotifDecisionComposer
             if (last > 0 && !Exists(TextId(source, last)))
             {
                 target = last + 1;
-                notices.Add($"The Text \"{Title(source, last)}\" was deleted; new decisions go into " +
-                    $"\"{Title(source, target)}\".");
+                notices.Add($"The Text \"{MotifGenre.DecisionsTitle(source, last)}\" was deleted; new decisions go into " +
+                    $"\"{MotifGenre.DecisionsTitle(source, target)}\".");
             }
             for (var next = 0; next < mine.Length; target++)
             {
@@ -491,8 +486,7 @@ public static class MotifDecisionComposer
     private static MotifTextParagraph Paragraph(MotifDecision decision)
     {
         var word = DecisionStanding.Clean(decision.Word);
-        var inSentence = decision.Decision is MotifTagKind.RightReading or MotifTagKind.WrongReading or
-            MotifTagKind.Withdrawn && !string.IsNullOrWhiteSpace(decision.Sentence);
+        var inSentence = !string.IsNullOrWhiteSpace(decision.Sentence);
         return new(decision.Key, [new AuthorTextSegment(inSentence ? DecisionStanding.Clean(decision.Sentence!) : word)],
             new MotifWordNote(word, inSentence ? decision.Occurrence : 0, Note(decision)));
     }

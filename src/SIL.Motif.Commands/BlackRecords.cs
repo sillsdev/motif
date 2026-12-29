@@ -44,8 +44,11 @@ public static class BlackRecords
     /// <summary>The Guide, Sources, Texts, metadata and the active parser setting only.</summary>
     public const string Guide = "guide";
 
+    /// <summary>What <c>word-decision import</c> staged, and nothing else.</summary>
+    public const string WordDecision = "word-decision";
+
     /// <summary>Every exemption category, in the order the owner listed them.</summary>
-    public static IReadOnlyList<string> Categories { get; } = [BugFix, Cleanup, Lexicon, Senses, Glosses, Guide];
+    public static IReadOnlyList<string> Categories { get; } = [BugFix, Cleanup, Lexicon, Senses, Glosses, Guide, WordDecision];
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -314,6 +317,7 @@ public static class BlackRecords
         ArgumentNullException.ThrowIfNull(record);
         ArgumentNullException.ThrowIfNull(draft);
         if (record.Kind != NotApplicable) return null;
+        if (record.Category == WordDecision) return FirstNotImported(draft);
         var (newStem, inGrammarList, inOtherList) = Scopes(draft, lists, morphTypes);
         foreach (var operation in draft.Operations)
         {
@@ -338,6 +342,19 @@ public static class BlackRecords
                     "features, exception features or slots");
         }
         return null;
+    }
+
+    // The Draft's record of who staged each operation is what tells an imported decision from any other edit.
+    private static Violation? FirstNotImported(DraftDocument draft)
+    {
+        var imported = draft.ComposerProvenance
+            .Where(entry => entry.TryGetProperty("composer", out var composer) &&
+                composer.GetString() == ComposerVerbNames.WordDecisionComposer)
+            .SelectMany(entry => entry.GetProperty("operationIds").EnumerateArray().Select(id => id.GetString()!))
+            .ToHashSet(StringComparer.Ordinal);
+        return draft.Operations.FirstOrDefault(operation => !imported.Contains(operation.OperationId)) is { } other
+            ? Of(other, "a word-decision Proposal holds only what word-decision import staged")
+            : null;
     }
 
     private static bool IsAddRefPhoneEnv(DraftOperation operation) =>

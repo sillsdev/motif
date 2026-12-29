@@ -40,6 +40,14 @@ public sealed class PanGlossSmallLaneTests : IDisposable
         catch (UnauthorizedAccessException) { }
     }
 
+    // A read that does not share writing would fail the parser's next append on Windows.
+    private static string[] LinesBesideTheWriter(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries);
+    }
+
     [Fact]
     public async Task ANormalListAtAHighPerWordLimitRunsWhileTheWholeCorpusLaneIsHeld()
     {
@@ -162,7 +170,8 @@ public sealed class PanGlossSmallLaneTests : IDisposable
         await Wait.UntilAsync(() => File.Exists(started), "the parser started");
 
         lane.Advance(TimeSpan.FromMinutes(10));
-        await Wait.UntilAsync(() => File.ReadAllLines(_words).Length == 2, "the words started again");
+        await Wait.UntilAsync(() => LinesBesideTheWriter(_words).Length == 2, "the words started again",
+            detail: () => running.IsCompleted ? "the run ended: " + running.Result.Message : "the run goes on");
         File.WriteAllText(release, "");
         var outcome = await Wait.Bound(running, "the moved batch finished");
 

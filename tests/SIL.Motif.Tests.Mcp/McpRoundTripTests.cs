@@ -1879,7 +1879,12 @@ public sealed class McpRoundTripTests(
     {
         using var interval = TestPoints.StatusIntervalMilliseconds.Set(1);
         using var project = seeded.RestoreCorpusBaselineProject(pristine);
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+        var parser = FakeParser.CopyRecordingInvocations(Path.Combine(project.ManagedRoot, "progress-parser"));
+        // Each word takes a while, so the count is said while the parse runs.
+        FakeParser.BehaveBesideExecutable(parser, new { streamProgress = true, delayMilliseconds = 200 });
+        await using var runner = new InProcessRunnerLauncher(new JobRunnerLaunchOptions(project.ManagedRoot, parser));
+        await using var session = await Session.StartAsync(project.FwDataPath,
+            new McpLaunchOptions(Profile: "full", Runner: runner));
         var started = await session.CallAsync("motif_start_proposal", ("draft", "progress-draft"),
             ("label", "Watch a Trial"), ("rationale", "A long call says where it is."));
         var sense = (await session.CallAsync("motif_query", ("from", "entries"),

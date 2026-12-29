@@ -25,7 +25,9 @@ public sealed record CheckDoubled(string Word, int Before, int After);
 /// <param name="Side"><c>before</c>, <c>after</c> or <c>both</c>.</param>
 /// <param name="Why">
 /// <c>capped</c>, <c>timed-out</c>, <c>not-segmentable</c>, <c>rule-not-loaded</c> (the parser skipped a rule, named in
-/// <see cref="CheckResponse.ParserWarnings"/>) or <c>no-answer</c>.
+/// <see cref="CheckResponse.ParserWarnings"/>) or <c>no-answer</c>. In
+/// <see cref="CheckResponse.AlreadyBuiltNotTold"/> also <c>phrase</c>, <c>no-default-vernacular-form</c>,
+/// <c>abstract-component</c>, <c>category-unknown</c>, <c>related-category</c> or <c>over-limit</c>.
 /// </param>
 public sealed record CheckUnknown(string Word, string Side, string Why);
 
@@ -39,6 +41,12 @@ public sealed record CheckNever(int Named, int Judged, IReadOnlyList<CheckReadin
 
 /// <summary>Parser work over the words whose search finished both before and after, summed as a Trial sums it.</summary>
 public sealed record CheckParserWork(long Before, long After, int Words, ParserWorkLeftOut LeftOut, bool GrammarLoadedInPart);
+
+/// <summary>A complex form the Draft adds without <c>abstract</c> that the grammar already builds.</summary>
+/// <param name="Word">The new entry's lexeme form.</param>
+/// <param name="Components">The headword of each component.</param>
+/// <param name="Reading">A reading of the word, with the Draft in, made of the components and inflectional affixes, in its category.</param>
+public sealed record CheckAlreadyBuilt(string Word, IReadOnlyList<string> Components, string Reading);
 
 /// <summary>One list of a check: every row, with its count.</summary>
 public sealed record CheckRows<T>(int Total, IReadOnlyList<T> Rows);
@@ -94,6 +102,15 @@ public sealed record CheckResponse(string Draft, string Revision, string Compare
     /// only by their approvals.
     /// </summary>
     public IReadOnlyList<string> GateSetsNotRead { get; init; } = [];
+
+    /// <summary>
+    /// Advice: complex forms the Draft adds without <c>abstract</c> that the grammar already builds from their
+    /// components, so the parser reads each twice. Changes neither <see cref="Verdict"/> nor the exit code.
+    /// </summary>
+    public CheckRows<CheckAlreadyBuilt> AlreadyBuilt { get; init; } = new(0, []);
+
+    /// <summary>Such complex forms that could not be judged, each with why.</summary>
+    public CheckRows<CheckUnknown> AlreadyBuiltNotTold { get; init; } = new(0, []);
 
     /// <summary>Why a Trial of the Draft on these words would not be green although nothing is lost, or null.</summary>
     public string? Hold { get; init; }

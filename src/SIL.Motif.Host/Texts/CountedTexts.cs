@@ -13,8 +13,8 @@ public static class CountedTexts
     /// <summary>The id of the Genre "Motif". The id decides, never the name, which a person may translate or change.</summary>
     public static readonly Guid MotifGenreId = MotifGenre.Id;
 
-    /// <summary>Whether <paramref name="text"/> is evidence: any Text outside the Genre "Motif".</summary>
-    public static bool Counts(IText text) => !MotifGenre.Holds(text);
+    /// <summary>Whether <paramref name="text"/> is evidence: any Text Motif did not write and the Genre "Motif" lacks.</summary>
+    public static bool Counts(IText text) => !MotifGenre.Holds(text) && !MotifGenre.Lost(text);
 
     /// <summary>Whether a place in <paramref name="segment"/> is evidence.</summary>
     public static bool Counts(ISegment segment) => segment.Owner?.Owner?.Owner is not IText text || Counts(text);

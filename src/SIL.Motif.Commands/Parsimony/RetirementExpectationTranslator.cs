@@ -287,11 +287,11 @@ public static class RetirementExpectationTranslator
             Refuse(RetirementExpectationTranslationRefusalKind.BindingMismatch,
                 "The Proposal bundle Morph operations do not match the authored retirement bundle inventory.");
         var effects = new List<RetirementBundleTextEffect>();
+        var byBundle = proposalOperations.ToLookup(item => item.Target!.Value.ToGuid());
         foreach (var (bundleGuid, binding) in bundles.OrderBy(item => item.Key))
         {
             var bundleId = CanonicalId.FromGuid(bundleGuid);
-            var operation = proposalOperations.Where(item => item.Target is { } target && target.ToGuid() == bundleGuid)
-                .ToArray();
+            var operation = byBundle[bundleGuid].ToArray();
             if (operation.Length != 1)
                 throw Refusal(RetirementExpectationTranslationRefusalKind.BindingMismatch,
                     $"Bundle '{binding.Bundle.Bundle}' has no unique bundle Morph operation in the Proposal.");

@@ -14,6 +14,7 @@ using SIL.Motif.Host.Sources;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Texts;
+using SIL.Motif.Runner.Composers;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Sources;
@@ -109,6 +110,44 @@ public sealed class MotifTextsNotEvidenceTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void ADecisionsTextThatLostItsGenreStillChangesNoCount()
+    {
+        using var cache = pristine.NewScratch();
+        SeededProject.SeedText(cache, pristine.Seed);
+        var before = Counts(cache);
+
+        var lost = AddText(cache, MotifTextComposer.TextIdentity("Source", 2).ToGuid(), OnlyInTheNewText);
+        Do(cache, () => lost.Name.set_String(cache.DefaultAnalWs, "Motif · Decisions · Source 2"));
+
+        Assert.Equal(before, Counts(cache));
+    }
+
+    [Fact]
+    public void TextsListAndBaselineCaptureWarnAboutADecisionsTextThatLostItsGenre()
+    {
+        var fwDataPath = pristine.CopyProjectFile();
+        var id = MotifTextComposer.TextIdentity("Source", 1).ToGuid();
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(fwDataPath))
+        {
+            var text = AddText(cache, id, OnlyInTheNewText);
+            Do(cache, () => text.Name.set_String(cache.DefaultAnalWs, "Motif · Decisions · Source"));
+            new FwDataProjectLoader().SavePrivate(cache);
+        }
+        var managedRoot = MachineScope.Scratch("SIL.Motif.MotifTextsTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(managedRoot);
+
+        var first = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), managedRoot);
+        var reused = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), managedRoot);
+        var listed = TextInventoryQuery.Query(new TextInventoryRequest(fwDataPath));
+
+        Assert.True(listed.Succeeded, listed.Refusal?.Message);
+        var warning = Assert.Single(listed.Value!.Warnings!);
+        Assert.Contains("texts/text/restoreMotifGenre", warning, StringComparison.Ordinal);
+        Assert.Equal(warning, Assert.Single(first.Value!.Warnings!));
+        Assert.Equal(warning, Assert.Single(reused.Value!.Warnings!));
+    }
+
+    [Fact]
     public void AProjectWithoutMotifTextsStoresAndMeasuresWhatItDidBefore()
     {
         using var cache = pristine.NewScratch();
@@ -191,13 +230,15 @@ public sealed class MotifTextsNotEvidenceTests(PristineProjectFixture pristine)
     }
 
     // A Text of one paragraph, using the project's wordform where it has one, as a parsed paragraph does.
-    internal static IText AddText(LcmCache cache, params string[] words)
+    internal static IText AddText(LcmCache cache, params string[] words) => AddText(cache, Guid.NewGuid(), words);
+
+    private static IText AddText(LcmCache cache, Guid id, params string[] words)
     {
         var services = cache.ServiceLocator;
         IText text = null!;
         Do(cache, () =>
         {
-            text = services.GetInstance<ITextFactory>().Create();
+            text = services.GetInstance<ITextFactory>().Create(id);
             text.Name.set_String(cache.DefaultAnalWs, "added");
             text.ContentsOA = services.GetInstance<IStTextFactory>().Create();
             var paragraph = services.GetInstance<IStTxtParaFactory>().Create();

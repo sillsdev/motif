@@ -1,4 +1,5 @@
 using ProjectWritingSystemsUnavailableException = SIL.Motif.Projection.ProjectWritingSystemsUnavailableException;
+using SIL.Motif.Commands.Queries;
 using SIL.Motif.Host;
 using System;
 using System.Collections.Generic;
@@ -99,7 +100,7 @@ public static class BaselineCaptureCommand
                 if (request.NoBackground) note = RefreshSourceIndex(database, request, null);
                 else SIL.Motif.Worker.Sources.SourceIndexRefresh.EnqueueUnlessWaiting(database);
             }
-            return Captured(project, managedRoot, reused.Publication, reused.SavedUtc, note);
+            return Captured(database, project, managedRoot, reused.Publication, reused.SavedUtc, note);
         }
         ScratchFolder staging;
         try { staging = BaselineCapturePublisher.LendStaging(managedRoot); }
@@ -175,7 +176,7 @@ public static class BaselineCaptureCommand
             staging.Dispose();
 
             var indexNote = RefreshSourceIndex(database, request, sources);
-            return Captured(project, managedRoot, publication, copy.SourceLastWriteUtc, indexNote);
+            return Captured(database, project, managedRoot, publication, copy.SourceLastWriteUtc, indexNote);
         }
     }
 
@@ -195,14 +196,17 @@ public static class BaselineCaptureCommand
                 "pending-foreground (" + failure + "). Capture without --no-background to refresh it.";
     }
 
-    private static CommandOutcome<BaselineCaptureResponse> Captured(ProjectLocator project, string managedRoot,
+    private static CommandOutcome<BaselineCaptureResponse> Captured(MotifDatabase database, ProjectLocator project,
+        string managedRoot,
         BaselineCapturePublication publication, DateTimeOffset savedUtc, string? indexNote)
     {
         var registrationFailure = RecordKnownProject(managedRoot, project);
         var held = File.Exists(project.FullFwDataPath + ".lock");
+        var current = new BaselineRepository(database).GetCurrentEvidence(ProjectWorkspaceKey.Compute(project));
         return CommandOutcome<BaselineCaptureResponse>.Success(new BaselineCaptureResponse(
             publication.Token, publication.FwDataPath, savedUtc, held,
-            publication.ReusedExistingBytes, registrationFailure, indexNote));
+            publication.ReusedExistingBytes, registrationFailure, indexNote,
+            current is null ? null : LostGenreWarnings.Of(current.Summary)));
     }
 
     private static CommandOutcome<BaselineCaptureResponse> NewerLayoutRefused(

@@ -29,6 +29,7 @@ public static class ProjectSummaryReader
                     InterlinearizedOccurrenceCount = occurrences.InterlinearizedOccurrences,
                     DigitOccurrenceCount = occurrences.DigitOccurrences,
                     OtherWritingSystemOccurrenceCount = occurrences.OtherWritingSystemOccurrences,
+                    GenreMissing = MotifGenre.Lost(text),
                 };
             })
             .OrderBy(text => text.TextId.ToString("D"), StringComparer.Ordinal)

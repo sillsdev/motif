@@ -50,6 +50,13 @@ internal static class FakeParser
         return AmbientEnvironment.Push(new Dictionary<string, string?> { [PanGlossExecutable.PathVariable] = ExecutablePath });
     }
 
+    /// <summary>A parser path that names no file, so this flow finds no parser at all.</summary>
+    internal static string MissingPath => Path.Combine(AppContext.BaseDirectory, "no-parser", ExecutableFileName);
+
+    /// <summary>Runs this flow as a machine with no parser would, until disposed.</summary>
+    internal static IDisposable Nowhere() =>
+        AmbientEnvironment.Push(new Dictionary<string, string?> { [PanGlossExecutable.PathVariable] = MissingPath });
+
     // A pinned parser that is missing is a broken setup, which the tests must report.
     private static bool PinnedHere()
     {

@@ -347,12 +347,13 @@ public static class CommandTextRenderer
                 $"{(counts.Enabled ? "enabled" : "disabled")}): {counts.Rules} rules, " +
                 $"{counts.TargetOccurrences} occurrences");
 
+        var byId = projection.DryRun.Operations.ToLookup(item => item.OperationId);
         foreach (var part in projection.Parts)
         {
             sb.AppendLine($"  {part.Title}:");
             foreach (var id in part.OperationIds)
             {
-                var operation = projection.DryRun.Operations.Single(item => item.OperationId == id);
+                var operation = byId[id].Single();
                 sb.AppendLine($"    {id} ({operation.Kind})");
                 if (operation.DependsOn.Count > 0)
                     sb.AppendLine($"      dependsOn: {string.Join(", ", operation.DependsOn)}");

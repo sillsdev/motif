@@ -47,6 +47,14 @@ internal static class CheckText
         }
         Rows("Unknown, in neither list above", check.Unknown, row => $"{row.Word}: {row.Why} ({row.Side})");
         Rows("Words with no reading before (or unsegmentable before) and after", check.NoReading, word => word);
+        if (check.AlreadyBuilt.Total > 0)
+            Rows("Warnings, not abstract but already built", check.AlreadyBuilt, row =>
+                $"'{row.Word}' is not abstract, but the grammar already builds it from {string.Join(" + ", row.Components)} " +
+                $"({row.Reading}), so the parser reads it twice. Compose it again with abstract true, or change the rules " +
+                "if that reading is wrong.");
+        if (check.AlreadyBuiltNotTold.Total > 0)
+            Rows("Not abstract, and not told whether already built", check.AlreadyBuiltNotTold,
+                row => $"{row.Word}: {row.Why}");
         foreach (var warning in check.ParserWarnings.Take(CheckResponse.RowsShown)) text.AppendLine(warning);
         if (check.ParserWarnings.Count > CheckResponse.RowsShown)
             Line($"and {check.ParserWarnings.Count - CheckResponse.RowsShown} more parser warnings; --json lists every one");

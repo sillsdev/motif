@@ -52,6 +52,10 @@ public sealed record TextInventoryResponse(IReadOnlyList<TextChoiceSummary> Text
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public UncountedTexts? NotCounted { get; init; }
 
+    /// <summary>What a person should repair before relying on the Texts; null when nothing.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Warnings { get; init; }
+
     /// <summary>The cursor for the next page, or null at the end.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? NextCursor { get; init; }
@@ -83,11 +87,13 @@ public static class TextInventoryQuery
                 apart.Count, [.. apart.OrderBy(text => text.Title, StringComparer.Ordinal).ThenBy(text => text.TextId)
                     .Take(NamedUncountedTexts).Select(text => new UncountedText(text.TextId, text.Title))],
                 "Motif wrote these Texts (Genre \"Motif\"), so no count includes them.");
+            var warnings = LostGenreWarnings.Of(current.Summary);
             return ReadPaging.Fit(request.Limit, request.Cursor, (offset, rows) =>
             {
                 var page = texts.Skip(offset).Take(rows).ToArray();
                 return new TextInventoryResponse(page, HasBaseline: true)
-                    { Total = texts.Length, NotCounted = uncounted, NextCursor = ResultPaging.NextCursor(offset, page.Length, texts.Length) };
+                    { Total = texts.Length, NotCounted = uncounted, Warnings = warnings,
+                        NextCursor = ResultPaging.NextCursor(offset, page.Length, texts.Length) };
             });
         });
 }

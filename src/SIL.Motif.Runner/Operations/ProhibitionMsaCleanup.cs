@@ -102,6 +102,7 @@ internal sealed class ProhibitionMsaCleanup
 
     internal static void ValidateSlots(Proposal proposal, IEnumerable<ExpectedEffect> effects)
     {
+        Dictionary<CanonicalId, List<(int Index, OperationEnvelope Operation, OperationSlot Slot)>>? slots = null;
         foreach (var effect in effects)
         {
             if (effect.Preview is not { ValueKind: JsonValueKind.Object } preview ||
@@ -111,12 +112,30 @@ internal sealed class ProhibitionMsaCleanup
             var targets = deleted
                 ? JsonSerializer.Deserialize<string[]>(effect.Before["members"])!.Select(CanonicalId.Parse).ToHashSet()
                 : [effect.CanonicalId];
-            foreach (var operation in proposal.Operations.Where(operation => operation.OperationId.Value != origin))
-            foreach (var slot in OperationSlotRegistry.Resolve(operation))
-                if (targets.Contains(slot.Target) && (deleted || slot.Field is null || slot.Field == effect.Field))
-                    throw new ContractParseException($"Native prohibition cleanup by operation {origin} and operation {operation.OperationId.Value} " +
-                        $"address the same target or field slot {slot.Target.Value}.{slot.Field}; recompose the Proposal.");
+            slots ??= SlotsByTarget(proposal.Operations);
+            var first = targets.SelectMany(target => slots.TryGetValue(target, out var found) ? found : [])
+                .Where(found => found.Operation.OperationId.Value != origin &&
+                    (deleted || found.Slot.Field is null || found.Slot.Field == effect.Field))
+                .OrderBy(found => found.Index).FirstOrDefault();
+            if (first.Operation is { } operation)
+                throw new ContractParseException($"Native prohibition cleanup by operation {origin} and operation {operation.OperationId.Value} " +
+                    $"address the same target or field slot {first.Slot.Target.Value}.{first.Slot.Field}; recompose the Proposal.");
         }
+    }
+
+    // Index counts every slot of every operation in order, so the lowest match is the first one in the Proposal.
+    private static Dictionary<CanonicalId, List<(int Index, OperationEnvelope Operation, OperationSlot Slot)>> SlotsByTarget(
+        IReadOnlyList<OperationEnvelope> operations)
+    {
+        var index = 0;
+        var result = new Dictionary<CanonicalId, List<(int, OperationEnvelope, OperationSlot)>>();
+        foreach (var operation in operations)
+        foreach (var slot in OperationSlotRegistry.Resolve(operation))
+        {
+            if (!result.TryGetValue(slot.Target, out var list)) result[slot.Target] = list = [];
+            list.Add((index++, operation, slot));
+        }
+        return result;
     }
 
     private static Dictionary<string, string> ReadReference(LcmCache cache, ICmObject source, int flid)

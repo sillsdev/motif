@@ -129,7 +129,8 @@ internal static class RetirementReviewProjectionAssembler
         if (entries.Length != 1)
             throw new InvalidDataException("The Draft has several issue bindings and the retirement review is ambiguous.");
         var operationIds = ReadBindingOperationIds(entries[0]);
-        if (operationIds.Count == 0 || operationIds.Any(id => draft.Operations.All(operation => operation.OperationId != id)))
+        var drafted = draft.Operations.Select(operation => operation.OperationId).ToHashSet();
+        if (operationIds.Count == 0 || operationIds.Any(id => !drafted.Contains(id)))
             throw new InvalidDataException("The stored finding binding does not name its complete Draft operation group.");
         var authored = entries[0].GetProperty("input");
         var intent = RecordParsimonyDispositionIntentParser.Parse(authored);

@@ -412,7 +412,7 @@ internal static class Program
         if (behaviour.HoldUntilPath is { } holdUntilPath)
         {
             using var stream = new FileStream(outPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite);
-            using var writer = new StreamWriter(stream) { AutoFlush = true };
+            using var writer = new StreamWriter(stream) { AutoFlush = true, NewLine = "\n" };
             if (sequential && words.Length > 0) writer.WriteLine($"0\t{words[0]}\tSTARTED");
             var holdExit = WaitForHoldRelease(holdUntilPath, behaviour.HoldTimeoutMs);
             if (holdExit != 0) return holdExit;
@@ -463,10 +463,11 @@ internal static class Program
         var rows = BatchTsv(answers, words, workColumns).Split('\n', StringSplitOptions.RemoveEmptyEntries);
         var morphology = BatchMorphology(answers, words).Split('\n');
         using var stream = new FileStream(outPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite);
-        using var writer = new StreamWriter(stream) { AutoFlush = true };
+        // PanGloss ends its lines with a line feed on every system.
+        using var writer = new StreamWriter(stream) { AutoFlush = true, NewLine = "\n" };
         using var analyses = analysesPath is null ? null
             : new StreamWriter(new FileStream(analysesPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite))
-                { AutoFlush = true };
+                { AutoFlush = true, NewLine = "\n" };
         for (var index = 0; index < words.Count; index++)
         {
             if (behaviour.FailAfterWords == index)

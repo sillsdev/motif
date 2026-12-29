@@ -66,35 +66,27 @@ internal static class JudgmentOnlyProposalReadiness
                 .Distinct(System.StringComparer.Ordinal).Count() != 1)
             return null;
 
+        var byTarget = operations.ToLookup(operation => (operation.Kind, operation.Target!.Value.Value));
         var expectedCount = 0;
         foreach (var recordCreate in recordCreates)
         {
             var recordId = recordCreate.EntityId!.Value.Value;
-            var descriptions = operations.Where(operation =>
-                operation.Kind == RnGenericRecDescriptionOperationKinds.Create &&
-                operation.Target?.Value == recordId).ToArray();
-            var titles = operations.Where(operation =>
-                operation.Kind == RnGenericRecTitleOperationKinds.Set && operation.Target?.Value == recordId).ToArray();
-            var types = operations.Where(operation =>
-                operation.Kind == RnGenericRecTypeOperationKinds.SetType && operation.Target?.Value == recordId).ToArray();
-            var values = judgmentWrites.Where(operation => operation.Target?.Value == recordId).ToArray();
+            var descriptions = byTarget[(RnGenericRecDescriptionOperationKinds.Create, recordId)].ToArray();
+            var titles = byTarget[(RnGenericRecTitleOperationKinds.Set, recordId)].ToArray();
+            var types = byTarget[(RnGenericRecTypeOperationKinds.SetType, recordId)].ToArray();
+            var values = byTarget[(HumanJudgmentCustomFieldOperationKinds.Set, recordId)].ToArray();
             if (descriptions.Length != 1 || descriptions[0].EntityId is null ||
                 titles.Length != 1 || types.Length != 1 || values.Length != 1)
                 return null;
 
-            var paragraphs = operations.Where(operation =>
-                operation.Kind == StTextParagraphsOperationKinds.Create &&
-                operation.Target?.Value == descriptions[0].EntityId!.Value.Value).ToArray();
+            var paragraphs = byTarget[(StTextParagraphsOperationKinds.Create, descriptions[0].EntityId!.Value.Value)].ToArray();
             if (paragraphs.Length == 0 || paragraphs.Any(paragraph => paragraph.EntityId is null))
                 return null;
 
             // The sentence is the first paragraph; every further paragraph is a line of the reason.
             foreach (var paragraph in paragraphs)
             {
-                var contents = operations.Where(operation =>
-                    operation.Kind == StTxtParaContentsOperationKinds.Set &&
-                    operation.Target?.Value == paragraph.EntityId!.Value.Value).ToArray();
-                if (contents.Length != 1)
+                if (byTarget[(StTxtParaContentsOperationKinds.Set, paragraph.EntityId!.Value.Value)].Count() != 1)
                     return null;
             }
             expectedCount += FixedOperationsPerRecord + 2 * paragraphs.Length;

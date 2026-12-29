@@ -63,6 +63,7 @@ public sealed class ScriptExpectAndQueryTests(PristineProjectFixture pristine) :
     private const string OtherTag = "qaa-Cyrl-x-script";
 
     private readonly string _root = MachineScope.UniqueScratch("motif-script-expect-query-");
+    private readonly IDisposable? _parser = FakeParser.WhenNonePinned();
 
     private static ScriptWordIndex SyntheticIndex() => new()
     {
@@ -666,8 +667,10 @@ public sealed class ScriptExpectAndQueryTests(PristineProjectFixture pristine) :
         Assert.False(readBad.Succeeded);
         Assert.Equal(RefusalCodes.SelectionWordsUnresolved, readBad.Refusal!.Code);
 
-        var produceBad = await commands.ProduceAsync(new ReviewProduceRequest(
-            wsKey, proposal.Value, jobId, null, ExpectedLosses: [ScriptOnly], DeclaredBy: "cli:test"));
+        CommandOutcome<TrialReviewResult> produceBad;
+        using (FakeParser.Nowhere())
+            produceBad = await commands.ProduceAsync(new ReviewProduceRequest(
+                wsKey, proposal.Value, jobId, null, ExpectedLosses: [ScriptOnly], DeclaredBy: "cli:test"));
         Assert.False(produceBad.Succeeded);
         Assert.Equal(RefusalCodes.SelectionWordsUnresolved, produceBad.Refusal!.Code);
 
@@ -770,6 +773,7 @@ public sealed class ScriptExpectAndQueryTests(PristineProjectFixture pristine) :
 
     public void Dispose()
     {
+        _parser?.Dispose();
         try { Directory.Delete(_root, recursive: true); }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }

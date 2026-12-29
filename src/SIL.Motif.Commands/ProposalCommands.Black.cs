@@ -223,7 +223,7 @@ public static partial class ProposalCommands
             return new Refusal(RefusalCodes.ProposalBlackRecordMissing, FailureReason.InvalidArgument,
                 $"Draft '{draftRecord.DraftName}' cannot be finalized without a Black record: either the rung of the mechanism ladder " +
                 "it uses, citing Black's section and each lower rung tried, or one exemption (bug-fix, cleanup, lexicon, senses, glosses, " +
-                $"guide) with a reason. Set it with 'proposal black {draft.ProposalId} --rung <1-{BlackRecords.Rungs}> --section <section> " +
+                $"guide, word-decision) with a reason. Set it with 'proposal black {draft.ProposalId} --rung <1-{BlackRecords.Rungs}> --section <section> " +
                 $"--tried <rung>:<why it failed>' or 'proposal black {draft.ProposalId} --not-applicable <category> --reason <line>', " +
                 "then finalize again.",
                 Fact(("draftName", draftRecord.DraftName), ("proposalId", draft.ProposalId)));

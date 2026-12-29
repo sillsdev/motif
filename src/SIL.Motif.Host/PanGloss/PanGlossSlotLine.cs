@@ -120,6 +120,8 @@ internal sealed class PanGlossSlotLine
         var temporary = _path + "." + Environment.ProcessId.ToString(CultureInfo.InvariantCulture) + ".tmp";
         try
         {
+            // A lock makes its own folder on Unix only; a Windows mutex makes none.
+            Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
             File.WriteAllLines(temporary,
                 places.Prepend(last).Select(number => number.ToString(CultureInfo.InvariantCulture)));
             File.Move(temporary, _path, overwrite: true);

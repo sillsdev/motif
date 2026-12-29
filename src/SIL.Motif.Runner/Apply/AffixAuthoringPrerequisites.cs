@@ -54,7 +54,7 @@ internal static class AffixAuthoringPrerequisites
         FsClosedValueValueOperationKinds.ClearValue,
     };
 
-    internal static IReadOnlyList<ExpectedEffect> Read(LcmCache cache, Proposal proposal)
+    internal static IReadOnlyList<ExpectedEffect> Read(LcmCache cache, Proposal proposal, IOperationLookup lookup)
     {
         var relevant = proposal.Operations.Where(operation => ReferenceKinds.Contains(operation.Kind) || FeatureKinds.Contains(operation.Kind) ||
             operation.Kind == LexEntryAlternateFormsCreateOperationKinds.CreateAlternateForms ||
@@ -280,13 +280,13 @@ internal static class AffixAuthoringPrerequisites
         void IncludeStaged(Guid guid)
         {
             if (!stagedReads.Add(guid)) return;
-            var create = proposal.Operations.FirstOrDefault(operation => operation.EntityId?.ToGuid() == guid);
+            var create = lookup.Creating(guid);
             if (create is not null && create.Target is { } target &&
                 (create.Kind is PartOfSpeechInflectionClassesOperationKinds.Create or MoInflClassSubclassesOperationKinds.Create or
                     FsFeatureSystemFeaturesOperationKinds.Create or FsClosedFeatureValuesOperationKinds.Create or
                     LexEntryMorphoSyntaxAnalysesOperationKinds.Create || FeatureKinds.Contains(create.Kind)))
                 Include(target.ToGuid());
-            foreach (var operation in proposal.Operations.Where(operation => operation.Target?.ToGuid() == guid))
+            foreach (var operation in lookup.Targeting(guid))
             {
                 if (FeatureKinds.Contains(operation.Kind))
                 {

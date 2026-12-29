@@ -28,6 +28,7 @@ public sealed class WordDecisionCommandTests
     private readonly string _root;
     private readonly string _form;
     private readonly string _msa;
+    private readonly string _sense;
     private int _files;
 
     public WordDecisionCommandTests(PristineProjectFixture pristine)
@@ -39,6 +40,7 @@ public sealed class WordDecisionCommandTests
         var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId);
         _form = CanonicalId.FromGuid(entry.LexemeFormOA.Guid).Value;
         _msa = CanonicalId.FromGuid(entry.MorphoSyntaxAnalysesOC.First().Guid).Value;
+        _sense = CanonicalId.FromGuid(entry.SensesOS[0].Guid).Value;
         SeededSourceList.AddList(cache, new("LST", "List", "", "word-list", null),
             new("SEC", "Second", "", "word-list", null),
             new("OLD", "Old", "", "word-list", null, "Removed", null));
@@ -85,6 +87,22 @@ public sealed class WordDecisionCommandTests
         var applied = ProposalCommands.Apply(new ApplyRequest(_project, Version, finalized.Value!.ProposalId,
             TestActors.Person, Force: true));
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
+    }
+
+    [Fact]
+    public void AReadingNamedByGuidIsTheReadingItsCanonicalIdsName()
+    {
+        string Named(string form, string msa) => Row("right-reading", "sita",
+            extra: $"\"reading\":[{{\"form\":\"{form}\",\"msa\":\"{msa}\"}}]");
+        var form = CanonicalId.Parse(_form).ToGuid().ToString("D");
+        var msa = CanonicalId.Parse(_msa).ToGuid().ToString("D");
+
+        var (lines, problem, _) = WordDecisionFile.Read(FileOf(Named(_form, _msa), Named(form, msa),
+            Named(form.ToUpperInvariant(), msa.ToUpperInvariant())));
+
+        Assert.Null(problem);
+        var readings = lines!.Select(line => line.Decision!.Reading!.Morphs.Single()).ToArray();
+        Assert.Equal([readings[0], readings[0], readings[0]], readings);
     }
 
     [Fact]
@@ -343,6 +361,25 @@ public sealed class WordDecisionCommandTests
         Assert.Equal(words.Length, outcome.Value?.Counts.AlreadyThere);
         // One lookup to see whose the id is and one for the held row, however many paragraphs there are.
         Assert.InRange(applied!.Looked, words.Length, words.Length * 3);
+    }
+
+    [Fact]
+    public void TheWordDecisionExemptionHoldsOnlyWhatAnImportStaged()
+    {
+        Assert.True(ProposalCommands.New(new NewDraftRequest(_project, Version, "exempt", "Decisions"), TestActors.Person)
+            .Succeeded);
+        Import(FileOf(Right("sita"), Row("misspelled", "kitu", "person", extra: "\"intended\":\"kiti\"")), "exempt");
+        SetBlackRecordRequest request = new(_project, Version, "exempt", NotApplicable: "word-decision",
+            Reason: "Records what was decided");
+
+        var recorded = ProposalCommands.SetBlackRecord(request, TestActors.Person);
+        Assert.True(recorded.Succeeded, recorded.Refusal?.Message);
+
+        var added = ProposalCommands.AddSetGloss(new AddSetGlossRequest(_project, Version, "exempt", _sense, "en", "other"),
+            TestActors.Person);
+        Assert.True(added.Succeeded, added.Refusal?.Message);
+        Assert.Equal(RefusalCodes.ProposalBlackExemptionViolated,
+            ProposalCommands.SetBlackRecord(request, TestActors.Person).Refusal?.Code);
     }
 
     [Fact]

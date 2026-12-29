@@ -17,6 +17,11 @@ on:
         description: 'Validate release documentation and upload the generated website'
         type: boolean
         default: false
+      legs:
+        description: 'Which Windows and macOS legs to run'
+        type: choice
+        options: [all, windows, windows-and-macos-arm]
+        default: all
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -116,6 +121,7 @@ jobs:
         shell: bash
         env:
           EVENT: ${{ github.event_name }}
+          LEGS: ${{ inputs.legs }}
         run: |
           # Linux is not in this matrix: its own jobs (linux-build, linux-test, then the required aggregate below) run on every event.
           # Permanent owner rule (2026-12-17): macOS runners cost money and must ONLY run on the single nightly schedule (17 3 * * *)
@@ -126,7 +132,9 @@ jobs:
           intel='{"os":"macos-15-intel","icu_rid":"osx-x64"}'
           case "$EVENT" in
             merge_group) m="" ;;
-            workflow_dispatch) m="$windows,$macos,$intel" ;;
+            workflow_dispatch)
+              m="$windows,$macos,$intel"
+              if [[ "$LEGS" == windows ]]; then m="$windows"; elif [[ "$LEGS" == windows-and-macos-arm ]]; then m="$windows,$macos"; fi ;;
             schedule) m="$windows,$macos" ;;
             *) m="" ;;
           esac
