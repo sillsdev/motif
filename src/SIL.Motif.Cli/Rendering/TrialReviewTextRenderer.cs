@@ -156,6 +156,8 @@ public static class TrialReviewTextRenderer
         text.AppendLine($"Incomplete: {Count(report.Summary.Incomplete.AffectedWords)} wordforms; {Count(report.Summary.Incomplete.RequiredCases)} required cases");
         if (report.Limitations.Count != 0 || report.Summary.Incomplete.EvidenceGapCount != 0)
             text.AppendLine("Some comparisons could not be made; see Incomplete and limitations.");
+        foreach (var limitation in report.Limitations.Where(item => item.Code == TrialGateEvaluation.BaselineRowsDisagree))
+            text.AppendLine("Warning: " + limitation.Text);
         text.AppendLine("Wordforms: " + Coverage(report.Summary.Wordforms.Before) + " before; " + Coverage(report.Summary.Wordforms.After) + " after");
         text.AppendLine("Sampled tokens: " + Coverage(report.Summary.SampledTokens.Before) + " before; " + Coverage(report.Summary.SampledTokens.After) + " after");
         text.AppendLine("Paradigm cells: " + Coverage(report.Summary.ParadigmCells.Before) + " before; " + Coverage(report.Summary.ParadigmCells.After) + " after");

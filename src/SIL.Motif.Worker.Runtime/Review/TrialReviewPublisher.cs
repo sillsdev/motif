@@ -196,6 +196,14 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var beforeLower = repository.ReadLowercaseMappingsByPartition(partitionsBefore);
         var afterLower = repository.ReadLowercaseMappingsByPartition(partitionsAfter);
 
+        // A contradicted stored row is no measurement, so a gate word has no Before side.
+        var takenOver = TakenOverOf(job.ResultJson);
+        var wrongWords = (takenOver?.WrongBaselineWords ?? []).ToHashSet(StringComparer.Ordinal);
+        var unmeasuredBefore = inputs.Cases.Where(item => wrongWords.Contains(item.Word) &&
+            (explicitWords.Contains(item.Word) || item.Assertions.Count > 0 || item.Memberships.Any(member =>
+                member.Role is "regression" or "negative" || required?.Contains(member.SetId) == true))).ToArray();
+        foreach (var item in unmeasuredBefore) before.Remove(item.CaseKey);
+
         var extraFormsNeeded = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         foreach (var item in inputs.Cases)
         {
@@ -525,6 +533,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             limitations.Add(new Limitation("parsimony-unavailable", ["parsimony"], "Paired Parsimony evidence is unavailable.", []));
         if (dryRun is not null)
             limitations.Add(new Limitation("effects-detail-unavailable", ["effects"], "The Dry Run effect rows are not retained in this report.", []));
+        if (takenOver is { Warning: { } wrongRows, WrongBaselineWords: { } wrongRowWords })
+            limitations.Add(new Limitation(TrialGateEvaluation.BaselineRowsDisagree, ["wordforms"], wrongRows, wrongRowWords));
         summary = summary with { Incomplete = summary.Incomplete with { EvidenceGapCount = limitations.Count } };
         var evidence = Enum.GetValues<ReviewFlagId>().Select(id => new FlagEvidence(id,
             id == ReviewFlagId.NewWarningsOrParsimony && parsimony is null && !hasWarnings ||
@@ -947,6 +957,15 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             yield return row;
             if ((++emitted & 255) == 0) await Task.Yield();
         }
+    }
+
+    private static TrialTakenOver? TakenOverOf(string? json)
+    {
+        if (json is null) return null;
+        using var document = JsonDocument.Parse(json);
+        return document.RootElement.ValueKind == JsonValueKind.Object &&
+            document.RootElement.TryGetProperty("takenOver", out var taken)
+            ? taken.Deserialize<TrialTakenOver>(MotifJson.CreateOptions()) : null;
     }
 
     private static IEnumerable<string> AfterAssessments(string? json)

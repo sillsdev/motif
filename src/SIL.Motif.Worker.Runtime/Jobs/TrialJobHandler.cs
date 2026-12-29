@@ -722,7 +722,8 @@ internal sealed class TrialJobHandler
                     var stored = earlier?.Parses;
                     // A partition that parses goes first, so the sample is compared before any takes every word.
                     var ordered = stored is null ? candidate.Partitions : candidate.Partitions
-                        .OrderBy(partition => partition.Scope.ParsedWords.All(stored.Offers)).ToArray();
+                        .OrderByDescending(partition => stored.CountFromOtherFile(partition.Scope.ParsedWords))
+                        .ThenBy(partition => partition.Scope.ParsedWords.All(stored.Offers)).ToArray();
                     foreach (var partition in ordered)
                     {
                         var freshWords = partition.Scope.ParsedWords.Count(word => !parsedEarlier.Contains(word));
@@ -815,11 +816,14 @@ internal sealed class TrialJobHandler
                         parsedEarlier.UnionWith(partition.Scope.ParsedWords);
                         phases.Add(TrialPhaseNames.Report, TrialPhaseLog.Since(reportStarted));
                     }
-                    if (stored is { TakenFromBefore: > 0 })
+                    if (stored is not null &&
+                        (stored.TakenFromBefore > 0 || stored.Compared > 0 || stored.TooFewCompared is not null))
                     {
                         var parsedNow = Math.Max(0, totalWords - stored.Taken);
                         phases.Add(TrialPhaseNames.ParseAfter, 0, parsedNow == 0 ? TrialPhaseNames.Reused : null,
-                            $"{stored.TakenFromBefore:N0} word(s) from before, {parsedNow:N0} parsed");
+                            $"{parsedNow:N0} parsed, {stored.Compared:N0} of them sampled; {stored.Taken:N0} taken, " +
+                            $"{stored.TakenFromBefore:N0} from before" +
+                            (stored.TooFewCompared is { } few ? "; " + few : ""));
                     }
                 }
                 finally
@@ -930,7 +934,7 @@ internal sealed class TrialJobHandler
                         hasReview ? PanGlossInterfaceVersions.StatsCounterSemanticsVersion : null)
                         {
                             Phases = phases.Snapshot(),
-                            TakenOver = earlier?.TakenOver(),
+                            TakenOver = earlier?.TakenOver(project.FullFwDataPath),
                             Build = runner,
                             ReviewBeforeWarnings = review?.Ledger.BeforeWarnings,
                             ReviewAfterWarnings = review?.Ledger.AfterWarnings,

@@ -173,9 +173,10 @@ public sealed class PanGlossAssessor : IAssessor
         Show(requestedWords.Where(held.ContainsKey).ToArray());
         var sharedCount = held.Count;
         var offered = requestedWords.Where(word => !held.ContainsKey(word) && stored?.Offers(word) == true).ToArray();
-        // The sample rides along with a batch that runs anyway and never causes the only grammar load.
-        var sample = offered.Length > 0 && (stored!.BatchRunsAnyway || offered.Length + sharedCount < requestedWords.Length)
-            ? stored.Sample(offered) : [];
+        // Only rows from another file are sampled when no batch runs for other words.
+        var sample = offered.Length > 0
+            ? stored!.Sample(offered, stored.BatchRunsAnyway || offered.Length + sharedCount < requestedWords.Length)
+            : [];
         var taken = offered.Except(sample, StringComparer.Ordinal).ToArray();
         foreach (var word in taken) held[word] = stored!.Parsed(word);
         string[] Unheld() => requestedWords.Where(word => !held.ContainsKey(word)).ToArray();

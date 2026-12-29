@@ -252,4 +252,16 @@ public sealed record TrialTakenOver(int Words,
     /// <summary>The earlier Trial's stored words could not be read, so none of them were taken.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool SourceUnreadable { get; init; }
+
+    /// <summary>Why the sample could not vouch for the rest, so every word was parsed; null otherwise.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? NotTakenReason { get; init; }
+
+    /// <summary>Sampled words whose stored Before row answered differently; the Trial compared against that row.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? WrongBaselineWords { get; init; }
+
+    /// <summary>What to say and do about <see cref="WrongBaselineWords"/>; null when there are none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Warning { get; init; }
 }

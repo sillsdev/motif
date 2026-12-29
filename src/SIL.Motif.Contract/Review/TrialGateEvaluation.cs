@@ -12,6 +12,9 @@ public static class TrialGateEvaluation
     /// <summary>Identifies reports that cannot determine whether an approved word gained an unapproved second Reading.</summary>
     public const string HoldIdentityUnavailable = "reading-hold-identity-unavailable";
 
+    /// <summary>The limitation saying stored Baseline rows disagree with a fresh parse.</summary>
+    public const string BaselineRowsDisagree = "baseline-rows-disagree";
+
     /// <summary>Named losses and words that finished in the Baseline whose candidate search stopped.</summary>
     public sealed record GateWords(IReadOnlyList<string>? LostWords, IReadOnlyList<string>? StoppedWords)
     {

@@ -756,6 +756,8 @@ public static class CommandTextRenderer
         if (unreadable is not null && taken.Words == 0 && taken.SampleDifferences == 0)
             return unreadable + ", so every word was parsed.";
         var said = unreadable is null ? "" : unreadable + ". ";
+        if (taken.Warning is { } warning) said = "Warning: " + warning + " " + said;
+        if (taken.NotTakenReason is { } reason) return said + $"Every word was parsed: {reason}.";
         var trial = taken.SourceTrialJobId is { } id && !taken.SourceUnreadable ? $"Trial {id}" : null;
         if (taken.SampleDifferences > 0)
             return said + $"Words from {trial ?? "the Before side"} were not taken over: {taken.SampleDifferences:N0} of " +
