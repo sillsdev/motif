@@ -10,6 +10,7 @@ using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands.Answers;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Retirement;
+using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
@@ -529,7 +530,8 @@ public static partial class ProposalCommands
         MotifDatabase database, ProjectLocator project, string draftName, IReadOnlyList<ComposeStep> steps,
         Actor actor,
         bool describeBatchFailure = false, IReadOnlyList<string>? remove = null, List<ComposeAdvisory>? advisories = null,
-        bool validateOnly = false, bool autonomous = false, List<ComposeAdvisory>? entryWarnings = null)
+        bool validateOnly = false, bool autonomous = false, List<ComposeAdvisory>? entryWarnings = null,
+        bool unsaved = false)
     {
         ArgumentNullException.ThrowIfNull(actor);
         var isAgent = autonomous || actor.IsAgent;
@@ -537,7 +539,21 @@ public static partial class ProposalCommands
         try
         {
             var repository = new ProposalRepository(database);
-            if (!TryLoadDraft(repository, draftName, out var draft, out var loadedJson))
+            // An unsaved Draft is an empty one that nothing keeps, so a report passes the checks a Draft would.
+            DraftDocument draft;
+            var loadedJson = "";
+            if (unsaved)
+            {
+                validateOnly = true;
+                draft = new DraftDocument
+                {
+                    ProposalId = CanonicalId.Mint().Value,
+                    ContractVersions = new Dictionary<string, string>(),
+                    Requires = new List<string>(),
+                    Operations = new List<DraftOperation>(),
+                };
+            }
+            else if (!TryLoadDraft(repository, draftName, out draft, out loadedJson))
                 return CommandOutcome<ComposedOperationsResponse[]>.Refused(DraftNotFound(draftName));
             // A removed operation's ids stay taken, so a step re-added in the same call never gets them back.
             var removedIds = remove is { Count: > 0 }

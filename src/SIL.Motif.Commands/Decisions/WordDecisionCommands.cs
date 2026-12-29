@@ -23,8 +23,6 @@ public static partial class WordDecisionCommands
     private const int RowsShown = 50;
     private const string ComposerName = "word-decisions";
 
-    private sealed record Applied(CanonicalId Text, WrittenContent Content);
-
     private sealed record Composed(IReadOnlyList<(WordDecisionLine Line, MotifDecisionAnswer Answer)> Answers,
         IReadOnlyList<string> Notices, IReadOnlyList<OperationEnvelope> Operations);
 
@@ -42,9 +40,12 @@ public static partial class WordDecisionCommands
                 : new Refusal(RefusalCodes.WordDecisionFileInvalid, FailureReason.InvalidArgument, problem!));
 
         var written = ProjectStoreCommand.ReadExisting(request.FwDataPath,
-            CommandOutcome<Dictionary<CanonicalId, Applied>>.Success(new(CanonicalId.ByGuid)),
-            (database, _) => CommandOutcome<Dictionary<CanonicalId, Applied>>.Success(WrittenBy(database)));
+            CommandOutcome<Dictionary<CanonicalId, AppliedParagraph>>.Success(new(CanonicalId.ByGuid)),
+            (database, _) => CommandOutcome<Dictionary<CanonicalId, AppliedParagraph>>.Success(WrittenBy(database)));
         if (!written.Succeeded) return CommandOutcome<ImportWordDecisionsResponse>.Refused(written.Refusal!);
+
+        if (request.ReportPath is { } asked && Unwritable(asked, request.FwDataPath, actor) is { } unwritable)
+            return CommandOutcome<ImportWordDecisionsResponse>.Refused(unwritable);
 
         using var main = new ComposingScratch(request.FwDataPath);
         using var spare = new ComposingScratch(request.FwDataPath);
@@ -56,13 +57,16 @@ public static partial class WordDecisionCommands
                 FailureReason.NotFound, NotListed(named)));
 
         var refused = new List<(WordDecisionLine Line, string State, string Why)>();
-        var batches = new Dictionary<string, List<WordDecisionLine>>(StringComparer.Ordinal);
+        var taken = new List<WordDecisionLine>();
         var first = new Dictionary<(string, string), WordDecisionLine>();
         var repeats = new List<(WordDecisionLine Line, WordDecisionLine First)>();
+        var reused = ReusedKeys(lines);
         foreach (var line in lines)
         {
             if (line.NotADecision) refused.Add((line, "not-a-decision", "not a decision"));
             else if (line.Decision is not { } decision) refused.Add((line, "refused", line.Problem!));
+            else if (reused.TryGetValue(line.Line, out var other))
+                refused.Add((line, "refused", $"its id is also on line {other}, for another word, decision or decider"));
             else if ((line.Source ?? request.Source) is not { } source)
                 refused.Add((line, "refused", "it names no Source; add \"source\" or pass --source"));
             else if (!sources.Contains(source, StringComparer.Ordinal)) refused.Add((line, "refused", NotListed(source)));
@@ -72,62 +76,58 @@ public static partial class WordDecisionCommands
             else
             {
                 first[(source, decision.Key)] = line;
-                if (!batches.TryGetValue(source, out var batch)) batches[source] = batch = [];
-                batch.Add(line);
+                taken.Add(line with { Decision = decision with { Source = source } });
             }
         }
 
-        // A person's decisions are written first, so an agent's cannot stand against one in another Source.
-        var ordered = batches.OrderBy(batch => batch.Value.All(line => line.Decision!.ByAgent))
-            .ThenBy(batch => batch.Key, StringComparer.Ordinal).ToArray();
-        var everyRow = ordered.SelectMany(batch => batch.Value).Select(line => line.Decision!).ToArray();
-        Composed Compose(LcmCache cache, LcmCache scratch, KeyValuePair<string, List<WordDecisionLine>> batch) =>
-            ComposeSource(cache, scratch, batch.Key, batch.Value, everyRow, written.Value!);
-
-        var composed = new List<Composed>();
-        foreach (var batch in ordered)
-        {
-            var before = composed.SelectMany(item => item.Operations).ToArray();
-            composed.Add(main.After(before, cache => spare.After(before, scratch => Compose(cache, scratch, batch))));
-        }
-
-        var operations = composed.Sum(item => item.Operations.Count);
+        var applied = new AppliedParagraphs(written.Value!);
+        var (composed, unknown) = main.After([], cache =>
+            (spare.After([], scratch => Compose(cache, scratch, taken, applied)), Unrecorded(cache, applied)));
+        var operations = composed.Operations.Count;
         var rows = Rows(composed, refused, repeats);
-        var report = (OutReceipt?)null;
-        if (request.ReportPath is { } reportPath)
-        {
-            var text = new StringBuilder();
-            foreach (var row in rows) text.AppendLine(JsonSerializer.Serialize(row, ReportOptions));
-            var (receipt, refusal) = OutFileGuard.WriteText(reportPath, true, text.ToString(), rows.Count,
-                request.FwDataPath, actor);
-            if (refusal is not null) return CommandOutcome<ImportWordDecisionsResponse>.Refused(refusal);
-            report = receipt;
-        }
-
         if (request.Strict && rows.Count(row => row.State == "refused" || row.State == "held") is > 0 and var bad)
             return CommandOutcome<ImportWordDecisionsResponse>.Refused(new Refusal(RefusalCodes.WordDecisionRowsRefused,
                 FailureReason.Refused, $"{bad} rows are refused or held, so --strict staged nothing. Run without " +
                     "--draft to list them."));
 
-        string? staged = null;
-        if (request.Draft is { } draft && operations > 0)
+        // Without a Draft the same composition is checked against an empty one, so it promises only what --draft takes.
+        if (operations > 0)
         {
-            var outcome = Stage(request.FwDataPath, draft, ordered, Compose, actor);
+            var outcome = Stage(request.FwDataPath, request.Draft, taken, applied, actor);
             if (!outcome.Succeeded) return CommandOutcome<ImportWordDecisionsResponse>.Refused(outcome.Refusal!);
             composed = outcome.Value!;
-            operations = composed.Sum(item => item.Operations.Count);
+            operations = composed.Operations.Count;
             rows = Rows(composed, refused, repeats);
-            staged = draft;
+        }
+        var staged = operations > 0 ? request.Draft : null;
+        // Counted on the saved project: a Draft's own paragraphs are in no applied Proposal either.
+        IReadOnlyList<string> notices = unknown == 0 ? composed.Notices :
+        [
+            .. composed.Notices,
+            $"{unknown:N0} decision paragraphs in the project come from no Proposal Motif's store holds, so a " +
+                "paragraph a person removed by hand could be written again.",
+        ];
+
+        var report = (OutReceipt?)null;
+        if (request.ReportPath is { } reportPath)
+        {
+            var text = new StringBuilder();
+            foreach (var row in rows) text.AppendLine(JsonSerializer.Serialize(row, ReportOptions));
+            var (receipt, refusal) = OutFileGuard.WriteText(reportPath, false, text.ToString(), rows.Count,
+                request.FwDataPath, actor);
+            if (refusal is not null) return CommandOutcome<ImportWordDecisionsResponse>.Refused(refusal);
+            report = receipt;
         }
 
         int Count(string state) => rows.Count(row => row.State == state);
-        var told = rows.Where(row => row.State != "written" && (row.State != "already-there" || row.Why is not null))
+        var told = rows.Where(row => row.State is not ("written" or "already-there") || row.Why is not null)
             .ToArray();
         return CommandOutcome<ImportWordDecisionsResponse>.Success(new(
             new(Count("written"), Count("already-there"), Count("held"), Count("gone"), Count("person-decided"),
-                Count("newer-stands"), Count("refused"), Count("not-a-decision")),
+                Count("newer-stands"), Count("refused"), Count("not-a-decision"),
+                rows.Count(row => row.Why == MotifDecisionComposer.AnotherSourceDiffers)),
             [.. told.Take(RowsShown)], Math.Max(0, told.Length - RowsShown),
-            [.. composed.SelectMany(item => item.Notices).Distinct(StringComparer.Ordinal)], staged, operations, report));
+            notices, staged, operations, report));
     }
 
     private static readonly JsonSerializerOptions ReportOptions = new()
@@ -140,49 +140,80 @@ public static partial class WordDecisionCommands
         $"'{source}' is not a Source in this project's list. A text kept back for testing must not be registered as a " +
         "Source or used for decisions.";
 
-    private static Composed ComposeSource(LcmCache cache, LcmCache scratch, string source,
-        IReadOnlyList<WordDecisionLine> lines, IReadOnlyList<MotifDecision> everyRow,
-        IReadOnlyDictionary<CanonicalId, Applied> applied)
+    // The rows an explicit id cannot tell apart, each with another line that has its id.
+    private static Dictionary<int, int> ReusedKeys(IReadOnlyList<WordDecisionLine> lines)
     {
-        var plan = MotifDecisionComposer.Build(cache, scratch, new MotifDecisionIntent(source,
+        var reused = new Dictionary<int, int>();
+        foreach (var group in lines.Where(line => line.Decision is not null).GroupBy(line => line.Decision!.Key,
+                     StringComparer.Ordinal))
+        {
+            var about = group.GroupBy(line => (DecisionStanding.Clean(line.Decision!.Word), line.Decision.Decision,
+                line.Decision.ByAgent, line.Decision.IntendedForm,
+                line.Decision.Reading is { } reading ? DecisionStanding.Morphs(reading) : null)).ToArray();
+            if (about.Length < 2) continue;
+            foreach (var one in about)
+                foreach (var line in one)
+                    reused[line.Line] = about.First(other => !other.Key.Equals(one.Key)).First().Line;
+        }
+        return reused;
+    }
+
+    // Refused before anything is staged; an import never replaces a file, so it cannot overwrite its input.
+    private static Refusal? Unwritable(string path, string project, Actor actor)
+    {
+        if (File.Exists(path) || Directory.Exists(path) ||
+            !Directory.Exists(Path.GetDirectoryName(MachineScope.FullPath(path))))
+            return new Refusal(RefusalCodes.WordDecisionReportUnwritable, FailureReason.InvalidArgument,
+                "The report file cannot be written at the path given, or a file is already there.",
+                new Dictionary<string, string> { ["file"] = Path.GetFileName(path) });
+        return OutFileGuard.Prepare(path, false, project, actor).Refusal;
+    }
+
+    private static Composed Compose(LcmCache cache, LcmCache scratch, IReadOnlyList<WordDecisionLine> lines,
+        AppliedParagraphs applied)
+    {
+        var plan = MotifDecisionComposer.Build(cache, scratch, new MotifDecisionIntent("",
             cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id,
-            lines.Select(line => line.Decision!).ToArray(),
-            WrittenBefore: applied.Select(item => new MotifWritten(item.Value.Text, item.Key)).ToArray(),
-            Elsewhere: everyRow));
-        var answers = lines.Select((line, at) => (line, StandsAsWritten(cache, source, line, plan.Answers[at], applied)))
+            lines.Select(line => line.Decision!).ToArray(), WrittenBefore: applied.Written));
+        var answers = lines.Select((line, at) => (line, StandsAsWritten(cache, line, plan.Answers[at], applied)))
             .ToArray();
         return new(answers, plan.Notices, plan.Operations);
     }
 
-    // A paragraph still as Motif applied it was not changed by a person; the row's sentence, place or reason was.
-    private static MotifDecisionAnswer StandsAsWritten(LcmCache cache, string source, WordDecisionLine line,
-        MotifDecisionAnswer answer, IReadOnlyDictionary<CanonicalId, Applied> applied)
+    private static int Unrecorded(LcmCache cache, AppliedParagraphs applied)
     {
-        if (answer.State != MotifDecisionState.Held || answer.Why == "its tag differs") return answer;
-        var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
-        foreach (var (paragraph, written) in applied)
-        {
-            if (!repository.TryGetObject(written.Text.ToGuid(), out var found) || found is not IText text ||
-                !CanonicalId.ByGuid.Equals(paragraph,
-                    Runner.Composers.MotifTextComposer.ParagraphIdentity(written.Text, line.Decision!.Key)))
-                continue;
-            return ExistingParagraph.Difference(cache, text.ContentsOA, paragraph, written.Content, cache.DefaultAnalWs)
-                is null
-                ? answer with
-                {
-                    State = MotifDecisionState.AlreadyThere,
-                    Why = "its sentence, place or reason differs from what was written",
-                }
-                : answer;
-        }
-        return answer;
+        var known = applied.Written.Select(item => item.Paragraph.ToGuid()).ToHashSet();
+        var prefix = MotifDecisionComposer.Title("", 1);
+        return cache.ServiceLocator.GetInstance<ITextRepository>().AllInstances()
+            .Where(text => MotifGenre.Holds(text) &&
+                (text.Name.BestVernacularAnalysisAlternative.Text ?? "").StartsWith(prefix, StringComparison.Ordinal))
+            .Sum(text => text.ContentsOA?.ParagraphsOS.Count(paragraph => !known.Contains(paragraph.Guid)) ?? 0);
     }
 
-    private static List<WordDecisionRow> Rows(IReadOnlyList<Composed> composed,
+    // A paragraph still as Motif applied it was not changed by a person; the row's sentence, place or reason was.
+    private static MotifDecisionAnswer StandsAsWritten(LcmCache cache, WordDecisionLine line,
+        MotifDecisionAnswer answer, AppliedParagraphs applied)
+    {
+        if (answer.State != MotifDecisionState.Held ||
+            answer.Why?.EndsWith(MotifDecisionComposer.TagDiffers, StringComparison.Ordinal) == true) return answer;
+        if (applied.Of(line.Decision!.Source!, line.Decision.Key) is not { } found) return answer;
+        var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
+        return repository.TryGetObject(found.Paragraph.Text.ToGuid(), out var held) && held is IText text &&
+            ExistingParagraph.Difference(cache, text.ContentsOA, found.Id, found.Paragraph.Content,
+                cache.DefaultAnalWs) is null
+            ? answer with
+            {
+                State = MotifDecisionState.AlreadyThere,
+                Why = "its sentence, place or reason differs from what was written",
+            }
+            : answer;
+    }
+
+    private static List<WordDecisionRow> Rows(Composed composed,
         IReadOnlyList<(WordDecisionLine Line, string State, string Why)> refused,
         IReadOnlyList<(WordDecisionLine Line, WordDecisionLine First)> repeats)
     {
-        var rows = composed.SelectMany(item => item.Answers).Select(item => new WordDecisionRow(item.Line.Line,
+        var rows = composed.Answers.Select(item => new WordDecisionRow(item.Line.Line,
             item.Line.Word, StateName(item.Answer.State), item.Answer.Why, item.Answer.Key)).ToList();
         rows.AddRange(refused.Select(item => new WordDecisionRow(item.Line.Line, item.Line.Word, item.State, item.Why,
             item.Line.Decision?.Key)));
@@ -204,36 +235,35 @@ public static partial class WordDecisionCommands
         _ => "refused",
     };
 
-    // One step a Source, so each is composed on top of the ones before it.
-    private static CommandOutcome<List<Composed>> Stage(string projectPath, string draft,
-        IReadOnlyList<KeyValuePair<string, List<WordDecisionLine>>> batches,
-        Func<LcmCache, LcmCache, KeyValuePair<string, List<WordDecisionLine>>, Composed> compose, Actor actor) =>
+    // The Draft named, or an unsaved empty one that is only checked.
+    private static CommandOutcome<Composed> Stage(string projectPath, string? draft,
+        IReadOnlyList<WordDecisionLine> lines, AppliedParagraphs applied, Actor actor) =>
         ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, project) =>
         {
             using var spare = new ComposingScratch(projectPath);
-            var composed = new Composed?[batches.Count];
-            var steps = batches.Select((batch, at) =>
-            {
-                var authored = JsonSerializer.SerializeToElement(new { source = batch.Key, rows = batch.Value.Count });
-                return new ProposalCommands.ComposeStep(null, ComposerName, (cache, _) =>
+            Composed? composed = null;
+            var authored = JsonSerializer.SerializeToElement(new { rows = lines.Count });
+            ProposalCommands.ComposeStep[] steps =
+            [
+                new(null, ComposerName, (cache, _) =>
                 {
-                    var before = composed.Take(at).SelectMany(item => item!.Operations).ToArray();
-                    composed[at] = spare.After(before, scratch => compose(cache, scratch, batch));
-                    return (authored, composed[at]!.Operations);
-                }, Authored: authored);
-            }).ToList();
-            // The empty step makes the batch validate the last operation against the scratch project.
-            steps.Add(new(null, "Validate", (_, _) => (JsonSerializer.SerializeToElement(new { }), [])));
-            var outcome = ProposalCommands.ComposeStepsIntoDraft(database, project, draft, steps, actor);
+                    composed = spare.After([], scratch => Compose(cache, scratch, lines, applied));
+                    return (authored, composed.Operations);
+                }, Authored: authored),
+                // The empty step makes the batch validate the last operation against the scratch project.
+                new(null, "Validate", (_, _) => (JsonSerializer.SerializeToElement(new { }), [])),
+            ];
+            var outcome = ProposalCommands.ComposeStepsIntoDraft(database, project, draft ?? "", steps, actor,
+                unsaved: draft is null);
             return outcome.Succeeded
-                ? CommandOutcome<List<Composed>>.Success([.. composed.Select(item => item!)])
-                : CommandOutcome<List<Composed>>.Refused(outcome.Refusal!);
+                ? CommandOutcome<Composed>.Success(composed!)
+                : CommandOutcome<Composed>.Refused(outcome.Refusal!);
         });
 
     // The paragraphs applied Proposals added, so one a person has since removed is not added again.
-    private static Dictionary<CanonicalId, Applied> WrittenBy(MotifDatabase database)
+    private static Dictionary<CanonicalId, AppliedParagraph> WrittenBy(MotifDatabase database)
     {
-        var written = new Dictionary<CanonicalId, Applied>(CanonicalId.ByGuid);
+        var written = new Dictionary<CanonicalId, AppliedParagraph>(CanonicalId.ByGuid);
         foreach (var record in new ProposalRepository(database).List(new ProposalListFilter(ProposalLifecycle.ToWire(ProposalStatus.Applied), IncludeArchived: true)))
         {
             Proposal proposal;

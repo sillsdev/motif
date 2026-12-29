@@ -10,7 +10,7 @@ public sealed record WordDecisionRow(int Line, string Word, string State, string
 
 /// <summary>How many rows got each answer.</summary>
 public sealed record WordDecisionCounts(int Written, int AlreadyThere, int Held, int Gone, int PersonDecided,
-    int NewerStands, int Refused, int NotADecision);
+    int NewerStands, int Refused, int NotADecision, int DecidedDifferently = 0);
 
 /// <summary>What <c>word-decision import</c> did, counts first.</summary>
 /// <param name="Counts">How many rows got each answer; without a Draft, "written" counts what a Draft would get.</param>

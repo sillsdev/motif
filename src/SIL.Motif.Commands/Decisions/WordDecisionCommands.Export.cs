@@ -3,6 +3,7 @@ using System.Text.Json;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.HandAnalysis;
+using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Store;
@@ -19,10 +20,10 @@ public static partial class WordDecisionCommands
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(actor);
         if (request.From != "store")
-            return CommandOutcome<ExportWordDecisionsResponse>.Refused(new Refusal(RefusalCodes.WordDecisionFileInvalid,
+            return CommandOutcome<ExportWordDecisionsResponse>.Refused(new Refusal(RefusalCodes.WordDecisionSourceUnknown,
                 FailureReason.InvalidArgument, "--from takes \"store\"."));
-        var absent = CommandOutcome<ExportWordDecisionsResponse>.Refused(new Refusal(RefusalCodes.WordDecisionFileInvalid,
-            FailureReason.InvalidArgument, "This project has no Motif store yet, so it holds no decisions."));
+        var absent = CommandOutcome<ExportWordDecisionsResponse>.Refused(new Refusal(RefusalCodes.WordDecisionNoStore,
+            FailureReason.NotFound, "This project has no Motif store yet, so it holds no decisions."));
         return ProjectStoreCommand.ReadExisting(request.FwDataPath, absent, (database, _) =>
         {
             var lines = new List<string>();
@@ -35,7 +36,7 @@ public static partial class WordDecisionCommands
                     return WordDecisionFile.Person;
                 }
                 // A recorded name is never written: the file may be published, and it can be a computer's user name.
-                if (recorded != CorpusWordOpinionAgents.Assistant) named++;
+                if (recorded is not (CorpusWordOpinionAgents.Assistant or AnswerAuthors.Assistant)) named++;
                 agents++;
                 return WordDecisionFile.Agent;
             }

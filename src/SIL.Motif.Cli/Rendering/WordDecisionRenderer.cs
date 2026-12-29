@@ -11,7 +11,10 @@ internal static class WordDecisionRenderer
         var counts = response.Counts;
         text.AppendLine($"{counts.Written:N0} written, {counts.AlreadyThere:N0} already there, {counts.Held:N0} held, " +
             $"{counts.Gone:N0} gone, {counts.PersonDecided:N0} a person decided, {counts.NewerStands:N0} newer stands, " +
-            $"{counts.Refused:N0} refused, {counts.NotADecision:N0} not a decision.");
+            $"{counts.Refused:N0} refused, {counts.NotADecision:N0} not a decision" +
+            (counts.DecidedDifferently > 0
+                ? $"; {counts.DecidedDifferently:N0} written where another Source decided differently."
+                : "."));
         foreach (var row in response.Rows)
             text.AppendLine($"  line {row.Line}  {row.Word}  {row.State}: {row.Why}");
         if (response.Unlisted > 0)

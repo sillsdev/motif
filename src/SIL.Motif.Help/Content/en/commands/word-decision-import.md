@@ -20,11 +20,15 @@ One JSON object a line, UTF-8, at most 50,000 rows or 20 MB.
 - `reading`: `[{"form":id,"msa":id,"inflType":id,"guessed":text}]`, required for a right or wrong reading. An id that is not in the project is never guessed.
 - `sentence`, `occurrence` (from 0), `picked` (Motif chose the sentence, the decider did not read it), `place`, `intended`, `reason`, `source`, `id`.
 
-Without an `id`, a decision is told apart by its kind, word, reading, intended form, decider and time. The same decision with another sentence, place or reason is already there.
+Without an `id`, a decision is told apart by its kind, word, reading, intended form, decider and time. The same decision with another sentence, place or reason is already there. An `id` given to two rows about another word, decision or decider refuses both.
+
+A `reason` is written into the project word for word, so it should hold no names.
 
 ## Sources
 
 Every row must name a Source in the project's Source list, in its own `source` or with `--source`. A text kept back for testing must not be registered as a Source or used for decisions.
+
+One file may hold rows of several Sources; each Source gets its own paragraphs. A decider still has one approval or disapproval per analysis: when Sources differ, the newest row sets it, at one time the later row, and the older rows are listed with "another Source decided differently".
 
 ## Who decided
 
@@ -32,11 +36,11 @@ A person's rows are taken only when a person runs the command; from an agent the
 
 ## Changed and deleted
 
-What a person changed in FieldWorks is left as it is. A paragraph a person removed is not written again. If a whole decision Text was deleted, Motif knows that only from the Proposals its store still holds: with an empty store the decisions are written again. To take a decision back, do not delete the Text; import a `withdrawn` row for the word and reading, or remove the decision's line from the file you load.
+What a person changed in FieldWorks is left as it is. A paragraph a person removed is not written again. If a whole decision Text was deleted, Motif knows that only from the Proposals its store still holds: with an empty store the decisions are written again. Removing a line from the file takes back no decision that was already written. To withdraw a right or wrong reading, import a `withdrawn` row for the word and reading; do not delete the Text. To withdraw another kind, delete its tag or paragraph in FieldWorks, and set a misspelled word's spelling status back there.
 
 ## Output
 
-The counts, then the first 50 rows that are not written or have something to say. `--report <file.jsonl>` writes one line per row. `--strict` stages nothing when any row is refused or held. The command exits 2 when a row is refused.
+The counts, then the first 50 rows that are not written or have something to say. `--report <file.jsonl>` writes one line per row to a new file; a file that is already there is refused. `--strict` stages nothing when any row is refused or held. The command exits 2 when a row is refused.
 
 ## Related commands
 

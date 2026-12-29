@@ -39,6 +39,7 @@ public sealed class WordDecisionCommandTests
         _form = CanonicalId.FromGuid(entry.LexemeFormOA.Guid).Value;
         _msa = CanonicalId.FromGuid(entry.MorphoSyntaxAnalysesOC.First().Guid).Value;
         SeededSourceList.AddList(cache, new("LST", "List", "", "word-list", null),
+            new("SEC", "Second", "", "word-list", null),
             new("OLD", "Old", "", "word-list", null, "Removed", null));
         new FwDataProjectLoader().SavePrivate(cache);
     }
@@ -192,6 +193,7 @@ public sealed class WordDecisionCommandTests
             dispositions.Record(["Juma"], DispositionCategory.Name, "a man", null, "Motif assistant", false);
             dispositions.Record(["tano"], DispositionCategory.Numeral, "a number", null, "zebedee", false);
             dispositions.Clear(["tano"], "zebedee", null);
+            dispositions.Record(["sita"], DispositionCategory.Numeral, "a number", null, "assistant", false);
         }
         var path = Path.Combine(_root, "export.jsonl");
 
@@ -199,7 +201,7 @@ public sealed class WordDecisionCommandTests
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         var response = outcome.Value!;
-        Assert.Equal((1, 3, 1), (response.Person, response.Agent, response.NotDecisions));
+        Assert.Equal((1, 4, 1), (response.Person, response.Agent, response.NotDecisions));
         Assert.Contains(response.Notices, notice => notice.StartsWith("2 rows were recorded under a name", StringComparison.Ordinal));
         Assert.Contains(response.Notices, notice => notice.StartsWith("1 ended rows", StringComparison.Ordinal));
         var text = File.ReadAllText(path);
@@ -209,6 +211,140 @@ public sealed class WordDecisionCommandTests
         Apply(path, "exported");
         var again = Import(path);
         Assert.Equal(0, again.Operations);
-        Assert.Equal(3, again.Counts.AlreadyThere);
+        Assert.Equal(4, again.Counts.AlreadyThere);
+    }
+
+    private const string InSecond = "\"source\":\"SEC\"";
+
+    private string Wrong(string word, string by = "agent", string day = "01", string? extra = null) =>
+        Row("wrong-reading", word, by, day, $"\"reading\":[{{\"form\":\"{_form}\",\"msa\":\"{_msa}\"}}]", extra);
+
+    [Fact]
+    public void TheSameDecisionInTwoSourcesIsOneEvaluationAndAParagraphInEach()
+    {
+        var file = FileOf(Right("sita"), Right("sita", extra: InSecond));
+        Assert.Equal(2, Import(file).Counts.Written);
+
+        Apply(file, "two");
+        var again = Import(FileOf(Right("sita", extra: InSecond)));
+
+        Assert.Equal(0, again.Operations);
+        Assert.Equal(1, again.Counts.AlreadyThere);
+    }
+
+    [Theory]
+    [InlineData("02", 1)]
+    [InlineData("01", 1)]
+    public void WhereSourcesDifferTheNewestRowDecidesAndTheOtherIsListed(string secondDay, int olderLine)
+    {
+        var file = FileOf(Right("sita"), Wrong("sita", day: secondDay, extra: InSecond));
+
+        var response = Import(file);
+
+        Assert.Equal(2, response.Counts.Written);
+        Assert.Equal(1, response.Counts.DecidedDifferently);
+        var row = Assert.Single(response.Rows);
+        Assert.Equal((olderLine, "another Source decided differently"), (row.Line, row.Why));
+        Apply(file, "differing");
+    }
+
+    [Fact]
+    public void AnAgentDoesNotStandAgainstAPersonInAnotherSource()
+    {
+        var file = FileOf(Wrong("sita", "agent", "02", InSecond), Right("sita", "person"));
+
+        var response = Import(file);
+
+        Assert.Equal((1, 1), (response.Counts.Written, response.Counts.PersonDecided));
+        Apply(file, "person-first");
+    }
+
+    [Fact]
+    public void AnIdGivenToAnotherWordOrDeciderRefusesBothRowsInEitherOrder()
+    {
+        var agent = Row("numeral", "tatu", extra: "\"id\":\"x\"");
+        var person = Row("numeral", "tatu", "person", extra: "\"id\":\"x\"");
+        foreach (var file in new[] { FileOf(agent, person), FileOf(person, agent) })
+        {
+            var response = Import(file);
+
+            Assert.Equal((0, 2), (response.Counts.Written, response.Counts.Refused));
+            Assert.Contains("line 2", response.Rows.Single(row => row.Line == 1).Why, StringComparison.Ordinal);
+            Assert.Contains("line 1", response.Rows.Single(row => row.Line == 2).Why, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void AReportNeverReplacesAFileAndNothingIsStaged()
+    {
+        var file = FileOf(Row("numeral", "tatu"));
+        var before = File.ReadAllText(file);
+
+        var outcome = WordDecisionCommands.Import(new(_project, file, "LST", ReportPath: file), TestActors.Person);
+
+        Assert.Equal(RefusalCodes.WordDecisionReportUnwritable, outcome.Refusal?.Code);
+        Assert.Equal(before, File.ReadAllText(file));
+    }
+
+    [Fact]
+    public void AChangedTagIsSaidEvenWhenTheReasonChangedToo()
+    {
+        Apply(FileOf(Row("numeral", "tatu")), "first");
+        ChangeFirstText(text => text.ContentsOA.TagsOC.Clear());
+
+        var again = Import(FileOf(Row("numeral", "tatu", extra: "\"reason\":\"a count\"")));
+
+        Assert.Equal(1, again.Counts.Held);
+        Assert.EndsWith("its tag differs", Assert.Single(again.Rows).Why, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ADecisionParagraphNoStoredProposalWroteIsWarnedOf()
+    {
+        var file = FileOf(Row("numeral", "tatu"));
+        Apply(file, "first");
+        Assert.DoesNotContain(Import(file).Notices, notice => notice.Contains("by hand", StringComparison.Ordinal));
+        ChangeFirstText(text => text.ContentsOA.ParagraphsOS.Add(text.Cache.ServiceLocator
+            .GetInstance<IStTxtParaFactory>().Create()));
+
+        var again = Import(file);
+
+        Assert.Contains(again.Notices, notice => notice.StartsWith("1 decision paragraphs", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ANoticeNamesTwentyWordsAndCountsTheRest()
+    {
+        var reading = $"\"reading\":[{{\"form\":\"{_form}\",\"msa\":\"{_msa}\"}}]";
+        var rows = Enumerable.Range(0, 25)
+            .Select(number => $"neno{(char)('a' + number / 5)}{(char)('a' + number % 5)}")
+            .SelectMany(word => new[] { Row("withdrawn", word, "person", "02", reading), Right(word) }).ToArray();
+
+        var response = Import(FileOf(rows));
+
+        var notice = Assert.Single(response.Notices,
+            item => item.StartsWith("Not written, a newer decision stands", StringComparison.Ordinal));
+        Assert.Contains("and 5 more words", notice, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnExportWithoutAStoreOrFromElsewhereHasItsOwnRefusal()
+    {
+        var path = Path.Combine(_root, "none.jsonl");
+
+        Assert.Equal(RefusalCodes.WordDecisionNoStore,
+            WordDecisionCommands.Export(new(_project, path, "store"), TestActors.Person).Refusal?.Code);
+        Assert.Equal(RefusalCodes.WordDecisionSourceUnknown,
+            WordDecisionCommands.Export(new(_project, path, "ledger"), TestActors.Person).Refusal?.Code);
+    }
+
+    private void ChangeFirstText(Action<IText> change)
+    {
+        var loader = new FwDataProjectLoader();
+        using var lease = ProjectApplyLease.TryAcquire(_project)!;
+        using var cache = loader.LoadCacheForWrite(_project, lease);
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => change((IText)cache.ServiceLocator
+            .GetInstance<ICmObjectRepository>().GetObject(MotifTextComposer.TextIdentity("LST", 1).ToGuid())));
+        loader.Save(cache);
     }
 }
