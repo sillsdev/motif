@@ -391,6 +391,10 @@ public static class PendingChangesWorkflow
 
     private static Refusal? CheckTrial(TrialRecord? trial, string projectPath, string proposalId, string? parserPath = null)
     {
+        if (trial is { Status: JobStatus.Queued or JobStatus.Running })
+            return new Refusal("apply.trial-missing", FailureReason.Refused,
+                "The newest Trial of this Proposal is " + JobStatusJson.ToWire(trial.Status) + ". " +
+                AutonomousTrialGate.WaitAdvice(projectPath, trial.JobId));
         if (trial is null || trial.Status != JobStatus.Completed) return TrialMissing(projectPath, proposalId);
         if (trial.Freshness == TrialFreshness.ContentUnreadable)
             return Trials.ContentUnreadableRefusal(projectPath, proposalId);

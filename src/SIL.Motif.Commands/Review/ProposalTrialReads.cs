@@ -165,7 +165,7 @@ public static class ProposalTrialReads
             }.ProduceAsync(new ReviewProduceRequest(
                 ProjectWorkspaceKey.Compute(project), request.ProposalId, review.JobId, review.ReportId, declared,
                 request.ExpectDeclaredSets, goldDoubled, capped, actor.Identity, open, request.ExpectWork,
-                lostReadings)).GetAwaiter().GetResult(), database));
+                lostReadings)).GetAwaiter().GetResult(), database, parserPath));
         if (!produced.Succeeded) return Refuse(produced.Refusal!);
         // The refresh's own times replace the Trial's, which the saved report still holds.
         AvailableTrialResult? Timed()

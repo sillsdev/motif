@@ -23,7 +23,6 @@ internal sealed class TrialGateEvidence
     private readonly HashSet<(string Word, Side Side, string? WritingSystemId)> _stoppedSeen = [];
     private long _stoppedTotal;
     private readonly HashSet<string> _blockingStopped = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _unheldStopped = new(StringComparer.Ordinal);
     private readonly HashSet<string> _declaredCapped;
     private readonly Dictionary<string, string> _expectedCapped = new(StringComparer.Ordinal);
     private readonly Dictionary<string, SortedSet<string>> _expectedCappedReasons = new(StringComparer.Ordinal);
@@ -109,8 +108,6 @@ internal sealed class TrialGateEvidence
         if (declared && CappedOnly(item.After)) NoteExpectedCapped(item);
         else if (finishedBefore && !item.NewNoParse && !item.NewlyRejectedNegative && stoppedAfter)
             _blockingStopped.Add(item.Word);
-        else if (!finishedBefore && stoppedAfter && item.After.Completion == Completion.Stopped)
-            _unheldStopped.Add(item.Word);
     }
 
     // Only the first stopped case per word, side and writing system is counted and kept, bounded in memory.
@@ -371,9 +368,6 @@ internal sealed class TrialGateEvidence
     /// <summary>Declared words that were measured and did not stop on a parser budget; reported, never a failure.</summary>
     internal IReadOnlyList<string> DeclaredCappedButParsed =>
         _declaredSeen.Where(key => !_expectedCapped.Keys.Any(word => Key(word) == key)).Order(StringComparer.Ordinal).ToArray();
-
-    /// <summary>Words stopped before and after the change and not declared; no hold names them, yet they are not ready to apply.</summary>
-    internal int UnheldStoppedCount => _unheldStopped.Except(_blockingStopped).Count();
 
     internal IReadOnlyList<string> BlockingStoppedWords => _blockingStopped.Order(StringComparer.Ordinal).ToArray();
 }

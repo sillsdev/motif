@@ -88,9 +88,13 @@ internal static class AutonomousTrialGate
         "A Trial that was killed or interrupted, or left required cases unmeasured, cannot be forced; " +
         "a word stopped at a limit counts as measured and can be forced.";
 
+    /// <summary>How to wait for a Trial that has not ended, without cancelling it when the wait does.</summary>
+    internal static string WaitAdvice(string fwdata, string jobId) => "Wait for it with `motif jobs wait " + jobId +
+        " --project " + Queries.TrialAdvice.ProjectArg(fwdata) + " --wait-timeout-ms <ms>`, then apply again.";
+
     // What a person is told: what is held, then both ways on and what --force does not cover.
     private static string PersonMessage(ProjectLocator project, string id, string reason, IReadOnlyList<TrialHold>? holds,
-        bool unmeasured)
+        bool unmeasured, string? waitFor)
     {
         var projectArg = Queries.TrialAdvice.ProjectArg(project.FullFwDataPath);
         var held = holds is { Count: > 0 }
@@ -105,6 +109,8 @@ internal static class AutonomousTrialGate
                 ? "put it right (" + string.Join(" ", holds.Select(hold => hold.Remedy).Distinct(StringComparer.Ordinal)) + ")"
                 : "put that right and apply again";
         var start = "Proposal " + id + " is held by this project's gate, so nothing was applied. " + held;
+        if (waitFor is not null)
+            return start + " " + waitFor + " --force does not pass this. " + UnmeasuredCannotBeForced;
         if (unmeasured)
             return start + " Run a complete Trial (`" + Queries.TrialAdvice.Command(project.FullFwDataPath, id) +
                 "`), then apply again. --force does not pass this. " + UnmeasuredCannotBeForced;
@@ -262,12 +268,13 @@ internal static class AutonomousTrialGate
         var key = ProjectWorkspaceKey.Compute(project);
         string? jobId = null, declaredSets = null;
         var unmeasured = false;
+        string? waitFor = null;
         Refusal Refuse(string reason, bool remedyGiven = false, IReadOnlyList<TrialHold>? holds = null)
         {
             onStop?.Invoke(new GateStop(reason, holds ?? [], unmeasured));
             return new Refusal(
             RefusalCodes.ApplyTrialGate, FailureReason.Refused,
-            forPerson ? PersonMessage(project, proposal.ProposalId.Value, reason, holds, unmeasured) :
+            forPerson ? PersonMessage(project, proposal.ProposalId.Value, reason, holds, unmeasured, waitFor) :
             "Autonomous Apply requires the newest gating Trial of this Proposal revision and project state to have a green gate. " +
             reason + (declaredSets is null ? "" : " The Trial gated declared sets " + declaredSets + ".") +
             (remedyGiven ? "" :
@@ -306,7 +313,12 @@ internal static class AutonomousTrialGate
                 jobId = job.JobId;
                 unmeasured = job.Status != JobStatus.Completed;
                 if (unmeasured)
-                    return Refuse("The newest Trial is " + JobStatusJson.ToWire(job.Status) + ".");
+                {
+                    var status = "The newest Trial is " + JobStatusJson.ToWire(job.Status) + ".";
+                    if (job.Status is not (JobStatus.Queued or JobStatus.Running)) return Refuse(status);
+                    waitFor = WaitAdvice(project.FullFwDataPath, job.JobId);
+                    return Refuse(status + " " + waitFor, remedyGiven: true);
+                }
                 var read = new TrialReviewCommands(database).Read(new ReviewReadRequest(key, proposal.ProposalId.Value, JobId: job.JobId));
                 if (!read.Succeeded || read.Value is not AvailableTrialResult { Gate: { } gate } available)
                     return Refuse("The newest Trial has no retained gate verdict; older evidence cannot authorize this Apply.");

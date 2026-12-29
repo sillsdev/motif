@@ -60,22 +60,23 @@ public static class TrialReviewReads
     /// </summary>
     public static CommandOutcome<TrialReviewResult> ReadReport(
         SIL.Motif.Host.Store.MotifDatabase database, string? parserPath, ReviewReadRequest request) =>
-        WithDroppedGrammar(new TrialReviewCommands(database, parserPath).Read(request), database);
+        WithDroppedGrammar(new TrialReviewCommands(database, parserPath).Read(request), database, parserPath);
 
     // The stored report is about words; what the parser left out of the grammar comes from the Trial job's result.
     internal static CommandOutcome<TrialReviewResult> WithDroppedGrammar(CommandOutcome<TrialReviewResult> read,
-        SIL.Motif.Host.Store.MotifDatabase database)
+        SIL.Motif.Host.Store.MotifDatabase database, string? parserPath)
     {
         if (read.Value is not AvailableTrialResult) return read;
         read = WithTimes(read, database);
         var available = (AvailableTrialResult)read.Value!;
         var dropped = Trials.DroppedGrammarOfJob(database, available.Report.Pins.TrialJobId);
-        if (dropped is null) return read;
-        return CommandOutcome<TrialReviewResult>.Success(available with
-        {
-            Report = available.Report with { DroppedGrammar = dropped, Gate = Gated(available.Report.Gate, dropped) },
-            Gate = Gated(available.Gate, dropped),
-        });
+        if (dropped is not null)
+            read = CommandOutcome<TrialReviewResult>.Success(available with
+            {
+                Report = available.Report with { DroppedGrammar = dropped, Gate = Gated(available.Report.Gate, dropped) },
+                Gate = Gated(available.Gate, dropped),
+            });
+        return ApplyAuthorization.WithRefusedStops(read, database, parserPath);
     }
 
     private static CommandOutcome<TrialReviewResult> WithTimes(CommandOutcome<TrialReviewResult> read,
@@ -189,7 +190,7 @@ public static class TrialReviewReads
             return TrialRetirementPaging.Apply(WithGuideSections(WithDroppedGrammar(CommandOutcome<TrialReviewResult>.Success(available with
             {
                 Gate = available.Report.Gate ?? GateOf(available, [], ReadGateWords(commands, key, proposal, available)),
-            }), database), database, project, shared: withAlerts ? reads : null));
+            }), database, parserPath), database, project, shared: withAlerts ? reads : null));
         }));
         return alerts is null ? answer : ProposalTrialReads.WithAlertsRead(alerts, answer);
     }
