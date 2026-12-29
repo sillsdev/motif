@@ -269,7 +269,7 @@ public sealed class ToolSurfaceTests
                 "compose-tag-stems-by-query" or "compose-remove-exception-feature" or "compose-author-wordform" or
                 "compose-delete-compound-rule" or "compose-edit-affix-part-of-speech" or
                 "compose-edit-part-of-speech-parent" or "compose-set-stem-part-of-speech-by-query").ToArray();
-        Assert.Equal(33, numeralEditors.Length);
+        Assert.Equal(34, numeralEditors.Length);
         Assert.All(numeralEditors, command =>
         {
             Assert.Equal(CommandSurface.Released, command.Surface);
