@@ -199,6 +199,7 @@ internal sealed class MotifSqliteStore : IDisposable
                 Execute(connection, "BEGIN IMMEDIATE;");
                 try
                 {
+                    Step("creating");
                     SetApplicationId(connection, descriptor.ApplicationId);
                     descriptor.Create(connection, null);
                     descriptor.ValidateSchema(connection, null);
