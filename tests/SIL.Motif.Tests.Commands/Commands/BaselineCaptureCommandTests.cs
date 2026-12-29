@@ -322,16 +322,16 @@ public sealed class BaselineCaptureCommandTests : IClassFixture<BaselineCaptureC
     {
         var path = _pristine.CopyProjectFile();
         using var outer = PanGlossSlotWait.Begin("trial before-assess", path, TimeSpan.FromHours(1));
-        long? atCapture = null;
         PanGlossSlotWait.Scope? before = null;
-        BaselineCaptureCommand.StartingForTests.Value = () => atCapture = System.Diagnostics.Stopwatch.GetTimestamp();
+        // Stands for a wait the capture used up.
+        BaselineCaptureCommand.StartingForTests.Value = () =>
+            PanGlossSlotWait.Current!.Allowance!.Spend(TimeSpan.FromMinutes(20));
         TrialWorkflow.BeforeSideForTests.Value = () => before = PanGlossSlotWait.Current;
 
         TrialWorkflow.Enqueue(new EnqueueTrialRequest(path, MotifProductVersion.CurrentText, "proposal/one"),
             _managedRootsParent.Combine("renewed"), "unused", BaselineMode.BestEffort, CancellationToken.None);
 
-        var hour = (long)TimeSpan.FromHours(1).TotalSeconds * System.Diagnostics.Stopwatch.Frequency;
-        Assert.True(before!.DeadlineTimestamp >= atCapture + hour);
+        Assert.Equal(TimeSpan.FromHours(1), before!.Allowance!.Left);
         Assert.Equal(TimeSpan.FromHours(1), before.Timeout);
     }
 

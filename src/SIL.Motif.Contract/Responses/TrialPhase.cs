@@ -51,8 +51,11 @@ public static class TrialPhaseNames
     /// <summary>How long the after-side parse ran beside another job in the small lane; the Detail names the words.</summary>
     public const string ParserOverlap = "parser-overlap";
 
-    /// <summary>The after-side parse, from the parser starting to its result.</summary>
+    /// <summary>The after-side parse, from the parser starting to its result, less any time it stood aside.</summary>
     public const string ParseAfter = "parse-after";
+
+    /// <summary>From the after-side parse giving its slot to a waiting run until its parser ran again.</summary>
+    public const string ParserStoodAside = "parser-stood-aside";
 
     /// <summary>Building the Assessment records, evidence and result, up to the commit.</summary>
     public const string Report = "report";
@@ -70,6 +73,6 @@ public static class TrialPhaseNames
     public static IReadOnlyList<string> All { get; } =
     [
         CliPrequeue, ParseBefore, QueueWait, ScratchPrepare, GrammarHealthCandidate, GrammarHealthBaseline, Parsimony,
-        Export, ParserSlotWait, ParserOverlap, ParseAfter, Report, Cleanup,
+        Export, ParserSlotWait, ParserOverlap, ParseAfter, ParserStoodAside, Report, Cleanup,
     ];
 }

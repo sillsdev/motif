@@ -1,5 +1,7 @@
 # Unreleased
 
+- A long whole-corpus parse of an Assessment or a Trial now gives the parser to a run that is waiting for it, after at least 5 minutes of parsing (longer when its grammar loads slowly, so loading stays under a tenth), and goes on later (#2535). The words it had finished are kept and not parsed again; the words in hand when it stopped are. The time it stands aside counts against none of the run's own limits, and a Trial's phase timings show it as `parser-stood-aside`. `motif_trial` gives way too; a run inside any other MCP call keeps the parser. `jobs wait --wait-terminal` does not cancel a job for the time it stands aside, and no longer reports a job that ended on its own as timed out. A plain `jobs wait` and an MCP `wait_seconds` keep their own limit, and the job goes on after it.
+- A `--wait-timeout-ms` limit now counts only the time spent waiting for the parser, not the parsing between waits (#2535).
 - A read of the grammar or of a few words no longer waits behind a whole-corpus parse: the grammar digest, grammar check, parsimony grammar facts, phonology examples and a generation of up to 200 lines run in the small parser lane (#2535). A grammar check with `--stored-analyses all` and a larger generation still wait. One that needs more memory than the small lane allows runs again in the whole-corpus lane.
 - `compose-set-max-roots` sets how many stems one word may hold (1 to 10), and
   `compose-author-compound-rule` and `compose-edit-compound-rule` take `maxApps` (1 to 9) for an

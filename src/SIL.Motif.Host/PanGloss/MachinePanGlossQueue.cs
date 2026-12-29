@@ -126,6 +126,15 @@ public sealed class MachinePanGlossQueue : IDisposable
         return held;
     }
 
+    /// <summary>Whether a run is in the line for a whole-corpus slot now.</summary>
+    internal bool AnotherRunWaits() => _batchLane.Line?.Ahead(null, out _) > 0;
+
+    /// <summary>
+    /// Frees the slots held by this async flow's lease scope, which stays open: its next batch job queues for them again.
+    /// </summary>
+    internal ValueTask YieldHeldBatchLeaseAsync() =>
+        AmbientBatchLease.Value is { } held && ReferenceEquals(held.Queue, this) ? held.YieldAsync() : default;
+
     /// <summary>
     /// Queues <paramref name="work"/> under <paramref name="jobId"/> and returns its result once the
     /// job has been admitted to a machine slot and has run to completion.
@@ -155,6 +164,7 @@ public sealed class MachinePanGlossQueue : IDisposable
             Words = words,
             OnSmallLane = onSmallLane,
             Log = PanGlossSlotWait.CurrentLog,
+            Rejoining = PanGlossSlotWait.IsRejoining,
             Output = InvocationOutput.Capture(),
             // Read here: the lane's own flow began before the caller set anything.
             OneSlot = jobClass == PanGlossJobClass.Batch && PanGlossMemoryLimit.ParallelBatches() > 1,
@@ -345,7 +355,8 @@ public sealed class MachinePanGlossQueue : IDisposable
                 if (Interlocked.Exchange(ref recorded, 1) == 1) return;
                 var overlapped = overlap?.Stop() ?? TimeSpan.Zero;
                 job.Log?.Add(new PanGlossAdmission(job.JobId, jobClass, job.Words,
-                    waitedOverride ?? lease.Waited, overlapped));
+                    // A wait to get a slot back is time stood aside, which the caller counts for itself.
+                    waitedOverride ?? (job.Rejoining ? TimeSpan.Zero : lease.Waited), overlapped));
             }
             if (jobClass == PanGlossJobClass.Small) job.OnSmallLane?.Invoke();
             using var outputScope = InvocationOutput.Reinstate(job.Output);
@@ -415,6 +426,7 @@ public sealed class MachinePanGlossQueue : IDisposable
         // The slot whose holder record names this waiter while it keeps one of two.
         int? recorded = null;
         TimeSpan? freeSince = null;
+        var waitedForASlot = false;
         var misses = 0;
         var needed = oneSlot ? 1 : slotNames.Count;
         var acquired = new List<int>(needed);
@@ -453,10 +465,8 @@ public sealed class MachinePanGlossQueue : IDisposable
             while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                // The scope's deadline is a Stopwatch timestamp made where no lane is known, so it stays on the real clock.
-                var given = scope?.DeadlineTimestamp;
-                var expired = given is { } deadline ? System.Diagnostics.Stopwatch.GetTimestamp() >= deadline
-                    : Waited() >= PanGlossSlotWait.PatienceOf(waiter);
+                var given = scope?.Allowance;
+                var expired = Waited() >= (given?.Left ?? PanGlossSlotWait.PatienceOf(waiter));
                 for (var i = 0; i < owners.Count && acquired.Count < needed; i++)
                     if (!acquired.Contains(i) && owners[i].TryAcquire()) acquired.Add(i);
                 var free = acquired.Count == needed;
@@ -494,6 +504,7 @@ public sealed class MachinePanGlossQueue : IDisposable
                     transferred = true;
                     if (waitReported)
                     {
+                        waitedForASlot = true;
                         waitReported = false;
                         lease.Waited = Waited();
                         NotifyAdmissionWait(onAdmissionWait, waiting: false, output);
@@ -559,6 +570,8 @@ public sealed class MachinePanGlossQueue : IDisposable
         }
         finally
         {
+            // Only time spent waiting counts against a caller's limit, never the parsing between waits.
+            if (waitReported || waitedForASlot) scope?.Allowance?.Spend(Waited());
             GiveUpPlace();
             if (waitReported)
             {
@@ -709,6 +722,7 @@ public sealed class MachinePanGlossQueue : IDisposable
         public Lane Lane { get; init; } = null!;
         public int Words { get; init; }
         public Action? OnSmallLane { get; init; }
+        public bool Rejoining { get; init; }
         public PanGlossAdmissionLog? Log { get; init; }
         public object? Output { get; init; }
         public bool OneSlot { get; init; }
@@ -754,10 +768,12 @@ public sealed class MachinePanGlossQueue : IDisposable
         {
             // Restore synchronously so the caller's ExecutionContext drops this scope immediately.
             AmbientBatchLease.Value = previous;
-            return ReleaseAsync();
+            return ReleaseAsync(close: true);
         }
 
-        private async ValueTask ReleaseAsync()
+        public ValueTask YieldAsync() => ReleaseAsync(close: false);
+
+        private async ValueTask ReleaseAsync(bool close)
         {
             await SerialGate.WaitAsync().ConfigureAwait(false);
             MachineSlotLease? lease;
@@ -767,7 +783,7 @@ public sealed class MachinePanGlossQueue : IDisposable
                 lock (Gate)
                 {
                     if (Disposed) return;
-                    Disposed = true;
+                    Disposed = close;
                     lease = Lease;
                     output = _output;
                     Lease = null;

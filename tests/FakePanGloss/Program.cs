@@ -487,6 +487,8 @@ internal static class Program
             analyses?.WriteLine(morphology[index]);
             writer.WriteLine(rows[index]);
         }
+        if (behaviour.HoldAfterLastWordUntil is { } exitRelease)
+            return WaitForHoldRelease(exitRelease, behaviour.HoldTimeoutMs);
         return 0;
     }
 
@@ -1167,6 +1169,9 @@ internal static class Program
         public string? HoldUntilPath { get; init; }
         // A streamed batch stays on word i until a file named this path plus ".i" exists.
         public string? HoldEachWordUntil { get; init; }
+
+        /// <summary>Holds the process, every row written, until this file exists.</summary>
+        public string? HoldAfterLastWordUntil { get; init; }
         public int? FailAfterWords { get; init; }
         public string? BatchWordsLogPath { get; init; }
         public string? ProcessIdPath { get; init; }

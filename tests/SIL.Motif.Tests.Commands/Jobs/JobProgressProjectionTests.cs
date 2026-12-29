@@ -4,9 +4,11 @@ using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Canonicalization;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Parsing;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.TestFixtures;
@@ -247,7 +249,7 @@ public sealed class JobProgressProjectionTests(PristineProjectFixture pristine)
 
         var outcome = await JobWait.WaitAsync(project, id, null, CancellationToken.None,
             TimeSpan.Zero, waitForTerminal: true);
-        Assert.Equal("job.wait-timeout", outcome.Refusal?.Code);
+        Assert.Equal(RefusalCodes.JobWaitCleanupUnconfirmed, outcome.Refusal?.Code);
         Assert.Equal("true", outcome.Refusal?.Facts?["terminal"]);
         Assert.Equal("incomplete", outcome.Refusal?.Facts?["cleanup"]);
     }
@@ -271,6 +273,77 @@ public sealed class JobProgressProjectionTests(PristineProjectFixture pristine)
         Assert.Equal(callerCancels ? "job.wait-cancelled" : "job.wait-timeout", result.Refusal?.Code);
         Assert.Equal("incomplete", result.Refusal!.Facts["cleanup"]);
         Assert.Equal("false", result.Refusal.Facts["jobCancelled"]);
+    }
+
+    [Fact]
+    public async Task TerminalWaitNeverReportsAFinishedJobAsTimedOut()
+    {
+        var id = CreateRunningTrial(out var project);
+        TransitionTo(project, id, JobStatus.Completed);
+
+        var waited = await JobWait.WaitAsync(project, id, null, CancellationToken.None,
+            TimeSpan.Zero, waitForTerminal: true);
+
+        Assert.True(waited.Succeeded, waited.Refusal?.Message);
+        Assert.Equal(JobStatus.Completed, waited.Value!.Status);
+    }
+
+    [Fact]
+    public async Task TerminalWaitLeavesAJobThatStandsAsidePastItsLimitToSucceed()
+    {
+        var id = CreateRunningTrial(out var project);
+        WriteProgress(project, id, GaveWayProgress());
+        var limit = TimeSpan.FromSeconds(3);
+        var progress = new FinishAfter(limit + TimeSpan.FromSeconds(1),
+            () => TransitionTo(project, id, JobStatus.Completed));
+
+        var waited = await Wait.Bound(JobWait.WaitAsync(project, id, progress, CancellationToken.None, limit,
+            waitForTerminal: true), "the terminal wait to end", TimeSpan.FromSeconds(30));
+
+        Assert.True(waited.Succeeded, waited.Refusal?.Message);
+        Assert.Equal(JobStatus.Completed, waited.Value!.Status);
+    }
+
+    [Fact]
+    public async Task APlainWaitKeepsItsOwnLimitWhileTheJobStandsAside()
+    {
+        var id = CreateRunningTrial(out var project);
+        WriteProgress(project, id, GaveWayProgress());
+        // Finishing the job much later keeps a wait that ignored its limit from hanging the test.
+        var progress = new FinishAfter(TimeSpan.FromSeconds(10),
+            () => TransitionTo(project, id, JobStatus.Completed));
+
+        var waited = await Wait.Bound(JobWait.WaitAsync(project, id, progress, CancellationToken.None,
+            TimeSpan.FromSeconds(1)), "the wait to end", TimeSpan.FromSeconds(30));
+
+        Assert.Equal(RefusalCodes.JobWaitTimeout, waited.Refusal?.Code);
+        Assert.Contains("it keeps running", waited.Refusal!.Message, StringComparison.Ordinal);
+    }
+
+    private static string GaveWayProgress() => JsonSerializer.Serialize(
+        new JobStageProgress(JobStageProgress.GaveWay, 1, 1), MotifJson.CreateOptions());
+
+    private static void TransitionTo(string fwDataPath, string jobId, JobStatus status)
+    {
+        using var database = OpenStore(fwDataPath);
+        var jobs = new JobRepository(database);
+        var running = jobs.Get(jobId)!;
+        var published = jobs.PublishDryRun(jobId, "{}", running.Version);
+        jobs.Transition(jobId, status, published.Version, JobFailureCategory.None, "{}");
+    }
+
+    // Runs its action once, on the first status observed after the given time.
+    private sealed class FinishAfter(TimeSpan after, Action finish) : IProgress<JobStatusResponse>
+    {
+        private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
+        private bool _done;
+
+        public void Report(JobStatusResponse value)
+        {
+            if (_done || _clock.Elapsed < after) return;
+            _done = true;
+            finish();
+        }
     }
 
     [Fact]

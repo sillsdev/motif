@@ -17,17 +17,16 @@ public sealed class PanGlossSlotHolderTests : IDisposable
         new DateTime(2026, 12, 1, 9, 46, 5, DateTimeKind.Utc));
 
     [Fact]
-    public void ARenewedDeadlineGivesTheNextStageTheWholeTimeoutAgain()
+    public void ARenewedLimitGivesTheNextStageTheWholeTimeoutAgain()
     {
         using var scope = PanGlossSlotWait.Begin("trial before-assess", "/work/tam/tam.fwdata", TimeSpan.FromHours(1));
-        var first = PanGlossSlotWait.Current!.DeadlineTimestamp;
-        var passed = System.Diagnostics.Stopwatch.GetTimestamp();
-        SpinWait.SpinUntil(() => System.Diagnostics.Stopwatch.GetTimestamp() > passed);
+        var first = PanGlossSlotWait.Current!.Allowance!;
+        first.Spend(TimeSpan.FromMinutes(20));
 
         using (PanGlossSlotWait.BeginRenewingDeadline("trial after-assess", "/work/tam/tam.fwdata"))
-            Assert.True(PanGlossSlotWait.Current!.DeadlineTimestamp > first);
+            Assert.Equal(TimeSpan.FromHours(1), PanGlossSlotWait.Current!.Allowance!.Left);
 
-        Assert.Equal(first, PanGlossSlotWait.Current!.DeadlineTimestamp);
+        Assert.Same(first, PanGlossSlotWait.Current!.Allowance);
     }
 
     [Fact]
