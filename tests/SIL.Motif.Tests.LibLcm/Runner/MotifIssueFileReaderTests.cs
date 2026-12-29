@@ -2,9 +2,11 @@ using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
+using System.Text.RegularExpressions;
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Projects;
 using SIL.Motif.LiveHost.Baselines;
 using SIL.Motif.Projection;
 using SIL.Motif.Commands.Requests;
@@ -34,6 +36,13 @@ public sealed class MotifIssueFileReaderTests : IDisposable
     {
         using (var cache = NewLangProjFixture.CreateCache(_root))
         {
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                cache.ServiceLocator.WritingSystemManager.GetOrSet("he", out var rightToLeft);
+                rightToLeft.RightToLeftScript = true;
+                cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Add(rightToLeft);
+                cache.ServiceLocator.WritingSystems.CurrentVernacularWritingSystems.Add(rightToLeft);
+            });
             MotifIssueSchema.Create(cache);
             new FwDataProjectLoader().Save(cache);
         }
@@ -59,6 +68,10 @@ public sealed class MotifIssueFileReaderTests : IDisposable
         Assert.Contains(fromFile.All, node => node.Status == "done");
         Assert.Contains(fromFile.All, node => node.Children.Count > 0);
         Assert.Contains(fromFile.All, node => node.SeeAlso.Count > 0);
+        Assert.Contains(fromFile.Findings, finding => finding.Kind == MotifIssueFindingKinds.DuplicateNumber);
+        Assert.Contains(fromFile.Findings, finding => finding.Kind == MotifIssueFindingKinds.ParentLoop);
+        Assert.Contains("https://example.org/", string.Join("\n", fromFile.All.SelectMany(node => node.Description).Select(p => p.Markdown)),
+            StringComparison.Ordinal);
     }
 
     [Fact]
@@ -69,7 +82,38 @@ public sealed class MotifIssueFileReaderTests : IDisposable
         File.WriteAllBytes(project, bytes[..(bytes.Length / 2)]);
 
         Assert.Throws<SavedProjectChangedException>(() => MotifIssueFileReader.TryRead(project));
-        Assert.ThrowsAny<Exception>(() => IssueCommands.List(new ListIssuesRequest(project, V)));
+        var listed = IssueCommands.List(new ListIssuesRequest(project, V));
+        Assert.Equal("change.project-saving", listed.Refusal?.Code);
+        Assert.Null(IssueCommands.TryReadTree(Located(project)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AFileTheReaderIsNotSureOfIsReadAsTheOpenProjectReadsIt(bool doubled)
+    {
+        var project = NewProject();
+        Assert.True(IssueCommands.Add(new AddIssueRequest(project, V, "One", Intent: "An intent"), TestActors.Person).Succeeded);
+        var paragraph = new Regex("<rt class=\"StTxtPara\".*?</rt>\\r?\\n", RegexOptions.Singleline);
+        var text = File.ReadAllText(project);
+        Assert.Matches(paragraph, text);
+        File.WriteAllText(project, paragraph.Replace(text, match => doubled ? match.Value + match.Value : "", 1));
+
+        Assert.Null(MotifIssueFileReader.TryRead(project));
+        Assert.Equal(Outcome(() =>
+        {
+            using var cache = new FwDataProjectLoader().LoadCache(project);
+            return MotifIssueReader.Read(cache);
+        }), Outcome(() => IssueCommands.TryReadTree(Located(project))));
+    }
+
+    private static ProjectLocator Located(string project) => ProjectStoreCommand.LocateProject(project).Value!;
+
+    // Either the tree, or that there is none: a command shows nothing for a project that cannot be read.
+    private static string Outcome(Func<MotifIssueTree?> read)
+    {
+        try { return read() is { } tree ? string.Join("\n", tree.All.Select(Json)) : "unreadable"; }
+        catch (Exception) { return "unreadable"; }
     }
 
     [Fact]
@@ -138,6 +182,8 @@ public sealed class MotifIssueFileReaderTests : IDisposable
         var links = string.Join(" ", targets.Select((target, i) =>
             $"[link {i}](silfw://localhost/link?database=this$&tool=lexiconEdit&guid={target}&tag=)"));
         var rich = "First **bold** and *slanted* caf\u00e9 with [una palabra]{ws=es}, [un mot]{ws=fr} and \\_marks\\_.\n\nSecond paragraph.";
+        var scripts = "NFCMARK [\u05e9\u05dc\u05d5\u05dd]{ws=he} \U0001D538\U0001F600 and [a site](https://example.org/a?x=1&y=2).";
+        Ok(IssueCommands.Add(new AddIssueRequest(project, V, "Scripts NFCMARK", Intent: scripts, Scope: "NFCMARK"), TestActors.Person));
         Ok(IssueCommands.Add(new AddIssueRequest(project, V, "Epic caf\u00e9", Intent: rich), TestActors.Person));
         Ok(IssueCommands.Add(new AddIssueRequest(project, V, "Child", Intent: "- a list item", Parent: "BI-1", Scope: "nouns",
             WordSet: "ws1", Words: ["wato"], Effect: "gain", Rung: 2, Guide: "gdr-4", Labels: ["area:noun"],
@@ -150,6 +196,9 @@ public sealed class MotifIssueFileReaderTests : IDisposable
         Ok(IssueCommands.Close(new CloseIssueRequest(project, V, "BI-3", Done: true, Interpretation: "closed by hand"), TestActors.Person));
 
         HandMadeRecords(project);
+        var saved = File.ReadAllText(project);
+        Assert.Contains("NFCMARK", saved, StringComparison.Ordinal);
+        File.WriteAllText(project, saved.Replace("NFCMARK", "\u00e9 \u212b", StringComparison.Ordinal));
         return project;
     }
 
@@ -199,6 +248,10 @@ public sealed class MotifIssueFileReaderTests : IDisposable
             Field(under, MotifIssueSchema.NumberField, "40");
             typed.SeeAlsoRC.Add(plain);
             typed.SeeAlsoRC.Add(bare);
+            var first = Make("50");
+            var second = Make("51");
+            Field(first, MotifIssueSchema.ParentField, second.Guid.ToString());
+            Field(second, MotifIssueSchema.ParentField, first.Guid.ToString());
         });
         loader.Save(cache, project);
     }

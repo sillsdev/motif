@@ -17,9 +17,10 @@ using SIL.TextEditing.Markdown;
 namespace SIL.Motif.LiveHost.Issues;
 
 /// <summary>
-/// Reads the issues from a saved project file without opening the project: it streams the file and keeps only the Notebook
-/// records, their paragraphs and, when a text links to an object, what names that object. The tree it gives is the one
-/// <see cref="MotifIssueReader"/> gives for the same project open in LibLCM.
+/// Reads the issues from a saved project file without opening the project: it streams the file and keeps the Notebook
+/// records, every StText, the issues' paragraphs and, when a text links to an object, what names that object. The tree it
+/// gives is the one <see cref="MotifIssueReader"/> gives for the same project open in LibLCM; whenever it meets something
+/// it cannot be sure of, it gives no tree and the caller opens the project.
 /// </summary>
 public static class MotifIssueFileReader
 {
@@ -28,7 +29,7 @@ public static class MotifIssueFileReader
     private static readonly Regex GuidText = new(
         "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
-    /// <summary>The issues as saved, or null when the file is of another model version, which only LibLCM can read.</summary>
+    /// <summary>The issues as saved, or null when only LibLCM can say what the file holds.</summary>
     /// <exception cref="SavedProjectChangedException">The file is incomplete, as one being written is.</exception>
     /// <exception cref="ProjectWritingSystemsUnavailableException">The project folder has no writing system store.</exception>
     public static MotifIssueTree? TryRead(string fwDataPath)
@@ -42,7 +43,12 @@ public static class MotifIssueFileReader
             throw ProjectWritingSystemsUnavailableException.MissingStore(fwDataPath);
         try
         {
-            return new ProjectFile(stream, Path.GetFileNameWithoutExtension(fwDataPath)).Read();
+            return new ProjectFile(stream, fwDataPath).Read();
+        }
+        catch (Exception exception) when (exception is UnsureException or FormatException or ArgumentException
+            or InvalidOperationException or KeyNotFoundException)
+        {
+            return null;
         }
         catch (XmlException exception)
         {
@@ -50,9 +56,12 @@ public static class MotifIssueFileReader
         }
     }
 
+    private sealed class UnsureException : Exception;
+
     // One open handle serves every pass, so all of them read the same save if a new one replaces it.
-    private sealed class ProjectFile(FileStream stream, string projectName)
+    private sealed class ProjectFile(FileStream stream, string fwDataPath)
     {
+        private readonly HashSet<Guid> _seen = [];
         private readonly Dictionary<Guid, XElement> _objects = [];
         private readonly List<XElement> _customFields = [];
         private readonly Dictionary<(Type, string), bool> _classes = [];
@@ -62,29 +71,26 @@ public static class MotifIssueFileReader
             if (!Pass(element => Class(element) is "LangProject" or "RnResearchNbk" or "RnGenericRec" or "StText", complete: true))
                 return null;
             var languageProject = _objects.Values.FirstOrDefault(element => Class(element) == "LangProject")
-                ?? throw new XmlException("The file holds no language project.");
-            var notebook = Targets(languageProject, "ResearchNotebook").Select(Find).FirstOrDefault(found => found is not null);
+                ?? throw new UnsureException();
+            var notebook = Owned(languageProject, "ResearchNotebook", "RnResearchNbk").FirstOrDefault();
             if (notebook is null || !HasIssueFields()) return MotifIssueReader.Build([], null);
 
-            var records = Targets(notebook, "Records").Select(Find).OfType<XElement>()
+            var records = Owned(notebook, "Records", "RnGenericRec")
                 .Where(record => CustomText(record, MotifIssueSchema.NumberField).Length > 0).ToList();
             if (records.Count == 0) return MotifIssueReader.Build([], null);
 
             var texts = records.SelectMany(record => new[] { "Description", "Discussion", "FurtherQuestions" }
-                .SelectMany(field => Targets(record, field))).Select(Find).OfType<XElement>().ToList();
+                .SelectMany(field => Owned(record, field, "StText"))).ToList();
             Load(texts.SelectMany(text => Targets(text, "Paragraphs")));
-            var paragraphs = texts.SelectMany(text => Targets(text, "Paragraphs")).Select(Find).OfType<XElement>().ToList();
+            var paragraphs = texts.SelectMany(text => Owned(text, "Paragraphs", "StTxtPara")).ToList();
             LoadLinked(paragraphs);
 
-            var handles = new WritingSystemManager();
-            var writingSystems = new FileWritingSystems(handles, languageProject);
+            var writingSystems = new FileWritingSystems(languageProject, fwDataPath);
             var text = new MotifIssueText(writingSystems,
-                MotifMarkdownOptions.Create(writingSystems, paths: new FilePaths(this, writingSystems), projectName: projectName));
-            var recordIds = _objects.Where(pair => Class(pair.Value) == "RnGenericRec").Select(pair => pair.Key).ToHashSet();
+                MotifMarkdownOptions.Create(writingSystems, paths: new FilePaths(this, writingSystems), projectName: Path.GetFileNameWithoutExtension(fwDataPath)));
 
             IReadOnlyList<StoredParagraph> Paragraphs(XElement record, string field) =>
-                Targets(record, field).Select(Find).OfType<XElement>().SelectMany(owned => Targets(owned, "Paragraphs"))
-                    .Select(Find).OfType<XElement>().Where(paragraph => Class(paragraph) == "StTxtPara")
+                Owned(record, field, "StText").SelectMany(owned => Owned(owned, "Paragraphs", "StTxtPara"))
                     .Select(paragraph => Paragraph(paragraph, writingSystems)).ToArray();
 
             var stored = records.Select(record => new StoredIssue(
@@ -95,7 +101,7 @@ public static class MotifIssueFileReader
                 CustomText(record, MotifIssueSchema.PositionField, writingSystems),
                 CustomText(record, MotifIssueSchema.DataField, writingSystems),
                 Date(record, "DateCreated"), Date(record, "DateModified"),
-                Targets(record, "SeeAlso").Where(recordIds.Contains).ToArray(),
+                Owned(record, "SeeAlso", "RnGenericRec").Select(Id).ToArray(),
                 Paragraphs(record, "Description"), Paragraphs(record, "Discussion"), Paragraphs(record, "FurtherQuestions")))
                 .ToList();
             return MotifIssueReader.Build(stored, text);
@@ -124,6 +130,9 @@ public static class MotifIssueFileReader
                     if (complete) _customFields.AddRange(declared.Elements("CustomField"));
                     continue;
                 }
+                // The first pass goes through the whole file, so it is the one that can tell a guid that is used twice.
+                if (complete && reader.LocalName == "rt" && !_seen.Add(Guid.Parse(reader.GetAttribute("guid") ?? "")))
+                    throw new UnsureException();
                 header.RemoveAttributes();
                 header.SetAttributeValue("class", reader.GetAttribute("class"));
                 header.SetAttributeValue("guid", reader.GetAttribute("guid"));
@@ -151,11 +160,25 @@ public static class MotifIssueFileReader
             if (targets.Count == 0) return;
             Pass(element => targets.Contains(Id(element)) || Is<ICmPossibility>(Class(element)) || Class(element) == "CmPossibilityList",
                 complete: false);
+            // A target the file does not hold is a dead link, which LibLCM cannot name either.
             Load(targets.Select(Find).OfType<XElement>().Where(target => Class(target) == "LexEntry")
                 .SelectMany(entry => Targets(entry, "LexemeForm")));
         }
 
+        /// <summary>The objects a property names, each of which must be in the file and of this class.</summary>
+        private List<XElement> Owned(XElement element, string property, string className) =>
+            Targets(element, property)
+                .Select(id => Find(id) is { } found && Class(found) == className ? found : throw new UnsureException())
+                .ToList();
+
         public XElement? Find(Guid id) => _objects.GetValueOrDefault(id);
+
+        /// <summary>The owner when it was kept; an owner the file does not hold at all leaves the path unknown.</summary>
+        public XElement? OwnerOf(XElement element)
+        {
+            if (!Guid.TryParse((string?)element.Attribute("ownerguid"), out var owner)) return null;
+            return _seen.Contains(owner) ? Find(owner) : throw new UnsureException();
+        }
 
         private bool HasIssueFields() => MotifIssueSchema.Fields.All(field =>
         {
@@ -213,12 +236,15 @@ public static class MotifIssueFileReader
     // The project's writing systems as its language project lists them; handles exist only for this read.
     private sealed class FileWritingSystems : IWritingSystemHandles, IWritingSystemMapper
     {
-        private readonly WritingSystemManager _manager;
+        private readonly WritingSystemManager _manager = new();
+        private readonly HashSet<string> _settings;
         private readonly string[] _known;
 
-        public FileWritingSystems(WritingSystemManager manager, XElement languageProject)
+        public FileWritingSystems(XElement languageProject, string fwDataPath)
         {
-            _manager = manager;
+            _settings = SavedProjectFileCopier.CapturedFiles(fwDataPath)
+                .Where(file => file.Relative.StartsWith("WritingSystemStore/", StringComparison.Ordinal))
+                .Select(file => Path.GetFileNameWithoutExtension(file.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
             string[] Tags(string property) => languageProject.Element(property)?.Element("Uni")?.Value
                 .Split(' ', StringSplitOptions.RemoveEmptyEntries) ?? [];
             DefaultAnalysis = Tags("CurAnalysisWss").FirstOrDefault() ?? "en";
@@ -243,7 +269,12 @@ public static class MotifIssueFileReader
 
         public ITsString Empty() => TsStringUtils.EmptyString(GetHandle(DefaultAnalysis));
 
-        private void Register(string tag) => _manager.GetOrSet(tag, out _);
+        // A system the project keeps no settings for is left to LibLCM.
+        private void Register(string tag)
+        {
+            if (!_settings.Contains(tag)) throw new UnsureException();
+            _manager.GetOrSet(tag, out _);
+        }
 
         private XElement Registered(XElement element)
         {
@@ -252,7 +283,7 @@ public static class MotifIssueFileReader
         }
     }
 
-    // The same paths the project's own resolver writes for an open project.
+    // Mirrors ProjectPathResolver.PathOf; MotifIssueFileReaderTests compares the two.
     private sealed class FilePaths(ProjectFile file, FileWritingSystems writingSystems) : IProjectPathResolver
     {
         public Guid? Resolve(ProjectPath path, out IReadOnlyList<Guid> candidates) =>
@@ -293,7 +324,7 @@ public static class MotifIssueFileReader
                 var step = Name(at, "Name");
                 if (step.Length == 0) return ProjectPath.ForObject(guid);
                 segments.Insert(0, new ProjectPathSegment(step));
-                at = Guid.TryParse((string?)at.Attribute("ownerguid"), out var owner) ? file.Find(owner) : null;
+                at = file.OwnerOf(at);
             }
             if (at is null || ProjectFile.Class(at) != "CmPossibilityList" || Name(at, "Name").Length == 0)
                 return ProjectPath.ForObject(guid);

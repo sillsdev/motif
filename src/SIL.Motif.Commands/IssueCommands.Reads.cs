@@ -112,13 +112,13 @@ public static partial class IssueCommands
         {
             return ReadSavedTree(project);
         }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException)
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or ProjectSavingException)
         {
             return null;
         }
     }
 
-    // Only a file of another model version is loaded, so LibLCM reads it or says why it cannot.
+    // A file the direct reader is not sure of is loaded, so LibLCM reads it or says why it cannot.
     private static MotifIssueTree ReadSavedTree(ProjectLocator project)
     {
         try
@@ -146,6 +146,12 @@ public static partial class IssueCommands
         catch (ProjectStartupBusyException failure)
         {
             return CommandOutcome<TreeRead>.Refused(failure.ToRefusal());
+        }
+        catch (ProjectSavingException)
+        {
+            return CommandOutcome<TreeRead>.Refused(new Refusal(RefusalCodes.ChangeProjectSaving, FailureReason.Busy,
+                "FieldWorks is saving the project. Try again in a moment.",
+                new Dictionary<string, string>(StringComparer.Ordinal) { ["fwDataPath"] = located.Value!.FullFwDataPath }));
         }
     }
 
