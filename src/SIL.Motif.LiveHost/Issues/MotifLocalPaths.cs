@@ -105,22 +105,24 @@ public static class MotifLocalPaths
         {
             // A quote written as \" inside a JSON string closes the same way.
             var escaped = start > 1 && text[start - 2] == '\\';
+            int? close = null;
             for (var at = start; at < text.Length && Array.IndexOf(LineEnds, text[at]) < 0; at++)
             {
                 if (text[at] != quote || (quote == '\'' && at + 1 < text.Length && char.IsLetterOrDigit(text[at + 1]))) continue;
                 var slashes = 0;
                 while (at - slashes - 1 >= start && text[at - slashes - 1] == '\\') slashes++;
-                if (escaped) return slashes % 2 == 1 ? at - 1 : null;
-                return slashes % 2 == 0 ? at : null;
+                if (slashes % 2 == (escaped ? 1 : 0)) close = escaped ? at - 1 : at;
+                break;
             }
-            return null;
+            // Quotes that hold a second path are read as unquoted, so that neither path takes the other's words.
+            if (close is null || close <= limit) return close;
         }
-        if (whole) return text.TrimEnd().Length;
+        if (whole && limit == text.Length) return text.TrimEnd().Length;
         var end = text.IndexOfAny(UnquotedEnds, start);
-        if (end < 0) return text.Length;
+        end = Math.Min(end < 0 ? text.Length : end, limit);
         // A folder's name may hold spaces: with no file extension here, a later slash may belong to this path.
         var last = Separators.Split(text[start..end])[^1].TrimEnd('.', ',', ';', ':', ')', ']', '}', '!', '?');
-        if (Extension.IsMatch(last) || limit <= end) return end;
+        if (Extension.IsMatch(last) || limit == end) return end;
         var lineEnd = text.IndexOfAny(LineEnds, end, limit - end);
         return text.AsSpan(end, (lineEnd < 0 ? limit : lineEnd) - end).IndexOfAny('/', '\\') < 0 ? end : null;
     }

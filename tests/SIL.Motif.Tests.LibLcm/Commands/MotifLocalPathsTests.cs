@@ -21,6 +21,8 @@ public sealed class MotifLocalPathsTests
     [InlineData("open /home/zzme/zz.txt, and/or zz", "open zz.txt, and/or zz")]
     [InlineData("/export/home/zzme/zz", "zz")]
     [InlineData("/home/zzme/zzone.txt /home/zzme/zztwo.txt", "zzone.txt zztwo.txt")]
+    [InlineData("/home/zzme/zzone.txt,/home/zzme/zztwo.txt", "zzone.txt,zztwo.txt")]
+    [InlineData(@"""/home/zzme/zzone.txt;/home/zzme/zztwo.txt""", @"""zzone.txt;zztwo.txt""")]
     public void TheFolderOfALocalPathIsCutAndEveryOtherCharacterStays(string text, string cut) =>
         Assert.Equal(cut, Cut(text));
 
