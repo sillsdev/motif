@@ -2089,27 +2089,23 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ARetiredNonGoldReadingIsHeldAndWaivableButARetiredGoldReadingIsALossEvenWhenWaived(bool retireApprovedForm)
+    [InlineData(false, true, TrialGateState.Green)]
+    [InlineData(true, false, TrialGateState.Loss)]
+    [InlineData(true, true, TrialGateState.Green)]
+    public void ARetiredReadingHoldsUntilDeclaredLostAndASecondReadingWaiverDoesNotDeclareIt(bool retireApprovedForm,
+        bool declareLost, TrialGateState expected)
     {
         var waiver = new[] { "word\tdeclared on purpose" };
-        var seed = SeedRetireAndGain(signed: true, waiver, retireApprovedForm, approveForm: true, lost: waiver);
+        var seed = SeedRetireAndGain(signed: true, waiver, retireApprovedForm, approveForm: true,
+            lost: declareLost ? waiver : null);
         try
         {
             var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
             Assert.True(read.Succeeded, read.Refusal?.Message);
             var result = Assert.IsType<AvailableTrialResult>(read.Value);
-            if (retireApprovedForm)
-            {
-                Assert.Equal(TrialGateState.Loss, result.Gate!.State);
-                Assert.Contains("word", result.Report.Losses!.Words);
-            }
-            else
-            {
-                Assert.Equal(TrialGateState.Green, result.Gate!.State);
-                Assert.Equal(waiver, result.Report.HeldWaivedWords);
-            }
+            Assert.Equal(expected, result.Gate!.State);
+            if (expected == TrialGateState.Loss) Assert.Contains("word", result.Report.Losses!.Words);
+            else Assert.Equal(waiver, result.Report.HeldWaivedWords);
         }
         finally { Directory.Delete(seed.Root, recursive: true); }
     }
