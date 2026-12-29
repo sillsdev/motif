@@ -81,12 +81,15 @@ public sealed partial class TrialBaselineRowRepairTests
     {
         var proposal = NewProposal("checked");
         var request = new CheckRequest(_fwDataPath, proposal, ["gamma", "delta"], ["kappa"]);
+        // Slots no other test holds, so only FindsSlotsBusy decides whether a run waits.
+        using var invoker = new PanGlossInvoker(_parser,
+            new MachinePanGlossQueue(MachineScope.PanGlossSlots("check-" + Guid.NewGuid().ToString("N"))));
         var free = new OpenProjects();
         OpenProjects.WatchedForTests.Value = free;
-        var unhurried = CheckCommand.Run(request, _parser, CancellationToken.None);
+        var unhurried = CheckCommand.Run(request, _parser, CancellationToken.None, invoker);
         var busy = new OpenProjects { FindsSlotsBusy = true };
         OpenProjects.WatchedForTests.Value = busy;
-        var waited = CheckCommand.Run(request, _parser, CancellationToken.None);
+        var waited = CheckCommand.Run(request, _parser, CancellationToken.None, invoker);
 
         Assert.True(unhurried.Succeeded, unhurried.Refusal?.Message);
         Assert.True(waited.Succeeded, waited.Refusal?.Message);
