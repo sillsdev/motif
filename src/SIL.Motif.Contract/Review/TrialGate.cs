@@ -211,6 +211,21 @@ public sealed record TrialLosses(
     public TrialPartialLosses? PartialLosses { get; init; }
 
     /// <summary>
+    /// Readings lost from gold words that keep another reading, grouped by cause: the groups that hold the Trial and the
+    /// declared ones. Null on a report made before this was judged, which says nothing about such losses.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<TrialLostCause>? LostGoldReadings { get; init; }
+
+    /// <summary>The old and new readings of each word with a declared lost reading; absent when none was declared.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<TrialDeclaredReadings>? DeclaredLostReadings { get; init; }
+
+    /// <summary>What the declared lines name that matched no lost reading; absent when every line matched.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? UnmatchedLostReadingLines { get; init; }
+
+    /// <summary>
     /// The distinct spellings affected by any measured loss. A retirement row that matched no frozen expectation records
     /// a waived word's lost copy; it is not itself a confirmed loss and adds no word.
     /// </summary>

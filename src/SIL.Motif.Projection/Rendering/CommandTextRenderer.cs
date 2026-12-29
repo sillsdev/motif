@@ -445,6 +445,8 @@ public static class CommandTextRenderer
                 sb.AppendLine($"  gold words declared to gain a Reading: {string.Join(", ", declared.GoldDoubled.Select(row => row.Replace('\t', ' ')))}");
             if (declared.ExpectedCapped.Count > 0)
                 sb.AppendLine($"  expected-capped words (stopped on a parser budget, declared): {string.Join(", ", declared.ExpectedCapped)}");
+            foreach (var group in declared.LostReadings ?? [])
+                sb.AppendLine($"  lost readings declared ({group.Cause}, {group.WordCount} word(s)): {group.Reason}");
             if (declared.ExpectedWork is { } meantWork)
                 sb.AppendLine($"  rise in parser work declared: {meantWork}");
             foreach (var later in declared.LaterDeclarations ?? [])

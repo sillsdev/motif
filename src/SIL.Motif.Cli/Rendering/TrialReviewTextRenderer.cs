@@ -73,6 +73,18 @@ public static class TrialReviewTextRenderer
             foreach (var reading in losses.NewlyLostReadings)
                 text.AppendLine("Lost reading: " + reading.Word + "; " + reading.ReadingIdentity +
                     (reading.Count is { } copies ? "; " + copies + " lost, " + reading.RemainingReadingCount + " lexicon-backed remaining" : ""));
+            if (losses.LostGoldReadings is null)
+                text.AppendLine("Lost readings of gold words: not judged; this report was made before Motif recorded them.");
+            foreach (var group in losses.LostGoldReadings ?? [])
+                text.AppendLine($"Gold words that lost a reading ({group.Cause}): {group.WordCount}, approved reading lost on {group.ApprovedWordCount}; " +
+                    (group.Reason is { } why ? "declared: " + why : "holding") + " (" + Capped(group.Words) + ")");
+            foreach (var group in losses.LostGoldReadings?.Where(group => group.Reason is null) ?? [])
+                text.AppendLine(group.DeclarationLine(LostReadingCauses.ReasonPlaceholder));
+            foreach (var declared in losses.DeclaredLostReadings ?? [])
+                text.AppendLine($"Declared lost reading of {declared.Word}: before {string.Join(", ", declared.OldReadings)}; " +
+                    "after " + string.Join(", ", declared.NewReadings));
+            if (losses.UnmatchedLostReadingLines is { Count: > 0 } unmatched)
+                text.AppendLine("--expect-lost-reading lines that matched no lost reading: " + string.Join(", ", unmatched));
             if (losses.RetirementAttestation is { } attestation)
                 text.AppendLine("Retirement multiset of " + attestation.WaivedWords.Count + " waived word(s): " +
                     (attestation.Complete ? "complete" : "incomplete (" + string.Join(", ", attestation.Limitations) + ")") +

@@ -341,9 +341,34 @@
         "newlyLostReadings": { "type": "array", "items": { "$ref": "#/$defs/TrialLostReading" } },
         "omittedWords": { "type": "integer", "minimum": 0, "maximum": 9007199254740991, "description": "Words the two word lists leave out because the read bounded them." },
         "retirementAttestation": { "$ref": "#/$defs/TrialRetirementAttestation" },
-        "partialLosses": { "$ref": "#/$defs/TrialPartialLosses" }
+        "partialLosses": { "$ref": "#/$defs/TrialPartialLosses" },
+        "lostGoldReadings": { "type": "array", "items": { "$ref": "#/$defs/TrialLostCause" }, "description": "Readings lost from gold words that keep another, by cause. Absent on a report made before this was judged." },
+        "declaredLostReadings": { "type": "array", "items": { "$ref": "#/$defs/TrialDeclaredReadings" } },
+        "unmatchedLostReadingLines": { "type": "array", "items": { "type": "string" } }
       },
       "required": ["newNoParseWords", "newApprovedLossWords", "newlyLostReadings"],
+      "additionalProperties": false
+    },
+    "TrialDeclaredReadings": {
+      "type": "object",
+      "properties": {
+        "word": { "type": "string" },
+        "oldReadings": { "type": "array", "items": { "type": "string" } },
+        "newReadings": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["word", "oldReadings", "newReadings"],
+      "additionalProperties": false
+    },
+    "TrialLostCause": {
+      "type": "object",
+      "properties": {
+        "cause": { "type": "string" },
+        "wordCount": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "words": { "type": "array", "items": { "type": "string" } },
+        "approvedWordCount": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "reason": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+      },
+      "required": ["cause", "wordCount", "words", "approvedWordCount", "reason"],
       "additionalProperties": false
     },
     "TrialPartialLosses": {
@@ -4118,11 +4143,12 @@
     "TrialHold": {
       "type": "object",
       "properties": {
-        "kind": { "enum": ["lost-words", "unnamed-lost-words", "no-corpus-words", "no-baseline-parse", "max-words", "no-measured-words", "not-measured-cases", "run-interrupted", "changed-canary-words", "stopped-words", "stopped-cases", "uncomparable-canary-words", "held-words", "doubled-words", "unidentified-reading", "baseline-replaced", "gate-policy", "unjudged-open-words", "open-words", "parser-work", "dropped-grammar", "unchecked-grammar"] },
+        "kind": { "enum": ["lost-words", "unnamed-lost-words", "no-corpus-words", "no-baseline-parse", "max-words", "no-measured-words", "not-measured-cases", "run-interrupted", "changed-canary-words", "stopped-words", "stopped-cases", "uncomparable-canary-words", "held-words", "doubled-words", "unidentified-reading", "gate-policy", "unjudged-open-words", "open-words", "parser-work", "dropped-grammar", "unchecked-grammar", "lost-gold-readings"] },
         "count": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
         "words": { "type": "array", "items": { "type": "string" } },
         "remedy": { "type": "string" },
-        "waiver": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+        "waiver": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+        "causes": { "type": "array", "items": { "$ref": "#/$defs/TrialLostCause" } }
       },
       "required": ["kind", "count", "words", "remedy", "waiver"],
       "additionalProperties": false
@@ -4130,7 +4156,7 @@
     "TrialLaterDeclaration": {
       "type": "object",
       "properties": {
-        "kind": { "enum": ["loss", "gold-doubled", "expected-capped", "open", "expected-work"] },
+        "kind": { "enum": ["loss", "gold-doubled", "expected-capped", "open", "expected-work", "lost-reading"] },
         "declaredBy": { "type": "string" },
         "declaredUtc": { "type": "string" },
         "lines": { "type": "array", "items": { "type": "string" } },

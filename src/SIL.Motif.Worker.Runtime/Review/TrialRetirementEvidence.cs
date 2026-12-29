@@ -114,27 +114,9 @@ internal sealed class TrialPartialLossCounter
             return;
         }
 
-        var oldIds = old.Select(reading => reading.Signature!.Id).ToHashSet(StringComparer.Ordinal);
-        var currentIds = current.Select(reading => reading.Signature!.Id).ToHashSet(StringComparer.Ordinal);
-        var retired = old.Select(reading => reading.Signature!).Where(signature => !currentIds.Contains(signature.Id))
-            .OrderBy(signature => signature.Id, StringComparer.Ordinal).ToArray();
-        if (retired.Length == 0) return;
-
-        var added = current.Select(reading => reading.Signature!).Where(signature => !oldIds.Contains(signature.Id))
-            .ToList();
-        var hasUnpairedLoss = false;
-        foreach (var lost in retired)
-        {
-            var at = added.FindIndex(candidate => candidate.SenseFree().Id == lost.SenseFree().Id &&
-                ReadingDeltaBuilder.SensesKept(lost, candidate));
-            if (at < 0)
-            {
-                hasUnpairedLoss = true;
-                break;
-            }
-            added.RemoveAt(at);
-        }
-        if (hasUnpairedLoss) _words.Add(Key(item.Word));
+        if (LostReadingPairing.Unpaired([.. old.Select(reading => reading.Signature!)], [.. current.Select(reading => reading.Signature!)])
+            .Count > 0)
+            _words.Add(Key(item.Word));
     }
 
     internal TrialPartialLosses? Summary(IEnumerable<string> declaredWords)

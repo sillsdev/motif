@@ -150,7 +150,7 @@ public sealed class TrialGateEvidenceTests
 
         Assert.Empty(evidence.HeldWords);
         Assert.Empty(evidence.DoubledWords);
-        Assert.Empty(evidence.BaselineReplacedWords);
+        Assert.Empty(evidence.LostCauses([]).Causes);
         Assert.False(evidence.HoldIdentityUnavailable);
     }
 
@@ -173,20 +173,19 @@ public sealed class TrialGateEvidenceTests
             Row(Side.After, "k", false), Row(Side.After, "b", false), Row(Side.After, "c", false))));
 
     [Fact]
-    public void AGoldWordWhoseEveryReadingIsReplacedIsNotHeldNorUnidentifiedButNamedAsReplaced()
+    public void AGoldWordWhoseEveryReadingIsReplacedByMoreIsHeldForTheLossAndForTheSecondReading()
     {
         var evidence = new TrialGateEvidence();
         evidence.Add(Case("w", false, "reference", Row(Side.Before, "a", false), Row(Side.After, "b", false), Row(Side.After, "c", false)),
             new HashSet<string> { "set" });
-        Assert.Empty(evidence.HeldWords);
+        Assert.Equal(["w"], evidence.HeldWords);
         Assert.False(evidence.HoldIdentityUnavailable);
         Assert.Empty(evidence.HoldUndecidedWords);
-        Assert.Equal(["w"], evidence.BaselineReplacedWords);
     }
 
     // A V->N derivation replaces the Baseline reading, all signed.
     [Fact]
-    public void ADerivationThatReplacesTheOnlyBaselineReadingNamesTheWordAndIsNotUnidentified()
+    public void ADerivationThatReplacesTheOnlyBaselineReadingIsHeldAndNotUnidentified()
     {
         static ReadingRow Derived(Side side, string digest) =>
             new(digest, side, IdentityState.Exact, [new Morph(Ids("stem"), Ids("msa"), [], "", ""), new Morph(Ids("nag"), Ids("derivational-msa"), [], "", ""),
@@ -194,9 +193,8 @@ public sealed class TrialGateEvidenceTests
         var evidence = new TrialGateEvidence();
         evidence.Add(Case("Fylkajođiheaddji", false, "regression", Row(Side.Before, "old", false),
             Derived(Side.After, "n1"), Derived(Side.After, "n2"), Derived(Side.After, "n3")), new HashSet<string> { "set" });
-        Assert.Empty(evidence.HeldWords);
+        Assert.Equal(["Fylkajođiheaddji"], evidence.HeldWords);
         Assert.False(evidence.HoldIdentityUnavailable);
-        Assert.Equal(["Fylkajođiheaddji"], evidence.BaselineReplacedWords);
     }
 
     [Fact]
@@ -231,7 +229,7 @@ public sealed class TrialGateEvidenceTests
             new HashSet<string> { "set" });
 
         Assert.Equal(["gold-feat"], evidence.HeldWords);
-        Assert.Empty(evidence.BaselineReplacedWords);
+        Assert.Empty(evidence.LostCauses([]).Held);
         Assert.False(evidence.HoldIdentityUnavailable);
     }
 
@@ -420,5 +418,91 @@ public sealed class TrialGateEvidenceTests
             After = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Complete, Parsed = false },
         }, new HashSet<string> { "never", "gold" });
         Assert.Equal(["both"], evidence.Losses.Words);
+    }
+
+    private static string Canonical(int value) => SIL.Motif.Contract.Ids.CanonicalId.FromGuid(
+        new Guid(value, 0, 0, [1, 2, 3, 4, 5, 6, 7, 8])).Value;
+
+    // A stem and one affix; the sense ids of the affix are what a widened sense changes.
+    private static ReadingRow Affixed(Side side, int affix, int[]? senses = null, bool approved = false)
+    {
+        var listed = senses ?? [affix];
+        var signature = new ReadingSignature([
+            new ReadingMorpheme(Canonical(1), Canonical(2), [], ReadingSenseStatus.Resolved, Canonical(3), Canonical(4), null, true,
+                null, []),
+            new ReadingMorpheme(Canonical(affix), listed.Length == 1 ? Canonical(listed[0]) : null,
+                listed.Length == 1 ? [] : [.. listed.Select(Canonical)],
+                listed.Length == 1 ? ReadingSenseStatus.Resolved : ReadingSenseStatus.Ambiguous, Canonical(affix + 100),
+                Canonical(affix + 200), null, false, null, []),
+        ]);
+        return new(signature.Id, side, IdentityState.Exact,
+            signature.Morphemes.Select(m => new Morph(m.AllomorphId, m.MsaId, [], "", "")).ToArray(), true,
+            approved ? [Approval] : [], []) { Signature = signature };
+    }
+
+    private static TrialGateEvidence Gathered(params ReviewCaseDelta[] items)
+    {
+        var evidence = new TrialGateEvidence();
+        foreach (var item in items) evidence.Add(item, new HashSet<string> { "set" });
+        return evidence;
+    }
+
+    [Fact]
+    public void WordsThatLoseTheSameAllomorphAreOneCauseAndSayHowManyLostAnApprovedReading()
+    {
+        var lost = Gathered(
+            Case("a", true, Affixed(Side.Before, 10, approved: true), Affixed(Side.Before, 20), Affixed(Side.After, 20)),
+            Case("b", false, "reference", Affixed(Side.Before, 10), Affixed(Side.Before, 20), Affixed(Side.After, 30)))
+            .LostCauses([]);
+
+        var shared = lost.Causes[0];
+        Assert.Equal(("@allomorph:" + Canonical(210), 2L, 1L), (shared.Cause, shared.WordCount, shared.ApprovedWordCount));
+        Assert.Equal(["a", "b"], lost.Held);
+    }
+
+    [Fact]
+    public void DeclaringTheLostReadingLeavesTheSecondReadingHeld()
+    {
+        var evidence = Gathered(Case("a", false, "reference",
+            Affixed(Side.Before, 10), Affixed(Side.After, 20), Affixed(Side.After, 30)));
+
+        Assert.Empty(evidence.LostCauses([("a", "meant")]).Held);
+        Assert.Equal(["a"], evidence.HeldWords);
+    }
+
+    [Fact]
+    public void ADeclaredCauseCoversOnlyTheReadingsThatContainIt()
+    {
+        var lost = Gathered(Case("a", false, "reference",
+                Affixed(Side.Before, 10), Affixed(Side.Before, 20), Affixed(Side.Before, 30), Affixed(Side.After, 30)))
+            .LostCauses([("@entry:" + Canonical(10), "meant")]);
+
+        Assert.Equal(["a"], lost.Held);
+        Assert.Empty(lost.Covered);
+        Assert.Equal(["meant", null], lost.Causes.Select(group => group.Reason));
+    }
+
+    [Fact]
+    public void AWordLineCoversThatWordAloneAndALineThatMatchesNothingIsNamed()
+    {
+        var lost = Gathered(
+            Case("a", false, "reference", Affixed(Side.Before, 10), Affixed(Side.Before, 20), Affixed(Side.After, 20)),
+            Case("b", false, "reference", Affixed(Side.Before, 10), Affixed(Side.Before, 20), Affixed(Side.After, 20)))
+            .LostCauses([("a", "meant"), ("nowhere", "meant"), ("@msa:" + Canonical(999), "meant")]);
+
+        Assert.Equal(["a"], lost.Covered);
+        Assert.Equal(["b"], lost.Held);
+        Assert.Equal(["@msa:" + Canonical(999), "nowhere"], lost.Unmatched);
+        var declared = Assert.Single(lost.Declared);
+        Assert.Equal((2, 1), (declared.OldReadings.Count, declared.NewReadings.Count));
+    }
+
+    [Fact]
+    public void AReadingCarriedIntoAWidenedSenseIsNotLost()
+    {
+        var lost = Gathered(Case("a", false, "reference", Affixed(Side.Before, 10), Affixed(Side.After, 10, [10, 11])))
+            .LostCauses([]);
+
+        Assert.Empty(lost.Causes);
     }
 }

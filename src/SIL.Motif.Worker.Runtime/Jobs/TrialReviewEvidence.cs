@@ -444,6 +444,13 @@ public static class TrialReviewEvidence
         morphs.Count == 0 || morphs.Contains(ReadingAcceptance.Unresolved) ? ReadingAcceptance.Unresolved :
         ReadingAcceptance.LexiconBacked;
 
+    /// <summary>The entry and sense merges a change recorded while it ran.</summary>
+    internal static EntryMergeStep[] EntryMergesIn(IEnumerable<SIL.Motif.Model.Effects.ExpectedEffect> effects) => effects
+        .Where(effect => effect.Recorded is { } recorded && recorded.ValueKind == JsonValueKind.Object &&
+            recorded.TryGetProperty("entry", out _))
+        .Select(effect => ToEntryMergeStep(effect.Recorded!.Value))
+        .ToArray();
+
     internal static EntryMergeStep ToEntryMergeStep(JsonElement step)
     {
         Dictionary<string, string> Table(string name) => step.TryGetProperty(name, out var table) &&

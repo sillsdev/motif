@@ -609,7 +609,8 @@ public static class Trials
         {
             WordScope = wordScope,
             Population = WordPopulation.ForTrial(wordScope, TrialSampleKind.IsWorkingSet(input.Sample), measuredWords,
-                TrialDeclaredWords.Of(input.ExpectedLosses, input.ExpectedGoldDoubled, input.ExpectedCapped, input.ExpectedGain, input.ExpectedOpen).Count,
+                TrialDeclaredWords.Of(input.ExpectedLosses, input.ExpectedGoldDoubled, input.ExpectedCapped, input.ExpectedGain, input.ExpectedOpen,
+            input.ExpectedLostReadings).Count,
                 input.DefaultSelection?.ExcludedTextIds),
             Label = label,
             AnswersDigest = SIL.Motif.Contract.Model.AnswerOperations.Records(proposal).Count > 0 ? SIL.Motif.Contract.Model.AnswerOperations.Digest(proposal) : null,

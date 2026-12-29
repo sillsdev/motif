@@ -41,8 +41,21 @@ public sealed class TrialGateReasonTextTests
         ("held", f => f with { Report = f.Report with { HeldWords = [.. Enumerable.Range(10, 25).Select(i => "h" + i)] } }),
         ("unidentified", f => Limit(f, TrialGateEvaluation.HoldIdentityUnavailable,
             TrialGateEvaluation.IdentityUnavailableReason(["i"]), ["i"])),
-        ("replaced", f => Limit(f, TrialGateEvaluation.BaselineReplaced,
-            TrialGateEvaluation.BaselineReplacedReason(["r"]), ["r"])),
+        ("lost-reading", f => f with
+        {
+            Words = f.Words with { LostReadingWords = ["r", "s"] },
+            Report = f.Report with
+            {
+                Losses = new TrialLosses([], [], [])
+                {
+                    LostGoldReadings =
+                    [
+                        new TrialLostCause("@allomorph:a1", 2, ["r", "s"], 1, null),
+                        new TrialLostCause("@msa:m1", 1, ["r"], 0, "meant"),
+                    ],
+                },
+            },
+        }),
         ("policy", f => f with { Words = f.Words with { PolicyReason = "The project's declared gain gate holds this Trial." } }),
         ("policy-fresh", f => f with { Words = f.Words with { PolicyReason = "A set is wrong, then run a fresh Trial." } }),
         ("unjudged", f => f with { Words = f.Words with { UnjudgedOpenWords = ["slow"] } }),
@@ -62,9 +75,9 @@ public sealed class TrialGateReasonTextTests
     [
         "lost open held doubled changed-canary no-row",
         "no-text changed-canary uncomparable unjudged policy",
-        "policy-fresh unjudged replaced",
+        "policy-fresh unjudged lost-reading",
         "no-words not-measured interrupted stopped",
-        "stopped-budget stopped uncomparable held unidentified replaced policy unjudged open doubled work",
+        "stopped-budget stopped uncomparable held unidentified lost-reading policy unjudged open doubled work",
         string.Join(' ', Holds.Select(hold => hold.Name)),
     ];
 
@@ -89,7 +102,7 @@ public sealed class TrialGateReasonTextTests
 
         var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
         // An assertion on the two strings would cut both off before the end.
-        Assert.True(hash == "6a2d32ee4c3e35a4927b062e8e2b339bf32062886723110117f630c221f25ce1",
+        Assert.True(hash == "f2769908fe28bca10df3ffb2e8dc83c27a0a23503ce71948cc5e6f46f5fde177",
             "The pair texts now hash to " + hash);
     }
 
@@ -114,18 +127,21 @@ public sealed class TrialGateReasonTextTests
     [Fact]
     public void EveryKindTheReportCanHaveIsTypedWithItsCountAndASampleOfWords()
     {
-        var gate = Gate(string.Join(' ', Holds.Select(hold => hold.Name).Where(name => name is not ("lost" or "lost-expected" or "no-words"))));
+        var gate = Gate(string.Join(' ', Holds.Select(hold => hold.Name).Where(name => name is not ("lost" or "lost-expected" or "no-words" or "lost-reading"))));
         var held = gate.Holds!.Single(hold => hold.Kind == TrialHoldKind.HeldWords);
 
         Assert.Equal(Enum.GetValues<TrialHoldKind>().Except(
                 [TrialHoldKind.LostWords, TrialHoldKind.NoMeasuredWords, TrialHoldKind.StoppedWords, TrialHoldKind.DroppedGrammar,
-                    TrialHoldKind.UncheckedGrammar]),
+                    TrialHoldKind.UncheckedGrammar, TrialHoldKind.LostGoldReadings]),
             gate.Holds!.Select(hold => hold.Kind).Order());
         Assert.Equal(25, held.Count);
         Assert.Equal(TrialGateEvaluation.MaxNamedHeldWords, held.Words.Count);
         Assert.Equal("--expect-gold-doubled", held.Waiver);
         Assert.Equal(TrialHoldKind.LostWords, Assert.Single(Gate("lost").Holds!).Kind);
         Assert.Equal(TrialHoldKind.NoMeasuredWords, Assert.Single(Gate("no-words").Holds!).Kind);
+        // A report that judges lost readings names its losses, so this kind never sits beside unnamed lost words.
+        var lostReading = Assert.Single(Gate("lost-reading").Holds!);
+        Assert.Equal((TrialHoldKind.LostGoldReadings, "--expect-lost-reading"), (lostReading.Kind, lostReading.Waiver));
         Assert.Equal("--expect-capped", Assert.Single(Gate("stopped-budget").Holds!).Waiver);
         Assert.Null(Assert.Single(Gate("stopped").Holds!).Waiver);
     }

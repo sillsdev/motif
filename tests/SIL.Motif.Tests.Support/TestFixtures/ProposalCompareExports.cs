@@ -30,6 +30,9 @@ public static class ProposalCompareExports
     public sealed record FormSpec(string Form, int[] Before, int[] After, string? WritingSystemId = "ws",
         bool Dispatched = true, bool Complete = true)
     {
+        /// <summary>The reading numbers of the word's lowercase form on each side, when the Trial parsed it too.</summary>
+        public (int[] Before, int[] After)? Lowercase { get; init; }
+
         /// <summary>Real Reading signatures for the before side, replacing the numbered ones when set.</summary>
         public IReadOnlyList<ReadingSignature>? BeforeSignatures { get; init; }
 
@@ -50,6 +53,9 @@ public static class ProposalCompareExports
 
         /// <summary>The exact stored rows of both sides, replacing all the above; a null side holds no row for the word.</summary>
         public (AssessedWord? Before, AssessedWord? After)? Rows { get; init; }
+
+        /// <summary>The stored lowercase-form rows that go with <see cref="Rows"/>.</summary>
+        public (ParseWordEvidence[] Before, ParseWordEvidence[] After)? LowercaseRows { get; init; }
     }
 
     /// <summary>Records the project's current Baseline as the one <see cref="AddTrial"/> measures with the same fill.</summary>
@@ -94,7 +100,7 @@ public static class ProposalCompareExports
         IReadOnlyList<string>? expectedCapped = null, Func<FrozenReviewInputs, FrozenReviewInputs>? freeze = null,
         IReadOnlyList<string>? canaryWords = null,
         SIL.Motif.Contract.Responses.TrialAffected? affected = null, IReadOnlyList<string>? expectedOpen = null,
-        string? expectedWork = null)
+        string? expectedWork = null, IReadOnlyList<string>? expectedLostReadings = null)
     {
         proposalId ??= CanonicalId.Mint("proposal/").Value;
         jobId ??= "job/" + Guid.NewGuid().ToString("D");
@@ -116,6 +122,7 @@ public static class ProposalCompareExports
             ExpectedCapped = expectedCapped,
             ExpectedOpen = expectedOpen,
             ExpectedWork = expectedWork,
+            ExpectedLostReadings = expectedLostReadings,
             Affected = affected ?? (frozenAffected ? ReviewAcceptanceFixture.SampleAffected : null),
             Canary = frozenAffected ? ReviewAcceptanceFixture.SampleCanary : null,
             CanaryList = canaryWords is null ? null : SIL.Motif.Worker.Jobs.JobWordLists.Store(database, canaryWords),
@@ -217,8 +224,10 @@ public static class ProposalCompareExports
                 {
                     if (before is not null) beforeWords.Add(before);
                     if (after is not null) afterWords.Add(after);
-                    beforeObs.Add(new TrialReviewObservation(caseKey, spec.Form, before?.Outcome ?? "not-measured", before?.Morphology));
-                    afterObs.Add(new TrialReviewObservation(caseKey, spec.Form, after?.Outcome ?? "not-measured", after?.Morphology));
+                    beforeObs.Add(new TrialReviewObservation(caseKey, spec.Form, before?.Outcome ?? "not-measured", before?.Morphology)
+                        { ExpandedForms = spec.LowercaseRows?.Before });
+                    afterObs.Add(new TrialReviewObservation(caseKey, spec.Form, after?.Outcome ?? "not-measured", after?.Morphology)
+                        { ExpandedForms = spec.LowercaseRows?.After });
                     continue;
                 }
                 var bEvidence = BuildEvidence(spec, spec.Before, spec.BeforeSignatures, withoutSignature: false);
@@ -234,8 +243,12 @@ public static class ProposalCompareExports
                     var aOutcome = !spec.Complete ? "capped" : spec.AfterCapped ? "capped" : aEvidence.Analyses.Count > 0 ? "analysed" : "no-analysis";
                     beforeWords.Add(new AssessedWord(spec.Form, bOutcome, []) { Morphology = bEvidence });
                     afterWords.Add(new AssessedWord(spec.Form, aOutcome, []) { Morphology = aEvidence });
-                    beforeObs.Add(new TrialReviewObservation(caseKey, spec.Form, bOutcome, bEvidence));
-                    afterObs.Add(new TrialReviewObservation(caseKey, spec.Form, aOutcome, aEvidence));
+                    ParseWordEvidence[]? Lower(int[]? numbers) => numbers is null ? null :
+                        [BuildEvidence(spec with { Form = spec.Form.ToLowerInvariant() }, numbers, null, withoutSignature: false)];
+                    beforeObs.Add(new TrialReviewObservation(caseKey, spec.Form, bOutcome, bEvidence)
+                        { ExpandedForms = Lower(spec.Lowercase?.Before) });
+                    afterObs.Add(new TrialReviewObservation(caseKey, spec.Form, aOutcome, aEvidence)
+                        { ExpandedForms = Lower(spec.Lowercase?.After) });
                 }
                 else
                 {

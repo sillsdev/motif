@@ -762,6 +762,244 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
             : planned)],
     };
 
+    private static TrialLostCause[] Holding(AvailableTrialResult result) =>
+        [.. result.Report.Losses!.LostGoldReadings!.Where(group => group.Reason is null)];
+
+    [Theory]
+    [InlineData(new[] { 1 })]
+    [InlineData(new[] { 1, 3 })]
+    public void AGoldWordThatLosesAReadingAndKeepsAnotherHoldsEvenAtAnEqualCount(int[] after)
+    {
+        using var fixture = new SqliteProjectFixture();
+        var report = ReadHeld(fixture.Project, PublishGold(fixture.Project, Word("w", [1, 2], after)));
+
+        var hold = Assert.Single(report.Report.Gate!.Holds!, item => item.Kind == TrialHoldKind.LostGoldReadings);
+        Assert.Equal("--expect-lost-reading", hold.Waiver);
+        var cause = Assert.Single(hold.Causes!);
+        Assert.Equal((1L, 0L), (cause.WordCount, cause.ApprovedWordCount));
+        Assert.Equal(["w"], cause.Words);
+        Assert.Contains(cause.Cause + "\t<reason>", report.Report.Gate.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ALostReadingHoldsForAWordOfAFrozenGoldSetTheGateDoesNotName()
+    {
+        var report = ReportOf([Word("w", [1, 2], [1])], Gold("w"));
+
+        var hold = Assert.Single(report.Report.Gate!.Holds!, item => item.Kind == TrialHoldKind.LostGoldReadings);
+        Assert.Equal(["w"], hold.Words);
+    }
+
+    [Fact]
+    public void ACapitalisedGoldWordLosesTheReadingItsLowercaseFormLoses()
+    {
+        var report = ReportOf([Word("Alpha", [], []) with { Lowercase = ([1, 2], [1]) }], Gold("Alpha"));
+
+        var hold = Assert.Single(report.Report.Gate!.Holds!, item => item.Kind == TrialHoldKind.LostGoldReadings);
+        Assert.Equal(["Alpha"], hold.Words);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AReadingCarriedIntoAMergedEntryIsNotLost(bool merged)
+    {
+        using var fixture = new SqliteProjectFixture();
+        var (from, into) = (TrialReadingDeltaTests.Sig(1).Morphemes[0], TrialReadingDeltaTests.Sig(2).Morphemes[0]);
+        var step = JsonSerializer.SerializeToElement(new
+        {
+            entry = from.EntryId, into = into.EntryId,
+            msas = new Dictionary<string, string> { [from.MsaId!] = into.MsaId! },
+            allomorphs = new Dictionary<string, string> { [from.AllomorphId!] = into.AllomorphId! },
+            senses = new { },
+        });
+        var proposal = "";
+        var result = ProjectStoreCommand.Run<string>(fixture.Project, MotifProductVersion.CurrentText, (database, located) =>
+        {
+            proposal = ProposalCompareExports.AddTrial(database, located, [Word("w", [1, 3], [2, 3])], jobId: "job/held",
+                freeze: Gold("w"), entryMerges: merged ? [step] : null);
+            ProposalCompareExports.RecordCurrentBaseline(database, located);
+            return CommandOutcome<string>.Success("");
+        });
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+
+        var losses = ReadHeld(fixture.Project, proposal).Report.Losses!.LostGoldReadings!;
+
+        Assert.Equal(merged ? 0 : 1, losses.Count);
+    }
+
+    [Theory]
+    [InlineData(true, true, new[] { 1 }, true)]
+    [InlineData(true, true, new[] { 1, 2 }, false)]
+    [InlineData(true, false, new[] { 1 }, true)]
+    [InlineData(false, true, new[] { 1 }, true)]
+    public void AGoldWordRejectedAsWrittenIsJudgedThroughItsLowercaseForm(bool before, bool after, int[] kept, bool held)
+    {
+        var report = ReportOf([Word("Alpha", [], []) with
+        {
+            BeforeRejected = before, AfterRejected = after, Lowercase = ([1, 2], kept),
+        }], Gold("Alpha"));
+
+        Assert.Equal(held ? new[] { "Alpha" } : [], Holding(report).SelectMany(cause => cause.Words).Distinct());
+    }
+
+    [Fact]
+    public void AParseThatHitItsLimitStaysUnknownWhateverTheLowercaseFormGives()
+    {
+        var report = ReportOf([Word("Alpha", [], []) with
+        {
+            BeforeRejected = true, AfterCapped = true, Lowercase = ([1, 2], [1]),
+        }], Gold("Alpha"));
+
+        Assert.Empty(Holding(report));
+        Assert.NotEqual(TrialGateState.Green, report.Report.Gate!.State);
+    }
+
+    [Fact]
+    public void ACapitalisedGoldWordWhoseLowercaseFormLosesEveryReadingIsALostWord()
+    {
+        var report = ReportOf([Word("Alpha", [], []) with { Lowercase = ([1, 2], []) }], Gold("Alpha"));
+
+        Assert.Equal(["Alpha"], report.Report.Losses!.NewNoParseWords);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnApprovedReadingCarriedIntoAMergedEntryIsNotAnApprovedLoss(bool merged)
+    {
+        using var fixture = new SqliteProjectFixture();
+        var (from, into) = (TrialReadingDeltaTests.Sig(1).Morphemes[0], TrialReadingDeltaTests.Sig(2).Morphemes[0]);
+        static string Stored(string id) => CanonicalId.TryParse(id, out var parsed, out _) ? parsed.ToGuid().ToString("D") : id;
+        var approved = new ReviewAssertion("approved", "reading",
+            new ApprovedMorphology([new ApprovedMorph(Stored(from.AllomorphId!), Stored(from.MsaId!), null, [])]),
+            ReferenceAuthority.Human, "actor", "1", true, false, true, []);
+        var step = JsonSerializer.SerializeToElement(new
+        {
+            entry = from.EntryId, into = into.EntryId,
+            msas = new Dictionary<string, string> { [from.MsaId!] = into.MsaId! },
+            allomorphs = new Dictionary<string, string> { [from.AllomorphId!] = into.AllomorphId! },
+            senses = new { },
+        });
+        var proposal = "";
+        var result = ProjectStoreCommand.Run<string>(fixture.Project, MotifProductVersion.CurrentText, (database, located) =>
+        {
+            proposal = ProposalCompareExports.AddTrial(database, located, [Word("w", [1], [2])], jobId: "job/held",
+                freeze: inputs => inputs with { Cases = [.. inputs.Cases.Select(item => item with { Assertions = [approved] })] },
+                entryMerges: merged ? [step] : null);
+            ProposalCompareExports.RecordCurrentBaseline(database, located);
+            return CommandOutcome<string>.Success("");
+        });
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+
+        var losses = ReadHeld(fixture.Project, proposal).Report.Losses!;
+
+        Assert.Equal(merged ? [] : new[] { "w" }, losses.NewApprovedLossWords);
+    }
+
+    [Fact]
+    public void ALaterReasonForACauseReplacesTheOneGivenWhenTheTrialStarted()
+    {
+        using var first = new SqliteProjectFixture();
+        var cause = Assert.Single(Holding(ReadHeld(first.Project, PublishGold(first.Project, Word("w", [1, 2], [1]))))).Cause;
+        using var fixture = new SqliteProjectFixture();
+        DeclareSets(fixture.Project, 1);
+        var proposal = Publish(fixture.Project, [Word("w", [1, 2], [1]), Word("same", [9], [9])], freeze: true,
+            lost: [cause + "\tfirst"]);
+        var file = Path.Combine(fixture.Root, "lost.txt");
+        File.WriteAllLines(file, [cause + "\tsecond"]);
+
+        var refreshed = ProposalTrialReads.Run(
+            new ProposalTrialRequest(fixture.Project, proposal, RefreshReport: true, ExpectLostReading: file), TestActors.Person);
+
+        Assert.True(refreshed.Succeeded, refreshed.Refusal?.Message);
+        var declared = Assert.Single(ReadHeld(fixture.Project, proposal).Report.Losses!.LostGoldReadings!);
+        Assert.Equal("second", declared.Reason);
+    }
+
+    [Fact]
+    public void LinesThatMatchedNothingAreCountedAndNamedInTheSummary()
+    {
+        using var fixture = new SqliteProjectFixture();
+        var proposal = PublishGold(fixture.Project, Word("w", [1, 2], [1]));
+        var file = Path.Combine(fixture.Root, "lost.txt");
+        File.WriteAllLines(file, Enumerable.Range(10, 7).Select(number => "nothing" + number + "\ta reason"));
+
+        var refreshed = ProposalTrialReads.Run(
+            new ProposalTrialRequest(fixture.Project, proposal, RefreshReport: true, ExpectLostReading: file), TestActors.Person);
+
+        Assert.True(refreshed.Succeeded, refreshed.Refusal?.Message);
+        var unmatched = JsonNode.Parse(refreshed.Value!.Json)!["unmatchedLostReadingLines"];
+        Assert.NotNull(unmatched);
+        Assert.Equal(7, unmatched["count"]!.GetValue<int>());
+        Assert.Equal(["nothing10", "nothing11", "nothing12", "nothing13", "nothing14"],
+            unmatched["first"]!.AsArray().Select(item => item!.GetValue<string>()));
+    }
+
+    [Fact]
+    public void ALostReadingOfAWordOutsideTheGoldWordsHoldsNothing()
+    {
+        var report = ReportOf([Word("w", [1, 2], [1])], inputs => inputs);
+
+        Assert.Equal(TrialGateState.Green, report.Report.Gate!.State);
+        Assert.Empty(report.Report.Losses!.LostGoldReadings!);
+    }
+
+    [Fact]
+    public void OneDeclaredCauseClearsEveryWordThatLostItAndNoOtherCauseAndNoLostWord()
+    {
+        using var fixture = new SqliteProjectFixture();
+        var proposal = PublishGold(fixture.Project,
+            Word("one", [1, 2], [1]), Word("two", [3, 2], [3]), Word("other", [1, 4], [1]), Word("gone", [2], []));
+        var first = ReadHeld(fixture.Project, proposal);
+        var shared = Assert.Single(Holding(first), group => group.WordCount == 2);
+        Assert.Equal(["one", "two"], shared.Words);
+        var file = Path.Combine(fixture.Root, "lost.txt");
+        File.WriteAllLines(file, [shared.DeclarationLine("the affix is retired")]);
+
+        var refreshed = ProposalTrialReads.Run(
+            new ProposalTrialRequest(fixture.Project, proposal, RefreshReport: true, ExpectLostReading: file), TestActors.Person);
+
+        Assert.True(refreshed.Succeeded, refreshed.Refusal?.Message);
+        var report = ReadHeld(fixture.Project, proposal);
+        Assert.Equal(["other"], Assert.Single(Holding(report)).Words);
+        var declared = Assert.Single(report.Report.Losses!.LostGoldReadings!, group => group.Reason is not null);
+        Assert.Equal(("the affix is retired", 2L), (declared.Reason, declared.WordCount));
+        Assert.Equal(TrialGateState.Loss, report.Report.Gate!.State);
+        Assert.Equal(["gone"], report.Report.Gate.UnexpectedLosses);
+    }
+
+    [Fact]
+    public void ALineThatNamesNoCauseIsRefused()
+    {
+        using var fixture = new SqliteProjectFixture();
+        var proposal = PublishGold(fixture.Project, Word("w", [1, 2], [1]));
+        var file = Path.Combine(fixture.Root, "lost.txt");
+        File.WriteAllLines(file, ["w\t<reason>"]);
+
+        var refused = ProposalTrialReads.Run(
+            new ProposalTrialRequest(fixture.Project, proposal, RefreshReport: true, ExpectLostReading: file), TestActors.Person);
+
+        Assert.False(refused.Succeeded);
+        Assert.Contains("--expect-lost-reading line 1", refused.Refusal!.Message, StringComparison.Ordinal);
+        Assert.Contains("Example line: walked\t", refused.Refusal.Message, StringComparison.Ordinal);
+    }
+
+    // The declared set's own word is measured too, so only the change under test can hold.
+    private static string PublishGold(string project, params ProposalCompareExports.FormSpec[] forms)
+    {
+        DeclareSets(project, 1);
+        return Publish(project, [.. forms, Word("same", [9], [9])], freeze: true);
+    }
+
+    private static AvailableTrialResult ReadHeld(string project, string proposal)
+    {
+        var read = TrialReviewReads.ReadJobAfterWait(project, MotifProductVersion.CurrentText, proposal, "job/held",
+            TimeSpan.FromMinutes(1));
+        Assert.True(read.Succeeded, read.Refusal?.Message);
+        return Assert.IsType<AvailableTrialResult>(read.Value);
+    }
+
     private static Func<FrozenReviewInputs, FrozenReviewInputs> Approved(string word) => inputs => inputs with
     {
         Cases = [.. inputs.Cases.Select(planned => planned.Word == word
@@ -834,13 +1072,13 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
     private static string Publish(string project, ProposalCompareExports.FormSpec[] forms, string[]? canary = null,
         TrialAffected? affected = null, bool freeze = false,
         Func<FrozenReviewInputs, FrozenReviewInputs>? memberships = null, string[]? open = null, string[]? capped = null,
-        string[]? doubled = null, string? work = null)
+        string[]? doubled = null, string? work = null, string[]? lost = null)
     {
         var proposal = "";
         var result = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, located) =>
         {
             proposal = ProposalCompareExports.AddTrial(database, located, forms, jobId: "job/held", canaryWords: canary,
-                affected: affected, expectedOpen: open, expectedCapped: capped, expectedGoldDoubled: doubled, expectedWork: work, freeze: freeze
+                affected: affected, expectedOpen: open, expectedCapped: capped, expectedGoldDoubled: doubled, expectedWork: work, expectedLostReadings: lost, freeze: freeze
                     ? inputs => WithDeclaredSets(located, inputs)
                     : memberships);
             ProposalCompareExports.RecordCurrentBaseline(database, located);

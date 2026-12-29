@@ -21,6 +21,7 @@ internal static class StoreCarryDeclarations
         ("expectedGain", Gain),
         ("expectedOpen", TrialDeclarationKinds.Open),
         ("expectedWork", TrialDeclarationKinds.ExpectedWork),
+        ("expectedLostReadings", TrialDeclarationKinds.LostReading),
     ];
 
     private const string Gain = "gain";
@@ -159,7 +160,7 @@ internal static class StoreCarryDeclarations
             SELECT TrialJobId, ProposalId, MIN(CreatedUtc) OVER (PARTITION BY TrialJobId),
                 CASE WHEN json_valid(SummaryJson) THEN json_extract(SummaryJson, '$.laterDeclarations',
                     '$.lossDeclarations', '$.gate.expectedLosses', '$.expectedCappedWords', '$.heldWaivedWords',
-                    '$.gainTargets', '$.openWaivedWords', '$.expectedWorkReason', '$.unusedWorkReason') END
+                    '$.gainTargets', '$.openWaivedWords', '$.expectedWorkReason', '$.unusedWorkReason', '$.losses.lostGoldReadings') END
             FROM old.ReviewReports WHERE ProposalId IN ({OpenProposals})
             ORDER BY TrialJobId, COALESCE(json_extract({summary}, '$.judgedUtc'), CreatedUtc) DESC, ReportId DESC;
             """;
@@ -236,6 +237,10 @@ internal static class StoreCarryDeclarations
         Add(TrialDeclarationKinds.GoldDoubled, Strings(root[4]), Since(TrialDeclarationKinds.GoldDoubled));
         Add(TrialDeclarationKinds.Open, Strings(root[6]), Since(TrialDeclarationKinds.Open));
         Add(TrialDeclarationKinds.ExpectedWork, Reason(root[7]).Concat(Reason(root[8])), Since(TrialDeclarationKinds.ExpectedWork));
+        if (root[9].ValueKind != JsonValueKind.Null)
+            Add(TrialDeclarationKinds.LostReading, root[9].Deserialize<IReadOnlyList<TrialLostCause>>(ReviewJson.Options)!
+                .Where(group => group.Reason is not null).Select(group => group.DeclarationLine(group.Reason!)),
+                Since(TrialDeclarationKinds.LostReading));
         if (root[5].ValueKind != JsonValueKind.Null)
             note.Add(Gain, root[5].Deserialize<IReadOnlyList<GainTarget>>(ReviewJson.Options)!
                 .Select(target => target.Word), AtStart, date);
@@ -266,6 +271,7 @@ internal static class StoreCarryDeclarations
         Gain => "Expected gains (--expect-gain)",
         TrialDeclarationKinds.Open => "Words meant to stay without a reading (--expect-open)",
         TrialDeclarationKinds.ExpectedWork => "Why parser work was meant to rise (--expect-work)",
+        TrialDeclarationKinds.LostReading => "Causes of lost readings meant to happen (--expect-lost-reading)",
         _ => kind,
     };
 

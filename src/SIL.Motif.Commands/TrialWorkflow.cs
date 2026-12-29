@@ -219,7 +219,8 @@ public static class TrialWorkflow
             request.ExpectedGoldDoubled is not { Count: > 0 } &&
             request.ExpectedCapped is not { Count: > 0 } &&
             request.ExpectedGain is not { Count: > 0 } &&
-            request.ExpectedOpen is not { Count: > 0 })
+            request.ExpectedOpen is not { Count: > 0 } &&
+            request.ExpectedLostReadings is not { Count: > 0 })
             return CommandOutcome<EnqueueTrialRequest>.Success(request);
         var index = SIL.Motif.Commands.Queries.ScriptSpellingLookup.ReadIndex(request.FwDataPath);
         if (index.IsEmpty) return CommandOutcome<EnqueueTrialRequest>.Success(request);
@@ -233,12 +234,15 @@ public static class TrialWorkflow
         if (!rGain.Succeeded) return CommandOutcome<EnqueueTrialRequest>.Refused(rGain.Refusal!);
         var rOpen = SIL.Motif.Commands.Queries.ScriptSpellingLookup.ResolveWordLines(index, request.ExpectedOpen);
         if (!rOpen.Succeeded) return CommandOutcome<EnqueueTrialRequest>.Refused(rOpen.Refusal!);
+        var rLost = SIL.Motif.Commands.Queries.ScriptSpellingLookup.ResolveLostReadingLines(index, request.ExpectedLostReadings);
+        if (!rLost.Succeeded) return CommandOutcome<EnqueueTrialRequest>.Refused(rLost.Refusal!);
         return CommandOutcome<EnqueueTrialRequest>.Success(request with
         {
             ExpectedLosses = rLoss.Value,
             ExpectedGoldDoubled = rGold.Value,
             ExpectedCapped = rCapped.Value,
             ExpectedGain = rGain.Value,
+            ExpectedLostReadings = rLost.Value,
             ExpectedOpen = rOpen.Value,
         });
     }

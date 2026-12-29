@@ -100,9 +100,11 @@ public sealed record UnboundBeforeRun(
 /// <param name="ExpectedCapped">The declared words that stopped on a parser budget (work or memory limit) and were let through (expected-capped).</param>
 /// <param name="ExpectedOpen">The words declared as meant to stay without a reading, each as the word, a tab and the reason; null when none.</param>
 /// <param name="ExpectedWork">The declared reason for parser work above the limit; null when nothing needed one.</param>
+/// <param name="LostReadings">The declared causes of lost gold-word readings, each with its number of words; null when none.</param>
 /// <param name="Digest">A digest of the report digest and every declared set; the same value is saved in the Receipt.</param>
 /// <param name="LaterDeclarations">What was declared after the Trial finished, and by whom; null when nothing was.</param>
 public sealed record DeclaredSetsEcho(string ReportId, string ReportDigest, IReadOnlyList<string> ExpectedLosses,
     IReadOnlyList<string> GoldDoubled, IReadOnlyList<string> ExpectedCapped, string Digest,
     IReadOnlyList<SIL.Motif.Contract.Review.TrialLaterDeclaration>? LaterDeclarations = null,
-    IReadOnlyList<string>? ExpectedOpen = null, string? ExpectedWork = null);
+    IReadOnlyList<string>? ExpectedOpen = null, string? ExpectedWork = null,
+    IReadOnlyList<SIL.Motif.Contract.Review.TrialLostCause>? LostReadings = null);

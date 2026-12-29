@@ -114,6 +114,9 @@ public sealed record TrialJobInput(
     public string? ExpectedWork { get; init; }
 
     /// <summary>The words the author expects to stop on a parser budget (work or memory limit), frozen when this Trial was queued.</summary>
+    [JsonPropertyName("expectedLostReadings"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? ExpectedLostReadings { get; init; }
+
     [JsonPropertyName("expectedCapped"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? ExpectedCapped { get; init; }
 
@@ -437,11 +440,7 @@ internal sealed class TrialJobHandler
         }
         public void BindEntryMerges(IEnumerable<SIL.Motif.Model.Effects.ExpectedEffect> effects)
         {
-            var merges = effects
-                .Where(effect => effect.Recorded is { } recorded && recorded.ValueKind == JsonValueKind.Object &&
-                    recorded.TryGetProperty("entry", out _))
-                .Select(effect => TrialReviewEvidence.ToEntryMergeStep(effect.Recorded!.Value))
-                .ToArray();
+            var merges = TrialReviewEvidence.EntryMergesIn(effects);
             if (merges.Length > 0)
                 Ledger = Ledger with { EntryMerges = merges };
         }

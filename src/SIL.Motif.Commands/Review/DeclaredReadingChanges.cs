@@ -57,6 +57,17 @@ public sealed class DeclaredReadingChanges
     /// <summary>The key a word is matched by: its NFD form, so a precomposed and a decomposed spelling are one word.</summary>
     public static string Key(string word) => word.Normalize(NormalizationForm.FormD);
 
+    /// <summary>The cause and reason lines of an <c>--expect-lost-reading</c> file, or why it cannot be read.</summary>
+    public static (IReadOnlyList<string>? Lines, string? Problem) ReadLostReadings(string path)
+    {
+        if (!File.Exists(path)) return (null, "--expect-lost-reading names a file that exists.");
+        // The whole file is judged, so an error names the line as an editor numbers it.
+        var written = File.ReadAllLines(path);
+        if (LostReadingCauses.Parse(written).Error is { } error) return (null, error);
+        var lines = written.Where(line => !string.IsNullOrWhiteSpace(line)).ToArray();
+        return lines.Length > 0 ? (lines, null) : (null, "--expect-lost-reading names an empty file, which declares nothing.");
+    }
+
     /// <summary>The words of a word-list file (<c>--expect-loss</c>, <c>--expect-changed</c>, <c>--expect-capped</c>, <c>--expect-gain</c>); an empty file declares nothing.</summary>
     public static CommandOutcome<IReadOnlyList<string>> ReadWordList(string? file) => WordListFile.ResolveExpectation(file);
 
