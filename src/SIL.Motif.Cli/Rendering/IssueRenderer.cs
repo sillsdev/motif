@@ -98,13 +98,13 @@ internal static class IssueRenderer
             {
                 null => "tried, result not kept",
                 { Kind: TrialStandingKind.NotTried } when applying => "none recorded",
-                var standing => CommandTextRenderer.TrialStandingText(standing),
+                var standing => AssessmentTextRenderer.TrialStandingText(standing),
             }) +
             (proposal.TrialGate is { } gate ? $", gate {gate}" : "") +
             (proposal.TrialCompletedUtc is { } finished ? $", finished {Minute(finished)}" : "");
         var applied = proposal.AppliedUtc is null ? "" : $", {AppliedBy(proposal)} at {ReadableTime(proposal.AppliedUtc)}";
         text.AppendLine($"{indent}Proposal {name} ({proposal.Id}): {state}, {trial}{applied}");
-        if (proposal.Forced is { } force) text.Append(SIL.Motif.Projection.Rendering.CommandTextRenderer.ForcedText(force, indent + "  "));
+        if (proposal.Forced is { } force) text.Append(SIL.Motif.Projection.Rendering.ProjectionTextRenderer.ForcedText(force, indent + "  "));
     }
 
     private static string AppliedBy(IssueProposalItem proposal)

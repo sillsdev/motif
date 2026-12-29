@@ -211,7 +211,7 @@ public sealed class CommandTextRendererReviewFindingsTests
             RecordImportIncomplete = new RecordImportIncomplete(1, [new RecordImportIncompleteRecord("new.md", null, 2)]),
         };
 
-        var text = SIL.Motif.Projection.Rendering.CommandTextRenderer.Render(projection);
+        var text = SIL.Motif.Projection.Rendering.ProjectionTextRenderer.Render(projection);
 
         Assert.Contains($"incompleteRecords:   1 new record(s) {phrase} without part of their file", text, StringComparison.Ordinal);
         Assert.Contains("new.md: 2 change(s) refused", text, StringComparison.Ordinal);

@@ -449,7 +449,7 @@ public sealed class StoppedUpgradeTests : IDisposable
     [Fact]
     public void RenderingAnUpgradedStoreWithoutAPreviousSchemaAvoidsAQuestionMark()
     {
-        var text = SIL.Motif.Projection.Rendering.CommandTextRenderer.Render(
+        var text = SIL.Motif.Projection.Rendering.ProjectionTextRenderer.Render(
             new ProjectSummaryProjection("sample", 0)
             {
                 Store = new StoreOpenState(StoreOpenState.Upgraded, null, MotifSchema.CurrentSchema),

@@ -1,7 +1,7 @@
 Set-StrictMode -Version Latest
 
 # The API surface of a git ref, read from files the repository already generates or checks in. Nothing is listed by hand:
-#   verb, flag      tests/SIL.Motif.Tests.Cli/Golden/commands.txt (one line per released verb with its usage)
+#   verb, flag      tests/SIL.Motif.Tests.Cli/Golden/commands/*.txt (one line per released verb with its usage)
 #   mcp tool, param tests/SIL.Motif.Tests.Mcp/Golden/tools/<profile>/ (_index.json and one golden per tool)
 #   refusal code    src/SIL.Motif.Contract/Commands/**/Refusal*.cs (the const strings)
 #   output field    JSON goldens under tests/SIL.Motif.Tests.Cli/Golden, tests/SIL.Motif.Tests.Contract/Golden and
@@ -15,7 +15,8 @@ $script:SurfaceDirs = @(
     'tests/SIL.Motif.Tests.Mcp/Golden'
 )
 
-$script:CommandList = 'tests/SIL.Motif.Tests.Cli/Golden/commands.txt'
+$script:CommandListDir = 'tests/SIL.Motif.Tests.Cli/Golden/commands'
+$script:LegacyCommandList = 'tests/SIL.Motif.Tests.Cli/Golden/commands.txt'
 
 $script:Categories = [ordered]@{
     'verb'    = 'CLI verbs'
@@ -74,13 +75,22 @@ function Get-Surface {
         if ($LASTEXITCODE -ne 0) { throw 'tar could not unpack the git archive.' }
 
         # Verbs and flags: each line is "<verb>: <usage> OR <usage>".
-        $commandList = Join-Path $root $script:CommandList
-        if (Test-Path $commandList) {
-            foreach ($line in Get-Content -LiteralPath $commandList -Encoding UTF8) {
-                $verb, $usage = $line -split ': ', 2
-                [void] $set.Add("verb|$verb")
-                foreach ($m in [regex]::Matches([string] $usage, '(?<![\w-])--[a-z][a-z0-9-]*')) { [void] $set.Add("flag|$verb $($m.Value)") }
-            }
+        # Read the per-family directory when present, falling back to the legacy single file so
+        # base-vs-head diffs spanning the split compare cleanly.
+        $commandLines = @()
+        $commandListDir = Join-Path $root $script:CommandListDir
+        $legacyCommandList = Join-Path $root $script:LegacyCommandList
+        $familyFiles = @(if (Test-Path $commandListDir) { Get-ChildItem -LiteralPath $commandListDir -Filter '*.txt' | Sort-Object Name })
+        if ($familyFiles.Count -gt 0) {
+            $commandLines = @($familyFiles | ForEach-Object { Get-Content -LiteralPath $_.FullName -Encoding UTF8 })
+        } elseif (Test-Path $legacyCommandList) {
+            $commandLines = @(Get-Content -LiteralPath $legacyCommandList -Encoding UTF8)
+        }
+        foreach ($line in $commandLines) {
+            if ([string]::IsNullOrWhiteSpace($line)) { continue }
+            $verb, $usage = $line -split ': ', 2
+            [void] $set.Add("verb|$verb")
+            foreach ($m in [regex]::Matches([string] $usage, '(?<![\w-])--[a-z][a-z0-9-]*')) { [void] $set.Add("flag|$verb $($m.Value)") }
         }
 
         # MCP tools per profile, and their parameters.
@@ -137,9 +147,11 @@ function Get-SurfaceDelta {
     [CmdletBinding()]
     param([string] $Repo = '.', [Parameter(Mandatory)] [string] $Base, [Parameter(Mandatory)] [string] $Head)
 
-    # A ref without the command list has no readable verbs, so every verb would show as added or removed.
+    # A ref without either the per-family folder or the legacy command list has no readable verbs.
     foreach ($ref in $Base, $Head) {
-        if (@(Invoke-SurfaceGit $Repo @('ls-tree', '--name-only', $ref, '--', $script:CommandList)).Count -eq 0) {
+        $hasDir = @(Invoke-SurfaceGit $Repo @('ls-tree', '--name-only', $ref, '--', "$($script:CommandListDir)/") | Where-Object { $_ -like '*.txt' }).Count -gt 0
+        $hasLegacy = @(Invoke-SurfaceGit $Repo @('ls-tree', '--name-only', $ref, '--', $script:LegacyCommandList)).Count -gt 0
+        if (-not $hasDir -and -not $hasLegacy) {
             return [pscustomobject]@{ Base = $Base; Head = $Head; Comparable = $false; Added = @(); Removed = @(); Net = 0 }
         }
     }
@@ -167,7 +179,7 @@ function Format-SurfaceDelta {
     [void] $sb.AppendLine('## API surface delta')
     [void] $sb.AppendLine()
     if (-not $Delta.Comparable) {
-        [void] $sb.AppendLine('The surface cannot be compared: one side has the old layout, without Golden/commands.txt.')
+        [void] $sb.AppendLine('The surface cannot be compared: one side has the old layout, without Golden/commands/ or Golden/commands.txt.')
         return $sb.ToString()
     }
     if ($Delta.Added.Count -eq 0 -and $Delta.Removed.Count -eq 0) {

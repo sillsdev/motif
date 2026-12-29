@@ -91,8 +91,8 @@ public sealed class OutputBoundsTextTests
             Enumerable.Range(0, 2093).Select(i => new ComposedIntentResult(i, "compose-author-phoneme", "composer",
                 [new OperationSummary("op" + i, "lexical/create", "entity" + i)])).ToArray(), 2093);
 
-        var text = ProposalCommandRenderer.Render(CommandOutcome<ComposedBatchResponse>.Success(batch), asJson: false).Output;
-        var json = ProposalCommandRenderer.Render(CommandOutcome<ComposedBatchResponse>.Success(batch), asJson: true).Output;
+        var text = CommandTextRenderer.Render(CommandOutcome<ComposedBatchResponse>.Success(batch), asJson: false).Output;
+        var json = CommandTextRenderer.Render(CommandOutcome<ComposedBatchResponse>.Success(batch), asJson: true).Output;
 
         Assert.Contains("Composed 2093 intent(s) against draft 'd': 2093 operation(s) added.", text, StringComparison.Ordinal);
         Assert.Contains("motif show d --project <fwdata> --all", text, StringComparison.Ordinal);
@@ -107,8 +107,8 @@ public sealed class OutputBoundsTextTests
     {
         var refusal = new Refusal("draft.invalid", FailureReason.InvalidArgument, new string('m', 20_000));
 
-        var text = ProposalCommandRenderer.Render(CommandOutcome<DraftCreatedResponse>.Refused(refusal), asJson: false).Output;
-        var json = ProposalCommandRenderer.Render(CommandOutcome<DraftCreatedResponse>.Refused(refusal), asJson: true).Output;
+        var text = CommandTextRenderer.Render(CommandOutcome<DraftCreatedResponse>.Refused(refusal), asJson: false).Output;
+        var json = CommandTextRenderer.Render(CommandOutcome<DraftCreatedResponse>.Refused(refusal), asJson: true).Output;
 
         Assert.True(text.Length < 2300, text.Length.ToString());
         Assert.Contains("add --json for the whole message", text, StringComparison.Ordinal);
@@ -121,8 +121,8 @@ public sealed class OutputBoundsTextTests
         var message = new string('m', 10_000) + " Next: run motif baseline capture --project p.fwdata.";
         var refusal = new Refusal("coverage.failed", FailureReason.InvalidArgument, message);
 
-        var text = ProposalCommandRenderer.Render(CommandOutcome<DraftCreatedResponse>.Refused(refusal), asJson: false).Output;
-        var json = ProposalCommandRenderer.Render(
+        var text = CommandTextRenderer.Render(CommandOutcome<DraftCreatedResponse>.Refused(refusal), asJson: false).Output;
+        var json = CommandTextRenderer.Render(
             CommandOutcome<DraftCreatedResponse>.Refused(new Refusal(
                 "coverage.failed", FailureReason.InvalidArgument, new string('m', 40_000) + " Next: do it.")), asJson: true).Output;
 
@@ -139,7 +139,7 @@ public sealed class OutputBoundsTextTests
         var operations = Enumerable.Range(0, 5).Select(i =>
             new ProposalOperationView("op" + i, "lexical/lexSense/setGloss", null, null, [], null)).ToArray();
         var detail = new ProposalDetailProjection("p", "draft", "label", null, null, operations);
-        var text = ProposalCommandRenderer.Render(
+        var text = CommandTextRenderer.Render(
             CommandOutcome<ProposalDetailProjection>.Success(detail.Window(100, 10)), asJson: false).Output;
 
         Assert.Contains("operations (none at offset 100; 5 in all):", text, StringComparison.Ordinal);

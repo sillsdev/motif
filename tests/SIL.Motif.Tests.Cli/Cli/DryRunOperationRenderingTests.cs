@@ -27,7 +27,7 @@ public sealed class DryRunOperationRenderingTests
             ],
         };
 
-        var text = CommandTextRenderer.Render(projection);
+        var text = ProjectionTextRenderer.Render(projection);
 
         Assert.Contains("analysis/wfiMorphBundle/setMorph: 1", text, StringComparison.Ordinal);
         Assert.Contains("lexical/lexEntry/deleteAlternateForm: 1", text, StringComparison.Ordinal);
@@ -52,7 +52,7 @@ public sealed class DryRunOperationRenderingTests
             ],
         };
 
-        var text = CommandTextRenderer.Render(projection, includeEffects: true);
+        var text = ProjectionTextRenderer.Render(projection, includeEffects: true);
 
         Assert.Contains("operations (2)", text, StringComparison.Ordinal);
         Assert.Contains("dependsOn: operation/retarget", text, StringComparison.Ordinal);
@@ -108,8 +108,8 @@ public sealed class DryRunOperationRenderingTests
             OperationKinds = ["analysis/wfiMorphBundle/setMorph"],
         };
 
-        var summary = CommandTextRenderer.Render(projection);
-        var detailed = CommandTextRenderer.Render(projection, includeEffects: true);
+        var summary = ProjectionTextRenderer.Render(projection);
+        var detailed = ProjectionTextRenderer.Render(projection, includeEffects: true);
 
         Assert.Contains("analysis/wfiMorphBundle/setMorph: 1", summary, StringComparison.Ordinal);
         Assert.Contains("effects: 1", summary, StringComparison.Ordinal);
@@ -155,7 +155,7 @@ public sealed class DryRunOperationRenderingTests
             new("finding/one", 1, 1, 0, 1, digest, digest, true, false),
             new(1, 1, 0, 0, []) { Message = "Declare every replacement destination." }, []);
 
-        var text = CommandTextRenderer.Render(projection);
+        var text = ProjectionTextRenderer.Render(projection);
 
         Assert.Contains("One Proposal: proposal/one", text, StringComparison.Ordinal);
         Assert.Contains("New rule and sound class", text, StringComparison.Ordinal);
@@ -185,7 +185,7 @@ public sealed class DryRunOperationRenderingTests
                 [new("kan", ["a"], [])], ["kaun"], ["1 affected words have no completed search on both sides."]),
         };
 
-        var text = CommandTextRenderer.Render(projection);
+        var text = ProjectionTextRenderer.Render(projection);
 
         Assert.Contains("readings of affected words: Differs; 1 of 3 words identical; 1 lost, 0 new of 4 before", text);
         Assert.Contains("kan: lost [a] new []", text);

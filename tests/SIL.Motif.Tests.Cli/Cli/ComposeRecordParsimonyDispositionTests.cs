@@ -834,7 +834,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         Assert.Contains("Dry Run", readiness.CorrectnessAssessmentExemptionReason, StringComparison.Ordinal);
         Assert.Contains("Notebook", readiness.CorrectnessAssessmentExemptionReason, StringComparison.Ordinal);
         Assert.Contains("Correctness Assessment not required", result.Value.ResultNote, StringComparison.Ordinal);
-        Assert.Contains("Correctness Assessment not required", SIL.Motif.Projection.Rendering.CommandTextRenderer.Render(result.Value), StringComparison.Ordinal);
+        Assert.Contains("Correctness Assessment not required", SIL.Motif.Projection.Rendering.ProjectionTextRenderer.Render(result.Value), StringComparison.Ordinal);
     }
 
     private void UpdateDryRunPayload(string jobId, string dryRunJson, CanonicalId proposalId, string anchorJson)

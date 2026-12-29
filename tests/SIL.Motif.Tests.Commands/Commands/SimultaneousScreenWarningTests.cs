@@ -115,7 +115,7 @@ public sealed class SimultaneousScreenWarningTests(PristineProjectFixture pristi
         Assert.Contains("construct.overlapping-simultaneous-multi-token-focus", advisory.Message, StringComparison.Ordinal);
         Assert.Contains("left-to-right", advisory.Message, StringComparison.Ordinal);
 
-        var rendered = ProposalCommandRenderer.Render(outcome, asJson: false).Output;
+        var rendered = CommandTextRenderer.Render(outcome, asJson: false).Output;
         Assert.Contains("Advisory " + ComposeAdvisoryCodes.OverlappingSimultaneousMultiTokenFocus, rendered, StringComparison.Ordinal);
 
         // Same-length simple-node simultaneous overlapping rules are admitted in PanGloss v0.47.0 (#1489).
@@ -274,7 +274,7 @@ public sealed class SimultaneousScreenWarningTests(PristineProjectFixture pristi
         Assert.Equal([0], advisory.Intents);
         Assert.Contains("left-to-right", advisory.Message, StringComparison.Ordinal);
 
-        var rendered = ProposalCommandRenderer.Render(batch, asJson: false).Output;
+        var rendered = CommandTextRenderer.Render(batch, asJson: false).Output;
         Assert.Contains("Advisory " + ComposeAdvisoryCodes.OverlappingSimultaneousMultiTokenFocus, rendered, StringComparison.Ordinal);
     }
 

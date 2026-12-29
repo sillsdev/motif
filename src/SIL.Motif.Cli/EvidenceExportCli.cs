@@ -34,12 +34,12 @@ internal static class EvidenceExportCli
         if (outPath is null)
         {
             var streamed = Write(ReadPage, new TextWriterStream(standardOutput));
-            return streamed.Succeeded ? new CommandResult(0, string.Empty) : ProposalCommandRenderer.Render(streamed, asJson);
+            return streamed.Succeeded ? new CommandResult(0, string.Empty) : CommandTextRenderer.Render(streamed, asJson);
         }
 
         var (fullPath, begun, confined) = SIL.Motif.Commands.OutFileGuard.Begin(outPath, true, project, actor, createFolder: false);
         if (confined is not null)
-            return ProposalCommandRenderer.Render(CommandOutcome<DecisionEvidenceExportSummary>.Refused(confined), asJson);
+            return CommandTextRenderer.Render(CommandOutcome<DecisionEvidenceExportSummary>.Refused(confined), asJson);
         string? temporary = null;
         var moved = false;
         try
@@ -52,18 +52,18 @@ internal static class EvidenceExportCli
                 outcome = Write(ReadPage, file);
                 if (outcome.Succeeded && file is FileStream disk) disk.Flush(flushToDisk: true);
             }
-            if (!outcome.Succeeded) return ProposalCommandRenderer.Render(outcome, asJson);
+            if (!outcome.Succeeded) return CommandTextRenderer.Render(outcome, asJson);
             moved = true;
             if (SIL.Motif.Commands.OutFileGuard.Commit(fullPath, temporary, true, project, actor) is { } escaped)
-                return ProposalCommandRenderer.Render(CommandOutcome<DecisionEvidenceExportSummary>.Refused(escaped), asJson);
-            return ProposalCommandRenderer.Render(
+                return CommandTextRenderer.Render(CommandOutcome<DecisionEvidenceExportSummary>.Refused(escaped), asJson);
+            return CommandTextRenderer.Render(
                 CommandOutcome<DecisionEvidenceExportSummary>.Success(outcome.Value! with { Path = fullPath }), asJson);
         }
         // A page read leaves readingPage set when it throws, so only file operations are refused as unwritable.
         catch (Exception exception) when (!readingPage && exception is IOException or UnauthorizedAccessException
             or ArgumentException or NotSupportedException)
         {
-            return ProposalCommandRenderer.Render(CommandOutcome<DecisionEvidenceExportSummary>.Refused(new Refusal(
+            return CommandTextRenderer.Render(CommandOutcome<DecisionEvidenceExportSummary>.Refused(new Refusal(
                 RefusalCodes.EvidenceOutUnwritable, FailureReason.InvalidArgument,
                 $"--out '{outPath}' could not be written: {exception.Message}")), asJson);
         }

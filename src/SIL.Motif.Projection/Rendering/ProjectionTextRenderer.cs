@@ -12,7 +12,7 @@ namespace SIL.Motif.Projection.Rendering;
 /// decision 2). <see cref="ProjectionJson.Serialize{T}"/> is the other renderer over the same
 /// object, so every figure below also appears in that JSON by construction.
 /// </summary>
-public static class CommandTextRenderer
+public static class ProjectionTextRenderer
 {
     public static string Render(ProjectSummaryProjection projection)
     {

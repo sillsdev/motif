@@ -45,7 +45,7 @@ public sealed class ProposalShowAnswerMarkTests
     {
         var detail = Mixed(out var answerIds);
 
-        var text = CommandTextRenderer.Render(detail);
+        var text = ProjectionTextRenderer.Render(detail);
 
         Assert.Equal(answerIds.Length, text.Split('\n').Count(line => line.Trim() == "answer:    true"));
         foreach (var id in answerIds)

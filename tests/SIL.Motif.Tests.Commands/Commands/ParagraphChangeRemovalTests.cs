@@ -152,7 +152,7 @@ public sealed class ParagraphChangeRemovalTests(PristineProjectFixture pristine)
 
         var dryRun = Change("");
 
-        var text = CommandTextRenderer.Render(
+        var text = ProjectionTextRenderer.Render(
             DryRunProjectionBuilder.Build("proposal/many", dryRun, _proposal), includeEffects: true);
         var tags = Assert.Single(dryRun.ExpectedEffects, effect => effect.Field == "analysis/stText/removedTextTags");
         Assert.Equal(13, tags.Before.Count);
@@ -282,7 +282,7 @@ public sealed class ParagraphChangeRemovalTests(PristineProjectFixture pristine)
         var dryRun = Change("aa bb cc.");
 
         var projection = DryRunProjectionBuilder.Build("proposal/out", dryRun, _proposal);
-        var text = CommandTextRenderer.Render(projection, includeEffects: true);
+        var text = ProjectionTextRenderer.Render(projection, includeEffects: true);
         var json = JsonSerializer.Serialize(projection, MotifJson.CreateOptions());
         Assert.Contains("\"dd\"", text);
         Assert.Contains("analysis/stText/removedTextTags", json);

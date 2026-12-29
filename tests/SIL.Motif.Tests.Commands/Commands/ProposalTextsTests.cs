@@ -145,7 +145,7 @@ public sealed class ProposalTextsTests(PristineProjectFixture pristine)
         Assert.Equal("John", comment.PersonName);
         Assert.Equal(added.Value.CommentId, comment.CommentId);
         Assert.False(Show(path, id).CommentsChanged);
-        Assert.Contains("Claude (Opus 5.5) for John", SIL.Motif.Projection.Rendering.CommandTextRenderer.Render(Show(path, id)));
+        Assert.Contains("Claude (Opus 5.5) for John", SIL.Motif.Projection.Rendering.ProjectionTextRenderer.Render(Show(path, id)));
     }
 
     [Fact]

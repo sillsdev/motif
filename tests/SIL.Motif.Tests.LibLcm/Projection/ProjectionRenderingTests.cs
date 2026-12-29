@@ -24,7 +24,7 @@ public sealed class ProjectionRenderingTests
             new ProposalListItem("agent_AQIDBAUGBwgJCgsMDQ4PEA", "applied", null),
         });
 
-        var text = CommandTextRenderer.Render(projection);
+        var text = ProjectionTextRenderer.Render(projection);
         var json = ProjectionJson.Serialize(projection);
 
         Assert.Contains("agent_AAECAwQFBgcICQoLDA0ODw", text);
@@ -36,7 +36,7 @@ public sealed class ProjectionRenderingTests
     public void ProposalList_EmptyStoreRendersWithNoFiguresToLose()
     {
         var projection = new ProposalListProjection(System.Array.Empty<ProposalListItem>());
-        var text = CommandTextRenderer.Render(projection);
+        var text = ProjectionTextRenderer.Render(projection);
         Assert.Equal("No proposals in store." + System.Environment.NewLine, text);
     }
 
@@ -60,7 +60,7 @@ public sealed class ProjectionRenderingTests
                     AfterJson: "{\"ws\":\"en\",\"text\":\"move quickly\"}"),
             });
 
-        var text = CommandTextRenderer.Render(projection);
+        var text = ProjectionTextRenderer.Render(projection);
         var json = ProjectionJson.Serialize(projection);
 
         Assert.Contains(projection.ProposalId, text);
@@ -88,7 +88,7 @@ public sealed class ProjectionRenderingTests
                     AfterJson: "{\"ws\":\"en\",\"text\":\"move quickly\"}"),
             });
 
-        var text = CommandTextRenderer.Render(projection);
+        var text = ProjectionTextRenderer.Render(projection);
         var json = ProjectionJson.Serialize(projection);
 
         var digest = "sha256:" + new string('a', 64);
@@ -154,7 +154,7 @@ public sealed class ProjectionRenderingTests
             DraftName: "edit-gloss",
             DraftRevision: "sha256:" + new string('b', 64));
 
-        var text = CommandTextRenderer.Render(projection);
+        var text = ProjectionTextRenderer.Render(projection);
         var json = ProjectionJson.Serialize(projection);
 
         Assert.DoesNotContain("currentIntentDigest", text);
@@ -185,7 +185,7 @@ public sealed class ProjectionRenderingTests
                     AfterJson: null),
             });
 
-        var text = CommandTextRenderer.Render(projection);
+        var text = ProjectionTextRenderer.Render(projection);
         var json = ProjectionJson.Serialize(projection);
 
         Assert.DoesNotContain("after:", text);
@@ -203,7 +203,7 @@ public sealed class ProjectionRenderingTests
             CurrentIntentDigest: "sha256:" + new string('a', 64),
             Operations: System.Array.Empty<ProposalOperationView>());
 
-        var text = CommandTextRenderer.Render(projection);
+        var text = ProjectionTextRenderer.Render(projection);
         var json = ProjectionJson.Serialize(projection);
 
         Assert.Contains("proposed", text);
@@ -222,7 +222,7 @@ public sealed class ProjectionRenderingTests
             Operations: System.Array.Empty<ProposalOperationView>(),
             SupersededBy: "agent_AQIDBAUGBwgJCgsMDQ4PEA");
 
-        var text = CommandTextRenderer.Render(projection);
+        var text = ProjectionTextRenderer.Render(projection);
         var json = ProjectionJson.Serialize(projection);
 
         Assert.Contains("agent_AQIDBAUGBwgJCgsMDQ4PEA", text);
@@ -241,7 +241,7 @@ public sealed class ProjectionRenderingTests
             Operations: System.Array.Empty<ProposalOperationView>(),
             ExtensionsJson: """{"promotions":[{"corpusId":"wiki-testlang","licence":"CC-BY-SA-4.0"}]}""");
 
-        var text = CommandTextRenderer.Render(projection);
+        var text = ProjectionTextRenderer.Render(projection);
         var json = ProjectionJson.Serialize(projection);
 
         Assert.Contains("wiki-testlang", text);
@@ -264,7 +264,7 @@ public sealed class ProjectionRenderingTests
             },
             Diagnostics: System.Array.Empty<string>());
 
-        var text = CommandTextRenderer.Render(projection);
+        var text = ProjectionTextRenderer.Render(projection);
         var json = ProjectionJson.Serialize(projection);
 
         Assert.Contains("1 Motif entry", text);
@@ -288,8 +288,8 @@ public sealed class ProjectionRenderingTests
             },
             System.Array.Empty<string>());
 
-        Assert.Contains("0 Motif entries", CommandTextRenderer.Render(zero));
-        Assert.Contains("2 Motif entries", CommandTextRenderer.Render(two));
+        Assert.Contains("0 Motif entries", ProjectionTextRenderer.Render(zero));
+        Assert.Contains("2 Motif entries", ProjectionTextRenderer.Render(two));
     }
 
     [Fact]
@@ -309,7 +309,7 @@ public sealed class ProjectionRenderingTests
             EffectDigest: "sha256:" + new string('2', 64),
             FootprintDigest: "sha256:" + new string('3', 64));
 
-        var text = CommandTextRenderer.Render(projection, includeEffects: true);
+        var text = ProjectionTextRenderer.Render(projection, includeEffects: true);
         var json = ProjectionJson.Serialize(projection);
 
         Assert.Contains("\"run quickly\" -> \"move quickly\"", text);
@@ -325,8 +325,8 @@ public sealed class ProjectionRenderingTests
             new[] { new EffectView("agent_id", "field", System.Array.Empty<EffectChange>()) },
             "sha256:" + new string('2', 64), "sha256:" + new string('3', 64));
 
-        var first = CommandTextRenderer.Render(projection, includeEffects: true);
-        var second = CommandTextRenderer.Render(projection, includeEffects: true);
+        var first = ProjectionTextRenderer.Render(projection, includeEffects: true);
+        var second = ProjectionTextRenderer.Render(projection, includeEffects: true);
 
         Assert.Equal(first, second);
         Assert.Contains("(no observable before/after change)", first);
@@ -345,7 +345,7 @@ public sealed class ProjectionRenderingTests
                 "8f14e45f-ceea-467e-9432-a0eb92c2a92a", "20260101T000000Z", "an-agent",
                 "deadbeef00112233445566778899aabbccddeeff0011223344556677889900", "person", ""));
 
-        var text = CommandTextRenderer.Render(projection, includeEffects: true);
+        var text = ProjectionTextRenderer.Render(projection, includeEffects: true);
         var json = ProjectionJson.Serialize(projection);
 
         Assert.Contains("was already applied", text);
@@ -372,7 +372,7 @@ public sealed class ProjectionRenderingTests
                 "8f14e45f-ceea-467e-9432-a0eb92c2a92a", "20260101T000000Z", "an-agent",
                 "deadbeef00112233445566778899aabbccddeeff0011223344556677889900", "person", ""));
 
-        var text = CommandTextRenderer.Render(projection, includeEffects: true);
+        var text = ProjectionTextRenderer.Render(projection, includeEffects: true);
         var json = ProjectionJson.Serialize(projection);
 
         Assert.Contains("Applied Proposal", text);
@@ -388,7 +388,7 @@ public sealed class ProjectionRenderingTests
             new AppliedLogEntrySummary("8f14e45f-ceea-467e-9432-a0eb92c2a92a", "20260101T000000Z", "an-agent",
                 "deadbeef", "person", ""));
         string Text(BeforeEvidenceReport? evidence) =>
-            CommandTextRenderer.Render(applied with { BeforeEvidence = evidence });
+            ProjectionTextRenderer.Render(applied with { BeforeEvidence = evidence });
         var normal = Text(null);
 
         Assert.Equal(normal, Text(new BeforeEvidenceReport(true, 1)));
@@ -410,6 +410,6 @@ public sealed class ProjectionRenderingTests
             "sha256:" + new string('5', 64),
             new AppliedLogEntrySummary("id", "ts", "user", "digest", "person", ""));
 
-        Assert.Equal(CommandTextRenderer.Render(projection), CommandTextRenderer.Render(projection));
+        Assert.Equal(ProjectionTextRenderer.Render(projection), ProjectionTextRenderer.Render(projection));
     }
 }

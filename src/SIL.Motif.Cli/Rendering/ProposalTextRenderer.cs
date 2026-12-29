@@ -3,74 +3,37 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Assess;
+using SIL.Motif.Commands.Catalog;
+using SIL.Motif.Commands.Queries;
+using SIL.Motif.Commands.Requests;
+using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.HandAnalyses;
+using SIL.Motif.Contract.HumanJudgments;
+using SIL.Motif.Contract.Jobs;
+using SIL.Motif.Contract.Parsimony;
+using SIL.Motif.Contract.Phonology;
+using SIL.Motif.Contract.Query;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Review;
+using SIL.Motif.Host.Corpus;
+using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Projection.Rendering;
 using SIL.Motif.Runner.Composers;
 using SIL.Motif.Runner.Operations;
-using ProjectionText = SIL.Motif.Projection.Rendering.CommandTextRenderer;
+using SIL.Motif.Worker.Jobs;
 
 namespace SIL.Motif.Cli.Rendering;
 
-/// <summary>
-/// Turns a Proposal command's typed <see cref="CommandOutcome{T}"/> into the same human text and
-/// <c>--json</c> shape the pre-typed handlers used to render themselves. A <see cref="Refusal"/>
-/// becomes a <see cref="FailureEnvelope"/> only here — a command handler never constructs one.
-/// </summary>
-public static class ProposalCommandRenderer
+/// <summary>Human text renderers for Proposal, Draft, Compose, Apply, and decision-evidence responses.</summary>
+internal static class ProposalTextRenderer
 {
-    public static CommandResult Render<T>(CommandOutcome<T> outcome, bool asJson, bool includeEffects = false)
-        where T : class =>
-        outcome.Succeeded
-            ? RenderSuccess(outcome.Value!, asJson, includeEffects)
-            : RenderRefusal(outcome.Refusal!, asJson);
-
-    private static CommandResult RenderSuccess<T>(T value, bool asJson, bool includeEffects) where T : class
-    {
-        if (!asJson && value is ComposedBatchResponse batch) value = (T)(object)batch.Bounded();
-        // An --out receipt is JSON in both modes, and the intents with no file print as the file they would fill.
-        if (value is ProposalDetailProjection { Out: not null }) asJson = true;
-        if (asJson)
-            return new CommandResult(0, ProjectionJson.Serialize(value) + Environment.NewLine);
-
-        var text = value switch
-        {
-            ProposalDetailProjection { Intents: { } intents } => intents.GetRawText() + Environment.NewLine,
-            ProjectSummaryProjection p => ProjectionText.Render(p),
-            ProposalListProjection p => ProjectionText.Render(p),
-            ProposalDetailProjection p => ProjectionText.Render(p),
-            PendingChangesSnapshot p => RenderPendingChanges(p),
-            ApplyProjection p => ProjectionText.Render(p, includeEffects),
-            ApplyPendingResult { Receipt: { } receipt } => ProjectionText.Render(receipt, includeEffects),
-            ApplyPendingResult => "Nothing to apply." + Environment.NewLine,
-            AppliedLogProjection p => ProjectionText.Render(p),
-            DecisionEvidenceShowResponse r => RenderEvidenceShow(r),
-            DecisionEvidenceListResponse r => RenderEvidenceList(r),
-            DecisionEvidenceExportSummary r => RenderEvidenceExport(r),
-            TrialReportRowsSummary r => $"Wrote {r.Rows} row(s) ({r.RetirementRows} retirement, {r.Rows - r.RetirementRows - r.WitnessRows - r.StoppedRows} loss, {r.StoppedRows} stopped, {r.WitnessRows} witness; {r.Bytes} bytes, sha256 {r.Sha256}) to {r.Path}; attestation {(!r.HasAttestation ? "absent" : r.Complete ? "complete" : "incomplete: " + string.Join(", ", r.Limitations))}.{Environment.NewLine}",
-            DraftCreatedResponse r => RenderDraftCreated(r),
-            SetGlossAddedResponse r => RenderSetGlossAdded(r),
-            DeleteLexemeFormAddedResponse r => RenderDeleteLexemeFormAdded(r),
-            ComposedOperationsResponse r => RenderComposedOperations(r),
-            ComposedBatchResponse r => RenderComposedBatch(r),
-            PromoteGlossAddedResponse r => RenderPromoteGlossAdded(r),
-            DraftFieldChangedResponse r => $"Set {r.Field} on draft '{r.DraftName}'.{Environment.NewLine}",
-            ProposalTextChangedResponse r => RenderTextChanged(r),
-            ProposalTextCheckResponse r => RenderTextCheck(r),
-            ProposalCommentChangedResponse r => RenderCommentChanged(r),
-            ProposalPictureChangedResponse r => RenderPictureChanged(r),
-            ProposalPicturesResponse r => RenderPictures(r),
-            ProposalFinalizedResponse r => RenderProposalFinalized(r),
-            DraftDiscardedResponse r => RenderDraftDiscarded(r),
-            ReopenedResponse r => RenderReopened(r),
-            OperationsRemovedResponse r => RenderOperationsRemoved(r),
-            ProposalStatusChangedResponse r => RenderStatusChanged(r),
-            _ => throw new NotSupportedException($"No text rendering registered for '{typeof(T)}'."),
-        };
-        return new CommandResult(0, text);
-    }
-
-    private static string RenderEvidenceShow(DecisionEvidenceShowResponse response)
+    internal static string RenderEvidenceShow(DecisionEvidenceShowResponse response)
     {
         var text = new StringBuilder();
         text.AppendLine($"{Math.Max(response.Total, response.Records.Count)} source-validated record(s) for {response.Subject} (not a person's decision).");
@@ -79,7 +42,7 @@ public static class ProposalCommandRenderer
         return text.ToString();
     }
 
-    private static string RenderEvidenceList(DecisionEvidenceListResponse response)
+    internal static string RenderEvidenceList(DecisionEvidenceListResponse response)
     {
         var text = new StringBuilder();
         text.AppendLine($"{response.Total} source-validated record(s) in {response.AppliedProposals} Applied Proposal(s):");
@@ -90,7 +53,7 @@ public static class ProposalCommandRenderer
         return text.ToString();
     }
 
-    private static string RenderEvidenceExport(DecisionEvidenceExportSummary response)
+    internal static string RenderEvidenceExport(DecisionEvidenceExportSummary response)
     {
         var text = new StringBuilder();
         text.AppendLine($"Wrote {response.Total} source-validated record(s) to {response.Path}.");
@@ -109,7 +72,7 @@ public static class ProposalCommandRenderer
         if (row.StagedBy is not null) text.AppendLine($"    staged by: {row.StagedBy}");
     }
 
-    private static string RenderPendingChanges(PendingChangesSnapshot snapshot)
+    internal static string RenderPendingChanges(PendingChangesSnapshot snapshot)
     {
         var text = $"Draft '{snapshot.DraftId ?? "none"}' has {snapshot.Changes.Count} pending change(s) " +
             $"at revision {snapshot.Revision}.{Environment.NewLine}";
@@ -124,24 +87,7 @@ public static class ProposalCommandRenderer
         return text;
     }
 
-    private static CommandResult RenderRefusal(Refusal refusal, bool asJson)
-    {
-        if (asJson)
-        {
-            var envelope = CliNext.Envelope(
-                refusal.Reason, RefusalText.Bound(refusal.Message), refusal.Facts.Count > 0 ? RefusalText.Bound(refusal.Facts) : null,
-                refusal.Code, refusal.ParserDiagnostic, refusal.Facts.GetValueOrDefault("jobId"));
-            return new CommandResult(
-                FailureEnvelope.ExitCodeFor(refusal.Reason),
-                ProjectionJson.Serialize(envelope) + Environment.NewLine, refusal.Reason);
-        }
-
-        return new CommandResult(
-            FailureEnvelope.ExitCodeFor(refusal.Reason), "error: " + RefusalText.ForTerminal(refusal.Message, refusal.Code) + Environment.NewLine,
-            refusal.Reason);
-    }
-
-    private static string RenderDraftCreated(DraftCreatedResponse r)
+    internal static string RenderDraftCreated(DraftCreatedResponse r)
     {
         var sb = new StringBuilder();
         sb.AppendLine("Before composing rules, read: motif help guide:encoding/workflow --full");
@@ -151,7 +97,7 @@ public static class ProposalCommandRenderer
         return sb.ToString();
     }
 
-    private static string RenderSetGlossAdded(SetGlossAddedResponse r)
+    internal static string RenderSetGlossAdded(SetGlossAddedResponse r)
     {
         var sb = new StringBuilder();
         sb.AppendLine(
@@ -163,7 +109,7 @@ public static class ProposalCommandRenderer
         return sb.ToString();
     }
 
-    private static string RenderDeleteLexemeFormAdded(DeleteLexemeFormAddedResponse r)
+    internal static string RenderDeleteLexemeFormAdded(DeleteLexemeFormAddedResponse r)
     {
         var sb = new StringBuilder();
         sb.AppendLine(
@@ -174,7 +120,7 @@ public static class ProposalCommandRenderer
         return sb.ToString();
     }
 
-    private static string RenderComposedBatch(ComposedBatchResponse r)
+    internal static string RenderComposedBatch(ComposedBatchResponse r)
     {
         var sb = new StringBuilder();
         sb.AppendLine(r.Validated == true
@@ -199,7 +145,7 @@ public static class ProposalCommandRenderer
         return sb.ToString();
     }
 
-    private static string RenderComposedOperations(ComposedOperationsResponse r)
+    internal static string RenderComposedOperations(ComposedOperationsResponse r)
     {
         if (r.Outcome == "already-recorded")
             return $"This decision is already recorded; nothing was staged in draft '{r.DraftName}'.{Environment.NewLine}";
@@ -256,7 +202,7 @@ public static class ProposalCommandRenderer
         return sb.ToString();
     }
 
-    private static string RenderPromoteGlossAdded(PromoteGlossAddedResponse r)
+    internal static string RenderPromoteGlossAdded(PromoteGlossAddedResponse r)
     {
         var sb = new StringBuilder();
         sb.AppendLine(
@@ -337,7 +283,7 @@ public static class ProposalCommandRenderer
     private static readonly string CommentsNewer =
         "A person's Comment is newer than the Rationale; read it with `show`." + Environment.NewLine;
 
-    private static string RenderProposalFinalized(ProposalFinalizedResponse r)
+    internal static string RenderProposalFinalized(ProposalFinalizedResponse r)
     {
         var sb = new StringBuilder();
         if (r.IsAmend)
@@ -358,7 +304,7 @@ public static class ProposalCommandRenderer
         return sb.ToString();
     }
 
-    private static string RenderDraftDiscarded(DraftDiscardedResponse r)
+    internal static string RenderDraftDiscarded(DraftDiscardedResponse r)
     {
         var sb = new StringBuilder();
         sb.AppendLine($"Discarded draft '{r.DraftName}'.");
@@ -385,7 +331,7 @@ public static class ProposalCommandRenderer
         return sb.ToString();
     }
 
-    private static string RenderOperationsRemoved(OperationsRemovedResponse r)
+    internal static string RenderOperationsRemoved(OperationsRemovedResponse r)
     {
         var sb = new StringBuilder();
         sb.AppendLine($"Removed {DescribeOperationIds(r.RemovedOperationIds)} from draft '{r.DraftName}'.");
@@ -404,4 +350,242 @@ public static class ProposalCommandRenderer
 
     private static string DescribeOperationIds(IReadOnlyList<string> ids) =>
         ids.Count == 1 ? $"operation '{ids[0]}'" : $"operations {string.Join(", ", ids.Select(i => $"'{i}'"))}";
+
+    internal static string RenderDecisionEvidenceExportPage(DecisionEvidenceExportResponse response)
+    {
+        var text = new StringBuilder();
+        text.AppendLine($"Decision evidence page: {response.Rows.Count:N0} record(s)." +
+            (response.NextCursor is null ? " This is the last page." : " More records are available."));
+        foreach (var row in response.Rows)
+            text.AppendLine($"  Proposal {row.ProposalId}, {row.Kind} on {row.Subject} ({row.Tier}).");
+        return text.ToString();
+    }
+
+    internal static string RenderProposalDeleted(ProposalDeletedResponse response) =>
+        $"Deleted Proposal {response.ProposalId} and {response.TrialsDeleted:N0} Trial(s).{Environment.NewLine}";
+
+    internal static string RenderProposalReview(ProposalReviewResponse response)
+    {
+        var text = new StringBuilder();
+        text.AppendLine($"Proposal {response.ProposalId}" +
+            (response.Label is null ? string.Empty : $" — {response.Label}") +
+            $": {response.Entries.Count:N0} change(s), " +
+            $"{response.LookedAtCount:N0} marked looked at.");
+        if (response.SavedProjectNotice is not null) text.AppendLine($"# warning: {response.SavedProjectNotice}");
+        foreach (var entry in response.Entries.Take(CliTextFormatting.TextListLimit))
+        {
+            text.AppendLine($"  {entry.Ordinal + 1}. {entry.Title} ({entry.EntryKey})");
+            CliTextFormatting.RenderLimitedValues(text, "    operations", entry.OperationIds, id => id);
+            if (entry.DependsOnEntries.Count > 0) CliTextFormatting.RenderLimitedValues(text, "    depends on", entry.DependsOnEntries, id => id);
+            if (entry.Citations.Count > 0) CliTextFormatting.RenderLimitedValues(text, "    cites", entry.Citations,
+                citation => citation.Locator is null ? citation.Source : $"{citation.Source}, {citation.Locator}");
+            text.AppendLine($"    lookedAt: {entry.LookedAt.ToString().ToLowerInvariant()}");
+            switch (entry)
+            {
+                case WordChangeEntry word:
+                    RenderWordChangeEntry(text, word);
+                    break;
+                case GrammarChangeEntry grammar:
+                    RenderGrammarChangeEntry(text, grammar);
+                    break;
+            }
+        }
+        CliTextFormatting.AppendTextListOverflow(text, response.Entries.Count, CliTextFormatting.TextListLimit);
+        if (response.Trial is not null)
+            text.AppendLine($"Latest Trial: {response.Trial.Status}, made by {response.Trial.Build?.Describe() ?? "an unrecorded build"}.");
+        if (response.GateNote is { } gateNote) text.AppendLine(gateNote);
+        if (response.Readiness is { } readiness)
+        {
+            text.AppendLine($"Apply readiness: {(readiness.IsReady ? "ready" : "not ready")}." +
+                (readiness.CorrectnessAssessmentExempt
+                    ? " Correctness Assessment is exempt: " + readiness.CorrectnessAssessmentExemptionReason
+                    : readiness.CorrectnessAssessmentRequired ? " Correctness Assessment is required." : string.Empty));
+            foreach (var reason in readiness.Reasons.Take(CliTextFormatting.TextListLimit)) text.AppendLine("  " + reason);
+            CliTextFormatting.AppendTextListOverflow(text, readiness.Reasons.Count, CliTextFormatting.TextListLimit);
+        }
+        foreach (var fit in response.Fits.Take(CliTextFormatting.TextListLimit))
+        {
+            text.AppendLine($"Change {fit.ChangeId}: {fit.Status}.");
+            foreach (var reason in fit.Reasons.Take(CliTextFormatting.TextListLimit)) text.AppendLine("  " + reason);
+            CliTextFormatting.AppendTextListOverflow(text, fit.Reasons.Count, CliTextFormatting.TextListLimit);
+        }
+        CliTextFormatting.AppendTextListOverflow(text, response.Fits.Count, CliTextFormatting.TextListLimit);
+        return text.ToString();
+    }
+
+    private static void RenderWordChangeEntry(StringBuilder text, WordChangeEntry entry)
+    {
+        var change = entry.Change;
+        text.AppendLine($"    Change: {change.Kind} for {change.Word} ({change.WordformId}).");
+        if (change.DisplayReading is not null) text.AppendLine("    Display reading: " + change.DisplayReading);
+        if (change.AssessmentId is not null) text.AppendLine("    Assessment: " + change.AssessmentId);
+        if (change.StoredAnalysisId is not null) text.AppendLine("    Stored analysis: " + change.StoredAnalysisId);
+        if (change.ReadingIndex is { } index) text.AppendLine($"    Reading index: {index:N0}");
+        if (change.OriginPage is not null) text.AppendLine("    Origin page: " + change.OriginPage);
+        foreach (var analysis in change.Analyses.Take(CliTextFormatting.TextListLimit))
+        {
+            text.AppendLine($"    Existing analysis ({analysis.Opinion}; touched {analysis.Touched.ToString().ToLowerInvariant()}; " +
+                $"stored {analysis.Stored.ToString().ToLowerInvariant()}):");
+            RenderParserReading(text, "      ", analysis.Reading);
+        }
+        CliTextFormatting.AppendTextListOverflow(text, change.Analyses.Count, CliTextFormatting.TextListLimit);
+        RenderPairedReading(text, "    Reading", entry.Reading);
+        if (entry.Fit is { } fit) RenderReviewFit(text, fit);
+    }
+
+    private static void RenderPairedReading(StringBuilder text, string label, Paired<ParserReading?> reading)
+    {
+        if (reading.HasBefore && reading.Before is { } before)
+        {
+            text.AppendLine(label + " before:");
+            RenderParserReading(text, "  ", before);
+        }
+        if (reading.HasAfter && reading.After is { } after)
+        {
+            text.AppendLine(label + " with Proposal:");
+            RenderParserReading(text, "  ", after);
+        }
+        if (reading.AfterRefusal is { } refusal) text.AppendLine(label + " with Proposal unavailable: " + refusal.Message);
+        if (!reading.HasBefore && !reading.HasAfter && reading.AfterRefusal is null)
+            text.AppendLine(label + ": unavailable.");
+    }
+
+    private static void RenderParserReading(StringBuilder text, string indent, ParserReading reading)
+    {
+        if (reading.StoredAnalysisId is not null) text.AppendLine(indent + "Stored analysis: " + reading.StoredAnalysisId);
+        if (reading.StoredAnalysisOpinion is not null) text.AppendLine(indent + "Stored opinion: " + reading.StoredAnalysisOpinion);
+        var lists = ShownMorphs.Of(reading.Morphs, reading.Occurrences);
+        for (var at = 0; at < lists.Count; at++)
+        {
+            if (lists.Count > 1) text.AppendLine(indent + "Pattern " + (at + 1) + ":");
+            RenderParserMorphs(text, indent, lists[at]);
+        }
+    }
+
+    private static void RenderParserMorphs(StringBuilder text, string indent, IReadOnlyList<ParserReadingMorph> morphs)
+    {
+        foreach (var morph in morphs.Take(CliTextFormatting.TextListLimit))
+        {
+            text.Append(indent).Append("Morph: ").Append(morph.Form);
+            if (morph.FormWritingSystem is not null) text.Append(" (").Append(morph.FormWritingSystem).Append(')');
+            text.Append(" — ").Append(morph.Gloss).Append(" [").Append(morph.Category).Append(']');
+            if (morph.InflectionType is not null) text.Append("; inflection ").Append(morph.InflectionType);
+            if (morph.Guessed) text.Append("; guessed");
+            if (morph.Entry is not null) text.Append("; entry ").Append(morph.Entry);
+            text.AppendLine();
+        }
+        CliTextFormatting.AppendTextListOverflow(text, morphs.Count, CliTextFormatting.TextListLimit);
+    }
+
+    private static void RenderReviewFit(StringBuilder text, ChangeFit fit)
+    {
+        text.AppendLine($"    Fit: {fit.Status}.");
+        foreach (var reason in fit.Reasons.Take(CliTextFormatting.TextListLimit)) text.AppendLine("      " + reason);
+        CliTextFormatting.AppendTextListOverflow(text, fit.Reasons.Count, CliTextFormatting.TextListLimit);
+        if (fit.Uncertainty is { } uncertainty)
+            text.AppendLine("    Fit uncertainty: " + uncertainty.Reason);
+    }
+
+    private static void RenderGrammarChangeEntry(StringBuilder text, GrammarChangeEntry entry)
+    {
+        text.AppendLine("    Composer: " + entry.Composer);
+        text.AppendLine("    Summary: " + entry.Summary);
+        foreach (var effect in entry.Effects.Take(CliTextFormatting.TextListLimit)) CliTextFormatting.RenderEffectView(text, "    Effect", effect);
+        CliTextFormatting.AppendTextListOverflow(text, entry.Effects.Count, CliTextFormatting.TextListLimit);
+        foreach (var reading in entry.AffectedReadings.Take(CliTextFormatting.TextListLimit)) RenderAffectedReading(text, reading);
+        CliTextFormatting.AppendTextListOverflow(text, entry.AffectedReadings.Count, CliTextFormatting.TextListLimit);
+        foreach (var part in entry.Parts.Take(CliTextFormatting.TextListLimit)) RenderReviewPart(text, part);
+        CliTextFormatting.AppendTextListOverflow(text, entry.Parts.Count, CliTextFormatting.TextListLimit);
+    }
+
+    private static void RenderAffectedReading(StringBuilder text, RetirementAffectedReading reading)
+    {
+        text.AppendLine($"    Affected reading {reading.CaseId} for {reading.Word} ({reading.WordformId ?? "no wordform id"}): " +
+            $"{reading.SurfaceBefore} → {reading.SurfaceAfter ?? "(none)"}; {reading.Opinion}; {reading.VerificationStatus}.");
+        text.AppendLine($"      Rule attribution: {reading.RuleAttributionStatus}" +
+            (reading.RuleId is null ? "." : $" ({reading.RuleId})."));
+        if (reading.AttributionDetail is not null) text.AppendLine("      Attribution detail: " + reading.AttributionDetail);
+    }
+
+    private static void RenderReviewPart(StringBuilder text, RetirementReviewPart part)
+    {
+        text.AppendLine($"    Part {part.Title} ({part.Id}):");
+        CliTextFormatting.RenderLimitedValues(text, "      operations", part.OperationIds, id => id);
+        foreach (var effect in part.Effects.Take(CliTextFormatting.TextListLimit)) CliTextFormatting.RenderEffectView(text, "      Effect", effect);
+        CliTextFormatting.AppendTextListOverflow(text, part.Effects.Count, CliTextFormatting.TextListLimit);
+        foreach (var detail in part.Details.Take(CliTextFormatting.TextListLimit))
+            text.AppendLine($"      Detail {detail.Kind} {detail.Label}: {detail.BeforeText ?? "(none)"} → {detail.AfterText ?? "(none)"}");
+        CliTextFormatting.AppendTextListOverflow(text, part.Details.Count, CliTextFormatting.TextListLimit);
+    }
+
+    internal static string RenderProposalStandings(ProposalStandings standings)
+    {
+        if (standings.Proposals.Count == 0)
+            return (standings.SetAsideCount == 0
+                ? "No Proposals yet." + Environment.NewLine
+                : "No open Proposals. " + ClosedProposalHint(standings.SetAsideCount)) +
+                UnreadableProposalsText(standings);
+
+        var text = new StringBuilder("Proposals" + Environment.NewLine);
+        foreach (var group in standings.Proposals.GroupBy(card => card.Group).OrderBy(group => group.Key))
+        {
+            text.AppendLine();
+            text.AppendLine(ProposalGroupText(group.Key) + " (" + group.Count().ToString(CultureInfo.CurrentCulture) + ")");
+            foreach (var card in group)
+            {
+                text.AppendLine("  " + card.Label + " — " + card.Status + (card.IsDraft ? " (Draft)" : string.Empty));
+                text.AppendLine("    " + card.ProposalId);
+                text.AppendLine("    Trial: " + AssessmentTextRenderer.TrialStandingText(card.Standing));
+                if (card.ChangeKinds.Count > 0)
+                    text.AppendLine("    Changes: " + string.Join(", ", card.ChangeKinds.Select(kind => kind.Text)));
+                if (card.Labels is { Count: > 0 } cardLabels) text.AppendLine("    Labels: " + string.Join(", ", cardLabels));
+                foreach (var link in card.Links ?? []) text.AppendLine("    " + IssueRenderer.ProposalLinkText(link));
+            }
+        }
+
+        var closedShown = standings.Proposals.Count(card => card.Group == ProposalGroup.SetAside);
+        if (closedShown < standings.SetAsideCount)
+        {
+            text.AppendLine();
+            text.AppendLine(ClosedProposalHint(standings.SetAsideCount - closedShown));
+        }
+        if (standings.Total is { } listed && standings.Offset is { } skipped && skipped + standings.Proposals.Count < listed)
+            text.AppendLine($"{listed - skipped - standings.Proposals.Count} more Proposals: {standings.NextStep ?? "--cursor " + standings.NextCursor}");
+        return text.Append(UnreadableProposalsText(standings)).ToString();
+    }
+
+    private static string UnreadableProposalsText(ProposalStandings standings)
+    {
+        if (standings.Unreadable.Count == 0) return string.Empty;
+        var text = new StringBuilder(Environment.NewLine);
+        text.AppendLine(standings.Unreadable.Count == 1
+            ? "1 Proposal could not be read, so it is not listed. Nothing was changed or deleted."
+            : $"{standings.Unreadable.Count.ToString(CultureInfo.CurrentCulture)} Proposals could not be read, " +
+                "so they are not listed. Nothing was changed or deleted.");
+        foreach (var item in standings.Unreadable)
+            text.AppendLine($"  {UnreadableProposalName(item)}: {item.Reason}");
+        return text.ToString();
+    }
+
+    private static string UnreadableProposalName(UnreadableProposal item)
+    {
+        var notes = new List<string>();
+        if (item.Label != item.ProposalId) notes.Add(item.Label);
+        if (item.DraftName is not null) notes.Add("draft " + item.DraftName);
+        return notes.Count == 0 ? item.ProposalId : $"{item.ProposalId} ({string.Join(", ", notes)})";
+    }
+
+    private static string ProposalGroupText(ProposalGroup group) => group switch
+    {
+        ProposalGroup.WaitingForYou => "Waiting for you",
+        ProposalGroup.NeedsAnotherTry => "Needs another try",
+        ProposalGroup.NotTried => "Not tried yet",
+        ProposalGroup.NotAppliedYet => "Your changes not applied yet",
+        ProposalGroup.SetAside => "Closed",
+        _ => throw new ArgumentOutOfRangeException(nameof(group), group, null),
+    };
+
+    private static string ClosedProposalHint(int count) =>
+        count.ToString(CultureInfo.CurrentCulture) + " closed Proposal" + (count == 1 ? " is" : "s are") +
+        " hidden. Use --include-set-aside to show them.";
 }

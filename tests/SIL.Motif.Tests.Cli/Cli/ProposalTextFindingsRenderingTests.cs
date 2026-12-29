@@ -11,7 +11,7 @@ public sealed class ProposalTextFindingsRenderingTests
     [Fact]
     public void ARationaleWithFindingsSaysItCannotBeFinalizedAndListsEachWithItsPlace()
     {
-        var text = ProposalCommandRenderer.RenderTextChanged(
+        var text = ProposalTextRenderer.RenderTextChanged(
             new ProposalTextChangedResponse("p-1", "rationale", "2026-11-10T00:00:00Z", false) { Findings = [Missing] });
 
         Assert.Contains("cannot be finalized", text, StringComparison.Ordinal);
@@ -21,9 +21,9 @@ public sealed class ProposalTextFindingsRenderingTests
     [Fact]
     public void ACommentWithFindingsListsThemAndACleanTextSaysNothingMore()
     {
-        var withFindings = ProposalCommandRenderer.RenderCommentChanged(
+        var withFindings = ProposalTextRenderer.RenderCommentChanged(
             new ProposalCommentChangedResponse("p-1", 3, "added", false) { Findings = [Missing] });
-        var clean = ProposalCommandRenderer.RenderCommentChanged(new ProposalCommentChangedResponse("p-1", 3, "added", false));
+        var clean = ProposalTextRenderer.RenderCommentChanged(new ProposalCommentChangedResponse("p-1", 3, "added", false));
 
         Assert.Contains("1:9 fwmd.link.not-found", withFindings, StringComparison.Ordinal);
         Assert.Equal($"Comment 3 added on Proposal p-1.{Environment.NewLine}", clean);
@@ -32,9 +32,9 @@ public sealed class ProposalTextFindingsRenderingTests
     [Fact]
     public void RenderTextCheckReportsCleanNormalizedAndWarnings()
     {
-        var clean = ProposalCommandRenderer.RenderTextCheck(
+        var clean = ProposalTextRenderer.RenderTextCheck(
             new ProposalTextCheckResponse(true, [], [], "Plain.", false));
-        var normalized = ProposalCommandRenderer.RenderTextCheck(
+        var normalized = ProposalTextRenderer.RenderTextCheck(
             new ProposalTextCheckResponse(true, [], ["line 2: bad block"], "Why:\n\n- a", true));
 
         Assert.Equal($"Rationale is clean.{Environment.NewLine}", clean);

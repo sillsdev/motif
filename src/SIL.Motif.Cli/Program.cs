@@ -245,7 +245,7 @@ private static bool TryRunOpen(
     {
         var outcome = ProjectOpenCommand.Open(new OpenRequest(projectPath, MotifProductVersion.CurrentText));
         CliCallNote.Current?.Refused(outcome.Refusal);
-        var result = StoreUpgradeReport.Apply(storeUpgrades.Notices, ProposalCommandRenderer.Render(outcome, asJson), asJson);
+        var result = StoreUpgradeReport.Apply(storeUpgrades.Notices, CommandTextRenderer.Render(outcome, asJson), asJson);
         if (result.ExitCode == 0)
             output.Write(result.Output);
         else
@@ -585,7 +585,7 @@ try
         return RefuseUnavailableCommand(commandName, flags.ContainsKey("json"), error, command);
     if (command is not null && ProposalCommands.AgentHumanOnlyRefusal(command, actor) is { } personOnly)
     {
-        var refused = ProposalCommandRenderer.Render(CommandOutcome<ApplyPendingResult>.Refused(personOnly), flags.ContainsKey("json"));
+        var refused = CommandTextRenderer.Render(CommandOutcome<ApplyPendingResult>.Refused(personOnly), flags.ContainsKey("json"));
         error.Write(refused.Output);
         return refused.ExitCode;
     }
@@ -611,7 +611,7 @@ try
             flags.TryGetValue("force", out var forceFlag) && IsTruthyFlag(forceFlag))
             is { } attributionRefusal)
     {
-        var refusal = ProposalCommandRenderer.Render(
+        var refusal = CommandTextRenderer.Render(
             CommandOutcome<ApplyPendingResult>.Refused(attributionRefusal), flags.ContainsKey("json"));
         error.Write(refusal.Output);
         return refusal.ExitCode;
@@ -639,7 +639,7 @@ try
     {
         alreadyRendered = true;
         CliCallNote.Current?.Refused(outcome.Refusal);
-        return ProposalCommandRenderer.Render(outcome, asJson, includeEffects);
+        return CommandTextRenderer.Render(outcome, asJson, includeEffects: includeEffects);
     }
 
     int PagingUsage(string message)
@@ -3926,7 +3926,7 @@ try
                         : assess(request);
                     if (!assessSummary || !assessed.Succeeded) return RenderCommand(assessed);
                     alreadyRendered = true;
-                    return CommandTextRenderer.RenderAssessSummary(
+                    return AssessmentTextRenderer.RenderAssessSummary(
                         AssessSummary.Page(assessed.Value!, assessPageOffset, assessPageLimit, detailed: false), asJson);
                 });
             }

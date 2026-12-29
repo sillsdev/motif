@@ -190,7 +190,7 @@ public sealed class PromoteGlossTests : IDisposable
         using var extensions = JsonDocument.Parse(show.Value!.ExtensionsJson!);
         var promotion = Assert.Single(extensions.RootElement.GetProperty("promotions").EnumerateArray());
         Assert.Equal("wiki-testlang", promotion.GetProperty("corpusId").GetString());
-        Assert.Contains("wiki-testlang", ProposalCommandRenderer.Render(show, asJson: true).Output);
+        Assert.Contains("wiki-testlang", CommandTextRenderer.Render(show, asJson: true).Output);
     }
 
     [Fact]

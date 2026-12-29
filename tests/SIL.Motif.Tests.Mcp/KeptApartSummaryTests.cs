@@ -55,10 +55,10 @@ public sealed class KeptApartSummaryTests
     [Fact]
     public void TheTextRendererPrintsTheCountAndEachListedPair()
     {
-        var output = CommandTextRenderer.Render(Projection(10, 2));
+        var output = ProjectionTextRenderer.Render(Projection(10, 2));
 
         Assert.Contains("kept apart: 20 form pair(s) (10 omitted)", output, StringComparison.Ordinal);
         Assert.Equal(KeptApartSummary.ListedPairLimit, output.Split('\n').Count(line => line.Contains("differs in MorphType, InflectionClasses", StringComparison.Ordinal)));
-        Assert.DoesNotContain("kept apart", CommandTextRenderer.Render(Projection(0, 0)), StringComparison.Ordinal);
+        Assert.DoesNotContain("kept apart", ProjectionTextRenderer.Render(Projection(0, 0)), StringComparison.Ordinal);
     }
 }

@@ -20,7 +20,7 @@ public static class TrialReviewTextRenderer
         AppliedTrialResult applied => applied.Note + "\n" +
             (applied.AppliedUtc is null ? "" : $"Applied {applied.AppliedUtc}, Receipt {applied.ReceiptId}\n") +
             (applied.Trial is not { } kept ? "" : $"Trial {kept.JobId}: {kept.Standing}, gate {kept.Gate ?? "none"}\n") +
-            (applied.Forced is not { } force ? "" : SIL.Motif.Projection.Rendering.CommandTextRenderer.ForcedText(force, "")) +
+            (applied.Forced is not { } force ? "" : SIL.Motif.Projection.Rendering.ProjectionTextRenderer.ForcedText(force, "")) +
             $"Read the Receipt: motif show --project <fwdata> {applied.ProposalId}\n",
         PendingTrialResult pending => $"Trial {pending.JobId}: {pending.JobState}\n",
         TrialJobResult job => $"Trial {job.JobId}: {JobStatusJson.ToWire(job.JobStatus)}" +
