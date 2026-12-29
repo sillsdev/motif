@@ -166,11 +166,11 @@ public static class WordTypeDispositionCommands
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(actor);
-        if (!request.DryRun && string.IsNullOrWhiteSpace(request.DraftName))
-            return Invalid<DisposeFromFileResponse>("Name the Draft with --draft <name>, or add --dry-run to report without staging.");
         if (string.IsNullOrWhiteSpace(request.FilePath)) return Invalid<DisposeFromFileResponse>("Name the file with --from-file <path>.");
         if (ReadFileGuard.Check(request.FilePath, request.FwDataPath, actor, argument: "file_path") is { } confined)
             return CommandOutcome<DisposeFromFileResponse>.Refused(confined);
+        if (!request.DryRun && string.IsNullOrWhiteSpace(request.DraftName))
+            return Invalid<DisposeFromFileResponse>("Name the Draft with --draft <name>, or add --dry-run to report without staging.");
         var inputFormat = request.InputFormat?.Trim();
         if (inputFormat is { Length: > 0 } && !DispositionFileReader.Formats.Contains(inputFormat))
             return Invalid<DisposeFromFileResponse>($"The file format must be one of: {string.Join(", ", DispositionFileReader.Formats)}.");
@@ -345,7 +345,8 @@ public static class WordTypeDispositionCommands
                         if (!seen.Add(key)) continue;
                         if (standing.TryGetValue(key, out var held))
                         {
-                            decisions.Add(new MotifDecision(DecisionKey("withdrawn", form, null, byAgent, when),
+                            decisions.Add(new MotifDecision(DecisionKey(MotifTags.SlugOf(MotifTagKind.Withdrawn), form,
+                                null, byAgent, when, cleanReason),
                                 form, MotifTagKind.Withdrawn, byAgent, when, Reason: cleanReason, Source: source));
                             results.Add(new(form, key, "cleared", held.ToWire()));
                         }
@@ -473,7 +474,7 @@ public static class WordTypeDispositionCommands
         bool byAgent, DateTimeOffset when, string source)
     {
         var kind = TagOf(category);
-        return new MotifDecision(DecisionKey(MotifTags.SlugOf(kind), form, intended, byAgent, when),
+        return new MotifDecision(DecisionKey(MotifTags.SlugOf(kind), form, intended, byAgent, when, evidence),
             form, kind, byAgent, when, IntendedForm: intended, Reason: evidence, Source: source);
     }
 
@@ -487,11 +488,12 @@ public static class WordTypeDispositionCommands
         _ => throw new ArgumentOutOfRangeException(nameof(category)),
     };
 
-    private static string DecisionKey(string slug, string form, string? intended, bool byAgent, DateTimeOffset when) =>
+    private static string DecisionKey(string slug, string form, string? intended, bool byAgent, DateTimeOffset when,
+        string? evidence) =>
         "sha256:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new[]
         {
             slug, WordTypeKey.Of(form), intended is null ? null : WordTypeKey.Of(intended),
-            byAgent ? "agent" : "person", DecisionStanding.Time(when),
+            byAgent ? "agent" : "person", DecisionStanding.Time(when), evidence,
         })))).ToLowerInvariant();
 
     private static string MergeEvidence(string standing, string incoming, out bool added)

@@ -24,7 +24,7 @@ public sealed class LedgerCoverageReportTests : IDisposable
         {
             Row("e", 6, "Expected", A),
             Row("u", 20, "Unverified"),
-            Row("n", 2, "Disposition", "", "name", "ev"),
+            Row("n", 2, "Disposition", "", "other-language", "ev"),
             Row("m", 3, "Disposition", "", "misspelling", "intended=x"),
             Row("o1", 5, "Open", "", "clitic"),
             Row("o2", 3, "Open"),
@@ -42,7 +42,7 @@ public sealed class LedgerCoverageReportTests : IDisposable
         Assert.Equal(new Tally(1, 6), report.ByState[ReportState.Expected].Current);
         Assert.Equal(new Tally(1, 20), report.ByState[ReportState.Unverified].Current);
         Assert.Equal(new Tally(2, 5), report.ByState[ReportState.Disposition].Current);
-        Assert.Equal(new Tally(1, 2), report.DispositionByKind["name"].Current);
+        Assert.Equal(new Tally(1, 2), report.DispositionByKind["other-language"].Current);
         Assert.Equal(new Tally(1, 3), report.DispositionByKind["misspelling"].Current);
         Assert.Equal(new Tally(5, 14), report.ByState[ReportState.Open].Current);
         Assert.Equal(new Tally(5, 14), report.NoAnalysis.Current);

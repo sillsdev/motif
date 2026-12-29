@@ -218,7 +218,7 @@ public sealed class CoverageCommandsTests : IDisposable
     [Fact]
     public void EveryRecurringTypeAccountedPassesTheAccountedTestWhileTheOthersStayUnmeasured()
     {
-        var request = Write([Row("alpha", 3, "Expected", Reading(1, 2)), Row("beta", 2, "Disposition", cls: "name", evidence: "a place")],
+        var request = Write([Row("alpha", 3, "Expected", Reading(1, 2)), Row("beta", 2, "Disposition", cls: "other-language", evidence: "a quote")],
             [("alpha", 3), ("beta", 2)]);
 
         var report = Succeeded(CoverageCommands.Measure(request,
@@ -492,7 +492,8 @@ public sealed class CoverageCommandsTests : IDisposable
         var corpus = Path.Combine(_root, "corpus.tsv");
         File.WriteAllText(corpus, string.Concat(corpusWords.Select(word => word + "\t1\n")));
         return CoverageCommands.Coverage(request, TestActors.Person, null, null, default, builder, Path.Combine(_root, "index-cache"),
-            _ => CommandOutcome<ResolvedCorpus>.Success(new ResolvedCorpus(corpus, [])));
+            _ => CommandOutcome<ResolvedCorpus>.Success(new ResolvedCorpus(corpus, [])),
+            _ => CommandOutcome<IReadOnlyDictionary<string, StoreDisposition>?>.Success(null));
     }
 
     private static string[] FiveTypes() =>
@@ -583,7 +584,8 @@ public sealed class CoverageCommandsTests : IDisposable
         File.WriteAllText(corpus, "alpha\t1\nbeta\t1\n");
 
         var outcome = CoverageCommands.Coverage(request, TestActors.Person, Path.Combine(_root, "no-such-pangloss"), null, default, null,
-            Path.Combine(_root, "index-cache"), _ => CommandOutcome<ResolvedCorpus>.Success(new ResolvedCorpus(corpus, [])));
+            Path.Combine(_root, "index-cache"), _ => CommandOutcome<ResolvedCorpus>.Success(new ResolvedCorpus(corpus, [])),
+            _ => CommandOutcome<IReadOnlyDictionary<string, StoreDisposition>?>.Success(null));
 
         Assert.False(outcome.Succeeded);
         Assert.False(string.IsNullOrWhiteSpace(outcome.Refusal!.Message));
@@ -611,7 +613,8 @@ public sealed class CoverageCommandsTests : IDisposable
 
         var refusal = CoverageCommands.Coverage(request, TestActors.Person, null, null, default, new Recorded("none", []), Path.Combine(_root, "index-cache"),
             _ => CommandOutcome<ResolvedCorpus>.Refused(new Refusal(RefusalCodes.CorpusNoSource, FailureReason.InvalidArgument,
-                "No corpus: pass --corpus <words.tsv>."))).Refusal;
+                "No corpus: pass --corpus <words.tsv>.")),
+            _ => CommandOutcome<IReadOnlyDictionary<string, StoreDisposition>?>.Success(null)).Refusal;
 
         Assert.Equal(RefusalCodes.CoverageNoCorpusSource, refusal?.Code);
         Assert.DoesNotContain("--corpus", refusal!.Message, StringComparison.Ordinal);

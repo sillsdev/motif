@@ -48,13 +48,14 @@ public static class CoverageCommands
 
     internal static CommandOutcome<CoverageResponse> Coverage(CoverageRequest request, Actor actor, string? parserPath, Action<string>? notice,
         CancellationToken cancellationToken, IRealizesIndexBuilder? indexBuilder, string? cacheRoot,
-        Func<string, CommandOutcome<ResolvedCorpus>>? resolveCorpus)
+        Func<string, CommandOutcome<ResolvedCorpus>>? resolveCorpus,
+        Func<CoverageRequest, CommandOutcome<IReadOnlyDictionary<string, StoreDisposition>?>>? readDispositions = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(actor);
         return Measure(request, actor, needs =>
         {
-            var stored = ReadStore(request);
+            var stored = (readDispositions ?? ReadStore)(request);
             if (!stored.Succeeded) return CommandOutcome<MeasureInputs>.Refused(stored.Refusal!);
             var live = CoverageParse.Load(request.FwDataPath, needs.Sidecar.Fold, needs.NeedReadings,
                 () => indexBuilder ?? RealizesQuery.BatchBuilder(parserPath, ParseReadLimits.For(request.FwDataPath, null, parserPath)),
@@ -268,7 +269,7 @@ public static class CoverageCommands
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             return CommandOutcome<IReadOnlyDictionary<string, StoreDisposition>?>.Refused(
-                new Refusal(RefusalCodes.CoverageFileUnreadable, FailureReason.Refused,
+                new Refusal(RefusalCodes.CoverageFileUnreadable, FailureReason.NotFound,
                     $"The project's dispositions could not be read: {exception.Message}"));
         }
     }
