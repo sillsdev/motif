@@ -757,17 +757,17 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
         ReviewAssertion[]? assertions = null, string[]? expectedLosses = null, bool declaredGate = false,
         GainGatePolicy? gainGate = null, string[]? blockOn = null, bool addsObject = false, bool recordImport = false, bool publishExport = true,
         IReadOnlySet<string>? nonExplicit = null, string[]? expectedGoldDoubled = null, string[]? expectedCapped = null, string[]? expectedGain = null,
-        bool recordBuild = false, string[]? expectedOpen = null) =>
+        bool recordBuild = false, string[]? expectedOpen = null, string[]? expectedLostReadings = null) =>
         SeedTrialInto(mixedStopped.RestoreEmptyStore(), observe, words, assertions, expectedLosses, declaredGate,
             gainGate, blockOn, addsObject, recordImport, publishExport, nonExplicit, expectedGoldDoubled, expectedCapped,
-            expectedGain, recordBuild, expectedOpen);
+            expectedGain, recordBuild, expectedOpen, expectedLostReadings);
 
     private static (string Project, string Proposal, string Job, string Root) SeedTrialFresh(
         Func<string, (TrialReviewObservation[] Before, TrialReviewObservation[] After)> observe, string[] words,
         ReviewAssertion[]? assertions = null, string[]? expectedLosses = null, bool declaredGate = false,
         GainGatePolicy? gainGate = null, string[]? blockOn = null, bool addsObject = false, bool recordImport = false, bool publishExport = true,
         IReadOnlySet<string>? nonExplicit = null, string[]? expectedGoldDoubled = null, string[]? expectedCapped = null, string[]? expectedGain = null,
-        bool recordBuild = false, string[]? expectedOpen = null)
+        bool recordBuild = false, string[]? expectedOpen = null, string[]? expectedLostReadings = null)
     {
         var root = MachineScope.UniqueScratch("motif-cli-review-job-");
         Directory.CreateDirectory(root);
@@ -775,7 +775,7 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
         File.WriteAllText(project, "");
         return SeedTrialInto((project, root), observe, words, assertions, expectedLosses, declaredGate,
             gainGate, blockOn, addsObject, recordImport, publishExport, nonExplicit, expectedGoldDoubled, expectedCapped,
-            expectedGain, recordBuild, expectedOpen);
+            expectedGain, recordBuild, expectedOpen, expectedLostReadings);
     }
 
     private static (string Project, string Proposal, string Job, string Root) SeedTrialInto(
@@ -784,7 +784,7 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
         ReviewAssertion[]? assertions = null, string[]? expectedLosses = null, bool declaredGate = false,
         GainGatePolicy? gainGate = null, string[]? blockOn = null, bool addsObject = false, bool recordImport = false, bool publishExport = true,
         IReadOnlySet<string>? nonExplicit = null, string[]? expectedGoldDoubled = null, string[]? expectedCapped = null, string[]? expectedGain = null,
-        bool recordBuild = false, string[]? expectedOpen = null)
+        bool recordBuild = false, string[]? expectedOpen = null, string[]? expectedLostReadings = null)
     {
         var (project, root) = target;
         var proposal = CanonicalId.Mint("proposal/").Value;
@@ -823,6 +823,8 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
             if (expectedGoldDoubled is not null) inputNode["expectedGoldDoubled"] = JsonSerializer.SerializeToNode(expectedGoldDoubled);
             if (expectedCapped is not null) inputNode["expectedCapped"] = JsonSerializer.SerializeToNode(expectedCapped);
             if (expectedOpen is not null) inputNode["expectedOpen"] = JsonSerializer.SerializeToNode(expectedOpen);
+            if (expectedLostReadings is not null)
+                inputNode["expectedLostReadings"] = JsonSerializer.SerializeToNode(expectedLostReadings);
             if (expectedGain is not null) inputNode["expectedGain"] = JsonSerializer.SerializeToNode(expectedGain);
             var resultJson = "{}";
             if (after.Length > 0)
@@ -2023,7 +2025,7 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
 
     // The gold word retires one signed Reading (Third, or the approved Form) and gains two.
     private (string Project, string Proposal, string Job, string Root) SeedRetireAndGain(bool signed, string[]? waiver,
-        bool retireApprovedForm = false, bool approveForm = false)
+        bool retireApprovedForm = false, bool approveForm = false, string[]? lost = null)
     {
         const string word = "word";
         var first = AnalysedAs(word, Form, signed);
@@ -2033,7 +2035,8 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
             : new[] { first.Analyses[0], Other(OtherForm), Other(FourthForm) };
         return SeedTrial(_ => ([new("case-" + word, word, "analysed", first with { Analyses = before })],
             [new("case-" + word, word, "analysed", first with { Analyses = after })]),
-            [word], approveForm ? [Approved(Form)] : null, declaredGate: true, expectedGoldDoubled: waiver);
+            [word], approveForm ? [Approved(Form)] : null, declaredGate: true, expectedGoldDoubled: waiver,
+            expectedLostReadings: lost);
     }
 
     [Fact]
@@ -2062,8 +2065,8 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
             Assert.Equal(["word"], result.Report.HeldWords);
             Assert.DoesNotContain(result.Report.Limitations, item => item.Code == TrialGateEvaluation.HoldIdentityUnavailable);
             Assert.Equal(TrialGateState.Unmeasured, result.Gate!.State);
-            Assert.Contains("--expect-gold-doubled", result.Gate.Reason);
-            Assert.Contains("held for review: word.", result.Gate.Reason);
+            Assert.Contains(result.Gate.Holds!, hold => hold.Kind == TrialHoldKind.HeldWords && hold.Waiver == "--expect-gold-doubled");
+            Assert.Contains(result.Gate.Holds!, hold => hold.Kind == TrialHoldKind.LostGoldReadings && hold.Waiver == "--expect-lost-reading");
         }
         finally { Directory.Delete(seed.Root, recursive: true); }
     }
@@ -2072,7 +2075,7 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
     public void ADeclaredGoldDoubledWaiverClearsAnAllExactRetireAndGainWord()
     {
         var waiver = new[] { "word\tthe derivation retires a stem and adds readings on purpose" };
-        var seed = SeedRetireAndGain(signed: true, waiver);
+        var seed = SeedRetireAndGain(signed: true, waiver, lost: waiver);
         try
         {
             var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
@@ -2091,7 +2094,7 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
     public void ARetiredNonGoldReadingIsHeldAndWaivableButARetiredGoldReadingIsALossEvenWhenWaived(bool retireApprovedForm)
     {
         var waiver = new[] { "word\tdeclared on purpose" };
-        var seed = SeedRetireAndGain(signed: true, waiver, retireApprovedForm, approveForm: true);
+        var seed = SeedRetireAndGain(signed: true, waiver, retireApprovedForm, approveForm: true, lost: waiver);
         try
         {
             var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
