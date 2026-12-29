@@ -51,7 +51,7 @@ public sealed class HumanOnlyCliTests : IDisposable
         start.Environment[CommandSurfacePolicy.AutonomousEnvironmentVariable] = "1";
 
         var result = CliInProcess.Run(start, "wordform", "dispose", "kitu", "--project", Path.Combine(_root, "missing.fwdata"),
-            "--as", "name", "--evidence", "e", "--by", "someone");
+            "--draft", "d", "--as", "other-language", "--evidence", "e", "--by", "someone");
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains("--by cannot be used with --autonomous", result.Error + result.Output, StringComparison.Ordinal);

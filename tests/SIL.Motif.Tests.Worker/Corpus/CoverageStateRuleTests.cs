@@ -92,7 +92,7 @@ public sealed class CoverageStateRuleTests
         var failed = new TypeCheck(CheckCompleteness.Partial, false, Failed: true);
 
         var unanswered = Decide(Row("w", 4, "Unverified"), 4, failed, out var report);
-        var disposed = Decide(Row("w", 4, "Disposition", cls: "name", evidence: "a place"), 4, failed);
+        var disposed = Decide(Row("w", 4, "Disposition", cls: "other-language", evidence: "a place"), 4, failed);
 
         Assert.Equal((ReportState.Failed, StateFreshness.Current), (unanswered.State, unanswered.Freshness));
         Assert.False(unanswered.CountsAsOpen);
@@ -131,11 +131,11 @@ public sealed class CoverageStateRuleTests
         var stopped = new TypeCheck(CheckCompleteness.Partial, false, Stopped: true);
 
         var open = Decide(Row("w", 4, "Unverified"), 4, stopped);
-        var disposed = Decide(Row("w", 4, "Disposition", cls: "name", evidence: "a place"), 4, stopped);
+        var disposed = Decide(Row("w", 4, "Disposition", cls: "other-language", evidence: "a place"), 4, stopped);
 
         Assert.Equal((ReportState.Open, StateFreshness.Current, OpenKind.ParseStopped), (open.State, open.Freshness, open.Open));
         Assert.Contains("parse-stopped", open.Reasons);
-        Assert.Equal((ReportState.Disposition, StateFreshness.Current, "name"), (disposed.State, disposed.Freshness, disposed.DispositionKind));
+        Assert.Equal((ReportState.Disposition, StateFreshness.Current, "other-language"), (disposed.State, disposed.Freshness, disposed.DispositionKind));
     }
 
     [Fact]
@@ -156,7 +156,7 @@ public sealed class CoverageStateRuleTests
     }
 
     [Theory]
-    [InlineData("name", "e", "name")]
+    [InlineData("other-language", "e", "other-language")]
     [InlineData("misspelling", "intended=wat | note", "misspelling")]
     [InlineData("misspelling", "intended=wat", "misspelling")]
     [InlineData("artifact", "split by the tokenizer", "non-word")]
@@ -174,7 +174,9 @@ public sealed class CoverageStateRuleTests
     [InlineData("misspelling", "intended=")]
     [InlineData("misspelling", "looks wrong")]
     [InlineData("metalinguistic", "e")]
-    [InlineData("name", "")]
+    [InlineData("name", "e")]
+    [InlineData("loan", "e")]
+    [InlineData("other-language", "")]
     public void AnUnsupportedDispositionGrantsNoClosureAndStaysOpen(string cls, string evidence)
     {
         var decision = Decide(Row("w", 4, "Disposition", "", cls, evidence), 4, null, out var report);
@@ -186,9 +188,9 @@ public sealed class CoverageStateRuleTests
     [Fact]
     public void ADispositionWithoutACheckIsKeptButStale()
     {
-        var decision = Decide(Row("w", 4, "Disposition", "", "name", "e"), 4, null);
+        var decision = Decide(Row("w", 4, "Disposition", "", "other-language", "e"), 4, null);
 
-        Assert.Equal((ReportState.Disposition, StateFreshness.Stale, "name"), (decision.State, decision.Freshness, decision.DispositionKind));
+        Assert.Equal((ReportState.Disposition, StateFreshness.Stale, "other-language"), (decision.State, decision.Freshness, decision.DispositionKind));
     }
 
     [Fact]

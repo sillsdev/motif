@@ -16,9 +16,6 @@ namespace SIL.Motif.Commands.Decisions;
 /// </summary>
 internal sealed class DecisionStanding
 {
-    private const string FirstLine = "Motif decision";
-    private const string TimeFormat = "yyyy-MM-dd'T'HH:mm:ss'Z'";
-
     private readonly record struct Said(long When, MotifTagKind Kind);
 
     // Only the newest of each is kept, so a word decided thousands of times costs no more to judge.
@@ -42,12 +39,7 @@ internal sealed class DecisionStanding
     public static DecisionStanding Read(LcmCache cache)
     {
         var standing = new DecisionStanding(cache);
-        foreach (var text in cache.ServiceLocator.GetInstance<ITextRepository>().AllInstances()
-                     .Where(text => MotifGenre.Holds(text) || MotifGenre.Lost(text)))
-            foreach (var paragraph in text.ContentsOA?.ParagraphsOS.OfType<IStTxtPara>() ?? [])
-                foreach (var note in paragraph.SegmentsOS.SelectMany(segment => segment.NotesOS))
-                    foreach (var ws in note.Content.AvailableWritingSystemIds)
-                        standing.Add(note.Content.get_String(ws).Text);
+        foreach (var note in MotifNote.All(cache)) standing.Add(note);
         return standing;
     }
 
@@ -56,17 +48,14 @@ internal sealed class DecisionStanding
         _recorded.Contains(Identity(MotifDecisionComposer.Note(decision))!);
 
     /// <summary>What <see cref="Records"/> compares of a Note, or null for a Note Motif did not write.</summary>
-    public static string? Identity(string? note)
-    {
-        var lines = note?.Split('\n', '\u2028');
-        if (lines is null || lines[0] != FirstLine) return null;
-        return string.Join('\n', new[] { "Word", "Decision", "Decided by", "When", "Reading", "Intended form" }
-            .Select(name => lines.FirstOrDefault(line => line.StartsWith(name + ": ", StringComparison.Ordinal))
-                ?[(name.Length + 2)..] is { } value ? Clean(value) : ""));
-    }
+    public static string? Identity(string? note) => MotifNote.Fields(note) is { } field
+        ? string.Join('\n', new[] { "Word", "Decision", "Decided by", "When", "Reading", "Intended form" }
+            .Select(name => field(name) is { } value ? Clean(value) : ""))
+        : null;
 
     /// <summary>The evaluation time as a Note writes it.</summary>
-    public static string Time(DateTimeOffset when) => when.UtcDateTime.ToString(TimeFormat, CultureInfo.InvariantCulture);
+    public static string Time(DateTimeOffset when) =>
+        when.UtcDateTime.ToString(MotifNote.TimeFormat, CultureInfo.InvariantCulture);
 
     /// <summary>Free text on one line, so it cannot write a line of its own into a Note.</summary>
     public static string Line(string text) => string.Create(text.Length, text, static (span, source) =>
@@ -182,16 +171,12 @@ internal sealed class DecisionStanding
     // The first line of each name is the one Motif wrote; no free text can start a line.
     private void Add(string? note)
     {
-        var lines = note?.Split('\n', '\u2028');
-        if (lines is null || lines[0] != FirstLine) return;
+        if (MotifNote.Fields(note) is not { } Field) return;
         _recorded.Add(Identity(note)!);
-        string? Field(string name) =>
-            lines.FirstOrDefault(line => line.StartsWith(name + ": ", StringComparison.Ordinal))?[(name.Length + 2)..];
         var kind = Enum.GetValues<MotifTagKind>().Cast<MotifTagKind?>()
             .SingleOrDefault(item => MotifTags.NameOf(item!.Value) == Field("Decision"));
         if (kind is null || Field("Word") is not { } word ||
-            !DateTimeOffset.TryParseExact(Field("When"), TimeFormat, CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal, out var time)) return;
+            MotifNote.Time(Field("When")) is not { } time) return;
         var byAgent = Field("Decided by") == "an agent";
         var when = time.ToUnixTimeSeconds();
         if (kind == MotifTagKind.Misspelled && !byAgent && !(_spelled.GetValueOrDefault(Clean(word), when) > when))

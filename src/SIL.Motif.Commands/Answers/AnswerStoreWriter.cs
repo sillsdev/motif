@@ -27,29 +27,17 @@ internal static class AnswerStoreWriter
             $"(first: {missing[0]}). Run a Trial of the Proposal, or record the Answer again on a change the Trial reports.");
     }
 
-    /// <summary>Writes the Answers about words FieldWorks does not hold; repeating it changes nothing.</summary>
+    /// <summary>Writes reading-opinion Answers about words FieldWorks does not hold; repeating it changes nothing.</summary>
     internal static void Carry(MotifDatabase database, string proposalId, Proposal envelope)
     {
-        var records = AnswerOperations.Records(envelope)
-            .Where(record => !record.Held && record.Signature is not null && !(record.By == AnswerAuthors.Assistant && record.Correction))
-            .ToArray();
-        if (records.Length == 0) return;
-        var opinions = records.Where(record => record.Decision is AnswerDecisions.Approve or AnswerDecisions.Disapprove)
+        var opinions = AnswerOperations.Records(envelope)
+            .Where(record => !record.Held && record.Signature is not null &&
+                !(record.By == AnswerAuthors.Assistant && record.Correction) &&
+                record.Decision is AnswerDecisions.Approve or AnswerDecisions.Disapprove)
             .Select(record => new CorpusWordOpinion(WordTypeKey.Of(record.Word), record.Word, record.Signature!,
                 record.By == AnswerAuthors.Assistant ? CorpusWordOpinionAgents.Assistant : CorpusWordOpinionAgents.Person,
                 record.Decision, record.Rationale, proposalId, null)).ToArray();
+        if (opinions.Length == 0) return;
         new CorpusWordOpinionRepository(database).Record(opinions, DateTime.UtcNow);
-        var dispositions = new WordTypeDispositionRepository(database);
-        foreach (var record in records.Where(record => record.Decision == AnswerDecisions.Misspelled))
-        {
-            var assistant = record.By == AnswerAuthors.Assistant;
-            // A misspelled Answer agrees with a standing misspelling, so it keeps the intended form a person's row holds.
-            var standing = dispositions.Get(record.Word);
-            var intended = record.IntendedForm ?? (standing is { RecordedBy: not CorpusWordOpinionAgents.Assistant } && standing.Category == DispositionCategories.Wire(DispositionCategory.Misspelling) ? standing.Intended : null);
-            var evidence = record.Rationale ?? $"Answer recorded in Proposal {proposalId}.";
-            dispositions.Record([record.Word], intended is null ? DispositionCategory.NonWord : DispositionCategory.Misspelling,
-                assistant ? $"{CorpusWordOpinionAgents.Assistant}: {evidence}" : evidence, intended,
-                assistant ? CorpusWordOpinionAgents.Assistant : "person", replace: !assistant);
-        }
     }
 }

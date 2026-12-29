@@ -11,6 +11,7 @@ using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Analysis;
 using SIL.Motif.Host.Baselines;
+using SIL.Motif.Host.HandAnalysis;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Commands.Assess;
@@ -113,10 +114,18 @@ internal sealed record WordsStore(
                 SIL.Motif.Host.Gdr.GuidePatternMatcher.Build(cache, index)));
         }, cancellationToken);
 
-    private static CommandOutcome<IReadOnlyDictionary<string, string>> ReadDispositions(string project) =>
-        ProjectStoreCommand.ReadExisting(project, CommandOutcome<IReadOnlyDictionary<string, string>>.Success(new Dictionary<string, string>()),
-            (database, _) => CommandOutcome<IReadOnlyDictionary<string, string>>.Success(StoreDispositionReader.Read(new WordTypeDispositionRepository(database))
-                .ToDictionary(pair => pair.Key, pair => pair.Value.Category, StringComparer.Ordinal)));
+    private static CommandOutcome<IReadOnlyDictionary<string, string>> ReadDispositions(string project)
+    {
+        var located = ProjectStoreCommand.Locate(project);
+        var baseline = ProjectStoreCommand.ReadExisting(project, CommandOutcome<BaselineRecord?>.Success(null),
+            (database, loc) => CommandOutcome<BaselineRecord?>.Success(
+                new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(loc)))).Value;
+        var liveTicks = File.Exists(located.FullFwDataPath) ? File.GetLastWriteTimeUtc(located.FullFwDataPath).Ticks : 0L;
+        var dispositions = ProjectReadCache.ReadCurrent(located, baseline, liveTicks,
+            (cache, _) => ProjectDispositions.Read(cache));
+        return CommandOutcome<IReadOnlyDictionary<string, string>>.Success(
+            dispositions.ToDictionary(pair => pair.Key, pair => pair.Value.Category, StringComparer.Ordinal));
+    }
 
     private static CommandOutcome<WordsStoredAnalyses> ReadAnalyses(string project, IReadOnlyList<string> forms, WordsAnalysesAsk ask) =>
         ProjectStoreCommand.ReadExisting(project, CommandOutcome<WordsStoredAnalyses>.Success(new(new Dictionary<string, JsonArray>(), NoBaseline)), (database, located) =>

@@ -31,12 +31,12 @@ public sealed class WordTypeKeyTests
     public void ADispositionKeyedByTheStoreKeyJoinsTheFrequencyTypeCoverageNamesInAnotherSpelling()
     {
         var key = WordTypeKey.Of("\u00c9a");
-        var ledger = LedgerTsvReader.Read(Tsv(Row(key, 2, "Disposition", cls: "name", evidence: "a place")));
+        var ledger = LedgerTsvReader.Read(Tsv(Row(key, 2, "Disposition", cls: "other-language", evidence: "a place")));
         var join = LedgerJoiner.Join(ledger, Sidecar(ledger.Rows.Count, ledger.TokenSum), Frequency(("\u00c9a", 2)));
 
         var type = Assert.Single(join.Types);
         Assert.True(type.Resolved);
-        Assert.Equal("name", CoverageStateRule.DispositionKind(type.Row!));
+        Assert.Equal("other-language", CoverageStateRule.DispositionKind(type.Row!));
         Assert.Empty(join.Extra);
     }
 }

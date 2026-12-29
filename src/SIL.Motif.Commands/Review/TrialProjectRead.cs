@@ -24,6 +24,7 @@ internal sealed class TrialProjectRead : IDisposable
     private BaselineRecord? _baseline;
     private bool? _savedIsBaseline;
     private AnalysisOpinionSet? _opinions;
+    private IReadOnlyDictionary<string, ProjectDisposition>? _dispositions;
     private (GuidePatternMatcher? Patterns, bool Failed)? _patterns;
 
     private TrialProjectRead()
@@ -73,8 +74,27 @@ internal sealed class TrialProjectRead : IDisposable
     /// <summary>What the project held about each word when this read first asked.</summary>
     internal AnalysisOpinionSet Opinions(MotifDatabase database, ProjectLocator project)
     {
-        try { return _opinions ??= ReadSaved(database, project, cache => AnalysisOpinionSet.Read(cache)); }
+        try
+        {
+            if (_opinions is null)
+                (_opinions, _dispositions) = ReadSaved(database, project,
+                    cache => (AnalysisOpinionSet.Read(cache), ProjectDispositions.Read(cache)));
+            return _opinions;
+        }
         // The Alerts say why they are not raised with this message.
+        catch (ProjectSavingException) { throw new IOException("FieldWorks is saving the project. Try again in a moment."); }
+    }
+
+    /// <summary>The word dispositions the saved project held when this read first asked.</summary>
+    internal IReadOnlyDictionary<string, ProjectDisposition> Dispositions(MotifDatabase database, ProjectLocator project)
+    {
+        try
+        {
+            if (_dispositions is null)
+                (_opinions, _dispositions) = ReadSaved(database, project,
+                    cache => (AnalysisOpinionSet.Read(cache), ProjectDispositions.Read(cache)));
+            return _dispositions;
+        }
         catch (ProjectSavingException) { throw new IOException("FieldWorks is saving the project. Try again in a moment."); }
     }
 
@@ -107,6 +127,7 @@ internal sealed class TrialProjectRead : IDisposable
             GuideSections = ReadSaved(database, project, cache =>
             {
                 _opinions = AnalysisOpinionSet.Read(cache);
+                _dispositions = ProjectDispositions.Read(cache);
                 return ProposalGuideSections.Of(database, cache, proposalId, includeAll: false);
             });
         }

@@ -7,9 +7,13 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Dispositions;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Commands.Answers;
+using SIL.Motif.Commands.Decisions;
+using SIL.Motif.Commands.Records;
+using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.HandAnalysis;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Runner.Composers;
 using SIL.Motif.Runner.Operations;
@@ -51,7 +55,7 @@ public static partial class ProposalCommands
         if (spelling is not null)
             return new Refusal(RefusalCodes.ComposeSpellingPersonOnly, FailureReason.Refused,
                 "Only a person marks or clears a misspelling in FieldWorks: this call would stage " + spelling.Kind + ". " +
-                "Record a word that misspells another with `wordform dispose --as misspelling --intended <form> --evidence <text>` " +
+                "Record a word that misspells another with `wordform dispose --draft <name> --as misspelling --intended <form> --evidence <text>` " +
                 "(MCP: motif_wordform_dispose), or answer a change of the newest Trial: {\"decision\":\"misspelled\",\"change\":\"<changeId>\"}. " +
                 "A person can run this verb without --autonomous.");
         var approval = operations.FirstOrDefault(IsApprovalOperation);
@@ -114,8 +118,7 @@ public static partial class ProposalCommands
     /// <summary>The Trial an Answer is judged against, read once and only when a step runs.</summary>
     private sealed class AnswerSession(MotifDatabase database, ProjectLocator project, string draftName, bool assistant)
     {
-
-        private readonly Lazy<IReadOnlyList<TrialChange>> _trial = new(() =>
+        private readonly Lazy<(string ProposalId, IReadOnlyList<TrialChange> Changes)> _trial = new(() =>
         {
             var repository = new ProposalRepository(database);
             if (!TryLoadDraft(repository, draftName, out var draft, out _))
@@ -124,32 +127,112 @@ public static partial class ProposalCommands
                 ?? throw new AnswerRefusal(RefusalCodes.AnalysisDecisionChangeNotInTrial, FailureReason.Refused,
                     "The Proposal has no Trial to answer. Run: " + SIL.Motif.Commands.Queries.TrialAdvice.Command(project.FullFwDataPath, draft.ProposalId) + ", then answer the changes it reports.",
                     new Dictionary<string, string> { ["draftName"] = draftName });
-            return TrialChange.Of(forms);
+            return (draft.ProposalId, TrialChange.Of(forms));
         });
 
         internal bool Assistant => assistant;
 
         private readonly CorpusWordOpinionRepository _corpus = new(database);
         private readonly string _by = assistant ? AnswerAuthors.Assistant : AnswerAuthors.Person;
+        private readonly System.Runtime.CompilerServices.ConditionalWeakTable<LcmCache, IReadOnlyDictionary<string, ProjectDisposition>> _dispositions = new();
+        private readonly Lazy<AppliedParagraphs> _applied = new(() => new AppliedParagraphs(AppliedParagraphs.ReadFrom(database)));
 
         internal ComposeStep Step(AnswerIntent intent)
         {
-            var selected = new Lazy<IReadOnlyList<TrialChange>>(() => AnswerComposer.Select(_trial.Value, intent));
+            var selected = new Lazy<IReadOnlyList<TrialChange>>(() => AnswerComposer.Select(_trial.Value.Changes, intent));
             var authored = JsonSerializer.SerializeToElement(new
             {
                 by = _by, change = intent.Change, group = intent.Group, answer = intent.Decision ?? AnswerRecord.Promote,
             });
             return new ComposeStep(EditAnalysisDecisionVerb, "AnswerChange",
-                (cache, _) => (authored, [.. selected.Value.SelectMany(change => AnswerComposer.Build(cache, change, intent, assistant,
-                    item => StoredOpinion(item, CorpusWordOpinionAgents.Person), item => StoredOpinion(item, CorpusWordOpinionAgents.Assistant), null, PendingCorrection, StandingDisposition, PersonApprovesAny).Operations)]),
-                ReplacePrevious: (_, operation) => selected.Value.Any(change => AnswerOperations.ReplacedBy(operation, change.Id, _by)),
+                (cache, _) =>
+                {
+                    var built = selected.Value.Select(change => AnswerComposer.Build(cache, change, intent, assistant,
+                        item => StoredOpinion(item, CorpusWordOpinionAgents.Person),
+                        item => StoredOpinion(item, CorpusWordOpinionAgents.Assistant),
+                        null, PendingCorrection, item => StandingDisposition(cache, item), PersonApprovesAny,
+                        deferSpellingStatus: true)).ToArray();
+                    var operations = built.SelectMany(answer => answer.Operations).ToList();
+                    var misspelled = built.Select(answer => answer.Misspelled).OfType<PendingMisspelled>().ToArray();
+                    if (misspelled.Length > 0) operations.AddRange(StageMisspelled(cache, misspelled));
+                    return (authored, operations);
+                },
+                ReplacePrevious: (_, operation) => ShouldReplace(operation, selected.Value),
                 Authored: authored, Independent: true,
                 // An answer records an opinion on a question and changes no grammar, so it cites no Guide section.
                 CitesGuide: false);
         }
 
-        // The word's standing disposition in the Motif store.
-        private WordTypeDisposition? StandingDisposition(TrialChange change) => new WordTypeDispositionRepository(database).Get(change.Word);
+        // Keeps a shared creation when another unreplaced operation depends on it.
+        private bool ShouldReplace(OperationEnvelope operation, IReadOnlyList<TrialChange> changes)
+        {
+            if (!changes.Any(change => AnswerOperations.ReplacedBy(operation, change.Id, _by))) return false;
+            if (operation.Kind is not (LangProjectTextsOperationKinds.Create or LangProjectWordformsOperationKinds.Create))
+                return true;
+            var id = operation.OperationId;
+            return !DraftOperations().Any(other =>
+                other.OperationId != id &&
+                other.DependsOn.Any(dep => dep.OperationId == id) &&
+                !changes.Any(change => AnswerOperations.ReplacedBy(other, change.Id, _by)));
+        }
+
+        // The word's standing disposition in the project, read once per cache instance.
+        private ProjectDisposition? StandingDisposition(LcmCache cache, TrialChange change) =>
+            _dispositions.GetValue(cache, ProjectDispositions.Read).GetValueOrDefault(WordTypeKey.Of(change.Word));
+
+        // Batches misspelled Answers into one intent; marks per-Answer ops and leaves shared ones unmarked.
+        private IReadOnlyList<OperationEnvelope> StageMisspelled(LcmCache cache,
+            IReadOnlyList<PendingMisspelled> misspelled)
+        {
+            using var spare = new ComposingScratch(project.FullFwDataPath);
+            var ws = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
+            var tag = cache.ServiceLocator.WritingSystemManager.Get(cache.WritingSystemFactory.GetWsFromStr(ws)).Id;
+            var vernacular = cache.WritingSystemFactory.GetWsFromStr(ws);
+            var wordforms = cache.ServiceLocator.GetInstance<IWfiWordformRepository>();
+            var unique = misspelled.GroupBy(item => WordTypeKey.Of(item.Change.Word), StringComparer.Ordinal)
+                .Select(group => group.First()).ToArray();
+            var decisions = unique.Select(item =>
+            {
+                var reason = item.Rationale ?? $"Answer recorded in Proposal {_trial.Value.ProposalId}.";
+                return new MotifDecision(DerivedIdentity.Derive("answer-decision", item.Change.Id, _by).Value,
+                    item.Change.Word, MotifTagKind.Misspelled, assistant, DateTimeOffset.UtcNow,
+                    IntendedForm: item.Intended, Reason: reason, Source: "project");
+            }).ToArray();
+            var plan = spare.After([], scratch => MotifDecisionComposer.Build(cache, scratch,
+                new MotifDecisionIntent("project", ws, decisions,
+                    WrittenBefore: _applied.Value.Written, NotesBefore: _applied.Value.Notes)));
+            if (plan.OutsideGenre is { } text)
+                throw new AnswerRefusal(RefusalCodes.TextMotifGenreMissing, FailureReason.Refused,
+                    $"Decisions Text {text.Value} is no longer in the Genre \"{MotifGenre.Name}\", so nothing was staged.");
+            var markerByWordform = new Dictionary<CanonicalId, JsonElement>(CanonicalId.ByGuid);
+            foreach (var item in unique)
+            {
+                var form = DecisionStanding.Clean(item.Change.Word);
+                var id = wordforms.TryGetObject(SIL.LCModel.Core.Text.TsStringUtils.MakeString(form, vernacular), out var found)
+                    ? CanonicalId.FromGuid(found.Guid)
+                    : AuthorWordformComposer.IdentityOf(tag, form);
+                markerByWordform[id] = item.Marker;
+            }
+            var single = unique.Length == 1 ? unique[0].Marker : (JsonElement?)null;
+            return [.. plan.Operations.Select(operation =>
+            {
+                if (operation.Kind == WfiWordformSpellingStatusOperationKinds.SetSpellingStatus &&
+                    operation.Target is { } target && markerByWordform.TryGetValue(target, out var wordMarker))
+                    return AnswerComposer.Marked(operation, wordMarker);
+                if (single is { } marker && operation.Kind is LangProjectTextsOperationKinds.Create
+                        or LangProjectTextsAppendOperationKinds.Append or LangProjectTextsTagOperationKinds.Add
+                        or LangProjectWordformsOperationKinds.Create)
+                    return AnswerComposer.Marked(operation, marker);
+                return operation;
+            })];
+        }
+
+        private IReadOnlyList<OperationEnvelope> DraftOperations()
+        {
+            var record = new ProposalRepository(database).GetDraft(draftName);
+            if (record.ProposalJson is not { } json) return [];
+            return ProposalJsonParser.Parse(BuildProposalJson(DeserializeDraft(json))).Operations;
+        }
 
         // Whether a person approves any Reading of the word: in the Motif store or an unapplied Answer of this Draft.
         private bool PersonApprovesAny(TrialChange change)

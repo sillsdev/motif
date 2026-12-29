@@ -22,10 +22,6 @@ public static class WordTypeKey
 /// <summary>The closed set of dispositions a word type can be given when it is not a word to analyse.</summary>
 public enum DispositionCategory
 {
-    /// <summary>A proper name.</summary>
-    Name,
-    /// <summary>A word borrowed from another language and used in this one.</summary>
-    Loan,
     /// <summary>A word of another language, quoted rather than borrowed.</summary>
     OtherLanguage,
     /// <summary>An abbreviation.</summary>
@@ -44,8 +40,6 @@ public static class DispositionCategories
     /// <summary>The wire name of a category, such as <c>other-language</c>.</summary>
     public static string Wire(DispositionCategory category) => category switch
     {
-        DispositionCategory.Name => "name",
-        DispositionCategory.Loan => "loan",
         DispositionCategory.OtherLanguage => "other-language",
         DispositionCategory.Abbreviation => "abbreviation",
         DispositionCategory.Numeral => "numeral",

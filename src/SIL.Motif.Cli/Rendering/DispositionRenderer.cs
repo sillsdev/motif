@@ -10,6 +10,8 @@ internal static class DispositionRenderer
     {
         var text = new StringBuilder();
         text.AppendLine($"{response.Recorded} recorded, {response.Replaced} replaced, {response.AlreadyRecorded} already recorded.");
+        if (response.Draft is { } draft)
+            text.AppendLine($"Staged {response.Operations} operation(s) in Draft '{draft}'.");
         foreach (var result in response.Results)
             text.AppendLine($"  {result.Form}  {result.Result}  {Describe(result.Disposition)}");
         return text.ToString();
@@ -26,8 +28,8 @@ internal static class DispositionRenderer
             (response.Skipped > 0 ? $" {response.Skipped:N0} rows were not Disposition rows and were left out." : "") +
             (response.EvidenceTruncated > 0 ? $" {response.EvidenceTruncated:N0} rows had evidence cut to fit." : ""));
         text.AppendLine(response.DryRun ? "Dry run: nothing was written."
-            : response.Written ? "Written."
-            : "Nothing was written.");
+            : response.Written ? $"Staged {response.Operations:N0} operation(s) in Draft '{response.Draft}'."
+            : "Nothing was staged.");
         if (response.Refused > 0) text.AppendLine($"{response.Refused:N0} rows contradict or are invalid, so the exit code is non-zero; the others were recorded.");
         foreach (var refusal in response.Refusals.Take(RefusalsShown))
             text.AppendLine($"  row {refusal.Row}  {refusal.Form}  {refusal.Code}: {refusal.Message}");
@@ -58,7 +60,7 @@ internal static class DispositionRenderer
                 format = response.Format, rows = response.Rows, added = response.Added, replaced = response.Replaced,
                 unchanged = response.Unchanged, evidenceExtended = response.EvidenceExtended, refused = response.Refused,
                 skipped = response.Skipped, evidenceTruncated = response.EvidenceTruncated, dryRun = response.DryRun,
-                written = response.Written,
+                written = response.Written, draft = response.Draft, operations = response.Operations,
             },
         }, options));
         return text.ToString();
@@ -68,6 +70,8 @@ internal static class DispositionRenderer
     {
         var text = new StringBuilder();
         text.AppendLine($"{response.Cleared} cleared, {response.NotRecorded} had no disposition.");
+        if (response.Draft is { } draft)
+            text.AppendLine($"Staged {response.Operations} operation(s) in Draft '{draft}'.");
         foreach (var result in response.Results)
             text.AppendLine($"  {result.Form}  {result.Result}" + (result.Cleared is { } cleared ? "  was " + Describe(cleared) : ""));
         return text.ToString();

@@ -213,7 +213,7 @@ public sealed class ReadFileGuardTests : IDisposable
         Assert.DoesNotContain(Canary, explainBatch.Refusal.Message, StringComparison.Ordinal);
 
         var disposed = WordTypeDispositionCommands.RecordFromFile(
-            new DisposeFromFileRequest(_projectPath, "1.0", _secretFile), TestActors.Mcp);
+            new DisposeFromFileRequest(_projectPath, "1.0", _secretFile, DryRun: true), TestActors.Mcp);
         Assert.Equal(RefusalCodes.ReadInputOutsideAllowedRoots, disposed.Refusal!.Code);
         Assert.DoesNotContain(Canary, disposed.Refusal.Message, StringComparison.Ordinal);
 

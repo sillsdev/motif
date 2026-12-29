@@ -49,7 +49,7 @@ internal static class ReadingProjection
 internal static class CoverageStateRule
 {
     public const string Unclassified = "unclassified";
-    private static readonly string[] SameNamed = ["name", "loan", "other-language", "abbreviation", "numeral", "non-word"];
+    private static readonly string[] SameNamed = ["other-language", "abbreviation", "numeral", "non-word"];
     private const string IntendedPrefix = "intended=";
 
     public static string? DispositionKind(LedgerRow row)

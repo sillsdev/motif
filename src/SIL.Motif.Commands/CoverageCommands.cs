@@ -4,12 +4,14 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.HandAnalysis;
+using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Corpus.Ledger;
-using SIL.Motif.Worker.Store;
+using SIL.Motif.Worker.Projects;
 
 namespace SIL.Motif.Commands;
 
-/// <summary>What <c>coverage</c> adds to a ledger: the live parse that states are measured from, and the store's standing word type dispositions.</summary>
+/// <summary>What <c>coverage</c> adds to a ledger: the live parse that states are measured from, and the project's standing word type dispositions.</summary>
 internal sealed record MeasureInputs(LiveParse Live, IReadOnlyDictionary<string, StoreDisposition>? Dispositions);
 
 /// <summary>What the ledger and the request ask the measurement to read: the fold, and the types whose produced Readings are compared.</summary>
@@ -18,7 +20,7 @@ internal sealed record MeasureNeeds(LedgerSidecar Sidecar, IReadOnlySet<string> 
 /// <summary>
 /// Word-type coverage over a lane ledger, its sidecar and a pinned frequency list: where every type stands and whether
 /// the lane is Done. Each type's state is measured at the live grammar from the project's whole-corpus parse index
-/// (<see cref="CoverageParse"/>); the ledger and the store supply the decisions (dispositions, expected readings), never parse state.
+/// (<see cref="CoverageParse"/>); the ledger supplies expected readings and legacy claims, and the saved project supplies word dispositions, never parse state.
 /// It writes nothing but the parse index cache it shares with the corpus queries. It is not the
 /// <c>coverage</c> report kind, which measures the share of a scope's words the parser analysed.
 /// </summary>
@@ -38,7 +40,7 @@ public static class CoverageCommands
 
     /// <summary>
     /// Measures the ledger's types against the frequency list at the live grammar: the parse index is loaded or built for the project's grammar,
-    /// and the store's dispositions are applied. <paramref name="notice"/> hears before a slow index build starts.
+    /// and the saved project's dispositions are applied. <paramref name="notice"/> hears before a slow index build starts.
     /// </summary>
     public static CommandOutcome<CoverageResponse> Coverage(CoverageRequest request, Actor actor, string? parserPath = null, Action<string>? notice = null,
         CancellationToken cancellationToken = default) =>
@@ -46,13 +48,14 @@ public static class CoverageCommands
 
     internal static CommandOutcome<CoverageResponse> Coverage(CoverageRequest request, Actor actor, string? parserPath, Action<string>? notice,
         CancellationToken cancellationToken, IRealizesIndexBuilder? indexBuilder, string? cacheRoot,
-        Func<string, CommandOutcome<ResolvedCorpus>>? resolveCorpus)
+        Func<string, CommandOutcome<ResolvedCorpus>>? resolveCorpus,
+        Func<CoverageRequest, CommandOutcome<IReadOnlyDictionary<string, StoreDisposition>?>>? readDispositions = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(actor);
         return Measure(request, actor, needs =>
         {
-            var stored = ReadStore(request);
+            var stored = (readDispositions ?? ReadStore)(request);
             if (!stored.Succeeded) return CommandOutcome<MeasureInputs>.Refused(stored.Refusal!);
             var live = CoverageParse.Load(request.FwDataPath, needs.Sidecar.Fold, needs.NeedReadings,
                 () => indexBuilder ?? RealizesQuery.BatchBuilder(parserPath, ParseReadLimits.For(request.FwDataPath, null, parserPath)),
@@ -247,9 +250,29 @@ public static class CoverageCommands
         return null;
     }
 
-    private static CommandOutcome<IReadOnlyDictionary<string, StoreDisposition>?> ReadStore(CoverageRequest request) =>
-        ProjectStoreCommand.ReadExisting(request.FwDataPath, CommandOutcome<IReadOnlyDictionary<string, StoreDisposition>?>.Success(null), (database, _) =>
-            CommandOutcome<IReadOnlyDictionary<string, StoreDisposition>?>.Success(StoreDispositionReader.Read(new WordTypeDispositionRepository(database))));
+    private static CommandOutcome<IReadOnlyDictionary<string, StoreDisposition>?> ReadStore(CoverageRequest request)
+    {
+        try
+        {
+            var located = ProjectStoreCommand.Locate(request.FwDataPath);
+            var baseline = ProjectStoreCommand.ReadExisting(request.FwDataPath, CommandOutcome<BaselineRecord?>.Success(null),
+                (database, project) => CommandOutcome<BaselineRecord?>.Success(
+                    new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project)))).Value;
+            var liveTicks = File.Exists(located.FullFwDataPath) ? File.GetLastWriteTimeUtc(located.FullFwDataPath).Ticks : 0L;
+            var dispositions = ProjectReadCache.ReadCurrent(located, baseline, liveTicks,
+                (cache, _) => ProjectDispositions.Read(cache));
+            return CommandOutcome<IReadOnlyDictionary<string, StoreDisposition>?>.Success(
+                dispositions.ToDictionary(pair => LedgerJoiner.Key(pair.Key),
+                    pair => new StoreDisposition(LedgerJoiner.Key(pair.Key), pair.Value.Category, pair.Value.Evidence, pair.Value.Intended),
+                    StringComparer.Ordinal));
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return CommandOutcome<IReadOnlyDictionary<string, StoreDisposition>?>.Refused(
+                new Refusal(RefusalCodes.CoverageFileUnreadable, FailureReason.NotFound,
+                    $"The project's dispositions could not be read: {exception.Message}"));
+        }
+    }
 
     private static string? Problem(CoverageRequest request)
     {

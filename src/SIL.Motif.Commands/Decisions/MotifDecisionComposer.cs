@@ -567,7 +567,7 @@ public static class MotifDecisionComposer
     {
         var lines = new List<string>
         {
-            "Motif decision",
+            MotifNote.FirstLine,
             "Word: " + DecisionStanding.Line(decision.Word),
             "Decision: " + MotifTags.NameOf(decision.Decision!.Value),
             "Decided by: " + (decision.ByAgent ? "an agent" : "a person"),

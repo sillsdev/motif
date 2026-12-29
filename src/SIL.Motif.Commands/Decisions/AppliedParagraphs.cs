@@ -1,6 +1,11 @@
+using System.Text.Json;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Parsing;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Runner.Composers;
 using SIL.Motif.Runner.Operations;
+using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Commands.Decisions;
 
@@ -13,6 +18,33 @@ internal sealed class AppliedParagraphs(IReadOnlyDictionary<CanonicalId, Applied
     private readonly HashSet<CanonicalId> _texts =
         paragraphs.Values.Select(paragraph => paragraph.Text).ToHashSet(CanonicalId.ByGuid);
     private readonly Dictionary<string, CanonicalId[]> _ofSource = new(StringComparer.Ordinal);
+
+    /// <summary>The paragraphs applied Proposals added, so one a person has since removed is not added again.</summary>
+    public static Dictionary<CanonicalId, AppliedParagraph> ReadFrom(MotifDatabase database)
+    {
+        var written = new Dictionary<CanonicalId, AppliedParagraph>(CanonicalId.ByGuid);
+        foreach (var record in new ProposalRepository(database).List(new ProposalListFilter(
+                     ProposalLifecycle.ToWire(ProposalStatus.Applied), IncludeArchived: true)))
+        {
+            Proposal proposal;
+            try { proposal = ProposalJsonParser.Parse(JobCommands.CanonicalProposalJson(record)); }
+            catch (ContractParseException) { continue; }
+            foreach (var operation in proposal.Operations)
+            {
+                var textId = operation.Kind == LangProjectTextsOperationKinds.Create ? operation.EntityId
+                    : operation.Kind == LangProjectTextsAppendOperationKinds.Append ? operation.Target : null;
+                if (textId is not { } text || operation.After is not { } after ||
+                    !after.TryGetProperty("genre", out _)) continue;
+                var read = new Dictionary<string, JsonElement> { ["paragraphs"] = after.GetProperty("paragraphs") };
+                if (after.TryGetProperty("analysisWs", out var analysisWs)) read["analysisWs"] = analysisWs;
+                var payload = TextAppendPayload.Parse(JsonSerializer.SerializeToElement(read));
+                foreach (var paragraph in payload.Paragraphs)
+                    written[paragraph.Id] = new(text, new WrittenContent(paragraph.Text!, [], [],
+                        paragraph.Segments.SelectMany(segment => segment.Notes).Select(note => note.Text).ToArray()));
+            }
+        }
+        return written;
+    }
 
     /// <summary>Every applied paragraph with its Text.</summary>
     public IReadOnlyList<MotifWritten> Written { get; } =

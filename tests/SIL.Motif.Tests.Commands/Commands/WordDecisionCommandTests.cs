@@ -10,6 +10,7 @@ using SIL.Motif.Contract.Dispositions;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
+using SIL.Motif.Host.HandAnalysis;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Runner.Composers;
 using SIL.Motif.Runner.Operations;
@@ -210,7 +211,13 @@ public sealed class WordDecisionCommandTests
             dispositions.Record(["tatu"], DispositionCategory.Numeral, "a number", null, "person", false);
             dispositions.Record(["nne"], DispositionCategory.Numeral, "a number", null, "zebedee", false);
             dispositions.Record(["kitu"], DispositionCategory.Misspelling, "typo", "kiti", "swh-lane", false);
-            dispositions.Record(["Juma"], DispositionCategory.Name, "a man", null, "Motif assistant", false);
+            using (var connection = database.OpenConnection())
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "INSERT INTO WordTypeDispositions (FormKey, Form, Category, Evidence, RecordedBy, RecordedUtc) " +
+                    "VALUES ('Juma', 'Juma', 'name', 'a man', 'Motif assistant', '2026-01-01T00:00:00Z');";
+                command.ExecuteNonQuery();
+            }
             dispositions.Record(["tano"], DispositionCategory.Numeral, "a number", null, "zebedee", false);
             dispositions.Clear(["tano"], "zebedee", null);
             dispositions.Record(["sita"], DispositionCategory.Numeral, "a number", null, "assistant", false);
@@ -569,6 +576,113 @@ public sealed class WordDecisionCommandTests
         var draft = ProposalCommands.Show(new ShowProposalRequest(_project, Version, "more"), TestActors.Person);
         Assert.True(draft.Succeeded, draft.Refusal?.Message);
         Assert.Empty(draft.Value!.Operations);
+    }
+
+    [Fact]
+    public void TheDispositionsAreReadBackFromTheProjectAlone()
+    {
+        Apply(FileOf(
+            Row("misspelled", "kitu", "person", "01", "\"intended\":\"kiti\"", "\"reason\":\"slip\""),
+            Row("numeral", "tatu"),
+            Row("foreign-word", "okay", "person", "01"),
+            Row("abbreviation", "okay", "agent", "05"),
+            Row("non-word", "zzz", "agent", "01"),
+            Row("withdrawn", "zzz", "person", "02"),
+            Right("sita", "person")), "decisions");
+
+        var read = Dispositions();
+
+        Assert.Equal(["kitu", "okay", "tatu"], read.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(("misspelling", "kiti", "slip", false, "2026-12-01T10:00:00Z"),
+            (read["kitu"].Category, read["kitu"].Intended, read["kitu"].Evidence, read["kitu"].ByAgent, read["kitu"].When));
+        Assert.Equal(("numeral", true), (read["tatu"].Category, read["tatu"].ByAgent));
+        // A person's decision stands over an agent's later one.
+        Assert.Equal(("other-language", false), (read["okay"].Category, read["okay"].ByAgent));
+
+        var withHistory = DispositionsWithHistory();
+        var okayHistory = Assert.Single(withHistory.History["okay"]);
+        Assert.Equal(("abbreviation", "replaced", "person"),
+            (okayHistory.Disposition.Category, okayHistory.EndedKind, okayHistory.EndedBy));
+        var zzzHistory = Assert.Single(withHistory.History["zzz"]);
+        Assert.Equal(("non-word", "cleared", "person"),
+            (zzzHistory.Disposition.Category, zzzHistory.EndedKind, zzzHistory.EndedBy));
+    }
+
+    [Fact]
+    public void ASpellingAPersonMarksCorrectAgainIsNoLongerAMisspelling()
+    {
+        Apply(FileOf(Row("misspelled", "kitu", "person", "01")), "decisions");
+        Assert.Equal("misspelling", Dispositions()["kitu"].Category);
+        var loader = new FwDataProjectLoader();
+        using (var lease = ProjectApplyLease.TryAcquire(_project)!)
+        using (var cache = loader.LoadCacheForWrite(_project, lease))
+        {
+            var form = TsStringUtils.MakeString("kitu", cache.DefaultVernWs);
+            Assert.True(cache.ServiceLocator.GetInstance<IWfiWordformRepository>().TryGetObject(form, out var wordform));
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => wordform.SpellingStatus = 1);
+            loader.Save(cache);
+        }
+
+        var withHistory = DispositionsWithHistory();
+        Assert.DoesNotContain("kitu", withHistory.Standing.Keys);
+        var ended = Assert.Single(withHistory.History["kitu"]);
+        Assert.Equal(("misspelling", "cleared", "person", "Marked correct in FieldWorks."),
+            (ended.Disposition.Category, ended.EndedKind, ended.EndedBy, ended.EndedNote));
+    }
+
+    [Fact]
+    public void APersonsIncorrectSpellingMarkInFieldWorksOutranksAnAgentsNote()
+    {
+        Apply(FileOf(Row("non-word", "kitu", "agent", "01"), Row("foreign-word", "okay", "person", "01")), "decisions");
+        var loader = new FwDataProjectLoader();
+        using (var lease = ProjectApplyLease.TryAcquire(_project)!)
+        using (var cache = loader.LoadCacheForWrite(_project, lease))
+        {
+            var wordforms = cache.ServiceLocator.GetInstance<IWfiWordformRepository>();
+            var factory = cache.ServiceLocator.GetInstance<IWfiWordformFactory>();
+            var kitu = TsStringUtils.MakeString("kitu", cache.DefaultVernWs);
+            var okay = TsStringUtils.MakeString("okay", cache.DefaultVernWs);
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                if (!wordforms.TryGetObject(kitu, out var kituForm))
+                {
+                    kituForm = factory.Create();
+                    kituForm.Form.set_String(cache.DefaultVernWs, kitu);
+                }
+                kituForm.SpellingStatus = (int)SpellingStatusStates.incorrect;
+                if (!wordforms.TryGetObject(okay, out var okayForm))
+                {
+                    okayForm = factory.Create();
+                    okayForm.Form.set_String(cache.DefaultVernWs, okay);
+                }
+                okayForm.SpellingStatus = (int)SpellingStatusStates.incorrect;
+            });
+            loader.Save(cache);
+        }
+
+        var withHistory = DispositionsWithHistory();
+        Assert.Equal(("misspelling", false), (withHistory.Standing["kitu"].Category, withHistory.Standing["kitu"].ByAgent));
+        var replaced = Assert.Single(withHistory.History["kitu"]);
+        Assert.Equal(("non-word", "replaced", "person", "Marked incorrect in FieldWorks."),
+            (replaced.Disposition.Category, replaced.EndedKind, replaced.EndedBy, replaced.EndedNote));
+        // A person's own Note still stands over a bare FieldWorks spelling status.
+        Assert.Equal(("other-language", false), (withHistory.Standing["okay"].Category, withHistory.Standing["okay"].ByAgent));
+    }
+
+    private IReadOnlyDictionary<string, ProjectDisposition> Dispositions()
+    {
+        var loader = new FwDataProjectLoader();
+        using var lease = ProjectApplyLease.TryAcquire(_project)!;
+        using var cache = loader.LoadCacheForWrite(_project, lease);
+        return ProjectDispositions.Read(cache);
+    }
+
+    private ProjectDispositionSet DispositionsWithHistory()
+    {
+        var loader = new FwDataProjectLoader();
+        using var lease = ProjectApplyLease.TryAcquire(_project)!;
+        using var cache = loader.LoadCacheForWrite(_project, lease);
+        return ProjectDispositions.ReadWithHistory(cache);
     }
 
     private void ChangeFirstText(Action<IText> change, string source = "LST")

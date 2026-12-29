@@ -3473,7 +3473,8 @@ try
                 }
                 var bulk = WordTypeDispositionCommands.RecordFromFile(new DisposeFromFileRequest(
                     bulkParsed.GetValue("project")!, CliProductVersion(), bulkParsed.GetValue("from-file")!,
-                    inputFormat, bulkParsed.GetFlag("replace"), bulkParsed.GetFlag("dry-run"), outputLines, bulkBy), actor);
+                    inputFormat, bulkParsed.GetFlag("replace"), bulkParsed.GetFlag("dry-run"), outputLines, bulkBy,
+                    bulkParsed.GetValue("draft"), bulkParsed.GetValue("source")), actor);
                 result = RenderCommand(bulk, successAsJson: !outputLines);
                 if (outputLines && bulk.Succeeded)
                     result = result with { Output = DispositionRenderer.RenderFromFileLines(bulk.Value!) };
@@ -3486,7 +3487,7 @@ try
                 break;
             }
             if (wordformCommand is not ("dispose" or "undispose"))
-                return Usage("Usage: motif wordform (dispose | undispose) <form>... --project <fwdata>", asJson);
+                return Usage("Usage: motif wordform (dispose | undispose) <form>... --project <fwdata> --draft <name>", asJson);
             var wfParsed = CliOptionParser.Parse(SyntaxFor("wordform " + wordformCommand), rest, commandWordCount: 1);
             if (!wfParsed.Ok)
                 return Usage(UsageLineFor("wordform " + wordformCommand), asJson);
@@ -3499,12 +3500,14 @@ try
             if (wordformCommand == "undispose")
             {
                 result = RenderCommand(WordTypeDispositionCommands.Clear(new UndisposeWordFormsRequest(
-                    wfParsed.GetValue("project")!, CliProductVersion(), wordForms, wfParsed.GetValue("reason"), dispositionBy)));
+                    wfParsed.GetValue("project")!, CliProductVersion(), wordForms, wfParsed.GetValue("reason"), dispositionBy,
+                    wfParsed.GetValue("draft")!, wfParsed.GetValue("source")), actor));
                 break;
             }
             result = RenderCommand(WordTypeDispositionCommands.Record(new DisposeWordFormsRequest(
                 wfParsed.GetValue("project")!, CliProductVersion(), wordForms, wfParsed.GetValue("as")!,
-                wfParsed.GetValue("evidence")!, wfParsed.GetValue("intended"), wfParsed.GetFlag("replace"), dispositionBy)));
+                wfParsed.GetValue("evidence")!, wfParsed.GetValue("intended"), wfParsed.GetFlag("replace"), dispositionBy,
+                wfParsed.GetValue("draft")!, wfParsed.GetValue("source")), actor));
             break;
         }
 
