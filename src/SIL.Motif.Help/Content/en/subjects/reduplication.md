@@ -21,4 +21,4 @@ When the text writes a hyphen between the copies (`lakaw-lakaw`), include the hy
 
 - A realization that only repeats nothing and inserts nothing is refused; it must copy a part more than once or insert material.
 - A stem that does not start with the pattern, such as a vowel-initial stem for a consonant-vowel copy, gets no reading; test one of each shape.
-- A copy is exact unless the output uses `modify`, which copies an input part with the feature values of a feature class laid over it (for a copy that is voiced, say). Use that only for a changed copy; the copy and the original stay separate output items.
+- A copy is exact unless the output uses `modify`, which copies an input part with the feature values of a feature class laid over it (for a copy that is voiced, say). A remaining-stem part cannot be modified. Use `modify` only for a changed copy; the copy and the original stay separate output items.

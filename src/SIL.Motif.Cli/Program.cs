@@ -4220,6 +4220,10 @@ try
                         return Usage(jobsWaitUsage, asJson);
                     if (ParseWaitTimeoutValue(jobsWaitParsed.GetValue("wait-timeout-ms"), jobsWaitUsage, asJson, out var jobsWaitTimeout) is { } jobsWaitError)
                         return jobsWaitError;
+                    // A terminal wait cancels the job at its limit, so the caller sets that limit.
+                    if (waitForTerminal && !jobsWaitParsed.HasOption("wait-timeout-ms"))
+                        return Usage("--wait-terminal cancels the job when the wait limit ends, so give that limit with " +
+                            "--wait-timeout-ms <ms>.", asJson);
                     var jobsWaitProject = jobsWaitParsed.GetValue("project")!;
                     var jobWaitWarnings = RunnerWarnings.Once(Warn);
                     var waitedJob = WaitWithConsoleCancellation(waitForTerminal, token => JobCommands.Wait(
