@@ -43,7 +43,7 @@ public sealed class TrialAtomicCompletionProjectionTests(PristineProjectFixture 
 
         var queued = TrialWorkflow.Enqueue(new EnqueueTrialRequest(projectFiles.FwDataPath,
             MotifProductVersion.CurrentText, created.Value!.ProposalId, Words: [SeededProject.FirstForm]),
-            projectFiles.ManagedRoot, parserPath, BaselineMode.Required, CancellationToken.None);
+            projectFiles.ManagedRoot, parserPath, CancellationToken.None);
         Assert.True(queued.Succeeded, queued.Refusal?.Message);
 
         var project = new ProjectLocator(Path.GetFullPath(projectFiles.FwDataPath),

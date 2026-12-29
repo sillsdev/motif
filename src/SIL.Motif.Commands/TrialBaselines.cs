@@ -126,19 +126,18 @@ public static class TrialBaselines
     /// </summary>
     internal static CommandOutcome<JobEnqueuedResponse> EnqueueWithBaseline(EnqueueTrialRequest request,
         Func<IReadOnlyList<string>, CommandOutcome<AssessCommandResponse>> assess,
-        Action<string>? onBaselineUnavailable = null, string? expectedParserPath = null) =>
-        EnqueueWithBaseline(request, (words, _) => assess(words), onBaselineUnavailable, expectedParserPath);
+        string? expectedParserPath = null) =>
+        EnqueueWithBaseline(request, (words, _) => assess(words), expectedParserPath);
 
     /// <summary>Passes one frozen limit policy to the before measurement and the queued Trial.</summary>
     internal static CommandOutcome<JobEnqueuedResponse> EnqueueWithBaseline(EnqueueTrialRequest request,
         Func<IReadOnlyList<string>, TrialLimits?, CommandOutcome<AssessCommandResponse>> assess,
-        Action<string>? onBaselineUnavailable = null, string? expectedParserPath = null, ProjectParseLease? admission = null,
-        CancellationToken cancellationToken = default) =>
-        EnqueueWithBaseline(request, (words, limits, _, _, _, _) => assess(words, limits), onBaselineUnavailable, expectedParserPath, admission, cancellationToken);
+        string? expectedParserPath = null, ProjectParseLease? admission = null, CancellationToken cancellationToken = default) =>
+        EnqueueWithBaseline(request, (words, limits, _, _, _, _) => assess(words, limits), expectedParserPath, admission, cancellationToken);
 
     internal static CommandOutcome<JobEnqueuedResponse> EnqueueWithBaseline(EnqueueTrialRequest request,
         BeforeAssessor assess,
-        Action<string>? onBaselineUnavailable = null, string? expectedParserPath = null, ProjectParseLease? admission = null,
+        string? expectedParserPath = null, ProjectParseLease? admission = null,
         CancellationToken cancellationToken = default, Action<string>? onProgress = null)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -149,7 +148,7 @@ public static class TrialBaselines
                 ? CommandOutcome<JobEnqueuedResponse>.Refused(unusable)
                 : JobCommands.EnqueueTrialAdmitted(request, expectedParserPath, admission);
         return JobCommands.WithReviewInputLease(request, (leased, onPinned) => EnqueueWithBaselineGuarded(leased, assess,
-            onBaselineUnavailable, expectedParserPath, admission, cancellationToken, onPinned, onProgress));
+            expectedParserPath, admission, cancellationToken, onPinned, onProgress));
     }
 
     /// <summary>Reruns a before-side assess while the store is busy; the wait holds the parse lease.</summary>
@@ -166,15 +165,30 @@ public static class TrialBaselines
             beforeRetry: beforeRetry,
             cancellationToken: cancellationToken);
 
-    /// <summary>The refusal when the gate needs an unmeasured before side (any planned case), or null.</summary>
-    internal static Refusal? BeforeSideRequired(EnqueueTrialRequest request, string cause) =>
-        request.ReviewSnapshot is not { Cases.Count: > 0 } ? null : new Refusal(RefusalCodes.TrialBaselineUnavailable, FailureReason.Refused,
-            "The Trial's before side could not be measured (" + cause + "), and its gate needs it, so the Trial was not queued. " +
-            "Next: rerun the Trial.");
+    /// <summary>
+    /// Why a Trial did not start for want of a usable Baseline: the cause's own refusal, with what repairs it where it
+    /// does not say. A busy or cancelled start is not about the Baseline and is returned as it is.
+    /// </summary>
+    internal static Refusal NotStarted(Refusal cause, string fwDataPath, bool capturing)
+    {
+        if (cause.Reason is FailureReason.Busy or FailureReason.Cancelled || cause.Code == RefusalCodes.ChangeRefreshRequired)
+            return cause;
+        var next = cause.Code switch
+        {
+            "baseline.source-incomplete" => " Next: save the project and close it in FieldWorks, then rerun the Trial.",
+            RefusalCodes.BaselineCopyUnloadable => $" Next: check that FieldWorks opens `{fwDataPath}`, then rerun the Trial.",
+            // These name their own repair.
+            RefusalCodes.AssessParserUnavailable or "selection.default-missing" or RefusalCodes.BaselineNewerLayout or
+                "config.invalid" or "project.not-found" => "",
+            _ when capturing => $" Next: run `motif baseline capture --project \"{fwDataPath}\"` to see the full error.",
+            _ => " Next: fix that, then rerun the Trial.",
+        };
+        return cause with { Message = "Trial not started: no usable Baseline. " + cause.Message + next };
+    }
 
     private static CommandOutcome<JobEnqueuedResponse> EnqueueWithBaselineGuarded(EnqueueTrialRequest request,
         BeforeAssessor assess,
-        Action<string>? onBaselineUnavailable, string? expectedParserPath, ProjectParseLease? admission,
+        string? expectedParserPath, ProjectParseLease? admission,
         CancellationToken cancellationToken, Action<IDisposable>? onPinned = null, Action<string>? onProgress = null)
     {
         var proposal = JobCommands.FreezeTrialProposal(request);
@@ -217,6 +231,7 @@ public static class TrialBaselines
         var beforeSeconds = 0.0;
         var (secondPassWords, secondPassSeconds) = (0, 0.0);
         var allReused = true;
+        var measuredAny = false;
         var reusedWords = 0;
         var parsedWords = 0;
         string? refusal = null;
@@ -229,6 +244,7 @@ public static class TrialBaselines
             CommandOutcome<AssessCommandResponse> before;
             try { before = AssessRetryingBusy(request.FwDataPath, () => assess(partition.Words, request.Limits, partition.WritingSystemId, rows =>
             {
+                measuredAny |= rows.Count > 0;
                 if (request.ReviewSnapshot is not { } snapshot) return;
                 var measuredWords = rows.Select(row => new SIL.Motif.Host.Parser.AssessedWord(row.Word,
                     row.InvalidShape ? "skipped" : row.TimedOut ? "timed-out" : row.Capped ? "stopped" :
@@ -260,28 +276,25 @@ public static class TrialBaselines
                     partialRows.RemoveRange(rowsBefore, partialRows.Count - rowsBefore);
                     dispatched.RemoveRange(dispatchedBefore, dispatched.Count - dispatchedBefore);
                 }, cancellationToken); }
-            catch (Exception exception) when (onBaselineUnavailable is not null && exception is not OperationCanceledException)
+            catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                if (BeforeSideRequired(request, exception.Message) is { } lost) return CommandOutcome<JobEnqueuedResponse>.Refused(lost);
-                onBaselineUnavailable(exception.Message);
-                return JobCommands.EnqueueTrialAdmitted(ReleasedRead(RetainBefore(RefusalCodes.AssessUnavailable)), expectedParserPath, admission);
+                return CommandOutcome<JobEnqueuedResponse>.Refused(NotStarted(new Refusal(RefusalCodes.TrialBaselineUnavailable,
+                    FailureReason.Refused, "The words could not be parsed: " + exception.Message), request.FwDataPath, capturing: false));
             }
             if (!before.Succeeded)
             {
-                if (before.Refusal!.Code is RefusalCodes.ChangeRefreshRequired or RefusalCodes.PanGlossSlotsBusy)
-                    return CommandOutcome<JobEnqueuedResponse>.Refused(before.Refusal);
-                if (before.Refusal.Code is RefusalCodes.AssessParserKilled or RefusalCodes.AssessOutOfMemory)
-                    return JobCommands.EnqueueStoppedTrial(ReleasedRead(RetainBefore(before.Refusal.Code) with { Words = words }), expectedParserPath, before.Refusal);
-                if (before.Refusal.Reason == FailureReason.StoppedByBudget)
-                    return JobCommands.EnqueueStoppedTrial(ReleasedRead(RetainBefore(before.Refusal.Code) with { Words = words }), expectedParserPath, before.Refusal);
-                if (request.ReviewSnapshot is not null &&
-                    (before.Refusal.Reason == FailureReason.Cancelled || before.Refusal.Code == RefusalCodes.AssessParserMemoryLimit))
-                    return JobCommands.EnqueueStoppedTrial(ReleasedRead(RetainBefore(before.Refusal.Code) with { Words = words }), expectedParserPath, before.Refusal);
-                if (onBaselineUnavailable is null || before.Refusal.Reason == FailureReason.Cancelled)
-                    return CommandOutcome<JobEnqueuedResponse>.Refused(before.Refusal);
-                if (BeforeSideRequired(request, before.Refusal!.Message) is { } lost) return CommandOutcome<JobEnqueuedResponse>.Refused(lost);
-                onBaselineUnavailable(before.Refusal!.Message);
-                return JobCommands.EnqueueTrialAdmitted(ReleasedRead(RetainBefore(before.Refusal.Code)), expectedParserPath, admission);
+                var cause = before.Refusal!;
+                if (cause.Code is RefusalCodes.ChangeRefreshRequired or RefusalCodes.PanGlossSlotsBusy)
+                    return CommandOutcome<JobEnqueuedResponse>.Refused(cause);
+                var stopped = cause.Code is RefusalCodes.AssessParserKilled or RefusalCodes.AssessOutOfMemory ||
+                    cause.Reason == FailureReason.StoppedByBudget || request.ReviewSnapshot is not null &&
+                    (cause.Reason == FailureReason.Cancelled || cause.Code == RefusalCodes.AssessParserMemoryLimit);
+                // A stop is recorded as a Trial only once some word has a result to compare with.
+                measuredAny |= assessmentIds.Count > 0 ||
+                    cause.Facts.TryGetValue("wordsDone", out var done) && done != "0";
+                return stopped && measuredAny
+                    ? JobCommands.EnqueueStoppedTrial(ReleasedRead(RetainBefore(cause.Code) with { Words = words }), expectedParserPath, cause)
+                    : CommandOutcome<JobEnqueuedResponse>.Refused(NotStarted(cause, request.FwDataPath, capturing: false));
             }
             sharedParses.Commit();
             beforeSeconds += System.Diagnostics.Stopwatch.GetElapsedTime(beforeStarted).TotalSeconds;

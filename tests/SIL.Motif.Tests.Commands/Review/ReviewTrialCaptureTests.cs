@@ -155,7 +155,8 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
                 var job = TrialBaselines.EnqueueWithBaseline(request, (_, _, _, _, _, _) =>
                     SIL.Motif.Contract.Commands.CommandOutcome<AssessCommandResponse>.Refused(new(
                         SIL.Motif.Contract.Commands.RefusalCodes.AssessmentStoppedByBudget,
-                        SIL.Motif.Contract.Responses.FailureReason.StoppedByBudget, "Stopped")));
+                        SIL.Motif.Contract.Responses.FailureReason.StoppedByBudget, "Stopped",
+                        new Dictionary<string, string> { ["wordsDone"] = "1" })));
                 Assert.True(job.Succeeded, job.Refusal?.Message);
                 var rowsPath = Path.Combine(root, "rows-" + Guid.NewGuid().ToString("N")[..8] + ".jsonl");
                 var exported = SIL.Motif.Commands.Review.TrialReportRowsExport.Write(

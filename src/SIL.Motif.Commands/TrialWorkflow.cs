@@ -13,21 +13,10 @@ using SIL.Motif.Worker.Projects;
 
 namespace SIL.Motif.Commands;
 
-/// <summary>How hard <see cref="TrialWorkflow.Enqueue(EnqueueTrialRequest, string, string?, BaselineMode, CancellationToken, Action, Action{string})"/> insists on a Baseline.</summary>
-public enum BaselineMode
-{
-    /// <summary>A Baseline that cannot be assessed is reported and the Trial is queued without one.</summary>
-    BestEffort,
-
-    /// <summary>A Baseline that cannot be assessed ends the command before a job is queued.</summary>
-    Required,
-}
-
-/// <summary>A queued Trial and, when it has no Baseline Assessments, why.</summary>
+/// <summary>A queued Trial.</summary>
 /// <param name="Job">The queued Trial job.</param>
-/// <param name="BaselineWarning">Null when the Trial carries its Baseline; otherwise why it will have no Difference.</param>
 /// <param name="Affected">The Affected Set and the universe the Trial froze; null for a Trial that measures a list of its own.</param>
-public sealed record TrialEnqueued(JobEnqueuedResponse Job, string? BaselineWarning, SIL.Motif.Contract.Responses.TrialAffected? Affected = null)
+public sealed record TrialEnqueued(JobEnqueuedResponse Job, SIL.Motif.Contract.Responses.TrialAffected? Affected = null)
 {
     /// <summary>Why FieldWorks will not parse this project with HermitCrab, from the current Baseline; null otherwise.</summary>
     public string? ParserWarning { get; init; }
@@ -55,6 +44,7 @@ public sealed record TrialEnqueued(JobEnqueuedResponse Job, string? BaselineWarn
 /// <summary>
 /// Queues a Trial together with its Baseline Assessments: the Trial's words are assessed against the project's
 /// current published Baseline first and those Assessment ids are bound to the job, giving the Trial a before side.
+/// Without a usable Baseline no Trial starts, on any route.
 /// </summary>
 public static class TrialWorkflow
 {
@@ -68,17 +58,16 @@ public static class TrialWorkflow
     /// <param name="request">The Trial to queue; words are derived from the Proposal when it names none.</param>
     /// <param name="managedRoot">The root holding the project's managed workspace.</param>
     /// <param name="parserPath">The parser to assess with, or <see langword="null"/> to locate one.</param>
-    /// <param name="mode">Whether a missing Baseline is a warning or a refusal.</param>
     /// <param name="cancellationToken">Cancels the Baseline measurement.</param>
     /// <param name="onAdmitted">Called once the Trial holds its parse admission, so a caller can start the runner meanwhile.</param>
     /// <param name="onProgress">Told when the Trial queues behind another parse of the project, so the caller can show the wait.</param>
     public static CommandOutcome<TrialEnqueued> Enqueue(EnqueueTrialRequest request, string managedRoot,
-        string? parserPath, BaselineMode mode, CancellationToken cancellationToken, Action? onAdmitted = null,
+        string? parserPath, CancellationToken cancellationToken, Action? onAdmitted = null,
         Action<string>? onProgress = null) =>
-        Enqueue(request, managedRoot, parserPath, mode, cancellationToken, requireExplicitRefresh: false, onAdmitted, onProgress);
+        Enqueue(request, managedRoot, parserPath, cancellationToken, requireExplicitRefresh: false, onAdmitted, onProgress);
 
     internal static CommandOutcome<TrialEnqueued> Enqueue(EnqueueTrialRequest request, string managedRoot,
-        string? parserPath, BaselineMode mode, CancellationToken cancellationToken, bool requireExplicitRefresh,
+        string? parserPath, CancellationToken cancellationToken, bool requireExplicitRefresh,
         Action? onAdmitted = null, Action<string>? onProgress = null) =>
         TrialAffectedFreeze.ScopeOf(request) is { Succeeded: false } badScope
             ? CommandOutcome<TrialEnqueued>.Refused(badScope.Refusal!) :
@@ -99,9 +88,9 @@ public static class TrialWorkflow
                     return CommandOutcome<TrialEnqueued>.Refused(new Refusal(RefusalCodes.AssessmentCancelled,
                         FailureReason.Cancelled, "The Trial was cancelled while it captured a Baseline. Run it again."));
                 }
-                if (!baseline.Succeeded &&
-                    (mode == BaselineMode.Required || baseline.Refusal!.Code == RefusalCodes.ChangeRefreshRequired))
-                    return CommandOutcome<TrialEnqueued>.Refused(baseline.Refusal!);
+                if (!baseline.Succeeded)
+                    return CommandOutcome<TrialEnqueued>.Refused(
+                        TrialBaselines.NotStarted(baseline.Refusal!, request.FwDataPath, capturing: true));
             }
             // The Baseline and the queue for this project's parse do not use up the wait for a parser slot.
             using var beforeWait = SIL.Motif.Host.PanGloss.PanGlossSlotWait.BeginRenewingDeadline(
@@ -119,7 +108,7 @@ public static class TrialWorkflow
             request = frozen.Value!;
             var resolved = JobCommands.ResolveTrialWords(request);
             if (!resolved.Succeeded) return CommandOutcome<TrialEnqueued>.Refused(resolved.Refusal!);
-            if (resolved.Value is null && !request.AllWords && mode == BaselineMode.Required &&
+            if (resolved.Value is null && !request.AllWords &&
                 request.BaselineAssessmentIds is null && TrialBaselines.RequireDefault(request) is { } missing)
                 return CommandOutcome<TrialEnqueued>.Refused(missing);
             var enqueued = EnqueueCore(request,
@@ -127,7 +116,7 @@ public static class TrialWorkflow
                     TrialBaselines.Assess(request.FwDataPath, words, managedRoot, parser, cancellationToken,
                         limits, admission, writingSystem, onPartial, earlier, onDispatched, requireExplicitRefresh,
                         request.NoBackground, includeWordRows: false, budgetSeconds: request.BudgetSeconds),
-                mode, parser, admission, cancellationToken, onProgress);
+                parser, admission, cancellationToken, onProgress);
             if (waitedMs is { } waited && enqueued.Succeeded)
                 enqueued = CommandOutcome<TrialEnqueued>.Success(enqueued.Value! with { Job = enqueued.Value.Job with { WaitedMs = waited } });
             return request.Affected is null || !enqueued.Succeeded ? enqueued
@@ -136,15 +125,15 @@ public static class TrialWorkflow
 
     /// <summary>As the public overload, with the Baseline measurement supplied by the caller.</summary>
     internal static CommandOutcome<TrialEnqueued> Enqueue(EnqueueTrialRequest request,
-        Func<IReadOnlyList<string>, CommandOutcome<AssessCommandResponse>> assess, BaselineMode mode,
+        Func<IReadOnlyList<string>, CommandOutcome<AssessCommandResponse>> assess,
         string? expectedParserPath = null, CancellationToken cancellationToken = default) =>
-        Enqueue(request, (words, _) => assess(words), mode, expectedParserPath, cancellationToken: cancellationToken);
+        Enqueue(request, (words, _) => assess(words), expectedParserPath, cancellationToken: cancellationToken);
 
     /// <summary>Runs the update-gated workflow while carrying the frozen limits through the before measurement.</summary>
     internal static CommandOutcome<TrialEnqueued> Enqueue(EnqueueTrialRequest request,
-        Func<IReadOnlyList<string>, TrialLimits?, CommandOutcome<AssessCommandResponse>> assess, BaselineMode mode,
+        Func<IReadOnlyList<string>, TrialLimits?, CommandOutcome<AssessCommandResponse>> assess,
         string? expectedParserPath = null, ProjectParseLease? admission = null, CancellationToken cancellationToken = default) =>
-        EnqueueWithUpdateGate(() => EnqueueCore(request, (words, limits, _, _, _, _) => assess(words, limits), mode,
+        EnqueueWithUpdateGate(() => EnqueueCore(request, (words, limits, _, _, _, _) => assess(words, limits),
             expectedParserPath, admission, cancellationToken));
 
     private static CommandOutcome<TrialEnqueued> EnqueueWithUpdateGate(Func<CommandOutcome<TrialEnqueued>> enqueue)
@@ -160,34 +149,14 @@ public static class TrialWorkflow
     }
 
     private static CommandOutcome<TrialEnqueued> EnqueueCore(EnqueueTrialRequest request,
-        TrialBaselines.BeforeAssessor assess, BaselineMode mode,
+        TrialBaselines.BeforeAssessor assess,
         string? expectedParserPath, ProjectParseLease? admission, CancellationToken cancellationToken,
         Action<string>? onProgress = null)
     {
         ArgumentNullException.ThrowIfNull(request);
-        string? warning = null;
-        var failed = false;
-        string? failure = null;
-        CommandOutcome<JobEnqueuedResponse> queued;
-        try
-        {
-            queued = TrialBaselines.EnqueueWithBaseline(request, (words, limits, writingSystem, onPartial, earlier, onDispatched) =>
-            {
-                try { return assess(words, limits, writingSystem, onPartial, earlier, onDispatched); }
-                catch (Exception exception) when (exception is not OperationCanceledException)
-                {
-                    failed = true;
-                    failure = exception.Message;
-                    throw;
-                }
-            }, mode == BaselineMode.BestEffort ? reason => warning ??= reason : null, expectedParserPath, admission, cancellationToken, onProgress);
-        }
-        catch (Exception) when (failed && mode == BaselineMode.Required)
-        {
-            return CommandOutcome<TrialEnqueued>.Refused(Unavailable(failure!));
-        }
+        var queued = TrialBaselines.EnqueueWithBaseline(request, assess, expectedParserPath, admission, cancellationToken, onProgress);
         if (!queued.Succeeded) return CommandOutcome<TrialEnqueued>.Refused(queued.Refusal!);
-        return CommandOutcome<TrialEnqueued>.Success(new TrialEnqueued(queued.Value!, warning)
+        return CommandOutcome<TrialEnqueued>.Success(new TrialEnqueued(queued.Value!)
         {
             ParserWarning = BaselineParserWarning(request.FwDataPath),
         });
@@ -246,7 +215,4 @@ public static class TrialWorkflow
             ExpectedOpen = rOpen.Value,
         });
     }
-
-    private static Refusal Unavailable(string reason) => new(RefusalCodes.DifferenceNoBefore, FailureReason.Refused,
-        "The Trial needs a Baseline Assessment to be compared with, and none could be taken: " + reason);
 }

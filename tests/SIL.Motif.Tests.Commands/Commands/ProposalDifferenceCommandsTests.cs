@@ -394,34 +394,15 @@ public sealed partial class ProposalDifferenceCommandsTests
     }
 
     [Fact]
-    public void ATrialWhoseBaselineCannotBeAssessedStillQueuesAndReportsWhy()
-    {
-        using var fixture = new Fixture(_shared, noBaselineIds: true);
-        string? reported = null;
-
-        var queued = TrialBaselines.EnqueueWithBaseline(
-            new SIL.Motif.Commands.Requests.EnqueueTrialRequest(fixture.ProjectPath, "1.0", fixture.ProposalId,
-                Words: ["sita"]),
-            _ => throw new InvalidOperationException("no parser"), reason => reported = reason);
-
-        Assert.True(queued.Succeeded, queued.Refusal?.Message);
-        Assert.Equal("no parser", reported);
-        var job = new JobRepository(fixture.Database).Get(queued.Value!.JobId)!;
-        Assert.Null(TrialJobInput.Parse(job.InputJson).BaselineAssessmentIds);
-    }
-
-    [Fact]
     public void ATrialQueuedThroughTheWorkflowHasABeforeSideAndProducesADifference()
     {
         using var fixture = new Fixture(_shared, noBaselineIds: true);
 
         var queued = TrialWorkflow.Enqueue(
             new SIL.Motif.Commands.Requests.EnqueueTrialRequest(fixture.ProjectPath, "1.0", fixture.ProposalId),
-            _ => CommandOutcome<AssessCommandResponse>.Success(new AssessCommandResponse(null!, null!, ["before"], "")),
-            BaselineMode.BestEffort);
+            _ => CommandOutcome<AssessCommandResponse>.Success(new AssessCommandResponse(null!, null!, ["before"], "")));
 
         Assert.True(queued.Succeeded, queued.Refusal?.Message);
-        Assert.Null(queued.Value!.BaselineWarning);
         fixture.CompleteTrial(queued.Value.Job.JobId);
         var produced = ProposalDifferenceCommands.Produce(
             fixture.ProduceRequest() with { JobId = queued.Value.Job.JobId });
@@ -438,7 +419,7 @@ public sealed partial class ProposalDifferenceCommandsTests
         Func<IReadOnlyList<string>, CommandOutcome<AssessCommandResponse>> broken =
             _ => throw new InvalidOperationException("no parser");
 
-        var refused = TrialWorkflow.Enqueue(request, broken, BaselineMode.BestEffort);
+        var refused = TrialWorkflow.Enqueue(request, broken);
 
         Assert.Equal(RefusalCodes.TrialBaselineUnavailable, refused.Refusal?.Code);
         Assert.Contains("no parser", refused.Refusal!.Message);
@@ -447,10 +428,8 @@ public sealed partial class ProposalDifferenceCommandsTests
             job => job.JobId != "trial-1");
     }
 
-    [Theory]
-    [InlineData(BaselineMode.BestEffort)]
-    [InlineData(BaselineMode.Required)]
-    public void ACancelledBaselineMeasurementReturnsTheCancellationAndQueuesNothing(BaselineMode mode)
+    [Fact]
+    public void ACancelledBaselineMeasurementReturnsTheCancellationAndQueuesNothing()
     {
         using var fixture = new Fixture(_shared, noBaselineIds: true);
         var request = new SIL.Motif.Commands.Requests.EnqueueTrialRequest(fixture.ProjectPath, "1.0", fixture.ProposalId,
@@ -459,7 +438,7 @@ public sealed partial class ProposalDifferenceCommandsTests
             CommandOutcome<AssessCommandResponse>.Refused(
                 new Refusal("assess.cancelled", FailureReason.Cancelled, "The measurement was cancelled."));
 
-        var outcome = TrialWorkflow.Enqueue(request, cancelled, mode);
+        var outcome = TrialWorkflow.Enqueue(request, cancelled);
 
         Assert.False(outcome.Succeeded);
         Assert.Null(outcome.Value);
@@ -481,7 +460,7 @@ public sealed partial class ProposalDifferenceCommandsTests
             CommandOutcome<AssessCommandResponse>.Refused(new Refusal(code, reason, "Parsing stopped.",
                 new Dictionary<string, string> { ["wordsDone"] = "0", ["wordsNotDone"] = "1" }));
 
-        var result = TrialWorkflow.Enqueue(request, stopped, BaselineMode.BestEffort);
+        var result = TrialWorkflow.Enqueue(request, stopped);
 
         Assert.Equal(code, result.Refusal?.Code);
         Assert.StartsWith("Trial not started: no usable Baseline.", result.Refusal!.Message);
@@ -501,7 +480,7 @@ public sealed partial class ProposalDifferenceCommandsTests
                 FailureReason.StoppedByBudget, "Parsing stopped at the time limit: 1 words done, 1 not done.",
                 new Dictionary<string, string> { ["wordsDone"] = "1", ["wordsNotDone"] = "1" }));
 
-        var result = TrialWorkflow.Enqueue(request, stopped, BaselineMode.BestEffort);
+        var result = TrialWorkflow.Enqueue(request, stopped);
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
         var job = new JobRepository(fixture.Database).Get(result.Value!.Job.JobId)!;
@@ -516,17 +495,15 @@ public sealed partial class ProposalDifferenceCommandsTests
 
         var queued = TrialWorkflow.Enqueue(
             new SIL.Motif.Commands.Requests.EnqueueTrialRequest(fixture.ProjectPath, "1.0", fixture.ProposalId),
-            _ => CommandOutcome<AssessCommandResponse>.Success(new AssessCommandResponse(null!, null!, ["before"], "")),
-            BaselineMode.Required);
+            _ => CommandOutcome<AssessCommandResponse>.Success(new AssessCommandResponse(null!, null!, ["before"], "")));
 
         Assert.True(queued.Succeeded, queued.Refusal?.Message);
-        Assert.Null(queued.Value!.BaselineWarning);
         var job = new JobRepository(fixture.Database).Get(queued.Value.Job.JobId)!;
         Assert.Equal(["before"], TrialJobInput.Parse(job.InputJson).BaselineAssessmentIds);
     }
 
     [Fact]
-    public void ARefusedBaselineAssessmentRefusesRequiredAndWarnsBestEffort()
+    public void ARefusedBaselineAssessmentRefusesTheTrialWithTheCausesOwnCode()
     {
         using var fixture = new Fixture(_shared, noBaselineIds: true);
         var request = new SIL.Motif.Commands.Requests.EnqueueTrialRequest(fixture.ProjectPath, "1.0", fixture.ProposalId,
@@ -535,12 +512,10 @@ public sealed partial class ProposalDifferenceCommandsTests
             CommandOutcome<AssessCommandResponse>.Refused(new Refusal("assess.parser-unavailable",
                 FailureReason.Refused, "parser missing"));
 
-        var required = TrialWorkflow.Enqueue(request, refused, BaselineMode.Required);
-        var bestEffort = TrialWorkflow.Enqueue(request, refused, BaselineMode.BestEffort);
+        var outcome = TrialWorkflow.Enqueue(request, refused);
 
-        Assert.Equal("assess.parser-unavailable", required.Refusal!.Code);
-        Assert.True(bestEffort.Succeeded, bestEffort.Refusal?.Message);
-        Assert.Equal("parser missing", bestEffort.Value!.BaselineWarning);
+        Assert.Equal("assess.parser-unavailable", outcome.Refusal!.Code);
+        Assert.Equal("Trial not started: no usable Baseline. parser missing", outcome.Refusal.Message);
     }
 
     [Fact]
@@ -551,10 +526,9 @@ public sealed partial class ProposalDifferenceCommandsTests
         var queued = TrialWorkflow.Enqueue(
             new SIL.Motif.Commands.Requests.EnqueueTrialRequest(fixture.ProjectPath, "1.0", fixture.ProposalId,
                 Words: [" bad"]),
-            _ => CommandOutcome<AssessCommandResponse>.Success(new AssessCommandResponse(null!, null!, ["before"], "")),
-            BaselineMode.Required);
+            _ => CommandOutcome<AssessCommandResponse>.Success(new AssessCommandResponse(null!, null!, ["before"], "")));
 
-        Assert.NotEqual("difference.no-before", queued.Refusal!.Code);
+        Assert.NotEqual(RefusalCodes.TrialBaselineUnavailable, queued.Refusal!.Code);
     }
 
     public void Dispose()

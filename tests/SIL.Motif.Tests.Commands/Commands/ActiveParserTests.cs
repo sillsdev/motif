@@ -147,7 +147,7 @@ public sealed class ActiveParserTests(PristineProjectFixture pristine) : IDispos
             invoker);
         var trial = TrialWorkflow.Enqueue(
             new EnqueueTrialRequest(path, Version, draft.Value!.ProposalId, Words: ["sag"]),
-            _root, parser, BaselineMode.BestEffort,
+            _root, parser, 
             CancellationToken.None);
 
         Assert.True(trial.Succeeded, trial.Refusal?.Message);

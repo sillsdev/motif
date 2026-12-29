@@ -28,7 +28,7 @@ public sealed class TrialUpdateGateTests
         {
             assessed = true;
             throw new InvalidOperationException("must not assess");
-        }, BaselineMode.BestEffort);
+        });
 
         Assert.Equal("trial.update-in-progress", refused.Refusal!.Code);
         Assert.Equal("Motif is installing an update. Try the Trial again in a moment.", refused.Refusal.Message);

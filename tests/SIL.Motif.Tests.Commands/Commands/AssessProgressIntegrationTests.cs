@@ -399,7 +399,7 @@ public sealed class AssessProgressIntegrationTests(PristineProjectFixture pristi
         try
         {
             var run = Task.Run(() => TrialWorkflow.Enqueue(request, project.ManagedRoot, parser,
-                BaselineMode.BestEffort, CancellationToken.None));
+                CancellationToken.None));
             // The stop waits for the first word's row; the second word is still held.
             File.WriteAllText(release + ".0", string.Empty);
             await Wait.ForAsync(() => run.IsCompleted || HasRow(project.ManagedRoot, "0\ta-fast\t"), TimeSpan.FromSeconds(60));

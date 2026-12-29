@@ -558,10 +558,8 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
         AssertLimits(entry.Before, entry.Trial, ParserWorkLimit.Default, 80_000);
     }
 
-    [Theory]
-    [InlineData(BaselineMode.BestEffort)]
-    [InlineData(BaselineMode.Required)]
-    public async Task ATrialWaitsPastThePatienceForARunningParseThenRefusesBusySayingToRunAgain(BaselineMode mode)
+    [Fact]
+    public async Task ATrialWaitsPastThePatienceForARunningParseThenRefusesBusySayingToRunAgain()
     {
         var request = NewRequest();
         using var database = ProjectMotifDatabase.Open(FwDataPath);
@@ -572,7 +570,7 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
         using var clock = new SteppedClock(DateTimeOffset.UtcNow);
         using var lane = new SteppedLane(clock);
         using var installed = TimingLanes.Use(lane);
-        var run = Task.Factory.StartNew(() => TrialWorkflow.Enqueue(request, ManagedRoot, _parser, mode,
+        var run = Task.Factory.StartNew(() => TrialWorkflow.Enqueue(request, ManagedRoot, _parser,
             CancellationToken.None, onProgress: line =>
             {
                 lock (lines) lines.Add(line);
@@ -608,7 +606,7 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
         using var lane = new SteppedLane(clock);
         using var installed = TimingLanes.Use(lane);
         // A dedicated thread, so a saturated thread pool cannot delay the Trial past the moment the hold is released.
-        var run = Task.Factory.StartNew(() => TrialWorkflow.Enqueue(request, ManagedRoot, _parser, BaselineMode.Required,
+        var run = Task.Factory.StartNew(() => TrialWorkflow.Enqueue(request, ManagedRoot, _parser, 
             CancellationToken.None, onProgress: line =>
             {
                 lock (lines) lines.Add(line);
@@ -634,7 +632,6 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
         var queued = await run;
 
         Assert.True(queued.Succeeded, queued.Refusal?.Message);
-        Assert.Null(queued.Value!.BaselineWarning);
         Assert.True(queued.Value.Job.WaitedMs >= 300);
         lock (lines) Assert.Contains(lines, line => line.Contains("waiting for it to finish"));
     }
@@ -648,7 +645,7 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
         using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
         var clock = System.Diagnostics.Stopwatch.StartNew();
 
-        var result = TrialWorkflow.Enqueue(request, ManagedRoot, _parser, BaselineMode.Required, cancel.Token);
+        var result = TrialWorkflow.Enqueue(request, ManagedRoot, _parser, cancel.Token);
 
         Assert.False(result.Succeeded);
         Assert.Equal(FailureReason.Cancelled, result.Refusal!.Reason);
@@ -662,7 +659,7 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
         var parsedWhenStarted = new List<bool>();
         var queuedWhenStarted = new List<bool>();
 
-        var queued = TrialWorkflow.Enqueue(request, ManagedRoot, _parser, BaselineMode.BestEffort,
+        var queued = TrialWorkflow.Enqueue(request, ManagedRoot, _parser, 
             CancellationToken.None, onAdmitted: () =>
             {
                 parsedWhenStarted.Add(FakeParser.Invocations(_parser).Contains("batch"));
@@ -680,7 +677,7 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
     {
         var started = false;
         var refused = TrialWorkflow.Enqueue(NewRequest("refused") with { ProposalId = "missing" }, ManagedRoot, _parser,
-            BaselineMode.BestEffort, CancellationToken.None, onAdmitted: () => started = true);
+            CancellationToken.None, onAdmitted: () => started = true);
 
         Assert.False(refused.Succeeded);
         Assert.False(started);
@@ -692,7 +689,7 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
         var request = WithReview(NewRequest("lost"));
 
         var refused = TrialWorkflow.Enqueue(request, _ => throw new InvalidOperationException("SQLite Error 5: 'database is locked'."),
-            BaselineMode.BestEffort, _parser);
+            _parser);
 
         Assert.False(refused.Succeeded);
         Assert.Equal(RefusalCodes.TrialBaselineUnavailable, refused.Refusal!.Code);
@@ -737,9 +734,9 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
                 command.CommandText = "BEGIN IMMEDIATE; ROLLBACK;";
                 command.ExecuteNonQuery();
                 return CommandOutcome<AssessCommandResponse>.Success(new AssessCommandResponse(null!, null!, ["before"], ""));
-            }, BaselineMode.BestEffort, _parser);
+            }, _parser);
 
-            Assert.True(attempts > 1, "the busy attempt was not retried: " + result.Refusal?.Message + result.Value?.BaselineWarning);
+            Assert.True(attempts > 1, "the busy attempt was not retried: " + result.Refusal?.Message);
             Assert.NotEqual(RefusalCodes.TrialBaselineUnavailable, result.Refusal?.Code);
         }
         finally
@@ -782,7 +779,7 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
             lease.Retain();
             kept = produced[0].Invocation;
             return CommandOutcome<AssessCommandResponse>.Success(new AssessCommandResponse(null!, null!, ["before"], ""));
-        }, BaselineMode.BestEffort, _parser);
+        }, _parser);
 
         Assert.Equal(2, attempts);
         Assert.Equal(2, FakeParser.Invocations(parser).Count(command => command == "batch"));
@@ -801,7 +798,7 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
         {
             attempts++;
             throw new Microsoft.Data.Sqlite.SqliteException("database is locked", 5);
-        }, BaselineMode.BestEffort, _parser);
+        }, _parser);
 
         Assert.Equal(3, attempts);
         Assert.Equal(RefusalCodes.TrialBaselineUnavailable, refused.Refusal?.Code);
@@ -819,7 +816,7 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
         {
             if (++attempts == 1) cancel.CancelAfter(200);
             throw new Microsoft.Data.Sqlite.SqliteException("database is locked", 5);
-        }, BaselineMode.BestEffort, _parser, cancellationToken: cancel.Token));
+        }, _parser, cancellationToken: cancel.Token));
 
         Assert.Equal(1, attempts);
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), "the backoff ignored the cancellation");
@@ -836,43 +833,29 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
         {
             attempts++;
             throw new Microsoft.Data.Sqlite.SqliteException("disk I/O error", 10);
-        }, BaselineMode.BestEffort, _parser);
+        }, _parser);
 
         Assert.Equal(1, attempts);
         Assert.Equal(RefusalCodes.TrialBaselineUnavailable, refused.Refusal?.Code);
     }
 
     [Fact]
-    public void ARefusedBeforeSideAlsoRefusesATrialWhoseGateNeedsIt()
+    public void ARefusedBeforeSideRefusesATrialWhoseGateNeedsIt()
     {
         var refused = TrialWorkflow.Enqueue(WithReview(NewRequest("lost-refused")), _ => CommandOutcome<AssessCommandResponse>.Refused(
-            new Refusal(RefusalCodes.AssessUnavailable, FailureReason.Refused, "no before")), BaselineMode.BestEffort, _parser);
+            new Refusal(RefusalCodes.AssessUnavailable, FailureReason.Refused, "no before")), _parser);
+
+        Assert.Equal(RefusalCodes.AssessUnavailable, refused.Refusal?.Code);
+    }
+
+    [Fact]
+    public void AFailedBeforeSideRefusesATrialWhoseGateDoesNotNeedIt()
+    {
+        var refused = TrialWorkflow.Enqueue(NewRequest("unaffected"), _ => throw new InvalidOperationException("SQLite Error 5: 'database is locked'."),
+            _parser);
 
         Assert.Equal(RefusalCodes.TrialBaselineUnavailable, refused.Refusal?.Code);
-    }
-
-    [Fact]
-    public void AFailedBeforeSideStillQueuesATrialWhoseGateDoesNotNeedIt()
-    {
-        var queued = TrialWorkflow.Enqueue(NewRequest("unaffected"), _ => throw new InvalidOperationException("SQLite Error 5: 'database is locked'."),
-            BaselineMode.BestEffort, _parser);
-
-        Assert.True(queued.Succeeded, queued.Refusal?.Message);
-        Assert.Contains("database is locked", queued.Value!.BaselineWarning);
-    }
-
-    [Fact]
-    public void ACapturedReviewWithNoRequiredCasesDoesNotNeedTheBeforeSide()
-    {
-        var empty = NewRequest("no-cases") with
-        {
-            ReviewSnapshot = new SIL.Motif.Contract.Review.FrozenReviewInputs("project", "p", "scope", "manifest", null, [], [], []),
-        };
-
-        Assert.Null(TrialBaselines.BeforeSideRequired(empty, "database is locked"));
-        Assert.Null(TrialBaselines.BeforeSideRequired(NewRequest("no-review"), "database is locked"));
-        Assert.Equal(RefusalCodes.TrialBaselineUnavailable,
-            TrialBaselines.BeforeSideRequired(WithReview(NewRequest("cases")), "database is locked")?.Code);
+        Assert.Contains("database is locked", refused.Refusal!.Message);
     }
 
     private static EnqueueTrialRequest WithReview(EnqueueTrialRequest request) => request with
@@ -1020,7 +1003,7 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
         File.Delete(parsedLog);
 
         var queued = TrialWorkflow.Enqueue(NewRequest() with { Words = both }, ManagedRoot, _parser,
-            BaselineMode.Required, CancellationToken.None);
+            CancellationToken.None);
 
         Assert.True(queued.Succeeded, queued.Refusal?.Message);
         Assert.Equal([SeededProject.FirstForm, SeededProject.FirstForm], File.ReadAllLines(parsedLog));
@@ -1279,10 +1262,9 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
     private (string JobId, AssessmentRecord Before, TrialJobInput Trial) RunPairCore(
         EnqueueTrialRequest request, string managedRoot, string fwDataPath)
     {
-        var queued = TrialWorkflow.Enqueue(request, managedRoot, _parser, BaselineMode.Required,
+        var queued = TrialWorkflow.Enqueue(request, managedRoot, _parser, 
             CancellationToken.None);
         Assert.True(queued.Succeeded, queued.Refusal?.Message);
-        Assert.Null(queued.Value!.BaselineWarning);
         Assert.Contains("batch", FakeParser.Invocations(_parser));
         using var database = ProjectMotifDatabase.Open(fwDataPath);
         var trial = TrialJobInput.Parse(new JobRepository(database).Get(queued.Value.Job.JobId)!.InputJson);

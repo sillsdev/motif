@@ -73,7 +73,7 @@ public sealed class ForegroundGateSequenceTests(PristineProjectFixture pristine)
         await Settled("dry-run");
 
         var trial = TrialWorkflow.Enqueue(new EnqueueTrialRequest(path, Version, proposalId, Words: [word],
-            NoBackground: true), root, parser, BaselineMode.Required,
+            NoBackground: true), root, parser, 
             CancellationToken.None);
         Assert.True(trial.Succeeded, trial.Refusal?.Message);
         runner.Start(path);
@@ -164,7 +164,7 @@ public sealed class ForegroundGateSequenceTests(PristineProjectFixture pristine)
             Assert.True(JobCommands.WaitForDryRun(new WaitForDryRunRequest(path, Version, proposalId, dryRun.Value!.JobId,
                 StepBound), wakeRunner: () => runner.Start(path)).Succeeded);
             var trial = TrialWorkflow.Enqueue(new EnqueueTrialRequest(path, Version, proposalId, Words: [word],
-                NoBackground: true), root, parser, BaselineMode.Required, CancellationToken.None);
+                NoBackground: true), root, parser, CancellationToken.None);
             Assert.True(trial.Succeeded, trial.Refusal?.Message);
             runner.Start(path);
             var waited = JobCommands.WaitForJob(new WaitForJobRequest(path, trial.Value!.Job.JobId, Version, StepBound),

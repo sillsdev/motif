@@ -628,7 +628,7 @@ public sealed class ScriptExpectAndQueryTests(PristineProjectFixture pristine) :
         };
 
         var outcome = TrialWorkflow.Enqueue(request, Path.Combine(_root, "managed"), parserPath: null,
-            BaselineMode.Required, CancellationToken.None);
+            CancellationToken.None);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.SelectionWordsUnresolved, outcome.Refusal!.Code);

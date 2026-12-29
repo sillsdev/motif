@@ -1496,14 +1496,11 @@ try
                     { BudgetSeconds = trialBudgetSeconds, MaxWords = trialMaxWords, ExpectedLosses = expectedLosses, ExpectedGoldDoubled = expectedGoldDoubled, ExpectedCapped = expectedCapped, ExpectedGain = expectedGain, ExpectedOpen = expectedOpen, ExpectedWork = expectedWork,
                       ExpectedLostReadings = expectedLostReadings },
                     new InCommandRun(ResolveRoot(), JobRunnerLaunchOptions.ResolveParserPath()),
-                    BaselineMode.BestEffort, cancellationToken,
+                    cancellationToken,
                     onQueued: frozen =>
                     {
                         if (frozen.AffectedNote is { } affectedNote)
                             Note(affectedNote);
-                        if (frozen.BaselineWarning is { } reason)
-                            Warn("warning: the Trial has no Baseline Assessment, so `difference produce` will refuse it: " +
-                                reason);
                         if (frozen.ParserWarning is { } parserWarning)
                             Warn("warning: " + parserWarning);
                     },
