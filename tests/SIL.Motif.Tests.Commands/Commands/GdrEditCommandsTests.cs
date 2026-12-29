@@ -1055,6 +1055,23 @@ public sealed class GdrEditCommandsTests(
             [Op(AttributionOperationKinds.AppendToBibliography), Op(LexEntryCitationFormOperationKinds.SetCitationForm)]));
     }
 
+    [Fact]
+    public void GuideEditOfALaterSectionSucceedsAfterGuideAddAfterInTheSameDraft()
+    {
+        var path = ProjectWithGdrs();
+        Assert.True(ProposalCommands.New(new NewDraftRequest(path, "0.1.0", "shift-edit", "add then edit"),
+            TestActors.Person).Succeeded);
+        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Inserted", After: "GDR-1",
+            Markdown: "New body.", Draft: "shift-edit"), TestActors.Person);
+        Assert.True(added.Succeeded, added.Refusal?.Message);
+
+        var markdown = Markdown(path, "GDR-2").Replace("title-2", "title-2 revised", StringComparison.Ordinal);
+        var edited = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", markdown, Draft: "shift-edit"),
+            TestActors.Person);
+
+        Assert.True(edited.Succeeded, edited.Refusal?.Message);
+    }
+
     private static void HeadingStyles(LcmCache cache) => NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
     {
         foreach (var name in new[] { "Heading 3", "Bulleted List" })

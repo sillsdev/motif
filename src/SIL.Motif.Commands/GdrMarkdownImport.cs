@@ -43,9 +43,12 @@ public static class GdrMarkdownImport
         var values = new Dictionary<(string Name, string? Ws), string>();
         if (text.StartsWith(RecordFence, StringComparison.Ordinal))
         {
-            if (!text.StartsWith(view.Header, StringComparison.Ordinal))
+            var matchedHeader = text.StartsWith(view.Header, StringComparison.Ordinal) ? view.Header
+                : stagedView is not null && text.StartsWith(stagedView.Header, StringComparison.Ordinal) ? stagedView.Header
+                : null;
+            if (matchedHeader is null)
                 return Fail("The record identity, parent and position are read-only; take the Markdown from 'guide show --format fw-md'.");
-            if (!TryFields(text[view.Header.Length..], view, values, errors)) return Fail(errors.ToArray());
+            if (!TryFields(text[matchedHeader.Length..], view, values, errors)) return Fail(errors.ToArray());
         }
         else values[("discussion", null)] = text.TrimEnd('\n');
 
@@ -111,7 +114,10 @@ public static class GdrMarkdownImport
         if (errors.Count != 0) return Fail(errors.ToArray());
         return new GdrMarkdownImportResult(
             new GdrMarkdownEdits(shown.Record.Id, edits, paragraphs,
-                new GdrMarkdownIdentity(shown.Record.Abbreviation, shown.Record.ParentId, shown.Position)),
+                new GdrMarkdownIdentity(
+                    staged?.Record.Abbreviation ?? shown.Record.Abbreviation,
+                    staged?.Record.ParentId ?? shown.Record.ParentId,
+                    staged?.Position ?? shown.Position)),
             errors, warnings, changed);
 
         GdrMarkdownImportResult Fail(params string[] findings) => new(null, findings, warnings, []);

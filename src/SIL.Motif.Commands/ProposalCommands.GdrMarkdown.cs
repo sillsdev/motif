@@ -68,6 +68,10 @@ public static partial class ProposalCommands
                     editList.SelectMany(edits => edits.RichStrings.SelectMany(payload => payload.Runs)
                         .Concat(edits.Paragraphs?.Changed.SelectMany(change => change.Runs) ?? []))
                         .Select(run => run.CharacterStyle)), stylesCreated ??= []));
+                var repository = new ProposalRepository(database);
+                var draftShiftsPositions = TryLoadDraft(repository, draftName, out var existingDraft, out string _) &&
+                    ProposalJsonParser.Parse(BuildProposalJson(existingDraft)).Operations
+                        .Any(operation => operation.Kind is GdrSectionOperationKinds.Create or GdrSectionOperationKinds.Move);
                 foreach (var edits in editList)
                 {
                 var target = CanonicalId.Parse(edits.Target);
@@ -76,7 +80,8 @@ public static partial class ProposalCommands
                     {
                         var live = GdrReader.Show(cache, target.Value);
                         if (live is null || live.Record.Abbreviation != identity.Abbreviation ||
-                            live.Record.ParentId != identity.ParentId || live.Position != identity.Position)
+                            live.Record.ParentId != identity.ParentId ||
+                            (!draftShiftsPositions && live.Position != identity.Position))
                             throw new GdrMarkdownRefusal(RefusalCodes.GdrRecordMoved,
                                 "The record ID, parent or list position changed. Reload the Markdown.");
                         return (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>());
