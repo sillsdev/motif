@@ -1,7 +1,7 @@
 guide add: motif guide add --project <fwdata> --title <text> [--parent <section-id>] [--after <section-id>] [--from-file <file.md | ->] [--ws <tag>] [--draft <name>] [--json]
 guide check: motif guide check --project <fwdata> [--no-run | --build] [--claims [--approved <file.jsonl>] [--at <baseline|proposal-id>] [--limit <n>] [--cursor <cursor>] [--out <file> [--force]]] [--timeout <seconds>] [--json] OR motif guide check --project <fwdata> --wording [--file <markdown file>] [--allow <term,...>] [--json]
 guide decide: motif guide decide --project <fwdata> <section-id> --choosing <A> --over <B> --because <reason> [--dry-run] [--draft <name>] [--json] OR motif guide decide --project <fwdata> --from <file.jsonl|-> [--dry-run] [--draft <name>] [--json]
-guide edit: motif guide edit --project <fwdata> <section-id> --from-file <file.md | -> [--draft <name>] [--json]
+guide edit: motif guide edit --project <fwdata> <section-id> --from-file <file.md | -> [--draft <name>] [--json] OR motif guide edit --project <fwdata> --batch <file.jsonl | -> [--draft <name>] [--json]
 guide list: motif guide list --project <fwdata> [--limit <n>] [--cursor <cursor>] [--out <file> [--force]] [--json]
 guide move: motif guide move --project <fwdata> <section-id> [--parent <section-id>] [--after <section-id> | --before <section-id>] [--draft <name>] [--json]
 guide pattern add: motif guide pattern add --project <fwdata> <section-id> <form> <form> [<form>...] [--pos <id>] [--infl-class <id>] [--slot <id>] [--draft <name>] [--json]

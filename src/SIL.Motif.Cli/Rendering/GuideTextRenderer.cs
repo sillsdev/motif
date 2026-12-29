@@ -69,6 +69,32 @@ internal static class GuideTextRenderer
         (count > objects.Count ? $"; and {count - objects.Count:N0} more" : "") +
         ". Link them from the section with guide edit, or file the decision under a section that links them.";
 
+    internal static string RenderGdrEditBatch(GdrEditBatchResponse response)
+    {
+        var text = new StringBuilder();
+        var changed = response.Rows.Count(row => row.Status == "changed");
+        var unchanged = response.Rows.Count(row => row.Status == "unchanged");
+        text.AppendLine(response.Staged
+            ? $"Staged {changed} changed section(s) ({unchanged} unchanged) in {response.DraftName} ({response.OperationCount} operation(s))."
+            : $"No section changed ({unchanged} unchanged); nothing was staged in {response.DraftName}.");
+        foreach (var row in response.Rows)
+        {
+            var label = row.Abbreviation is { Length: > 0 } abbr ? abbr : row.Section;
+            var detail = row.Status switch
+            {
+                "changed" => $"changed ({string.Join(", ", row.Fields)})",
+                "refused" => $"refused: {row.Reason}",
+                _ => row.Status,
+            };
+            text.AppendLine($"line {row.Row} {label}: {detail}");
+        }
+        if (response.StylesCreated.Count > 0)
+            text.AppendLine($"Also creates the FieldWorks standard style(s) the project lacks: {string.Join(", ", response.StylesCreated)}.");
+        foreach (var warning in response.Warnings) text.AppendLine("warning: " + warning);
+        if (response.Staged) text.AppendLine($"Apply it with the rest of {response.DraftName}.");
+        return text.ToString();
+    }
+
     internal static string RenderGdrEdit(GdrEditResponse response)
     {
         var text = new StringBuilder();

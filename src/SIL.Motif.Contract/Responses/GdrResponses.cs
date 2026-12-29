@@ -215,6 +215,27 @@ public static class GdrUnlinkedObjects
     public const int Shown = 10;
 }
 
+/// <summary>The outcome for one row of a <c>guide edit --batch</c> run.</summary>
+/// <param name="Row">The one-based line of the JSONL file it came from.</param>
+/// <param name="Section">The section identifier given in the row.</param>
+/// <param name="Abbreviation">The resolved section number, or null when the section could not be resolved.</param>
+/// <param name="Status"><c>changed</c>, <c>unchanged</c>, or <c>refused</c>.</param>
+/// <param name="Fields">The fields staged for a <c>changed</c> row; empty otherwise.</param>
+/// <param name="Reason">Why a <c>refused</c> row was refused; null otherwise.</param>
+public sealed record GdrEditBatchRow(int Row, string Section, string? Abbreviation, string Status,
+    IReadOnlyList<string> Fields, string? Reason = null);
+
+/// <summary>What a batch of Grammar Guide section edits staged, or why nothing was staged.</summary>
+/// <param name="DraftName">The Draft they were staged in.</param>
+/// <param name="Staged">True when at least one section changed and the batch was staged.</param>
+/// <param name="Rows">One row per input section, in file order.</param>
+/// <param name="OperationCount">Total Draft operations staged across the batch.</param>
+/// <param name="StylesCreated">The standard styles the Draft also creates; empty when the project had them all.</param>
+/// <param name="Warnings">Non-blocking Markdown and wording warnings across the batch.</param>
+public sealed record GdrEditBatchResponse(
+    string DraftName, bool Staged, IReadOnlyList<GdrEditBatchRow> Rows, int OperationCount,
+    IReadOnlyList<string> StylesCreated, IReadOnlyList<string> Warnings);
+
 /// <summary>One decision of a batch as it is or would be written.</summary>
 /// <param name="Row">The line of the file it came from.</param>
 /// <param name="Abbreviation">The section's permanent section number.</param>

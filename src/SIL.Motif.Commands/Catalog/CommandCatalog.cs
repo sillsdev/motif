@@ -1307,14 +1307,21 @@ public static class CommandCatalog
         },
         new CommandDescriptor("guide edit", typeof(GdrEditRequest), typeof(GdrEditResponse), CommandSurface.Released, AgentClass.Draft)
         {
-            Cli = CliCommandMetadata.FromSyntax("Project", "guide", new CliCommandSyntax(
-                "guide edit",
+            Cli = new CliCommandMetadata("Project", "guide", new[]
+            {
+                "guide edit --project <fwdata> <section-id> --from-file <file.md | -> [--draft <name>] [--json]",
+                "guide edit --project <fwdata> --batch <file.jsonl | -> [--draft <name>] [--json]",
+            })
+            {
+                Syntax = new CliCommandSyntax("guide edit",
                 [
                     CliCommandSyntax.Opt("project", "<fwdata>", required: true),
-                    CliCommandSyntax.Pos("<section-id>", required: true),
-                    CliCommandSyntax.Opt("from-file", "<file.md | ->", required: true),
+                    CliCommandSyntax.Pos("<section-id>", required: false),
+                    CliCommandSyntax.Opt("from-file", "<file.md | ->"),
+                    CliCommandSyntax.Opt("batch", "<file.jsonl | ->"),
                     CliCommandSyntax.Opt("draft", "<name>"),
-                ])),
+                ]),
+            },
         },
         new CommandDescriptor("guide add", typeof(GdrAddRequest), typeof(GdrAddResponse), CommandSurface.Released, AgentClass.Draft)
         {

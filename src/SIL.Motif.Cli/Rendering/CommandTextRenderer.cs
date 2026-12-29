@@ -212,6 +212,7 @@ public static class CommandTextRenderer
             GdrShowResponse r => GuideTextRenderer.RenderGdrShow(r),
             GdrCheckResponse r => GuideTextRenderer.RenderGdrCheck(r),
             GdrEditResponse r => GuideTextRenderer.RenderGdrEdit(r),
+            GdrEditBatchResponse r => GuideTextRenderer.RenderGdrEditBatch(r),
             GdrDecideBatchResponse r => GuideTextRenderer.RenderGdrDecideBatch(r),
             GdrAddResponse r => GuideTextRenderer.RenderGdrAdd(r),
             GdrMoveResponse r => GuideTextRenderer.RenderGdrMove(r),

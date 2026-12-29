@@ -36,6 +36,212 @@ public static class GdrEditCommands
         return WithWordingWarnings(Stage(request.ProjectPath, resolved.Value!.Base, request.Markdown, request.Draft, resolved.Value.Current, actor, wordingChecked: true), wordingHits);
     }
 
+    private static readonly string[] EditRowKeys = ["section", "text", "file"];
+
+    /// <summary>
+    /// Reads a JSONL file of section edits, one object per line with <c>section</c> and either <c>text</c> or
+    /// <c>file</c>. Blank lines are skipped and each row keeps its line number. Unreadable JSON lines fail the whole
+    /// file; per-row file read errors are attached to the row so the batch reports every row.
+    /// </summary>
+    public static CommandOutcome<IReadOnlyList<GdrEditBatchRowInput>> ParseEditBatch(
+        string jsonl, Func<string, (string? Text, string? Error)>? readFile = null)
+    {
+        ArgumentNullException.ThrowIfNull(jsonl);
+        var rows = new List<GdrEditBatchRowInput>();
+        var lines = jsonl.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i].Trim().TrimStart('\uFEFF');
+            if (line.Length == 0) continue;
+            var row = i + 1;
+            string? problem = null;
+            string? section = null, text = null, file = null;
+            try
+            {
+                using var document = JsonDocument.Parse(line);
+                if (document.RootElement.ValueKind != JsonValueKind.Object) problem = "is not a JSON object";
+                else
+                {
+                    foreach (var property in document.RootElement.EnumerateObject())
+                    {
+                        if (!EditRowKeys.Contains(property.Name))
+                        {
+                            problem = $"has the unknown key \"{property.Name}\"; the keys are {string.Join(", ", EditRowKeys)}";
+                            break;
+                        }
+                        if (property.Value.ValueKind != JsonValueKind.String)
+                        {
+                            problem = $"has a \"{property.Name}\" that is not a string";
+                            break;
+                        }
+                        var value = property.Value.GetString()!;
+                        switch (property.Name)
+                        {
+                            case "section": section = value; break;
+                            case "text": text = value; break;
+                            case "file": file = value; break;
+                        }
+                    }
+                    if (problem is null && string.IsNullOrWhiteSpace(section)) problem = "lacks a non-empty \"section\"";
+                    if (problem is null && (text is not null) == (file is not null))
+                        problem = "must give exactly one of \"text\" or \"file\"";
+                }
+            }
+            catch (JsonException exception) { problem = "is not valid JSON: " + exception.Message; }
+            if (problem is not null)
+                return CommandOutcome<IReadOnlyList<GdrEditBatchRowInput>>.Refused(new Refusal(
+                    RefusalCodes.GdrMarkdownInvalid, FailureReason.InvalidArgument,
+                    $"Line {row} {problem}. Nothing was staged.",
+                    new Dictionary<string, string> { ["row"] = row.ToString(System.Globalization.CultureInfo.InvariantCulture) }));
+
+            if (file is not null)
+            {
+                string? loaded = null, error = null;
+                if (readFile is not null) (loaded, error) = readFile(file);
+                else
+                {
+                    try { loaded = File.ReadAllText(file); }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                    {
+                        error = $"The file '{file}' cannot be read: {exception.Message}";
+                    }
+                }
+                rows.Add(new GdrEditBatchRowInput(row, section!.Trim(), loaded ?? string.Empty, file, error));
+            }
+            else
+            {
+                rows.Add(new GdrEditBatchRowInput(row, section!.Trim(), text!));
+            }
+        }
+        return rows.Count == 0
+            ? CommandOutcome<IReadOnlyList<GdrEditBatchRowInput>>.Refused(new Refusal(
+                RefusalCodes.GdrMarkdownInvalid, FailureReason.InvalidArgument,
+                "The file holds no section edits; give one JSON object per line with 'section' and 'text' or 'file'. Nothing was staged."))
+            : CommandOutcome<IReadOnlyList<GdrEditBatchRowInput>>.Success(rows);
+    }
+
+    /// <summary>
+    /// Stages many Grammar Guide section edits together in a single project load and Draft save.
+    /// Pinned by <c>GdrEditBatchTests</c>.
+    /// </summary>
+    public static CommandOutcome<GdrEditBatchResponse> EditBatch(GdrEditBatchRequest request, Actor actor) =>
+        EditBatch(request, actor, onProjectOpen: null);
+
+    internal static CommandOutcome<GdrEditBatchResponse> EditBatch(
+        GdrEditBatchRequest request, Actor actor, Action? onProjectOpen)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(actor);
+        if (request.Rows.Count == 0)
+            return CommandOutcome<GdrEditBatchResponse>.Refused(new Refusal(
+                RefusalCodes.GdrMarkdownInvalid, FailureReason.InvalidArgument,
+                "The batch holds no section edits. Nothing was staged."));
+        var named = string.IsNullOrWhiteSpace(request.Draft) ? null : request.Draft.Trim();
+        var draftName = named ?? PendingChanges.DraftName;
+        var project = Path.GetFileNameWithoutExtension(request.ProjectPath);
+        var idsToLoad = request.Rows.Where(row => row.ReadError is null).Select(row => row.Section).ToArray();
+        var loaded = idsToLoad.Length > 0
+            ? GdrQuery.ResolveBatchSections(request.ProjectPath, idsToLoad, named, onProjectOpen)
+            : CommandOutcome<IReadOnlyDictionary<string, ResolvedSection>>.Success(new Dictionary<string, ResolvedSection>());
+        if (!loaded.Succeeded) return CommandOutcome<GdrEditBatchResponse>.Refused(loaded.Refusal!);
+
+        var allowlist = GuideWording.GlossaryAllowlist(request.ProjectPath);
+        var results = new List<GdrEditBatchRow>(request.Rows.Count);
+        var edits = new List<GdrMarkdownEdits>();
+        var warnings = new List<string>();
+        var seenCanonical = new HashSet<string>(StringComparer.Ordinal);
+        var refusedCount = 0;
+
+        foreach (var row in request.Rows)
+        {
+            if (row.ReadError is not null)
+            {
+                results.Add(new GdrEditBatchRow(row.Row, row.Section, null, "refused", [], row.ReadError));
+                refusedCount++;
+                continue;
+            }
+            if (!loaded.Value!.TryGetValue(row.Section, out var resolved))
+            {
+                results.Add(new GdrEditBatchRow(row.Row, row.Section, null, "refused", [],
+                    $"Section '{row.Section}' was not found in the Baseline or this Draft."));
+                refusedCount++;
+                continue;
+            }
+            var canonicalId = resolved.Base.Record.Id;
+            var abbreviation = resolved.Base.Record.Abbreviation;
+            if (!seenCanonical.Add(canonicalId))
+            {
+                results.Add(new GdrEditBatchRow(row.Row, row.Section, abbreviation, "refused", [],
+                    $"Section '{abbreviation}' appears more than once in this batch."));
+                refusedCount++;
+                continue;
+            }
+            var existing = new GdrMarkdownView(resolved.Current ?? resolved.Base, project).Text;
+            var wordingHits = GuideWording.Added(row.Markdown, existing, allowlist)
+                .Select(hit => hit with { Line = row.Row }).ToArray();
+            if (GuideWordingRefusal.For(wordingHits, "of the batch (the line is the row's) ") is { } wording)
+            {
+                results.Add(new GdrEditBatchRow(row.Row, row.Section, abbreviation, "refused", [], wording.Message));
+                refusedCount++;
+                continue;
+            }
+            var read = GdrMarkdownImport.Read(resolved.Base, project, row.Markdown, resolved.Current);
+            if (read.HasErrors)
+            {
+                var reason = string.Join(" ", read.Errors) +
+                    (read.Errors.Any(error => error.Contains("code block", StringComparison.OrdinalIgnoreCase))
+                        ? " Only motif-query, motif-claim and motif-show blocks may be fenced; other code blocks are not kept in a Guide."
+                        : "");
+                results.Add(new GdrEditBatchRow(row.Row, row.Section, abbreviation, "refused", [], reason));
+                refusedCount++;
+                continue;
+            }
+            warnings.AddRange(read.Warnings.Select(warning => $"{abbreviation}: {warning}"));
+            warnings.AddRange(GuideWordingRefusal.WarningLines(wordingHits));
+            if (read.ChangedFields.Count == 0)
+            {
+                results.Add(new GdrEditBatchRow(row.Row, row.Section, abbreviation, "unchanged", []));
+                continue;
+            }
+            results.Add(new GdrEditBatchRow(row.Row, row.Section, abbreviation, "changed", read.ChangedFields));
+            edits.Add(read.Edits!);
+        }
+
+        if (refusedCount > 0)
+        {
+            var lines = string.Join(" ", results.Select(item =>
+                $"line {item.Row} {item.Abbreviation ?? item.Section}: {item.Status}" +
+                (item.Reason is null ? "" : $" ({item.Reason})")));
+            return CommandOutcome<GdrEditBatchResponse>.Refused(new Refusal(
+                RefusalCodes.GdrMarkdownInvalid, FailureReason.Refused,
+                $"{refusedCount} of {results.Count} section(s) were refused, so nothing was staged. {lines}",
+                new Dictionary<string, string>
+                {
+                    ["refusedCount"] = refusedCount.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    ["rows"] = SerializeBatchRows(results),
+                }));
+        }
+        if (edits.Count == 0)
+            return CommandOutcome<GdrEditBatchResponse>.Success(
+                new GdrEditBatchResponse(draftName, false, results, 0, [], warnings));
+
+        var stylesCreated = new List<string>();
+        var staged = ProposalCommands.StageGdrMarkdownBatch(request.ProjectPath, edits, actor, named, stylesCreated, wordingChecked: true);
+        if (!staged.Succeeded)
+            return CommandOutcome<GdrEditBatchResponse>.Refused(new Refusal(
+                staged.Refusal!.Code, staged.Refusal.Reason,
+                staged.Refusal.Message + " The batch is staged in one save, so nothing was staged.",
+                new Dictionary<string, string>(staged.Refusal.Facts) { ["rows"] = SerializeBatchRows(results) }));
+        return CommandOutcome<GdrEditBatchResponse>.Success(new GdrEditBatchResponse(
+            staged.Value!.LastOrDefault()?.DraftName ?? draftName, true, results,
+            staged.Value!.Sum(item => item.Operations.Count), stylesCreated.Distinct(StringComparer.Ordinal).ToArray(), warnings));
+    }
+
+    private static readonly JsonSerializerOptions BatchRowJson = new(JsonSerializerDefaults.Web);
+
+    private static string SerializeBatchRows(IReadOnlyList<GdrEditBatchRow> rows) =>
+        JsonSerializer.Serialize(rows, BatchRowJson);
+
     /// <summary>Appends "A or B, I am choosing A, because ..." under the section's Decisions heading and stages the result.</summary>
     public static CommandOutcome<GdrEditResponse> Decide(GdrDecideRequest request, Actor actor)
     {
