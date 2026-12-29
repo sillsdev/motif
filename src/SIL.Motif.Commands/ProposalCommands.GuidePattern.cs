@@ -75,7 +75,7 @@ public static partial class ProposalCommands
                         var now = DateTimeOffset.UtcNow;
                         var stamp = GuideClaimStamp.Of(section);
                         var glossWs = GuideMorphemeStamp.GlossWritingSystems(morphemes.SelectMany(list => list));
-                        var block = new GuidePatternBlock(actor.Identity,
+                        var block = new GuidePatternBlock(IssueAuthor.From(actor, null).By,
                             actor.IsAgent ? GuidePatternBlock.AgentClass : GuidePatternBlock.PersonClass,
                             new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, now.Minute, now.Second, TimeSpan.Zero),
                             pos?.Guid, inflClass?.Guid, slot?.Guid, stamp,
@@ -156,7 +156,7 @@ public static partial class ProposalCommands
                         if (actor.IsAgent && read.Block?.Approval is not null)
                             throw new GuidePatternRefusal(RefusalCodes.GuidePatternApprovedPersonOnly, FailureReason.Refused,
                                 "A person approved this pattern, so only a person retires it. Tell the person which pattern and why it should go; a person retires it from the command line without --autonomous.");
-                        if (actor.IsAgent && (read.Block is null || read.Block.Class != GuidePatternBlock.AgentClass || read.Block.By != actor.Identity))
+                        if (actor.IsAgent && (read.Block is null || read.Block.Class != GuidePatternBlock.AgentClass || read.Block.By != IssueAuthor.From(actor, null).By))
                             throw new GuidePatternRefusal(RefusalCodes.GuidePatternNotYours, FailureReason.Refused,
                                 "An agent retires only patterns it staged itself, and never a person's or one it cannot read. Ask the person to retire it, or stage a new pattern.");
                         var now = DateTimeOffset.UtcNow;
@@ -165,7 +165,7 @@ public static partial class ProposalCommands
                         return (JsonSerializer.SerializeToElement(new { target = staged.Pattern }), new[]
                         {
                             new OperationEnvelope(CanonicalId.Mint(), GuidePatternOperationKinds.Retire, target: CanonicalId.FromGuid(item.Guid),
-                                after: JsonSerializer.SerializeToElement(new { by = actor.Identity, at = at.ToString(GuidePatternBlock.TimeFormat, System.Globalization.CultureInfo.InvariantCulture), lineEntity = CanonicalId.Mint().Value })),
+                                after: JsonSerializer.SerializeToElement(new { by = IssueAuthor.From(actor, null).By, at = at.ToString(GuidePatternBlock.TimeFormat, System.Globalization.CultureInfo.InvariantCulture), lineEntity = CanonicalId.Mint().Value })),
                         });
                     }),
                     new(null, "Validate", (_, _) => (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>())),
@@ -230,7 +230,7 @@ public static partial class ProposalCommands
                         return (JsonSerializer.SerializeToElement(new { target = staged.Pattern }), new[]
                         {
                             new OperationEnvelope(CanonicalId.Mint(), GuidePatternOperationKinds.Approve, target: CanonicalId.FromGuid(item.Guid),
-                                after: JsonSerializer.SerializeToElement(new { by = actor.Identity, at = at.ToString(GuidePatternBlock.TimeFormat, System.Globalization.CultureInfo.InvariantCulture), lineEntity = CanonicalId.Mint().Value })),
+                                after: JsonSerializer.SerializeToElement(new { by = IssueAuthor.From(actor, null).By, at = at.ToString(GuidePatternBlock.TimeFormat, System.Globalization.CultureInfo.InvariantCulture), lineEntity = CanonicalId.Mint().Value })),
                         });
                     }),
                     new(null, "Validate", (_, _) => (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>())),
@@ -289,7 +289,7 @@ public static partial class ProposalCommands
                                 : "This Draft makes no ambiguity pattern stale. Staleness that was already in the project is cleared one section at a time: " +
                                   "guide reaffirm --section <section-id> --reason \"<why>\"; find the sections with query guide --select id,number,pattern-state --where 'pattern-state has stale'.");
                         ResolveGuideCitation(cache, [.. targets.Select(pattern => CanonicalId.FromGuid(pattern.Section).Value).Distinct()], actor.IsAgent);
-                        if (actor.IsAgent && targets.Where(pattern => pattern.Block!.Class != GuidePatternBlock.AgentClass || pattern.Block.By != actor.Identity)
+                        if (actor.IsAgent && targets.Where(pattern => pattern.Block!.Class != GuidePatternBlock.AgentClass || pattern.Block.By != IssueAuthor.From(actor, null).By)
                                 .Select(pattern => CanonicalId.FromGuid(pattern.Id).Value).ToList() is { Count: > 0 } notOwn)
                             throw new GuidePatternRefusal(RefusalCodes.GuidePatternNotYours, FailureReason.Refused,
                                 $"An agent reaffirms only patterns it staged itself, and never a person's: {string.Join(", ", notOwn.Take(5))}" +
@@ -314,7 +314,7 @@ public static partial class ProposalCommands
                                 listed.Add(new GuideReaffirmedPattern(CanonicalId.FromGuid(pattern.Id).Value, CanonicalId.FromGuid(pattern.Section).Value,
                                     GdrSectionSupport.NumberOf(cache, owner), why));
                             operations.Add(new OperationEnvelope(CanonicalId.Mint(), GuidePatternOperationKinds.Reaffirm, target: CanonicalId.FromGuid(pattern.Id),
-                                after: JsonSerializer.SerializeToElement(new { by = actor.Identity, at, reason, stamp = claim, morphemes, lineEntity = CanonicalId.Mint().Value })));
+                                after: JsonSerializer.SerializeToElement(new { by = IssueAuthor.From(actor, null).By, at, reason, stamp = claim, morphemes, lineEntity = CanonicalId.Mint().Value })));
                         }
                         staged = new StagedGuideReaffirm(listed, targets.Count, "", 0);
                         return (JsonSerializer.SerializeToElement(new { patterns = targets.Count }), operations.ToArray());

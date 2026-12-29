@@ -54,7 +54,7 @@ public static partial class ProposalCommands
                         listCreated = list is null;
                         kindCreated = list is null || !list.PossibilitiesOS.Any(item => GdrSectionSupport.HasName(item.Name, kind.Label));
                         var now = DateTimeOffset.UtcNow;
-                        var block = new GuideSourceBlock(actor.Identity,
+                        var block = new GuideSourceBlock(IssueAuthor.From(actor, null).By,
                             actor.IsAgent ? GuidePatternBlock.AgentClass : GuidePatternBlock.PersonClass,
                             new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, now.Minute, now.Second, TimeSpan.Zero), fields);
                         var entity = CanonicalId.Mint();
