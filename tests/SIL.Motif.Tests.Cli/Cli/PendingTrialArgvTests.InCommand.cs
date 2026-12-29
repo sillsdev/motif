@@ -277,10 +277,13 @@ public sealed partial class PendingTrialArgvTests
             await Wait.UntilAsync(() => child.HasExited || line.Ahead(null, out _) == 1,
                 "the Trial to take its place in the line", TimeSpan.FromMinutes(5));
             Assert.False(child.HasExited, child.ReadStdout() + child.ReadStderr());
+            var place = NewestPlace(root, slots);
+            Assert.True(File.Exists(place));
 
             Assert.True(child.Interrupt());
             await child.WaitForExitAsync();
 
+            AssertGivenUp(place);
             Assert.Equal(0, line.Ahead(null, out _));
         }
         finally
@@ -342,10 +345,13 @@ public sealed partial class PendingTrialArgvTests
             await Wait.UntilAsync(() => child.HasExited || line.Ahead(null, out _) == 1,
                 "the Trial to wait in the line again", TimeSpan.FromMinutes(1));
             Assert.False(child.HasExited, child.ReadStdout() + child.ReadStderr());
+            var place = NewestPlace(root, slots);
+            Assert.True(File.Exists(place));
 
             Assert.True(child.Interrupt());
             await child.WaitForExitAsync();
 
+            AssertGivenUp(place);
             Assert.Equal(0, line.Ahead(null, out _));
             Assert.Equal(1, keptWords());
             Assert.Equal(JobStatus.Cancelled, StoredJob(path, JobCommands.TrialKind, write: false).Status);
@@ -534,6 +540,19 @@ public sealed partial class PendingTrialArgvTests
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root);
         Assert.True(captured.Succeeded, captured.Refusal?.Message);
     }
+
+    // The lock file of the place last given out, which the line's first number names.
+    private static string NewestPlace(string root, IReadOnlyList<string> slots)
+    {
+        using var scope = AmbientEnvironment.Push(
+            new Dictionary<string, string?> { [MotifSettings.WorkerRoot] = root });
+        var newest = File.ReadLines(PanGlossSlotHolder.PathFor(slots) + ".line").First();
+        return MachineScope.GetLockPath(slots[0] + ".place." + newest, machineWide: true);
+    }
+
+    // A waiter that gives its place up removes the place's lock file; the system only unlocks a dead process's.
+    private static void AssertGivenUp(string place) =>
+        Assert.False(File.Exists(place), "the process ended still holding its place in the line");
 
     private static string[] BatchLines(string wordsLog)
     {
