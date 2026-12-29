@@ -222,6 +222,7 @@ public static class TrialBaselines
         var dispatched = new List<TrialBeforeDispatch>();
         var beforeStarted = 0L;
         var beforeSeconds = 0.0;
+        var (secondPassWords, secondPassSeconds) = (0, 0.0);
         var allReused = true;
         var reusedWords = 0;
         var parsedWords = 0;
@@ -292,6 +293,8 @@ public static class TrialBaselines
             sharedParses.Commit();
             beforeSeconds += System.Diagnostics.Stopwatch.GetElapsedTime(beforeStarted).TotalSeconds;
             allReused &= before.Value!.ReusedEvidence;
+            if (before.Value!.SecondPassTime is { } second)
+                (secondPassWords, secondPassSeconds) = (secondPassWords + second.Words, secondPassSeconds + second.Seconds);
             if (before.Value!.ParseReuse is { } reuse)
             {
                 reported = true;
@@ -304,12 +307,18 @@ public static class TrialBaselines
         }
         // An Assessment counts every spelling it did not reuse, including one an earlier list on this side parsed.
         parsedWords -= Math.Min(parsedWords, sharedParses.SharedWords);
-        if (parsedWords > 0 && refusal is not null && Commands.Assess.BeforeAssessmentReuse.RefusesAKeptRun(refusal))
-            onProgress?.Invoke($"The Before side was parsed again ({parsedWords:N0} words): {refusal}");
+        var parsedAgain = parsedWords > 0 && refusal is not null &&
+            Commands.Assess.BeforeAssessmentReuse.RefusesAKeptRun(refusal) ? refusal : null;
+        if (parsedAgain is not null)
+            onProgress?.Invoke($"The Before side was parsed again ({parsedWords:N0} words): {parsedAgain}");
         return JobCommands.EnqueueTrialAdmitted(ReleasedRead(request with
         {
             BeforeParsePhase = new TrialPhase(TrialPhaseNames.ParseBefore, Math.Round(beforeSeconds, 3))
-                { Note = allReused ? TrialPhaseNames.Reused : null, Detail = BeforeParseDetail(request.AdoptedNetDetail, reported ? new ParseReuseReport(reusedWords, parsedWords, refusal) : null) },
+                { Note = allReused ? TrialPhaseNames.Reused : null, Detail = BeforeParseDetail(request.AdoptedNetDetail,
+                    reported ? new ParseReuseReport(reusedWords, parsedWords, refusal) : null),
+                    Reason = parsedAgain },
+            BeforeSecondPassPhase = secondPassWords == 0 ? null
+                : new TrialPhase(TrialPhaseNames.SecondPassBefore, Math.Round(secondPassSeconds, 3)) { Words = secondPassWords },
             Words = request.ReviewSnapshot is null ? request.Words : words,
             BaselineAssessmentIds = assessmentIds,
             ReviewBaselines = request.ReviewSnapshot is null ? null : baselines,

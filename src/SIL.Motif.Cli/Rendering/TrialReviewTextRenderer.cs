@@ -21,6 +21,8 @@ public static class TrialReviewTextRenderer
         TrialJobResult job => $"Trial {job.JobId}: {JobStatusJson.ToWire(job.JobStatus)}" +
             (job.ReportId is null ? "\n" : $", report {job.ReportId} ({job.ReportDigest})\n"),
         AvailableTrialResult available => RenderReport(available.Report) +
+            (available is { TotalSeconds: { } total, Phases: { } phases }
+                ? SIL.Motif.Commands.TrialTimes.Line(total, phases, available.BeforeParsedAgain) + "\n" : "") +
             (available.LatestWorkingSetTrial is { } wordList ? $"Newer word-list Trial {wordList} (does not gate).\n" : ""),
         _ => throw new ArgumentException("Unknown Trial review result.", nameof(result))
     };

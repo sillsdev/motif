@@ -1013,6 +1013,8 @@ public static class AssessCommand
                     PerWordParserWorkLimit = scope.PerWordParserWorkLimit,
                     SecondPass = ReportSecondPass(scope.SecondPass, pendingRecords.Select(record =>
                         record.RequireWordMaterial().Invocation).FirstOrDefault()),
+                    SecondPassTime = BatchInvocationEvidence.SecondPassOf(
+                        pendingRecords.Select(record => record.RequireWordMaterial().Invocation)),
                     CompletionSummary = completionSummary,
                     GrammarWarnings = grammarWarnings,
                     CorpusWritingSystemWarning = corpusWarning,

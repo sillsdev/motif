@@ -1524,6 +1524,18 @@ public sealed record AvailableTrialResult(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public System.Text.Json.Nodes.JsonObject? Alerts { get; init; }
 
+    /// <summary>Seconds from the Trial command's start to its end.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? TotalSeconds { get; init; }
+
+    /// <summary>Where <see cref="TotalSeconds"/> went.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<SIL.Motif.Contract.Responses.TrialPhase>? Phases { get; init; }
+
+    /// <summary>Why a kept before side was refused and parsed again.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? BeforeParsedAgain { get; init; }
+
     void IJsonOnDeserialized.OnDeserialized() => Validate();
     void IJsonOnSerializing.OnSerializing() => Validate();
 

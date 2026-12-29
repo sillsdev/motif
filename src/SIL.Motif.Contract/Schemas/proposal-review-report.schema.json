@@ -4198,6 +4198,34 @@
         },
         "alerts": {
           "type": "object"
+        },
+        "totalSeconds": {
+          "type": "number"
+        },
+        "phases": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "seconds": {
+                "type": "number"
+              },
+              "words": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "name",
+              "seconds"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "beforeParsedAgain": {
+          "type": "string"
         }
       },
       "required": [

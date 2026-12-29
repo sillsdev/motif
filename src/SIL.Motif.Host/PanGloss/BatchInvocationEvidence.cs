@@ -24,6 +24,22 @@ public sealed record BatchInvocationEvidence(
     ParserWorkLimit PerWordParserWorkLimit,
     int Threads)
 {
+    /// <summary>The words and seconds the second passes of these invocations took, or null when none ran.</summary>
+    public static (int Words, double Seconds)? SecondPassOf(IEnumerable<BatchInvocationEvidence?> invocations)
+    {
+        var words = 0;
+        var seconds = 0.0;
+        foreach (var invocation in invocations.OfType<BatchInvocationEvidence>().DistinctBy(item => item.InvocationId))
+        {
+            // A retry's time includes the screen before it; the screen stands alone when it settled every word.
+            if ((invocation.StoppedWordRetry?.SecondPassSeconds ?? invocation.SecondPassScreen?.Seconds) is not { } took)
+                continue;
+            seconds += took;
+            words += invocation.StoppedWordRetry?.Stopped ?? invocation.SecondPassScreen!.Words;
+        }
+        return words == 0 ? null : (words, seconds);
+    }
+
     internal sealed record TextSnapshot(string Text, string Sha256);
     internal sealed record BatchFileDigests(string? TsvSha256, string? AnalysesSha256);
 

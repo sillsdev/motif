@@ -497,6 +497,8 @@ public static class ProposalTrialReads
                 ["notMeasured"] = (item["notMeasured"] as JsonArray)?.Count ?? 0,
             }).ToArray());
         var gate = report["gate"] as JsonObject;
+        foreach (var name in (string[])["totalSeconds", "phases", "beforeParsedAgain"])
+            if (whole[name] is { } times) summary[name] = times.DeepClone();
         int Count(JsonNode? node) => node is JsonArray array ? array.Count : 0;
         var openRecorded = report["openWords"] is not null || report["openWaivedWords"] is not null;
         summary["counts"] = new JsonObject

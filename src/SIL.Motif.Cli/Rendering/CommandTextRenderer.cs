@@ -1484,6 +1484,8 @@ public static class CommandTextRenderer
             ? JobStatusJson.ToWire(JobStatus.StoppedByBudget) : response.Status?.ToString()));
         text.AppendLine("  Attempt: " + response.Attempt);
         text.AppendLine("  Updated: " + response.UpdatedUtc);
+        if (response is { TotalSeconds: { } total, Phases: { } phases })
+            text.AppendLine("  " + SIL.Motif.Commands.TrialTimes.Line(total, phases, response.BeforeParsedAgain));
         foreach (var warning in response.Warnings ?? [])
             text.AppendLine("  Warning: " + warning.Message);
         if (response.QueueOrder is { } queueOrder)
