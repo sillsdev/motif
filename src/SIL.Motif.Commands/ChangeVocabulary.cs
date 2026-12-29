@@ -84,6 +84,7 @@ public static class ChangeVocabulary
                 Grammar("slot", "affix slot", "affix slots", "Add an affix slot"),
             ["texts/langProject/createTexts"] = Word("text", "text", "texts", "Add a text"),
             ["texts/text/appendParagraphs"] = Word("paragraph", "paragraph", "paragraphs", "Add a paragraph"),
+            ["texts/text/addTags"] = Word("tag", "tag", "tags", "Tag a word"),
             ["texts/segment/setNotes"] = Word("note", "Note", "Notes", "Set a Note"),
             ["analysis/langProject/createWordforms"] = Word("wordform", "wordform", "wordforms", "Add a wordform"),
             ["lexical/lexDb/createEntries"] = Grammar("entry", "entry", "entries", "Add a dictionary entry"),

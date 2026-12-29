@@ -241,6 +241,41 @@ public sealed class OperationParityTests(
             return [Op(LangProjectTextsOperationKinds.Create, Id(cache.LangProject), CanonicalId.Mint(), after)];
         });
 
+    private static Sample TextTagSample() => new(
+        LangProjectTextsTagOperationKinds.Add,
+        cache => InUnitOfWork(cache, () =>
+        {
+            var lists = cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>();
+            cache.LangProject.GenreListOA ??= lists.Create();
+            cache.LangProject.TextMarkupTagsOA ??= lists.Create();
+            var genre = cache.ServiceLocator.GetInstance<ICmPossibilityFactory>()
+                .Create(MotifGenre.Id, cache.LangProject.GenreListOA);
+            var text = cache.ServiceLocator.GetInstance<ITextFactory>().Create(Guid.NewGuid());
+            text.ContentsOA = cache.ServiceLocator.GetInstance<IStTextFactory>().Create(Guid.NewGuid());
+            text.GenresRC.Add(genre);
+            var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create(Guid.NewGuid());
+            text.ContentsOA.ParagraphsOS.Add(paragraph);
+            paragraph.Contents = TsStringUtils.MakeString("kala", cache.DefaultVernWs);
+            SIL.LCModel.DomainServices.ParagraphParser.ParseParagraph(paragraph);
+            return text.Guid;
+        }),
+        (cache, textGuid) =>
+        {
+            var text = (IText)cache.ServiceLocator.ObjectRepository.GetObject(textGuid);
+            var segment = ((IStTxtPara)text.ContentsOA.ParagraphsOS[0]).SegmentsOS[0];
+            return [Op(LangProjectTextsTagOperationKinds.Add, CanonicalId.FromGuid(textGuid), after: new
+            {
+                tags = new[]
+                {
+                    new
+                    {
+                        id = CanonicalId.Mint().Value, segment = CanonicalId.FromGuid(segment.Guid).Value,
+                        wordform = Id(segment.AnalysesRS[0].Wordform).Value, occurrence = 0, tag = "right-reading",
+                    },
+                },
+            })];
+        });
+
     private static Sample TextAppendSample() => new(
         LangProjectTextsAppendOperationKinds.Append,
         cache => InUnitOfWork(cache, () =>
@@ -567,6 +602,7 @@ public sealed class OperationParityTests(
         Add(LangProjectTextsOperationKinds.Create + " legacy", TextCreateSample(parsed: false));
         Add(LangProjectTextsOperationKinds.Create + " parsed", TextCreateSample(parsed: true));
         Add(LangProjectTextsAppendOperationKinds.Append, TextAppendSample());
+        Add(LangProjectTextsTagOperationKinds.Add, TextTagSample());
         Add(StyleCreateOperationKinds.Create, StyleCreateSample());
         Add(AdhocProhibitionCreateOperationKinds.Create + " morpheme", AdhocProhibitionSample(morpheme: true));
         Add(AdhocProhibitionCreateOperationKinds.Create + " allomorph", AdhocProhibitionSample(morpheme: false));
