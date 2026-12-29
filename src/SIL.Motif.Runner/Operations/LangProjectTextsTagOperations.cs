@@ -81,17 +81,17 @@ public sealed record TextTagPayload(IReadOnlyList<TextTagEntry> Tags)
 /// <summary>A tag cannot be put where the operation says.</summary>
 internal sealed class TextTagRefusalException : ProposalRefusalException
 {
-    private TextTagRefusalException(string code, CanonicalId id, string why)
-        : base(code, FailureReason.Refused, why + " Nothing was applied.",
+    private TextTagRefusalException(string code, FailureReason reason, CanonicalId id, string why)
+        : base(code, reason, why + " Nothing was applied.",
             new Dictionary<string, string> { ["id"] = id.Value })
     {
     }
 
     public static TextTagRefusalException Missing(CanonicalId text, string why) =>
-        new(RefusalCodes.TextTagTargetMissing, text, why);
+        new(RefusalCodes.TextTagTargetMissing, FailureReason.Refused, text, why);
 
     public static TextTagRefusalException Conflict(CanonicalId id, string why) =>
-        new(RefusalCodes.TextTagConflict, id, why);
+        new(RefusalCodes.TextTagConflict, FailureReason.Refused, id, why);
 }
 
 internal sealed class AddTextTagsHandler : IOperationHandler

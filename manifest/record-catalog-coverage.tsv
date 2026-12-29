@@ -1468,8 +1468,8 @@ ComputedFields	LexEntry	head-word	LexEntry.HeadWord	ClearRich	none	ComputedField
 # Handler	analysis/stTxtPara/setContents	StTxtPara	Contents	SetPlainRich	Forbidden	-		Unspecified	False
 # Handler	analysis/wfiAnalysis/addAgentEvaluations	(no direct field edit)
 # Handler	analysis/wfiAnalysis/addRefEvaluations	(no direct field edit)
-# Handler	analysis/wfiAnalysis/removeAgentEvaluations	(no direct field edit)
 # Handler	analysis/wfiAnalysis/delete	WfiWordform	Analyses	RemoveObject	Forbidden	-	WfiAnalysis	Unspecified	False
+# Handler	analysis/wfiAnalysis/removeAgentEvaluations	(no direct field edit)
 # Handler	analysis/wfiAnalysis/removeRefEvaluations	(no direct field edit)
 # Handler	analysis/wfiMorphBundle/setMorph	WfiMorphBundle	Morph	Set	Forbidden	-		Unspecified	False
 # Handler	analysis/wfiMorphBundle/setMsa	WfiMorphBundle	Msa	Set	Forbidden	-		Unspecified	False
