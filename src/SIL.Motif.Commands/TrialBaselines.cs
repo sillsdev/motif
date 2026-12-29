@@ -183,7 +183,8 @@ public static class TrialBaselines
             _ when capturing => $" Next: run `motif baseline capture --project \"{fwDataPath}\"` to see the full error.",
             _ => " Next: fix that, then rerun the Trial.",
         };
-        return cause with { Message = "Trial not started: no usable Baseline. " + cause.Message + next };
+        return new Refusal(cause.Code, cause.Reason, "Trial not started: no usable Baseline. " + cause.Message + next, cause.Facts,
+            cause.ParserDiagnostic);
     }
 
     private static CommandOutcome<JobEnqueuedResponse> EnqueueWithBaselineGuarded(EnqueueTrialRequest request,

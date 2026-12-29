@@ -632,7 +632,7 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
         var queued = await run;
 
         Assert.True(queued.Succeeded, queued.Refusal?.Message);
-        Assert.True(queued.Value.Job.WaitedMs >= 300);
+        Assert.True(queued.Value!.Job.WaitedMs >= 300);
         lock (lines) Assert.Contains(lines, line => line.Contains("waiting for it to finish"));
     }
 
@@ -1267,7 +1267,7 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
         Assert.True(queued.Succeeded, queued.Refusal?.Message);
         Assert.Contains("batch", FakeParser.Invocations(_parser));
         using var database = ProjectMotifDatabase.Open(fwDataPath);
-        var trial = TrialJobInput.Parse(new JobRepository(database).Get(queued.Value.Job.JobId)!.InputJson);
+        var trial = TrialJobInput.Parse(new JobRepository(database).Get(queued.Value!.Job.JobId)!.InputJson);
         Assert.NotNull(trial.BaselineAssessmentIds);
         var repository = new AssessmentRepository(database);
         var before = Assert.Single(trial.BaselineAssessmentIds.Select(repository.Get),

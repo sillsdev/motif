@@ -403,7 +403,7 @@ public sealed partial class ProposalDifferenceCommandsTests
             _ => CommandOutcome<AssessCommandResponse>.Success(new AssessCommandResponse(null!, null!, ["before"], "")));
 
         Assert.True(queued.Succeeded, queued.Refusal?.Message);
-        fixture.CompleteTrial(queued.Value.Job.JobId);
+        fixture.CompleteTrial(queued.Value!.Job.JobId);
         var produced = ProposalDifferenceCommands.Produce(
             fixture.ProduceRequest() with { JobId = queued.Value.Job.JobId });
         Assert.True(produced.Succeeded, produced.Refusal?.Message);
@@ -498,7 +498,7 @@ public sealed partial class ProposalDifferenceCommandsTests
             _ => CommandOutcome<AssessCommandResponse>.Success(new AssessCommandResponse(null!, null!, ["before"], "")));
 
         Assert.True(queued.Succeeded, queued.Refusal?.Message);
-        var job = new JobRepository(fixture.Database).Get(queued.Value.Job.JobId)!;
+        var job = new JobRepository(fixture.Database).Get(queued.Value!.Job.JobId)!;
         Assert.Equal(["before"], TrialJobInput.Parse(job.InputJson).BaselineAssessmentIds);
     }
 
