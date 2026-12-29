@@ -5,6 +5,7 @@ using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host.Assess;
+using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Assess;
@@ -68,5 +69,51 @@ public sealed partial class TrialJobHandlerTests
         Assert.Equal([stopped, notInTheTrial], unmeasured.Subjects);
         Assert.Contains("not measured", unmeasured.Message, StringComparison.Ordinal);
         Assert.Equal(3, examples.Length);
+    }
+
+    [Fact]
+    public void ARefreshJudgesAnewAGuideCheckThatWasJudgedByTheBaseline()
+    {
+        const string broken = "zzguidebroken";
+        var fwDataPath = Path.Combine(_publishedRoot, NewLangProjFixture.ProjectName + ".fwdata");
+        using (var lease = ProjectApplyLease.TryAcquire(fwDataPath)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(fwDataPath, lease))
+        {
+            SeededGdrs.SeedExamples(cache, broken);
+            new FwDataProjectLoader().Save(cache);
+        }
+        var parserPath = FakeParser.Copy(Path.Combine(_root, "guide-refresh-parser"));
+        var earlier = RecordBeforeSide("guide-refresh-before", [broken], outcome: _ => "analysed");
+        var proposalId = CanonicalId.Mint("proposal/");
+        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "guide refresh");
+        SaveCommittedProposal(proposalId, proposalJson);
+        var inputs = new FrozenReviewInputs(ProjectWorkspaceKey.Compute(_project), proposalId.Value, "scope", "evidence",
+            null, [], [], [new ReviewPlannedCase(broken, broken, broken, null, null, [], [])]);
+        var reference = ReviewInputArtifacts.Store(_database,
+            new(inputs, new Dictionary<string, byte[]>()) { Baseline = _token, BaselineFile = fwDataPath });
+        using var invoker = new PanGlossInvoker(parserPath,
+            new MachinePanGlossQueue(["Local\\MotifTrialGuide-" + Guid.NewGuid().ToString("N")]));
+        using var lanes = new ProjectLaneRegistry(_ => _token);
+        var assessor = new PanGlossAssessor(
+            new AssessmentRunStore(WorkspaceOwnership.Bootstrap(Path.Combine(_root, "guide-refresh-worker"))), invoker);
+        var finished = RunAndFinish(BuildHandler(lanes, assessor),
+            CreateTrialJob(proposalJson, [broken], reviewInputs: reference, baselineAssessmentIds: [earlier]));
+        Assert.Equal(JobStatus.Completed, finished.Status);
+        // An older report's check: judged by the Baseline, so it saw nothing wrong.
+        var byBaseline = new GdrCheckResponse(true, true, [], [], new GdrSyncCounts(1, 1, 0, 1, 1, [earlier]));
+        using (var connection = _database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "UPDATE Jobs SET ResultJson = json_set(ResultJson, '$.reviewGdrSync', json($check)) " +
+                "WHERE JobId = $job;";
+            command.Parameters.AddWithValue("$check", JsonSerializer.Serialize(byBaseline, MotifJson.CreateOptions()));
+            command.Parameters.AddWithValue("$job", finished.JobId);
+            Assert.Equal(1, command.ExecuteNonQuery());
+        }
+
+        var check = TrialReviewEvidence.BuildFromStore(_database, finished.JobId)!.GdrSync!;
+
+        Assert.Equal([broken],
+            Assert.Single(check.Findings, finding => finding.Code == GdrSyncCodes.ExampleStopsParsing).Subjects);
     }
 }
