@@ -202,8 +202,13 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : IDispo
         Assert.Contains("word00 capped", trial.Answers);
     }
 
-    [Fact]
-    public async Task ABeforeSideParsedFromAnEarlierSaveServesNoAfterWord()
+    [Theory]
+    [InlineData("same", true)]
+    [InlineData("another grammar", false)]
+    [InlineData("file gone", false)]
+    [InlineData("file changed", false)]
+    public async Task ABeforeSideParsedFromAnEarlierSaveServesOnlyWhileItsSourceReadsAsTheSameGrammar(string source,
+        bool served)
     {
         Prepare(keepsGrammar: true);
         await TrialAsync(Words);
@@ -211,11 +216,43 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : IDispo
         NewProposal("take-over-after-save");
         var parsed = Batches().Count;
 
-        var second = await TrialAsync(Words);
+        // The Before side is carried over when the Trial is queued; its source changes before the job runs.
+        var second = await TrialAsync(Words, onQueued: jobId =>
+        {
+            if (source == "another grammar")
+                // Only the present save and the candidate made from it hold the new wordform.
+                FakeParser.WriteGrammarDigestWhenHolding(Parser, "epsilon", CandidateDigest);
+            else if (source != "same")
+            {
+                var path = SourceOfTheBeforeSide(jobId);
+                File.SetAttributes(path, FileAttributes.Normal);
+                if (source == "file gone") File.Delete(path);
+                else File.AppendAllText(path, "\n");
+            }
+        });
 
-        // The Before side is the earlier save's, so its bytes are not the Baseline's and only the After side parses.
-        Assert.True(Names(Assert.Single(Batches().Skip(parsed)), Words));
-        Assert.Null(second.TakenOver);
+        var after = Batches().Skip(parsed).ToArray();
+        if (!served)
+        {
+            Assert.True(Names(Assert.Single(after), Words));
+            Assert.Null(second.TakenOver);
+            return;
+        }
+        Assert.Empty(after);
+        Assert.Equal(new TrialTakenOver(Words.Length, null, 0, 0)
+        {
+            WordsFromBefore = Words.Length,
+            WordsFromEarlierSave = Words.Length,
+        }, second.TakenOver);
+        Assert.Contains("grammar digest of 1 Before source(s)",
+            Phase(second.Result, TrialPhaseNames.ParseAfter).GetProperty("detail").GetString(), StringComparison.Ordinal);
+    }
+
+    private string SourceOfTheBeforeSide(string jobId)
+    {
+        using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
+        var run = new AssessmentRepository(database).GetHeader(BeforeAssessmentsOf(jobId)[0])!.Invocation!;
+        return run.ImportedSnapshotPath ?? run.SourcePath!;
     }
 
     [Theory]
@@ -369,13 +406,15 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : IDispo
 
     private async Task<(string JobId, TrialTakenOver? TakenOver, IReadOnlyList<string> Answers, JsonElement Result)>
         TrialAsync(
-        string[] words, TrialLimits? limits = null, IReadOnlyList<string>? before = null)
+        string[] words, TrialLimits? limits = null, IReadOnlyList<string>? before = null,
+        Action<string>? onQueued = null)
     {
         var queued = TrialWorkflow.Enqueue(new EnqueueTrialRequest(_project.FwDataPath,
             MotifProductVersion.CurrentText, _proposalId!, Words: words, Limits: limits,
                 BaselineAssessmentIds: before),
             _project.ManagedRoot, Parser, BaselineMode.Required, CancellationToken.None);
         Assert.True(queued.Succeeded, queued.Refusal?.Message);
+        onQueued?.Invoke(queued.Value!.Job.JobId);
         var project = new ProjectLocator(Path.GetFullPath(_project.FwDataPath),
             Path.GetFileNameWithoutExtension(_project.FwDataPath));
         using var database = ProjectMotifDatabase.Open(_project.FwDataPath);

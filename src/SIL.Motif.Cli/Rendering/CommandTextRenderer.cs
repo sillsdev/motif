@@ -761,9 +761,12 @@ public static class CommandTextRenderer
             return said + $"Words from {trial ?? "the Before side"} were not taken over: {taken.SampleDifferences:N0} of " +
                 $"{taken.SampledWords:N0} sampled words answered differently, so every word was parsed.";
         if (taken.Words == 0) return null;
-        var source = trial is null ? "the Before side"
+        var earlierSave = taken.WordsFromEarlierSave > 0
+            ? $"{taken.WordsFromEarlierSave:N0} parsed from an earlier save" : null;
+        var source = trial is null ? "the Before side" + (earlierSave is null ? "" : $" ({earlierSave})")
             : taken.WordsFromBefore == 0 ? trial
-            : $"{trial} and the Before side ({taken.WordsFromBefore:N0} of them)";
+            : $"{trial} and the Before side ({taken.WordsFromBefore:N0} of them" +
+                (earlierSave is null ? ")" : $", {earlierSave})");
         return said + $"Took over {taken.Words:N0} word(s) from {source} without parsing them, and " +
             "measured them under the present Baseline. " + (taken.SampledWords > 0
                 ? $"{taken.SampledWords:N0} word(s) parsed anyway agreed."

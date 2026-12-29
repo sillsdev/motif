@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Responses;
@@ -12,7 +13,8 @@ namespace SIL.Motif.Worker.Jobs;
 
 /// <summary>
 /// The words a Trial's After side takes instead of parsing them: from the same Proposal's latest completed Trial, then
-/// from its own Before side, each only when the candidate is the same grammar under the same parser and limits.
+/// from its own Before side, each only when the candidate is the same grammar under the same parser and limits. A
+/// Before side parsed from an earlier save qualifies while the source file it parsed is still there unchanged.
 /// </summary>
 internal static class TrialStoredParses
 {
@@ -20,6 +22,12 @@ internal static class TrialStoredParses
     /// <param name="EarlierUnreadable">The earlier Trial's words could not be read.</param>
     internal sealed record Found(string? EarlierJobId, StoredParses Parses, bool EarlierUnreadable)
     {
+        /// <summary>How many Before sources PanGloss digested to see whether their words may be taken.</summary>
+        internal int Digests { get; init; }
+
+        /// <summary>How long those digests took together.</summary>
+        internal TimeSpan DigestTime { get; init; }
+
         /// <summary>What the Trial's record says it took, read after the parse; null when there is nothing to say.</summary>
         internal TrialTakenOver? TakenOver()
         {
@@ -29,6 +37,7 @@ internal static class TrialStoredParses
             {
                 SourceUnreadable = EarlierUnreadable,
                 WordsFromBefore = Parses.TakenFromBefore,
+                WordsFromEarlierSave = Parses.TakenFromEarlierSave,
             };
         }
     }
@@ -36,13 +45,13 @@ internal static class TrialStoredParses
     /// <summary>Null when nothing qualifies, which includes a candidate the parser cannot name by digest.</summary>
     /// <param name="wanted">The words this Trial parses; no other stored row is read.</param>
     /// <param name="before">The headers of this Trial's Before Assessments.</param>
-    /// <param name="baselineDigest">
-    /// The parser's digest of the file at <paramref name="baselinePath"/>, asked only when a Before word could stand in.
+    /// <param name="sourceDigest">
+    /// The parser's digest of a Before source file, asked once per source and only when one of its words is wanted.
     /// </param>
     internal static async Task<Found?> FindAsync(MotifDatabase database, string jobId, string proposalId,
         AssessmentScope.Words scope, IReadOnlySet<string> wanted, string grammarPath, string parserPath,
         Func<Task<string?>> grammarDigest, IReadOnlyList<AssessmentRecord> before, string baselinePath,
-        Func<Task<string?>> baselineDigest, CancellationToken cancellationToken)
+        Func<string, Task<string?>> sourceDigest, CancellationToken cancellationToken)
     {
         var earlier = LatestCompleted(database, jobId, proposalId);
         if (earlier is null && before.Count == 0) return null;
@@ -53,9 +62,14 @@ internal static class TrialStoredParses
         var limits = new TrialLimits(scope.PerWordLimit, scope.PerWordParserWorkLimit) { SecondPass = scope.SecondPass };
         bool Serves(BatchInvocationEvidence run) => StoredParseRules.HeaderRefusal(ReuseInvocationFacts.Of(run),
             parser, version, GrammarExportFormats.ForPath(grammarPath), scope.Collect, limits, null) is null;
-        var sameBytes = SameSource(before, baselinePath).Where(header => Serves(header.Invocation!))
+        var usable = before.Where(header => header.Invocation is { } run && Serves(run)).ToArray();
+        var baselineSource = usable.Length > 0 && File.Exists(baselinePath)
+            ? BatchInvocationEvidence.DigestSource(baselinePath) : null;
+        var sameBytes = usable.Where(header => header.Invocation!.SourceBytesSha256 == baselineSource)
             .Select(header => header.AssessmentId).ToArray();
-        if (earlier is null && sameBytes.Length == 0) return null;
+        var otherSaves = usable.Where(header => header.Invocation!.SourceBytesSha256 != baselineSource)
+            .GroupBy(header => SourceOf(header.Invocation!)).ToArray();
+        if (earlier is null && usable.Length == 0) return null;
         if (await grammarDigest().ConfigureAwait(false) is not { } digest) return null;
 
         var assessments = new AssessmentRepository(database);
@@ -98,27 +112,65 @@ internal static class TrialStoredParses
                 unread = new HashSet<string>(wanted, StringComparer.Ordinal);
             }
         }
-        // A Before record names no digest, so the parser names the bytes it was parsed from.
-        if (sameBytes.Length > 0 && !wanted.All(stored.Offers) &&
-            await baselineDigest().ConfigureAwait(false) == digest)
+        var digests = 0;
+        var digestTime = TimeSpan.Zero;
+        // A Before record names no digest, so the parser names the source file it was parsed from.
+        async Task OfferBefore(string path, IReadOnlyList<string> ids, bool earlierSave)
         {
-            try { stored.AddFromBefore(Settled(sameBytes, _ => true)); }
+            // Nothing is digested for a source that holds no word still wanted.
+            if (Settled(ids, _ => true).Select(item => item.Item1.Word).FirstOrDefault() is not { } held) return;
+            unread.Add(held);
+            var started = Stopwatch.GetTimestamp();
+            var same = await sourceDigest(path).ConfigureAwait(false) == digest;
+            digests++;
+            digestTime += Stopwatch.GetElapsedTime(started);
+            if (!same) return;
+            try { stored.AddFromBefore(Settled(ids, _ => true), earlierSave); }
             catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException))
             {
                 // The words are parsed instead.
             }
         }
+
+        try
+        {
+            if (sameBytes.Length > 0) await OfferBefore(baselinePath, sameBytes, false).ConfigureAwait(false);
+            foreach (var save in otherSaves)
+                if (save.Key is { } source && Unchanged(source))
+                    await OfferBefore(source.Path, save.Select(header => header.AssessmentId).ToArray(), true)
+                        .ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException))
+        {
+            // A source that cannot be read gives nothing; the words are parsed.
+        }
         stored.BatchRunsAnyway = !wanted.All(stored.Offers);
-        return stored.Offered == 0 && !unreadable ? null : new Found(earlier?.JobId, stored, unreadable);
+        return stored.Offered == 0 && !unreadable && digests == 0 ? null
+            : new Found(earlier?.JobId, stored, unreadable) { Digests = digests, DigestTime = digestTime };
     }
 
-    // The records whose source is byte for byte the Baseline file the digest is read from.
-    private static IEnumerable<AssessmentRecord> SameSource(IReadOnlyList<AssessmentRecord> records, string path)
+    // The file a run's grammar came from, which is the imported snapshot when the parser read one.
+    private static (string Path, string Sha256, bool Snapshot)? SourceOf(BatchInvocationEvidence run)
     {
-        var parsed = records.Where(record => record.Invocation is not null).ToArray();
-        if (parsed.Length == 0 || !File.Exists(path)) return [];
-        var source = BatchInvocationEvidence.DigestSource(path);
-        return parsed.Where(record => record.Invocation!.SourceBytesSha256 == source);
+        var snapshot = run.ImportedSnapshotPath is not null;
+        var path = run.ImportedSnapshotPath ?? run.SourcePath;
+        var sha = snapshot ? run.ImportedSnapshotSha256 : run.SourceBytesSha256;
+        return path is null || sha is null ? null : (path, sha, snapshot);
+    }
+
+    // Retention may have released an earlier save's file; a changed one is not what was parsed.
+    private static bool Unchanged((string Path, string Sha256, bool Snapshot) source)
+    {
+        try
+        {
+            return File.Exists(source.Path) && source.Sha256 == (source.Snapshot
+                ? BatchInvocationEvidence.DigestFile(source.Path)
+                : BatchInvocationEvidence.DigestSource(source.Path));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     private static (string JobId, string AssessmentIds)? LatestCompleted(MotifDatabase database,

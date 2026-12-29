@@ -1,5 +1,6 @@
 using SIL.Motif.Host;
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -716,7 +717,7 @@ internal sealed class TrialJobHandler
                             candidate.Partitions.SelectMany(partition => BaselineHeadersForPartition(input, partition))
                                 .DistinctBy(header => header.AssessmentId).ToArray(),
                             baseline.FwDataPath,
-                            () => PanGlossGrammarDigest.ReadAsync(_parserPath, baseline.FwDataPath,
+                            path => PanGlossGrammarDigest.ReadAsync(_parserPath, path,
                                 "trial-before-grammar-digest", cancellationToken),
                             cancellationToken).ConfigureAwait(false);
                     var stored = earlier?.Parses;
@@ -815,11 +816,21 @@ internal sealed class TrialJobHandler
                         parsedEarlier.UnionWith(partition.Scope.ParsedWords);
                         phases.Add(TrialPhaseNames.Report, TrialPhaseLog.Since(reportStarted));
                     }
-                    if (stored is { TakenFromBefore: > 0 })
+                    if (earlier is { } found && (found.Parses.TakenFromBefore > 0 || found.Digests > 0))
                     {
-                        var parsedNow = Math.Max(0, totalWords - stored.Taken);
-                        phases.Add(TrialPhaseNames.ParseAfter, 0, parsedNow == 0 ? TrialPhaseNames.Reused : null,
-                            $"{stored.TakenFromBefore:N0} word(s) from before, {parsedNow:N0} parsed");
+                        var parsedNow = Math.Max(0, totalWords - found.Parses.Taken);
+                        var fromBefore = found.Parses.TakenFromBefore;
+                        var fromSave = found.Parses.TakenFromEarlierSave;
+                        var said = new List<string>();
+                        if (fromBefore > 0)
+                            said.Add($"{fromBefore:N0} word(s) from before" +
+                                (fromSave > 0 ? $" ({fromSave:N0} from an earlier save)" : "") +
+                                $", {parsedNow:N0} parsed");
+                        if (found.Digests > 0)
+                            said.Add(string.Create(CultureInfo.InvariantCulture,
+                                $"grammar digest of {found.Digests} Before source(s) took {found.DigestTime.TotalSeconds:0.0} s"));
+                        phases.Add(TrialPhaseNames.ParseAfter, 0,
+                            fromBefore > 0 && parsedNow == 0 ? TrialPhaseNames.Reused : null, string.Join("; ", said));
                     }
                 }
                 finally

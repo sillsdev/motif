@@ -249,6 +249,10 @@ public sealed record TrialTakenOver(int Words,
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int WordsFromBefore { get; init; }
 
+    /// <summary>How many of <see cref="WordsFromBefore"/> the Before side had parsed from an earlier save.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int WordsFromEarlierSave { get; init; }
+
     /// <summary>The earlier Trial's stored words could not be read, so none of them were taken.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool SourceUnreadable { get; init; }

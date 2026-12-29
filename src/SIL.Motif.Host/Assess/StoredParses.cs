@@ -18,6 +18,7 @@ public sealed class StoredParses
     private readonly HashSet<string> _taken = new(StringComparer.Ordinal);
     private readonly Dictionary<string, BatchInvocationEvidence> _secondPass = new(StringComparer.Ordinal);
     private readonly HashSet<string> _fromBefore = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _fromEarlierSave = new(StringComparer.Ordinal);
     private readonly string _grammarDigest;
 
     /// <param name="grammarDigest">The whole-grammar digest both runs share, which chooses the sample.</param>
@@ -34,11 +35,13 @@ public sealed class StoredParses
         Add(words, fromBefore: sourceTrialJobId is null);
     }
 
-    /// <summary>Offers the Before side's words for those no earlier Trial's words cover.</summary>
-    public void AddFromBefore(IEnumerable<(AssessedWord Word, BatchInvocationEvidence Run)> words) =>
-        Add(words, fromBefore: true);
+    /// <summary>Offers the Before side's words for those no earlier source covers.</summary>
+    /// <param name="earlierSave">Whether the Before side parsed an earlier save of the project.</param>
+    public void AddFromBefore(IEnumerable<(AssessedWord Word, BatchInvocationEvidence Run)> words,
+        bool earlierSave = false) => Add(words, fromBefore: true, earlierSave);
 
-    private void Add(IEnumerable<(AssessedWord Word, BatchInvocationEvidence Run)> words, bool fromBefore)
+    private void Add(IEnumerable<(AssessedWord Word, BatchInvocationEvidence Run)> words, bool fromBefore,
+        bool earlierSave = false)
     {
         // A source that fails partway offers none of its words.
         var added = new Dictionary<string, (SharedParses.Parsed Parsed, bool SecondPass)>(StringComparer.Ordinal);
@@ -65,6 +68,7 @@ public sealed class StoredParses
             if (!_words.TryAdd(word, parsed)) continue;
             if (secondPass) _secondPass[word] = parsed.Evidence;
             if (fromBefore) _fromBefore.Add(word);
+            if (earlierSave) _fromEarlierSave.Add(word);
         }
     }
 
@@ -83,6 +87,9 @@ public sealed class StoredParses
 
     /// <summary>How many of the taken words came from the Before side.</summary>
     public int TakenFromBefore => Rejected ? 0 : _taken.Count(_fromBefore.Contains);
+
+    /// <summary>How many of the words from the Before side it had parsed from an earlier save.</summary>
+    public int TakenFromEarlierSave => Rejected ? 0 : _taken.Count(_fromEarlierSave.Contains);
 
     /// <summary>How many sampled words were parsed anyway and compared.</summary>
     public int Compared { get; private set; }
