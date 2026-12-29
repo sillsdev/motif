@@ -467,6 +467,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             foreach (var excused in named.PatternExcused)
                 hashing.Write(System.Text.Encoding.UTF8.GetBytes("\npattern:" + excused.PatternId + "\t" + excused.WordCount +
                     "\n" + string.Join('\n', excused.Words)));
+            if (excuses.Unavailable)
+                hashing.Write(System.Text.Encoding.UTF8.GetBytes("\n" + AmbiguityPatternRule.PatternsUnavailable));
             digest = "sha256:" + Convert.ToHexStringLower(hashing.GetHashAndReset());
         }
         Timed(TrialPhaseNames.Digest);
