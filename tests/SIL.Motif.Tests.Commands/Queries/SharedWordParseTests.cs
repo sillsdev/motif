@@ -23,6 +23,9 @@ public sealed class SharedWordParseTests : IDisposable
         /// <summary>Words answered as stopped, by the flag the parser would set.</summary>
         public Dictionary<string, string> Stopped { get; } = [];
 
+        /// <summary>Gives every word one reading of one morph.</summary>
+        public bool Reads { get; init; }
+
         public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken)
         {
             Batches.Add([.. words.Order(StringComparer.Ordinal)]);
@@ -31,10 +34,19 @@ public sealed class SharedWordParseTests : IDisposable
             {
                 ["schema"] = "pangloss.parse-analysis", ["schemaVersion"] = 1, ["index"] = 0, ["word"] = word, ["elapsedMs"] = 0,
                 ["capped"] = Stopped.GetValueOrDefault(word) == "capped", ["timedOut"] = Stopped.GetValueOrDefault(word) == "timedOut",
-                ["invalidShape"] = false, ["analyses"] = new JsonArray(), ["unavailable"] = new JsonArray(),
+                ["invalidShape"] = false, ["analyses"] = Analyses(), ["unavailable"] = new JsonArray(),
             }.ToJsonString()));
             return path;
         }
+
+        private JsonArray Analyses() => !Reads ? [] : new JsonArray(new JsonObject
+        {
+            ["morphs"] = new JsonArray(new JsonObject
+            {
+                ["form"] = "11111111-1111-1111-1111-111111111111", ["msa"] = "22222222-2222-2222-2222-222222222222",
+                ["inflType"] = null, ["guessedString"] = null,
+            }),
+        });
     }
 
     private string Root => Path.Combine(_temp.FullName, "cache");
@@ -64,6 +76,44 @@ public sealed class SharedWordParseTests : IDisposable
         Assert.Equal(2, answer.Borrowed);
         Assert.Equal(["a", "b"], answer.Index.Words.Keys.Order(StringComparer.Ordinal));
         Assert.Single(Stored());
+    }
+
+    [Fact]
+    public void ALentWordKeepsItsReadings()
+    {
+        var builder = new Builder { Reads = true };
+        var first = Parse(builder, ["a", "b"]).Index.Get("a")!;
+
+        var lent = Parse(builder, ["a", "c"]).Index.Get("a")!;
+
+        Assert.NotEmpty(first.Analyses);
+        Assert.Equal(first.Analyses.Count, lent.Analyses.Count);
+        Assert.Equal(first.Analyses[0].Morphs[0].Form, lent.Analyses[0].Morphs[0].Form);
+    }
+
+    [Fact]
+    public void AnIndexThatCannotBeStoredStillAnswersAndSaysSo()
+    {
+        var builder = new Builder();
+        var grammar = Grammar();
+        var digest = ((IRealizesIndexBuilder)builder).PeekDigest(grammar, Root)!;
+        // A folder in the place of the file makes storing fail on every platform.
+        Directory.CreateDirectory(Path.Combine(Root, RealizesParseIndexCache.KeyFor(digest, ["a"], builder.Identity)));
+        var told = new List<string>();
+
+        var answer = RealizesParseIndexCache.GetOrBuild(Root, grammar, ["a"], builder, told.Add, default);
+
+        Assert.NotNull(answer.Index.Get("a"));
+        Assert.Contains(told, line => line.Contains("was not stored", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AListAnsweredByItsOwnStoredParseCountsNoWordAsTakenFromAnother()
+    {
+        var builder = new Builder();
+
+        Assert.Equal(0, Parse(builder, ["a", "b"]).Borrowed);
+        Assert.Equal(0, Parse(builder, ["a", "b"]).Borrowed);
     }
 
     [Fact]
@@ -154,7 +204,7 @@ public sealed class SharedWordParseTests : IDisposable
 
         var held = RealizesParseIndexCache.StoredWords(Root, Grammar(), ["a", "b", "c", "d"], builder, default);
 
-        Assert.Equal(["a", "b"], held.Order(StringComparer.Ordinal));
+        Assert.Equal(["a", "b"], held!.Words.Keys.Order(StringComparer.Ordinal));
     }
 
     private CorpusFormsResponse Query(Builder builder, int count, int maxWords, string? against = null)

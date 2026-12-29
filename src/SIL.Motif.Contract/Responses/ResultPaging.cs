@@ -63,7 +63,10 @@ public static class ResultPaging
         }
     }
 
-    /// <summary>The offset a cursor from <see cref="Cursor"/> names; a missing cursor is the first page, a malformed one is not valid.</summary>
+    /// <summary>The stamp of a cursor from <see cref="StampedCursor"/>, or null when it has none.</summary>
+    public static string? StampOf(string? cursor) => TryStamped(cursor, out _, out var stamp) ? stamp : null;
+
+    /// <summary>The offset a cursor from <see cref="Cursor"/> or <see cref="StampedCursor"/> names; a missing cursor is the first page, a malformed one is not valid.</summary>
     public static bool TryOffset(string? cursor, out int offset)
     {
         offset = 0;
@@ -73,8 +76,10 @@ public static class ResultPaging
             var padded = cursor.Replace('-', '+').Replace('_', '/');
             padded = padded.PadRight(padded.Length + (4 - padded.Length % 4) % 4, '=');
             var text = System.Text.Encoding.UTF8.GetString(System.Convert.FromBase64String(padded));
+            var stamp = text.IndexOf('@', System.StringComparison.Ordinal);
             return text.Length > 1 && text[0] == 'p' &&
-                int.TryParse(text.AsSpan(1), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out offset);
+                int.TryParse(text.AsSpan(1, (stamp < 0 ? text.Length : stamp) - 1), System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out offset);
         }
         catch (System.FormatException)
         {

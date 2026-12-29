@@ -83,7 +83,7 @@ public sealed record MaxWordsReport(
     bool Limited,
     bool Saved = true)
 {
-    /// <summary>How many words came from the stored parse of earlier queries over other lists; null when none did.</summary>
-    [JsonPropertyName("reused"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public int? Reused { get; init; }
+    /// <summary>How many words came from the stored parse of earlier queries over other word lists; 0 when this list's own parse answered.</summary>
+    [JsonPropertyName("reused")]
+    public int Reused { get; init; }
 }

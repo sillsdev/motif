@@ -102,11 +102,13 @@ public static class SubjectQueryCommand
             if (SubjectRunner.SourceRefusal(ToQuery(request)) is { } noForms) return CommandOutcome<JsonObject>.Refused(noForms);
             if (!SubjectRunner.AtIsRead(request.At, out var refusal)) return CommandOutcome<JsonObject>.Refused(refusal!);
             var counted = AllomorphAttestation.Collect(request.ProjectPath, request.At, request.In!, ReadSubjects.Entries, actor, cancellationToken,
-                maxWords: request.MaxWords);
+                maxWords: request.MaxWords, cursor: request.Cursor);
             if (!counted.Succeeded) return CommandOutcome<JsonObject>.Refused(counted.Refusal!);
             attested = counted.Value;
         }
-        return SubjectRunner.Run(request.ProjectPath, request.At, ToQuery(request), output, actor, cancellationToken, attested);
+        var answered = SubjectRunner.Run(request.ProjectPath, request.At, ToQuery(request), output, actor, cancellationToken, attested);
+        if (answered.Succeeded) PageMark.Stamp(answered.Value!, attested?.PageMark);
+        return answered;
     }
 
     /// <summary>The engine's view of a request.</summary>
@@ -163,7 +165,9 @@ public static class SubjectQueryCommand
             if (good.Count > 0 && good.Select(SubjectRunner.SourceRefusal).All(found => found is not null))
                 return CommandOutcome<IReadOnlyList<JsonObject>>.Refused(good.Select(SubjectRunner.SourceRefusal).First()!);
             if (!SubjectRunner.AtIsRead(at, out var refusal)) return CommandOutcome<IReadOnlyList<JsonObject>>.Refused(refusal!);
-            var counted = AllomorphAttestation.Collect(projectPath, at, source, ReadSubjects.Entries, actor, cancellationToken);
+            // The counts are read once: only when every line is a later page does that read parse nothing.
+            var paged = good.Count > 0 && good.All(query => !string.IsNullOrEmpty(query.Cursor)) ? good[0].Cursor : null;
+            var counted = AllomorphAttestation.Collect(projectPath, at, source, ReadSubjects.Entries, actor, cancellationToken, cursor: paged);
             if (!counted.Succeeded) return CommandOutcome<IReadOnlyList<JsonObject>>.Refused(counted.Refusal!);
             attested = counted.Value;
         }
@@ -176,6 +180,13 @@ public static class SubjectQueryCommand
             var line = new JsonObject { ["query"] = slot.Query.DeepClone() };
             var answer = slot.Bad is null ? outcome.Value![next++] : null;
             var refused = slot.Bad ?? answer!.Refusal;
+            if (refused is null && attested?.PageMark is { } mark)
+            {
+                if (!string.IsNullOrEmpty(slot.Request!.Cursor) && ResultPaging.StampOf(slot.Request.Cursor) != mark)
+                    refused = new Refusal(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument,
+                        "the stored words changed since the first page; start again without --cursor");
+                else PageMark.Stamp(answer!.Value!, mark);
+            }
             if (refused is null) line["result"] = answer!.Value;
             else line["refusal"] = new JsonObject { ["code"] = refused.Code, ["message"] = refused.Message };
             lines.Add(line);
