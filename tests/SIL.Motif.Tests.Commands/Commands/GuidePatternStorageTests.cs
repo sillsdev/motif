@@ -423,8 +423,9 @@ public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatte
         Applied(project.Path);
         Assert.DoesNotContain(Account, File.ReadAllText(project.Path), StringComparison.Ordinal);
 
-        var stale = ProjectWithOnePatternAndStaleClaim();
-        Assert.True(GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(stale.Path, "holds"), person).Succeeded);
+        var stale = ProjectWithOnePatternAndClaimEdit();
+        var reaffirmed = GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(stale.Path, "holds"), person);
+        Assert.True(reaffirmed.Succeeded, reaffirmed.Refusal?.Code + ": " + reaffirmed.Refusal?.Message);
         Applied(stale.Path);
         Assert.DoesNotContain(Account, File.ReadAllText(stale.Path), StringComparison.Ordinal);
     }
@@ -981,6 +982,7 @@ public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatte
     [Fact]
     public void OneScopedReaffirmWithAReasonLetsTheProposalApplyAndTheReasonIsKept()
     {
+        using var unnamed = NoAgentOrLane();
         var project = ProjectWithOnePatternAndClaimEdit();
 
         var reaffirmed = GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "  Wording only; the split still holds  "), TestActors.Person);
@@ -995,7 +997,7 @@ public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatte
         Assert.Equal("ok", pattern["state"]!.GetValue<string>());
         var line = Assert.Single(pattern["reaffirmed"]!.AsArray())!.GetValue<string>();
         Assert.EndsWith("Wording only; the split still holds", line, StringComparison.Ordinal);
-        Assert.Contains(" " + TestActors.Person.Identity + " | Wording", line, StringComparison.Ordinal);
+        Assert.Contains(" cli | Wording", line, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1046,14 +1048,16 @@ public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatte
     [Fact]
     public void AnIdentityWithSpacesIsKeptWholeAndReadsBack()
     {
+        using var named = AmbientEnvironment.Push(new Dictionary<string, string?>
+            { [MotifSettings.Agent.Name] = null, [MotifSettings.Lane.Name] = "lane worker" });
         var project = ProjectWithOnePatternAndClaimEdit();
 
-        var reaffirmed = GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "still holds | really"), TestActors.PersonAs("lane worker"));
+        var reaffirmed = GuidePatternCommands.Reaffirm(new GuideReaffirmRequest(project.Path, "still holds | really"), TestActors.Person);
         Assert.True(reaffirmed.Succeeded, reaffirmed.Refusal?.Code + ": " + reaffirmed.Refusal?.Message);
         Assert.Null(ApplyRefusal(project.Path));
         Recapture(project.Path);
         var line = Assert.Single(OnlyPattern(project.Path)["reaffirmed"]!.AsArray())!.GetValue<string>();
-        Assert.Contains("lane worker | still holds | really", line, StringComparison.Ordinal);
+        Assert.Contains("cli:lane worker | still holds | really", line, StringComparison.Ordinal);
         Assert.Equal("ok", OnlyPattern(project.Path)["state"]!.GetValue<string>());
     }
 
