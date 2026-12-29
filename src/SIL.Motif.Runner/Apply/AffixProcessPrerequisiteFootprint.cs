@@ -13,7 +13,7 @@ namespace SIL.Motif.Runner.Apply;
 
 internal static class AffixProcessPrerequisiteFootprint
 {
-    internal static IReadOnlyList<ExpectedEffect> Read(LcmCache cache, Proposal proposal)
+    internal static IReadOnlyList<ExpectedEffect> Read(LcmCache cache, Proposal proposal, IOperationLookup lookup)
     {
         var processes = proposal.Operations.Where(operation =>
                 operation.Kind is LexEntryLexemeFormOperationKinds.CreateLexemeForm or
@@ -198,7 +198,7 @@ internal static class AffixProcessPrerequisiteFootprint
             usesPhonemes = true;
             if (minted.Contains(id))
             {
-                foreach (var member in proposal.Operations.Where(operation => operation.Target == id &&
+                foreach (var member in lookup.Targeting(id.ToGuid()).Where(operation =>
                     operation.Kind == PhNCSegmentsSegmentsOperationKinds.AddRefSegments && operation.After is not null))
                     Phone(PhNCSegmentsSegmentsMemberPayload.Parse(member.After!.Value, member.Kind));
                 return;

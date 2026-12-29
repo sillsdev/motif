@@ -64,8 +64,9 @@ public static class FootprintProbe
         }
 
         entries.AddRange(DeletedObjectFootprint.Read(cache, proposal));
-        entries.AddRange(AffixAuthoringPrerequisites.Read(cache, proposal));
-        entries.AddRange(AffixProcessPrerequisiteFootprint.Read(cache, proposal));
+        var lookup = new OperationIndex(proposal.Operations);
+        entries.AddRange(AffixAuthoringPrerequisites.Read(cache, proposal, lookup));
+        entries.AddRange(AffixProcessPrerequisiteFootprint.Read(cache, proposal, lookup));
         return FootprintDigest.Compute(entries);
     }
 
