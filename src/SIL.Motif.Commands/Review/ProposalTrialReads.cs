@@ -481,6 +481,13 @@ public static class ProposalTrialReads
         if (report["expectedWorkReason"] is not null) summary["workRiseDeclared"] = true;
         if (report["unusedWorkReason"] is not null) summary["workDeclarationUnused"] = true;
         if (report["lossDeclarations"] is { } declarations) summary["lossDeclarations"] = declarations.DeepClone();
+        // A mistyped line shows here; the report lists them all.
+        if (report["losses"]?["unmatchedLostReadingLines"] is JsonArray { Count: > 0 } unmatched)
+            summary["unmatchedLostReadingLines"] = new JsonObject
+            {
+                ["count"] = unmatched.Count,
+                ["first"] = new JsonArray(unmatched.Take(5).Select(line => line?.DeepClone()).ToArray()),
+            };
         // Counted here and listed whole in the report: the lines could crowd the summary out of its budget.
         if (report["laterDeclarations"] is JsonArray later)
             summary["laterDeclarations"] = new JsonArray(later.Select(item => (JsonNode?)new JsonObject

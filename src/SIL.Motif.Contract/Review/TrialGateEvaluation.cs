@@ -167,14 +167,18 @@ public static class TrialGateEvaluation
             "--expect-lost-reading") { Causes = [.. causes.Take(MaxNamedLostCauses)] };
 
     /// <summary>The gate reason for lost readings of gold words: each cause with its words and the line that declares it.</summary>
-    public static string LostReadingsReason(IReadOnlyList<TrialLostCause> causes, IReadOnlyList<string> words)
+    /// <param name="causes">The causes no declaration covers.</param>
+    /// <param name="words">The words that lost a reading.</param>
+    /// <param name="most">The most causes named; a caller with no report to list the rest names them all.</param>
+    public static string LostReadingsReason(IReadOnlyList<TrialLostCause> causes, IReadOnlyList<string> words,
+        int most = MaxNamedLostCauses)
     {
-        var named = causes.Take(MaxNamedLostCauses).Select(group => string.Create(CultureInfo.InvariantCulture,
+        var named = causes.Take(most).Select(group => string.Create(CultureInfo.InvariantCulture,
             $"{group.WordCount} word(s), ") + (group.ApprovedWordCount > 0
                 ? string.Create(CultureInfo.InvariantCulture, $"APPROVED reading lost on {group.ApprovedWordCount}")
                 : "no approved reading lost") + " (" + string.Join(", ", group.Words.Take(3)) + "), declare with the line \"" +
             group.DeclarationLine(LostReadingCauses.ReasonPlaceholder) + "\"");
-        var more = causes.Count - MaxNamedLostCauses;
+        var more = causes.Count - most;
         return words.Count + " gold word(s) lost a reading: " + string.Join("; ", named) +
             (more > 0 ? "; and " + more + " more cause(s)" : "") +
             ". Fix the change, or put those lines in a file and run `" + RefreshReport +
