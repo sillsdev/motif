@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
+using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 
@@ -31,11 +32,26 @@ public static class ProposalJsonParser
         "after", "before",
     };
 
+    /// <summary>Documents this thread has parsed, not handed out again, for work tests.</summary>
+    [ThreadStatic] internal static int ParsedForTest;
+
     public static Proposal Parse(string json)
     {
         if (json is null)
             throw new ArgumentNullException(nameof(json));
 
+        // One command reads a stored revision many times. A parsed Proposal is large, so only the last is kept.
+        if (RecentDocuments.Shared.Find<Proposal>(json) is { } kept) return kept;
+
+        var proposal = ParseDocument(json);
+        IntentDigest.Remember(proposal);
+        RecentDocuments.Shared.Keep(json, proposal, onlyOfItsType: true);
+        return proposal;
+    }
+
+    private static Proposal ParseDocument(string json)
+    {
+        ParsedForTest++;
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
 

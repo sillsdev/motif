@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.LCModel;
@@ -90,8 +91,7 @@ internal sealed class ComplexFormRefCreateHandler : IOperationHandler
         {
             foreach (var component in components) reference.ComponentLexemesRS.Add(component);
             foreach (var primary in primaries) reference.PrimaryLexemesRS.Add(primary);
-            reference.ShowComplexFormsInRS.Clear();
-            foreach (var show in shows) reference.ShowComplexFormsInRS.Add(show);
+            ListExactly(reference.ShowComplexFormsInRS, shows);
         }
         catch (ArgumentException exception)
         {
@@ -100,6 +100,13 @@ internal sealed class ComplexFormRefCreateHandler : IOperationHandler
                 "FieldWorks does not take these components for a complex form: " + exception.Message);
         }
         return new ExpectedEffect(id, SnapshotFields.LexEntryEntryRefs, before, Read(entry, entityId));
+    }
+
+    // What already matches stays, such as the primary lexeme FieldWorks listed itself: a removal scans every entry.
+    internal static void ListExactly<T>(IList<T> listed, IReadOnlyList<T> wanted)
+    {
+        if (!listed.SequenceEqual(wanted.Take(listed.Count))) listed.Clear();
+        for (var index = listed.Count; index < wanted.Count; index++) listed.Add(wanted[index]);
     }
 
     public ExpectedEffect ReadCurrentFootprint(LcmCache cache, OperationEnvelope operation)

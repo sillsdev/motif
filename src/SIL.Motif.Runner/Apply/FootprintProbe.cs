@@ -5,6 +5,7 @@ using SIL.Motif.Contract.Model;
 using SIL.Motif.Model.Effects;
 using SIL.Motif.Runner.Execution;
 using SIL.Motif.Runner.Operations;
+using SIL.Motif.Runner.Retirement;
 using SIL.LCModel;
 
 namespace SIL.Motif.Runner.Apply;
@@ -34,6 +35,7 @@ public static class FootprintProbe
     {
         // An Answer's writes are checked by Apply's own preflight, not by the Dry Run anchor.
         proposal = AnswerOperations.WithoutAnswers(proposal);
+        using var retargetReads = RetargetReadScope.Open();
         var entries = new List<ExpectedEffect>();
         var mintedTargets = FootprintPlan.TargetsMintedWithinProposal(proposal);
         var movedByEarlierOperation = OperationsOnObjectsMovedByEarlierMerges(cache, proposal);
@@ -77,6 +79,7 @@ public static class FootprintProbe
     public static IReadOnlyDictionary<string, IReadOnlyList<ExpectedEffect>> ReadCurrentValues(LcmCache cache, Proposal proposal)
     {
         var values = new Dictionary<string, IReadOnlyList<ExpectedEffect>>(System.StringComparer.Ordinal);
+        using var retargetReads = RetargetReadScope.Open();
         var mintedTargets = FootprintPlan.TargetsMintedWithinProposal(proposal);
         var movedByEarlierOperation = OperationsOnObjectsMovedByEarlierMerges(cache, proposal);
         foreach (var operation in proposal.Operations)

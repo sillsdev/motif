@@ -14,7 +14,12 @@ namespace SIL.Motif.Runner.Retirement;
 public static class AllomorphRetargetCensusReader
 {
     /// <summary>Returns a deterministic digest of incoming references and ordered prohibition slots.</summary>
-    public static string ComputeDigest(LcmCache cache, IEnumerable<Guid> forms) => Read(cache, forms).Digest;
+    public static string ComputeDigest(LcmCache cache, IEnumerable<Guid> forms)
+    {
+        if (RetargetReadScope.Current is not { } scope) return Read(cache, forms).Digest;
+        var named = forms.ToArray();
+        return scope.Census(named, () => Read(cache, named).Digest);
+    }
 
     internal static bool HasIncomingReferences(LcmCache cache, IEnumerable<Guid> forms) =>
         Read(cache, forms).UnmanagedReferenceCount != 0;
@@ -24,6 +29,7 @@ public static class AllomorphRetargetCensusReader
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(forms);
 
+        RetargetReadScope.ScannedForTest.Value?.Invoke("census");
         var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
         var targets = forms.Distinct().Order().ToArray();
         if (targets.Length == 0)

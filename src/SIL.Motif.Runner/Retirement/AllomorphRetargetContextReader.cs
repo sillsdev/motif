@@ -133,16 +133,36 @@ internal static class AllomorphRetargetContextReader
 
     private static object[] ReadTextUses(LcmCache cache, IWfiWordform wordform)
     {
-        var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
-        return repository.AllInstances().OfType<ISegment>()
-            .Where(segment => segment.AnalysesRS.Any(item => ReferencedWordform(item)?.Guid == wordform.Guid))
-            .OrderBy(segment => segment.Guid)
+        var uses = RetargetReadScope.Current is { } scope
+            ? scope.TextUses(wordform.Guid, () => SegmentsByWordform(cache))
+            : Segments(cache).Where(segment =>
+                segment.AnalysesRS.Any(item => ReferencedWordform(item)?.Guid == wordform.Guid));
+        return uses.OrderBy(segment => segment.Guid)
             .Select(segment => (object)new
             {
                 id = segment.Guid.ToString("D"),
                 analyses = segment.AnalysesRS.Select(item => item.Guid.ToString("D")).ToArray()
             })
             .ToArray();
+    }
+
+    private static IEnumerable<ISegment> Segments(LcmCache cache)
+    {
+        RetargetReadScope.ScannedForTest.Value?.Invoke("text-uses");
+        return cache.ServiceLocator.GetInstance<ICmObjectRepository>().AllInstances().OfType<ISegment>();
+    }
+
+    private static Dictionary<Guid, List<ISegment>> SegmentsByWordform(LcmCache cache)
+    {
+        var result = new Dictionary<Guid, List<ISegment>>();
+        foreach (var segment in Segments(cache))
+            foreach (var wordform in segment.AnalysesRS.Select(item => ReferencedWordform(item)?.Guid)
+                         .OfType<Guid>().Distinct())
+            {
+                if (!result.TryGetValue(wordform, out var segments)) result.Add(wordform, segments = []);
+                segments.Add(segment);
+            }
+        return result;
     }
 
     private static IWfiWordform? ReferencedWordform(IAnalysis analysis) => analysis switch

@@ -42,7 +42,12 @@ internal static class ProposalRetargets
     /// bundles, is left out.
     /// </summary>
     internal static DeclaredRetargets From(IReadOnlyList<OperationEnvelope> operations,
-        Func<CanonicalId, BundlePlace?> locate)
+        Func<CanonicalId, BundlePlace?> locate) => From(operations, locate, Describe);
+
+    /// <summary>The same, with the text each other operation is searched in given by <paramref name="describe"/>.</summary>
+    internal static DeclaredRetargets From(IReadOnlyList<OperationEnvelope> operations,
+        Func<CanonicalId, BundlePlace?> locate,
+        Func<IEnumerable<OperationEnvelope>, IReadOnlyList<string>> describe)
     {
         var places = new Dictionary<CanonicalId, (BundlePlace Place, Dictionary<int, DeclaredRetarget> Positions)>();
         foreach (var operation in operations.Where(IsRetarget))
@@ -55,17 +60,66 @@ internal static class ProposalRetargets
             entry.Positions[place.Index] = new DeclaredRetarget(retired, replacement);
         }
 
-        var others = operations.Where(operation => !IsRetarget(operation))
-            .Select(operation => JsonSerializer.Serialize(operation, SIL.Motif.Contract.MotifJson.CreateOptions()))
-            .ToArray();
+        var mentioned = Mentioned(describe(operations.Where(operation => !IsRetarget(operation))),
+            places.Values.SelectMany(entry => entry.Place.Bundles.Append(entry.Place.Analysis)).Select(id => id.Value));
         var result = new Dictionary<string, IReadOnlyDictionary<int, DeclaredRetarget>>(StringComparer.Ordinal);
         foreach (var (analysis, entry) in places)
         {
-            var own = entry.Place.Bundles.Append(analysis).ToArray();
-            if (!others.Any(text => own.Any(id => text.Contains(id.Value, StringComparison.Ordinal))))
+            if (!entry.Place.Bundles.Append(analysis).Any(id => mentioned.Contains(id.Value)))
                 result[analysis.Value] = entry.Positions;
         }
         return new DeclaredRetargets(result);
+    }
+
+    // Which wanted ids occur anywhere in the texts, reading each text once however many are wanted.
+    private static HashSet<string> Mentioned(IReadOnlyList<string> texts, IEnumerable<string> ids)
+    {
+        var wanted = new HashSet<string>(ids, StringComparer.Ordinal);
+        var lengths = wanted.Select(id => id.Length).Distinct().ToArray();
+        var lookup = wanted.GetAlternateLookup<ReadOnlySpan<char>>();
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        if (lengths.Length == 0) return found;
+        foreach (var text in texts)
+            foreach (var length in lengths)
+                for (var start = 0; start + length <= text.Length; start++)
+                    if (lookup.TryGetValue(text.AsSpan(start, length), out var id)) found.Add(id);
+        return found;
+    }
+
+    // Each place an operation can name an id, as it stands: serializing whole operations takes seconds.
+    private static IReadOnlyList<string> Describe(IEnumerable<OperationEnvelope> operations)
+    {
+        var texts = new List<string>();
+        foreach (var operation in operations)
+        {
+            Add(operation.OperationId);
+            Add(operation.EntityId);
+            Add(operation.Target);
+            Add(operation.StorageIdOverride);
+            Add(operation.Placement?.After);
+            Add(operation.Placement?.Before);
+            foreach (var edge in operation.DependsOn) Add(edge.OperationId);
+            if (operation.Rationale is { } rationale) texts.Add(rationale);
+            if (operation.After is { } after) texts.Add(Text(after));
+            if (operation.Extensions is { } extensions) texts.Add(Text(extensions));
+            foreach (var item in operation.Provenance) texts.Add(Text(item));
+        }
+        return texts;
+
+        void Add(CanonicalId? id)
+        {
+            if (id is not { } named) return;
+            texts.Add(named.Value);
+            // Another spelling of the same GUID names the same object.
+            texts.Add(named.CanonicalSuffix);
+        }
+    }
+
+    // An escaped character could hide an id, so such a value is written again the plain way.
+    private static string Text(JsonElement element)
+    {
+        var raw = element.GetRawText();
+        return raw.Contains('\\') ? JsonSerializer.Serialize(element) : raw;
     }
 
     private static bool IsRetarget(OperationEnvelope operation) =>

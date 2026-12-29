@@ -80,11 +80,17 @@ internal sealed class CreatingProposal
         return result;
     }
 
+    /// <summary>The setup the templates lean on: features, phoneme, natural class, environment and affix process.</summary>
+    public IReadOnlyList<OperationEnvelope> SetupOperations => _setup;
+
+    /// <summary>One stem entry with a sense, gloss, feature structure and environment.</summary>
+    public IReadOnlyList<OperationEnvelope> StemTemplate => _stem;
+
     public static Proposal Of(IReadOnlyList<OperationEnvelope> operations) => new(
         new Dictionary<string, string> { ["grammar"] = "1.0", ["lexical"] = "1.0" }, CanonicalId.Mint(), null, operations);
 
     // The same operations on new identities, with a form and gloss of their own.
-    private static IEnumerable<OperationEnvelope> Copy(List<OperationEnvelope> template, int number)
+    internal static IEnumerable<OperationEnvelope> Copy(IReadOnlyList<OperationEnvelope> template, int number)
     {
         var fresh = new Dictionary<string, CanonicalId>(StringComparer.Ordinal);
         foreach (var operation in template)
@@ -102,11 +108,9 @@ internal sealed class CreatingProposal
             {
                 var node = JsonNode.Parse(original.GetRawText())!.AsObject();
                 foreach (var (name, value) in node.ToArray())
-                    if (value is JsonValue leaf && leaf.TryGetValue<string>(out var text))
-                    {
-                        if (fresh.TryGetValue(text, out var id)) node[name] = id.Value;
-                        else if (name == "text") node[name] = text + new string('q', 1 + number % 3) + number;
-                    }
+                    if (name == "text" && value is JsonValue leaf && leaf.TryGetValue<string>(out var text))
+                        node[name] = text + new string('q', 1 + number % 3) + number;
+                Renew(node, fresh);
                 after = JsonSerializer.SerializeToElement(node);
             }
             yield return new OperationEnvelope(Map(operation.OperationId), operation.Kind, MapOptional(operation.EntityId),
@@ -114,6 +118,15 @@ internal sealed class CreatingProposal
                 operation.DependsOn.Select(edge => new OperationDependency(Map(edge.OperationId))).ToArray(),
                 rationale: operation.Rationale);
         }
+    }
+
+    // Replaces every template identity, also inside a list such as a complex form's components.
+    private static void Renew(JsonNode node, IReadOnlyDictionary<string, CanonicalId> fresh)
+    {
+        foreach (var child in node is JsonObject map ? map.Select(pair => pair.Value).ToArray() : node.AsArray().ToArray())
+            if (child is JsonObject or JsonArray) Renew(child, fresh);
+            else if (child is JsonValue leaf && leaf.TryGetValue<string>(out var text) && fresh.TryGetValue(text, out var id))
+                leaf.ReplaceWith(id.Value);
     }
 
     private IReadOnlyList<OperationEnvelope> Setup(LcmCache cache, IReadOnlyList<OperationEnvelope> operations)
