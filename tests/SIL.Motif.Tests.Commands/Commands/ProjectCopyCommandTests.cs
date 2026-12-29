@@ -2,6 +2,9 @@ using Microsoft.Data.Sqlite;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Queries;
+using SIL.Motif.Commands.Store;
+using SIL.Motif.Contract.Baselines;
+using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Tests.Scripture;
 using SIL.Motif.Contract.Commands;
@@ -905,6 +908,59 @@ public sealed class ProjectCopyCommandTests : IClassFixture<ProjectCopyCommandTe
         var draft = ProposalCommands.New(new(Destination, "1.0", "on-the-copy", null), TestActors.Person);
 
         Assert.True(draft.Succeeded, draft.Refusal?.Message);
+    }
+
+    [Fact]
+    public void ACopyWithStoreCarriesTheContentItsCompletedTrialsNameAndNoOther()
+    {
+        var project = SourceWithStore();
+        var tried = CanonicalId.Mint("proposal/");
+        var queued = CanonicalId.Mint("proposal/");
+        var seeded = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, locator) =>
+        {
+            var jobs = new JobRepository(database);
+            void Trial(string jobId, CanonicalId id, bool complete)
+            {
+                var reference = StoredProposalRevision.Save(database, JsonSerializer.Serialize(new
+                {
+                    contractVersions = new Dictionary<string, string>(), proposalId = id.Value,
+                    operations = Array.Empty<object>(),
+                }));
+                jobs.Create(jobId, ProjectWorkspaceKey.Compute(locator), TrialJobHandler.TrialKind,
+                    JsonSerializer.Serialize(new TrialJobInput(reference, null), MotifJson.CreateOptions()),
+                    "2026-09-24T12:00:00Z");
+                if (!complete) return;
+                jobs.Transition(jobId, JobStatus.Running);
+                jobs.Transition(jobId, JobStatus.Completed, JsonSerializer.Serialize(new
+                {
+                    baselineToken = new BaselineToken("project-id", "sha256:" + new string('1', 64), "1",
+                        "2026-09-24T11:00:00Z", "sha256:" + new string('2', 64)),
+                    assessmentIds = Array.Empty<string>(), allWords = false,
+                }, MotifJson.CreateOptions()));
+            }
+            Trial("tried", tried, complete: true);
+            Trial("waiting", queued, complete: false);
+            return CommandOutcome<string>.Success("ok");
+        });
+        Assert.True(seeded.Succeeded, seeded.Refusal?.Message);
+        var original = History(project, tried);
+
+        var copied = CopyWithStore(project);
+
+        Assert.True(copied.Succeeded, copied.Refusal?.Message);
+        Assert.Equal(original, History(Destination, tried));
+        Assert.Single(Directory.GetFiles(StoreOf(Destination) + ".job-inputs", "*.proposal.json.gz"));
+    }
+
+    private static string History(string project, CanonicalId id)
+    {
+        var read = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, locator) =>
+            CommandOutcome<string>.Success(string.Join(";", Trials.ListFor(database, locator, id.Value).Select(trial =>
+                $"{trial.JobId} {trial.IntentDigest} {trial.Status} {TrialStanding.Of(trial).Kind} " +
+                $"unreadable={trial.Freshness.ToString() == "ContentUnreadable"}"))));
+        Assert.True(read.Succeeded, read.Refusal?.Message);
+        Assert.StartsWith("tried ", read.Value, StringComparison.Ordinal);
+        return read.Value!;
     }
 
     [Fact]
