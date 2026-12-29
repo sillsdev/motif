@@ -218,18 +218,25 @@ public static class ProposalApplier
             var ruleTextBefore = PhonologicalRuleTextEffects.Read(cache);
             var operationIndex = 0;
             var answerEffectIndexes = new HashSet<int>();
-            using (var batch = DeferredWrites.Begin(cache))
+            try
             {
-                foreach (var operation in operationOrder)
+                using (var batch = DeferredWrites.Begin(cache))
                 {
-                    var handler = OperationHandlerRegistry.Resolve(operation.Kind, "Stage D apply");
-                    var before = effects.Count;
-                    effects.AddRange(OperationEffectCapture.Apply(handler, cache, operation, touchedTargets));
-                    if (AnswerOperations.IsAnswer(operation))
-                        for (var at = before; at < effects.Count; at++) answerEffectIndexes.Add(at);
-                    afterOperation?.Invoke(++operationIndex, operation);
+                    foreach (var operation in operationOrder)
+                    {
+                        var handler = OperationHandlerRegistry.Resolve(operation.Kind, "Stage D apply");
+                        var before = effects.Count;
+                        effects.AddRange(OperationEffectCapture.Apply(handler, cache, operation, touchedTargets));
+                        if (AnswerOperations.IsAnswer(operation))
+                            for (var at = before; at < effects.Count; at++) answerEffectIndexes.Add(at);
+                        afterOperation?.Invoke(++operationIndex, operation);
+                    }
+                    batch.Complete();
                 }
-                batch.Complete();
+            }
+            catch (ArgumentOutOfRangeException) when (TagBlocksClearException.Find(cache, segmentsBefore) is { } blocked)
+            {
+                throw blocked;
             }
 
             AffixProcessSemanticValidator.ValidateProposal(cache, proposal.Operations);
