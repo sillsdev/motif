@@ -121,8 +121,7 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
                 limit.TotalMilliseconds * batch.Words.Count <= SmallBatchTimeLimit.TotalMilliseconds) =>
             PanGlossJobClass.Small,
         PanGlossRequest.Trace or PanGlossRequest.RejectionTrace or PanGlossRequest.WhyNot or
-            PanGlossRequest.Import or PanGlossRequest.ImportDigest or PanGlossRequest.Facts or
-            PanGlossRequest.PhonologyExamples => PanGlossJobClass.Small,
+            PanGlossRequest.ImportDigest or PanGlossRequest.PhonologyExamples => PanGlossJobClass.Small,
         PanGlossRequest.GrammarHealth { StoredAnalyses: not StoredAnalysisComparison.All } => PanGlossJobClass.Small,
         PanGlossRequest.GenerateRequests { Lines.Count: <= SmallBatchWordLimit } => PanGlossJobClass.Small,
         _ => PanGlossJobClass.Batch,
@@ -146,8 +145,7 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
         var outcome = await AdmitAsync(request, label, cap, jobClass, cancellationToken).ConfigureAwait(false);
         // A big grammar can need more than the small lane allows; these have no finished words to keep.
         if (jobClass == PanGlossJobClass.Small && request is PanGlossRequest.GrammarHealth or PanGlossRequest.ImportDigest
-                or PanGlossRequest.PhonologyExamples or PanGlossRequest.GenerateRequests or PanGlossRequest.Import
-                or PanGlossRequest.Facts &&
+                or PanGlossRequest.PhonologyExamples or PanGlossRequest.GenerateRequests &&
             LeftSmallLane(outcome, boundReached: false, dispatched: true) is { } why)
         {
             Tell($"motif: the parser run {why}, so it runs again in the whole-corpus lane.");
