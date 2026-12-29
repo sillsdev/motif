@@ -465,6 +465,26 @@
     "why": "The compound's inflection class must be one of the category the compound has: the result category when you name one, otherwise the head member's category, or an ancestor of it. Find the class ids with `motif query objects`.",
     "source": "Hand-written from the Motif MCP refusal advice."
   },
+  "compound-rule.invalid-max-apps": {
+    "why": "A compound rule's maxApps is a whole number from 1 to 9, the range FieldWorks' Compound Rules dialog accepts. 1 is the default; keep it as low as the language needs, because each extra application adds parser work.",
+    "source": "Hand-written from the Motif MCP refusal advice."
+  },
+  "compound-rule.max-apps-exocentric": {
+    "why": "FieldWorks' parser loader reads maxApps for endocentric rules only, so an exocentric rule always applies once. Leave maxApps out, or use an endocentric rule if the compound must repeat.",
+    "source": "Hand-written from the Motif MCP refusal advice."
+  },
+  "compound-rule.max-apps-stale": {
+    "why": "The project's maxApps for this rule is no longer the one the intent expected. Read it with `motif query objects`, then compose with the current value as expectedMaxApps.",
+    "source": "Hand-written from the Motif MCP refusal advice."
+  },
+  "max-roots.invalid-count": {
+    "why": "maxRoots is a whole number from 1 to 10, the range FieldWorks' parser parameters dialog accepts. 2 is what the parser uses when the project sets none.",
+    "source": "Hand-written from the Motif MCP refusal advice."
+  },
+  "max-roots.stale": {
+    "why": "The project's maxRoots is no longer the one the intent expected. Compose with the value the message names as expectedMaxRoots, or null when the project sets none.",
+    "source": "Hand-written from the Motif MCP refusal advice."
+  },
   "compound-rule.no-morphology-data": {
     "why": "The project has no morphology data to hold a compound rule. Open it once in FieldWorks, then compose again.",
     "source": "Hand-written from the Motif MCP refusal advice."

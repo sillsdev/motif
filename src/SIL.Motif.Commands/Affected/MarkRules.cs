@@ -171,6 +171,10 @@ public static class MarkRules
     {
         ["grammar/moMorphData/setNoDefaultCompounding"] = new(MarkFamily.Unmarkable,
             "noDefaultCompounding: the setting turns the default compounding rules on or off, and no query member names it"),
+        ["grammar/moMorphData/setMaxRoots"] = new(MarkFamily.Unmarkable,
+            "maxRoots: the setting bounds how many stems any word holds, and no query member names it"),
+        ["grammar/moMorphData/setCompoundRuleMaxApps"] = new(MarkFamily.Unmarkable,
+            "compoundRuleMaxApps: the count bounds how often a rule applies inside one word, and no query member asks that"),
         ["writingSystems/langProject/setHomographWs"] = new(MarkFamily.Inert,
             "homograph writing system and homograph numbers are read by no parse"),
         ["lexical/lexEntry/moveSenses"] = new(MarkFamily.Inert, "sense order changes display only, not parsing"),

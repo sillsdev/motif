@@ -100,6 +100,8 @@ public sealed class GrammarObjectSubjectReaders(LcmCache cache, string? projectN
                 values["inflect-before-compounding"] = BeforeCompounding(compound, BeforeCompoundingOption.InflectBeforeCompounding);
             if (needed.Contains("derive-before-compounding"))
                 values["derive-before-compounding"] = BeforeCompounding(compound, BeforeCompoundingOption.DeriveBeforeCompounding);
+            if (needed.Contains("max-apps")) values["max-apps"] = MaxApps(compound);
+            if (needed.Contains("max-roots")) values["max-roots"] = compound is null ? null : MaxRoots();
             if (needed.Contains("stratum")) values["stratum"] = compound?.StratumRA is { } stratum ? Label(stratum.Name) : null;
             if (needed.Contains("link"))
                 values["link"] = projectName is null ? null : FieldWorksLinks.For(cache, projectName, found.Object);
@@ -156,6 +158,19 @@ public sealed class GrammarObjectSubjectReaders(LcmCache cache, string? projectN
         if (rule is null) return null;
         try { return CompoundRuleBeforeCompoundingParserParameters.Read(cache.LangProject.MorphologicalDataOA?.ParserParameters, rule.Guid, option); }
         catch (Exception exception) when (exception is FormatException or System.Xml.XmlException) { return false; }
+    }
+
+    private int? MaxApps(IMoCompoundRule? rule)
+    {
+        if (rule is not IMoEndoCompound) return null;
+        try { return CompoundRuleMaxAppsParserParameters.Read(cache.LangProject.MorphologicalDataOA?.ParserParameters, rule.Guid); }
+        catch (Exception exception) when (exception is FormatException or System.Xml.XmlException) { return null; }
+    }
+
+    private int? MaxRoots()
+    {
+        try { return MaxRootsParserParameters.Read(cache.LangProject.MorphologicalDataOA?.ParserParameters); }
+        catch (Exception exception) when (exception is FormatException or System.Xml.XmlException) { return null; }
     }
 
     // A prohibition lists its first member, then the rest.

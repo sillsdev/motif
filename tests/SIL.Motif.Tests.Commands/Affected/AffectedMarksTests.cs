@@ -1827,6 +1827,21 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
         JsonAssert.LacksMember(marks.QueriesJson(after: false), "id", null);
     }
 
+    [Theory]
+    [InlineData("grammar/moMorphData/setMaxRoots")]
+    [InlineData("grammar/moMorphData/setCompoundRuleMaxApps")]
+    public void AStemsPerWordOrRuleRepeatChangeIsUnmarkableSoTheWholeCorpusIsReparsed(string kind)
+    {
+        using var cache = pristine.NewScratch();
+
+        var marks = AffectedMarks.Compute([Op(kind, cache.LangProject.MorphologicalDataOA.Guid,
+            after: new { value = 3, rule = CanonicalId.FromGuid(Guid.NewGuid()).Value, maxApps = 2 })], cache, cache);
+
+        var operation = Assert.Single(marks.Operations);
+        Assert.Equal(OperationDisposition.Unmarkable, operation.Disposition);
+        Assert.Null(operation.Query);
+    }
+
     [Fact]
     public void AnAlphabetEditIsUnmarkableAndSendsNoQuery()
     {

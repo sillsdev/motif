@@ -1,6 +1,5 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using System.Xml;
 using System.Xml.Linq;
 using SIL.LCModel;
 using SIL.Motif.Contract.Ids;
@@ -140,25 +139,14 @@ public static class CompoundRuleBeforeCompoundingParserParameters
             // FieldWorks' HCLoader throws on a CompoundRule element without maxApps.
             if (existing.Attribute(MaxApps) is null) existing.SetAttributeValue(MaxApps, "1");
         }
-        return Serialize(root, parserParameters?.Contains("\r\n", StringComparison.Ordinal) == true ? "\r\n" : "\n");
-    }
-
-    private static string Serialize(XElement root, string newLine)
-    {
-        var text = new System.IO.StringWriter();
-        var settings = new XmlWriterSettings
-        {
-            OmitXmlDeclaration = true, Indent = false, NewLineHandling = NewLineHandling.Replace, NewLineChars = newLine,
-        };
-        using (var writer = XmlWriter.Create(text, settings)) root.Save(writer);
-        return text.ToString();
+        return AffixMaxAppsParserParameters.Serialize(root, parserParameters);
     }
 
     private static XElement? Find(XElement root, Guid rule) =>
         root.Element(Group)?.Elements(Item).FirstOrDefault(item =>
             Guid.TryParse(item.Attribute("guid")?.Value, out var guid) && guid == rule);
 
-    private static void Remove(XElement element)
+    internal static void Remove(XElement element)
     {
         if (element.PreviousNode is XText { Value: var text } previous && string.IsNullOrWhiteSpace(text)) previous.Remove();
         element.Remove();

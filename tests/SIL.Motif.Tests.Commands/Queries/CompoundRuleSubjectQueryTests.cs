@@ -17,7 +17,7 @@ namespace SIL.Motif.Tests.Commands.Queries;
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class CompoundRuleSubjectQueryTests(PristineProjectFixture pristine)
 {
-    private const string Columns = "id,label,kind,left-category,left-class,right-category,right-class,result-category,result-class,headedness,disabled,stratum,inflect-before-compounding,derive-before-compounding,+link,+guid";
+    private const string Columns = "id,label,kind,left-category,left-class,right-category,right-class,result-category,result-class,headedness,disabled,stratum,inflect-before-compounding,derive-before-compounding,max-apps,max-roots,+link,+guid";
 
     private static string Id(Guid guid) => CanonicalId.FromGuid(guid).Value;
 
@@ -137,6 +137,8 @@ public sealed class CompoundRuleSubjectQueryTests(PristineProjectFixture pristin
         Assert.Equal("CompoundStratum", endo["stratum"]!.GetValue<string>());
         Assert.True(endo["inflectBeforeCompounding"]!.GetValue<bool>());
         Assert.False(endo["deriveBeforeCompounding"]!.GetValue<bool>());
+        Assert.Equal(1, endo["maxApps"]!.GetValue<int>());
+        Assert.Null(endo["maxRoots"]);
         Assert.Equal(seeded.Endo.ToString(), endo["guid"]!.GetValue<string>());
         var link = endo["link"]!.GetValue<string>();
         Assert.StartsWith("silfw://localhost/link?", link, StringComparison.Ordinal);
@@ -151,6 +153,7 @@ public sealed class CompoundRuleSubjectQueryTests(PristineProjectFixture pristin
         Assert.True(exo["disabled"]!.GetValue<bool>());
         Assert.Null(exo["stratum"]);
         Assert.False(exo["inflectBeforeCompounding"]!.GetValue<bool>());
+        Assert.Null(exo["maxApps"]);
     }
 
     [Fact]

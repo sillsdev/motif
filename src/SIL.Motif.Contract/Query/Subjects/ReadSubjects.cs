@@ -155,6 +155,8 @@ public static class ReadSubjects
         Text("result-class", "A compound rule's result inflection class, with the same nulls as result-category."),
         Text("headedness", "An endocentric compound rule's head member, left or right; null for an exocentric rule, which has none.", ["left", "right"]),
         Text("disabled", "true when the compound rule or ad hoc prohibition is switched off, false when it is on; null for any other object.", Booleans),
+        Count("max-apps", "How many times an endocentric compound rule may apply to one word, 1 unless the project says otherwise; null for an exocentric rule, which applies once, and for any other object."),
+        Count("max-roots", "On a compound rule's row, the project's setting for how many stems one word may hold, the same on every rule; null when the project sets none, which the parser reads as 2, and for any other object."),
         Text("stratum", "A compound rule's stratum, when it names one."),
         Text("inflect-before-compounding", "true when the compound rule lets its non-head take a non-final inflectional template before compounding (FieldWorks LT-22721), false when it does not; null for any other object. Recorded in the project's parser settings and off by default; with it on, parsing the grammar takes longer and a screen answers undecided for it.", Booleans),
         Text("derive-before-compounding", "true when the compound rule lets its non-head take derivational affixes before compounding (sillsdev/machine#676), false when it does not; null for any other object. Recorded and costing as inflect-before-compounding is.", Booleans),

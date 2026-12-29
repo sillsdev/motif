@@ -994,6 +994,8 @@ public sealed class OperationParityTests(
                 MoMorphDataCompoundRuleBeforeCompoundingOperationKinds.SetDerive,
                 MoMorphDataNoDefaultCompoundingOperationKinds.Set,
                 MoMorphDataNotOnCliticsOperationKinds.Set,
+                MoMorphDataMaxRootsOperationKinds.Set,
+                MoMorphDataCompoundRuleMaxAppsOperationKinds.Set,
             ],
             cache => InUnitOfWork(cache, () =>
             {
@@ -1018,6 +1020,8 @@ public sealed class OperationParityTests(
                     Op(MoMorphDataCompoundRuleBeforeCompoundingOperationKinds.SetDerive, morphId, after: new { rule = Id(rule).Value, value = true }),
                     Op(MoMorphDataNoDefaultCompoundingOperationKinds.Set, morphId, after: new { value = true }),
                     Op(MoMorphDataNotOnCliticsOperationKinds.Set, morphId, after: new { value = false }),
+                    Op(MoMorphDataMaxRootsOperationKinds.Set, morphId, after: new { value = 3 }),
+                    Op(MoMorphDataCompoundRuleMaxAppsOperationKinds.Set, morphId, after: new { rule = Id(rule).Value, maxApps = 2 }),
                 ];
             }));
 

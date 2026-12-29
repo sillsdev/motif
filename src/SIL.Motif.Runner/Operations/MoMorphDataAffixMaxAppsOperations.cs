@@ -221,12 +221,13 @@ public static class AffixMaxAppsParserParameters
                 new XAttribute("guid", msa.ToString()),
                 new XAttribute("maxApps", maxApps.ToString(CultureInfo.InvariantCulture))));
         }
-        return Serialize(root, parserParameters?.Contains("\r\n", StringComparison.Ordinal) == true ? "\r\n" : "\n");
+        return Serialize(root, parserParameters);
     }
 
-    /// <summary>Serialises with the input's own line ending, not the platform's.</summary>
-    private static string Serialize(XElement root, string newLine)
+    /// <summary>Serialises with the line ending of <paramref name="original"/>, not the platform's.</summary>
+    internal static string Serialize(XElement root, string? original)
     {
+        var newLine = original?.Contains("\r\n", StringComparison.Ordinal) == true ? "\r\n" : "\n";
         var text = new System.IO.StringWriter();
         var settings = new System.Xml.XmlWriterSettings
         {

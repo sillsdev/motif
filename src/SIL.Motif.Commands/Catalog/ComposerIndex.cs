@@ -115,6 +115,7 @@ internal static class ComposerIndex
         new("compose-edit-stem-name"),
         new("compose-edit-stem-inflection-class", AgentTool: false),
         new("compose-set-no-default-compounding"),
+        new("compose-set-max-roots"),
         new("compose-set-active-parser"),
         new("compose-set-affix-max-apps"),
         new("compose-set-not-on-clitics"),

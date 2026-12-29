@@ -59,6 +59,9 @@ public static class EditCompoundRuleComposer
         if (intent.DeriveBeforeCompounding is { } derive)
             operations.AddRange(SetBeforeCompounding(cache, rule, BeforeCompoundingOption.DeriveBeforeCompounding, derive));
 
+        if (intent.MaxApps is { } maxApps)
+            operations.AddRange(SetMaxApps(cache, rule, intent.ExpectedMaxApps, maxApps));
+
         if (rule is not IMoBinaryCompoundRule binary)
             throw new InvalidOperationException($"'{ConstructName}': target '{intent.Target.Value}' is not a binary compound rule.");
         if (intent.LeftPartOfSpeech is not null)
@@ -97,6 +100,35 @@ public static class EditCompoundRuleComposer
         yield return new OperationEnvelope(CanonicalId.Mint(), MoMorphDataCompoundRuleBeforeCompoundingOperationKinds.For(option),
             target: CanonicalId.FromGuid(morphData.Guid),
             after: JsonSerializer.SerializeToElement(new { rule = CanonicalId.FromGuid(rule.Guid).Value, value = wanted }),
+            rationale: Rationale);
+    }
+
+    /// <summary>Writes the repeat count into the project's parser settings unless it already holds it.</summary>
+    private static IEnumerable<OperationEnvelope> SetMaxApps(LcmCache cache, IMoCompoundRule rule, int? expected, int wanted)
+    {
+        if (rule is not IMoEndoCompound) throw CompoundRuleMaxApps.Exocentric();
+        CompoundRuleMaxApps.RequireCount(wanted);
+        var morphData = cache.LangProject.MorphologicalDataOA ?? throw new InvalidOperationException(
+            $"'{ConstructName}': the project has no morphology data to hold maxApps.");
+        int current;
+        try { current = CompoundRuleMaxAppsParserParameters.Read(morphData.ParserParameters, rule.Guid); }
+        catch (System.Xml.XmlException error)
+        {
+            throw new InvalidOperationException(
+                $"'{ConstructName}': the project's ParserParameters is not well-formed XML ({error.Message}); fix it in FieldWorks first.");
+        }
+        catch (FormatException error)
+        {
+            throw new InvalidOperationException(
+                $"'{ConstructName}': the project's maxApps for this rule is not a whole number ({error.Message}); fix it in FieldWorks first.");
+        }
+        if (expected is { } held && current != held)
+            throw new CompoundRuleRefusal(RefusalCodes.CompoundRuleMaxAppsStale,
+                $"'{ConstructName}': the project has maxApps={current} for this rule; the intent expected maxApps={held}.");
+        if (current == wanted) yield break;
+        yield return new OperationEnvelope(CanonicalId.Mint(), MoMorphDataCompoundRuleMaxAppsOperationKinds.Set,
+            target: CanonicalId.FromGuid(morphData.Guid),
+            after: JsonSerializer.SerializeToElement(new { rule = CanonicalId.FromGuid(rule.Guid).Value, maxApps = wanted }),
             rationale: Rationale);
     }
 
