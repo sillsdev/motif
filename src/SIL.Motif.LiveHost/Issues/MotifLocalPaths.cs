@@ -69,8 +69,10 @@ public static class MotifLocalPaths
         return ranges;
     }
 
-    // Anyone's home folder, or the last two parts of this user's own after any prefix, however it is spelled.
-    internal static bool IsHomePath(string text, Regex? profile)
+    /// <summary>
+    /// Whether the text holds anyone's home folder, or the last two parts of <paramref name="profile"/> after any prefix.
+    /// </summary>
+    public static bool IsHomePath(string text, Regex? profile)
     {
         var plain = Plain(text);
         if (profile?.IsMatch(plain) == true) return true;
