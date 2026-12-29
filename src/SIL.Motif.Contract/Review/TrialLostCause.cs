@@ -106,6 +106,7 @@ public static class LostReadingCauses
         string input = "--expect-lost-reading")
     {
         var result = new List<(string, string)>();
+        var seen = new Dictionary<string, (string Reason, int Line)>(StringComparer.Ordinal);
         foreach (var (line, index) in (lines ?? []).Select((line, index) => (line, index)))
         {
             if (string.IsNullOrWhiteSpace(line)) continue;
@@ -116,7 +117,11 @@ public static class LostReadingCauses
             var split = what.IndexOf(':', StringComparison.Ordinal);
             if (IsCause(what) && (split < 0 || split == what.Length - 1 || (what[..split] != ReadingKind && !Kinds.Any(item => item.Kind == what[..split]))))
                 return (result, $"{input} line {index + 1}: a cause is @allomorph:, @msa:, @entry: or @inflection-type: and an id. {Example}");
-            result.Add((what, parts[1].Trim()));
+            var reason = parts[1].Trim();
+            if (seen.TryGetValue(what, out var first) && first.Reason != reason)
+                return (result, $"{input} lines {first.Line} and {index + 1}: {what} has two different reasons; keep one line.");
+            seen.TryAdd(what, (reason, index + 1));
+            result.Add((what, reason));
         }
         return (result, null);
     }

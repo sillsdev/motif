@@ -61,8 +61,11 @@ public sealed class DeclaredReadingChanges
     public static (IReadOnlyList<string>? Lines, string? Problem) ReadLostReadings(string path)
     {
         if (!File.Exists(path)) return (null, "--expect-lost-reading names a file that exists.");
-        var lines = File.ReadAllLines(path).Where(line => !string.IsNullOrWhiteSpace(line)).ToArray();
-        return LostReadingCauses.Parse(lines).Error is { } error ? (null, error) : (lines, null);
+        // The whole file is judged, so an error names the line as an editor numbers it.
+        var written = File.ReadAllLines(path);
+        if (LostReadingCauses.Parse(written).Error is { } error) return (null, error);
+        var lines = written.Where(line => !string.IsNullOrWhiteSpace(line)).ToArray();
+        return lines.Length > 0 ? (lines, null) : (null, "--expect-lost-reading names an empty file, which declares nothing.");
     }
 
     /// <summary>The words of a word-list file (<c>--expect-loss</c>, <c>--expect-changed</c>, <c>--expect-capped</c>, <c>--expect-gain</c>); an empty file declares nothing.</summary>
