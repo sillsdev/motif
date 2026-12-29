@@ -936,6 +936,68 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
             unmatched["first"]!.AsArray().Select(item => item!.GetValue<string>()));
     }
 
+    private static Func<ParseWordEvidence, ParseWordEvidence> Stop(string kind) => evidence => kind switch
+    {
+        "work" => evidence with { Capped = true, Analyses = [] },
+        "time" => evidence with { TimedOut = true, Analyses = [] },
+        _ => evidence with { Unavailable = ["rule"], Analyses = [] },
+    };
+
+    private static ProposalCompareExports.FormSpec Rejected(string form, string stop) => Word(form, [], []) with
+    {
+        BeforeRejected = true, AfterRejected = true, Lowercase = ([1], []), LowercaseAfterAs = Stop(stop),
+    };
+
+    // After side only: the capital is also listed before, for being unreadable as written.
+    private static (TrialGateState State, string Stopped) Outcome(AvailableTrialResult result) =>
+        (result.Report.Gate!.State, string.Join(';', (result.Report.StoppedWords ?? []).Where(word => word.Side == Side.After)
+            .Select(word => word.Side + " " + string.Join(',', word.Reasons))));
+
+    [Theory]
+    [InlineData("work", false)]
+    [InlineData("time", false)]
+    [InlineData("unavailable", false)]
+    [InlineData("work", true)]
+    public void AWordJudgedThroughItsLowercaseFormTakesOverThatFormsStop(string stop, bool approved)
+    {
+        Func<string, Func<FrozenReviewInputs, FrozenReviewInputs>> named = word => approved ? Approved(word) : Gold(word);
+        var plain = Outcome(ReportOf([Word("alpha", [1], []) with { AfterAs = Stop(stop) }], named("alpha")));
+
+        var capital = Outcome(ReportOf([Rejected("Alpha", stop)], named("Alpha")));
+
+        Assert.NotEqual(TrialGateState.Green, plain.State);
+        Assert.Equal(plain, capital);
+    }
+
+    [Fact]
+    public void ADeclaredCapExcusesAWordJudgedThroughItsLowercaseForm()
+    {
+        var plain = Outcome(ReportOf([Word("alpha", [1], []) with { AfterAs = Stop("work") }], Gold("alpha"),
+            capped: ["alpha"]));
+
+        var capital = Outcome(ReportOf([Rejected("Alpha", "work")], Gold("Alpha"), capped: ["Alpha"]));
+
+        Assert.Equal(plain, capital);
+    }
+
+    [Theory]
+    [InlineData(false, new[] { 1 }, true)]
+    [InlineData(false, new[] { 1, 2 }, false)]
+    [InlineData(true, new[] { 1 }, true)]
+    [InlineData(true, new[] { 1, 2 }, false)]
+    public void AReadingIsJudgedWhenOneSideParsesAsWrittenAndTheOtherOnlyLowercased(bool lowercasedBefore,
+        int[] kept, bool held)
+    {
+        // Both spellings must take their signatures from one source, or equal readings look different.
+        var word = lowercasedBefore
+            ? new ProposalCompareExports.FormSpec("Alpha", [], kept) with { BeforeRejected = true, Lowercase = ([1, 2], []) }
+            : new ProposalCompareExports.FormSpec("Alpha", [1, 2], []) with { AfterRejected = true, Lowercase = ([], kept) };
+
+        var report = ReportOf([word], Gold("Alpha"));
+
+        Assert.Equal(held ? new[] { "Alpha" } : [], Holding(report).SelectMany(cause => cause.Words).Distinct());
+    }
+
     [Fact]
     public void ALostReadingOfAWordOutsideTheGoldWordsHoldsNothing()
     {

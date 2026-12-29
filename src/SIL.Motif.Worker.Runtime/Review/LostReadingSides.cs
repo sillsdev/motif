@@ -32,6 +32,20 @@ internal static class LostReadingSides
         return lowercase.Count > 0 || own.Completion == Completion.Complete || Rejected(own) ? [] : null;
     }
 
+    /// <summary>
+    /// The lowercase form whose stop the word takes over: the word as written was rejected or has no reading, no form
+    /// gave readings and this one did not finish. Null otherwise.
+    /// </summary>
+    internal static TrialReviewObservation? StopOf(TrialReviewObservation? own,
+        IReadOnlyList<TrialReviewObservation?> lowercase)
+    {
+        if (own?.Judged is not { Analyses.Count: 0 } || Stopped(own) ||
+            own.Completion != Completion.Complete && !Rejected(own) ||
+            lowercase.Any(form => form?.Judged is { Analyses.Count: > 0 } && form.Completion == Completion.Complete))
+            return null;
+        return lowercase.FirstOrDefault(form => form is not null && form.Completion != Completion.Complete && !Rejected(form));
+    }
+
     // A search cut off by a limit, or never run, says nothing about which readings the word has.
     private static bool Stopped(TrialReviewObservation observation) =>
         observation.Morphology is { TimedOut: true } or { Capped: true } ||

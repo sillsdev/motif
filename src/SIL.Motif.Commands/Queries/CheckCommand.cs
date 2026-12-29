@@ -391,7 +391,11 @@ public static class CheckCommand
             var unfinished = own.Unknown is "capped" or "timed-out" or "rule-not-loaded" ? own.Unknown : null;
             return lowered.Readings.Count > 0
                 ? lowered with { Unknown = unfinished ?? lowered.Unknown }
-                : own with { Unknown = own.Unknown ?? lowered.Unknown };
+                : own with
+                {
+                    // Unreadable as written, the word is unfinished for whatever stopped its lowercase form.
+                    Unknown = own.Unknown is null or "not-segmentable" ? lowered.Unknown ?? own.Unknown : own.Unknown,
+                };
         }
 
         // The Trial's own classifier and gate facts decide what was lost and what holds.
