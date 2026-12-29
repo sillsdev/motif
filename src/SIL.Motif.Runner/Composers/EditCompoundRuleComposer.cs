@@ -114,8 +114,7 @@ public static class EditCompoundRuleComposer
         try { current = CompoundRuleMaxAppsParserParameters.Read(morphData.ParserParameters, rule.Guid); }
         catch (System.Xml.XmlException error)
         {
-            throw new InvalidOperationException(
-                $"'{ConstructName}': the project's ParserParameters is not well-formed XML ({error.Message}); fix it in FieldWorks first.");
+            throw BrokenParserSettings.Refusal(ConstructName, error);
         }
         catch (FormatException error)
         {

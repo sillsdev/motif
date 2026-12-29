@@ -9,6 +9,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
+using SIL.Motif.Model.Effects;
 using SIL.Motif.Model.Snapshot;
 using SIL.Motif.Runner.Apply;
 using SIL.Motif.Runner.Composers;
@@ -51,7 +52,42 @@ public sealed class SetMaxRootsComposerTests(PristineProjectFixture pristine) : 
         var xml = Apply(new(4, CheckExpected: true, ExpectedMaxRoots: 2));
 
         Assert.Equal(original.Replace(">2<", ">4<", StringComparison.Ordinal), xml);
-        Assert.Equal(xml, Apply(new(4)));
+        Assert.Empty(SetMaxRootsComposer.Build(_cache, new(4, CheckExpected: true, ExpectedMaxRoots: 4)));
+    }
+
+    [Fact]
+    public void TheParsersDefaultStagesNothingWhenNoCountIsStored()
+    {
+        SetParameters("<ParserParameters/>");
+
+        Assert.Empty(SetMaxRootsComposer.Build(_cache, new(2)));
+    }
+
+    [Fact]
+    public void BrokenParserSettingsAreRefusedInPlainWords()
+    {
+        SetParameters("<ParserParameters><HC>");
+
+        var refusal = Assert.Throws<InvalidOperationException>(() => SetMaxRootsComposer.Build(_cache, new(3)));
+
+        Assert.Contains("not well-formed XML, so nothing was staged", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("Repair them in FieldWorks", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(3, false)]
+    [InlineData(4, true)]
+    public void TheDryRunWarnsOfParseCostAboveThreeStems(int count, bool warns)
+    {
+        SetParameters("<ParserParameters/>");
+        var proposal = new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null,
+            SetMaxRootsComposer.Build(_cache, new(count)));
+
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+
+        var warnings = dryRun.ExpectedEffects.Where(effect => effect.Field == ExpectedEffect.WarningField).ToArray();
+        if (warns) Assert.Contains("Trial a few words first", Assert.Single(warnings).After["warning"], StringComparison.Ordinal);
+        else Assert.Empty(warnings);
     }
 
     [Theory]

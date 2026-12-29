@@ -6,7 +6,9 @@ using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Runner.Apply;
 using SIL.Motif.Runner.Composers;
+using SIL.Motif.Runner.DryRun;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -94,6 +96,56 @@ public sealed class CompoundRuleMaxAppsComposerTests(PristineProjectFixture pris
             Assert.Equal(RefusalCodes.CompoundRuleMaxAppsExocentric, Code(refusal));
             Assert.Contains("endocentric rules only", refusal.Message, StringComparison.Ordinal);
         }
+    }
+
+    [Fact]
+    public void BrokenParserSettingsRefuseBothComposersInPlainWords()
+    {
+        var rule = Author(CompoundRulePayload.Endocentric);
+        SetParameters("<ParserParameters><CompoundRules>");
+
+        var edit = Assert.Throws<InvalidOperationException>(() => EditCompoundRuleComposer.Build(_cache, Intent(rule, null, 2)));
+        var author = Assert.Throws<InvalidOperationException>(() => Author(CompoundRulePayload.Endocentric, 2));
+
+        foreach (var refusal in new[] { edit, author })
+            Assert.Contains("not well-formed XML, so nothing was staged", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MaxRootsAndANewRuleWithMaxAppsApplyRepeatAndUndoAsOneProposal()
+    {
+        const string original = "<ParserParameters><HC><Strata /></HC></ParserParameters>";
+        SetParameters(original);
+        var rules = _cache.LangProject.MorphologicalDataOA.CompoundRulesOS;
+        var before = rules.Count;
+        var noun = CanonicalId.FromGuid(_cache.LangProject.PartsOfSpeechOA.PossibilitiesOS[0].Guid);
+        var proposal = new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null,
+        [
+            .. SetMaxRootsComposer.Build(_cache, new(3)),
+            .. AuthorCompoundRuleComposer.Build(_cache,
+                new(CompoundRulePayload.Endocentric, null, noun, noun, true, null, MaxApps: 2)),
+        ]);
+
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        Assert.Equal(original, Parameters);
+        Assert.Equal(before, rules.Count);
+
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
+        var applied = Parameters;
+        Assert.Equal(before + 1, rules.Count);
+        Assert.Equal(3, MaxRootsParserParameters.Read(applied));
+        Assert.Equal(2, CompoundRuleMaxAppsParserParameters.Read(applied, rules.Last().Guid));
+
+        var repeat = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "",
+            SIL.Motif.Contract.Requests.ApplyModes.Person);
+        Assert.True(repeat.AlreadyApplied);
+        Assert.Equal(applied, Parameters);
+        Assert.Equal(before + 1, rules.Count);
+
+        _cache.ActionHandlerAccessor.Undo();
+
+        Assert.Equal(original, Parameters);
+        Assert.Equal(before, rules.Count);
     }
 
     private static string Code(Exception refusal) =>

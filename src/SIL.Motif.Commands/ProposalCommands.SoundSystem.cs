@@ -727,6 +727,7 @@ public static partial class ProposalCommands
                 var keptApartAdvisories = new List<ComposeAdvisory>();
                 var nearDuplicateAdvisories = new List<ComposeAdvisory>();
                 var simultaneousOverlapAdvisories = new List<ComposeAdvisory>();
+                var nothingStagedAdvisories = new List<ComposeAdvisory>();
                 for (var index = 0; index < steps.Count; index++)
                 {
                     var step = steps[index];
@@ -888,6 +889,8 @@ public static partial class ProposalCommands
                                 ? operation => step.Definition.ExtraDependencyReferences(cache, operation)
                                 : null);
                         slotIndex.Append(added);
+                        if (NothingStagedAdvisory(index, step.Verb, added) is { } unchanged)
+                            nothingStagedAdvisories.Add(unchanged);
                         if (advisories is not null)
                             keptApartAdvisories.AddRange(KeptApartAdvisories(cache, index, added));
                         nearDuplicateAdvisories.AddRange(NearDuplicateAdvisories(index, DuplicateEntryGuard.TakeNearMatches()));
@@ -947,7 +950,7 @@ public static partial class ProposalCommands
                     ? StemClassFeatureConflictAdvisories(cache, steps, composedResults, ref lastApplied)
                     : [];
                 entryAdvisories = [.. nearDuplicateAdvisories, .. simultaneousOverlapAdvisories, .. stemClassAdvisories,
-                    .. SourcePathAdvisories(cache, composedResults)];
+                    .. SourcePathAdvisories(cache, composedResults), .. nothingStagedAdvisories];
                 writes.Complete();
                 return results;
             });

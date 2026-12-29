@@ -167,6 +167,9 @@ public static class ComposeAdvisoryCodes
     /// </summary>
     public const string NearDuplicateEntry = "compose.near-duplicate-entry";
 
+    /// <summary>A <c>compose-set-max-roots</c> intent asked for the count the parser already uses.</summary>
+    public const string NothingStaged = "compose.nothing-staged";
+
     /// <summary>
     /// A regular rewrite rule with <c>simultaneous</c> direction whose multi-token focus sites may overlap, causing
     /// PanGloss's Affected Set screen to fall back to whole-corpus Trial parsing

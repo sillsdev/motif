@@ -72,6 +72,7 @@ public static class AuthorCompoundRuleComposer
         {
             if (intent.Kind == CompoundRulePayload.Exocentric) throw CompoundRuleMaxApps.Exocentric();
             CompoundRuleMaxApps.RequireCount(count);
+            if (count != CompoundRuleMaxApps.Default) RequireReadableSettings(cache);
         }
         var categories = CompoundRule.Check(cache, payload);
         var morphData = cache.LangProject.MorphologicalDataOA;
@@ -98,5 +99,18 @@ public static class AuthorCompoundRuleComposer
             after: JsonSerializer.SerializeToElement(
                 new { rule = CanonicalId.FromGuid(ruleId.ToGuid()).Value, maxApps }),
             rationale: "The new compound rule may apply up to " + maxApps + " times in one word.")];
+    }
+
+    // The count is written into these settings, so a broken document refuses here and not at the Dry Run.
+    private static void RequireReadableSettings(LcmCache cache)
+    {
+        try
+        {
+            AffixMaxAppsParserParameters.RequireRoot(cache.LangProject.MorphologicalDataOA.ParserParameters);
+        }
+        catch (System.Xml.XmlException error)
+        {
+            throw BrokenParserSettings.Refusal("AuthorCompoundRule", error);
+        }
     }
 }

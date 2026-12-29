@@ -65,6 +65,9 @@ public static class MaxRootsParserParameters
     /// <summary>The most stems FieldWorks's parser parameters dialog accepts.</summary>
     public const int Max = 10;
 
+    /// <summary>The count the parser uses when the element is absent.</summary>
+    public const int Default = 2;
+
     /// <summary>Throws for a count outside <see cref="Min"/> to <see cref="Max"/>.</summary>
     public static void RequireCount(int maxRoots)
     {

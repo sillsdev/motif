@@ -42,7 +42,7 @@ public static class SetMaxRootsIntentParser
     }
 }
 
-/// <summary>Builds one operation that sets HC/MaxRoots in the project's ParserParameters without changing the cache.</summary>
+/// <summary>Builds the operation that sets HC/MaxRoots, or none when the parser already reads that many stems.</summary>
 public static class SetMaxRootsComposer
 {
     private const string ConstructName = "SetMaxRoots";
@@ -50,7 +50,7 @@ public static class SetMaxRootsComposer
         "Authored by the SetMaxRoots composer: the parser reads at most this many stems in one word, two unless the " +
         "project says otherwise, so a language with longer compounds needs a higher count.";
 
-    /// <summary>Builds the one write for the project's morphology data.</summary>
+    /// <summary>Builds the one write for the project's morphology data, or nothing when it would change no parse.</summary>
     public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, SetMaxRootsIntent intent)
     {
         ArgumentNullException.ThrowIfNull(cache);
@@ -66,8 +66,7 @@ public static class SetMaxRootsComposer
         }
         catch (System.Xml.XmlException error)
         {
-            throw new InvalidOperationException(
-                $"'{ConstructName}': the project's ParserParameters is not well-formed XML ({error.Message}); fix it in FieldWorks first.");
+            throw BrokenParserSettings.Refusal(ConstructName, error);
         }
         catch (FormatException error)
         {
@@ -77,6 +76,7 @@ public static class SetMaxRootsComposer
         if (intent.CheckExpected && current != intent.ExpectedMaxRoots)
             throw new MaxRootsRefusal(RefusalCodes.MaxRootsStale,
                 $"'{ConstructName}': the project has maxRoots={Text(current)}; the intent expected maxRoots={Text(intent.ExpectedMaxRoots)}.");
+        if ((current ?? MaxRootsParserParameters.Default) == intent.MaxRoots) return [];
 
         return [new OperationEnvelope(
             operationId: CanonicalId.Mint(),
