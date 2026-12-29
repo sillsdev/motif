@@ -100,8 +100,7 @@ public static partial class WordDecisionCommands
                 FailureReason.Refused, $"{bad} rows are refused or held, so --strict staged nothing. Run without " +
                     "--draft to list them."));
 
-        // Without a Draft the same composition is checked against an empty one, so it promises only what --draft takes.
-        // That check opens the store read-only, so a report neither creates nor upgrades one.
+        // Without a Draft the composition is checked against an empty one, read-only, and promises what --draft takes.
         if (operations > 0)
         {
             var outcome = Stage(request.FwDataPath, request.Draft, taken, applied, actor);

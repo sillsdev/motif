@@ -288,9 +288,13 @@ public sealed class WordDecisionCommandTests
                      Row("name", "tatu", extra: "\"id\":\"x\",\"source\":\"SEC\""),
                  })
         {
-            var response = Import(FileOf(reused));
+            AppliedParagraphs? applied = null;
+            var response = WordDecisionCommands.Import(new(_project, FileOf(reused), "LST"), TestActors.Person,
+                seen => applied = seen).Value!;
 
-            Assert.Equal((0, 1), (response.Operations, response.Counts.Refused));
+            Assert.True((0, 1) == (response.Operations, response.Counts.Refused),
+                $"{reused}: {response.Operations} operations, rows {string.Join(';', response.Rows)}, applied " +
+                $"{applied!.Written.Count}, notes {string.Join(" / ", applied.Of("LST", "x")?.Paragraph.Content.Notes ?? ["none"])}");
             var why = Assert.Single(response.Rows).Why;
             Assert.Contains("'x' already belongs to 'tatu'", why, StringComparison.Ordinal);
             Assert.Contains("decided by an agent; give this decision a new id", why, StringComparison.Ordinal);
