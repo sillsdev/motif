@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace SIL.Motif.Tests.Commands.Queries;
+namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Analysis rows PanGloss 0.57.0 wrote for a synthetic suffix applied more than once.</summary>
 internal static class RepeatedSuffixRecording
