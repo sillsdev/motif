@@ -413,7 +413,7 @@ public sealed class ApplyPromotionGatingAndSweepTests
     {
         var words = Enumerable.Range(0, 12).Select(index => new string((char)('a' + index), 150)).ToArray();
 
-        var text = AutonomousTrialGate.Describe(new TrialHold(TrialHoldKind.OpenWords, 30, words, "Remedy."), 1000);
+        var text = AutonomousTrialGate.Describe(new TrialHold(TrialHoldKind.OpenWords, 30, words, "Remedy.", null), 1000);
 
         Assert.True(text.Length <= 1000, text);
         Assert.StartsWith("30 approved or gold word(s) have no reading: " + words[0], text, StringComparison.Ordinal);

@@ -372,7 +372,7 @@ internal sealed class TrialGateEvidence
     internal IReadOnlyList<string> DeclaredCappedButParsed =>
         _declaredSeen.Where(key => !_expectedCapped.Keys.Any(word => Key(word) == key)).Order(StringComparer.Ordinal).ToArray();
 
-    /// <summary>Words stopped before and after the change and not declared; no hold names them, yet Apply refuses them.</summary>
+    /// <summary>Words stopped before and after the change and not declared; no hold names them, yet they are not ready to apply.</summary>
     internal int UnheldStoppedCount => _unheldStopped.Except(_blockingStopped).Count();
 
     internal IReadOnlyList<string> BlockingStoppedWords => _blockingStopped.Order(StringComparer.Ordinal).ToArray();
