@@ -36,9 +36,11 @@ function Get-MotifFullSuiteReason {
     foreach ($raw in $Paths) {
         $path = ($raw -replace '\\', '/').Trim()
         if (-not $path) { continue }
-        if ($path -match '^Directory\.Build\.') { return "build properties changed ($path)" }
+        if ($path -match '^Directory\.Build\.' -or $path -eq 'tests/Directory.Build.props' -or $path -eq 'SilVersions.props') {
+            return "build properties changed ($path)"
+        }
         if ($path -eq 'pangloss-release.json') { return "PanGloss pin changed ($path)" }
-        if ($path -match '^tests/SIL\.Motif\.Tests\.Support/') { return "shared test support changed ($path)" }
+        if ($path -match '^tests/(SIL\.Motif\.Tests\.Support|Shared)/') { return "shared test support changed ($path)" }
         if ($path -match '(?i)(SchemaVersion|StoreMigrations)') { return "schema or migration changed ($path)" }
         if ($path -match '^src/SIL\.Motif\.Host/Store/(MotifSchema|MachineSchema|StoreCarry|StoreCarryDeclarations|MotifStoreVersionException)\.cs$') {
             return "store schema changed ($path)"

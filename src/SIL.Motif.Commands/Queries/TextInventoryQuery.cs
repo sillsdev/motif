@@ -16,7 +16,7 @@ public sealed record TextInventoryRequest(string ProjectPath, int? Limit = null,
 
 /// <summary>
 /// One Text available to add to a Selection. <see cref="Id"/> is the Text's own GUID and the only thing a
-/// caller may match it by (AGENTS.md rule 12); <see cref="Title"/> is display text only.
+/// caller may match it by (CODING_STANDARDS.md rule 12); <see cref="Title"/> is display text only.
 /// </summary>
 public sealed record TextChoiceSummary(
     Guid Id,

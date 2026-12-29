@@ -92,11 +92,12 @@ jobs:
               # in the next code PR. LICENSE is code too: SIL.ListCrdt packs it and the package stage test requires it.
               # Code, though prose: tests read docs/adr (0005 and the ADR counts), docs/handoff, docs/diagnostics,
               # docs/formats, docs/divergences (evidence), docs/references (comment-hygiene links), docs/applied-log.md,
-              # docs/proposal-contract.md and docs/testing-*.md; package.yml reads docs/release-notes; AGENTS.md,
-              # CLAUDE.md, CONTEXT.md and plugin/ (tests and the packaged agent plugin); src/**/Help content is product
-              # (goldens and embedded resources); THIRD-PARTY-NOTICES.md and licenses/ are copied into packages.
+              # docs/proposal-contract.md, docs/textediting-integration.md (DirectorReviewTests) and docs/testing-*.md;
+              # package.yml reads docs/release-notes; AGENTS.md, CLAUDE.md, CONTEXT.md and plugin/ (tests and the packaged
+              # agent plugin); src/**/Help content is product (goldens and embedded resources); THIRD-PARTY-NOTICES.md and
+              # licenses/ are copied into packages.
               case "$f" in
-                REMOVED:*|docs/adr/*|docs/handoff/*|docs/diagnostics/*|docs/formats/*|docs/divergences/*|docs/references/*|docs/release-notes/*|docs/images/*|docs/applied-log.md|docs/proposal-contract.md|docs/testing-*.md) code=true; echo "code change: $f"; break ;;
+                REMOVED:*|docs/adr/*|docs/handoff/*|docs/diagnostics/*|docs/formats/*|docs/divergences/*|docs/references/*|docs/release-notes/*|docs/images/*|docs/applied-log.md|docs/proposal-contract.md|docs/textediting-integration.md|docs/testing-*.md) code=true; echo "code change: $f"; break ;;
                 docs/*.md|docs/*.png|docs/*.jpg|docs/*.svg|docs/*.pdf) ;;
                 site/fixtures/*) code=true; echo "code change: $f"; break ;;
                 site/*.md|site/*.png|site/*.svg) ;;

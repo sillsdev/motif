@@ -76,8 +76,11 @@ try {
     foreach ($hot in @(
         'Directory.Build.props',
         'Directory.Build.Analyzers.props',
+        'tests/Directory.Build.props',
+        'SilVersions.props',
         'pangloss-release.json',
         'tests/SIL.Motif.Tests.Support/TestFixtures/Seed.cs',
+        'tests/Shared/NoCrashDialogs.cs',
         'src/SIL.Motif.Host/Store/MotifSchema.cs',
         'src/SIL.Motif.Host/Store/StoreCarry.cs',
         'src/SIL.Motif.Commands/StoreMigrations.cs',

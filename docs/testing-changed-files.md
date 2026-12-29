@@ -100,7 +100,7 @@ with `DOTNET_TieredPGO=0` unless the caller set it.
 A build compiles through one compiler server, which halves the CPU of a build that recompiles many projects. A developer's
 Debug build leaves it running for ten minutes, so the next edit does not pay the compiler's cold start again. It holds
 0.7 to 1.4 GB while it runs. CI, a Release build and a machine short of memory stop it with the build.
-[AGENTS.md](../AGENTS.md) gives the rules.
+[docs/build-and-test.md](build-and-test.md) gives the rules.
 
 ## Waits and receipts
 

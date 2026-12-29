@@ -26,11 +26,11 @@ public sealed record SelectionComposition(
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Match only by exact identity (AGENTS.md rule 12).</b> A chosen Text is resolved by its own GUID and
+/// <b>Match only by exact identity (CODING_STANDARDS.md rule 12).</b> A chosen Text is resolved by its own GUID and
 /// nothing else; there is no fallback that guesses a Text from a similar name or title.
 /// </para>
 /// <para>
-/// <b>NFD, consistently (AGENTS.md rule 14).</b> Every source's words pass through the same
+/// <b>NFD, consistently (CODING_STANDARDS.md rule 14).</b> Every source's words pass through the same
 /// trim-blank-normalize pipeline before they ever reach <see cref="Selection.Create"/>, including the
 /// ones already read out of LibLCM — which are already NFD, so normalizing them again is a no-op — so a
 /// pasted or typed word can never fail to match a project wordform over a normalization difference alone.

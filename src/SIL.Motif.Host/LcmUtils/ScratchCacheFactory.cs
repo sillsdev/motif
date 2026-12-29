@@ -10,7 +10,7 @@ namespace SIL.Motif.Host.LcmUtils;
 /// <remarks>
 /// <para>
 /// Creating a cache is <b>lifecycle</b>, so it belongs to the Host: <c>SIL.Motif.Runner</c> operates on an
-/// already-loaded cache it does not own and must stay that way (see <c>AGENTS.md</c> rule 3 and the
+/// already-loaded cache it does not own and must stay that way (see <c>CODING_STANDARDS.md</c> rule 3 and the
 /// Runner's own csproj comment). A Dry Run therefore receives a scratch cache; it never makes one.
 /// </para>
 /// <para>
