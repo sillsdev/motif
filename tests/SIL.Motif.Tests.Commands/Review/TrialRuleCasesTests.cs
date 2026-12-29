@@ -2,6 +2,7 @@ using System.Text.Json;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.HandAnalysis;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
@@ -19,6 +20,7 @@ using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Runtime.Review;
 using SIL.Motif.Worker.Store;
 using Xunit;
+using WordRow = SIL.Motif.Contract.Review.WordRow;
 
 namespace SIL.Motif.Tests.Commands.Review;
 
@@ -29,11 +31,13 @@ namespace SIL.Motif.Tests.Commands.Review;
 /// A verdict reads <c>report gate | Readiness</c>.
 /// A side is the Reading numbers it parsed (<c>1</c>, <c>12</c>) or one letter: n no parse, c work limit, t time limit,
 /// m memory limit, k stopped with no flag, x no morphology, r rejected by the inventory, g guessed, u unresolved,
-/// - no row. Every Trial also holds one approved word that parses the same on both sides.
+/// - no row, f Reading 1 under other feature values. Every Trial also holds one approved word that parses the same on
+/// both sides. A negative word is in a set of words that should never parse.
 /// </remarks>
 public sealed class TrialRuleCasesTests
 {
-    private sealed record Word(string Before, string After, bool Gold = false, string Form = "subject", string WritingSystem = "ws");
+    private sealed record Word(string Before, string After, bool Gold = false, string Form = "subject", string WritingSystem = "ws",
+        bool Negative = false);
 
     private sealed record Declared(string[]? Losses = null, string[]? GoldDoubled = null, string[]? Capped = null, string[]? Gain = null);
 
@@ -47,6 +51,7 @@ public sealed class TrialRuleCasesTests
     private static readonly Declared Capped = new(Capped: ["subject"]);
 
     private static Word[] One(string before, string after, bool gold = false) => [new(before, after, gold)];
+    private static Word[] Never(string before, string after) => [new(before, after, Negative: true)];
     private static Word[] Two(string before, string after, string secondBefore, string secondAfter, bool gold = false) =>
         [new(before, after, gold), new(secondBefore, secondAfter, gold, WritingSystem: SecondWritingSystem)];
 
@@ -105,6 +110,11 @@ public sealed class TrialRuleCasesTests
         new("shared-spelling-second-unresolved", Two("1", "1", "1", "u"), "green | ready"),
         new("guessed-both-approved", One("g", "g", true), "unmeasured | ready", "report blocks, Readiness passes"),
         new("unresolved-after-approved", One("1", "u", true), "green | ready"),
+        new("negative-replaced", Never("3", "4"), "green | ready"),
+        new("negative-second-reading", Never("3", "34"), "unmeasured | ready", "Readiness passes"),
+        new("negative-one-of-two-replaced", Never("34", "35"), "green | ready"),
+        new("gold-features-changed", One("1", "f", true), "green | ready"),
+        new("gold-features-changed-beside-kept", One("12", "f2", true), "green | ready"),
     ];
 
     public static TheoryData<string> Names => [.. Cases.Select(item => item.Name)];
@@ -122,6 +132,19 @@ public sealed class TrialRuleCasesTests
         Assert.Equal(item.Verdict, $"{report} | {ready}");
         var agree = (report == "green") == (ready == "ready");
         Assert.Equal(agree, item.Differs is null);
+    }
+
+    [Theory]
+    [InlineData("negative-replaced")]
+    [InlineData("negative-second-reading")]
+    [InlineData("negative-one-of-two-replaced")]
+    [InlineData("gold-features-changed")]
+    [InlineData("gold-features-changed-beside-kept")]
+    public async Task TheReportListsTheWordAmongItsChangedReadings(string name)
+    {
+        using var trial = await RecordedTrial.Run(Cases.Single(candidate => candidate.Name == name));
+
+        Assert.Equal(["subject"], trial.ChangedWords());
     }
 
     [Theory]
@@ -180,6 +203,21 @@ public sealed class TrialRuleCasesTests
             return state;
         }
 
+        internal string[] ChangedWords()
+        {
+            string[] words = [];
+            Change((database, project) =>
+            {
+                var reports = new ReviewReportRepository(database);
+                var latest = reports.ReadLatestForTrial(Job(database, project, _proposal))!;
+                var page = new ReviewReportPages(database).ReadPage(new ReviewPageRequest(ProjectWorkspaceKey.Compute(project),
+                    new ReviewReportId(latest.Value.ReportId), "wordforms", Filter: "changed"));
+                words = [.. page.Items.Cast<WordRow>().Select(row => row.Word)];
+                return Task.CompletedTask;
+            }).GetAwaiter().GetResult();
+            return words;
+        }
+
         // Apply's own choice over this Trial's Assessments, one for each writing system.
         internal string Ready()
         {
@@ -220,9 +258,17 @@ public sealed class TrialRuleCasesTests
         private void WriteGate(Word[] words)
         {
             File.WriteAllText(Path.ChangeExtension(_fixture.Project, ".motif.toml"), "[gate]\nword-sets = [\"gold\"]\n" +
-                "[[review-word-set]]\nid = \"gold\"\nname = \"Gold\"\nrole = \"regression\"\nmanifest = \"gold.jsonl\"\n");
-            File.WriteAllLines(GoldPath(_fixture.Project),
-                words.Where(word => word.Gold).Select(word => word.Form).Distinct().Select(word => JsonSerializer.Serialize(new
+                "[[review-word-set]]\nid = \"gold\"\nname = \"Gold\"\nrole = \"regression\"\nmanifest = \"gold.jsonl\"\n" +
+                (words.Any(word => word.Negative)
+                    ? "[[review-word-set]]\nid = \"never\"\nname = \"Never\"\nrole = \"negative\"\nmanifest = \"never.jsonl\"\n" : ""));
+            WriteSet(GoldPath(_fixture.Project), words.Where(word => word.Gold));
+            if (words.Any(word => word.Negative)) WriteSet(NeverPath(_fixture.Project), words.Where(word => word.Negative));
+        }
+
+        private static void WriteSet(string path, IEnumerable<Word> words)
+        {
+            File.WriteAllLines(path,
+                words.Select(word => word.Form).Distinct().Select(word => JsonSerializer.Serialize(new
                 {
                     caseId = "case-" + word, word, writingSystemId = "ws", source = new { citation = "Word list" },
                     expectationRefs = Array.Empty<string>(),
@@ -232,14 +278,27 @@ public sealed class TrialRuleCasesTests
         private static string GoldPath(string project) =>
             Path.Combine(Path.GetDirectoryName(project)!, "gold.jsonl");
 
+        private static string NeverPath(string project) =>
+            Path.Combine(Path.GetDirectoryName(project)!, "never.jsonl");
+
         private static FrozenReviewInputs Declare(ProjectLocator project, FrozenReviewInputs inputs, Word[] words)
         {
-            var digest = ReviewWordSetManifestReader.Read(GoldPath(project.FullFwDataPath), "regression").SourceDigest;
+            ReviewSetBinding Binding(string id, string name, string role, string path) => new(id, name, role, "members",
+                "expectations", ReviewWordSetManifestReader.Read(path, role).SourceDigest, []);
+            ReviewSetBinding[] sets = [Binding("gold", "Gold", "regression", GoldPath(project.FullFwDataPath))];
+            if (words.Any(word => word.Negative))
+                sets = [.. sets, Binding("never", "Never", "negative", NeverPath(project.FullFwDataPath))];
             inputs = inputs with
             {
-                Sets = [new ReviewSetBinding("gold", "Gold", "regression", "members", "expectations", digest, [])],
-                Cases = inputs.Cases.Select((planned, index) => !words[index].Gold ? planned : planned with
-                    { Memberships = [new ReviewMembership("gold", "case-" + planned.Word, "regression", 1, null, null, [])] }).ToArray(),
+                Sets = [.. sets],
+                Cases = inputs.Cases.Select((planned, index) => words[index] switch
+                {
+                    { Gold: true } => planned with
+                        { Memberships = [new ReviewMembership("gold", "case-" + planned.Word, "regression", 1, null, null, [])] },
+                    { Negative: true } => planned with
+                        { Memberships = [new ReviewMembership("never", "case-" + planned.Word, "negative", 1, null, null, [])] },
+                    _ => planned,
+                }).ToArray(),
             };
             return inputs with { DeclaredGate = DeclaredTrialGatePolicy.Capture(new ProjectConfigurationReader().Read(project), inputs) };
         }
@@ -269,6 +328,12 @@ public sealed class TrialRuleCasesTests
             MorphemeAcceptance = [ReadingAcceptance.LexiconBacked],
         };
 
+        private static ParseAnalysis UnderOtherFeatures(int number)
+        {
+            var reading = Reading(number);
+            return reading with { Signature = new ReadingSignature([reading.Signature!.Morphemes[0] with { FeatureValues = [] }]) };
+        }
+
         private static AssessedWord? Row(Word word, string side)
         {
             if (side == "-") return null;
@@ -278,7 +343,8 @@ public sealed class TrialRuleCasesTests
                 "g" => [new([new ParseMorph(null, null, null, null) { GuessedString = "guess" }])
                     { MorphemeAcceptance = [ReadingAcceptance.Guessed] }],
                 "u" => [Reading(1) with { Signature = null, MorphemeAcceptance = [ReadingAcceptance.Unresolved] }],
-                _ => [.. side.Where(char.IsAsciiDigit).Select(digit => Reading(digit - '0'))],
+                _ => [.. side.Where(mark => mark == 'f' || char.IsAsciiDigit(mark))
+                    .Select(mark => mark == 'f' ? UnderOtherFeatures(1) : Reading(mark - '0'))],
             };
             var outcome = side switch
             {
