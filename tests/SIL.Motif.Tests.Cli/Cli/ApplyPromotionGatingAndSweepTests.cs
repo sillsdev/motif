@@ -59,11 +59,13 @@ public sealed class ApplyPromotionGatingAndSweepTests
 
     private readonly PristineProjectFixture _pristine;
     private readonly SharedApplyPromotionFixture _shared;
+    private readonly Xunit.Abstractions.ITestOutputHelper _output;
 
     public ApplyPromotionGatingAndSweepTests(
         PristineProjectFixture pristine,
-        SharedApplyPromotionFixture shared) : base(pristine.Seed, shared.WorkFwDataPath)
+        SharedApplyPromotionFixture shared, Xunit.Abstractions.ITestOutputHelper output) : base(pristine.Seed, shared.WorkFwDataPath)
     {
+        _output = output;
         _pristine = pristine;
         _shared = shared;
     }
@@ -565,6 +567,58 @@ public sealed class ApplyPromotionGatingAndSweepTests
         Assert.DoesNotContain("Apply will refuse", ShownTrial(proposalId, jobId), StringComparison.Ordinal);
         var applied = PendingChangesWorkflow.Apply(AnApply(proposalId, agent: true));
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
+    }
+
+    [Fact]
+    public void AnOlderTrialsReportSaysNothingAboutWhatApplyRefuses()
+    {
+        var proposalId = UseGatedTrial();
+        var older = RecordCorrectnessTrialWithCappedWord(proposalId, "memory-capped", cappedBefore: true,
+            startTimeExpectedCapped: null, outsideWord: "gamma");
+        var newest = RecordCorrectnessTrialWithCappedWord(proposalId, "memory-capped", cappedBefore: true,
+            startTimeExpectedCapped: null, outsideWord: "gamma");
+
+        Assert.DoesNotContain("Apply will refuse", ShownTrial(proposalId, older), StringComparison.Ordinal);
+        Assert.Contains("Apply will refuse", ShownTrial(proposalId, newest), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFailureWhileWeighingTheStoppedWordsLeavesTheReportWithoutTheLine()
+    {
+        var proposalId = UseGatedTrial();
+        var jobId = RecordCorrectnessTrialWithCappedWord(proposalId, "memory-capped", cappedBefore: true,
+            startTimeExpectedCapped: null, outsideWord: "gamma");
+        var read = SIL.Motif.Commands.Review.TrialReviewReads.ReadStoredWhole(_fwDataPath,
+            new ReviewReadRequest("", proposalId, JobId: jobId));
+        Assert.True(read.Succeeded, read.Refusal?.Message);
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        Assert.NotSame(read, ApplyAuthorization.WithRefusedStops(read, database, null));
+        File.AppendAllText(Path.ChangeExtension(_fwDataPath, ".motif.toml"), "\n[gate\n");
+
+        var answer = ApplyAuthorization.WithRefusedStops(read, database, null);
+
+        Assert.Same(read, answer);
+    }
+
+    // Prints what the line adds to one read of a large Trial.
+    [Fact]
+    public void TheStoppedWordLineOfALargeTrialIsCounted()
+    {
+        var proposalId = UseGatedTrial();
+        var jobId = RecordCorrectnessTrialWithCappedWord(proposalId, "memory-capped", cappedBefore: true,
+            startTimeExpectedCapped: null, outsideWord: "gamma", fillers: 10_000, stoppedFillers: 300);
+        var read = SIL.Motif.Commands.Review.TrialReviewReads.ReadStoredWhole(_fwDataPath,
+            new ReviewReadRequest("", proposalId, JobId: jobId));
+        Assert.True(read.Succeeded, read.Refusal?.Message);
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+
+        for (var run = 1; run <= 3; run++)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var answer = ApplyAuthorization.WithRefusedStops(read, database, null);
+            _output.WriteLine($"refused-stops run {run}: {watch.Elapsed.TotalSeconds:F3} s");
+            Assert.Equal(301, ((AvailableTrialResult)answer.Value!).Report.StoppedRefusedWords);
+        }
     }
 
     private string ShownTrial(string proposalId, string jobId)
@@ -1298,7 +1352,7 @@ public sealed class ApplyPromotionGatingAndSweepTests
 
     private string RecordCorrectnessTrialWithCappedWord(string proposalId, string outcome, bool cappedBefore,
         string[]? startTimeExpectedCapped, bool recordCorrectnessAssessment = true, string? outsideWord = null,
-        bool anotherReadingAfter = false, string? beforeOutcome = null)
+        bool anotherReadingAfter = false, string? beforeOutcome = null, int fillers = 0, int stoppedFillers = 0)
     {
         using var database = ProjectMotifDatabase.Open(_fwDataPath);
         var project = new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath));
@@ -1308,7 +1362,9 @@ public sealed class ApplyPromotionGatingAndSweepTests
         var baseline = saved.Token;
         var baselineJson = JsonSerializer.Serialize(baseline, MotifJson.CreateOptions());
         // A word of no gate set is one the corpus holds that is neither gold nor, unless it says so, approved.
-        string[] words = outsideWord is null ? ["alpha", "beta"] : ["alpha", "beta", outsideWord];
+        string[] filler = Enumerable.Range(0, fillers).Select(index => "w" + index.ToString("D5")).ToArray();
+        var alsoStopped = filler.Take(stoppedFillers).ToHashSet(StringComparer.Ordinal);
+        string[] words = outsideWord is null ? ["alpha", "beta"] : ["alpha", "beta", outsideWord, .. filler];
         var stopped = outsideWord ?? "beta";
         var configuration = new ProjectConfigurationReader().Read(project);
         var manifest = ReviewWordSetManifestReader.Read(
@@ -1316,7 +1372,7 @@ public sealed class ApplyPromotionGatingAndSweepTests
         var inputs = new FrozenReviewInputs(key, proposalId, "scope", "manifest", null,
             [new ReviewSetBinding("gold", "Gold", "regression", "members", "expectations", manifest.SourceDigest, [])], [],
             words.Select(word => new ReviewPlannedCase("case-" + word, "key-" + word, word, "ws", null,
-                word == outsideWord ? [] : [new ReviewMembership("gold", "case-" + word, "regression", 1, null, null, [])],
+                word == outsideWord || alsoStopped.Contains(word) ? [] : [new ReviewMembership("gold", "case-" + word, "regression", 1, null, null, [])],
                 [])).ToArray());
         inputs = inputs with { DeclaredGate = DeclaredTrialGatePolicy.Capture(configuration, inputs) };
         var reference = ReviewInputArtifacts.Store(database,
@@ -1334,17 +1390,17 @@ public sealed class ApplyPromotionGatingAndSweepTests
         ParseWordEvidence Stopped(string word, string how) => how == "timed-out"
             ? Capped(word) with { Capped = false, TimedOut = true }
             : Capped(word);
-        var beforeObservations = words.Select(word => word == stopped && cappedBefore
+        var beforeObservations = words.Select(word => (word == stopped || alsoStopped.Contains(word)) && cappedBefore
             ? new TrialReviewObservation("case-" + word, word, beforeOutcome ?? outcome, Stopped(word, beforeOutcome ?? outcome))
             : new TrialReviewObservation("case-" + word, word, "analysed", Complete(word))).ToArray();
-        var afterObservations = words.Select(word => word == stopped
+        var afterObservations = words.Select(word => word == stopped || alsoStopped.Contains(word)
             ? new TrialReviewObservation("case-" + word, word, outcome,
                 anotherReadingAfter ? Capped(word) with { Analyses = [new ParseAnalysis([another])] } : Stopped(word, outcome))
             : new TrialReviewObservation("case-" + word, word, "analysed", Complete(word))).ToArray();
         AssessedWord AssessedOf(TrialReviewObservation row) => new(row.Word, row.Outcome, [])
         {
             Morphology = row.Morphology,
-            Correctness = row.Word == outsideWord && !anotherReadingAfter
+            Correctness = (row.Word == outsideWord || alsoStopped.Contains(row.Word)) && !anotherReadingAfter
                 ? new WordCorrectness(0, 0, "incomplete", [], [])
                 : row.Outcome == "analysed"
                 ? new WordCorrectness(1, 1, "covered", [expected], [])
@@ -1360,6 +1416,20 @@ public sealed class ApplyPromotionGatingAndSweepTests
             baselineJson, "sha256:" + new string('b', 64), "sha256:" + new string('c', 64),
             GrammarSha, "model", "pipeline", 0,
             new AssessmentRecordMaterial.Words(afterObservations.Select(AssessedOf).ToArray(), null)));
+        if (fillers > 0)
+        {
+            // A large project also has a current Assessment of the Baseline, whose words the line reads.
+            var before = "assessment/" + Guid.NewGuid().ToString("N");
+            var repository = new AssessmentRepository(database);
+            repository.Record(new NewAssessmentRecord(
+                before, CanonicalId.Parse(proposalId), "sha256:" + new string('d', 64), "pangloss", kind,
+                """{"perWordLimitMs":1000,"perWordParserWorkLimit":{"steps":200000,"isUnbounded":false}}""",
+                "sha256:" + new string('a', 64), new AssessmentSubject.Words(selection, "none", "1"),
+                baselineJson, "sha256:" + new string('b', 64), "sha256:" + new string('c', 64),
+                GrammarSha, "model", "pipeline", 0,
+                new AssessmentRecordMaterial.Words(beforeObservations.Select(AssessedOf).ToArray(), null)));
+            repository.PromoteToCurrent(before);
+        }
         var input = new TrialJobInput(StoredProposalRevision.Content(database, proposal.ProposalJson!), null, ReviewInputs: reference)
         {
             Build = TrialBuildIdentity.Running(PanGlossExecutable.TryLocate()),

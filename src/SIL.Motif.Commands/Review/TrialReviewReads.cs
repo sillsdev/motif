@@ -17,25 +17,31 @@ public static class TrialReviewReads
 {
     /// <summary>Reads a saved report without creating or upgrading the project's store.</summary>
     public static CommandOutcome<TrialReviewResult> ReadStored(string projectPath, ReviewReadRequest request,
-        string? parserPath = null)
+        string? parserPath = null, bool withRefusedStops = false)
     {
         ArgumentNullException.ThrowIfNull(request);
         return ProjectStoreCommand.ReadExisting(projectPath, Absent(request), (database, project) =>
             TrialRetirementPaging.Apply(
-                WithGuideSections(ReadReport(database, parserPath,
-                    request with { ProjectKey = ProjectWorkspaceKey.Compute(project) }), database, project),
+                WithGuideSections(Refused(ReadReport(database, parserPath,
+                    request with { ProjectKey = ProjectWorkspaceKey.Compute(project) }),
+                    database, parserPath, withRefusedStops), database, project),
                 request.EffectiveDetail == DetailLevel.Full ? null : request.Cursor,
                 request.EffectiveDetail == DetailLevel.Full ? null : request.Limit));
     }
 
     /// <summary>Reads a saved report with every retirement row, unpaged, for a caller that writes them to a file.</summary>
     public static CommandOutcome<TrialReviewResult> ReadStoredWhole(string projectPath, ReviewReadRequest request,
-        string? parserPath = null)
+        string? parserPath = null, bool withRefusedStops = false)
     {
         ArgumentNullException.ThrowIfNull(request);
         return ProjectStoreCommand.ReadExisting(projectPath, Absent(request), (database, project) =>
-            ReadReport(database, parserPath, request with { ProjectKey = ProjectWorkspaceKey.Compute(project) }));
+            Refused(ReadReport(database, parserPath, request with { ProjectKey = ProjectWorkspaceKey.Compute(project) }),
+                database, parserPath, withRefusedStops));
     }
+
+    private static CommandOutcome<TrialReviewResult> Refused(CommandOutcome<TrialReviewResult> read,
+        SIL.Motif.Host.Store.MotifDatabase database, string? parserPath, bool asked) =>
+        asked ? ApplyAuthorization.WithRefusedStops(read, database, parserPath) : read;
 
     // Only the summary names the Guide sections the Proposal affects (#1282).
     private static CommandOutcome<TrialReviewResult> WithGuideSections(CommandOutcome<TrialReviewResult> read,
@@ -60,23 +66,22 @@ public static class TrialReviewReads
     /// </summary>
     public static CommandOutcome<TrialReviewResult> ReadReport(
         SIL.Motif.Host.Store.MotifDatabase database, string? parserPath, ReviewReadRequest request) =>
-        WithDroppedGrammar(new TrialReviewCommands(database, parserPath).Read(request), database, parserPath);
+        WithDroppedGrammar(new TrialReviewCommands(database, parserPath).Read(request), database);
 
     // The stored report is about words; what the parser left out of the grammar comes from the Trial job's result.
     internal static CommandOutcome<TrialReviewResult> WithDroppedGrammar(CommandOutcome<TrialReviewResult> read,
-        SIL.Motif.Host.Store.MotifDatabase database, string? parserPath)
+        SIL.Motif.Host.Store.MotifDatabase database)
     {
         if (read.Value is not AvailableTrialResult) return read;
         read = WithTimes(read, database);
         var available = (AvailableTrialResult)read.Value!;
         var dropped = Trials.DroppedGrammarOfJob(database, available.Report.Pins.TrialJobId);
-        if (dropped is not null)
-            read = CommandOutcome<TrialReviewResult>.Success(available with
-            {
-                Report = available.Report with { DroppedGrammar = dropped, Gate = Gated(available.Report.Gate, dropped) },
-                Gate = Gated(available.Gate, dropped),
-            });
-        return ApplyAuthorization.WithRefusedStops(read, database, parserPath);
+        if (dropped is null) return read;
+        return CommandOutcome<TrialReviewResult>.Success(available with
+        {
+            Report = available.Report with { DroppedGrammar = dropped, Gate = Gated(available.Report.Gate, dropped) },
+            Gate = Gated(available.Gate, dropped),
+        });
     }
 
     private static CommandOutcome<TrialReviewResult> WithTimes(CommandOutcome<TrialReviewResult> read,
@@ -187,10 +192,12 @@ public static class TrialReviewReads
             var key = ProjectWorkspaceKey.Compute(project);
             var read = Stored(commands, key, proposal, job);
             if (!read.Succeeded || read.Value is not AvailableTrialResult available) return read;
-            return TrialRetirementPaging.Apply(WithGuideSections(WithDroppedGrammar(CommandOutcome<TrialReviewResult>.Success(available with
+            var shown = WithDroppedGrammar(CommandOutcome<TrialReviewResult>.Success(available with
             {
                 Gate = available.Report.Gate ?? GateOf(available, [], ReadGateWords(commands, key, proposal, available)),
-            }), database, parserPath), database, project, shared: withAlerts ? reads : null));
+            }), database);
+            return TrialRetirementPaging.Apply(WithGuideSections(ApplyAuthorization.WithRefusedStops(shown, database, parserPath),
+                database, project, shared: withAlerts ? reads : null));
         }));
         return alerts is null ? answer : ProposalTrialReads.WithAlertsRead(alerts, answer);
     }

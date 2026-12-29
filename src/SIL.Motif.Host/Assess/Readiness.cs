@@ -29,7 +29,7 @@ public static class Readiness
         public IReadOnlyList<RefusedStop> RefusedStops { get; init; } = [];
     }
 
-    /// <summary>A stopped word Readiness refuses, and whether declaring it expected-capped would excuse it.</summary>
+    /// <summary>A stopped word among the reasons, and whether declaring it expected-capped would excuse it.</summary>
     public sealed record RefusedStop(string Word, bool ExpectCappedExcuses);
 
     /// <summary>One approved analysis no parse can match, and what its bundles lack.</summary>

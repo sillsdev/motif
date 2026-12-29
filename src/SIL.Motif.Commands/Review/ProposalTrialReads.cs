@@ -27,7 +27,7 @@ public static class ProposalTrialReads
         var review = new ReviewReadRequest("project", request.ProposalId, request.JobId, request.ReportId, Latest: request.Latest);
         if (request.Latest)
         {
-            var latest = TrialReviewReads.ReadStored(request.ProjectPath, review, parserPath);
+            var latest = TrialReviewReads.ReadStored(request.ProjectPath, review, parserPath, withRefusedStops: true);
             return latest.Succeeded ? Answer(Compact(latest.Value!)) : Refuse(latest.Refusal!);
         }
         if (request.RefreshReport) return Refresh(request, review, actor, parserPath);
@@ -157,7 +157,7 @@ public static class ProposalTrialReads
         // The publication and the Alerts need the same patterns and opinions.
         using var reads = TrialProjectRead.Begin();
         var produced = ProjectStoreCommand.Run<TrialReviewResult>(request.ProjectPath, ProductVersionOf(), (database, project) =>
-            TrialReviewReads.WithDroppedGrammar(new TrialReviewCommands(database, parserPath)
+            ApplyAuthorization.WithRefusedStops(TrialReviewReads.WithDroppedGrammar(new TrialReviewCommands(database, parserPath)
             {
                 Phases = phases,
                 Reads = new(() => reads.PatternsThenRelease(database, ProjectWorkspaceKey.Compute(project)),
@@ -165,7 +165,7 @@ public static class ProposalTrialReads
             }.ProduceAsync(new ReviewProduceRequest(
                 ProjectWorkspaceKey.Compute(project), request.ProposalId, review.JobId, review.ReportId, declared,
                 request.ExpectDeclaredSets, goldDoubled, capped, actor.Identity, open, request.ExpectWork,
-                lostReadings)).GetAwaiter().GetResult(), database, parserPath));
+                lostReadings)).GetAwaiter().GetResult(), database), database, parserPath));
         if (!produced.Succeeded) return Refuse(produced.Refusal!);
         // The refresh's own times replace the Trial's, which the saved report still holds.
         AvailableTrialResult? Timed()
@@ -203,7 +203,7 @@ public static class ProposalTrialReads
 
     private static CommandOutcome<ProposalTrialAnswer> Summary(ProposalTrialRequest request, ReviewReadRequest review, string? parserPath, int limit)
     {
-        var read = TrialReviewReads.ReadStoredWhole(request.ProjectPath, review, parserPath);
+        var read = TrialReviewReads.ReadStoredWhole(request.ProjectPath, review, parserPath, withRefusedStops: true);
         if (!read.Succeeded) return Refuse(read.Refusal!);
         var (alerts, facts) = AlertsAndFacts(request.ProjectPath, read.Value!, limit);
         var summary = SummaryOf(read.Value!, limit, facts, alerts);

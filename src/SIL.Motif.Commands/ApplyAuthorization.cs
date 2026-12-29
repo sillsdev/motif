@@ -338,18 +338,44 @@ internal static class ApplyAuthorization
         };
     }
 
-    /// <summary>A green Trial's answer with the stopped words Apply would still refuse, by the rules Apply weighs them.</summary>
+    /// <summary>
+    /// A green Trial's answer with the stopped words Apply would still refuse, by the rules Apply weighs them. It reads
+    /// the Assessments' words, so a command asks for it once, for the answer that carries the line.
+    /// </summary>
     internal static CommandOutcome<TrialReviewResult> WithRefusedStops(CommandOutcome<TrialReviewResult> read,
         MotifDatabase database, string? parserPath)
     {
         if (read.Value is not AvailableTrialResult { Report: { StoppedWordsTotal: > 0 } report } available ||
             report.Gate?.State != TrialGateState.Green)
             return read;
+        try
+        {
+            var refused = RefusedStopsOf(report.Pins, database, parserPath);
+            if (refused.Count == 0) return read;
+            return CommandOutcome<TrialReviewResult>.Success(available with
+            {
+                Report = report with
+                {
+                    StoppedRefusedWords = refused.Count,
+                    StoppedDeclarableWords = refused.Count(stop => stop.ExpectCappedExcuses),
+                },
+            });
+        }
+        // The line is advice: the report is still read, and Apply judges the Proposal itself.
+        catch (Exception exception) when (exception is not OperationCanceledException) { return read; }
+    }
+
+    private static IReadOnlyList<Readiness.RefusedStop> RefusedStopsOf(ReportPins pins, MotifDatabase database,
+        string? parserPath)
+    {
         var project = database.Project;
+        var id = CanonicalId.Parse(pins.ProposalId);
+        // Apply judges the newest gating Trial, so an older report says nothing about what it would refuse.
+        if (Trials.SelectGateJob(database, ProjectWorkspaceKey.Compute(project), id.Value)?.JobId != pins.TrialJobId)
+            return [];
         var repository = new ProposalRepository(database);
-        var id = CanonicalId.Parse(report.Pins.ProposalId);
         var record = repository.Get(id);
-        if (record.Status == ManifestStatus.Applied) return read;
+        if (record.Status == ManifestStatus.Applied) return [];
         SIL.Motif.Contract.Model.Proposal content;
         ManifestDocument manifest;
         if (record.DraftName is null)
@@ -369,23 +395,8 @@ internal static class ApplyAuthorization
         var trial = Trials.GateTrialReadFor(database, project, id.Value, parserPath);
         // Apply binds the Trial's Dry Run first, so the question is asked as though it were bound.
         manifest.Anchor ??= trial is null ? null : ProposalCommands.BoundDryRunOf(trial)?.Anchor;
-        IReadOnlyList<Readiness.RefusedStop> refused;
-        try
-        {
-            refused = Evaluate(database, project, record, content, manifest, Actor.Person("trial-report"), parserPath,
-                trial, ApplyAdmissionPhase.Standing, gateAlreadyAdmitted: true).Readiness.RefusedStops;
-        }
-        // The answer goes out without the line; Apply reads the project again and judges it there.
-        catch (ProjectSavingException) { return read; }
-        if (refused.Count == 0) return read;
-        return CommandOutcome<TrialReviewResult>.Success(available with
-        {
-            Report = report with
-            {
-                StoppedRefusedWords = refused.Count,
-                StoppedDeclarableWords = refused.Count(stop => stop.ExpectCappedExcuses),
-            },
-        });
+        return Evaluate(database, project, record, content, manifest, Actor.Person("trial-report"), parserPath,
+            trial, ApplyAdmissionPhase.Standing, gateAlreadyAdmitted: true).Readiness.RefusedStops;
     }
 
     // Excuses only words that this Trial's own report adjudicated (or start-time input if no report exists).
