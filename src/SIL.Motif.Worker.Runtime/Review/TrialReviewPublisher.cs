@@ -41,10 +41,13 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
     /// <summary>Runs between building a report and storing it, so a test can publish in that window.</summary>
     internal static readonly AsyncLocal<Action?> BeforeStoringForTests = new();
 
-    private const string Algorithm = "review-v7";
+    private const string Algorithm = "review-v8";
 
     /// <summary>Lets a test publish as an earlier counting rule did.</summary>
     internal static readonly AsyncLocal<string?> AlgorithmForTests = new();
+
+    /// <summary>When true, disables the fast declaration-only refresh path so parity tests can compare against a full publish.</summary>
+    internal static readonly AsyncLocal<bool> DisableFastRefreshForTests = new();
     private readonly MotifDatabase _database = database ?? throw new ArgumentNullException(nameof(database));
 
     /// <summary>Where the publication's time is recorded, when a caller states it.</summary>
@@ -116,7 +119,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             ? reports.ReadManifest(new ReviewReportId(combinedFrom)) : null;
         var priorMeta = priorManifest is { DetailAvailable: true, Provenance: not null }
             ? reports.ReadStoredCaseKeys(new ReviewReportId(combinedFrom!)) : default;
-        var fastRefresh = ledger is null
+        var fastRefresh = !DisableFastRefreshForTests.Value
+            && ledger is null
             && combinedFrom is not null
             && priorManifest is { DetailAvailable: true, Provenance: not null }
             && priorMeta.IsDeltaIndexed
@@ -197,14 +201,24 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         Dictionary<(string? WritingSystemId, string Word), (ParserWorkSum.Side? Before, ParserWorkSum.Side? After)>? workPairs = null;
         ParserWorkChange? work = null;
         var negativeSets = new HashSet<string>(StringComparer.Ordinal);
+        ReviewPlannedCase[]? subsetList = null;
         if (fastRefresh)
         {
-            var subsetList = inputs.Cases.Where(item =>
+            subsetList = inputs.Cases.Where(item =>
                 priorMeta.CaseKeys.Contains(item.CaseKey) ||
                 explicitWords.Contains(item.Word) ||
                 unmatchableAssertionKeys.Contains(item.CaseKey)).ToArray();
-            casesToProcess = subsetList;
-            var subsetKeys = subsetList.Select(item => item.CaseKey).ToHashSet(StringComparer.Ordinal);
+            if (inputs.DeclaredGate is { WordSets.Count: > 0 } declaredGate)
+            {
+                var presentSets = subsetList.SelectMany(item => item.Memberships).Select(m => m.SetId).ToHashSet(StringComparer.Ordinal);
+                if (declaredGate.WordSets.Any(pin => !presentSets.Contains(pin.Id)))
+                    fastRefresh = false;
+            }
+        }
+        if (fastRefresh)
+        {
+            casesToProcess = subsetList!;
+            var subsetKeys = subsetList!.Select(item => item.CaseKey).ToHashSet(StringComparer.Ordinal);
             var beforeParts = (input.ReviewBaselines ?? []).Select(p => (p.WritingSystemId, (IReadOnlyList<string>?)p.CaseKeys, (IReadOnlyList<string>)p.AssessmentIds));
             var afterParts = (completion?.ReviewAfter ?? []).Select(p => (p.WritingSystemId, (IReadOnlyList<string>?)p.CaseKeys, (IReadOnlyList<string>)p.AssessmentIds));
             before = LoadSubsetObservations(repository, inputs, subsetKeys, beforeParts);
@@ -417,8 +431,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var measuredCount = 0;
         var parsedBeforeCount = 0;
         var goldParsedBeforeCount = 0;
-        foreach (var item in Classify(casesToProcess, before, after, retargets, merges, skipUnchangedReadings: isDeltaIndexed).Select(item => WithStops(WithTwins(item))))
+        foreach (var rawItem in Classify(casesToProcess, before, after, retargets, merges, skipUnchangedReadings: isDeltaIndexed).Select(item => WithStops(WithTwins(item))))
         {
+            var item = rawItem;
             ct.ThrowIfCancellationRequested();
             accumulator?.Add(item);
             if (item.Changed == true) changedWords.Add(item.Word);
@@ -429,6 +444,18 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             var isExplicit = explicitWords.Contains(item.Word) || unmatchableAssertionKeys.Contains(item.CaseKey);
             if (isExplicit) explicitCaseKeys.Add(item.CaseKey);
             var isMaterial = isExplicit || ReviewReportRepository.IsMaterialCase(item, null);
+            var beforeObs = before.GetValueOrDefault(item.CaseKey);
+            var afterObs = after.GetValueOrDefault(item.CaseKey);
+            var sameCompleteNonEmpty = isDeltaIndexed && item.Readings is null && SameCompleteNonEmptyObservations(beforeObs, afterObs);
+            if (isMaterial && item.Readings is null && ReadingsCaptured(beforeObs) && ReadingsCaptured(afterObs) &&
+                (beforeObs?.Morphology is not null || afterObs?.Morphology is not null))
+            {
+                item = item with
+                {
+                    Readings = Readings(item.Assertions, beforeObs, Side.Before)
+                        .Concat(Readings(item.Assertions, afterObs, Side.After)).ToArray(),
+                };
+            }
             if (!isDeltaIndexed || isMaterial) materialCases.Add(item);
             if (isMaterial)
             {
@@ -449,9 +476,6 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                     item.Memberships.Any(m => required is null ? m.Role == "regression" : required.Contains(m.SetId)))
                     goldParsedBeforeCount++;
             }
-            var beforeObs = before.GetValueOrDefault(item.CaseKey);
-            var afterObs = after.GetValueOrDefault(item.CaseKey);
-            var sameCompleteNonEmpty = isDeltaIndexed && item.Readings is null && SameCompleteNonEmptyObservations(beforeObs, afterObs);
             named.Add(item, required, sameCompleteNonEmpty ? null : LostSides(item),
                 () => excuses.For(item.Word, item.CaseKey, afterObs?.Morphology));
             // A word meant to parse that has no reading in either spelling; a lost reading is judged as a loss.
@@ -531,24 +555,11 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var declaredLines = declaredAfter.Select(item => item.Line).Order(StringComparer.Ordinal).ToArray();
         Timed(TrialPhaseNames.Classify);
         string digest;
-        if (fastRefresh &&
-            SameLaterDeclarations(later, priorManifest!.Summary.LaterDeclarations ?? []) &&
-            SamePatternExcused(named.PatternExcused, priorManifest.Summary.PatternExcused ?? [], priorManifest.Summary.PatternExcusedTotal) &&
-            excuses.Unavailable == priorManifest.Summary.Limitations.Any(l => l.Code == AmbiguityPatternRule.PatternsUnavailable))
+        using (var hashing = new HashingCountingStream())
         {
-            digest = priorManifest.Summary.ReportDigest;
-        }
-        else
-        {
-            using var hashing = new HashingCountingStream();
-            if (fastRefresh)
-                JsonSerializer.Serialize(hashing, new { refresh = "v1", evidence = inputs.EvidenceManifestDigest, job.JobId,
-                    job.InputJson, job.ResultJson, parsimony = parsimony?.ResultDigest, algorithm },
-                    MotifJson.CreateOptions());
-            else
-                JsonSerializer.Serialize(hashing, new { input = reference.Sha256, job.JobId,
-                    job.InputJson, job.ResultJson, ledger, parsimony = parsimony?.ResultDigest, algorithm },
-                    MotifJson.CreateOptions());
+            JsonSerializer.Serialize(hashing, new { input = reference.Sha256, job.JobId,
+                job.InputJson, job.ResultJson, parsimony = parsimony?.ResultDigest, algorithm },
+                MotifJson.CreateOptions());
             foreach (var item in later.OrderBy(item => item.Kind, StringComparer.Ordinal))
                 hashing.Write(System.Text.Encoding.UTF8.GetBytes("\n" + item.Kind + ":" + item.DeclaredBy + "\t" + item.DeclaredUtc +
                     "\n" + string.Join('\n', item.Lines)));
@@ -1020,23 +1031,6 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         }
         return merged;
     }
-
-    private static bool SameLaterDeclarations(IReadOnlyList<TrialLaterDeclaration> current, IReadOnlyList<TrialLaterDeclaration> prior) =>
-        current.Count == prior.Count &&
-        current.Zip(prior).All(pair =>
-            pair.First.Kind == pair.Second.Kind &&
-            pair.First.DeclaredBy == pair.Second.DeclaredBy &&
-            pair.First.DeclaredUtc == pair.Second.DeclaredUtc &&
-            pair.First.Lines.SequenceEqual(pair.Second.Lines, StringComparer.Ordinal) &&
-            pair.First.NotMeasured.SequenceEqual(pair.Second.NotMeasured, StringComparer.Ordinal));
-
-    private static bool SamePatternExcused(IReadOnlyList<TrialPatternExcused> current, IReadOnlyList<TrialPatternExcused> prior, int? priorTotal) =>
-        priorTotal is null &&
-        current.Count == prior.Count &&
-        current.Zip(prior).All(pair =>
-            pair.First.PatternId == pair.Second.PatternId &&
-            pair.First.WordCount == pair.Second.WordCount &&
-            pair.First.Words.SequenceEqual(pair.Second.Words, StringComparer.Ordinal));
 
     // A project assertion's id is its analysis's id, which is what a declared retarget names.
     internal static Dictionary<string, ApprovedMorphology>? Retargeted(DeclaredRetargets? retargets, EntryMergeMap merges,

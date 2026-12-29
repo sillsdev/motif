@@ -218,22 +218,51 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
         var released = !ProposalDifferenceRetention.KeepsWordDetail(status);
         var reportId = new ReviewReportId("review-report/" + Guid.NewGuid().ToString("N"));
         var superseded = false;
+        var deferSourceRelease = false;
+        var estimatedBytes = publication.EstimatedDetailBytes;
         {
             var evictedProposals = new HashSet<string>(StringComparer.Ordinal);
             var overBudget = false;
-            if (!released && publication.EstimatedDetailBytes > _budget - Math.Min(_budget, DetailBytesHeld(connection, transaction)))
+            var sourceToCopy = !released ? publication.CopySectionsFromReportId : null;
+            if (sourceToCopy is { } checkSource)
             {
-                var now = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
-                superseded = ReviewReportRetention.Supersede(connection, transaction, publication.ProposalId, now);
+                using var check = Command(connection, transaction, """
+                    SELECT r.DetailAvailable,
+                           EXISTS (
+                               SELECT 1 FROM ReviewReportEvents e
+                               WHERE e.ReportId = r.ReportId
+                                 AND substr(e.CaseKey, 1, 9) = char(31) || 'section:'
+                                 AND e.Ordinal = -1
+                           ),
+                           COALESCE((
+                               SELECT SUM(COALESCE(length(e.FactsJson), 0) + COALESCE(length(p.Payload), 0) + 512)
+                               FROM ReviewReportEvents e
+                               LEFT JOIN AssessmentWordPayloads p ON p.Hash = e.PayloadHash
+                               WHERE e.ReportId = r.ReportId
+                                 AND substr(e.CaseKey, 1, 9) = char(31) || 'section:'
+                           ), 0)
+                    FROM ReviewReports r
+                    WHERE r.ReportId = $source;
+                    """, ("$source", checkSource));
+                using var reader = check.ExecuteReader();
+                if (!reader.Read() || reader.GetInt64(0) == 0 || reader.GetInt64(1) == 0)
+                    throw new ReviewReportMovedException();
+                estimatedBytes = checked(estimatedBytes + reader.GetInt64(2));
+            }
+            var now = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
+            if (!released && estimatedBytes > _budget - Math.Min(_budget, DetailBytesHeld(connection, transaction)))
+            {
+                superseded = ReviewReportRetention.Supersede(connection, transaction, publication.ProposalId, now, sourceToCopy);
+                deferSourceRelease = sourceToCopy is not null;
                 var held = DetailBytesHeld(connection, transaction);
                 evictedProposals.UnionWith(ReviewReportRetention.EvictOthers(connection, transaction, publication.ProposalId,
-                    publication.EstimatedDetailBytes, _budget, held, now));
-                overBudget = publication.EstimatedDetailBytes > _budget;
+                    estimatedBytes, _budget, held, now));
+                overBudget = estimatedBytes > _budget;
             }
             var available = !released;
             var summary = publication.Summary with { ReportId = reportId.Value, ReportDigest = publication.ManifestDigest };
             if (overBudget)
-                summary = summary with { Limitations = summary.Limitations.Concat([OverBudgetLimitation(publication.EstimatedDetailBytes, superseded || evictedProposals.Count > 0)]).ToArray() };
+                summary = summary with { Limitations = summary.Limitations.Concat([OverBudgetLimitation(estimatedBytes, superseded || deferSourceRelease || evictedProposals.Count > 0)]).ToArray() };
             var summaryJson = JsonSerializer.Serialize(summary, ReviewJson.Options);
             var provenanceJson = publication.Provenance is null ? null : JsonSerializer.Serialize(publication.Provenance, ReviewJson.Options);
             Execute(connection, transaction,
@@ -340,13 +369,13 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
             }
             if (available)
             {
-                if (publication.CopySectionsFromReportId is { } sourceReportId)
+                if (sourceToCopy is { } sourceReportId)
                 {
                     using (var bytesCommand = Command(connection, transaction, """
                         SELECT COALESCE(SUM(COALESCE(length(e.FactsJson), 0) + COALESCE(length(p.Payload), 0) + 512), 0)
                         FROM ReviewReportEvents e
                         LEFT JOIN AssessmentWordPayloads p ON p.Hash = e.PayloadHash
-                        WHERE e.ReportId = $source AND substr(e.CaseKey, 1, 1) = char(31);
+                        WHERE e.ReportId = $source AND substr(e.CaseKey, 1, 9) = char(31) || 'section:';
                         """, ("$source", sourceReportId)))
                     {
                         detailBytes = checked(detailBytes + Convert.ToInt64(bytesCommand.ExecuteScalar(), CultureInfo.InvariantCulture));
@@ -355,8 +384,13 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
                         INSERT INTO ReviewReportEvents (ReportId, CaseKey, Ordinal, FactsJson, PayloadHash)
                         SELECT $id, CaseKey, Ordinal, FactsJson, PayloadHash
                         FROM ReviewReportEvents
-                        WHERE ReportId = $source AND substr(CaseKey, 1, 1) = char(31);
+                        WHERE ReportId = $source AND substr(CaseKey, 1, 9) = char(31) || 'section:';
                         """, ("$id", reportId.Value), ("$source", sourceReportId));
+                    if (deferSourceRelease)
+                    {
+                        ReviewReportRetention.ReleaseSingle(connection, transaction, sourceReportId, now);
+                        superseded = true;
+                    }
                 }
                 else
                 {

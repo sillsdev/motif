@@ -55,18 +55,32 @@ internal static class ReviewReportRetention
             $"Report detail was released at {droppedUtc} after the Proposal decision.");
 
     // Frees the detail of the Proposal's earlier Trials so the newest keeps its own.
-    internal static bool Supersede(SqliteConnection connection, SqliteTransaction transaction, string proposalId, string droppedUtc) =>
+    internal static bool Supersede(SqliteConnection connection, SqliteTransaction transaction, string proposalId, string droppedUtc,
+        string? exceptReportId = null) =>
         Release(connection, transaction, proposalId, SupersededCode,
-            $"Report detail was released at {droppedUtc} because a newer Trial superseded this one and the review store needed the space.");
+            $"Report detail was released at {droppedUtc} because a newer Trial superseded this one and the review store needed the space.",
+            exceptReportId);
 
-    private static bool Release(SqliteConnection connection, SqliteTransaction transaction, string proposalId, string code, string message)
+    internal static void ReleaseSingle(SqliteConnection connection, SqliteTransaction transaction, string reportId, string droppedUtc)
+    {
+        ReleaseReport(connection, transaction, reportId, SupersededCode,
+            $"Report detail was released at {droppedUtc} because a newer Trial superseded this one and the review store needed the space.",
+            clearInputs: true);
+        AssessmentRetention.RemoveUnusedPayloads(connection, transaction);
+    }
+
+    private static bool Release(SqliteConnection connection, SqliteTransaction transaction, string proposalId, string code, string message,
+        string? exceptReportId = null)
     {
         var reports = new List<string>();
         using (var command = connection.CreateCommand())
         {
             command.Transaction = transaction;
-            command.CommandText = "SELECT ReportId FROM ReviewReports WHERE ProposalId=$proposal AND (DetailAvailable=1 OR InputReferencesJson != '[]');";
+            command.CommandText = exceptReportId is null
+                ? "SELECT ReportId FROM ReviewReports WHERE ProposalId=$proposal AND (DetailAvailable=1 OR InputReferencesJson != '[]');"
+                : "SELECT ReportId FROM ReviewReports WHERE ProposalId=$proposal AND ReportId != $except AND (DetailAvailable=1 OR InputReferencesJson != '[]');";
             command.Parameters.AddWithValue("$proposal", proposalId);
+            if (exceptReportId is not null) command.Parameters.AddWithValue("$except", exceptReportId);
             using var reader = command.ExecuteReader();
             while (reader.Read()) reports.Add(reader.GetString(0));
         }
