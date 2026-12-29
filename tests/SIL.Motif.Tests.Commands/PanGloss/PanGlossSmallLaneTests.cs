@@ -1,5 +1,6 @@
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Jobs;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Output;
@@ -59,6 +60,61 @@ public sealed class PanGlossSmallLaneTests : IDisposable
         Assert.False(held.IsCompleted);
         release.SetResult(0);
         await held;
+    }
+
+    [Fact]
+    public async Task ADigestDoesNotWaitForARunningBatch()
+    {
+        using var holder = new MachinePanGlossQueue(_slots);
+        var release = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var held = holder.RunAsync("corpus", (_, _) => release.Task, CancellationToken.None);
+        using var queue = new MachinePanGlossQueue(_slots);
+        using var invoker = new PanGlossInvoker(_parser, queue);
+        FakeParser.WriteGrammarDigest(_parser, new string('a', 64));
+
+        var outcome = await Wait.Bound(
+            invoker.RunAsync(new PanGlossRequest.ImportDigest(_project), "digest", CancellationToken.None),
+            "the digest ran beside the whole-corpus job");
+
+        Assert.True(outcome is PanGlossOutcome.Completed, outcome.Message);
+        Assert.False(held.IsCompleted);
+        release.SetResult(0);
+        await held;
+    }
+
+    [Fact]
+    public void OnlyReadsThatGrowWithTheCorpusAreWholeCorpusWork()
+    {
+        static IReadOnlyList<string> Lines(int count) => [.. Enumerable.Repeat("{}", count)];
+
+        Assert.All(new PanGlossRequest[]
+        {
+            new PanGlossRequest.ImportDigest(_project),
+            new PanGlossRequest.GrammarHealth(_project, "p"),
+            new PanGlossRequest.GrammarHealth(_project, "p", StoredAnalysisComparison.Off),
+            new PanGlossRequest.GenerateRequests(_project, Lines(PanGlossInvoker.SmallBatchWordLimit), "rows.jsonl"),
+        }, request => Assert.Equal(PanGlossJobClass.Small, PanGlossInvoker.JobClassFor(request)));
+        Assert.All(new PanGlossRequest[]
+        {
+            new PanGlossRequest.GrammarHealth(_project, "p", StoredAnalysisComparison.All),
+            new PanGlossRequest.GenerateRequests(_project, Lines(PanGlossInvoker.SmallBatchWordLimit + 1), "rows.jsonl"),
+        }, request => Assert.Equal(PanGlossJobClass.Batch, PanGlossInvoker.JobClassFor(request)));
+    }
+
+    [Fact]
+    public async Task AGrammarCheckThatRunsOutOfMemoryInTheSmallLaneRunsAgainAsWholeCorpusWork()
+    {
+        FakeParser.BehaveInPhasesBesideExecutable(_parser, "grammar-health",
+            new { mode = "fail", exitCode = 1, standardError = "Out of memory.\n" }, new { mode = "success" });
+        using var queue = new MachinePanGlossQueue(_slots);
+        using var invoker = new PanGlossInvoker(_parser, queue);
+        using var output = InvocationOutput.Begin(null, NoticeMode.Collect);
+
+        var outcome = await invoker.RunAsync(
+            new PanGlossRequest.GrammarHealth(_project, "p"), "check", CancellationToken.None);
+
+        Assert.True(outcome is PanGlossOutcome.Completed, outcome.Message);
+        Assert.Contains(output.Notices, notice => notice.Text.Contains("runs again in the whole-corpus lane"));
     }
 
     [Theory]

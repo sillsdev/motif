@@ -337,7 +337,7 @@ public sealed class MachinePanGlossQueueTests
             PanGlossInvoker.JobClassFor(new PanGlossRequest.Import("p.fwdata", "g.json")));
         Assert.Equal(PanGlossJobClass.Batch,
             PanGlossInvoker.JobClassFor(new PanGlossRequest.Screen("g.json", "w", "q", "r", "s")));
-        Assert.Equal(PanGlossJobClass.Batch,
+        Assert.Equal(PanGlossJobClass.Small,
             PanGlossInvoker.JobClassFor(new PanGlossRequest.GenerateRequests("g.json", ["l"], "o")));
         Assert.Equal(PanGlossJobClass.Batch,
             PanGlossInvoker.JobClassFor(new PanGlossRequest.Facts("s.json", "{}")));
