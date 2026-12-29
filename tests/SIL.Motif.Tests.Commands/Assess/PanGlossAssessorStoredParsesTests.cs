@@ -1,5 +1,5 @@
 using SIL.LCModel.Core.WritingSystems;
-using SIL.Motif.Contract;
+using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;

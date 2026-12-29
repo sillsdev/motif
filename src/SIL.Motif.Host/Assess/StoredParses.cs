@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
-using SIL.Motif.Contract;
+using SIL.Motif.Contract.Assess;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
 
