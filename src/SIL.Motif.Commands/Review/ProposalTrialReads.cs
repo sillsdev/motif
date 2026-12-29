@@ -169,7 +169,7 @@ public static class ProposalTrialReads
             TrialReviewReads.WithDroppedGrammar(new TrialReviewCommands(database, parserPath)
             {
                 Phases = phases,
-                Reads = new(() => reads.Patterns(database, ProjectWorkspaceKey.Compute(project)),
+                Reads = new(() => reads.PatternsThenRelease(database, ProjectWorkspaceKey.Compute(project)),
                     () => reads.Opinions(database, database.Project)),
             }.ProduceAsync(new ReviewProduceRequest(
                 ProjectWorkspaceKey.Compute(project), request.ProposalId, review.JobId, review.ReportId, declared,

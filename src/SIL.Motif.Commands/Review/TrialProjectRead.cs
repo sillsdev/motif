@@ -49,14 +49,17 @@ internal sealed class TrialProjectRead : IDisposable
         ? new BaselineReadLease(BaselineReadCache.Open(fwDataPath), owned: true)
         : BaselineReadScope.Open(fwDataPath);
 
+    /// <summary>The approved ambiguity patterns, loaded once.</summary>
+    internal (GuidePatternMatcher? Patterns, bool Failed) Patterns(MotifDatabase database, string projectKey) =>
+        _patterns ??= AmbiguityPatternCover.Load(database, projectKey, Baseline(database));
+
     /// <summary>
-    /// The approved ambiguity patterns, loaded once. A saved project that is the Baseline gives its opinions from the same load,
-    /// which is then released so that a long read does not hold the project.
+    /// <see cref="Patterns"/> for a caller that goes on to work without the project: a saved project that is the Baseline
+    /// gives its opinions from the same load, which is then released.
     /// </summary>
-    internal (GuidePatternMatcher? Patterns, bool Failed) Patterns(MotifDatabase database, string projectKey)
+    internal (GuidePatternMatcher? Patterns, bool Failed) PatternsThenRelease(MotifDatabase database, string projectKey)
     {
-        if (_patterns is { } held) return held;
-        var loaded = AmbiguityPatternCover.Load(database, projectKey, Baseline(database));
+        var loaded = Patterns(database, projectKey);
         if (!loaded.Failed && SavedIsBaseline(database, database.Project))
         {
             try { Opinions(database, database.Project); }
@@ -64,7 +67,6 @@ internal sealed class TrialProjectRead : IDisposable
             catch (Exception exception) when (exception is not OperationCanceledException) { }
         }
         BaselineReadScope.ReleaseActiveCache();
-        _patterns = loaded;
         return loaded;
     }
 
