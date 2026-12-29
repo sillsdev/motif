@@ -106,13 +106,15 @@ public static class MotifTextComposer
             added.Select(index => new AuthorTextParagraph(intent.Paragraphs[index].Segments)).ToArray(), ids);
         var options = new JsonSerializerOptions { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
         var kept = new JsonArray();
+        var made = creates.ToDictionary(create => create.EntityId!.Value.Value,
+            create => create.After!.Value.GetProperty("text").GetString()!, StringComparer.Ordinal);
         var named = new HashSet<string>(StringComparer.Ordinal);
         for (var at = 0; at < added.Length; at++)
         {
             var node = JsonSerializer.SerializeToNode(paragraphs[at], options)!;
             if (intent.Paragraphs[added[at]].OnWord is { } mark)
             {
-                var word = Mark(cache, intent.WritingSystem, node, mark, creates);
+                var word = Mark(cache, intent.WritingSystem, node, mark, made);
                 answers[added[at]] = word is null
                     ? answers[added[at]] with { State = MotifParagraphState.NoSuchWord }
                     : answers[added[at]] with { Word = word };
@@ -144,12 +146,10 @@ public static class MotifTextComposer
 
     // Adds the Note to the segment holding the word and says where that is; null when the paragraph lacks the word.
     private static MotifMarkedWord? Mark(LcmCache cache, string writingSystem, JsonNode paragraph, MotifWordNote mark,
-        IReadOnlyList<OperationEnvelope> creates)
+        IReadOnlyDictionary<string, string> made)
     {
         var ws = cache.WritingSystemFactory.GetWsFromStr(writingSystem);
         var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
-        var made = creates.ToDictionary(create => create.EntityId!.Value.Value,
-            create => create.After!.Value.GetProperty("text").GetString()!, StringComparer.Ordinal);
         string Form(string id) => made.TryGetValue(id, out var text) ? text
             : ((IWfiWordform)repository.GetObject(CanonicalId.Parse(id).ToGuid())).Form.get_String(ws).Text ?? "";
         var words = paragraph["segments"]!.AsArray()
