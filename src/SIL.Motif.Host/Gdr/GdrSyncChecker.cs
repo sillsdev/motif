@@ -250,7 +250,7 @@ public static class GdrSyncChecker
             .ToArray();
         var casing = LowercasePass.ForCache(cache);
         var spellings = ScriptWordIndex.Read(cache);
-        // A word the index refuses keeps its own spelling, so it reads as not measured.
+        // A word with no default spelling keeps its own, so it reads as not measured.
         var forms = examples.Select(example => example.word).Distinct(StringComparer.Ordinal).ToDictionary(word => word,
             word => (spellings.Apply([word.Normalize(NormalizationForm.FormD)]).Words.FirstOrDefault() ?? word),
             StringComparer.Ordinal);
