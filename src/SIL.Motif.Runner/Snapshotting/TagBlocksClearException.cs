@@ -3,6 +3,7 @@ using System.Linq;
 using SIL.LCModel;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Runner.Execution;
 
 namespace SIL.Motif.Runner.Snapshotting;
