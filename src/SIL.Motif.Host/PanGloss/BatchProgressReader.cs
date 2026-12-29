@@ -73,7 +73,29 @@ internal sealed class BatchProgressReader(IReadOnlyList<string> words)
         }
     }
 
-    // Parser work rank the slowest word when both words carry them, because time depends on this computer.
+    // Parser work ranks the slowest word when both words carry it, because time depends on this computer.
+    internal static ParseWordTiming? PickSlowest(ParseWordTiming? held, ParseWordTiming? candidate)
+    {
+        if (held is null) return candidate;
+        if (candidate is null) return held;
+        var (first, second) = held.ParserWork is { } heldWork && candidate.ParserWork is { } nowWork
+            ? ((double)nowWork, (double)heldWork) : (candidate.ElapsedMs, held.ElapsedMs);
+        return first > second ? candidate : held;
+    }
+
+    internal static bool IsStoppedStatus(string status) => status is "TIMEOUT" or "MEMCAP" or "CAP";
+
+    internal static int? ParserWorkColumn(string[] header) =>
+        Array.IndexOf(header, "work_steps") is var named and >= 0 ? named : null;
+
+    // The headerless layout appends parser work to the five result columns, so a 6 column row ends with it.
+    internal static long? ParserWorkOf(string[] cells, int? parserWorkColumn)
+    {
+        var column = parserWorkColumn ?? (cells.Length is 6 ? 5 : (int?)null);
+        return column is { } at && at < cells.Length &&
+            long.TryParse(cells[at], NumberStyles.None, CultureInfo.InvariantCulture, out var value) ? value : null;
+    }
+
     private bool IsSlower(double elapsed, long? work, int index)
     {
         var (first, second) = _slowest!.ParserWork is { } held && work is { } now
@@ -81,20 +103,14 @@ internal sealed class BatchProgressReader(IReadOnlyList<string> words)
         return first > second || first == second && index < (_slowestIndex ?? int.MaxValue);
     }
 
-    // The headerless layout appends the parser work to the five result columns, so a 6 column row ends with it.
-    private long? ParserWorkOf(string[] cells)
-    {
-        var column = _parserWorkColumn ?? (cells.Length is 6 ? 5 : (int?)null);
-        return column is { } at && at < cells.Length &&
-            long.TryParse(cells[at], NumberStyles.None, CultureInfo.InvariantCulture, out var value) ? value : null;
-    }
+    private long? ParserWorkOf(string[] cells) => ParserWorkOf(cells, _parserWorkColumn);
 
     private void ProcessLine(ReadOnlySpan<byte> bytes)
     {
         var cells = Encoding.UTF8.GetString(bytes).TrimEnd('\r').Split('\t');
         if (cells is ["index" or "idx", "word", ..])
         {
-            _parserWorkColumn = Array.IndexOf(cells, "work_steps") is var named and >= 0 ? named : null;
+            _parserWorkColumn = ParserWorkColumn(cells);
             return;
         }
         if (cells.Length < 3 ||
@@ -127,7 +143,7 @@ internal sealed class BatchProgressReader(IReadOnlyList<string> words)
                     _slowestIndex = index;
                 }
                 var status = cells[PanGlossInterfaceVersions.BatchTsvStatusColumn];
-                if (status is "TIMEOUT" or "MEMCAP" or "CAP")
+                if (IsStoppedStatus(status))
                     _stoppedWords[index] = new StoppedParseWord(words[index], status, elapsed) { ParserWork = work };
                 _sawRow = true;
             }
