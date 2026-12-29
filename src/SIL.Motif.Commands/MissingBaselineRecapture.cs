@@ -53,10 +53,11 @@ internal static class MissingBaselineRecapture
 
     /// <summary>Whether a refusal says a Baseline is missing, by the shape every such code shares.</summary>
     internal static bool NamesMissingBaseline(string code) =>
-        code is RefusalCodes.BaselineMissing ||
+        // A Trial's failed Before parse shares the suffix, and running it again would parse again.
+        code != RefusalCodes.TrialBaselineUnavailable && (code is RefusalCodes.BaselineMissing ||
         code.EndsWith(".no-baseline", StringComparison.Ordinal) ||
         code.EndsWith(".baseline-missing", StringComparison.Ordinal) ||
-        code.EndsWith(".baseline-unavailable", StringComparison.Ordinal);
+        code.EndsWith(".baseline-unavailable", StringComparison.Ordinal));
 
     private sealed record Attempted<T>(CommandOutcome<T>? Result, BaselineFolderMissingException? Failure) where T : class?;
 

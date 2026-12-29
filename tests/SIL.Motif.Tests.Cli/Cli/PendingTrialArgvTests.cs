@@ -258,7 +258,8 @@ public sealed partial class PendingTrialArgvTests(
         Assert.Equal("failed", json.RootElement.GetProperty("status").GetString());
         Assert.Equal("parser-killed", json.RootElement.GetProperty("failureCategory").GetString());
         Assert.Equal("assess.parser-killed", json.RootElement.GetProperty("failureCode").GetString());
-        Assert.True(string.IsNullOrWhiteSpace(result.Error), result.Error);
+        // The Before side was measured, so its progress line is there; the failure itself stays in the JSON.
+        Assert.DoesNotContain("error:", result.Error, StringComparison.Ordinal);
         Assert.Contains(json.RootElement.GetProperty("notices").EnumerateArray(), notice =>
             notice.GetProperty("kind").GetString() == "error" && !notice.GetProperty("text").GetString()!.StartsWith("error:"));
     }
