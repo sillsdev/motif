@@ -36,6 +36,16 @@ public static class MotifIssueStatuses
 /// <summary>Writes Motif issue records; one <see cref="Run{T}"/> is one unit of work.</summary>
 public static class MotifIssueWriter
 {
+    /// <summary>What a lookup says when it finds no issue; a number also says how one from the old backlog comes back.</summary>
+    public static string NotFoundMessage(string id)
+    {
+        var number = Regex.Match(id.Trim(), @"^BI-(\d{1,6})$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+        var message = $"'{id}' was not found. Use an id that issue list returns, such as BI-1.";
+        return number.Success && int.Parse(number.Groups[1].Value, CultureInfo.InvariantCulture) is > 0 and var held
+            ? $"{message} If it is from the old backlog, add it again with motif issue add --number {held}."
+            : message;
+    }
+
     /// <summary>The prefix of the Description paragraph a close adds.</summary>
     public const string ClosurePrefix = "Closure (";
 
@@ -240,7 +250,7 @@ public sealed class MotifIssueEditor
         AppendRich(Record(issue), r => r.DiscussionOA, (r, t) => r.DiscussionOA = t, paragraphs);
 
     private static MotifIssueWriteException NotFound(string id) => new(RefusalCodes.IssueNotFound,
-        $"'{id}' was not found. Use an id that issue list returns, such as BI-1.", new Dictionary<string, string> { ["itemId"] = id });
+        MotifIssueWriter.NotFoundMessage(id), new Dictionary<string, string> { ["itemId"] = id });
 
     private static string DisplayId(MotifIssueTree tree, Guid guid) => tree.All.FirstOrDefault(n => n.Guid == guid)?.DisplayId ?? guid.ToString();
 

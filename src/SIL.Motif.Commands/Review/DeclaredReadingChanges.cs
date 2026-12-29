@@ -65,7 +65,7 @@ public sealed class DeclaredReadingChanges
         var written = File.ReadAllLines(path);
         if (LostReadingCauses.Parse(written).Error is { } error) return (null, error);
         var lines = written.Where(line => !string.IsNullOrWhiteSpace(line)).ToArray();
-        return lines.Length > 0 ? (lines, null) : (null, "--expect-lost-reading names an empty file, which declares nothing.");
+        return (lines, null);
     }
 
     /// <summary>The words of a word-list file (<c>--expect-loss</c>, <c>--expect-changed</c>, <c>--expect-capped</c>, <c>--expect-gain</c>); an empty file declares nothing.</summary>

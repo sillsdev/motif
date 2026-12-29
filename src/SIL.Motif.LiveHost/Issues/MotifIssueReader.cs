@@ -303,7 +303,7 @@ public static class MotifIssueReader
                 Guid = record.Guid,
                 RawNumber = number,
                 Number = int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null,
-                Title = record.Title?.Text ?? "",
+                Title = record.Title?.Text?.Trim() ?? "",
                 Status = Text(cache, record, fields.Status),
                 RawParent = Text(cache, record, fields.Parent).Trim(),
                 Position = Text(cache, record, fields.Position).Trim(),

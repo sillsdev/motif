@@ -474,6 +474,14 @@ public sealed class ProjectPublishCommandTests : IDisposable
     }
 
     [Fact]
+    public void TheCheckGivesEachTitleWithoutTheBlankLinesOfTheFile()
+    {
+        SeedTwoIssues(out _);
+
+        Assert.Equal(["zzkepttitle BI-1", "zzparenttitle"], Check(Project).Issues.Select(issue => issue.Title).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void TheCheckRefusesIssueFieldsItCannotTrust()
     {
         var text = File.ReadAllText(Project);

@@ -76,6 +76,70 @@ public sealed class IssueWriterTests : IDisposable
             cache.DomainDataByFlid.SetString(hvo, flid, TsStringUtils.MakeString(value, cache.DefaultAnalWs)));
     }
 
+    [Fact]
+    public void ANumberTheProjectDoesNotHoldSaysHowToAddItUnderThatNumber()
+    {
+        var project = NewProject();
+        Add(project, "One");
+        const string hint = "If it is from the old backlog, add it again with motif issue add --number 12.";
+
+        Assert.All(
+            [
+                IssueCommands.Show(new ShowIssueRequest(project, V, "BI-12")),
+                IssueCommands.Link(new LinkIssueRequest(project, V, "BI-1", BlockedBy: "BI-12"), As),
+                IssueCommands.Comment(new CommentIssueRequest(project, V, "BI-12", "text"), As),
+            ],
+            outcome =>
+            {
+                Assert.Equal(RefusalCodes.IssueNotFound, outcome.Refusal!.Code);
+                Assert.EndsWith(hint, outcome.Refusal.Message, StringComparison.Ordinal);
+            });
+        Assert.DoesNotContain("old backlog", IssueCommands.Show(new ShowIssueRequest(project, V, "twelve")).Refusal!.Message,
+            StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("BI-12", null, null, null)]
+    [InlineData(null, "BI-12", null, null)]
+    [InlineData(null, null, "BI-12", null)]
+    [InlineData(null, null, null, "BI-12")]
+    public void AProposalLinkToANumberTheProjectDoesNotHoldSaysHowToAddIt(
+        string? resolves, string? blockedBy, string? foundDuring, string? followUpOf)
+    {
+        var project = NewProject();
+        using (var database = ProjectMotifDatabase.Open(project))
+        {
+            var id = CanonicalId.Mint();
+            new ProposalRepository(database).CreateDraft("plural", id,
+                $$"""{"proposalId":"{{id.Value}}","contractVersions":{},"requires":[],"operations":[]}""", "cli:test");
+        }
+
+        var outcome = ProposalMetaCommands.LinkProposal(
+            new LinkProposalRequest(project, V, "plural", resolves, blockedBy, foundDuring, followUpOf), TestActors.Person);
+
+        Assert.Equal(RefusalCodes.IssueNotFound, Code(outcome));
+        Assert.EndsWith("If it is from the old backlog, add it again with motif issue add --number 12.", outcome.Refusal!.Message,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ATitleIsReadWithoutTheBlankLinesAroundIt()
+    {
+        var project = NewProject();
+        Add(project, "One");
+        var loader = new FwDataProjectLoader();
+        using (var cache = FwDataProjectLoader.AdoptPrivateProject(loader.LoadCache(project)))
+        {
+            var issue = Assert.Single(MotifIssueReader.Read(cache).All);
+            var record = cache.ServiceLocator.GetInstance<IRnGenericRecRepository>().GetObject(issue.Guid);
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                record.Title = TsStringUtils.MakeString("\n\nOne\n", cache.DefaultAnalWs));
+            loader.Save(cache, project);
+        }
+
+        Assert.Equal("One", Show(project, "BI-1").Title);
+    }
+
     private void Renumber(string project, string id, string number)
     {
         var loader = new FwDataProjectLoader();
