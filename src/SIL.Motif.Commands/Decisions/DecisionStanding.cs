@@ -1,11 +1,7 @@
-using System.Globalization;
-using System.Text;
 using SIL.LCModel;
-using SIL.Motif.Commands.Answers;
-using SIL.Motif.Contract.Ids;
-using SIL.Motif.Contract.Model;
-using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Analysis;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Runner.Composers;
 using SIL.Motif.Runner.Operations;
 
 namespace SIL.Motif.Commands.Decisions;
@@ -39,48 +35,20 @@ internal sealed class DecisionStanding
     public static DecisionStanding Read(LcmCache cache)
     {
         var standing = new DecisionStanding(cache);
-        foreach (var note in MotifNote.All(cache)) standing.Add(note);
+        foreach (var note in MotifNote.AllParsed(cache)) standing.Add(note);
         return standing;
     }
 
     /// <summary>Whether a Note of any Source records the same word, kind, decider, time, reading and intended form.</summary>
     public bool Records(MotifDecision decision) =>
-        _recorded.Contains(Identity(MotifDecisionComposer.Note(decision))!);
-
-    /// <summary>What <see cref="Records"/> compares of a Note, or null for a Note Motif did not write.</summary>
-    public static string? Identity(string? note) => MotifNote.Fields(note) is { } field
-        ? string.Join('\n', new[] { "Word", "Decision", "Decided by", "When", "Reading", "Intended form" }
-            .Select(name => field(name) is { } value ? Clean(value) : ""))
-        : null;
-
-    /// <summary>The evaluation time as a Note writes it.</summary>
-    public static string Time(DateTimeOffset when) =>
-        when.UtcDateTime.ToString(MotifNote.TimeFormat, CultureInfo.InvariantCulture);
-
-    /// <summary>Free text on one line, so it cannot write a line of its own into a Note.</summary>
-    public static string Line(string text) => string.Create(text.Length, text, static (span, source) =>
-    {
-        for (var index = 0; index < span.Length; index++)
-            span[index] = char.IsControl(source[index]) || source[index] is '\u2028' or '\u2029' ? ' ' : source[index];
-    });
-
-    public static string Clean(string text) => text.Trim().Normalize(NormalizationForm.FormD);
-
-    public static string Morphs(ParseAnalysis reading) => string.Join("; ", reading.Morphs.Select(morph =>
-    {
-        static string Id(string name, string? id) =>
-            id is null ? "" : $"{name}={CanonicalId.FromGuid(Guid.Parse(id)).Value} ";
-        return (Id("allomorph", morph.Form) + Id("msa", morph.Msa) + Id("inflType", morph.InflType) +
-            (morph.GuessedString is { } guessed ? "guessed=" + guessed : "")).TrimEnd();
-    }));
-
-    private static string Signature(ParseAnalysis reading) => Clean(Line(Morphs(reading)));
+        _recorded.Contains(MotifNote.Identity(MotifDecisionComposer.Note(decision))!);
 
     /// <summary>A person's withdrawal in the batch, which bars every older decision about its word and reading.</summary>
     public void Bar(MotifDecision decision)
     {
         if (decision is { Decision: MotifTagKind.Withdrawn, ByAgent: false, Reading: { } reading })
-            Bar(At(Clean(Line(decision.Word)), Signature(reading)), decision.When.ToUnixTimeSeconds());
+            Bar(At(MotifNote.Clean(MotifNote.SanitizeLine(decision.Word)), MotifNote.ReadingSignature(reading)),
+                decision.When.ToUnixTimeSeconds());
     }
 
     /// <summary>Why the decision is not written, or null when it is; a written one then counts for those after it.</summary>
@@ -92,13 +60,13 @@ internal sealed class DecisionStanding
             if (status == (int)SpellingStatusStates.correct) return MotifDecisionState.PersonDecided;
             // Motif set it for a decision no older than this one, so a person has since set it back.
             return !decision.ByAgent && status != (int)SpellingStatusStates.incorrect &&
-                _spelled.TryGetValue(Clean(Line(decision.Word)), out var set) &&
+                _spelled.TryGetValue(MotifNote.Clean(MotifNote.SanitizeLine(decision.Word)), out var set) &&
                 set >= decision.When.ToUnixTimeSeconds() ? MotifDecisionState.PersonDecided : null;
         }
         if (decision.Decision is not (MotifTagKind.RightReading or MotifTagKind.WrongReading or MotifTagKind.Withdrawn) ||
             decision.Reading is not { } reading) return null;
-        var word = Clean(Line(decision.Word));
-        var signature = Signature(reading);
+        var word = MotifNote.Clean(MotifNote.SanitizeLine(decision.Word));
+        var signature = MotifNote.ReadingSignature(reading);
         var when = decision.When.ToUnixTimeSeconds();
         var known = At(word, signature);
         var decider = decision.ByAgent ? 1 : 0;
@@ -124,7 +92,8 @@ internal sealed class DecisionStanding
     /// <summary>The opinion of the person or the assistant that Motif wrote and that is unchanged, or null.</summary>
     public Opinions? Unchanged(string word, ParseAnalysis reading, bool byAgent, ICmAgent? agent, IWfiAnalysis analysis)
     {
-        if (agent is null || At(Clean(Line(word)), Signature(reading)).Written[byAgent ? 1 : 0] is not { } last)
+        if (agent is null || At(MotifNote.Clean(MotifNote.SanitizeLine(word)), MotifNote.ReadingSignature(reading))
+                .Written[byAgent ? 1 : 0] is not { } last)
             return null;
         var opinion = analysis.GetAgentOpinion(agent);
         return opinion != Opinions.noopinion && opinion == Opinion(last.Kind) ? opinion : null;
@@ -168,24 +137,19 @@ internal sealed class DecisionStanding
             .Where(held => held.Item2 != Opinions.noopinion)];
     }
 
-    // The first line of each name is the one Motif wrote; no free text can start a line.
-    private void Add(string? note)
+    private void Add(ParsedMotifNote parsed)
     {
-        if (MotifNote.Fields(note) is not { } Field) return;
-        _recorded.Add(Identity(note)!);
-        var kind = Enum.GetValues<MotifTagKind>().Cast<MotifTagKind?>()
-            .SingleOrDefault(item => MotifTags.NameOf(item!.Value) == Field("Decision"));
-        if (kind is null || Field("Word") is not { } word ||
-            MotifNote.Time(Field("When")) is not { } time) return;
-        var byAgent = Field("Decided by") == "an agent";
+        _recorded.Add(parsed.IdentityKey());
+        if (parsed.Decision is not { } kind || parsed.Word is not { } word || parsed.When is not { } time) return;
         var when = time.ToUnixTimeSeconds();
-        if (kind == MotifTagKind.Misspelled && !byAgent && !(_spelled.GetValueOrDefault(Clean(word), when) > when))
-            _spelled[Clean(word)] = when;
-        if (Field("Reading") is not { } reading) return;
-        var known = At(Clean(word), Clean(reading));
-        var decider = byAgent ? 1 : 0;
-        Keep(ref known.Newest[decider], new(when, kind.Value));
-        Keep(ref known.Written[decider], new(when, kind.Value));
-        if (kind == MotifTagKind.Withdrawn && !byAgent) Bar(known, when);
+        var cleanedWord = MotifNote.Clean(word);
+        if (kind == MotifTagKind.Misspelled && !parsed.ByAgent && !(_spelled.GetValueOrDefault(cleanedWord, when) > when))
+            _spelled[cleanedWord] = when;
+        if (parsed.Reading is not { } reading) return;
+        var known = At(cleanedWord, MotifNote.Clean(reading));
+        var decider = parsed.ByAgent ? 1 : 0;
+        Keep(ref known.Newest[decider], new(when, kind));
+        Keep(ref known.Written[decider], new(when, kind));
+        if (kind == MotifTagKind.Withdrawn && !parsed.ByAgent) Bar(known, when);
     }
 }

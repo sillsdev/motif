@@ -11,7 +11,6 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
-using SIL.Motif.LiveHost.HumanJudgments;
 using SIL.Motif.Model.Snapshot;
 using SIL.Motif.Projection.HumanJudgments;
 using SIL.Motif.Runner.Operations;
@@ -359,8 +358,8 @@ public sealed class HumanJudgmentReaderTests : IDisposable
         using (var wrongType = NewLangProjFixture.CreateCache(Path.Combine(_root, "wrong-type")))
         {
             AddIdField(wrongType);
-            AddField(wrongType, "RnGenericRec", HumanJudgmentFieldDefinition.InternalName,
-                CellarPropertyType.Integer, WritingSystemServices.kwsAnal, HumanJudgmentFieldDefinition.UserLabel);
+            AddField(wrongType, "RnGenericRec", HumanJudgmentFieldSchema.DataFieldName,
+                CellarPropertyType.Integer, WritingSystemServices.kwsAnal, HumanJudgmentFieldSchema.DataUserLabel);
             Assert.Equal(HumanJudgmentFieldCapability.Incompatible,
                 HumanJudgmentReader.Read(wrongType).Capability);
         }
@@ -368,8 +367,8 @@ public sealed class HumanJudgmentReaderTests : IDisposable
         using (var wrongWritingSystem = NewLangProjFixture.CreateCache(Path.Combine(_root, "wrong-ws")))
         {
             AddIdField(wrongWritingSystem);
-            AddField(wrongWritingSystem, "RnGenericRec", HumanJudgmentFieldDefinition.InternalName,
-                CellarPropertyType.String, WritingSystemServices.kwsVern, HumanJudgmentFieldDefinition.UserLabel);
+            AddField(wrongWritingSystem, "RnGenericRec", HumanJudgmentFieldSchema.DataFieldName,
+                CellarPropertyType.String, WritingSystemServices.kwsVern, HumanJudgmentFieldSchema.DataUserLabel);
             Assert.Equal(HumanJudgmentFieldCapability.Incompatible,
                 HumanJudgmentReader.Read(wrongWritingSystem).Capability);
         }
@@ -377,10 +376,10 @@ public sealed class HumanJudgmentReaderTests : IDisposable
         using (var ambiguous = NewLangProjFixture.CreateCache(Path.Combine(_root, "ambiguous")))
         {
             AddIdField(ambiguous);
-            AddField(ambiguous, "RnGenericRec", HumanJudgmentFieldDefinition.InternalName,
-                CellarPropertyType.String, WritingSystemServices.kwsAnal, HumanJudgmentFieldDefinition.UserLabel);
-            AddField(ambiguous, "LexEntry", HumanJudgmentFieldDefinition.InternalName,
-                CellarPropertyType.String, WritingSystemServices.kwsAnal, HumanJudgmentFieldDefinition.UserLabel);
+            AddField(ambiguous, "RnGenericRec", HumanJudgmentFieldSchema.DataFieldName,
+                CellarPropertyType.String, WritingSystemServices.kwsAnal, HumanJudgmentFieldSchema.DataUserLabel);
+            AddField(ambiguous, "LexEntry", HumanJudgmentFieldSchema.DataFieldName,
+                CellarPropertyType.String, WritingSystemServices.kwsAnal, HumanJudgmentFieldSchema.DataUserLabel);
             Assert.Equal(HumanJudgmentFieldCapability.Ambiguous,
                 HumanJudgmentReader.Read(ambiguous).Capability);
         }
@@ -393,7 +392,7 @@ public sealed class HumanJudgmentReaderTests : IDisposable
         using (var cache = NewLangProjFixture.CreateCache(_root))
         {
             AddField(cache, "RnGenericRec", "OtherInternalName", CellarPropertyType.String,
-                WritingSystemServices.kwsAnal, HumanJudgmentFieldDefinition.UserLabel);
+                WritingSystemServices.kwsAnal, HumanJudgmentFieldSchema.DataUserLabel);
             Assert.Equal(HumanJudgmentFieldCapability.Missing,
                 HumanJudgmentFieldResolver.Resolve(cache).Capability);
 
@@ -421,8 +420,8 @@ public sealed class HumanJudgmentReaderTests : IDisposable
     }
 
     private static void AddIdField(LcmCache cache) => AddField(cache, "RnGenericRec",
-        HumanJudgmentFieldDefinition.IdInternalName, CellarPropertyType.String, WritingSystemServices.kwsAnal,
-        HumanJudgmentFieldDefinition.IdUserLabel);
+        HumanJudgmentFieldSchema.IdFieldName, CellarPropertyType.String, WritingSystemServices.kwsAnal,
+        HumanJudgmentFieldSchema.IdUserLabel);
 
     private static void AddField(
         LcmCache cache, string ownerClass, string name, CellarPropertyType type, int selector, string label)

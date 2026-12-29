@@ -84,7 +84,7 @@ public static partial class WordDecisionCommands
                 found.Add(new(MotifTags.SlugOf(row.Decision == "approve"
                         ? MotifTagKind.RightReading : MotifTagKind.WrongReading),
                     row.Form, By(row.Agent), Time(recorded), reading, null, row.Rationale,
-                    reading is not null && onlyReading.Contains(DecisionStanding.Clean(row.Form))));
+                    reading is not null && onlyReading.Contains(MotifNote.Clean(row.Form))));
             }
 
             var unreadSources = new List<string>();
@@ -93,7 +93,7 @@ public static partial class WordDecisionCommands
             var without = 0;
             foreach (var row in found)
             {
-                var sentence = row.Sure ? picked.GetValueOrDefault(DecisionStanding.Clean(row.Word)) : null;
+                var sentence = row.Sure ? picked.GetValueOrDefault(MotifNote.Clean(row.Word)) : null;
                 if (sentence is null && row.Kind is not ("name" or "loan")) without++;
                 lines.Add(WordDecisionFile.Write(row.Kind, row.Word, row.By, row.When, row.Reading, row.Intended,
                     row.Reason, sentence));
@@ -136,10 +136,10 @@ public static partial class WordDecisionCommands
         if (!evidence.Succeeded) return only;
         var parsed = evidence.Value!.EffectiveWords
             .Where(word => word.Morphology is { Capped: false, TimedOut: false, Analyses.Count: 1 })
-            .GroupBy(word => DecisionStanding.Clean(word.Word), StringComparer.Ordinal)
+            .GroupBy(word => MotifNote.Clean(word.Word), StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First().Morphology!.Analyses[0], StringComparer.Ordinal);
         static string? Id(string? id) => WordDecisionFile.Guid(id, out var guid) ? guid : id;
-        foreach (var word in opinions.GroupBy(row => DecisionStanding.Clean(row.Form), StringComparer.Ordinal))
+        foreach (var word in opinions.GroupBy(row => MotifNote.Clean(row.Form), StringComparer.Ordinal))
         {
             var signatures = word.Select(row => row.Signature).Distinct(StringComparer.Ordinal).ToArray();
             if (signatures.Length != 1 || !parsed.TryGetValue(word.Key, out var parse)) continue;
@@ -177,6 +177,6 @@ public static partial class WordDecisionCommands
             SourceSentences.Read(project, SourceList.Read(cache), unread), SourceApprovals.Tokeniser(cache)));
     }
 
-    private static string Time(string recordedUtc) => DecisionStanding.Time(
+    private static string Time(string recordedUtc) => MotifNote.FormatTime(
         DateTimeOffset.Parse(recordedUtc, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal));
 }

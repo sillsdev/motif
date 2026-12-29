@@ -1,0 +1,1 @@
+- Consolidated word-decision Note formatting, parsing, identity/ownership comparison, reading signatures, and Decisions Text lookup into `MotifNote`, and moved reserved `RnGenericRec` human-judgment custom-field names and metadata checks into `HumanJudgmentFieldSchema`.

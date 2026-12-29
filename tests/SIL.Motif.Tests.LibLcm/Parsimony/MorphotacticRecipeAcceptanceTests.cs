@@ -28,7 +28,6 @@ using SIL.Motif.Host.Parser;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Store;
 using SIL.Motif.LiveHost.Baselines;
-using SIL.Motif.LiveHost.HumanJudgments;
 using SIL.Motif.Model.Snapshot;
 using SIL.Motif.Model.DryRun;
 using SIL.Motif.Runner.DryRun;
@@ -648,7 +647,7 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
 
     private static void EnsureReservedField(LcmCache cache)
     {
-        if (HumanJudgmentFieldDefinition.Inspect(cache).State == HumanJudgmentFieldState.Missing)
+        if (HumanJudgmentFieldSchema.Inspect(cache).State == HumanJudgmentFieldState.Missing)
             NotebookJudgmentFixture.InitializeReservedField(cache);
     }
 

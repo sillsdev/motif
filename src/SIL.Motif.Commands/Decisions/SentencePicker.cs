@@ -1,4 +1,5 @@
 using SIL.Motif.Host.Corpus;
+using SIL.Motif.Runner.Operations;
 
 namespace SIL.Motif.Commands.Decisions;
 
@@ -13,18 +14,18 @@ internal static class SentencePicker
 
     /// <summary>
     /// For each word that a sentence holds in exactly that form, the first such sentence of ordinary length, or
-    /// else the first of any length. Words are compared as <see cref="DecisionStanding.Clean"/> gives them.
+    /// else the first of any length. Words are compared as <see cref="MotifNote.Clean"/> gives them.
     /// </summary>
     public static IReadOnlyDictionary<string, SourceSentence> Pick(IEnumerable<string> words,
         IEnumerable<SourceSentence> sentences, IWordTokeniser tokeniser)
     {
-        var wanted = words.Select(DecisionStanding.Clean).ToHashSet(StringComparer.Ordinal);
+        var wanted = words.Select(MotifNote.Clean).ToHashSet(StringComparer.Ordinal);
         var picked = new Dictionary<string, SourceSentence>(StringComparer.Ordinal);
         var other = new Dictionary<string, SourceSentence>(StringComparer.Ordinal);
         if (wanted.Count == 0) return picked;
         foreach (var sentence in sentences)
         {
-            var tokens = tokeniser.Tokenise(sentence.Text).Select(DecisionStanding.Clean).ToArray();
+            var tokens = tokeniser.Tokenise(sentence.Text).Select(MotifNote.Clean).ToArray();
             var ordinary = tokens.Length is >= FewestWords and <= MostWords;
             foreach (var token in tokens)
             {

@@ -109,7 +109,7 @@ public static class ProjectInitializationCommand
         try
         {
             namesNoParser = NamesNoParser(cache);
-            initialInspection = HumanJudgmentFieldDefinition.Inspect(cache);
+            initialInspection = HumanJudgmentFieldSchema.Inspect(cache);
             initialIssueState = MotifIssueSchema.Inspect(cache);
         }
         catch (Exception exception) when (exception is not ProjectWritingSystemsUnavailableException ||
@@ -220,7 +220,7 @@ public static class ProjectInitializationCommand
         try
         {
             FwDataProjectLoader.RequireProjectPath(cache, projectPath);
-            HumanJudgmentFieldDefinition.CreateDefinition(cache);
+            HumanJudgmentFieldSchema.CreateMissing(cache);
             MotifIssueSchema.Create(cache);
             if (namesNoParser) SetHermitCrab(cache);
             listsAdded = FieldWorksTemplate.MissingLists(cache);
@@ -325,7 +325,7 @@ public static class ProjectInitializationCommand
             hasDomains = FieldWorksTemplate.HasSemanticDomains(verifiedCache);
             listsMissing = FieldWorksTemplate.MissingLists(verifiedCache).Count > 0 || (addingDomains && !hasDomains);
             parserWarning = ParserWarning(verifiedCache, projectPath);
-            inspection = HumanJudgmentFieldDefinition.Inspect(verifiedCache);
+            inspection = HumanJudgmentFieldSchema.Inspect(verifiedCache);
             issueState = MotifIssueSchema.Inspect(verifiedCache);
         }
         catch (Exception exception)
@@ -404,13 +404,13 @@ public static class ProjectInitializationCommand
                 ProjectInitializationRecovery.RestoreStep(Path.GetFileName(projectPath), Path.GetFileName(recoveryCopyPath));
         if (inspection.State == HumanJudgmentFieldState.OldFormat)
             return Refused("judgment.old-format", FailureReason.Refused,
-                SIL.Motif.Projection.HumanJudgments.HumanJudgmentFieldResolver.OldFormatMessage + recoveryMessage,
+                HumanJudgmentFieldSchema.OldFormatMessage + recoveryMessage,
                 ("fwDataPath", projectPath), ("definitions", definitions), ("recoveryCopyPath", recoveryCopyPath));
 
         if (inspection.State == HumanJudgmentFieldState.Ambiguous)
             return Refused("judgment.field-ambiguous", FailureReason.Refused,
-                "The project has multiple definitions named " + HumanJudgmentFieldDefinition.InternalName + " or " +
-                HumanJudgmentFieldDefinition.IdInternalName + ": " + definitions +
+                "The project has multiple definitions named " + HumanJudgmentFieldSchema.DataFieldName + " or " +
+                HumanJudgmentFieldSchema.IdFieldName + ": " + definitions +
                 ". Resolve this schema conflict in FieldWorks before rerunning project initialization." + recoveryMessage,
                 ("fwDataPath", projectPath), ("definitions", definitions), ("recoveryCopyPath", recoveryCopyPath));
 
@@ -421,7 +421,7 @@ public static class ProjectInitializationCommand
             ("fwDataPath", projectPath), ("definitions", definitions), ("recoveryCopyPath", recoveryCopyPath));
     }
 
-    private static readonly string InstalledDefinitionNames = HumanJudgmentFieldDefinition.AllInternalNames + ", " +
+    private static readonly string InstalledDefinitionNames = HumanJudgmentFieldSchema.AllInternalNames + ", " +
         string.Join(", ", MotifIssueSchema.Fields.Select(field => field.Name));
 
     private static CommandOutcome<ProjectInitializationResponse> IssueSchemaRefusal(

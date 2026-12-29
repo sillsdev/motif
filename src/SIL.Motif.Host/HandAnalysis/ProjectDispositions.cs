@@ -75,23 +75,21 @@ public static class ProjectDispositions
         var agents = new Dictionary<string, Said>(StringComparer.Ordinal);
         var notes = withHistory ? new Dictionary<string, List<Said>>(StringComparer.Ordinal) : null;
         var order = 0;
-        foreach (var note in MotifNote.All(cache))
+        foreach (var parsed in MotifNote.AllParsed(cache))
         {
-            if (MotifNote.Fields(note) is not { } field || field("Word") is not { } word ||
-                MotifNote.Time(field("When")) is not { } time) continue;
-            var decision = field("Decision");
-            var withdrawn = decision == MotifTags.NameOf(MotifTagKind.Withdrawn);
-            var category = CategoryOf(decision);
+            if (parsed.Word is not { } word || parsed.When is not { } time) continue;
+            var withdrawn = parsed.Decision == MotifTagKind.Withdrawn;
+            var category = CategoryOf(parsed.Decision);
             // A withdrawal that names a reading takes back that evaluation only.
-            if (category is null && (!withdrawn || field("Reading") is not null)) continue;
-            var byAgent = field("Decided by") == "an agent";
+            if (category is null && (!withdrawn || parsed.Reading is not null)) continue;
+            var byAgent = parsed.ByAgent;
             var key = WordTypeKey.Of(word);
-            var whenText = field("When")!;
-            var reason = field("Reason");
+            var whenText = parsed.WhenText!;
+            var reason = parsed.Reason;
             var said = new Said(time.ToUnixTimeSeconds(), order++, withdrawn ? null : new(key, word,
                 DispositionCategories.Wire(category!.Value),
                 reason ?? "Recorded in the project on " + whenText + ".",
-                field("Intended form"), byAgent, whenText), whenText, reason, byAgent);
+                parsed.IntendedForm, byAgent, whenText), whenText, reason, byAgent);
             Keep(byAgent ? agents : people, key, said);
             if (notes is not null)
             {
@@ -197,13 +195,15 @@ public static class ProjectDispositions
         return (cleared, overridden);
     }
 
-    private static DispositionCategory? CategoryOf(string? decision) =>
-        decision == MotifTags.NameOf(MotifTagKind.Misspelled) ? DispositionCategory.Misspelling
-        : decision == MotifTags.NameOf(MotifTagKind.ForeignWord) ? DispositionCategory.OtherLanguage
-        : decision == MotifTags.NameOf(MotifTagKind.Abbreviation) ? DispositionCategory.Abbreviation
-        : decision == MotifTags.NameOf(MotifTagKind.Numeral) ? DispositionCategory.Numeral
-        : decision == MotifTags.NameOf(MotifTagKind.NonWord) ? DispositionCategory.NonWord
-        : null;
+    private static DispositionCategory? CategoryOf(MotifTagKind? decision) => decision switch
+    {
+        MotifTagKind.Misspelled => DispositionCategory.Misspelling,
+        MotifTagKind.ForeignWord => DispositionCategory.OtherLanguage,
+        MotifTagKind.Abbreviation => DispositionCategory.Abbreviation,
+        MotifTagKind.Numeral => DispositionCategory.Numeral,
+        MotifTagKind.NonWord => DispositionCategory.NonWord,
+        _ => null,
+    };
 
     private static void Keep(Dictionary<string, Said> newest, string key, Said said)
     {

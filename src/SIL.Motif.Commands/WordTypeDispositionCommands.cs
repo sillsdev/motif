@@ -138,7 +138,7 @@ public static class WordTypeDispositionCommands
                         var status = held is null ? "recorded" : "replaced";
                         var shownNew = new WordTypeDisposition(entry.Key, entry.Form, entry.Wire, entry.Evidence,
                             entry.Intended?.Normalize(System.Text.NormalizationForm.FormD), recordedBy,
-                            DecisionStanding.Time(when));
+                            MotifNote.FormatTime(when));
                         pending.Add(new(entry.Form, entry.Key, status, shownNew));
                         decisions.Add(Decision(entry.Category, entry.Form, entry.Intended, entry.Evidence, byAgent, when, source));
                     }
@@ -534,7 +534,7 @@ public static class WordTypeDispositionCommands
         "sha256:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new[]
         {
             slug, WordTypeKey.Of(form), intended is null ? null : WordTypeKey.Of(intended),
-            byAgent ? "agent" : "person", DecisionStanding.Time(when), evidence,
+            byAgent ? "agent" : "person", MotifNote.FormatTime(when), evidence,
         })))).ToLowerInvariant();
 
     private static string MergeEvidence(string standing, string incoming, out bool added)

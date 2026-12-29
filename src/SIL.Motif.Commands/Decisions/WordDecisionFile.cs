@@ -139,8 +139,8 @@ internal static class WordDecisionFile
         DateTimeOffset when) => "sha256:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
         JsonSerializer.Serialize(new[]
         {
-            kind, DecisionStanding.Clean(word), reading is null ? null : DecisionStanding.Morphs(reading),
-            Blank(intended) is { } form ? DecisionStanding.Clean(form) : null, by, DecisionStanding.Time(when),
+            kind, MotifNote.Clean(word), reading is null ? null : MotifNote.FormatReading(reading),
+            Blank(intended) is { } form ? MotifNote.Clean(form) : null, by, MotifNote.FormatTime(when),
         })))).ToLowerInvariant();
 
     private static string? Blank(string? text) => string.IsNullOrWhiteSpace(text) ? null : text;

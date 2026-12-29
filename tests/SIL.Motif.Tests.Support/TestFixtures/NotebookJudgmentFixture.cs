@@ -3,7 +3,7 @@ using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Core.Text;
 using SIL.Motif.Contract.HumanJudgments;
 using SIL.LCModel.Infrastructure;
-using SIL.Motif.LiveHost.HumanJudgments;
+using SIL.Motif.Runner.Operations;
 
 namespace SIL.Motif.Tests.TestFixtures;
 
@@ -11,7 +11,7 @@ public static class NotebookJudgmentFixture
 {
     public static int InitializeReservedField(LcmCache cache)
     {
-        HumanJudgmentFieldDefinition.CreateDefinition(cache);
+        HumanJudgmentFieldSchema.CreateMissing(cache);
         return FindReservedField(cache);
     }
 
@@ -19,14 +19,14 @@ public static class NotebookJudgmentFixture
     {
         var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
         return metadata.GetFieldIds()
-            .Single(flid => metadata.GetFieldName(flid) == HumanJudgmentFieldDefinition.InternalName);
+            .Single(flid => metadata.GetFieldName(flid) == HumanJudgmentFieldSchema.DataFieldName);
     }
 
     public static int FindIdField(LcmCache cache)
     {
         var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
         return metadata.GetFieldIds()
-            .Single(flid => metadata.GetFieldName(flid) == HumanJudgmentFieldDefinition.IdInternalName);
+            .Single(flid => metadata.GetFieldName(flid) == HumanJudgmentFieldSchema.IdFieldName);
     }
 
     /// <summary>Adds a record shaped as the composers shape it: title, sentence and reason paragraphs, data, ID.</summary>

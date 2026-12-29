@@ -18,7 +18,6 @@ using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
-using SIL.Motif.LiveHost.HumanJudgments;
 using SIL.Motif.LiveHost.Issues;
 using SIL.Motif.Runner.Apply;
 using SIL.Motif.Runner.AppliedLog;
@@ -301,7 +300,7 @@ public sealed class ProjectPublishCommandTests : IDisposable
     {
         using (var cache = FwDataProjectLoader.AdoptPrivateProject(new FwDataProjectLoader().LoadCache(Project)))
         {
-            HumanJudgmentFieldDefinition.CreateDefinition(cache);
+            HumanJudgmentFieldSchema.CreateMissing(cache);
             new FwDataProjectLoader().Save(cache, Project);
         }
         Edit((cache, _) =>
@@ -314,7 +313,7 @@ public sealed class ProjectPublishCommandTests : IDisposable
             var record = cache.ServiceLocator.GetInstance<IRnGenericRecFactory>().Create(Guid.NewGuid());
             cache.LangProject.ResearchNotebookOA.RecordsOC.Add(record);
             var field = cache.MetaDataCacheAccessor.GetFieldId(
-                "RnGenericRec", HumanJudgmentFieldDefinition.InternalName, false);
+                "RnGenericRec", HumanJudgmentFieldSchema.DataFieldName, false);
             cache.DomainDataByFlid.SetString(record.Hvo, field, Ts(cache, """{"actor":{"name":"zzactor"}}"""));
         });
 

@@ -152,17 +152,13 @@ public static class MotifDecisionComposer
         CanonicalId TextId(string source, int number) => MotifTextComposer.TextIdentity(source, number);
         bool Exists(CanonicalId id) => repository.IsValidObjectId(id.ToGuid());
 
-        // Every number is looked at, well past any Text a project could hold, so a gap hides nothing after it.
-        var most = cache.ServiceLocator.GetInstance<ITextRepository>().Count + writtenTexts.Count + 1000;
         var texts = decisions.Select(Of).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToDictionary(
             source => source,
-            source => Enumerable.Range(1, most)
-                .Where(number => Exists(TextId(source, number)) || writtenTexts.Contains(TextId(source, number)))
-                .ToArray(),
+            source => MotifNote.FindDecisionsTexts(source, cache, writtenTexts).Select(slot => slot.Number).ToArray(),
             StringComparer.Ordinal);
 
         var standing = DecisionStanding.Read(cache);
-        var recordedBefore = (intent.NotesBefore ?? []).Select(DecisionStanding.Identity).OfType<string>()
+        var recordedBefore = (intent.NotesBefore ?? []).Select(MotifNote.Identity).OfType<string>()
             .ToHashSet(StringComparer.Ordinal);
         var recording = new Dictionary<string, int>(StringComparer.Ordinal);
         var equal = new List<(int Index, int Recording)>();
@@ -201,11 +197,11 @@ public static class MotifDecisionComposer
             else if (!decision.AnySource)
             {
                 fresh.Add(index);
-                if (!unwritable.Contains(index)) recording.TryAdd(DecisionStanding.Identity(Note(decision))!, index);
+                if (!unwritable.Contains(index)) recording.TryAdd(MotifNote.Identity(Note(decision))!, index);
             }
             else if (standing.Records(decision))
                 answers[index] = new(decision.Key, MotifDecisionState.AlreadyThere, "a Motif Text already records it");
-            else if (DecisionStanding.Identity(Note(decision))! is var identity && recordedBefore.Contains(identity))
+            else if (MotifNote.Identity(Note(decision))! is var identity && recordedBefore.Contains(identity))
                 answers[index] = new(decision.Key, MotifDecisionState.Gone);
             else if (recording.TryGetValue(identity, out var other)) equal.Add((index, other));
             else
@@ -262,7 +258,7 @@ public static class MotifDecisionComposer
         {
             var decision = decisions[index];
             var held = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().TryGetObject(
-                TsStringUtils.MakeString(DecisionStanding.Clean(decision.Word), vernacular), out var found) ? found : null;
+                TsStringUtils.MakeString(MotifNote.Clean(decision.Word), vernacular), out var found) ? found : null;
             if (standing.Judge(decision, held) is not { } state) continue;
             answers[index] = new(decision.Key, state, state == MotifDecisionState.Outdated
                 ? "a newer decision stands" : "a person decided otherwise in FieldWorks");
@@ -270,7 +266,7 @@ public static class MotifDecisionComposer
         }
         MotifWordCount[] Words(MotifDecisionState state) => [.. Enumerable.Range(0, decisions.Length)
             .Where(index => answers[index]?.State == state)
-            .GroupBy(index => DecisionStanding.Clean(decisions[index].Word), StringComparer.Ordinal)
+            .GroupBy(index => MotifNote.Clean(decisions[index].Word), StringComparer.Ordinal)
             .Select(group => new MotifWordCount(group.Key, group.Count()))];
         foreach (var (state, said) in new[]
                  {
@@ -408,7 +404,7 @@ public static class MotifDecisionComposer
         // The decided word's wordform, which a sentence that capitalizes the word does not hold.
         CanonicalId Decided(int index)
         {
-            var form = DecisionStanding.Clean(decisions[index].Word);
+            var form = MotifNote.Clean(decisions[index].Word);
             return wordforms.TryGetObject(TsStringUtils.MakeString(form, ws), out var found)
                 ? CanonicalId.FromGuid(found.Guid) : AuthorWordformComposer.IdentityOf(tag, form);
         }
@@ -419,7 +415,7 @@ public static class MotifDecisionComposer
             var id = Decided(index);
             if (Held(id) is not null) return [];
             foreach (var create in AuthorWordformComposer.Build(cache,
-                         new AuthorWordformIntent(DecisionStanding.Clean(decisions[index].Word), writingSystem)))
+                         new AuthorWordformIntent(MotifNote.Clean(decisions[index].Word), writingSystem)))
                 if (seen.Add(create.OperationId)) operations.Add(create);
             return [new OperationDependency(AuthorWordformComposer.OperationIdOf(id))];
         }
@@ -444,7 +440,7 @@ public static class MotifDecisionComposer
                 Reading: not null,
             })
             .GroupBy(item => (Wordform: Decided(item.Index),
-                Signature: DecisionStanding.Morphs(decisions[item.Index].Reading!)));
+                Signature: MotifNote.FormatReading(decisions[item.Index].Reading!)));
         foreach (var group in readings)
         {
             var first = group.First().Index;
@@ -511,7 +507,7 @@ public static class MotifDecisionComposer
                         if (theirs == Opinions.noopinion || theirs == (approves ? Opinions.approves : Opinions.disapproves))
                             continue;
                         if (standing.Unchanged(word, reading, true, assistant, analysis) is null)
-                            disagreeing.Add((newestAt[false], DecisionStanding.Clean(word)));
+                            disagreeing.Add((newestAt[false], MotifNote.Clean(word)));
                         else TakeBackFrom(analysis, byAgent: true);
                     }
                 var member = approves ? HumanEvaluationPayload.Approves : HumanEvaluationPayload.Disapproves;
@@ -534,7 +530,7 @@ public static class MotifDecisionComposer
     {
         var tagId = MotifTags.IdOf(decision.Decision!.Value);
         string Lower(string text) => casing.ToLower(text).Normalize(NormalizationForm.FormD);
-        var word = Lower(DecisionStanding.Clean(decision.Word));
+        var word = Lower(MotifNote.Clean(decision.Word));
         return tags.Any(tag => tag.TagRA?.Guid == tagId &&
             tag.BeginSegmentRA.AnalysesRS.Skip(tag.BeginAnalysisIndex)
                 .Take(tag.EndAnalysisIndex - tag.BeginAnalysisIndex + 1)
@@ -556,32 +552,22 @@ public static class MotifDecisionComposer
 
     private static MotifTextParagraph Paragraph(MotifDecision decision)
     {
-        var word = DecisionStanding.Clean(decision.Word);
+        var word = MotifNote.Clean(decision.Word);
         var inSentence = !string.IsNullOrWhiteSpace(decision.Sentence);
-        return new(decision.Key, [new AuthorTextSegment(inSentence ? DecisionStanding.Clean(decision.Sentence!) : word)],
+        return new(decision.Key, [new AuthorTextSegment(inSentence ? MotifNote.Clean(decision.Sentence!) : word)],
             new MotifWordNote(word, inSentence ? decision.Occurrence : 0, Note(decision)));
     }
 
     // The fixed form Motif reads back; it says who decided, so a person sees that in FieldWorks.
-    internal static string Note(MotifDecision decision)
-    {
-        var lines = new List<string>
-        {
-            MotifNote.FirstLine,
-            "Word: " + DecisionStanding.Line(decision.Word),
-            "Decision: " + MotifTags.NameOf(decision.Decision!.Value),
-            "Decided by: " + (decision.ByAgent ? "an agent" : "a person"),
-            "When: " + DecisionStanding.Time(decision.When),
-        };
-        if (decision.Reading is { } reading)
-            lines.Add("Reading: " + DecisionStanding.Line(DecisionStanding.Morphs(reading)));
-        if (decision is { Decision: MotifTagKind.Withdrawn, Reading: not null })
-            lines.Add("Takes back: Motif's evaluation of this reading, if it still stands");
-        if (decision.IntendedForm is { } form) lines.Add("Intended form: " + DecisionStanding.Line(form));
-        if (decision.Reason is { } reason) lines.Add("Reason: " + DecisionStanding.Line(reason));
-        if (decision.Place is { } place) lines.Add("Place: " + DecisionStanding.Line(place));
-        if (decision.Sentence is not null)
-            lines.Add("Sentence: " + (decision.SentencePicked ? "picked by Motif" : "read by the decider"));
-        return string.Join('\n', lines);
-    }
+    internal static string Note(MotifDecision decision) => MotifNote.Format(new MotifNoteEntry(
+        decision.Word,
+        decision.Decision!.Value,
+        decision.ByAgent,
+        decision.When,
+        decision.Reading,
+        decision.IntendedForm,
+        decision.Reason,
+        decision.Place,
+        decision.Sentence is not null,
+        decision.SentencePicked));
 }
