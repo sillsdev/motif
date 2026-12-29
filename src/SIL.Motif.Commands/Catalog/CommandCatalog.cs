@@ -968,7 +968,10 @@ public static class CommandCatalog
             ExposeAsAgentTool = false,
             Cli = CliCommandMetadata.FromSyntax("Project", "store", new CliCommandSyntax(
                 "store restore-point",
-                [CliCommandSyntax.Opt("project", "<fwdata>", required: true)])),
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Flag("drop-issue-changes", acceptsExplicitBool: true),
+                ])),
         },
         new CommandDescriptor("project word-forming", typeof(ProjectWordFormingRequest),
             typeof(ProjectWordFormingResponse), CommandSurface.Developer, AgentClass.Draft)

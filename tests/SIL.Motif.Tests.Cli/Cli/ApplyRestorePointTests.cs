@@ -1,10 +1,12 @@
 using SIL.Motif.Host.LcmUtils;
 using System.Security.Cryptography;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host.Store;
+using SIL.Motif.LiveHost.Issues;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
@@ -139,6 +141,198 @@ public sealed class ApplyRestorePointTests(PristineProjectFixture pristine) : Ap
 
         Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.StoreRestorePointStale, restored.Refusal!.Code);
         Assert.Equal(edited, SHA256.HashData(File.ReadAllBytes(_fwDataPath)));
+    }
+
+    [Fact]
+    public void ARestoreAfterOnlyIssueWritesIsRefusedUnderItsOwnCodeAndChangesNothing()
+    {
+        ApplyOneWithIssues("restore-point-issue");
+        AddIssue("First");
+        AddIssue("Second");
+        var written = SHA256.HashData(File.ReadAllBytes(_fwDataPath));
+
+        var restored = ApplyRestorePoint.Restore(new StoreRestorePointRequest(_fwDataPath));
+
+        Assert.Equal("store.restore-point-issue-changes", restored.Refusal?.Code);
+        Assert.Equal(written, SHA256.HashData(File.ReadAllBytes(_fwDataPath)));
+        Assert.Single(ApplyRestorePoint.ListPoints(_fwDataPath));
+    }
+
+    [Fact]
+    public void AcceptingTheLossRestoresAndKeepsTheReplacedProjectFile()
+    {
+        ApplyOneWithIssues("restore-point-drop");
+        var copy = File.ReadAllBytes(Path.Combine(Assert.Single(ApplyRestorePoint.ListPoints(_fwDataPath)), "projectfile"));
+        AddIssue("Dropped by the restore");
+        var written = File.ReadAllBytes(_fwDataPath);
+
+        var restored = ApplyRestorePoint.Restore(new StoreRestorePointRequest(_fwDataPath, DropIssueChanges: true));
+
+        Assert.True(restored.Succeeded, restored.Refusal?.Message);
+        Assert.Equal(copy, File.ReadAllBytes(_fwDataPath));
+        Assert.Equal(written, File.ReadAllBytes(restored.Value!.KeptProjectFile!));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnyOtherChangeBesideAnIssueWriteLeavesThePointStale(bool editFirst)
+    {
+        ApplyOneWithIssues("restore-point-mixed");
+        if (editFirst) File.AppendAllText(_fwDataPath, "\n");
+        AddIssue("First");
+        if (!editFirst) File.AppendAllText(_fwDataPath, "\n");
+
+        var restored = ApplyRestorePoint.Restore(new StoreRestorePointRequest(_fwDataPath, DropIssueChanges: true));
+
+        Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.StoreRestorePointStale, restored.Refusal?.Code);
+    }
+
+    [Fact]
+    public void ADraftEditedAndFinalizedAfterTheApplyKeepsItsWork()
+    {
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_fwDataPath)).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "later", null), TestActors.Person).Succeeded);
+        var applied = ApplyOne("restore-before-later");
+        Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, "later",
+            CanonicalId.FromGuid(_seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "later gloss"), TestActors.Person).Succeeded);
+        DraftRationale.Author(_fwDataPath, "later", "Clarify the first sense gloss", "Written after an Apply.");
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, "later"));
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        var before = GetRecord(finalized.Value!.ProposalId);
+
+        var restored = ApplyRestorePoint.Restore(new StoreRestorePointRequest(_fwDataPath));
+
+        Assert.True(restored.Succeeded, restored.Refusal?.Message);
+        var after = GetRecord(finalized.Value.ProposalId);
+        Assert.Equal((before.Status, before.IntentDigest), (after.Status, after.IntentDigest));
+        Assert.NotEqual("applied", GetRecord(applied).Status);
+    }
+
+    [Fact]
+    public void ADropRestoreStoppedAfterTheSwapStillNamesTheKeptFileWhenRunAgain()
+    {
+        ApplyOneWithIssues("restore-point-stopped");
+        AddIssue("Dropped by the restore");
+        var written = File.ReadAllBytes(_fwDataPath);
+        ApplyRestorePoint.FaultForTest.Value = step => { if (step == "swapped") throw new InvalidOperationException("killed"); };
+        try
+        {
+            Assert.ThrowsAny<InvalidOperationException>(() =>
+                ApplyRestorePoint.Restore(new StoreRestorePointRequest(_fwDataPath, DropIssueChanges: true)));
+        }
+        finally { ApplyRestorePoint.FaultForTest.Value = null; }
+
+        var restored = ApplyRestorePoint.Restore(new StoreRestorePointRequest(_fwDataPath));
+
+        Assert.True(restored.Succeeded, restored.Refusal?.Message);
+        Assert.Equal(written, File.ReadAllBytes(restored.Value!.KeptProjectFile!));
+        Assert.Empty(Directory.GetFiles(ApplyRestorePoint.FolderFor(_fwDataPath), "*.partial"));
+    }
+
+    [Fact]
+    public void TheCommandDropsIssueChangesOnlyWhenAskedAndSaysWhatItKept()
+    {
+        ApplyOneWithIssues("restore-point-command");
+        AddIssue("Dropped by the command");
+        var root = Path.GetDirectoryName(_fwDataPath)!;
+
+        var refused = CliInProcess.Run(root, null, false, "store", "restore-point", "--project", _fwDataPath);
+        var restored = CliInProcess.Run(root, null, false, "store", "restore-point", "--project", _fwDataPath,
+            "--drop-issue-changes");
+
+        Assert.NotEqual(0, refused.ExitCode);
+        Assert.Contains("--drop-issue-changes", refused.Error, StringComparison.Ordinal);
+        Assert.Equal(0, restored.ExitCode);
+        var kept = Assert.Single(Directory.GetFiles(ApplyRestorePoint.FolderFor(_fwDataPath), "replaced-*.fwdata"));
+        Assert.Contains("is kept at " + kept, restored.Output, StringComparison.Ordinal);
+        Assert.Contains("The restore point is used up and has been removed.", restored.Output, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ARestoreGivesAnAnchorBackOnlyToTheRevisionItWasMadeFor(bool finalizedAgain)
+    {
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_fwDataPath)).Succeeded);
+        var id = FinalizeGloss("later", () => Assert.True(ProposalCommands.New(
+            new NewDraftRequest(_fwDataPath, ProductVersion, "later", null), TestActors.Person).Succeeded));
+        var anchor = "{\"IntentDigest\":\"" + GetRecord(id).IntentDigest + "\"}";
+        using (var database = ProjectMotifDatabase.Open(_fwDataPath))
+            new ProposalRepository(database).SetAnchor(CanonicalId.Parse(id), anchor);
+        ApplyOne("restore-anchor");
+        Assert.Null(GetRecord(id).AnchorJson);
+        if (finalizedAgain)
+            FinalizeGloss("later-again", () => Assert.True(ProposalCommands.Reopen(
+                new ReopenRequest(_fwDataPath, ProductVersion, "later-again", id), TestActors.Person).Succeeded));
+
+        var restored = ApplyRestorePoint.Restore(new StoreRestorePointRequest(_fwDataPath));
+
+        Assert.True(restored.Succeeded, restored.Refusal?.Message);
+        Assert.Equal(finalizedAgain ? null : anchor, GetRecord(id).AnchorJson);
+    }
+
+    private string FinalizeGloss(string draft, Action open)
+    {
+        open();
+        Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, draft,
+            CanonicalId.FromGuid(_seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, draft + " gloss"), TestActors.Person).Succeeded);
+        DraftRationale.Author(_fwDataPath, draft, "Clarify the first sense gloss", "Exercise an anchor.");
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, draft));
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        return finalized.Value!.ProposalId;
+    }
+
+    [Fact]
+    public void ARestorePointOfAnotherShapeIsRefusedAsInvalidAndNamesItsProjectCopy()
+    {
+        ApplyOne("restore-old-shape");
+        var point = Assert.Single(ApplyRestorePoint.ListPoints(_fwDataPath));
+        var manifestPath = Path.Combine(point, "restore-point.json");
+        var manifest = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(manifestPath))!;
+        manifest["Version"] = 1;
+        File.WriteAllText(manifestPath, manifest.ToJsonString());
+        var applied = File.ReadAllBytes(_fwDataPath);
+
+        var restored = ApplyRestorePoint.Restore(new StoreRestorePointRequest(_fwDataPath));
+
+        Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.StoreRestorePointInvalid, restored.Refusal?.Code);
+        Assert.Contains(Path.Combine(point, "projectfile"), restored.Refusal!.Message, StringComparison.Ordinal);
+        Assert.Equal(applied, File.ReadAllBytes(_fwDataPath));
+    }
+
+    // Finalize files an issue and saves the project.
+    private void ApplyOneWithIssues(string draft)
+    {
+        AddIssueFields();
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_fwDataPath)).Succeeded);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draft, null), TestActors.Person).Succeeded);
+        Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, draft,
+            CanonicalId.FromGuid(_seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, draft + " gloss"), TestActors.Person).Succeeded);
+        DraftRationale.Author(_fwDataPath, draft, "Clarify the first sense gloss", "Exercise a restore.");
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, draft));
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        var proposalId = finalized.Value!.ProposalId;
+        var dryRun = DryRunJobRunner.Run(_fwDataPath, ProductVersion, proposalId);
+        Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
+        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+        var applied = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person));
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+    }
+
+    private void AddIssueFields()
+    {
+        var loader = new FwDataProjectLoader();
+        using var lease = ProjectApplyLease.TryAcquire(_fwDataPath)!;
+        using var cache = loader.LoadCacheForWrite(_fwDataPath, lease);
+        MotifIssueSchema.Create(cache);
+        loader.Save(cache);
+    }
+
+    private void AddIssue(string title)
+    {
+        var added = IssueCommands.Add(new AddIssueRequest(_fwDataPath, ProductVersion, title), TestActors.Person);
+        Assert.True(added.Succeeded, added.Refusal?.Message);
     }
 
     [Fact]

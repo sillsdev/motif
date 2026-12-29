@@ -56,6 +56,8 @@ An issue carries no operations and is never applied. It is closed by hand as Don
 
 A write holds the project's apply lease from before the project loads until after it saves, so two Motif writers never take one number or lose each other's edit. The write saves the project, so it is not on FieldWorks' undo stack. It is refused as `project.in-use` while FieldWorks or another writer holds the project, and as `apply.reconciliation-needed` while an Apply could not be confirmed as saved, because restoring the copy kept from it would lose the write. The lease is an exclusive lock on a file beside the project: it holds between processes that see one file system and lock the same way, not between hosts sharing a folder, or between Windows and WSL.
 
+A write that saves a project the last Apply's restore point still matched records the new digest beside the first, under the same lease. `store restore-point` then refuses as `store.restore-point-issue-changes` until `--drop-issue-changes` accepts the loss, and keeps the replaced file. Any other change to the project leaves the point stale.
+
 Issues are never deleted. The next number is one more than the highest in the project.
 
 ### D9. Text and links are the record's own

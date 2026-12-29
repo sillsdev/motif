@@ -76,6 +76,8 @@ public static class CommandTextRenderer
                 r.PreRestoreDirectory ?? "(there was no store to replace)", r.Quarantined.Count) + Environment.NewLine,
             StoreRestorePointResponse r => string.Format(CultureInfo.CurrentCulture, CliStrings.StoreRestorePointFormat,
                 r.FwDataPath, r.ProposalId, r.PointCreatedUtc.ToString("u", CultureInfo.InvariantCulture), r.ProposalRows) +
+                (r.KeptProjectFile is null ? "" :
+                    string.Format(CultureInfo.CurrentCulture, CliStrings.StoreRestorePointKeptFormat, r.KeptProjectFile)) +
                 Environment.NewLine,
             StoreRelocateResponse r => string.Format(CultureInfo.CurrentCulture,
                 r.Changed ? CliStrings.StoreRelocateFormat : CliStrings.StoreRelocateUnchangedFormat,
