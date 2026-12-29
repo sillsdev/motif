@@ -198,8 +198,7 @@ public static class ProposalTrialReads
         }
         var refreshedId = ReportIdOf(produced.Value!);
         var writing = System.Diagnostics.Stopwatch.GetTimestamp();
-        // The declarations are in the refreshed report; left on the request they would read as a check.
-        // Rows run to hundreds of megabytes, so a refresh writes them only when asked.
+        // Rows are large, so only asked for; declarations left on the request would read as a check.
         var written = Out(request with { RefreshReport = false, ExpectGoldDoubled = null, JobId = null, ReportId = refreshedId,
                 Select = request.Select ?? "report" },
             review with { JobId = null, ReportId = refreshedId }, actor, parserPath);

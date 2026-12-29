@@ -27,7 +27,7 @@ internal static class AmbiguityPatternCover
 
     /// <summary>Loads the patterns from <paramref name="baseline"/>, or from the current Baseline when it is null.</summary>
     internal static (GuidePatternMatcher? Patterns, bool Failed) Load(MotifDatabase database, string projectKey,
-        SIL.Motif.Contract.Baselines.BaselineRecord? baseline) =>
+        SIL.Motif.Worker.Baselines.BaselineRecord? baseline) =>
         AmbiguityPatternRule.Load(database, projectKey, baseline, SIL.Motif.Commands.Queries.Subjects.GuideSubject.IndexOf);
 
     /// <summary>Marks doubled words using a matcher already opened by <see cref="TryOpenPatterns"/>.</summary>
