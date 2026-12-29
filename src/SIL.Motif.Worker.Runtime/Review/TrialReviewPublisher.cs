@@ -766,7 +766,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         }
     }
 
-    // Where each approval may be found after the change: under its declared retarget, and under the ids a merge left.
+    // Where each approval may be found after the change: under its declared retarget and a merge's surviving ids.
     // A project assertion's id is its analysis's id, which is what a declared retarget names.
     internal static Dictionary<string, ApprovedMorphology>? Retargeted(DeclaredRetargets? retargets, EntryMergeMap merges,
         IReadOnlyList<ReviewAssertion> assertions)

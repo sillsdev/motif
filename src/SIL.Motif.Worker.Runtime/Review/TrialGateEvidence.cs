@@ -177,8 +177,7 @@ internal sealed class TrialGateEvidence
     {
         var approved = ApprovedIds(item);
         if (approved.Count == 0 && !item.Memberships.Any(member => CompetingParse.IsGoldRole(member.Role))) return;
-        // A word left with no reading is a lost word, which --expect-loss alone declares. A word rejected as written
-        // is named by its lowercase form instead.
+        // No reading left is a lost word, declared by --expect-loss; a rejected word is named by its lowercase form.
         if (after.Count > 0) NoteLostReadings(item.Word, [.. before], [.. after], approved);
         else if (item.Before.Completion == Completion.Complete) _noParse.Add(item.Word);
     }
