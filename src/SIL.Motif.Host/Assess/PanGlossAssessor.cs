@@ -217,14 +217,13 @@ public sealed class PanGlossAssessor : IAssessor
         {
             // With nothing left to parse, this list stands on the earlier batch under an invocation of its own.
             var evidence = parsed?.Evidence ?? shared!.Evidence! with { InvocationId = Guid.NewGuid().ToString("N") };
-            var fresh = toParse.Zip(parsed?.Rows ?? []).ToDictionary(pair => pair.First, pair => pair.Second,
-                StringComparer.Ordinal);
+            var fresh = 0;
             var rows = new WordAnalysis[requestedWords.Length];
             for (var i = 0; i < rows.Length; i++)
             {
                 var word = requestedWords[i];
                 var earlier = held.GetValueOrDefault(word);
-                var row = earlier?.Row ?? fresh[word];
+                var row = earlier?.Row ?? parsed!.Rows[fresh++];
                 rows[i] = row with { Index = i, LowercaseOf = lowercaseOrigin.GetValueOrDefault(word) };
                 // A word tried again keeps the record of it, which reuse reads to leave retried evidence alone.
                 if (earlier is { Row.WasRetried: true })
