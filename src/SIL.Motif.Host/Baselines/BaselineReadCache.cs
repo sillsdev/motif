@@ -13,8 +13,12 @@ public sealed class BaselineReadCache : IDisposable
     private readonly ScratchFolder _folder;
     private int _disposed;
 
+    /// <summary>Told of each project load, so a test can count them.</summary>
+    internal static readonly AsyncLocal<Action?> LoadedForTests = new();
+
     private BaselineReadCache(ScratchFolder folder, LcmCache cache)
     {
+        LoadedForTests.Value?.Invoke();
         _folder = folder;
         Cache = cache;
     }

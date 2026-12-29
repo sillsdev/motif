@@ -61,8 +61,15 @@ internal static class TrialAlertReader
     /// </summary>
     internal static Func<string, WordOpinions> OpinionsOf(MotifDatabase database, ProjectLocator project, IReadOnlyCollection<string> wordsNfd)
     {
-        using var reader = SavedProjectReader.Open(database, project, CancellationToken.None);
-        var opinions = AnalysisOpinionSet.Read(reader.Cache);
+        var opinions = TrialProjectRead.Current?.Opinions;
+        if (opinions is null)
+        {
+            using var reader = TrialProjectRead.Current is null
+                ? SavedProjectReader.OpenOwn(database, project, CancellationToken.None)
+                : SavedProjectReader.OpenShared(database, project, CancellationToken.None);
+            opinions = AnalysisOpinionSet.Read(reader.Cache);
+            if (TrialProjectRead.Current is { } shared) shared.Opinions = opinions;
+        }
         var kept = new CorpusWordOpinionRepository(database).Standing(wordsNfd);
         return word => WithStored(opinions.For(word), kept.GetValueOrDefault(word));
     }

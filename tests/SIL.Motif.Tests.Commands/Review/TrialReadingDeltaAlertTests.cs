@@ -6,10 +6,13 @@ using SIL.Motif.Commands;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Dispositions;
+using SIL.Motif.Contract.Gdr;
 using SIL.Motif.Contract.HandAnalysis;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Baselines;
+using SIL.Motif.Host.Gdr;
 using SIL.Motif.Host.HandAnalysis;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
@@ -310,6 +313,36 @@ public sealed partial class TrialReadingDeltaTests
         Assert.Equal(["disapproved-gained"], Kinds(project, job, "bad"));
         Assert.Equal(["misspelled-gained"], Kinds(project, job, "typo"));
         Assert.Equal(["lost"], Kinds(project, job, "plainlost"));
+    }
+
+    [Fact]
+    public void TheAlertsOfADoubledWordLoadTheProjectOnce()
+    {
+        var project = pristine.CopyProjectFile();
+        var added = AddAnalyses(project, ("first", null, [0, 1]), ("second", null, [1, 0]));
+        var job = PublishAndJob(project, Change("twice", [added[0]], [added[0], added[1]]));
+        static Guid G(int value) => new(value, 0, 0, [1, 2, 3, 4, 5, 6, 7, 8]);
+        // A pattern that counts makes the cover rule ask what people said about the doubled word.
+        var pattern = new GdrPattern(G(77), G(5000), "Ambiguity: pair",
+            new GuidePatternBlock("person", "person", DateTimeOffset.UnixEpoch, null, null, null, "c1:0", "c1:0", []),
+            [new GdrPatternForm(G(771), "f0", [G(10)], null, []), new GdrPatternForm(G(772), "f1", [G(20)], null, [])],
+            GdrPattern.Ok, []);
+        var loads = 0;
+        AmbiguityPatternCover.PatternsForTests.Value = GuidePatternMatcher.Of([pattern]);
+        BaselineReadCache.LoadedForTests.Value = () => loads++;
+        try
+        {
+            var read = TrialReadingDelta.ReadAlerts(project, job);
+
+            Assert.True(read.Succeeded, read.Refusal?.Message);
+            Assert.Null(read.Value!.Unavailable);
+            Assert.Equal(1, loads);
+        }
+        finally
+        {
+            BaselineReadCache.LoadedForTests.Value = null;
+            AmbiguityPatternCover.PatternsForTests.Value = null;
+        }
     }
 
     private static readonly SIL.LCModel.Opinions Opinions_Disapproves = SIL.LCModel.Opinions.disapproves;

@@ -19,11 +19,39 @@ internal static class SavedProjectReader
     /// <exception cref="BaselineStagingException">The Baseline could not be hard-linked.</exception>
     internal static BaselineReadCache Open(MotifDatabase database, ProjectLocator project,
         CancellationToken cancellationToken) =>
-        OpenBaselineAsSaved(database, project, cancellationToken) ??
+        OpenBaselineAsSaved(database, project, path => Own(BaselineReadCache.Open(path)), cancellationToken)?.Reader ??
         BaselineReadCache.OpenWithCoordinatedCopy(project.FullFwDataPath, cancellationToken);
 
-    private static BaselineReadCache? OpenBaselineAsSaved(MotifDatabase database, ProjectLocator project,
+    /// <summary><see cref="Open"/> as a lease of its own.</summary>
+    internal static BaselineReadLease OpenOwn(MotifDatabase database, ProjectLocator project,
+        CancellationToken cancellationToken) =>
+        new(Open(database, project, cancellationToken), owned: true);
+
+    /// <summary>
+    /// <see cref="Open"/> through the open <see cref="BaselineReadScope"/> when the saved project is the Baseline. A
+    /// saved project that differs is copied after the scope's load is released, so one load is held at a time; no
+    /// other lease of the scope may be in use.
+    /// </summary>
+    internal static BaselineReadLease OpenShared(MotifDatabase database, ProjectLocator project,
         CancellationToken cancellationToken)
+    {
+        if (OpenBaselineAsSaved(database, project, path => Leased(BaselineReadScope.Open(path)), cancellationToken)
+                is { } asSaved)
+            return asSaved.Lease;
+        BaselineReadScope.ReleaseActiveCache();
+        return new BaselineReadLease(
+            BaselineReadCache.OpenWithCoordinatedCopy(project.FullFwDataPath, cancellationToken), owned: true);
+    }
+
+    private sealed record Loaded(BaselineReadCache? Reader, BaselineReadLease Lease, IDisposable Release);
+
+    private static Loaded Own(BaselineReadCache reader) =>
+        new(reader, new BaselineReadLease(reader, owned: true), reader);
+
+    private static Loaded Leased(BaselineReadLease lease) => new(null, lease, lease);
+
+    private static Loaded? OpenBaselineAsSaved(MotifDatabase database, ProjectLocator project,
+        Func<string, Loaded> load, CancellationToken cancellationToken)
     {
         var baseline = new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
         if (baseline is null) return null;
@@ -31,8 +59,8 @@ internal static class SavedProjectReader
         if (!Saved() || !Readable(() => BaselineCapturePublisher.IsIntact(baseline.FwDataPath, digest, cancellationToken)))
             return null;
         BetweenCheckAndRead.Value?.Invoke();
-        BaselineReadCache reader;
-        try { reader = BaselineReadCache.Open(baseline.FwDataPath); }
+        Loaded loaded;
+        try { loaded = load(baseline.FwDataPath); }
         // Released since it was recorded as current.
         catch (BaselineFolderMissingException) { return null; }
         var keep = false;
@@ -40,11 +68,11 @@ internal static class SavedProjectReader
         {
             // Hashed again once loaded: a save made meanwhile must not be answered with the Baseline.
             keep = Saved();
-            return keep ? reader : null;
+            return keep ? loaded : null;
         }
         finally
         {
-            if (!keep) reader.Dispose();
+            if (!keep) loaded.Release.Dispose();
         }
 
         bool Saved() => Readable(() =>

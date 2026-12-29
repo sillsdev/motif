@@ -21,7 +21,7 @@ internal sealed record OperationObjects(int Position, string OperationId, string
 /// <param name="Operations">Each operation with the objects it names.</param>
 /// <param name="Reader">The open Baseline copy, or null when none could be read; disposing the context closes it.</param>
 /// <param name="BaselineLimit">Why no Baseline copy was read, or null when one was; the overlap is then narrower.</param>
-internal sealed record RegressionContext(IReadOnlyList<OperationObjects> Operations, BaselineReadCache? Reader,
+internal sealed record RegressionContext(IReadOnlyList<OperationObjects> Operations, BaselineReadLease? Reader,
     string? BaselineLimit = null) : IDisposable
 {
     public void Dispose() => Reader?.Dispose();
@@ -65,12 +65,12 @@ internal sealed record RegressionContext(IReadOnlyList<OperationObjects> Operati
     internal static RegressionContext Load(MotifDatabase database, string projectKey, string proposalId)
     {
         var proposal = TrialTouchedWords.LoadProposal(database, proposalId);
-        BaselineReadCache? reader = null;
+        BaselineReadLease? reader = null;
         string? baselineLimit = null;
         try
         {
             if (new BaselineRepository(database).GetCurrentPublished(projectKey) is { } baseline)
-                reader = BaselineReadCache.Open(baseline.FwDataPath);
+                reader = TrialProjectRead.OpenBaseline(baseline.FwDataPath);
             else baselineLimit = "the project has no current Baseline";
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or InvalidDataException)
@@ -81,7 +81,7 @@ internal sealed record RegressionContext(IReadOnlyList<OperationObjects> Operati
     }
 
     /// <summary>Names the objects each operation of <paramref name="proposal"/> touches, expanded through <paramref name="reader"/> when it is open.</summary>
-    internal static RegressionContext Build(Proposal proposal, BaselineReadCache? reader, string? baselineLimit)
+    internal static RegressionContext Build(Proposal proposal, BaselineReadLease? reader, string? baselineLimit)
     {
         var operations = new List<OperationObjects>();
         var position = 0;

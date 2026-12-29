@@ -125,6 +125,7 @@ public static class TrialReviewReads
         string projectPath, string productVersion, string proposal, string job, string? parserPath = null) =>
         ProjectStoreCommand.Run<TrialReviewResult>(projectPath, productVersion, (database, project) =>
         {
+            using var reads = TrialProjectRead.Begin();
             var commands = new TrialReviewCommands(database, parserPath);
             var key = ProjectWorkspaceKey.Compute(project);
             var read = commands.Read(new ReviewReadRequest(key, proposal, JobId: job));
