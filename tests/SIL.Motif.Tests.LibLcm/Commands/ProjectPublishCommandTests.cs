@@ -500,6 +500,25 @@ public sealed class ProjectPublishCommandTests : IDisposable
         File.WriteAllText(path, text.Insert(start.Index + start.Length, inner));
     }
 
+    [Fact]
+    public void AHomeFolderSourcePathIsCutToItsFileNameInTheCopyOnly()
+    {
+        SeedTwoIssues(out _);
+        var kept = Guid.Empty;
+        Edit((cache, issues) => kept = issues["BI-2"].Guid);
+        InsertInElement(Project, kept,
+            "<Custom name=\"MotifSourcePath\"><AStr ws=\"en\"><Run ws=\"en\">/home/zzperson/zzdocs/zzfile.docx</Run></AStr></Custom>");
+        var source = File.ReadAllBytes(Project);
+
+        Publish();
+
+        Assert.Equal(source, File.ReadAllBytes(Project));
+        var text = Encoding.UTF8.GetString(File.ReadAllBytes(Copy));
+        Assert.Contains("zzfile.docx", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("zzdocs", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("/home/zzperson", text, StringComparison.Ordinal);
+    }
+
     // BI-1 is the parent; BI-2 carries the label, is closed and names BI-1. A person's record points at BI-1.
     private List<string> SeedTwoIssues(out List<Guid> removedGuids)
     {
