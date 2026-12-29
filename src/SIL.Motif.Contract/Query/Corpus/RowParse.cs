@@ -75,8 +75,18 @@ public static class ParseJson
             ["approved"] = reading.Approved,
             ["morphs"] = new JsonArray([.. reading.Morphs.Select(morph => (JsonNode?)Morph(morph, glossWritingSystems))]),
         };
+        if (reading.Occurrences is { } occurrences)
+            node["occurrences"] = new JsonArray([.. occurrences.Select(list => (JsonNode?)new JsonArray([.. list.Select(morph => (JsonNode?)Shown(morph))]))]);
         if (reading.Unattributed is { Count: > 0 } unowned)
             node["unattributed"] = new JsonArray([.. unowned.Select(run => (JsonNode?)new JsonObject { ["start"] = run.Start, ["end"] = run.End, ["reason"] = run.Reason })]);
+        return node;
+    }
+
+    private static JsonObject Shown(ShownMorph morph)
+    {
+        var node = new JsonObject { ["allomorph"] = Canonical(morph.Allomorph), ["msa"] = Canonical(morph.Msa) };
+        if (morph.InflType is not null) node["inflType"] = morph.InflType;
+        if (morph.Guessed is not null) node["guessed"] = morph.Guessed;
         return node;
     }
 
@@ -85,6 +95,7 @@ public static class ParseJson
         var node = new JsonObject { ["allomorph"] = Canonical(morph.Form), ["msa"] = Canonical(morph.Msa) };
         if (morph.InflType is not null) node["inflType"] = morph.InflType;
         if (morph.Slot is not null) node["slot"] = Canonical(morph.Slot);
+        if (morph.GuessedString is not null) node["guessed"] = morph.GuessedString;
         switch (morph.Place)
         {
             case MorphPlace.Placed placed:
@@ -139,6 +150,17 @@ public static class ParseJson
         writer.WriteStartArray("morphs");
         foreach (var morph in reading.Morphs) WriteMorph(writer, morph, glossWritingSystems);
         writer.WriteEndArray();
+        if (reading.Occurrences is { } occurrences)
+        {
+            writer.WriteStartArray("occurrences");
+            foreach (var list in occurrences)
+            {
+                writer.WriteStartArray();
+                foreach (var morph in list) WriteShown(writer, morph);
+                writer.WriteEndArray();
+            }
+            writer.WriteEndArray();
+        }
         if (reading.Unattributed is { Count: > 0 } unowned)
         {
             writer.WriteStartArray("unattributed");
@@ -155,6 +177,16 @@ public static class ParseJson
         writer.WriteEndObject();
     }
 
+    private static void WriteShown(Utf8JsonWriter writer, ShownMorph morph)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("allomorph", Canonical(morph.Allomorph));
+        writer.WriteString("msa", Canonical(morph.Msa));
+        if (morph.InflType is not null) writer.WriteString("inflType", morph.InflType);
+        if (morph.Guessed is not null) writer.WriteString("guessed", morph.Guessed);
+        writer.WriteEndObject();
+    }
+
     private static void WriteMorph(Utf8JsonWriter writer, ReadingMorph morph, IReadOnlyList<string> glossWritingSystems)
     {
         writer.WriteStartObject();
@@ -162,6 +194,7 @@ public static class ParseJson
         writer.WriteString("msa", Canonical(morph.Msa));
         if (morph.InflType is not null) writer.WriteString("inflType", morph.InflType);
         if (morph.Slot is not null) writer.WriteString("slot", Canonical(morph.Slot));
+        if (morph.GuessedString is not null) writer.WriteString("guessed", morph.GuessedString);
         switch (morph.Place)
         {
             case MorphPlace.Placed placed:

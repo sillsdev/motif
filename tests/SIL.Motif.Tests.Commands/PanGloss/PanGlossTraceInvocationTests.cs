@@ -46,7 +46,7 @@ public sealed class PanGlossTraceInvocationTests : IDisposable
         Assert.NotNull(completed.Tree);
         Assert.NotNull(completed.Details);
         Assert.Equal(
-            ["parse", grammar, "sagd", "--trace", "--json", "--trace-details"], Argv(grammar));
+            ["parse", grammar, "sagd", "--trace", "--json", "--trace-details", "--morph-occurrences"], Argv(grammar));
     }
 
     [Fact]

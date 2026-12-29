@@ -3594,6 +3594,10 @@
           }
         },
         "signature": { "anyOf": [{ "$ref": "#/$defs/ReadingSignature" }, { "type": "null" }] },
+        "occurrences": {
+          "type": "array",
+          "items": { "type": "array", "items": { "$ref": "#/$defs/Morph" } }
+        },
         "sourceRefs": {
           "type": "array",
           "items": {

@@ -64,12 +64,40 @@ public static class ParseMorphEvidence
 
     private sealed record WireUnsegmentableAt(int CharIndex, int Offset);
 
+    // One list per reading on the wire, whose items also name the entry and the application, which Motif does not keep.
+    private sealed class WireOccurrences : JsonConverter<IReadOnlyList<IReadOnlyList<ParseMorph>>>
+    {
+        public override IReadOnlyList<IReadOnlyList<ParseMorph>> Read(ref Utf8JsonReader reader, Type typeToConvert,
+            JsonSerializerOptions options)
+        {
+            using var document = JsonDocument.ParseValue(ref reader);
+            if (document.RootElement.ValueKind != JsonValueKind.Array ||
+                document.RootElement.EnumerateArray().Any(item => item.ValueKind != JsonValueKind.Object))
+                throw new JsonException("morphOccurrences must be a list of morphs.");
+            return [document.RootElement.EnumerateArray().Select(item => new ParseMorph(
+                Member(item, "form"), Member(item, "msa"), Member(item, "inflType"), Member(item, "guessedString"))).ToArray()];
+        }
+
+        private static string? Member(JsonElement item, string name) =>
+            !item.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null ? null
+            : value.ValueKind == JsonValueKind.String ? value.GetString()
+            : throw new JsonException($"morphOccurrences {name} must be text.");
+
+        public override void Write(Utf8JsonWriter writer, IReadOnlyList<IReadOnlyList<ParseMorph>> value,
+            JsonSerializerOptions options) => throw new NotSupportedException("Motif does not write the parser's wire.");
+    }
+
     private static void ConfigureParseWire(JsonTypeInfo info)
     {
         if (info.Type == typeof(ParseAnalysis))
         {
             foreach (var property in info.Properties.Where(item => item.Name is "signature" or "morphemeAcceptance").ToArray())
                 info.Properties.Remove(property);
+            // Read under the parser's name and never written, so wire text keeps comparing readings by their morphs.
+            var occurrences = info.Properties.Single(item => item.Name == "occurrences");
+            occurrences.Name = "morphOccurrences";
+            occurrences.CustomConverter = new WireOccurrences();
+            occurrences.ShouldSerialize = static (_, _) => false;
             return;
         }
         if (info.Type == typeof(ParseWordEvidence))
@@ -160,30 +188,37 @@ public static class ParseMorphEvidence
             var analysis = analyses[a];
             if (analysis is null || analysis.Morphs is null || analysis.Morphs.Count == 0)
                 throw new JsonException("An analysis must contain morphs.");
-            var morphs = analysis.Morphs;
-            var internedMorphs = guidPool is null ? null : new ParseMorph[morphs.Count];
-            for (var m = 0; m < morphs.Count; m++)
-            {
-                var morph = morphs[m];
-                if (morph is null) throw new JsonException("Null morph.");
-                CheckGuid(morph.Form);
-                CheckGuid(morph.Msa);
-                CheckGuid(morph.InflType);
-                if (morph.Form is null || morph.Msa is null)
-                    throw new JsonException("Every morph requires authoritative Form and MSA GUIDs.");
-                if (internedMorphs is not null)
-                    internedMorphs[m] = new ParseMorph(
-                        Intern(guidPool!, morph.Form),
-                        Intern(guidPool!, morph.Msa),
-                        morph.InflType is null ? null : Intern(guidPool!, morph.InflType),
-                        morph.GuessedString);
-            }
+            var morphs = Checked(analysis.Morphs, guidPool);
+            var occurrences = analysis.Occurrences?.Select(list => Checked(list, guidPool)).ToArray();
             if (internedAnalyses is not null)
-                internedAnalyses[a] = analysis with { Morphs = internedMorphs! };
+                internedAnalyses[a] = analysis with { Morphs = morphs, Occurrences = occurrences };
         }
         return internedAnalyses is not null
             ? row with { Schema = Schema, Analyses = internedAnalyses }
             : row with { Schema = Schema };
+    }
+
+    // The list itself without a pool, else a copy that shares its GUID texts.
+    private static IReadOnlyList<ParseMorph> Checked(IReadOnlyList<ParseMorph> morphs, Dictionary<string, string>? guidPool)
+    {
+        var interned = guidPool is null ? null : new ParseMorph[morphs.Count];
+        for (var m = 0; m < morphs.Count; m++)
+        {
+            var morph = morphs[m];
+            if (morph is null) throw new JsonException("Null morph.");
+            CheckGuid(morph.Form);
+            CheckGuid(morph.Msa);
+            CheckGuid(morph.InflType);
+            if (morph.Form is null || morph.Msa is null)
+                throw new JsonException("Every morph requires authoritative Form and MSA GUIDs.");
+            if (interned is not null)
+                interned[m] = new ParseMorph(
+                    Intern(guidPool!, morph.Form),
+                    Intern(guidPool!, morph.Msa),
+                    morph.InflType is null ? null : Intern(guidPool!, morph.InflType),
+                    morph.GuessedString);
+        }
+        return interned ?? morphs;
     }
 
     private static string Intern(Dictionary<string, string> pool, string value)

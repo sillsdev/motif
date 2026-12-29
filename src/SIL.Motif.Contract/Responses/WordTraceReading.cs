@@ -289,6 +289,13 @@ public sealed record TraceAnalysis(
 {
     /// <summary>This record’s display rendering; equal renderings do not establish morphology equality.</summary>
     public string? Signature { get; init; }
+
+    /// <summary>
+    /// Every morph list of this analysis with each repeated ending kept (<see cref="ShownMorphs"/>); omitted when the parse did not
+    /// record them, so <see cref="Morphs"/> may name a repeated ending once.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<IReadOnlyList<TraceMorph>>? Occurrences { get; init; }
     public string? ProjectionStatus { get; init; }
     public string? ProjectionError { get; init; }
     public string? ProjectionErrorCode { get; init; }

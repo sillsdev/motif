@@ -254,16 +254,23 @@ internal static class WordLayers
                 ParseMorphEvidence.JsonOptions);
         }
 
-        // Attempts and occurrences follow from the run and the word list, not from the word's result.
-        static string Result(string? json) => json is null ? "{}" : Serialize(
-            Deserialize<Extra>(json, ParseMorphEvidence.StoredJsonOptions) with
-            {
-                Attempts = null, EvidenceAttempts = null, Occurrences = null,
-            }, ParseMorphEvidence.StoredJsonOptions);
+        // Attempts and occurrences follow from the run and the word list, not from the word's result. Repeats are
+        // part of it only where both layers recorded them.
+        static bool SameResult(string? old, string? now)
+        {
+            static Extra Read(string? json) => (json is null ? new Extra()
+                    : Deserialize<Extra>(json, ParseMorphEvidence.StoredJsonOptions)) with
+                { Attempts = null, EvidenceAttempts = null, Occurrences = null };
+            var (before, after) = (Read(old), Read(now));
+            if (before.Repeats is null || after.Repeats is null)
+                (before, after) = (before with { Repeats = null }, after with { Repeats = null });
+            return Serialize(before, ParseMorphEvidence.StoredJsonOptions) ==
+                Serialize(after, ParseMorphEvidence.StoredJsonOptions);
+        }
 
         var changed = now.Where(row => !held.TryGetValue(row.Word, out var old) || old.Ending != row.Ending ||
                 !old.Readings.AsSpan().SequenceEqual(row.Readings) || judged[old.JudgementId] != judged[row.JudgementId] ||
-                (old.ExtraJson != row.ExtraJson && Result(old.ExtraJson) != Result(row.ExtraJson)))
+                (old.ExtraJson != row.ExtraJson && !SameResult(old.ExtraJson, row.ExtraJson)))
             .Select(row => row.Word).ToList();
         if (stacked) return (changed, []);
         var kept = now.Select(row => row.Word).ToHashSet(StringComparer.Ordinal);
@@ -904,7 +911,8 @@ internal static class WordLayers
                 var evidence = extra.Whole ?? ((row.Ending & HasEvidence) == 0 ? null
                     : new ParseWordEvidence(ParseMorphEvidence.Schema, 0, row.Word, 0, (row.Ending & Capped) != 0,
                         (row.Ending & TimedOut) != 0, (row.Ending & InvalidShape) != 0,
-                        [.. readings[i].Select(Analysis)], extra.Unavailable ?? [])
+                        [.. readings[i].Select((reading, at) => WithRepeats(Analysis(reading), extra.Repeats, at))],
+                        extra.Unavailable ?? [])
                     {
                         SchemaVersion = ParseMorphEvidence.SchemaVersion,
                         Refusal = extra.Refusal,
@@ -1001,10 +1009,20 @@ internal static class WordLayers
             Unavailable = derivable && evidence?.Unavailable is { Count: > 0 } unavailable ? unavailable : null,
             Refusal = derivable ? evidence?.Refusal : null,
             Whole = derivable ? null : evidence,
+            Repeats = derivable && evidence?.Analyses.Any(analysis => analysis.Occurrences is not null) == true
+                ? [.. evidence.Analyses.Select(RepeatsOf)] : null,
         };
         var json = Serialize(extra, ParseMorphEvidence.StoredJsonOptions);
         return (ending, readings, json == "{}" ? null : json, extra.Whole is not null);
     }
+
+    private static IReadOnlyList<IReadOnlyList<ParseMorph>>? RepeatsOf(ParseAnalysis analysis) =>
+        analysis.Occurrences is [var only] && only.SequenceEqual(analysis.Morphs) ? [] : analysis.Occurrences;
+
+    private static ParseAnalysis WithRepeats(ParseAnalysis analysis,
+        IReadOnlyList<IReadOnlyList<IReadOnlyList<ParseMorph>>?>? repeats, int at) =>
+        repeats is null || at >= repeats.Count || repeats[at] is not { } lists ? analysis
+        : analysis with { Occurrences = lists.Count == 0 ? [analysis.Morphs] : lists };
 
     private static Reading ToReading(ParseAnalysis analysis, Interned morphs)
     {
@@ -1019,7 +1037,7 @@ internal static class WordLayers
         var count = analysis.Morphs.Count;
         // A reading whose lists do not run in step with its morphs is kept as it is.
         if (count == 0 || (signature is { } s && s.Length != count) || (acceptance is not null && acceptance.Count != count))
-            return new Reading(Whole | counts, [morphs.Id(Serialize(analysis, ParseMorphEvidence.StoredJsonOptions))]);
+            return new Reading(Whole | counts, [morphs.Id(Serialize(analysis with { Occurrences = null }, ParseMorphEvidence.StoredJsonOptions))]);
         var ids = new long[count];
         for (var i = 0; i < count; i++)
         {
@@ -1203,6 +1221,11 @@ internal static class WordLayers
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<string>? Unavailable { get; init; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ParserRefusal? Refusal { get; init; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ParseWordEvidence? Whole { get; init; }
+
+        // In step with the readings, apart from them so that repeats change no reading bytes: null where not
+        // recorded, empty where the only list is the reading's own morphs.
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyList<IReadOnlyList<IReadOnlyList<ParseMorph>>?>? Repeats { get; init; }
     }
 
     // A reading's signature morpheme without its nulls and empty lists.

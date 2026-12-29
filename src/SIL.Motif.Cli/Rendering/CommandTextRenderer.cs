@@ -558,7 +558,17 @@ public static class CommandTextRenderer
     {
         if (reading.StoredAnalysisId is not null) text.AppendLine(indent + "Stored analysis: " + reading.StoredAnalysisId);
         if (reading.StoredAnalysisOpinion is not null) text.AppendLine(indent + "Stored opinion: " + reading.StoredAnalysisOpinion);
-        foreach (var morph in reading.Morphs.Take(TextListLimit))
+        var lists = ShownMorphs.Of(reading.Morphs, reading.Occurrences);
+        for (var at = 0; at < lists.Count; at++)
+        {
+            if (lists.Count > 1) text.AppendLine(indent + "Pattern " + (at + 1) + ":");
+            RenderParserMorphs(text, indent, lists[at]);
+        }
+    }
+
+    private static void RenderParserMorphs(StringBuilder text, string indent, IReadOnlyList<ParserReadingMorph> morphs)
+    {
+        foreach (var morph in morphs.Take(TextListLimit))
         {
             text.Append(indent).Append("Morph: ").Append(morph.Form);
             if (morph.FormWritingSystem is not null) text.Append(" (").Append(morph.FormWritingSystem).Append(')');
@@ -568,7 +578,7 @@ public static class CommandTextRenderer
             if (morph.Entry is not null) text.Append("; entry ").Append(morph.Entry);
             text.AppendLine();
         }
-        AppendTextListOverflow(text, reading.Morphs.Count, TextListLimit);
+        AppendTextListOverflow(text, morphs.Count, TextListLimit);
     }
 
     private static void RenderReviewFit(StringBuilder text, ChangeFit fit)
@@ -770,8 +780,9 @@ public static class CommandTextRenderer
             text.AppendLine($"  {word.Word}: {word.Outcome}" + (word.IsIncomplete ? $" ({word.CompletionStatus})" : string.Empty));
             if (word.Comparison is { } comparison) text.AppendLine("    " + comparison.Headline);
             foreach (var reading in word.Readings ?? [])
-                text.AppendLine("    " + string.Join(" + ", reading.Morphs.Select(morph =>
-                    morph.Gloss.Length == 0 ? morph.Form : $"{morph.Form} ({morph.Gloss})")));
+                foreach (var list in ShownMorphs.Of(reading.Morphs, reading.Occurrences))
+                    text.AppendLine("    " + string.Join(" + ", list.Select(morph =>
+                        morph.Gloss.Length == 0 ? morph.Form : $"{morph.Form} ({morph.Gloss})")));
         }
     }
 
@@ -2778,9 +2789,8 @@ public static class CommandTextRenderer
                 text.AppendLine("  No reason for the lack of a parse was recorded.");
         }
         foreach (var analysis in reading.Analyses)
-        {
-            text.AppendLine("  Analysis: " + string.Join(" + ", analysis.Morphs.Select(MorphText)));
-        }
+            foreach (var list in ShownMorphs.Of(analysis.Morphs, analysis.Occurrences))
+                text.AppendLine("  Analysis: " + string.Join(" + ", list.Select(MorphText)));
         if (reading.Attempts.Count == 0) text.AppendLine("  No terminal attempt recorded; tree progress retained");
         foreach (var group in reading.StopGroups)
             text.AppendLine($"  Stopped {group.Count:N0} attempt(s): " +

@@ -563,7 +563,7 @@ public sealed class PanGlossInvokerTests : IClassFixture<PanGlossInvokerTests.Sh
             "test:trace-optional-value", CancellationToken.None);
 
         Assert.IsType<PanGlossOutcome.Completed>(outcome);
-        Assert.Equal(["parse", grammar, "motifa", "--trace", "--json", "--trace-details"],
+        Assert.Equal(["parse", grammar, "motifa", "--trace", "--json", "--trace-details", "--morph-occurrences"],
             Argv(grammar));
         Assert.Equal(["describe", "parse"], FakeParser.Invocations(executable));
     }
@@ -578,7 +578,7 @@ public sealed class PanGlossInvokerTests : IClassFixture<PanGlossInvokerTests.Sh
             "test:trace-parser-work-limit", CancellationToken.None);
 
         Assert.IsType<PanGlossOutcome.Completed>(outcome);
-        Assert.Equal(["parse", grammar, "motifa", "--trace", "--json", "--trace-details",
+        Assert.Equal(["parse", grammar, "motifa", "--trace", "--json", "--trace-details", "--morph-occurrences",
             "--work-cap", "700"], Argv(grammar));
     }
 
@@ -1278,7 +1278,7 @@ public sealed class PanGlossInvokerTests : IClassFixture<PanGlossInvokerTests.Sh
         await invoker.RunAsync(new PanGlossRequest.Trace(project, "motifa"),
             "test:trace", CancellationToken.None, Timeout.InfiniteTimeSpan);
 
-        Assert.Equal(["parse", project, "motifa", "--trace", "--json", "--trace-details"],
+        Assert.Equal(["parse", project, "motifa", "--trace", "--json", "--trace-details", "--morph-occurrences"],
             Argv(project));
         Assert.DoesNotContain("--step-cap", Argv(project));
         Assert.DoesNotContain("--word-timeout-ms", Argv(project));

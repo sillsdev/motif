@@ -408,7 +408,9 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
         var reading = new WordReading(morphs, analysis.Signature,
             identity?.Identity(analysis.Morphs.Select(morph => (morph.Form, morph.Msa, morph.InflType)).ToList(), form),
             byMorphs ? ShapeOf(morphs) : null, analysis.Problem is null && analysis.Unattributed is { } unowned
-                ? unowned.Select(run => new UnattributedSpan(run.Start, run.Start + run.Text.Length, run.Reason)).ToList() : null);
+                ? unowned.Select(run => new UnattributedSpan(run.Start, run.Start + run.Text.Length, run.Reason)).ToList() : null,
+            Occurrences: analysis.Occurrences?.Select(list => (IReadOnlyList<ShownMorph>)list
+                .Select(morph => new ShownMorph(morph.Form, morph.Msa, morph.InflType, morph.GuessedString)).ToList()).ToList());
         return catalog?.IsApproved(word, reading, foldCase) == true ? reading with { Approved = true } : reading;
     }
 
@@ -432,12 +434,17 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
             morph.GuessedString);
     }
 
+    // Said only where one query holds both kinds, which would otherwise read alike.
+    internal static string? UnrecordedRepeats(int recorded, int unrecorded) => recorded == 0 || unrecorded == 0 ? null
+        : $"{unrecorded} words come from parses that did not record repeated endings, so their readings have no occurrences and may name once an ending the word holds more often.";
+
     /// <summary>What the parse covers, and whether its counts can be trusted.</summary>
     public ReadingsReport Report(IReadOnlyList<string> words, bool classesMatter)
     {
         _words = words;
         int types = 0, capped = 0, memoryCapped = 0, timedOut = 0, cappedAndTimedOut = 0, failed = 0, unsegmentable = 0, notParsed = 0;
         var unknown = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        int withRepeats = 0, withoutRepeats = 0;
         foreach (var word in words)
         {
             types++;
@@ -445,6 +452,11 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
             var atWord = IndexKey?.Invoke(word) ?? word;
             var indexed = Index.Get(atWord) ?? Extra?.Index.Get(atWord);
             if (indexed is null) { failed++; continue; }
+            if (indexed.Analyses.Count > 0)
+            {
+                if (indexed.Analyses.All(analysis => analysis.Occurrences is not null)) withRepeats++;
+                else withoutRepeats++;
+            }
             if (catalog is not null)
                 foreach (var analysis in indexed.Analyses)
                     foreach (var morph in analysis.Morphs)
@@ -469,6 +481,8 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
             notes.Add(NotParsedNote ?? $"{notParsed} words were not parsed due to the max-words limit.");
         if (unknown.Count > 0)
             notes.Add($"{unknown.Count} analyses in the parse are not in the project's lexicon (the grammar and the project do not match); their readings are not attributed to any entry, so entry: counts may be low.");
+        if (UnrecordedRepeats(withRepeats, withoutRepeats) is { } unrecorded)
+            notes.Add(unrecorded);
         if (catalog is null && classesMatter)
             notes.Add("No project named the morphs: entry ids and morph classes are absent, so entry: ids are refused.");
         return new ReadingsReport(complete, types, capped, timedOut, failed, unsegmentable, unknown.Count, catalog is null ? "unavailable" : "project",

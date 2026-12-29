@@ -90,10 +90,16 @@ public sealed class SavedProjectNavigation
     }
 
     /// <summary>Preserves captured morphology and labels while rechecking any cached entry links.</summary>
-    public ParserReading Verify(ParserReading reading) => reading with
+    public ParserReading Verify(ParserReading reading)
     {
-        Morphs = reading.Morphs.Select(morph => morph with { FieldWorksLink = VerifyLink(morph.FieldWorksLink) }).ToArray(),
-    };
+        ParserReadingMorph[] Checked(IReadOnlyList<ParserReadingMorph> morphs) =>
+            morphs.Select(morph => morph with { FieldWorksLink = VerifyLink(morph.FieldWorksLink) }).ToArray();
+        return reading with
+        {
+            Morphs = Checked(reading.Morphs),
+            Occurrences = reading.Occurrences?.Select(list => (IReadOnlyList<ParserReadingMorph>)Checked(list)).ToArray(),
+        };
+    }
 
     /// <summary>The verified live destination for a Baseline object, independent of its readable Baseline facts.</summary>
     public TraceFieldWorksTarget? TargetFor(LcmCache cache, ICmObject found)

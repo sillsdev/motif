@@ -276,9 +276,9 @@ public sealed class FakePanGlossSurfaceTests
                 .ToDictionary(flag => flag.GetProperty("name").GetString()!, flag => flag);
             var pinnedFlags = pinnedRequests.GetProperty(request.Subcommand);
             Assert.Equal(flags.Keys.Where(name => request.Subcommand == "batch"
-                            ? name is "--out" or "--word-timeout-ms" or "--work-cap" or "--capture-cap-mib" or "--threads" or "--analyses" or "--max-words" or "--screen-first"
+                            ? name is "--out" or "--word-timeout-ms" or "--work-cap" or "--capture-cap-mib" or "--threads" or "--analyses" or "--morph-occurrences" or "--max-words" or "--screen-first"
                             : request.Subcommand == "parse"
-                                ? name is "--trace" or "--json" or "--trace-details" or "--work-cap"
+                                ? name is "--trace" or "--json" or "--trace-details" or "--morph-occurrences" or "--work-cap"
                                 : request.Subcommand == "import"
                                     ? name is "--out" or "--digest"
                                 : request.Subcommand == "generate"

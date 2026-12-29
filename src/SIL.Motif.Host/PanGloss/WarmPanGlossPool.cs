@@ -766,8 +766,8 @@ public sealed class WarmPanGlossPool : IDisposable
         {
             var work = limit is null ? ParserDefaultWork : limit.Work;
             return work is { } steps
-                ? JsonSerializer.Serialize(new { id, op = "parse", word, traceDetails, maxWork = steps })
-                : JsonSerializer.Serialize(new { id, op = "parse", word, traceDetails });
+                ? JsonSerializer.Serialize(new { id, op = "parse", word, traceDetails, morphOccurrences = traceDetails, maxWork = steps })
+                : JsonSerializer.Serialize(new { id, op = "parse", word, traceDetails, morphOccurrences = traceDetails });
         }
 
         public Task<WarmGenerateResult> GenerateAsync(ServeGenerateRequest request, CancellationToken cancellationToken) =>

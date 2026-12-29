@@ -1,5 +1,6 @@
 using System.Globalization;
 using SIL.Motif.Contract.Query.Readings;
+using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Contract.Query.Corpus;
 
@@ -99,8 +100,35 @@ public static class BaselineSet
         if (has < had) return FewerReadings;
         if (!Morphologies(before).SequenceEqual(Morphologies(now), StringComparer.Ordinal))
             return Retargets(before, now) ? MsaRetarget : ReadingsChanged;
+        if (!ShowsTheSame(before, now)) return ReadingsChanged;
         return Identities(before).SequenceEqual(Identities(now), StringComparer.Ordinal) ? Same : FeaturesChanged;
     }
+
+    // A guess or a repeat counts only where both sides recorded it, so an older parse never reads as a change.
+    private static bool ShowsTheSame(WordReadings before, WordReadings now)
+    {
+        var left = now.Readings.ToList();
+        bool Take(WordReading old, Func<WordReading, WordReading, bool> matches)
+        {
+            var at = left.FindIndex(next => Morphology(old, true) == Morphology(next, true) && matches(old, next));
+            if (at >= 0) left.RemoveAt(at);
+            return at >= 0;
+        }
+        var rest = before.Readings.Where(old => !Take(old, (a, b) => Guesses(a).SequenceEqual(Guesses(b)) && SameRepeats(a, b))).ToList();
+        return rest.All(old => Take(old, (a, b) =>
+            Guesses(a).Zip(Guesses(b)).All(pair => pair.First is null || pair.Second is null || pair.First == pair.Second) &&
+            SameRepeats(a, b)));
+    }
+
+    private static IEnumerable<string?> Guesses(WordReading reading) => reading.Morphs.Select(morph => morph.GuessedString);
+
+    private static bool SameRepeats(WordReading before, WordReading now) =>
+        before.Occurrences is not { } old || now.Occurrences is not { } next ||
+        Lists(old).SequenceEqual(Lists(next), StringComparer.Ordinal);
+
+    private static IEnumerable<string> Lists(IReadOnlyList<IReadOnlyList<ShownMorph>> occurrences) => occurrences
+        .Select(list => string.Join("+", list.Select(morph => morph.Allomorph + "/" + morph.Msa + "/" + morph.InflType)))
+        .Order(StringComparer.Ordinal);
 
     // Like the Trial's keepsAll: no old reading retired, by identity (morphology if none).
     private static bool KeepsAll(WordReadings before, WordReadings now)
@@ -150,9 +178,16 @@ public static class BaselineSet
 
     // A reading shows its shape, then its identity digest start.
     private static IEnumerable<string> Signatures(WordReadings word) => word.Readings
-        .Select(reading => (reading.Signature ?? reading.Shape ?? string.Join("+", reading.Morphs.Select(morph => morph.Form + "/" + morph.Msa))) +
+        .Select(reading => (reading.Signature ?? reading.Shape ?? Shown(reading)) +
             (reading.Identity is { Length: > 0 } identity ? "#" + Short(identity) : ""))
         .Order(StringComparer.Ordinal);
+
+    // Each list the reading is shown as, a guessed morph with its text.
+    private static string Shown(WordReading reading) => string.Join(" & ", ShownMorphs.Of(
+            [.. reading.Morphs.Select(morph => new ShownMorph(morph.Form, morph.Msa, morph.InflType, morph.GuessedString))],
+            reading.Occurrences)
+        .Select(list => string.Join("+", list.Select(morph =>
+            morph.Allomorph + "/" + morph.Msa + (morph.Guessed is null ? "" : "=" + morph.Guessed)))));
 
     // The first 12 hex characters of an identity digest, without its sha256: prefix.
     private static string Short(string identity)

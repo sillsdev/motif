@@ -93,7 +93,7 @@ internal static class TraceDiagnosticCapture
         }
         var reading = TraceReadingBuilder.Summarize(response.Word, ResolveStep(response.Reading.Root),
             response.Reading.Attempts.Select(ResolveCandidate).ToArray(),
-            response.Reading.Analyses.Select(analysis => analysis with { Morphs = analysis.Morphs.Select(Resolve).ToArray() }).ToArray());
+            response.Reading.Analyses.Select(analysis => TraceReadingBuilder.WithMorphs(analysis, Resolve)).ToArray());
         TraceRef Link(TraceRef reference)
         {
             if (reference.IdentityQuality != "authored" ||

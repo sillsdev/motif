@@ -369,6 +369,13 @@ public sealed record ReadingRow(
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public ReadingSignature? Signature { get; init; }
 
+    /// <summary>
+    /// Every morph list of the Reading with each repeated ending kept; omitted when the parse did not record them, so
+    /// <see cref="Morphs"/> may name a repeated ending once.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<IReadOnlyList<Morph>>? Occurrences { get; init; }
+
     void IJsonOnDeserialized.OnDeserialized() => Validate();
     void IJsonOnSerializing.OnSerializing() => Validate();
 

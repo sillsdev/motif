@@ -246,8 +246,9 @@ public static class CheckCommand
                 .Select(analysis => new Reading(
                     string.Join('|', analysis.Morphs.Select(morph =>
                         $"{morph.Form},{morph.Msa},{morph.InflType},{morph.GuessedString}")),
-                    string.Join(" + ", ParserReadingReader.ReadMorphs(cache, _project, analysis.Morphs)
-                        .Select(morph => morph.Form + ":" + morph.Gloss)),
+                    string.Join(" | ", ShownMorphs.Of(analysis.Morphs, analysis.Occurrences).Select(list =>
+                        string.Join(" + ", ParserReadingReader.ReadMorphs(cache, _project, list)
+                            .Select(morph => morph.Form + ":" + morph.Gloss)))),
                     string.Join('|', analysis.Morphs.Select(Shape)), analysis))
                 .DistinctBy(reading => reading.Key).ToArray();
             var warnings = BatchInvocationEvidence.UnsupportedGrammarWarnings(evidence.Unavailable);
