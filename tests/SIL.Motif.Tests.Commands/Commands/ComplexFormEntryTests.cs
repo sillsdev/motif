@@ -324,4 +324,62 @@ public sealed class ComplexFormEntryCheckTests
         Assert.Equal((0, 0, 0), (recorded.Gained.Total, recorded.Lost.Total, recorded.StoppedParsing.Total));
         Assert.NotEqual(0, parsed.Gained.Total);
     }
+
+    // An unclassified affix attaches anywhere, and the stem's sense is named before the prefix that precedes it.
+    [RealParserFact]
+    public void ADerivedWordTheGrammarAlreadyBuildsIsWarnedAboutUnlessAbstract()
+    {
+        var (path, words) = CheckRealParserTests.Sample("synthetic-bantu");
+        string vernacular, stemText, prefixText;
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
+        {
+            vernacular = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
+            var forms = cache.LangProject.LexDbOA.Entries.OrderBy(entry => entry.Guid)
+                .Select(entry => entry.LexemeFormOA).ToArray();
+            string First(Guid morphType) => forms.First(form => form?.MorphTypeRA?.Guid == morphType)
+                .Form.VernacularDefaultWritingSystem.Text;
+            stemText = First(MoMorphTypeTags.kguidMorphStem);
+            prefixText = First(MoMorphTypeTags.kguidMorphPrefix);
+        }
+
+        CheckResponse Check(string draft, bool isAbstract)
+        {
+            Assert.True(ProposalCommands.New(new(path, "0.1.0", draft, draft), TestActors.Person).Succeeded);
+            ComposedOperationsResponse Compose(string verb, string intent)
+            {
+                var composed = ProposalCommands.ComposeIntent(new(path, "0.1.0", draft, verb, intent), TestActors.Person);
+                Assert.True(composed.Succeeded, composed.Refusal?.Message);
+                return composed.Value!;
+            }
+            var category = Compose("compose-author-part-of-speech",
+                JsonSerializer.Serialize(new { name = "Built" + draft, abbreviation = draft, ws = "en" }));
+            var project = new ComplexFormEntryTests.Project(path, vernacular, category.CreatedObjects[0].Id);
+            JsonObject Entry(string form, Guid morphType, string kind) => new()
+            {
+                ["form"] = form, ["formWs"] = vernacular, ["morphType"] = CanonicalId.FromGuid(morphType).Value,
+                ["gloss"] = draft + form, ["analysisWs"] = "en",
+                ["msa"] = new JsonObject { ["kind"] = kind, ["category"] = project.Category },
+            };
+            var stem = Compose(ComplexFormEntryTests.Verb,
+                Entry(stemText + stemText, MoMorphTypeTags.kguidMorphStem, "stem").ToJsonString());
+            var prefix = Compose(ComplexFormEntryTests.Verb,
+                Entry(prefixText, MoMorphTypeTags.kguidMorphPrefix, "unclassified").ToJsonString());
+            var sense = stem.CreatedObjects.Single(item => item.Kind == LexEntrySensesOperationKinds.Create).Id;
+            var affix = prefix.CreatedObjects.Single(item => item.Kind == LexDbEntriesOperationKinds.Create).Id;
+            Compose(ComplexFormEntryTests.Verb, ComplexFormEntryTests.Derived(
+                project, prefixText + stemText + stemText, isAbstract, sense, affix).ToJsonString());
+            var checkedDraft = CheckCommand.Run(new CheckRequest(path, draft, [words[0]]));
+            Assert.True(checkedDraft.Succeeded, checkedDraft.Refusal?.Message);
+            return checkedDraft.Value!;
+        }
+
+        var parsed = Check("parsed", false);
+        var recorded = Check("abstract", true);
+
+        var warned = Assert.Single(parsed.AlreadyBuilt.Rows);
+        Assert.Equal(prefixText + stemText + stemText, warned.Word);
+        Assert.Equal(2, warned.Components.Count);
+        Assert.Equal(recorded.Verdict, parsed.Verdict);
+        Assert.Equal((0, 0), (recorded.AlreadyBuilt.Total, recorded.AlreadyBuiltNotTold.Total));
+    }
 }
