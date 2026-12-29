@@ -221,7 +221,7 @@ public static class PanGlossSlotWait
     internal static string? DescribeProjectHolder(string projectPath, IReadOnlyList<string>? slotNames = null)
     {
         var slots = slotNames ?? MachinePanGlossQueue.GetDefaultSlotNames(MachineScope.SlotScope);
-        foreach (var names in new[] { slots, [MachineScope.PanGlossSmallLane(slots)] })
+        foreach (var names in new[] { slots, [MachineScope.PanGlossSmallLane(slots)], [MachineScope.PanGlossDiagnosticLane(slots)] })
         {
             if (PanGlossSlotHolder.Read(PanGlossSlotHolder.PathFor(names)) is { ProjectPath.Length: > 0 } holder &&
                 string.Equals(MachineScope.FullPath(holder.ProjectPath), MachineScope.FullPath(projectPath),
@@ -290,9 +290,12 @@ internal sealed class SlotWaitReporter
 
     internal static string NoticeText(PanGlossSlotHolder? holder, DateTime nowUtc,
         PanGlossJobClass lane = PanGlossJobClass.Batch) =>
-        (lane == PanGlossJobClass.Small
-            ? "motif: waiting for the machine's small PanGloss parser lane; holder: "
-            : "motif: waiting for the machine's PanGloss parser slots (whole-corpus lane); holder: ") +
+        (lane switch
+        {
+            PanGlossJobClass.Small => "motif: waiting for the machine's small PanGloss parser lane; holder: ",
+            PanGlossJobClass.Diagnostic => "motif: waiting for the machine's diagnostic PanGloss parser lane; holder: ",
+            _ => "motif: waiting for the machine's PanGloss parser slots (whole-corpus lane); holder: ",
+        }) +
         (holder?.Describe(nowUtc) ?? UnknownHolder);
 
     internal const string UnknownHolder = "unknown holder (an older Motif, or not Motif)";

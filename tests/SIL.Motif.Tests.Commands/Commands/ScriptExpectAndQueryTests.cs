@@ -506,6 +506,11 @@ public sealed class ScriptExpectAndQueryTests(PristineProjectFixture pristine) :
         var invoker = new RecordingInvoker();
         RejectionTraceQuery.Parse(new ParseTraceRequest(path, ScriptWord), invoker, CancellationToken.None);
         Assert.Equal([DefaultWord], invoker.Words);
+        Assert.Equal([PanGlossRequest.WhyNot.SequenceTimeoutMs], invoker.WordTimeouts);
+
+        invoker.WordTimeouts.Clear();
+        RejectionTraceQuery.Parse(new ParseTraceRequest(path, ScriptWord, WordTimeoutMs: 5_000), invoker, CancellationToken.None);
+        Assert.Equal([5_000], invoker.WordTimeouts);
 
         invoker.Words.Clear();
         var traceBad = RejectionTraceQuery.Parse(new ParseTraceRequest(path, ScriptOnly), invoker, CancellationToken.None);
@@ -680,11 +685,16 @@ public sealed class ScriptExpectAndQueryTests(PristineProjectFixture pristine) :
     private sealed class RecordingInvoker : IPanGlossInvoker
     {
         public List<string> Words { get; } = [];
+        public List<int?> WordTimeouts { get; } = [];
 
         public Task<PanGlossOutcome> RunAsync(PanGlossRequest request, string label, CancellationToken cancellationToken,
             TimeSpan? wallClockCap = null)
         {
-            if (request is PanGlossRequest.RejectionTrace trace) Words.Add(trace.Word);
+            if (request is PanGlossRequest.RejectionTrace trace)
+            {
+                Words.Add(trace.Word);
+                WordTimeouts.Add(trace.WordTimeoutMs);
+            }
             return Task.FromResult<PanGlossOutcome>(new PanGlossOutcome.Refused(1, string.Empty, string.Empty, "test"));
         }
     }

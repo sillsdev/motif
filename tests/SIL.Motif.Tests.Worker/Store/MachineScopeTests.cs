@@ -51,6 +51,7 @@ public sealed class MachineScopeTests
         Assert.Equal(["Global\\MotifPanGlossSlot-0", "Global\\MotifPanGlossSlot-1"], MachineScope.PanGlossSlots(null));
         Assert.Equal(["Global\\MotifPanGlossSlot-w9-0", "Global\\MotifPanGlossSlot-w9-1"], MachineScope.PanGlossSlots("w9"));
         Assert.Equal("Global\\MotifPanGlossSlot-0-small", MachineScope.PanGlossSmallLane(MachineScope.PanGlossSlots(null)));
+        Assert.Equal("Global\\MotifPanGlossSlot-0-diagnostic", MachineScope.PanGlossDiagnosticLane(MachineScope.PanGlossSlots(null)));
         using (AmbientEnvironment.Push(new Dictionary<string, string?> { [MotifSettings.MachineScope] = "" }))
             Assert.Equal("SIL.Motif.UpdateActivity", MachineScope.UpdateGate());
         using (AmbientEnvironment.Push(new Dictionary<string, string?> { [MotifSettings.MachineScope] = "n1" }))

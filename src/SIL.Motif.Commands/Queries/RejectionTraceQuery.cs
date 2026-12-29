@@ -69,8 +69,9 @@ public static class RejectionTraceQuery
                 return CommandOutcome<RejectionTraceResponse>.Refused(ProjectWorkLimit.InvalidConfiguration(project, exception));
             }
             parseLease.Release();
+            var wordTimeoutMs = request.WordTimeoutMs ?? PanGlossRequest.WhyNot.SequenceTimeoutMs;
             var answered = Run(invoker, traced.FwDataPath, request.ProjectPath, word, maxPaths,
-                traced.Described, cancellationToken, workLimit.Limit);
+                traced.Described, cancellationToken, workLimit.Limit, wordTimeoutMs);
             if (!answered.Succeeded) return answered;
             var noted = WithLimitNote(answered.Value!, workLimit);
             return CommandOutcome<RejectionTraceResponse>.Success(request.MorphLine ? MorphLineProjection.Add(noted, traced.FwDataPath) : noted);

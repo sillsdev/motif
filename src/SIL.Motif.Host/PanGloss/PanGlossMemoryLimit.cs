@@ -57,7 +57,7 @@ public static class PanGlossMemoryLimit
         // Read for both lanes, so a wrong value stops any parser run. Two batches split one share.
         var batches = ParallelBatches();
         return Resolve(MotifSettings.Text(MotifSettings.ParserMemoryLimit), PhysicalMemoryBytes(),
-            jobClass == PanGlossJobClass.Small ? SmallFraction : DefaultFraction / batches);
+            jobClass is PanGlossJobClass.Small or PanGlossJobClass.Diagnostic ? SmallFraction : DefaultFraction / batches);
     }
 
     /// <summary>The memory the runtime reports as available to this process before Motif sets its own GC heap limit; total physical memory when unconfined.</summary>
