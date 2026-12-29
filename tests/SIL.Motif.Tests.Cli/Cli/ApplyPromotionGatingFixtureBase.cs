@@ -159,6 +159,7 @@ public abstract class ApplyPromotionGatingFixtureBase
             scenario == "unmeasured" ? "timed-out" : loses ? "no-analysis" : "analysed",
             scenario == "unmeasured" ? Before(word) with { TimedOut = true, Analyses = [] } :
             loses ? Before(word) with { Analyses = [] } : Before(word))).ToArray();
+        if (scenario == "not-measured") afterObservations = afterObservations.Where(row => row.Word != "beta").ToArray();
         var beforePartial = beforeObservations.Length > 0 ? TrialReviewEvidence.StoreBefore(database, beforeObservations) : null;
         var afterAssessmentId = "assessment/" + Guid.NewGuid().ToString("N");
         var selection = SIL.Motif.Host.Corpus.Selection.Create("scope", words);
@@ -187,7 +188,8 @@ public abstract class ApplyPromotionGatingFixtureBase
             "cancelled-latest" => JobStatus.Cancelled,
             _ => JobStatus.Completed,
         }, completion);
-        var ledger = new TrialReviewLedger(job.JobId, reference, beforeObservations, afterObservations, []);
+        var ledger = new TrialReviewLedger(job.JobId, reference, beforeObservations, afterObservations,
+            scenario == "interrupted" ? [new TrialReviewInterruption("after", "killed", ["case-alpha", "case-beta"], [], [])] : []);
         var reportId = new TrialReviewPublisher(database).PublishAsync(new ReviewPublishRequest(job.JobId), ledger).GetAwaiter().GetResult();
         if (scenario == "changed-policy")
             File.AppendAllText(Path.ChangeExtension(_fwDataPath, ".motif.toml"), "\n[gain-gate]\nmode = \"hold\"\n");
