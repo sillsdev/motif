@@ -13,6 +13,7 @@ using SIL.LCModel.Core.Text;
 using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace SIL.Motif.Tests.Runner;
 
@@ -23,8 +24,11 @@ public sealed class MotifTextAppendTests : IDisposable
     private readonly LcmCache _parsing;
     private readonly string _ws;
 
-    public MotifTextAppendTests(PristineProjectFixture pristine)
+    private readonly ITestOutputHelper _output;
+
+    public MotifTextAppendTests(PristineProjectFixture pristine, ITestOutputHelper output)
     {
+        _output = output;
         _cache = pristine.NewScratch();
         _parsing = pristine.NewScratch();
         _ws = _cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
@@ -47,7 +51,7 @@ public sealed class MotifTextAppendTests : IDisposable
         var kept = Single().ContentsOA.ParagraphsOS.OfType<IStTxtPara>().Single().SegmentsOS[0].Guid;
 
         var second = Compose(Paragraph("q1", "sita mutu.", "why"), Paragraph("q2", "kitu sita.", "second"));
-        Assert.Equal([first.ParagraphIds[0]], second.AlreadyThere);
+        Assert.Equal([MotifParagraphState.AlreadyThere, MotifParagraphState.Added], States(second));
         Assert.Contains(second.Operations, operation => operation.Kind == LangProjectTextsAppendOperationKinds.Append);
         Apply(second);
         ReparseAndSave();
@@ -60,7 +64,7 @@ public sealed class MotifTextAppendTests : IDisposable
         Assert.False(CountedTexts.Counts(text));
         Assert.Single(_cache.LangProject.GenreListOA.PossibilitiesOS, genre => genre.Guid == MotifGenre.Id);
         var paragraphs = text.ContentsOA.ParagraphsOS.OfType<IStTxtPara>().ToArray();
-        Assert.Equal(new[] { first.ParagraphIds[0], second.ParagraphIds[1], third.ParagraphIds[0] }.Select(id => id.ToGuid()),
+        Assert.Equal(new[] { first.Paragraphs[0], second.Paragraphs[1], third.Paragraphs[0] }.Select(item => item.Id.ToGuid()),
             paragraphs.Select(paragraph => paragraph.Guid));
         Assert.Equal(kept, paragraphs[0].SegmentsOS[0].Guid);
         Assert.Equal(["why", "second", "third"], paragraphs.Select(paragraph =>
@@ -83,20 +87,128 @@ public sealed class MotifTextAppendTests : IDisposable
     }
 
     [Fact]
-    public void AParagraphIdWithOtherContentIsRefusedByName()
+    public void EachParagraphIsAnsweredAndAnEditedOrRemovedOneStopsNoOther()
     {
-        var first = Compose(Paragraph("q1", "sita.", "one"));
+        var first = Compose(Paragraph("q1", "sita.", "one"), Paragraph("q2", "mutu.", "two"), Paragraph("q3", "kitu.", "three"));
         Apply(first);
-        var changed = Compose(Paragraph("q2", "mutu.", "two"));
+        var written = first.Paragraphs.Select(item => item.Id).ToArray();
+        Edit(() =>
+        {
+            var paragraphs = Single().ContentsOA.ParagraphsOS.OfType<IStTxtPara>().ToArray();
+            paragraphs[1].Contents = TsStringUtils.MakeString("sita.", _cache.DefaultVernWs);
+            Single().ContentsOA.ParagraphsOS.Remove(paragraphs[2]);
+        });
 
-        var composed = Assert.Throws<InvalidOperationException>(() => Compose(Paragraph("q1", "mutu.", "one")));
-        Assert.Contains("'q1'", composed.Message, StringComparison.Ordinal);
+        var again = MotifTextComposer.Build(_cache, _parsing, new MotifTextIntent("source", 1, "Decisions 1", _ws,
+            [Paragraph("q1", "sita.", "one"), Paragraph("q2", "mutu.", "two"), Paragraph("q3", "kitu.", "three"),
+                Paragraph("q4", "mutu.", "four")], WrittenBefore: written));
 
-        // The same operation reaching a Text where its paragraph id now holds other words.
+        Assert.Equal([MotifParagraphState.AlreadyThere, MotifParagraphState.Differs, MotifParagraphState.Gone,
+            MotifParagraphState.Added], States(again));
+        Assert.Equal("its text differs", again.Paragraphs[1].Difference);
+        Apply(again);
+        Assert.Equal(new[] { written[0], written[1], again.Paragraphs[3].Id }.Select(id => id.ToGuid()),
+            Single().ContentsOA.ParagraphsOS.Select(paragraph => paragraph.Guid));
+    }
+
+    [Fact]
+    public void AnAppendAppliedAgainOverItsParagraphsChangesNothingHoweverItsWordsAreBound()
+    {
+        Apply(Compose(Paragraph("q1", "sita.", "one")));
+        var append = Compose(Paragraph("q2", "sita.", "two"));
+        Assert.Equal(LangProjectTextsAppendOperationKinds.Append, Assert.Single(append.Operations).Kind);
+        Apply(append);
+        Edit(() =>
+        {
+            var other = _cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
+                .Create(TsStringUtils.MakeString("Sita", _cache.DefaultVernWs));
+            Single().ContentsOA.ParagraphsOS.OfType<IStTxtPara>().Last().SegmentsOS[0].AnalysesRS[0] = other;
+        });
+
+        Apply(append);
+
+        Assert.Equal(2, Single().ContentsOA.ParagraphsOS.Count);
+        Assert.Equal([MotifParagraphState.AlreadyThere], States(Compose(Paragraph("q2", "sita.", "two"))));
+    }
+
+    [Fact]
+    public void TheAppendOperationRefusesAnIdHoldingOtherContent()
+    {
+        Apply(Compose(Paragraph("q1", "sita.", "one")));
+        var mine = Compose(Paragraph("q2", "mutu.", "two"));
         Apply(Compose(Paragraph("q2", "kitu.", "two")));
-        var refused = Assert.ThrowsAny<Exception>(() => ScratchDryRun.Of(_cache, Proposal(changed)));
-        Assert.Contains(changed.ParagraphIds[0].Value, refused.Message, StringComparison.Ordinal);
-        Assert.Contains("is already there but", refused.Message, StringComparison.Ordinal);
+
+        var refused = Assert.ThrowsAny<Exception>(() => ScratchDryRun.Of(_cache, Proposal(mine)));
+
+        Assert.Contains(mine.Paragraphs[0].Id.Value, refused.Message, StringComparison.Ordinal);
+        Assert.Contains("is already there but its text differs", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ATextMotifDidNotWriteTakesAParagraphAndStaysCounted()
+    {
+        Apply(Compose(Paragraph("q1", "sita.", "one")));
+        IText story = null!;
+        IStTxtPara held = null!;
+        Edit(() =>
+        {
+            story = _cache.ServiceLocator.GetInstance<ITextFactory>().Create();
+            story.ContentsOA = _cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
+            held = _cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+            story.ContentsOA.ParagraphsOS.Add(held);
+            held.Contents = TsStringUtils.MakeString("sita.", _cache.DefaultVernWs);
+        });
+        var sita = _cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances()
+            .Single(item => item.Form.get_String(_cache.DefaultVernWs).Text == "sita");
+        var added = CanonicalId.Mint();
+        var after = JsonSerializer.SerializeToElement(new
+        {
+            paragraphs = new[]
+            {
+                new
+                {
+                    id = added.Value, ws = _ws, text = "sita.",
+                    segments = new[]
+                    {
+                        new
+                        {
+                            id = CanonicalId.Mint().Value, beginOffset = 0,
+                            words = new[] { CanonicalId.FromGuid(sita.Guid).Value },
+                        },
+                    },
+                },
+            },
+        });
+        var proposal = new Proposal(new Dictionary<string, string> { ["texts"] = "1.0" }, CanonicalId.Mint(), null,
+            [new OperationEnvelope(CanonicalId.Mint(), LangProjectTextsAppendOperationKinds.Append,
+                target: CanonicalId.FromGuid(story.Guid), after: after)]);
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
+
+        Assert.Equal([held.Guid, added.ToGuid()], story.ContentsOA.ParagraphsOS.Select(paragraph => paragraph.Guid));
+        Assert.Equal("sita.", held.Contents.Text);
+        Assert.True(CountedTexts.Counts(story));
+    }
+
+    [Fact]
+    public void TwoThousandParagraphsAreComposedAppliedAndAnsweredAgain()
+    {
+        var paragraphs = Enumerable.Range(0, 2000)
+            .Select(index => Paragraph("q" + index, "sita mutu.", "note " + index)).ToArray();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var plan = Compose(paragraphs);
+        _output.WriteLine($"2000 paragraphs composed in {clock.Elapsed.TotalSeconds:F1} s");
+        clock.Restart();
+        Apply(plan);
+        _output.WriteLine($"2000 paragraphs dry-run and applied in {clock.Elapsed.TotalSeconds:F1} s");
+        clock.Restart();
+        var again = Compose(paragraphs);
+        _output.WriteLine($"2000 paragraphs answered again in {clock.Elapsed.TotalSeconds:F1} s");
+
+        Assert.Equal(2000, Single().ContentsOA.ParagraphsOS.Count);
+        Assert.All(again.Paragraphs, item => Assert.Equal(MotifParagraphState.AlreadyThere, item.State));
+        Assert.Empty(again.Operations);
     }
 
     [Fact]
@@ -128,6 +240,8 @@ public sealed class MotifTextAppendTests : IDisposable
 
         Assert.Contains("no longer in the Genre", refused.Message, StringComparison.Ordinal);
     }
+
+    private static MotifParagraphState[] States(MotifTextPlan plan) => [.. plan.Paragraphs.Select(item => item.State)];
 
     private static MotifTextParagraph Paragraph(string key, string text, string note) =>
         new(key, [new AuthorTextSegment(text, Notes: [note])]);

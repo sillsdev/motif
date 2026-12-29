@@ -16,10 +16,11 @@ namespace SIL.Motif.Runner.Operations;
 /// <summary>Names the operation kind that adds paragraphs at the end of an existing Text.</summary>
 /// <remarks>
 /// Targets the Text. The closed <c>after</c> payload is <c>{ "genre": "motif", "analysisWs": tag, "paragraphs": [...] }</c>,
-/// with paragraphs as <c>texts/langProject/createTexts</c> takes them; <c>genre</c> and <c>analysisWs</c> are optional, and
-/// <c>genre</c> requires the Text to be in the Genre "Motif" already. No existing paragraph is read or written, so two
-/// appends to one Text never conflict. A paragraph's id is fixed when the operation is drafted, so a paragraph the Text
-/// already holds as given is left alone, and one that differs is refused.
+/// with paragraphs as <c>texts/langProject/createTexts</c> takes them, each with its <c>text</c>; <c>genre</c> and
+/// <c>analysisWs</c> are optional, and <c>genre</c> requires the Text to be in the Genre "Motif" already. No other
+/// paragraph is read or written, so two appends to one Text never conflict. A paragraph's id is fixed when the operation
+/// is drafted, so a paragraph the Text already holds as given (<see cref="WrittenContent"/>) is left alone, and one that
+/// differs is refused.
 /// </remarks>
 public static class LangProjectTextsAppendOperationKinds
 {
@@ -58,6 +59,8 @@ public sealed record TextAppendPayload(IReadOnlyList<TextCreateParagraph> Paragr
         LangProjectTextsCreatePayload.Object(Kind, after, "paragraphs", "analysisWs", "genre");
         var (paragraphs, analysisWs) =
             LangProjectTextsCreatePayload.Paragraphs(Kind, after, new HashSet<CanonicalId>(CanonicalId.ByGuid));
+        if (paragraphs.Any(paragraph => paragraph.Text is null))
+            throw new ContractParseException($"'{Kind}' operation 'after': each paragraph needs its 'text'.");
         return new(paragraphs, analysisWs, LangProjectTextsCreatePayload.Genre(Kind, after));
     }
 }
@@ -84,7 +87,8 @@ internal sealed class AppendTextParagraphsHandler : IOperationHandler
         foreach (var paragraph in payload.Paragraphs)
         {
             if (!repository.TryGetObject(paragraph.Id.ToGuid(), out _)) absent.Add(paragraph);
-            else if (ExistingParagraph.Difference(cache, contents, paragraph, analysisWs) is { } difference)
+            else if (ExistingParagraph.Difference(cache, contents, paragraph.Id, WrittenContent.Of(paragraph), analysisWs)
+                     is { } difference)
                 throw new TextParagraphConflictException(id, paragraph.Id, difference);
         }
         foreach (var paragraph in absent)
@@ -118,7 +122,7 @@ internal sealed class AppendTextParagraphsHandler : IOperationHandler
         {
             if (!repository.TryGetObject(paragraph.Id.ToGuid(), out var found)) continue;
             state[paragraph.Id.Value] = found is IStTxtPara held ? held.Contents?.Text ?? "" : found.ClassName;
-            if (found is IStTxtPara para) state[paragraph.Id.Value + "/structure"] = ExistingParagraph.Digest(para);
+            if (found is IStTxtPara para) state[paragraph.Id.Value + "/annotations"] = ExistingParagraph.Digest(para);
         }
         return state;
     }
@@ -135,59 +139,61 @@ internal static class LangProjectTextsAnalysis
     }
 }
 
-/// <summary>Compares a paragraph the project holds with the paragraph a payload gives under its id.</summary>
+/// <summary>
+/// What Motif writes in a paragraph and a person can read there. Which wordform or analysis a word is bound to is not part
+/// of it: FieldWorks may change that at any time.
+/// </summary>
+public sealed record WrittenContent(string Text, IReadOnlyList<string> FreeTranslations,
+    IReadOnlyList<string> LiteralTranslations, IReadOnlyList<string> Notes)
+{
+    internal static WrittenContent Of(TextCreateParagraph paragraph) => new(paragraph.Text!,
+        paragraph.Segments.Select(segment => segment.FreeTranslation).OfType<string>().ToArray(),
+        paragraph.Segments.Select(segment => segment.LiteralTranslation).OfType<string>().ToArray(),
+        paragraph.Segments.SelectMany(segment => segment.Notes).Select(note => note.Text).ToArray());
+}
+
+/// <summary>Compares a paragraph the project holds with what Motif writes under its id.</summary>
 public static class ExistingParagraph
 {
     /// <summary>
-    /// What differs, or null when the paragraph stands in <paramref name="contents"/> as given. A word since analysed
-    /// still counts as its wordform, and a Note or translation the payload does not give may be there.
+    /// What differs, or null when the paragraph stands in <paramref name="contents"/> as written. A Note or translation
+    /// Motif did not write may be there.
     /// </summary>
-    public static string? Difference(LcmCache cache, IStText contents, TextCreateParagraph planned, int analysisWs)
+    public static string? Difference(LcmCache cache, IStText contents, CanonicalId id, WrittenContent written, int analysisWs)
     {
-        var found = cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(planned.Id.ToGuid());
+        var found = cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(id.ToGuid());
         if (found is not IStTxtPara paragraph || paragraph.Owner.Guid != contents.Guid) return "its id names another object";
-        if (planned.Text is not null && !string.Equals(paragraph.Contents.Text?.Normalize(NormalizationForm.FormD),
-                planned.Text, StringComparison.Ordinal))
+        if (!string.Equals(paragraph.Contents.Text?.Normalize(NormalizationForm.FormD), written.Text.Normalize(NormalizationForm.FormD),
+                StringComparison.Ordinal))
             return "its text differs";
-        if (paragraph.SegmentsOS.Count != planned.Segments.Count) return "its segments differ";
-        for (var index = 0; index < planned.Segments.Count; index++)
-        {
-            var (segment, wanted) = (paragraph.SegmentsOS[index], planned.Segments[index]);
-            if (segment.Guid != wanted.Id.ToGuid() || wanted.BeginOffset is { } offset && segment.BeginOffset != offset)
-                return "its segments differ";
-            if (!Words(segment).SequenceEqual(wanted.Words.Select(word => word.ToGuid()))) return "its words differ";
-            if (wanted.FreeTranslation is { } free && segment.FreeTranslation.get_String(analysisWs).Text != free ||
-                wanted.LiteralTranslation is { } literal && segment.LiteralTranslation.get_String(analysisWs).Text != literal)
-                return "a translation differs";
-            foreach (var note in wanted.Notes)
-                if (segment.NotesOS.FirstOrDefault(item => item.Guid == note.Id.ToGuid()) is not { } held ||
-                    held.Content.get_String(analysisWs).Text != note.Text)
-                    return "a Note differs";
-        }
-        return null;
+        var segments = paragraph.SegmentsOS.ToArray();
+        if (Missing(written.FreeTranslations, segments.Select(segment => segment.FreeTranslation.get_String(analysisWs).Text)) ||
+            Missing(written.LiteralTranslations,
+                segments.Select(segment => segment.LiteralTranslation.get_String(analysisWs).Text)))
+            return "a translation differs";
+        return Missing(written.Notes, segments.SelectMany(segment => segment.NotesOS)
+            .Select(note => note.Content.get_String(analysisWs).Text))
+            ? "a Note differs" : null;
     }
 
-    private static IEnumerable<Guid> Words(ISegment segment) =>
-        segment.AnalysesRS.Where(item => item.Wordform is not null).Select(item => item.Wordform.Guid);
+    private static bool Missing(IReadOnlyList<string> written, IEnumerable<string?> held)
+    {
+        var left = held.Select(text => text?.Normalize(NormalizationForm.FormD)).ToList();
+        return written.Any(text => !left.Remove(text.Normalize(NormalizationForm.FormD)));
+    }
 
-    /// <summary>A fingerprint of a paragraph's segments, words, translations and Notes.</summary>
+    /// <summary>A fingerprint of a paragraph's translations and Notes.</summary>
     internal static string Digest(IStTxtPara paragraph)
     {
         var parts = new List<string?>();
         foreach (var segment in paragraph.SegmentsOS)
         {
-            parts.Add(segment.Guid.ToString("N"));
-            parts.Add(segment.BeginOffset.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            parts.AddRange(Words(segment).Select(word => word.ToString("N")));
             foreach (var ws in segment.FreeTranslation.AvailableWritingSystemIds.Order())
                 parts.Add(segment.FreeTranslation.get_String(ws).Text);
             foreach (var ws in segment.LiteralTranslation.AvailableWritingSystemIds.Order())
                 parts.Add(segment.LiteralTranslation.get_String(ws).Text);
             foreach (var note in segment.NotesOS)
-            {
-                parts.Add(note.Guid.ToString("N"));
                 parts.AddRange(note.Content.AvailableWritingSystemIds.Order().Select(ws => note.Content.get_String(ws).Text));
-            }
         }
         var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(parts)));
         return "sha256:" + Convert.ToHexString(bytes).ToLowerInvariant();
