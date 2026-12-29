@@ -555,6 +555,8 @@ public sealed class MachinePanGlossQueue : IDisposable
                     NotifyAdmissionWait(onAdmissionWait, waiting: true, output);
                     NotifyAdmissionWait(waitObserver, waiting: true, output);
                     SlotWaitStarted?.Invoke(jobId);
+                    // No known end: hand back what the work before the wait left behind, which .NET otherwise keeps.
+                    GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
                 }
                 status?.Waiting(line is null ? null : ahead);
                 // The notice goes first: a wait whose deadline passed before its first look still names the holder.
