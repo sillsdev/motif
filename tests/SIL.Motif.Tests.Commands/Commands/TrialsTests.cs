@@ -854,24 +854,21 @@ public sealed class TrialsTests : IDisposable
         PropertyNameCaseInsensitive = true,
     };
 
-    private static DraftDocument Draft(CanonicalId proposalId, string text)
+    private static DraftDocument Draft(CanonicalId proposalId, string text, int operations = 1)
     {
         using var after = JsonDocument.Parse(JsonSerializer.Serialize(new { ws = "en", text }));
         return new DraftDocument
         {
             ProposalId = proposalId.Value,
             ContractVersions = new Dictionary<string, string>(StringComparer.Ordinal) { ["lexical"] = "1.0" },
-            Operations =
-            [
-                new DraftOperation
-                {
-                    OperationId = CanonicalId.Mint("operation/").Value,
-                    Kind = "lexical/lexSense/setGloss",
-                    Target = CanonicalId.Mint("lexSense/").Value,
-                    After = after.RootElement.EnumerateObject()
-                        .ToDictionary(property => property.Name, property => property.Value.Clone(), StringComparer.Ordinal),
-                },
-            ],
+            Operations = [.. Enumerable.Range(0, operations).Select(_ => new DraftOperation
+            {
+                OperationId = CanonicalId.Mint("operation/").Value,
+                Kind = "lexical/lexSense/setGloss",
+                Target = CanonicalId.Mint("lexSense/").Value,
+                After = after.RootElement.EnumerateObject()
+                    .ToDictionary(property => property.Name, property => property.Value.Clone(), StringComparer.Ordinal),
+            })],
         };
     }
 
@@ -916,10 +913,12 @@ public sealed class TrialsTests : IDisposable
                 new SelectionParsingLimits(ParserWorkLimit.Default, SelectionTimeLimitMode.Estimated, null),
                 expectedRevision: null);
 
-        public SavedProposal SaveProposal()
+        public SavedProposal SaveProposal() => SaveLargeProposal(1);
+
+        public SavedProposal SaveLargeProposal(int operations)
         {
             var id = CanonicalId.Mint("proposal/");
-            var json = ProposalCommands.BuildProposalJson(Draft(id, "proposal"));
+            var json = ProposalCommands.BuildProposalJson(Draft(id, "proposal", operations));
             var digest = IntentDigest.Compute(ProposalJsonParser.Parse(json));
             _proposals.SaveRevision(new ProposalRevisionRecord(id, digest, json, "proposed", null, null, null), TestActors.Person.Identity);
             return new SavedProposal(id, json, digest);
