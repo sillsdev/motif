@@ -195,10 +195,12 @@ internal sealed class MotifSqliteStore : IDisposable
 
             if (schema == 0)
             {
-                if (descriptor.IncrementalVacuum) Execute(connection, "PRAGMA auto_vacuum = INCREMENTAL;");
-                Execute(connection, "BEGIN IMMEDIATE;");
+                // Outside a transaction auto_vacuum commits a page by itself; BEGIN IMMEDIATE would fix the mode at none.
+                Execute(connection, descriptor.IncrementalVacuum ? "BEGIN;" : "BEGIN IMMEDIATE;");
                 try
                 {
+                    if (descriptor.IncrementalVacuum) Execute(connection, "PRAGMA auto_vacuum = INCREMENTAL;");
+                    Step("creating");
                     SetApplicationId(connection, descriptor.ApplicationId);
                     descriptor.Create(connection, null);
                     descriptor.ValidateSchema(connection, null);
@@ -402,15 +404,26 @@ internal sealed class MotifSqliteStore : IDisposable
         if (HasContent(fullPath)) return true;
         // A running upgrade renames the new store into place, so nothing may open that file while it holds its locks.
         if (HasEvidence(fullPath, descriptor) && IsOwned(fullPath)) throw Busy();
+        // Looked at once: a file that appears after this counts as absent, as its creator may not be done.
+        var present = File.Exists(fullPath);
+        if (present) AwaitCreation(fullPath);
         // A zero-length file with no lease holds no store yet; non-empty files still need their lease.
         if (LeftElsewhere(fullPath, descriptor) is not { } left)
-            return File.Exists(fullPath) && File.Exists(fullPath + ".use.lock");
+            return present && File.Exists(fullPath + ".use.lock");
         if (HasContent(fullPath)) return true;
         if (IsOwned(fullPath)) throw Busy();
         throw left;
 
         static MotifStoreLockException Busy() => new("Another Motif process is working on this database.",
             new IOException("The store's owner lock is held."));
+    }
+
+    // A creator takes the owner lock before its file appears, and the file stays empty until the one commit.
+    private static void AwaitCreation(string path)
+    {
+        if (HasContent(path) || !IsHeld(path + ".owner.lock", FileShare.None)) return;
+        Step("awaiting-creation");
+        using var ownership = AcquireOwnership(path, DefaultOwnershipPatience);
     }
 
     private static bool HasEvidence(string path, MotifSqliteStoreDescriptor descriptor) =>
