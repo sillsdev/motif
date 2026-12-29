@@ -560,8 +560,9 @@ public sealed partial class TrialJobHandlerTests : IDisposable
     }
 
     // The job's progress is either a stage or a word count; only a word count has rows.
-    private int CompletedRows(string jobId) => _jobs.Get(jobId)?.ProgressJson is { } json &&
-        JsonNode.Parse(json)?["completed"] is { } completed ? completed.GetValue<int>() : 0;
+    private int CompletedRows(string jobId) => _jobs.Get(jobId)?.ProgressJson is { } json
+        ? JsonSerializer.Deserialize<TrialWordProgress>(json)?.Completed ?? 0
+        : 0;
 
     [Theory]
     [InlineData(null, 3599, JobStatus.Completed)]
