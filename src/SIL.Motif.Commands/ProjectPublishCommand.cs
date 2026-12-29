@@ -78,11 +78,11 @@ public static class ProjectPublishCommand
             var before = MotifPublicationCheck.Read(copy.FwDataPath);
             var loader = new FwDataProjectLoader();
             MotifIssuePublication publication;
-            IReadOnlyList<PublishCleaned> cleaned;
+            MotifCleaning cleaning;
             using (var cache = new ScratchCacheFactory(loader).OpenPrivateCopy(copy.Copy, source))
             {
                 publication = MotifIssuePublisher.LeaveOut(cache, keepLabel);
-                cleaned = MotifPublicationCleaner.Clean(cache);
+                cleaning = MotifPublicationCleaner.Clean(cache);
                 // The linked files are not copied, and the folder's path may name a person: LCModel writes its own placeholder.
                 NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => cache.LangProject.LinkedFilesRootDir =
                     Path.Combine(cache.ProjectId.ProjectFolder, "LinkedFiles"));
@@ -116,6 +116,7 @@ public static class ProjectPublishCommand
             Place(copy.FwDataPath, partial, written);
             placed.Insert(0, (Path.GetFileName(destination), partial));
             var shipped = saved.Shipped.Concat(Verify(placed, publication, before))
+                .Concat(cleaning.Unsure)
                 .Distinct().GroupBy(item => item.Kind, StringComparer.Ordinal).OrderBy(group => group.Key, StringComparer.Ordinal)
                 .Select(group => new PublishWarning(group.Key, group.Count(), group.Select(item => item.Place).ToList())).ToList();
             var media = MotifPublicationCheck.MediaLinks(partial);
@@ -128,7 +129,7 @@ public static class ProjectPublishCommand
                 publication.Mentions.Take(ListLimit).Select(mention => new PublishedMention(mention.Issue, mention.Names)).ToList(),
                 publication.Links.Take(ListLimit)
                     .Select(links => new PublishedLinks(links.Issue, links.Targets.Take(ListLimit).ToList())).ToList(),
-                held, shipped, media, removedLinks, cleaned, placed.Select(file => file.Relative).ToList(), NotCopied));
+                held, shipped, media, removedLinks, cleaning.Cleaned, placed.Select(file => file.Relative).ToList(), NotCopied));
         }
         catch (MotifPublishUnsafeException exception)
         {

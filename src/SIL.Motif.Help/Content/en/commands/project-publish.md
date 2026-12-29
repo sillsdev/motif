@@ -10,10 +10,13 @@ motif project publish --project <fwdata> --to <new-fwdata> [--keep-label <label>
 
 Only the copy is changed.
 
-- A path into a home folder, and any other absolute path (a drive, a network share, `file:`, `/mnt` and the like), is cut to its file name in a Source's `MotifSourcePath` and in the Notes of Text segments. Windows paths and backslashes doubled by JSON are read too. A path in quotes may hold spaces and ends at the closing quote. Every other character, writing system and style stays.
+- A path into a home folder, and another absolute path (a drive, a network share, `file:`, `/mnt` and the like), is cut to its file name in a Source's `MotifSourcePath` and in the Notes of Text segments. Windows paths and backslashes doubled by JSON are read too. A path in quotes may hold spaces and ends at the closing quote. Every other character, writing system and style stays.
+- So that prose such as `the /data/ form` or `V:/VV` stays, a path outside a home folder is cut only if its last part has a file extension or it has at least two folders above that part. Under a home folder, a last part without an extension is kept only if at least two folders stand between it and `home` or `Users`, since it may be the account's name.
 - Every Apply record loses its message, and its user unless that is a marker such as `external-host`. The time, mode and digest stay, so `motif log` still reads the record and shows `user=''  message=""`.
+- An Apply record that does not parse is left out of the copy whole.
+- The Notebook record that `apply --note` writes loses its `Message:` paragraph. It is known by its `Motif change` type together with its `Receipt:` line, with the message right after. A record with only one of the two, or with the message moved, is not changed and is listed as `apply-note-unsure` among the things to read before publishing.
 
-A path that cannot be cut safely stays: one with no closing quote, an unquoted one that may run on past a space, or one that ends at a home folder's own name. A home folder path that stays refuses the copy. The result counts what was cut by kind (`source-path`, `note-path`, `apply-message`, `apply-user`) with the first ten places.
+A path that cannot be cut safely stays: one with no closing quote, an unquoted one with another slash later on its line, or one that the rules above do not allow to be cut. A home folder path that stays refuses the copy, wherever in a text it stands, unless it is part of a web address or a relative path. The result counts what was cut by kind (`source-path`, `note-path`, `apply-record-unreadable`, `apply-note`, `apply-message`, `apply-user`) with the first ten places.
 
 ## Issues
 

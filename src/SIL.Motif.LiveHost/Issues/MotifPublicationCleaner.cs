@@ -5,9 +5,13 @@ using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Model.AppliedLog;
+using SIL.Motif.Runner.Apply;
 using SIL.Motif.Runner.Operations;
 
 namespace SIL.Motif.LiveHost.Issues;
+
+/// <summary>What the cleaning cut, and what it left for a person to read.</summary>
+public sealed record MotifCleaning(IReadOnlyList<PublishCleaned> Cleaned, IReadOnlyList<MotifShippedName> Unsure);
 
 /// <summary>Cuts from a private project copy what names a person or a machine and can be cut without loss.</summary>
 public static class MotifPublicationCleaner
@@ -19,15 +23,20 @@ public static class MotifPublicationCleaner
     [
         ("source-path", SourcePaths),
         ("note-path", NotePaths),
+        ("apply-record-unreadable", UnreadableApplyRecords),
+        ("apply-note", ApplyNoteMessages),
         ("apply-message", cache => ApplyRecords(cache, description: true)),
         ("apply-user", cache => ApplyRecords(cache, description: false)),
     ];
 
     /// <summary>Cleans the copy and counts what was cut, by kind.</summary>
-    public static IReadOnlyList<PublishCleaned> Clean(LcmCache cache)
+    public static MotifCleaning Clean(LcmCache cache)
     {
         ArgumentNullException.ThrowIfNull(cache);
         var cleaned = new List<PublishCleaned>();
+        // Read first: a record whose message is cut no longer shows that it had one.
+        var unsure = ApplyNotes(cache).Where(note => note.Message is null)
+            .Select(note => new MotifShippedName("apply-note-unsure", Place(note.Record))).ToList();
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
             foreach (var (kind, clean) in Cleaners)
@@ -37,7 +46,53 @@ public static class MotifPublicationCleaner
                     cleaned.Add(new PublishCleaned(kind, places.Count, places.Distinct().Take(PlaceLimit).ToList()));
             }
         });
-        return cleaned;
+        return new MotifCleaning(cleaned, unsure);
+    }
+
+    private static string Place(IRnGenericRec record) => $"field Description of RnGenericRec record {record.Guid}";
+
+    // A record that may be an Apply's note and holds a message line. Message is the paragraph to cut: it is null
+    // unless the record has both the note's type and its receipt line, with the message right after that line.
+    private static IEnumerable<(IRnGenericRec Record, IStTxtPara? Message)> ApplyNotes(LcmCache cache)
+    {
+        foreach (var record in cache.ServiceLocator.GetInstance<IRnGenericRecRepository>().AllInstances())
+        {
+            var paragraphs = record.DescriptionOA?.ParagraphsOS.OfType<IStTxtPara>().ToList();
+            if (paragraphs is null || !paragraphs.Any(IsMessage)) continue;
+            var receipt = paragraphs.FindLastIndex(paragraph => ApplyNoteWriter.IsReceipt(paragraph.Contents?.Text));
+            var typed = record.TypeRA is { } type && type.Name.AvailableWritingSystemIds.Any(ws =>
+                type.Name.get_String(ws).Text == ApplyNoteWriter.RecordTypeName);
+            if (!typed && receipt < 0) continue;
+            var next = typed && receipt >= 0 ? paragraphs.ElementAtOrDefault(receipt + 1) : null;
+            yield return (record, next is not null && IsMessage(next) ? next : null);
+        }
+    }
+
+    private static bool IsMessage(IStTxtPara paragraph) =>
+        paragraph.Contents?.Text?.StartsWith(ApplyNoteWriter.MessagePrefix, StringComparison.Ordinal) == true;
+
+    private static IEnumerable<string> ApplyNoteMessages(LcmCache cache)
+    {
+        foreach (var (record, message) in ApplyNotes(cache).ToList())
+        {
+            if (message is null) continue;
+            record.DescriptionOA.ParagraphsOS.Remove(message);
+            yield return Place(record);
+        }
+    }
+
+    // Nothing reads such a record, and its fields cannot be told apart to cut one.
+    private static IEnumerable<string> UnreadableApplyRecords(LcmCache cache)
+    {
+        var resources = cache.LangProject.LexDbOA.ResourcesOC;
+        foreach (var resource in resources.ToList())
+        {
+            if (AppliedLogFormat.TryParse(resource.Name, resource.Version, out _, out var foreign, out _) || foreign)
+                continue;
+            var place = $"CmResource record {resource.Guid}";
+            resources.Remove(resource);
+            yield return place;
+        }
     }
 
     private static IEnumerable<string> SourcePaths(LcmCache cache)
