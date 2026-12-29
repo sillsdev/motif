@@ -164,11 +164,12 @@ public sealed class SharedWordParseTests : IDisposable
     [Fact]
     public void ASelectedMorphSequenceShowsARepeatedEnding()
     {
-        var request = Paged(1, "form = word0001") with { WithMorphSeq = true, ReadParse = true };
+        var answer = Parse(new Builder { Reads = true, Times = 2 }, ["word0001"]);
+        var corpus = CorpusWordList.ParseTsv("word0001\t1\n");
 
-        var answer = Answer(new Builder { Reads = true, Times = 2 }, request);
+        var rows = CorpusFormsQuery.Run(corpus, null, null, new ParsedReadings(answer.Index, null), withMorphSeq: true);
 
-        Assert.Equal(["22222222 + 22222222"], Assert.Single(answer.Rows).MorphSeq!);
+        Assert.Equal(["22222222 + 22222222"], Assert.Single(rows).MorphSeq!);
     }
 
     [Fact]
