@@ -305,7 +305,7 @@ public sealed class ProjectPublishCommandTests : IDisposable
     private static void InsertInElement(string path, Guid element, string inner)
     {
         var text = File.ReadAllText(path);
-        var start = Regex.Match(text, $"<rt [^>]*guid=\"{element}\"[^>]*>", RegexOptions.IgnoreCase);
+        var start = Regex.Match(text, $"<rt [^>]*(?<![a-z])guid=\"{element}\"[^>]*>", RegexOptions.IgnoreCase);
         Assert.True(start.Success);
         File.WriteAllText(path, text.Insert(start.Index + start.Length, inner));
     }

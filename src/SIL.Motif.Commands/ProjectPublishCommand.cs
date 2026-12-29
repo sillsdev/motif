@@ -67,7 +67,7 @@ public static class ProjectPublishCommand
         var finished = false;
         var written = new List<string>();
         var held = File.Exists(source + ".lock");
-        // Not beside the project: this copy holds the issues until they are removed, so it stays in the private temp folder.
+        // This copy holds the issues until they are removed, so it stays in private temp, not beside the project.
         using var scratch = ScratchCopies.Lend("publish");
         try
         {
