@@ -916,6 +916,8 @@ public sealed class ProjectCopyCommandTests : IClassFixture<ProjectCopyCommandTe
         var project = SourceWithStore();
         var tried = CanonicalId.Mint("proposal/");
         var queued = CanonicalId.Mint("proposal/");
+        // The shared source's placeholder Jobs name no Proposal, so no Trial history can be read beside them.
+        Execute(StoreOf(project), "DELETE FROM JobPayloads; DELETE FROM Jobs;");
         var seeded = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, locator) =>
         {
             var jobs = new JobRepository(database);

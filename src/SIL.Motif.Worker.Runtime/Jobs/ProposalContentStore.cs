@@ -91,7 +91,7 @@ public static class ProposalContentStore
         Action<string> copying)
     {
         var inputs = new List<string>();
-        using (var connection = new SqliteConnection(
+        using (var connection = new MotifSqliteConnection(
                    new SqliteConnectionStringBuilder { DataSource = copiedStore, Pooling = false }.ToString()))
         {
             connection.Open();
