@@ -2,6 +2,15 @@ using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Runner.Execution;
+using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Requests;
+using SIL.Motif.Model.Effects;
+using SIL.Motif.Runner.Apply;
+using SIL.Motif.Runner.Operations;
+using System.Text.Json;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -28,13 +37,13 @@ public sealed class ParagraphChangeRemovalTests(PristineProjectFixture pristine)
     [InlineData("aa bb cc. dd ee ff gg.",
         "choices aa bb cc | dd ee ff; tags aa bb cc dd ee ff bc=bb,cc cd=cc,dd; rows aa bb cc | dd ee ff")]
     [InlineData("aa xx cc. dd ee ff.",
-        "choices aa cc | dd ee ff; tags aa cc dd ee ff bc=cc cd=cc,dd; rows aa cc | dd ee ff")]
+        "choices aa cc | dd ee ff; tags aa bb cc dd ee ff bc=xx,cc cd=cc,dd; rows aa xx cc | dd ee ff")]
     [InlineData("aa cc. dd ee ff.",
         "choices aa cc | dd ee ff; tags aa cc dd ee ff bc=cc cd=cc,dd; rows aa cc | dd ee ff")]
     [InlineData("aa bb cc.",
         "choices aa bb cc; tags aa bb cc bc=bb,cc cd=cc; rows aa bb cc")]
     [InlineData("aa bb cc. gg hh ii.",
-        "choices aa bb cc | ; tags aa bb cc bc=bb,cc cd=cc; rows aa bb cc")]
+        "choices aa bb cc | ; tags aa bb cc dd bc=bb,cc cd=cc,gg,hh,ii; rows aa bb cc | gg,hh,ii")]
     [InlineData("aa bb cc dd ee ff.",
         "choices aa bb cc dd ee ff; tags aa bb cc dd ee ff bc=bb,cc cd=cc,dd; rows aa bb cc | dd ee ff")]
     public void AChangeOfTextKeepsOnlyThis(string contents, string kept)
@@ -65,6 +74,84 @@ public sealed class ParagraphChangeRemovalTests(PristineProjectFixture pristine)
 
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             NonUndo(() => _paragraph.Contents = TsStringUtils.MakeString("", _cache.DefaultVernWs)));
+    }
+
+    [Theory]
+    [InlineData("aa xx cc. dd ee ff.")]
+    [InlineData("aa cc. dd ee ff.")]
+    [InlineData("aa bb cc.")]
+    [InlineData("aa bb cc. gg hh ii.")]
+    [InlineData("aa bb cc dd ee ff.")]
+    [InlineData("aa bb cc. dd ee ff gg.")]
+    public void TheDryRunListsEveryTagChartCellAndRowTheChangeRemoves(string contents)
+    {
+        Seed(Two);
+        var before = Annotations().Select(item => item.Guid).ToArray();
+
+        var dryRun = Change(contents);
+
+        var removed = before.Where(id => !_cache.ServiceLocator.ObjectRepository.IsValidObjectId(id))
+            .Select(id => CanonicalId.FromGuid(id).Value).Order(StringComparer.Ordinal).ToArray();
+        var listed = dryRun.ExpectedEffects
+            .Where(effect => effect.Field is "analysis/stTxtPara/removedTextTags" or "analysis/stTxtPara/removedChartCells")
+            .SelectMany(effect => effect.Before.Keys).Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(removed, listed);
+    }
+
+    [Fact]
+    public void AChangedWordOfAKeptSentenceHasItsChoiceListed()
+    {
+        Seed(Two);
+        var segment = CanonicalId.FromGuid(_paragraph.SegmentsOS[0].Guid).Value;
+
+        var dryRun = Change("aa xx cc. dd ee ff.");
+
+        var effect = Assert.Single(dryRun.ExpectedEffects,
+            effect => effect.Field == "analysis/stTxtPara/lostWordChoices");
+        Assert.Equal("bb", Assert.Single(effect.Before, item => item.Key == segment).Value);
+        Assert.Single(dryRun.ExpectedEffects, item => item.Field == ExpectedEffect.WarningField &&
+            item.After["warning"].StartsWith("dry-run.removed-word-work", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void JoiningSentencesListsNoLostChoiceTagOrCell()
+    {
+        Seed(Two);
+
+        var dryRun = Change("aa bb cc dd ee ff.");
+
+        Assert.DoesNotContain(dryRun.ExpectedEffects, effect => effect.Field is
+            "analysis/stTxtPara/lostWordChoices" or "analysis/stTxtPara/removedTextTags" or
+            "analysis/stTxtPara/removedChartCells");
+    }
+
+    private SIL.Motif.Model.DryRun.DryRun Change(string contents)
+    {
+        var ws = _cache.WritingSystemFactory.GetStrFromWs(_cache.DefaultVernWs);
+        var operation = new OperationEnvelope(CanonicalId.Mint(), StTxtParaContentsOperationKinds.Set, null,
+            CanonicalId.FromGuid(_paragraph.Guid), JsonSerializer.SerializeToElement(new { ws, text = contents }));
+        var proposal = new Proposal(new Dictionary<string, string> { ["lexical"] = "1.0" }, CanonicalId.Mint(), null,
+            [operation]);
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person);
+        return dryRun;
+    }
+
+    private IEnumerable<ICmObject> Annotations() => ((IStText)_paragraph.Owner).TagsOC.Cast<ICmObject>()
+        .Concat(_chart.RowsOS).Concat(_chart.RowsOS.SelectMany(row => row.CellsOS));
+
+    [Fact]
+    public void ClearingThatLibLcmCannotDoIsRefusedByNameAndChangesNothing()
+    {
+        Seed(Two);
+        var tag = ((IStText)_paragraph.Owner).TagsOC.Single(tag =>
+            tag.BegRef().Segment != tag.EndRef().Segment);
+
+        var refused = Assert.ThrowsAny<ProposalRefusalException>(() => Change(""));
+
+        Assert.Equal(RefusalCodes.TextTagBlocksClear, refused.Code);
+        Assert.Contains(CanonicalId.FromGuid(_paragraph.Guid).Value, refused.Message);
+        Assert.Contains(CanonicalId.FromGuid(tag.Guid).Value, refused.Message);
     }
 
     // Each word gets a choice, a tag and a chart cell; "bc" and "cd" tag two words.

@@ -12,9 +12,8 @@ using SIL.Motif.Runner.Operations;
 namespace SIL.Motif.Runner.Snapshotting;
 
 /// <summary>
-/// Lists the segments LibLCM removes when a Proposal edits or removes paragraphs, and warns about the translations, notes
-/// and chosen analyses the paragraph loses with them. LibLCM decides which segments go, so both are read from the
-/// paragraphs before and after the operations.
+/// Lists what LibLCM removes or changes when a Proposal edits or removes paragraphs: segments, word choices, text tags and
+/// chart cells. LibLCM decides what goes, so all of it is read from the paragraphs before and after the operations.
 /// </summary>
 public static class RemovedSegmentEffects
 {
@@ -23,30 +22,35 @@ public static class RemovedSegmentEffects
 
     /// <summary>One segment's text and work as they were before the operations.</summary>
     public sealed record Segment(Guid Id, string Text, IReadOnlyList<(int Ws, string Text)> FreeTranslation,
-        IReadOnlyList<(int Ws, string Text)> LiteralTranslation, IReadOnlyList<Guid> Notes, IReadOnlyList<Guid> Analyses);
+        IReadOnlyList<(int Ws, string Text)> LiteralTranslation, IReadOnlyList<Guid> Notes, IReadOnlyList<(Guid Id, string Word)> Analyses);
 
-    /// <summary>The segments of each existing paragraph that <paramref name="proposal"/> may change.</summary>
-    public static IReadOnlyList<(Guid Paragraph, IReadOnlyList<Segment> Segments)> Read(LcmCache cache, Proposal proposal) =>
+    /// <summary>One paragraph's segments, and the tags, chart cells and chart rows on them, before the operations.</summary>
+    public sealed record Paragraph(Guid Id, IReadOnlyList<Segment> Segments, IReadOnlyList<ParagraphAnnotations.Item> Annotations);
+
+    /// <summary>Each existing paragraph that <paramref name="proposal"/> may change.</summary>
+    public static IReadOnlyList<Paragraph> Read(LcmCache cache, Proposal proposal) =>
         DeletedObjectFootprint.Roots(cache, proposal)
             .SelectMany(OwnedGraphGuard.Members)
             .OfType<IStTxtPara>()
             .DistinctBy(paragraph => paragraph.Guid)
             .OrderBy(paragraph => paragraph.Guid)
-            .Select(paragraph => (paragraph.Guid, (IReadOnlyList<Segment>)paragraph.SegmentsOS.Select(Capture).ToArray()))
+            .Select(paragraph => new Paragraph(paragraph.Guid, paragraph.SegmentsOS.Select(Capture).ToArray(),
+                ParagraphAnnotations.Read(paragraph)))
             .ToArray();
 
-    /// <summary>Appends an effect for every paragraph that lost a segment since <paramref name="before"/>.</summary>
-    public static void Append(IReadOnlyList<(Guid Paragraph, IReadOnlyList<Segment> Segments)> before, LcmCache cache,
+    /// <summary>Appends the effects for what each paragraph lost or changed since <paramref name="before"/>.</summary>
+    public static void Append(IReadOnlyList<Paragraph> before, LcmCache cache,
         List<ExpectedEffect> effects)
     {
         var repository = cache.ServiceLocator.ObjectRepository;
-        foreach (var (paragraphId, segments) in before)
+        foreach (var (paragraphId, segments, annotations) in before)
         {
-            var removed = segments.Where(segment => !repository.IsValidObjectId(segment.Id)).ToArray();
-            if (removed.Length == 0) continue;
             var remaining = repository.TryGetObject(paragraphId, out var item) && item is IStTxtPara paragraph
                 ? paragraph.SegmentsOS.Select(Capture).ToArray()
                 : [];
+            var removed = segments.Where(segment => !repository.IsValidObjectId(segment.Id)).ToArray();
+            ParagraphAnnotations.Append(cache, paragraphId, annotations, LostChoices(segments, remaining), effects);
+            if (removed.Length == 0) continue;
             var lost = Lost(segments, removed, remaining);
             var work = removed.Select((segment, index) => new
                 {
@@ -81,69 +85,88 @@ public static class RemovedSegmentEffects
     private static Segment Capture(ISegment segment) => new(segment.Guid, segment.BaselineText?.Text ?? "",
         Alternatives(segment.FreeTranslation), Alternatives(segment.LiteralTranslation),
         segment.NotesOS.Select(note => note.Guid).ToArray(),
-        segment.AnalysesRS.Where(analysis => analysis is IWfiAnalysis or IWfiGloss).Select(analysis => analysis.Guid).ToArray());
+        Enumerable.Range(0, segment.AnalysesRS.Count)
+            .Where(index => segment.AnalysesRS[index] is IWfiAnalysis or IWfiGloss)
+            .Select(index => (segment.AnalysesRS[index].Guid, new AnalysisOccurrence(segment, index).BaselineText.Text))
+            .ToArray());
 
     private static IReadOnlyList<(int Ws, string Text)> Alternatives(IMultiAccessorBase value) =>
         value.AvailableWritingSystemIds.Order()
             .Select(ws => (ws, value.get_String(ws).Text ?? "")).Where(item => item.Item2.Length > 0).ToArray();
 
-    // In the order of "removed"; word choices are counted across the paragraph.
+    // How many uses of each word choice the whole paragraph lost, so that a choice that moved is not counted.
+    private static Dictionary<Guid, int> Missing(IReadOnlyList<Segment> before, IReadOnlyList<Segment> remaining)
+    {
+        var missing = before.SelectMany(segment => segment.Analyses).GroupBy(item => item.Id)
+            .ToDictionary(group => group.Key, group => group.Count());
+        foreach (var (id, _) in remaining.SelectMany(segment => segment.Analyses))
+            if (missing.TryGetValue(id, out var count))
+                missing[id] = count - 1;
+        return missing;
+    }
+
+    // The words of each kept segment whose own choice is gone.
+    private static List<ParagraphAnnotations.LostWords> LostChoices(IReadOnlyList<Segment> before,
+        IReadOnlyList<Segment> remaining) =>
+        KeptLosses(before, remaining).GroupBy(item => item.Segment)
+            .Select(group => new ParagraphAnnotations.LostWords(group.Key.Id, group.Key.Text,
+                string.Join(" ", group.Select(item => item.Word))))
+            .ToList();
+
+    private static IEnumerable<(Segment Segment, Guid Id, string Word)> KeptLosses(IReadOnlyList<Segment> before,
+        IReadOnlyList<Segment> remaining)
+    {
+        var missing = Missing(before, remaining);
+        var after = remaining.ToDictionary(segment => segment.Id);
+        foreach (var segment in before)
+        {
+            if (!after.TryGetValue(segment.Id, out var now)) continue;
+            var still = now.Analyses.GroupBy(item => item.Id).ToDictionary(group => group.Key, group => group.Count());
+            foreach (var (id, word) in segment.Analyses)
+            {
+                if (still.GetValueOrDefault(id) > 0) still[id]--;
+                else if (missing[id] > 0)
+                {
+                    missing[id]--;
+                    yield return (segment, id, word);
+                }
+            }
+        }
+    }
+
+    // In the order of "removed". Where it cannot be told which holder's copy survived, every holder is named.
     private static List<string>[] Lost(IReadOnlyList<Segment> before, IReadOnlyList<Segment> removed,
         IReadOnlyList<Segment> remaining)
     {
-        var missing = before.SelectMany(segment => segment.Analyses).GroupBy(id => id)
-            .ToDictionary(group => group.Key, group => group.Count());
-        foreach (var id in remaining.SelectMany(segment => segment.Analyses))
-            if (missing.TryGetValue(id, out var count))
-                missing[id] = count - 1;
+        var missing = Missing(before, remaining);
+        foreach (var (_, id, _) in KeptLosses(before, remaining))
+            missing[id]--;
         var notes = remaining.SelectMany(segment => segment.Notes).ToHashSet();
-        var free = Arrivals(before, remaining, segment => segment.FreeTranslation);
-        var literal = Arrivals(before, remaining, segment => segment.LiteralTranslation);
+        var free = Unmoved(before, removed, remaining, segment => segment.FreeTranslation);
+        var literal = Unmoved(before, removed, remaining, segment => segment.LiteralTranslation);
         return removed.Select(segment =>
         {
             var lost = new List<string>();
-            if (!Arrived(segment.FreeTranslation, free)) lost.Add("free translation");
-            if (!Arrived(segment.LiteralTranslation, literal)) lost.Add("literal translation");
+            if (segment.FreeTranslation.Any(free.Contains)) lost.Add("free translation");
+            if (segment.LiteralTranslation.Any(literal.Contains)) lost.Add("literal translation");
             if (segment.Notes.Any(note => !notes.Contains(note))) lost.Add("note");
-            var analyses = false;
-            foreach (var id in segment.Analyses)
-            {
-                if (missing[id] <= 0) continue;
-                missing[id]--;
-                analyses = true;
-            }
-            if (analyses) lost.Add("chosen analysis");
+            if (segment.Analyses.Any(item => missing[item.Id] > 0)) lost.Add("chosen analysis");
             return lost;
         }).ToArray();
     }
 
-    // Remaining translations that the operations changed, with what each read before.
-    private static List<(int Ws, string Was, string Now)> Arrivals(IReadOnlyList<Segment> before,
+    // The translations of removed segments that did not arrive in a remaining segment as often as they were held.
+    private static HashSet<(int Ws, string Text)> Unmoved(IReadOnlyList<Segment> before, IReadOnlyList<Segment> removed,
         IReadOnlyList<Segment> remaining, Func<Segment, IReadOnlyList<(int Ws, string Text)>> field)
     {
         var earlier = before.ToDictionary(segment => segment.Id, field);
-        return remaining.SelectMany(segment => field(segment).Select(item => (item.Ws,
-                Was: earlier.GetValueOrDefault(segment.Id)?.FirstOrDefault(old => old.Ws == item.Ws).Text ?? "",
-                Now: item.Text)))
-            .Where(item => item.Was != item.Now).ToList();
-    }
-
-    // Each arrival is used once: two removed segments with the same words need two arrivals.
-    private static bool Arrived(IReadOnlyList<(int Ws, string Text)> had, List<(int Ws, string Was, string Now)> arrivals)
-    {
-        var all = true;
-        foreach (var (ws, text) in had)
-        {
-            var index = arrivals.FindIndex(item => item.Ws == ws && Occurrences(item.Now, text) > Occurrences(item.Was, text));
-            if (index < 0)
-            {
-                all = false;
-                continue;
-            }
-            var (_, was, now) = arrivals[index];
-            arrivals[index] = (ws, was + "\n" + text, now);
-        }
-        return all;
+        var now = remaining.SelectMany(segment => field(segment).Select(item => (item.Ws,
+            Was: earlier.GetValueOrDefault(segment.Id)?.FirstOrDefault(old => old.Ws == item.Ws).Text ?? "",
+            Now: item.Text))).ToArray();
+        return removed.SelectMany(field).GroupBy(item => item)
+            .Where(group => now.Where(item => item.Ws == group.Key.Ws).Sum(item =>
+                Math.Max(0, Occurrences(item.Now, group.Key.Text) - Occurrences(item.Was, group.Key.Text))) < group.Count())
+            .Select(group => group.Key).ToHashSet();
     }
 
     private static int Occurrences(string value, string part)

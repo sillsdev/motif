@@ -76,4 +76,7 @@ public static class DryRunWarningMarkers
 
     /// <summary>Opens the warning for removed segments that hold a translation, a note or a chosen analysis.</summary>
     public const string RemovedSegmentWork = "dry-run.removed-segment-work";
+
+    /// <summary>A kept sentence loses a word choice, or a text tag or chart cell is removed.</summary>
+    public const string RemovedWordWork = "dry-run.removed-word-work";
 }
