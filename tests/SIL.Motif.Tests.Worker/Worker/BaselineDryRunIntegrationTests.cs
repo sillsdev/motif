@@ -103,7 +103,7 @@ public sealed class BaselineDryRunIntegrationTests : IDisposable
         for (var iteration = 0; iteration < 20; iteration++)
         {
             var job = _jobs.Create(Guid.NewGuid().ToString("N"), ProjectWorkspaceKey.Compute(_project),
-                "dry-run", DryRunTestSupport.CreateDryRunInput(_baselines, ProjectWorkspaceKey.Compute(_project), _proposalJson),
+                "dry-run", DryRunTestSupport.CreateDryRunInput(_database, _baselines, ProjectWorkspaceKey.Compute(_project), _proposalJson),
                 "2026-08-24T00:00:00Z");
             var claim = DryRunJobTestHarness.Claim(_jobs, job.JobId);
 
@@ -152,7 +152,7 @@ public sealed class BaselineDryRunIntegrationTests : IDisposable
             (scratch, plan, _) => Task.FromResult(ProposalDryRunner.Run(scratch!, plan)));
 
         var job = _jobs.Create(Guid.NewGuid().ToString("N"), ProjectWorkspaceKey.Compute(_project),
-            "dry-run", DryRunTestSupport.CreateDryRunInput(_baselines, ProjectWorkspaceKey.Compute(_project), _proposalJson),
+            "dry-run", DryRunTestSupport.CreateDryRunInput(_database, _baselines, ProjectWorkspaceKey.Compute(_project), _proposalJson),
             "2026-08-24T00:00:00Z");
         var claim = DryRunJobTestHarness.Claim(_jobs, job.JobId);
 
@@ -172,6 +172,8 @@ public sealed class BaselineDryRunIntegrationTests : IDisposable
     public async Task AFinishedDryRunDoesNotBindWhenTheProposalChangedSinceQueuing()
     {
         var proposals = new ProposalRepository(_database);
+        var input = DryRunTestSupport.CreateDryRunInput(_database, _baselines, ProjectWorkspaceKey.Compute(_project),
+            _proposalJson);
         var proposal = SIL.Motif.Contract.Parsing.ProposalJsonParser.Parse(_proposalJson);
         proposals.SaveRevision(new ProposalRevisionRecord(proposal.ProposalId,
             "sha256:" + new string('9', 64), _proposalJson, "pending", null, null, null), "test");
@@ -189,7 +191,7 @@ public sealed class BaselineDryRunIntegrationTests : IDisposable
             (scratch, plan, _) => Task.FromResult(ProposalDryRunner.Run(scratch!, plan)));
 
         var job = _jobs.Create(Guid.NewGuid().ToString("N"), ProjectWorkspaceKey.Compute(_project),
-            "dry-run", DryRunTestSupport.CreateDryRunInput(_baselines, ProjectWorkspaceKey.Compute(_project), _proposalJson),
+            "dry-run", input,
             "2026-08-24T00:00:00Z");
         var claim = DryRunJobTestHarness.Claim(_jobs, job.JobId);
 
@@ -229,7 +231,7 @@ public sealed class BaselineDryRunIntegrationTests : IDisposable
             (scratch, plan, _) => Task.FromResult(ProposalDryRunner.Run(scratch!, plan)));
 
         var job = _jobs.Create(Guid.NewGuid().ToString("N"), ProjectWorkspaceKey.Compute(_project),
-            "dry-run", DryRunTestSupport.CreateDryRunInput(_baselines, ProjectWorkspaceKey.Compute(_project), _proposalJson),
+            "dry-run", DryRunTestSupport.CreateDryRunInput(_database, _baselines, ProjectWorkspaceKey.Compute(_project), _proposalJson),
             "2026-08-24T00:00:00Z");
         var claim = DryRunJobTestHarness.Claim(_jobs, job.JobId);
 
@@ -256,7 +258,7 @@ public sealed class BaselineDryRunIntegrationTests : IDisposable
             (scratch, plan, _) => Task.FromResult(ProposalDryRunner.Run(scratch!, plan)));
 
         var job = _jobs.Create(Guid.NewGuid().ToString("N"), ProjectWorkspaceKey.Compute(_project),
-            "dry-run", DryRunTestSupport.CreateDryRunInput(_baselines, ProjectWorkspaceKey.Compute(_project), _proposalJson),
+            "dry-run", DryRunTestSupport.CreateDryRunInput(_database, _baselines, ProjectWorkspaceKey.Compute(_project), _proposalJson),
             "2026-08-24T00:00:00Z");
         var claim = DryRunJobTestHarness.Claim(_jobs, job.JobId);
 
@@ -298,7 +300,7 @@ public sealed class BaselineDryRunIntegrationTests : IDisposable
               ]
             }
             """;
-        var input = DryRunTestSupport.CreateDryRunInput(_baselines, workspaceKey, proposalJson);
+        var input = DryRunTestSupport.CreateDryRunInput(_database, _baselines, workspaceKey, proposalJson);
         var binding = DryRunJobInput.Parse(input).SourceBaseline!;
         var manifestBefore = ManifestOf(_publishedRoot);
         var digestBefore = SIL.Motif.Host.PanGloss.BatchInvocationEvidence.DigestSource(binding.FwDataPath);
@@ -634,7 +636,7 @@ public sealed class BaselineDryRunSchedulingTests : IDisposable
             (_, _) => throw new Xunit.Sdk.XunitException("Applied ids must never be read."),
             (_, _, _) => throw new Xunit.Sdk.XunitException("The scratch must never open."));
         var job = jobs.Create(Guid.NewGuid().ToString("N"), ProjectWorkspaceKey.Compute(project),
-            "dry-run", DryRunTestSupport.CreateDryRunInput(null, string.Empty,
+            "dry-run", DryRunTestSupport.CreateDryRunInput(database, null, string.Empty,
                 DryRunTestSupport.BuildSetGlossProposalJson(Guid.NewGuid(), "text")),
             "2026-08-24T00:00:00Z");
         var claim = DryRunJobTestHarness.Claim(jobs, job.JobId);
@@ -644,6 +646,32 @@ public sealed class BaselineDryRunSchedulingTests : IDisposable
         // Nothing here ever requeues a parked job, so this is where it actually stays: not failed.
         Assert.Null(outcome);
         Assert.Equal(JobStatus.WaitingForBaseline, jobs.Get(job.JobId)!.Status);
+    }
+
+    [Fact]
+    public async Task ADryRunOfAProposalTheStoreNoLongerHoldsFailsWithQueueItAgain()
+    {
+        using var context = Context("gone");
+        var job = context.CreateJob("gone");
+        var named = DryRunJobInput.Parse(job.InputJson).Proposal;
+        var absent = named with { IntentDigest = "sha256:" + new string('0', 64) };
+        var missing = context.Jobs.Create(Guid.NewGuid().ToString("N"), context.WorkspaceKey, "dry-run",
+            job.InputJson.Replace(named.IntentDigest, absent.IntentDigest, StringComparison.Ordinal),
+            "2026-08-23T00:00:00Z");
+        using var lanes = new ProjectLaneRegistry(_ => throw new Xunit.Sdk.XunitException("No lane should be created."));
+        var handler = new DryRunJobHandler(context.Baselines, new ProposalRepository(context.Database), lanes,
+            _ => null,
+            (_, _) => throw new Xunit.Sdk.XunitException("Applied ids must never be read."),
+            (_, _, _) => throw new Xunit.Sdk.XunitException("The scratch must never open."));
+        var claim = DryRunJobTestHarness.Claim(context.Jobs, missing.JobId);
+
+        var outcome = await handler.RunAsync(claim, context.Project, CancellationToken.None);
+
+        Assert.Equal(JobStatus.Failed, outcome!.Status);
+        using var result = JsonDocument.Parse(outcome.ResultJson!);
+        Assert.Equal("draft.revision-conflict", result.RootElement.GetProperty("code").GetString());
+        Assert.Contains("Queue it again", result.RootElement.GetProperty("message").GetString(),
+            StringComparison.Ordinal);
     }
 
     private static async Task<JobRecord> RunOnce(TestContext context, ProjectFreshnessTracker? tracker)
@@ -697,7 +725,7 @@ public sealed class BaselineDryRunSchedulingTests : IDisposable
         BaselineRepository Baselines, BaselineToken Token, string WorkspaceKey) : IDisposable
     {
         public JobRecord CreateJob(string label) => Jobs.Create(Guid.NewGuid().ToString("N"), WorkspaceKey,
-            "dry-run", DryRunTestSupport.CreateDryRunInput(null, WorkspaceKey,
+            "dry-run", DryRunTestSupport.CreateDryRunInput(Database, null, WorkspaceKey,
                 DryRunTestSupport.BuildSetGlossProposalJson(Guid.NewGuid(), label)), "2026-08-24T00:00:00Z");
 
         public void Dispose() => Database.Dispose();
@@ -706,14 +734,14 @@ public sealed class BaselineDryRunSchedulingTests : IDisposable
 
 internal static class DryRunTestSupport
 {
-    public static string CreateDryRunInput(BaselineRepository? baselines, string workspaceKey, string proposalJson)
+    public static string CreateDryRunInput(MotifDatabase database, BaselineRepository? baselines, string workspaceKey, string proposalJson)
     {
         DryRunSourceBinding? source = null;
         var current = baselines?.GetCurrent(workspaceKey);
         if (current is not null && File.Exists(current.FwDataPath))
             source = DryRunSourceBinding.Capture(current.Token, current.RootDirectory, current.FwDataPath);
         return JsonSerializer.Serialize(new DryRunJobInput(DryRunJobInput.CurrentSchemaVersion,
-            FrozenProposalRevision.Create(proposalJson), [], source),
+            StoredProposalRevision.Save(database, proposalJson), [], source),
             SIL.Motif.Contract.MotifJson.CreateOptions());
     }
 

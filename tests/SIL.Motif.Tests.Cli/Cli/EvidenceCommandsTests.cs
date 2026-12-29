@@ -179,13 +179,13 @@ public sealed class EvidenceCommandsTests : IDisposable
 
         string Save(bool withEvidence)
         {
-            var document = new SIL.Motif.Commands.Store.DraftDocument
+            var document = new SIL.Motif.Worker.Store.DraftDocument
             {
                 ProposalId = created.Value!.ProposalId,
                 ContractVersions = new Dictionary<string, string> { ["analysis"] = "1.0" },
                 Operations =
                 [
-                    new SIL.Motif.Commands.Store.DraftOperation
+                    new SIL.Motif.Worker.Store.DraftOperation
                     {
                         OperationId = CanonicalId.Mint().Value,
                         Kind = DecisionEvidence.RecordKind,

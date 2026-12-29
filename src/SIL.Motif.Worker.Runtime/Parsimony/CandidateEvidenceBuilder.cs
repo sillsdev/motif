@@ -85,7 +85,7 @@ public sealed class ParsimonyCandidateEvidenceBuilder
 
         ParsimonyCandidateJobInput input;
         ParsimonyCandidateSource candidateSource;
-        DryRunJobInput dryRunInput;
+        DryRunContent dryRunInput;
         DryRunSourceBinding source;
         try
         {
@@ -98,7 +98,8 @@ public sealed class ParsimonyCandidateEvidenceBuilder
             dryRunInput = candidateSource.DryRunInput;
             source = candidateSource.Source;
         }
-        catch (Exception exception) when (exception is InvalidDataException or ArgumentException or IOException or JsonException)
+        catch (Exception exception) when (exception is InvalidDataException or ArgumentException or IOException or JsonException or
+            ProposalRevisionUnavailableException)
         {
             return Failure(JobFailureCategory.Semantic,
                 "The Dry Run lacks sufficient frozen source or Proposal evidence. Rerun its Dry Run. " + exception.Message);
@@ -375,7 +376,7 @@ public sealed class ParsimonyCandidateEvidenceBuilder
     }
 
     private async Task<CandidateProjectStates> PrepareProjectStatesAsync(
-        DryRunJobInput input, string publishedDryRunJson, DryRunSourceBinding source, string copyRoot,
+        DryRunContent input, string publishedDryRunJson, DryRunSourceBinding source, string copyRoot,
         ParsimonyScopeBinding scope, ParserAssessmentSourceArtifact? assessmentSource,
         CancellationToken cancellationToken)
     {

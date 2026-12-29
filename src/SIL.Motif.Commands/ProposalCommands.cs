@@ -91,13 +91,6 @@ public static partial class ProposalCommands
         PropertyNameCaseInsensitive = true,
     };
 
-    private static readonly JsonSerializerOptions ProposalJsonOptions = new()
-    {
-        WriteIndented = true,
-        NewLine = "\n",
-        // Omit null entityId entirely: ParseOptionalId treats present-but-null as a type error, not absent.
-        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
-    };
 
     public static CommandOutcome<ProjectSummaryProjection> Open(OpenRequest request) =>
         ProjectOpenCommand.Open(request);
@@ -2026,7 +2019,7 @@ public static partial class ProposalCommands
             try
             {
                 if (jobs.Get(header.JobId) is not { DryRunJson: { } dryRunJson, ResultJson: { } resultJson } job) continue;
-                if (proposalJson is not null && !DryRunInputContainsProposal(job.InputJson, proposalJson))
+                if (!DryRunInputNames(job.InputJson, proposalJson))
                     continue;
 
                 var input = DryRunJobInput.Parse(job.InputJson);
@@ -2125,18 +2118,16 @@ public static partial class ProposalCommands
         read.Record is { Freshness: TrialFreshness.Current } trial && !TrialSampleKind.IsWorkingSet(trial.Sample)
             ? read.DryRun : null;
 
-    private static bool DryRunInputContainsProposal(string inputJson, string proposalJson)
+    // A Dry Run another build queued is skipped; a given document also has to be the one it measured.
+    private static bool DryRunInputNames(string inputJson, string? proposalJson)
     {
         using var document = JsonDocument.Parse(inputJson);
         var root = document.RootElement;
-        if (root.ValueKind != JsonValueKind.Object ||
-            !root.TryGetProperty("proposal", out var frozenProposal) ||
-            frozenProposal.ValueKind != JsonValueKind.Object ||
-            !frozenProposal.TryGetProperty(nameof(FrozenProposalRevision.ProposalJson), out var frozenProposalJson) ||
-            frozenProposalJson.ValueKind != JsonValueKind.String)
-            return false;
-
-        return string.Equals(frozenProposalJson.GetString(), proposalJson, StringComparison.Ordinal);
+        if (!DryRunJobInput.HasCurrentSchema(root)) return false;
+        if (proposalJson is null) return true;
+        return root.TryGetProperty("proposal", out var named) && named.ValueKind == JsonValueKind.Object &&
+            named.TryGetProperty("contentSha256", out var digest) && digest.ValueKind == JsonValueKind.String &&
+            digest.GetString() == FrozenProposalRevision.Digest(Encoding.UTF8.GetBytes(proposalJson));
     }
 
     private static bool DryRunUsesCurrentBaseline(DryRunJobCompletion completion, BaselineToken currentBaseline)
@@ -2974,43 +2965,7 @@ public static partial class ProposalCommands
         }
     }
 
-    internal static string BuildProposalJson(DraftDocument draft)
-    {
-        var document = new
-        {
-            contractVersions = draft.ContractVersions,
-            proposalId = draft.ProposalId,
-            requires = draft.Requires,
-            operations = draft.Operations.Select(op => new
-            {
-                operationId = op.OperationId,
-                kind = op.Kind,
-                entityId = op.EntityId,
-                target = op.Target,
-                placement = op.Placement is { } p ? new { after = p.After, before = p.Before } : null,
-                storageIdOverride = op.StorageIdOverride,
-                dependsOn = op.DependsOn,
-                after = op.After,
-                provenance = op.Provenance.Count > 0 ? op.Provenance : null,
-                extensions = op.Extensions,
-            }).ToList(),
-            extensions = BuildExtensions(draft),
-        };
-
-        return JsonSerializer.Serialize(document, ProposalJsonOptions);
-    }
-
-    private static object? BuildExtensions(DraftDocument draft)
-    {
-        if (draft.ComposerProvenance.Count == 0 && draft.PromotionProvenance.Count == 0)
-            return null;
-
-        return new
-        {
-            composers = draft.ComposerProvenance.Count > 0 ? draft.ComposerProvenance : null,
-            promotions = draft.PromotionProvenance.Count > 0 ? draft.PromotionProvenance : null,
-        };
-    }
+    internal static string BuildProposalJson(DraftDocument draft) => draft.ToProposalJson();
 
     private static string ResolveProjectPath(string fwDataPath) => ProjectOpenCommand.ResolveProjectPath(fwDataPath);
 

@@ -1,3 +1,4 @@
+using SIL.Motif.Worker.Store;
 using System.Text.Json;
 using SIL.Motif.Contract.HumanJudgments;
 using SIL.Motif.Contract.Parsimony;

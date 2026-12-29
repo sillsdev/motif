@@ -87,9 +87,15 @@ internal sealed class DryRunJobHandler
             throw new InvalidOperationException("The job does not address this project's Dry Run.");
 
         DryRunJobInput input;
+        DryRunContent content;
         try
         {
             input = DryRunJobInput.Parse(claim.Job.InputJson);
+            content = input.Load(_proposals);
+        }
+        catch (ProposalRefusalException exception)
+        {
+            return Refused(exception);
         }
         catch (Exception exception) when (exception is InvalidDataException or ArgumentException or IOException)
         {
@@ -117,7 +123,7 @@ internal sealed class DryRunJobHandler
         }
         var token = source.Token;
         var fwDataPath = source.FwDataPath;
-        var proposal = input.Proposal.Validate();
+        var proposal = content.Proposal.Validate();
         var lane = _lanes.GetOrCreate(workspaceKey);
 
         // Reported while queued behind the lane; the lane's own dispatch resumes this directly into Running.
@@ -134,7 +140,7 @@ internal sealed class DryRunJobHandler
                     .ConfigureAwait(false);
                 try
                 {
-                    var plan = input.BuildExecutionPlan(appliedProposalIds);
+                    var plan = content.BuildExecutionPlan(appliedProposalIds);
                     dryRun = await _runDryRun(scratch, plan, laneToken).ConfigureAwait(false);
                 }
                 finally
@@ -145,9 +151,7 @@ internal sealed class DryRunJobHandler
         }
         catch (ProposalRefusalException exception)
         {
-            return new JobOutcome(JobStatus.Failed, JobFailureCategory.Semantic,
-                JsonSerializer.Serialize(new { code = exception.Code, reason = exception.Reason.ToString(),
-                    message = exception.Message, facts = exception.Facts }));
+            return Refused(exception);
         }
 
         // The run already happened; cancellation now must still stop it from becoming durable.
@@ -163,6 +167,11 @@ internal sealed class DryRunJobHandler
             MotifJson.CreateOptions());
         return new JobOutcome(JobStatus.CompletedDryRunOnly, JobFailureCategory.None, completionJson);
     }
+
+    private static JobOutcome Refused(ProposalRefusalException exception) =>
+        new(JobStatus.Failed, JobFailureCategory.Semantic,
+            JsonSerializer.Serialize(new { code = exception.Code, reason = exception.Reason.ToString(),
+                message = exception.Message, facts = exception.Facts }));
 
     // Bind the anchor on completion so apply skips the Dry Run; leave edited, closed, or stale Proposals alone.
     private void BindAnchorIfCurrent(string jobId, string workspaceKey, SIL.Motif.Contract.Ids.CanonicalId proposalId,

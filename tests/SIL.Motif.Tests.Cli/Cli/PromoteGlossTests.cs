@@ -98,7 +98,7 @@ public sealed class PromoteGlossTests : IDisposable
             "Grammar 2026", "--cite-locator", "§ 6", "--json");
 
         Assert.Equal(0, result.ExitCode);
-        var draft = JsonSerializer.Deserialize<SIL.Motif.Commands.Store.DraftDocument>(ReadDraftJson("cited"),
+        var draft = JsonSerializer.Deserialize<SIL.Motif.Worker.Store.DraftDocument>(ReadDraftJson("cited"),
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
         var operation = Assert.Single(draft.Operations);
         var citation = OperationCitation.FromProvenance(operation.Provenance);
@@ -274,7 +274,7 @@ public sealed class PromoteGlossTests : IDisposable
             var repository = new ProposalRepository(database);
             var loaded = repository.GetDraft("d").ProposalJson!;
             var draft = ProposalCommands.DeserializeDraft(loaded);
-            draft.Operations.Add(new SIL.Motif.Commands.Store.DraftOperation
+            draft.Operations.Add(new SIL.Motif.Worker.Store.DraftOperation
             {
                 OperationId = CanonicalId.Mint().Value,
                 Kind = createKind,

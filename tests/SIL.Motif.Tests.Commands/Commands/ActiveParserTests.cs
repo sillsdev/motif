@@ -1,3 +1,4 @@
+using SIL.Motif.Worker.Store;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Commands.Store;

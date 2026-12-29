@@ -117,7 +117,9 @@ public static class JobCommands
                 // The copy vanished after the check; the job then waits for a fresh capture.
             }
             var input = new DryRunJobInput(DryRunJobInput.CurrentSchemaVersion,
-                FrozenProposalRevision.Create(proposalJson), prerequisites, source) { NoBackground = request.NoBackground };
+                ProposalRevisionReference.Of(FrozenProposalRevision.Create(proposalJson)),
+                prerequisites.Select(ProposalRevisionReference.Of).ToArray(), source)
+            { NoBackground = request.NoBackground };
             var jobs = new JobRepository(database);
             var inputJson = JsonSerializer.Serialize(input, MotifJson.CreateOptions());
             var created = request.Claim is { } claim
@@ -614,9 +616,12 @@ public static class JobCommands
                 var id = ProposalCommands.NormalizeId(request.ProposalId);
                 var canonicalId = CanonicalId.Parse(id);
                 var dryRunInput = DryRunJobInput.Parse(job.InputJson);
-                var proposal = dryRunInput.Proposal.Validate();
-                if (proposal.ProposalId != canonicalId)
+                if (CanonicalId.Parse(dryRunInput.Proposal.ProposalId) != canonicalId)
                     throw new InvalidDataException("The Dry Run job belongs to another Proposal.");
+                // A result outlives later edits of its Draft; it is then answered from its effects alone.
+                SIL.Motif.Contract.Model.Proposal? proposal = null;
+                try { proposal = dryRunInput.Proposal.Load(repository).Validate(); }
+                catch (ProposalRevisionUnavailableException) { }
                 var dryRun = ParsePublishedDryRun(job.DryRunJson);
 
                 var completion = DryRunJobCompletion.Parse(job.ResultJson
@@ -1361,21 +1366,7 @@ public static class JobCommands
     private static string NowStamp() => JobTimestamp.FormatUtc(DateTimeOffset.UtcNow);
 
     /// <summary>Returns the immutable revision or the canonical semantic content of a Draft.</summary>
-    public static string CanonicalProposalJson(ProposalRecord record)
-    {
-        if (record.DraftName is null) return record.ProposalJson!;
-        try
-        {
-            return ProposalCommands.BuildProposalJson(JsonSerializer.Deserialize<DraftDocument>(record.ProposalJson!,
-                new JsonSerializerOptions(JsonSerializerDefaults.Web))
-                ?? throw new ContractParseException("The Draft has no content."));
-        }
-        catch (JsonException exception)
-        {
-            throw new ContractParseException("The Draft is not valid JSON: " + exception.Message, exception);
-        }
-    }
-
+    public static string CanonicalProposalJson(ProposalRecord record) => DraftDocument.CanonicalProposalJson(record);
 
     internal static Refusal JobNotFound(string jobId) =>
         new("job.not-found", FailureReason.NotFound,

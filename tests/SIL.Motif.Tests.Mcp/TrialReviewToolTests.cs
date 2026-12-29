@@ -82,7 +82,8 @@ public sealed class TrialReviewToolTests
             {
                 "trial" => JsonSerializer.Serialize(new TrialJobInput(proposalJson, null), MotifJson.CreateOptions()),
                 "dry-run" => JsonSerializer.Serialize(new DryRunJobInput(DryRunJobInput.CurrentSchemaVersion,
-                    FrozenProposalRevision.Create(proposalJson), [], null), MotifJson.CreateOptions()),
+                    ProposalRevisionReference.Of(FrozenProposalRevision.Create(proposalJson)), [], null),
+                    MotifJson.CreateOptions()),
                 _ => "{}",
             };
             Assert.True(ProjectStoreCommand.Run(path, version, (database, project) =>

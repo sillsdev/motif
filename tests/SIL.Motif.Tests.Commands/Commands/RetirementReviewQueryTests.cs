@@ -76,7 +76,7 @@ public sealed class RetirementReviewQueryTests(PristineProjectFixture pristine) 
             new ProposalRepository(database).CreateDraft("retirement", draftId,
                 JsonSerializer.Serialize(current, new JsonSerializerOptions(JsonSerializerDefaults.Web)), TestActors.Person.Identity);
             var input = new DryRunJobInput(DryRunJobInput.CurrentSchemaVersion,
-                FrozenProposalRevision.Create(previousJson), [], null);
+                ProposalRevisionReference.Of(FrozenProposalRevision.Create(previousJson)), [], null);
             new JobRepository(database).Create(CanonicalId.Mint("job/").Value,
                 ProjectWorkspaceKey.Compute(project), JobCommands.DryRunKind,
                 JsonSerializer.Serialize(input, MotifJson.CreateOptions()), "2026-10-09T00:00:00Z");
@@ -111,7 +111,8 @@ public sealed class RetirementReviewQueryTests(PristineProjectFixture pristine) 
             new ProposalRepository(database).CreateDraft("retirement", draftId,
                 JsonSerializer.Serialize(Draft(draftId, intent), new JsonSerializerOptions(JsonSerializerDefaults.Web)), TestActors.Person.Identity);
             var input = new DryRunJobInput(DryRunJobInput.CurrentSchemaVersion,
-                FrozenProposalRevision.Create(DraftProposalJson(draftId, intent, "earlier gloss")), [], source);
+                ProposalRevisionReference.Of(
+                    FrozenProposalRevision.Create(DraftProposalJson(draftId, intent, "earlier gloss"))), [], source);
             new JobRepository(database).Create(CanonicalId.Mint("job/").Value,
                 ProjectWorkspaceKey.Compute(project), JobCommands.DryRunKind,
                 JsonSerializer.Serialize(input, MotifJson.CreateOptions()), "2026-10-09T00:00:00Z");
@@ -169,7 +170,8 @@ public sealed class RetirementReviewQueryTests(PristineProjectFixture pristine) 
             var jobs = new JobRepository(database);
             var job = jobs.Create(CanonicalId.Mint("job/").Value, projectKey, JobCommands.DryRunKind,
                 JsonSerializer.Serialize(new DryRunJobInput(DryRunJobInput.CurrentSchemaVersion,
-                    FrozenProposalRevision.Create(proposalJson), [], null), MotifJson.CreateOptions()), now);
+                    ProposalRevisionReference.Of(FrozenProposalRevision.Create(proposalJson)), [], null),
+                    MotifJson.CreateOptions()), now);
             var claims = new JobClaims(database);
             var claim = Assert.IsType<JobRecord>(claims.Claim(projectKey, "retirement-review-query", now,
                 TimeSpan.FromMinutes(2)));

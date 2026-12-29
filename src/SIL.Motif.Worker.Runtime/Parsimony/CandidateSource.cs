@@ -16,11 +16,11 @@ namespace SIL.Motif.Worker.Parsimony;
 /// that committed, which publishes the same Dry Run beside its Assessments.
 /// </summary>
 /// <param name="Job">The Dry Run or Trial job.</param>
-/// <param name="DryRunInput">The frozen Proposal, prerequisites and Baseline source the Dry Run used.</param>
+/// <param name="DryRunInput">The Proposal and prerequisite content the Dry Run used.</param>
 /// <param name="PublishedDryRunJson">The Dry Run effects the job published.</param>
 /// <param name="Source">The exact published Baseline files the Dry Run ran against.</param>
 /// <param name="AssessmentIds">The Assessments a Trial recorded, or none for a Dry Run job.</param>
-public sealed record ParsimonyCandidateSource(JobRecord Job, DryRunJobInput DryRunInput,
+public sealed record ParsimonyCandidateSource(JobRecord Job, DryRunContent DryRunInput,
     string PublishedDryRunJson, DryRunSourceBinding Source, IReadOnlyList<string> AssessmentIds)
 {
     /// <summary>The job kind of a plain Dry Run.</summary>
@@ -35,6 +35,7 @@ public sealed record ParsimonyCandidateSource(JobRecord Job, DryRunJobInput DryR
     /// <param name="jobId">The Dry Run or Trial job id.</param>
     /// <returns>The source, or null when the job is absent, of another kind, unfinished or unpublished.</returns>
     /// <exception cref="InvalidDataException">The job lacks frozen source or Proposal evidence.</exception>
+    /// <exception cref="ProposalRevisionUnavailableException">A Dry Run's Proposal has changed or is gone.</exception>
     public static ParsimonyCandidateSource? Read(MotifDatabase database, string jobId)
     {
         ArgumentNullException.ThrowIfNull(database);
@@ -42,13 +43,13 @@ public sealed record ParsimonyCandidateSource(JobRecord Job, DryRunJobInput DryR
         if (job is null || !job.DryRunPublished || job.DryRunJson is null) return null;
         return job.Kind switch
         {
-            DryRunKind when job.Status == JobStatus.CompletedDryRunOnly => FromDryRun(job),
+            DryRunKind when job.Status == JobStatus.CompletedDryRunOnly => FromDryRun(database, job),
             TrialJobHandler.TrialKind when job.Status == JobStatus.Completed => FromTrial(database, job),
             _ => null,
         };
     }
 
-    private static ParsimonyCandidateSource FromDryRun(JobRecord job)
+    private static ParsimonyCandidateSource FromDryRun(MotifDatabase database, JobRecord job)
     {
         var input = DryRunJobInput.Parse(job.InputJson);
         if (job.ResultJson is null) throw new InvalidDataException("The completed Dry Run has no source binding.");
@@ -56,7 +57,7 @@ public sealed record ParsimonyCandidateSource(JobRecord Job, DryRunJobInput DryR
         if (input.SourceBaseline is not null && input.SourceBaseline != source)
             throw new InvalidDataException("The Dry Run input and result name different Baseline sources.");
         source.Validate();
-        return new ParsimonyCandidateSource(job, input, job.DryRunJson!, source, []);
+        return new ParsimonyCandidateSource(job, input.Load(new ProposalRepository(database)), job.DryRunJson!, source, []);
     }
 
     private static ParsimonyCandidateSource FromTrial(MotifDatabase database, JobRecord job)
@@ -71,9 +72,7 @@ public sealed record ParsimonyCandidateSource(JobRecord Job, DryRunJobInput DryR
             throw new InvalidDataException("The Baseline changed after this Trial. Run the Trial again.");
         var source = DryRunSourceBinding.Capture(current.Token, current.RootDirectory, current.FwDataPath);
         source.Validate();
-        var input = new DryRunJobInput(DryRunJobInput.CurrentSchemaVersion,
-            FrozenProposalRevision.Create(trial.ProposalJson), trial.Prerequisites ?? [], source);
-        input.Validate();
+        var input = new DryRunContent(FrozenProposalRevision.Create(trial.ProposalJson), trial.Prerequisites ?? []);
         return new ParsimonyCandidateSource(job, input, job.DryRunJson!, source, completion.AssessmentIds ?? []);
     }
 

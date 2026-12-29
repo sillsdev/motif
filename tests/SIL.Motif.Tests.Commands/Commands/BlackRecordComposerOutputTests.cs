@@ -202,13 +202,13 @@ public sealed class BlackRecordComposerOutputTests(PristineProjectFixture pristi
     public void CleanupAllowsExactlyTheRemoveRetireAndMergeVerbs(string kind, bool allowed) =>
         Assert.Equal(allowed, BlackRecords.RemovesOrMerges(kind));
 
-    private static SIL.Motif.Commands.Store.DraftOperation Operation(string kind, string target, string? created = null) =>
+    private static SIL.Motif.Worker.Store.DraftOperation Operation(string kind, string target, string? created = null) =>
         new() { OperationId = CanonicalId.Mint().Value, Kind = kind, Target = target, EntityId = created };
 
     private static BlackRecords.Violation? Check(string category, BlackRecords.GrammarListLookup? lists,
-        params SIL.Motif.Commands.Store.DraftOperation[] operations)
+        params SIL.Motif.Worker.Store.DraftOperation[] operations)
     {
-        var draft = new SIL.Motif.Commands.Store.DraftDocument { ProposalId = CanonicalId.Mint().Value };
+        var draft = new SIL.Motif.Worker.Store.DraftDocument { ProposalId = CanonicalId.Mint().Value };
         foreach (var operation in operations) draft.Operations.Add(operation);
         return BlackRecords.FirstViolation(new BlackRecordView(BlackRecords.NotApplicable, null, null, [], category, "Because", null),
             draft, lists);
@@ -327,7 +327,7 @@ public sealed class BlackRecordComposerOutputTests(PristineProjectFixture pristi
         new FwDataProjectLoader().Save(cache);
         cache.Dispose();
 
-        static SIL.Motif.Commands.Store.DraftOperation EnvOp(string kind, Guid target, Guid member) => new()
+        static SIL.Motif.Worker.Store.DraftOperation EnvOp(string kind, Guid target, Guid member) => new()
         {
             OperationId = CanonicalId.Mint().Value,
             Kind = kind,
@@ -384,7 +384,7 @@ public sealed class BlackRecordComposerOutputTests(PristineProjectFixture pristi
         new FwDataProjectLoader().Save(cache);
         cache.Dispose();
 
-        static SIL.Motif.Commands.Store.DraftOperation FormOp(string kind, Guid target, string? key = null, Guid? value = null,
+        static SIL.Motif.Worker.Store.DraftOperation FormOp(string kind, Guid target, string? key = null, Guid? value = null,
             Guid? entityId = null) => new()
         {
             OperationId = CanonicalId.Mint().Value,
@@ -399,7 +399,7 @@ public sealed class BlackRecordComposerOutputTests(PristineProjectFixture pristi
                 },
         };
 
-        void SaveOps(Project project, string draftName, params SIL.Motif.Commands.Store.DraftOperation[] ops)
+        void SaveOps(Project project, string draftName, params SIL.Motif.Worker.Store.DraftOperation[] ops)
         {
             Draft(project, draftName);
             using var database = ProjectMotifDatabase.Open(path);
