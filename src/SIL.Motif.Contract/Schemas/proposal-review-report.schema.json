@@ -4095,6 +4095,34 @@
           "items": {
             "$ref": "#/$defs/ReadTarget"
           }
+        },
+        "forced": {
+          "type": "object",
+          "properties": {
+            "reasons": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "reasons"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [

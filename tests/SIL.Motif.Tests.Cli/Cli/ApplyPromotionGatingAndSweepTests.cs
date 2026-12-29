@@ -1047,8 +1047,7 @@ public sealed class ApplyPromotionGatingAndSweepTests
 
         var personRefused = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null,
             TestActors.Person, NoTrial: true));
-        Assert.Equal("apply.not-ready", personRefused.Refusal?.Code);
-        Assert.Contains("memory limit", personRefused.Refusal!.Message, StringComparison.Ordinal);
+        Assert.Equal("apply.trial-gate", personRefused.Refusal?.Code);
 
         var cappedFile = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "expect-capped.txt");
         File.WriteAllText(cappedFile, "beta\n");
@@ -1072,7 +1071,7 @@ public sealed class ApplyPromotionGatingAndSweepTests
     }
 
     [Fact]
-    public async Task WithdrawingExpectCappedOrDeclaringOnAnotherTrialStillRefusesNotReady()
+    public async Task WithdrawingExpectCappedHoldsAPersonAndAnotherTrialsDeclarationExcusesNoReadinessCandidate()
     {
         var proposalId = UseGatedTrial();
         var firstJobId = RecordCorrectnessTrialWithCappedWord(proposalId, "memory-capped", cappedBefore: false,
@@ -1104,16 +1103,21 @@ public sealed class ApplyPromotionGatingAndSweepTests
 
             var afterWithdraw = ApplyAuthorization.Evaluate(database, project, record, content, manifest, TestActors.Person);
             Assert.False(afterWithdraw.Authorized(force: false));
-            Assert.Contains(afterWithdraw.Readiness.Reasons, reason => reason.Contains("memory limit"));
+            Assert.Equal("apply.trial-gate", afterWithdraw.GateRefusal?.Code);
+            Assert.Contains("stopped before they finished", afterWithdraw.GateRefusal!.Message, StringComparison.Ordinal);
         }
 
         // An unrelated Trial declaring --expect-capped beta must not excuse the first Trial's candidate.
         RecordCorrectnessTrialWithCappedWord(proposalId, "memory-capped", cappedBefore: false,
             startTimeExpectedCapped: ["beta"], recordCorrectnessAssessment: false);
-        var refused = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null,
-            TestActors.Person, NoTrial: true));
-        Assert.Equal("apply.not-ready", refused.Refusal?.Code);
-        Assert.Contains("memory limit", refused.Refusal!.Message, StringComparison.Ordinal);
+        using var later = ProjectMotifDatabase.Open(_fwDataPath);
+        var after = new ProposalRepository(later).Get(CanonicalId.Parse(proposalId));
+        // Where no gate judges the words, as for apply --all-pending, Readiness still does.
+        var ungated = ApplyAuthorization.Evaluate(later,
+            new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath)), after,
+            SIL.Motif.Contract.Parsing.ProposalJsonParser.Parse(after.ProposalJson!),
+            SIL.Motif.Commands.Store.ProposalRecordMapping.ToManifest(after), TestActors.Person, null, null, judgeGate: false);
+        Assert.Contains(ungated.Readiness.Reasons, reason => reason.Contains("memory limit"));
     }
 
     private string RecordCorrectnessTrialWithCappedWord(string proposalId, string outcome, bool cappedBefore,

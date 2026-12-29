@@ -343,7 +343,8 @@ public static class ProposalReview
         try
         {
             return ApplyAuthorization.Evaluate(database, project, record, content, manifest, actor, parserPath, trial,
-                ApplyAdmissionPhase.Readiness, saved).ToProjection(false);
+                ApplyAdmissionPhase.Readiness, saved, judgeGate: actor.IsAgent || !record.IsPendingChanges)
+                .ToProjection(false);
         }
         catch (ProjectSavingException)
         {
@@ -351,7 +352,7 @@ public static class ProposalReview
             const string reason = "The saved project could not be read (FieldWorks may be saving it), so its Guide sections were not checked. Review again in a moment.";
             notice ??= reason;
             var partial = ApplyAuthorization.Evaluate(database, project, record, content, manifest, actor, parserPath, trial,
-                ApplyAdmissionPhase.Standing).ToProjection(false);
+                ApplyAdmissionPhase.Standing, judgeGate: false).ToProjection(false);
             return partial with { IsReady = false, Reasons = [.. partial.Reasons, reason] };
         }
     }

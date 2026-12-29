@@ -1487,6 +1487,10 @@ public sealed record AppliedTrialResult(
     [JsonRequired]
     public string State { get; init; } = "proposal-applied";
 
+    /// <summary>What <c>--force</c> went past at Apply; absent when the Apply was not forced.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SIL.Motif.Contract.Responses.AppliedForce? Forced { get; init; }
+
     void IJsonOnDeserialized.OnDeserialized() => Validate();
     void IJsonOnSerializing.OnSerializing() => Validate();
 

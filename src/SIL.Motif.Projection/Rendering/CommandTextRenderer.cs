@@ -170,6 +170,7 @@ public static class CommandTextRenderer
         if (projection.AppliedRecord is { } applied)
         {
             sb.AppendLine($"  applied:   {applied.AppliedUtc} by {applied.User} ({applied.Mode}) {applied.Message}");
+            if (applied.Forced is { } force) sb.Append(ForcedText(force, "  "));
             foreach (var effect in applied.Effects)
                 sb.AppendLine($"    changed: {effect.Field} {JsonSerializer.Serialize(effect.Before)} -> {JsonSerializer.Serialize(effect.After)}");
             foreach (var evidence in applied.Evidence)
@@ -177,6 +178,11 @@ public static class CommandTextRenderer
         }
         return sb.ToString();
     }
+
+    /// <summary>The lines that say an Apply was forced, and why.</summary>
+    public static string ForcedText(AppliedForce force, string indent) =>
+        indent + (force.Reasons.Count == 0 ? "forced: nothing stood in the way\n" : "forced past:\n") +
+        string.Concat(force.Reasons.Select(item => $"{indent}  {item.Code}: {item.Reason}\n"));
 
     public static string Render(CorpusListProjection projection)
     {

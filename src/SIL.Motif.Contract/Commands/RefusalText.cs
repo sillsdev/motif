@@ -23,7 +23,7 @@ public static class RefusalText
     /// every item it covers.
     /// </summary>
     public static readonly IReadOnlySet<string> JsonDetailKeys = new HashSet<string>(StringComparer.Ordinal) { "environments", "objects", "items",
-        "allowedKeys", "sideValues", "groupColumns", "refused", "allowedSides", "sidesBothTakes", "sidesBothRefuses" };
+        "allowedKeys", "sideValues", "groupColumns", "refused", "allowedSides", "sidesBothTakes", "sidesBothRefuses", "ids" };
 
     /// <summary>The JSON array text a fact in <see cref="JsonDetailKeys"/> holds for these values.</summary>
     public static string JsonArray(IEnumerable<string> values) => System.Text.Json.JsonSerializer.Serialize(values.ToArray());

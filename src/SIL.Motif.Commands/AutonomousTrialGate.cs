@@ -14,6 +14,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Projects;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Model.Receipts;
@@ -60,10 +61,65 @@ internal static class AutonomousTrialGate
     }
 
     /// <summary>Adds to a gate refusal of an Apply that asked for no Trial that asking does not lift the gate.</summary>
-    internal static Refusal ExplainNoTrial(Refusal refusal) => refusal.Code != RefusalCodes.ApplyTrialGate ? refusal :
-        new Refusal(refusal.Code, refusal.Reason, refusal.Message +
-            " --no-trial only chooses which Dry Run is applied; it does not lift this gate for an agent.",
-            refusal.Facts, refusal.ParserDiagnostic);
+    internal static Refusal ExplainNoTrial(Refusal refusal, Actor actor) => refusal.Code != RefusalCodes.ApplyTrialGate
+        ? refusal
+        : new Refusal(refusal.Code, refusal.Reason, refusal.Message +
+            " --no-trial only chooses which Dry Run is applied; it does not lift this gate" +
+            (actor.IsAgent ? " for an agent." : "."), refusal.Facts, refusal.ParserDiagnostic);
+
+    private const int HeldWordsShown = 10;
+
+    // What a person is told: what is held, then both ways on and what --force does not cover.
+    private static string PersonMessage(ProjectLocator project, string id, string reason, IReadOnlyList<TrialHold>? holds)
+    {
+        var projectArg = Queries.TrialAdvice.ProjectArg(project.FullFwDataPath);
+        var held = holds is { Count: > 0 } ? "Held: " + string.Join("; ", holds.Select(Describe)) + "." : reason;
+        var options = (holds ?? []).Select(hold => hold.Waiver).OfType<string>().Distinct(StringComparer.Ordinal)
+            .Select(option => option + (option == "--expect-work" ? " <reason>" : " <file>")).ToArray();
+        var first = options.Length > 0
+            ? "declare what is intended with `motif proposal trial --project " + projectArg + " " + id +
+              " --refresh-report " + string.Join(" ", options) + "` (or change the Proposal and run a fresh Trial)"
+            : holds is { Count: > 0 }
+                ? "put it right (" + string.Join(" ", holds.Select(hold => hold.Remedy).Distinct(StringComparer.Ordinal)) + ")"
+                : "put that right and apply again";
+        return "Proposal " + id + " is held by this project's gate, so nothing was applied. " + held + " Either " + first +
+            ", or apply it anyway with `motif apply --proposal " + id + " --project " + projectArg +
+            " --force`, which the Receipt records. --force does not cover removing an object the Dry Run did not list, " +
+            "a missing Dry Run, a Trial limited by --max-words or with unmeasured words, or a Correction no person has recorded.";
+    }
+
+    private static string Describe(TrialHold hold)
+    {
+        var what = hold.Kind switch
+        {
+            TrialHoldKind.LostWords => "word(s) would lose their analysis or a confirmed reading",
+            TrialHoldKind.UnnamedLostWords => "word(s) would lose their analysis, not named by this report",
+            TrialHoldKind.NoCorpusWords => "no corpus words to measure",
+            TrialHoldKind.NoBaselineParse => "word(s) have no Baseline parse",
+            TrialHoldKind.MaxWords => "word(s) were left out by --max-words",
+            TrialHoldKind.NoMeasuredWords => "no words were measured",
+            TrialHoldKind.NotMeasuredCases => "case(s) were not measured",
+            TrialHoldKind.RunInterrupted => "interruption(s) left the measurement incomplete",
+            TrialHoldKind.ChangedCanaryWords => "canary word(s) changed",
+            TrialHoldKind.StoppedWords => "word(s) were stopped before they finished",
+            TrialHoldKind.StoppedCases => "case(s) were stopped before they finished",
+            TrialHoldKind.UncomparableCanaryWords => "canary word(s) could not be compared",
+            TrialHoldKind.HeldWords => "approved word(s) gain a second reading",
+            TrialHoldKind.DoubledWords => "word(s) gain a second reading",
+            TrialHoldKind.UnidentifiedReading => "reading(s) could not be identified",
+            TrialHoldKind.GatePolicy => "gate policy finding(s)",
+            TrialHoldKind.UnjudgedOpenWords => "word(s) without a reading were not judged",
+            TrialHoldKind.OpenWords => "approved or gold word(s) have no reading",
+            TrialHoldKind.ParserWork => "rise in parser work above the limit",
+            TrialHoldKind.DroppedGrammar => "finding(s) of grammar the parser dropped",
+            TrialHoldKind.UncheckedGrammar => "dropped grammar was not checked",
+            TrialHoldKind.LostGoldReadings => "gold word(s) lose a reading",
+            _ => "other hold(s)",
+        };
+        return (hold.Count > 0 ? hold.Count + " " : "") + what +
+            (hold.Words.Count > 0 ? ": " + string.Join(", ", hold.Words.Take(HeldWordsShown)) : "") +
+            (hold.Count > HeldWordsShown && hold.Words.Count > 0 ? " and " + (hold.Count - Math.Min(hold.Words.Count, HeldWordsShown)) + " more" : "");
+    }
 
     /// <summary>Whether the loaded live project still has the semantic state a Baseline recorded.</summary>
     internal static bool LiveMatchesBaseline(LcmCache live, SIL.Motif.Contract.Baselines.BaselineToken baseline) =>
@@ -154,21 +210,24 @@ internal static class AutonomousTrialGate
     /// the lost words that a declared expected loss excused and the report they were judged in, for the Apply to record.
     /// </summary>
     internal static Refusal? Check(MotifDatabase database, ProjectLocator project, ProposalRecord proposal,
-        out TrialGateWaiver? waived, LcmCache? live = null) =>
-        Check(database, project, proposal, out waived, out _, live);
+        out TrialGateWaiver? waived, LcmCache? live = null, bool forPerson = false) =>
+        Check(database, project, proposal, out waived, out _, live, forPerson);
 
     /// <summary>
-    /// Same as <see cref="Check(MotifDatabase, ProjectLocator, ProposalRecord, out TrialGateWaiver?, LcmCache?)"/>, also
+    /// Same as <see cref="Check(MotifDatabase, ProjectLocator, ProposalRecord, out TrialGateWaiver?, LcmCache?, bool)"/>, also
     /// returning the exact Trial job id and gate verdict that admitted the Apply so the Receipt records that Trial.
     /// </summary>
     internal static Refusal? Check(MotifDatabase database, ProjectLocator project, ProposalRecord proposal,
-        out TrialGateWaiver? waived, out (string JobId, string Gate)? checkedTrial, LcmCache? live = null)
+        out TrialGateWaiver? waived, out (string JobId, string Gate)? checkedTrial, LcmCache? live = null,
+        bool forPerson = false)
     {
         waived = null;
         checkedTrial = null;
         var key = ProjectWorkspaceKey.Compute(project);
         string? jobId = null, declaredSets = null;
-        Refusal Refuse(string reason, bool remedyGiven = false) => new(RefusalCodes.ApplyTrialGate, FailureReason.Refused,
+        Refusal Refuse(string reason, bool remedyGiven = false, IReadOnlyList<TrialHold>? holds = null) => new(
+            RefusalCodes.ApplyTrialGate, FailureReason.Refused,
+            forPerson ? PersonMessage(project, proposal.ProposalId.Value, reason, holds) :
             "Autonomous Apply requires the newest gating Trial of this Proposal revision and project state to have a green gate. " +
             reason + (declaredSets is null ? "" : " The Trial gated declared sets " + declaredSets + ".") +
             (remedyGiven ? "" :
@@ -238,7 +297,7 @@ internal static class AutonomousTrialGate
                     available.Report.LaterDeclarations is { Count: > 0 })) waived = WaiverOf(available.Report, gate);
                 if (gate.State != TrialGateState.Green)
                     return Refuse("The newest Trial's gate is " + gate.State.Name() + ": " + (gate.Reason ?? "Read the Trial report."),
-                        TrialGateEvaluation.ReasonGivesItsRemedy(gate));
+                        TrialGateEvaluation.ReasonGivesItsRemedy(gate), gate.Holds);
                 checkedTrial = (job.JobId, gate.State.Name());
                 return null;
             }

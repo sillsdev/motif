@@ -49,6 +49,12 @@ internal sealed record ApplyAuthorizationDecision(
     /// <summary>Why the Trial behind the required evidence cannot be relied on by this build; forcing sets that evidence aside.</summary>
     public Refusal? BuildRefusal { get; init; }
 
+    /// <summary>Whether the project's declared gate holds this Apply to its Trial.</summary>
+    public bool GatesApply { get; init; }
+
+    /// <summary>Why the gate holds the Apply; a person may force past it.</summary>
+    public Refusal? GateRefusal { get; init; }
+
     /// <summary>How many Assessments of the candidate's Trial were judged together.</summary>
     public int JudgedTogether { get; init; } = 1;
 
@@ -57,7 +63,8 @@ internal sealed record ApplyAuthorizationDecision(
 
     /// <summary>Whether Apply may proceed: a bound Dry Run is required even with force, Readiness only without.</summary>
     public bool Authorized(bool force) =>
-        PendingRefusal is null && HasAnchor && (force || (BuildRefusal is null && Readiness.Reasons.Count == 0));
+        PendingRefusal is null && HasAnchor &&
+        (force || (BuildRefusal is null && GateRefusal is null && Readiness.Reasons.Count == 0));
 
     /// <summary>The Readiness shown to a person, naming a missing bound Dry Run as a reason.</summary>
     public ReadinessProjection ToProjection(bool forced)
@@ -66,6 +73,7 @@ internal sealed record ApplyAuthorizationDecision(
             : [.. Readiness.Reasons, "no Dry Run is bound to it, so nothing has shown what it would change"];
         if (PendingRefusal is not null) reasons = [.. reasons, PendingRefusal.Message];
         if (BuildRefusal is not null) reasons = [.. reasons, BuildRefusal.Message];
+        if (GateRefusal is not null) reasons = [.. reasons, GateRefusal.Message];
         return new ReadinessProjection(
             IsReady: reasons.Count == 0,
             CorrectnessAssessmentRequired: Readiness.CorrectnessAssessmentRequired,
@@ -75,7 +83,8 @@ internal sealed record ApplyAuthorizationDecision(
             Forced: forced && reasons.Count > 0)
         {
             MissingBoundDryRun = !HasAnchor,
-            RefusalCode = PendingRefusal?.Code ?? BuildRefusal?.Code ?? (Readiness.IsRegression ? RefusalCodes.ApplyRegression : null),
+            RefusalCode = PendingRefusal?.Code ?? BuildRefusal?.Code ?? GateRefusal?.Code ??
+                (Readiness.IsRegression ? RefusalCodes.ApplyRegression : null),
             DroppedGrammarReason = Readiness.DroppedGrammarReason,
             DroppedGrammar = Readiness.Dropped,
         };
@@ -162,7 +171,7 @@ internal static class ApplyAuthorization
     internal static ApplyAuthorizationDecision Evaluate(MotifDatabase database, ProjectLocator project,
         ProposalRecord record, SIL.Motif.Contract.Model.Proposal content, ManifestDocument manifest, Actor actor,
         string? parserPath, Trials.TrialRead? gateTrial, ApplyAdmissionPhase admission = ApplyAdmissionPhase.Standing,
-        SavedProjectRead? saved = null)
+        SavedProjectRead? saved = null, bool judgeGate = true, bool gateAlreadyAdmitted = false)
     {
         var admitted = ApplyAdmission.Check(new ApplyAdmissionContext(database, project, record.ProposalId,
             () => content.Operations, actor, record.IsPendingChanges,
@@ -186,8 +195,9 @@ internal static class ApplyAuthorization
         var projectKey = ProjectWorkspaceKey.Compute(project);
         var baseline = baselines.GetCurrent(projectKey);
 
+        var unreadable = new List<string>();
         var boundDryRun = ProposalCommands.FindCurrentBoundDryRun(database, project, record.ProposalJson!, manifest,
-                content, out var digestStale) ?? ProposalCommands.FindTrialBoundDryRun(database, project, record.ProposalId, manifest, parserPath, gateTrial);
+                content, out var digestStale, unreadable) ?? ProposalCommands.FindTrialBoundDryRun(database, project, record.ProposalId, manifest, parserPath, gateTrial);
         var gdrTitles = new Lazy<HashSet<string>>(() => ProjectReadCache.ReadSaved(project, (_, cache) =>
             GdrReader.List(cache).Select(item => item.Id).ToHashSet(StringComparer.Ordinal)));
         var exemptionReason = boundDryRun is null
@@ -195,6 +205,12 @@ internal static class ApplyAuthorization
             : ProposalReadinessExemption.For(content, boundDryRun.ExpectedEffects, operation =>
                 operation.Target is { } target && gdrTitles.Value.Contains(target.Value));
         var changedWords = ProposalCommands.ChangedWords(content);
+        // apply --all-pending has no Trial, so its door passes no gate to judge for a person.
+        var gateJudges = judgeGate && record.Status != ManifestStatus.Applied && configuration.GateWordSets is not null &&
+            !AutonomousTrialGate.ExemptProposal(project, record);
+        var gatesApply = gateJudges && (actor.IsAgent || exemptionReason is null);
+        var gateRefusal = gatesApply && !gateAlreadyAdmitted
+            ? AutonomousTrialGate.Check(database, project, record, out _, forPerson: !actor.IsAgent) : null;
 
         // The current Assessment and whether it sits on the current Baseline do not depend on the candidate.
         var currentAssessment = assessments.GetCurrent();
@@ -256,8 +272,8 @@ internal static class ApplyAuthorization
                 candidate?.ToCorrectness(), currentCorrectness, currentBaselineToken,
                 candidateBaselineToken, configuration.GateOnRegression, demanded, exemptionReason, dropped,
                 word => SIL.Motif.Host.Parser.LowercasePass.ForProjectIfNeeded(project.FullFwDataPath, [word]).LowercaseOf(word),
-                retargets.Value, expectedCappedWords);
-            if (!decision.CorrectnessAssessmentRequired)
+                retargets.Value, expectedCappedWords, gateJudges);
+            if (!decision.CorrectnessAssessmentRequired || gateJudges)
                 return decision;
             if (beforeIncomplete is not null)
                 return decision with { Reasons = [.. decision.Reasons,
@@ -278,6 +294,10 @@ internal static class ApplyAuthorization
         if (boundDryRun is null && digestStale)
             readiness = readiness with { Reasons = [.. readiness.Reasons,
                 ApplyAuthorizationWords.StaleDryRun] };
+        if (boundDryRun is null && unreadable.Count > 0)
+            readiness = readiness with { Reasons = [.. readiness.Reasons,
+                "the stored Dry Run of job " + string.Join(", ", unreadable.Take(3)) +
+                " could not be read and no other one was found; run a new Dry Run"] };
         if (workingSetOnly)
             readiness = readiness with { Reasons = [.. readiness.Reasons,
                 "its only Trials are working-set Trials that measured a chosen word list, so none can stand as evidence; " +
@@ -297,6 +317,8 @@ internal static class ApplyAuthorization
         return new ApplyAuthorizationDecision(readiness, candidate, boundDryRun, true, choice.Considered, choice.Unread, pendingRefusal)
         {
             BuildRefusal = buildRefusal,
+            GatesApply = gatesApply,
+            GateRefusal = gateRefusal,
             JudgedTogether = choice.JudgedTogether,
             CountsTrials = choice.CountsTrials,
         };

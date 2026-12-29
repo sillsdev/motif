@@ -90,7 +90,7 @@ public static class PendingChangesWorkflow
             request.LockWait),
             cancellationToken, null, null);
         return request.NoTrial && outcome.Refusal is { } refused
-            ? CommandOutcome<ApplyPendingResult>.Refused(AutonomousTrialGate.ExplainNoTrial(refused))
+            ? CommandOutcome<ApplyPendingResult>.Refused(AutonomousTrialGate.ExplainNoTrial(refused, request.Actor))
             : outcome;
     }
 
@@ -198,7 +198,7 @@ public static class PendingChangesWorkflow
         {
             var retry = ApplyLeased(new ApplyRequest(target.ProjectPath, version,
                 identity.ProposalId, target.Actor, target.Force, target.Attribution, target.NoBackground), lease,
-                cancellationToken);
+                cancellationToken, target.DryRun != DryRunSource.Fresh);
             return retry.Succeeded
                 ? CommandOutcome<ApplyPendingResult>.Success(ApplyPendingResult.AppliedWith(retry.Value!, identity.Summary!))
                 : CommandOutcome<ApplyPendingResult>.Refused(retry.Refusal!);
@@ -243,7 +243,7 @@ public static class PendingChangesWorkflow
         if (unbound is not null) return ReopenAfterRefusal(target.ProjectPath, identity, unbound);
 
         var applied = ApplyLeased(new ApplyRequest(target.ProjectPath, version, proposalId, target.Actor, target.Force,
-            target.Attribution, target.NoBackground), lease, cancellationToken);
+            target.Attribution, target.NoBackground), lease, cancellationToken, target.DryRun != DryRunSource.Fresh);
         if (applied.Succeeded)
             return CommandOutcome<ApplyPendingResult>.Success(ApplyPendingResult.AppliedWith(applied.Value!,
                 identity.Summary!));
@@ -254,9 +254,9 @@ public static class PendingChangesWorkflow
 
     // A store handle used after it closed is a Motif defect; the caller gets the CLI's unexpected-error refusal.
     private static CommandOutcome<ApplyProjection> ApplyLeased(ApplyRequest request, ProjectApplyLease? lease,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool gatesPerson)
     {
-        try { return ProposalCommands.ApplyWithinLease(request, lease, cancellationToken); }
+        try { return ProposalCommands.ApplyWithinLease(request, lease, cancellationToken, gatesPerson); }
         catch (ObjectDisposedException ex)
         {
             return CommandOutcome<ApplyProjection>.Refused(new Refusal(HostRefusalCodes.CliUnexpected,

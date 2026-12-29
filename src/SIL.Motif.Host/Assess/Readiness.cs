@@ -71,7 +71,8 @@ public static class Readiness
         DroppedGrammar? droppedGrammar = null,
         Func<string, string?>? lowercaseOf = null,
         DeclaredRetargets? retargets = null,
-        IReadOnlySet<string>? expectedCappedWords = null)
+        IReadOnlySet<string>? expectedCappedWords = null,
+        bool gateJudgesWords = false)
     {
         if (!string.IsNullOrWhiteSpace(correctnessAssessmentExemptionReason))
             return new Decision([], false, false, correctnessAssessmentExemptionReason);
@@ -123,6 +124,8 @@ public static class Readiness
                 (beforeByWord is not null && beforeByWord[Nfd(word.Word)].Any(before => !BeforeAllowsExpectedCapped(before))))
                 .ToArray();
         }
+        // A declared gate judges a word the parser did not finish, and lost readings, from the same Trial.
+        if (gateJudgesWords) lacking = lacking.Where(word => !StoppedAtALimit(word)).ToArray();
         var unavailable = lacking.Length > 0;
         foreach (var cause in lacking.GroupBy(LackCause))
         {
@@ -153,7 +156,7 @@ public static class Readiness
         }
 
         var isRegression = false;
-        if (!unavailable && gateOnRegression && current is not null)
+        if (!unavailable && !gateJudgesWords && gateOnRegression && current is not null)
         {
             try
             {
@@ -238,6 +241,10 @@ public static class Readiness
 
     private static bool IsCappedOutcome(AssessedWord word, ParseWordEvidence morphology) =>
         word.Outcome is "capped" or "memory-capped" || (string.IsNullOrEmpty(word.Outcome) && morphology.Capped);
+
+    private static bool StoppedAtALimit(AssessedWord word) =>
+        word.Correctness is not null && word.Morphology is { InvalidShape: false } morphology &&
+        (word.Outcome == "memory-capped" || morphology.Capped || morphology.TimedOut);
 
     // Names why one word lacks complete evidence, so the fix matches the cause.
     private static bool Lacks(AssessedWord word) => word.Correctness is null || word.Morphology is null ||
