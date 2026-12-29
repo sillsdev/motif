@@ -2,6 +2,7 @@
 
 - `jobs wait --wait-terminal` now needs `--wait-timeout-ms`, since it cancels the job at the limit; it used to cancel after a default of 120 s (#2514).
 - `compose-author-affix-process` and `compose-author-affix-process-allomorph` refuse a `modify` of the remaining stem, which FieldWorks' affix editor cannot make and import already refuses (#2058).
+- `issue list`, `issue show` and the other commands that only read issues now read the saved project file directly instead of loading a copy of the project, so they answer in seconds on a large project. What they report is unchanged (#2660).
 - A Trial of a Draft that edits Notebook text, a definition, a note or other text no parser reads no longer parses the whole corpus for it, and such an edit marks no words (#2649).
 - `compose-delete-text` deletes a Text with the words only it held, so a published copy holds neither (#1904). An agent may compose and Dry Run it, but only a person applies it (`apply.text-delete-needs-person`). A Text Motif wrote, or any saved Selection names, is refused. A Trial's report names the words that stand in no Text any more.
 - In a `query words` row, a morph the parser gave no text (each half of a circumfix applied twice) is now named by the form of its allomorph, else its headword, not by the head of an analysis id. Groups and `--where` are unchanged. A review report row too large for its page no longer keeps its morph lists.

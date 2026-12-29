@@ -15,13 +15,18 @@ namespace SIL.Motif.LiveHost.Issues;
 /// </summary>
 internal sealed class MotifIssueText
 {
-    private readonly ProjectWritingSystems _writingSystems;
+    private readonly IWritingSystemHandles _writingSystems;
     private readonly MarkdownOptions _options;
 
     public MotifIssueText(LcmCache cache)
+        : this(new ProjectWritingSystems(cache), MotifMarkdownOptions.For(cache, cache.ProjectId.Name))
     {
-        _writingSystems = new ProjectWritingSystems(cache);
-        _options = MotifMarkdownOptions.For(cache, cache.ProjectId.Name);
+    }
+
+    public MotifIssueText(IWritingSystemHandles writingSystems, MarkdownOptions options)
+    {
+        _writingSystems = writingSystems;
+        _options = options;
     }
 
     /// <summary>The paragraphs of <paramref name="markdown"/> as an StText holds them.</summary>
@@ -56,20 +61,21 @@ internal sealed class MotifIssueText
         new(null, TsStringUtils.MakeString(text, ws), Parse("x")[0].StyleRules);
 
     /// <summary>The paragraph as Markdown, or as plain text with <paramref name="problem"/> set when FieldWorks Markdown cannot write it back unchanged.</summary>
-    /// <param name="paragraph">The stored paragraph.</param>
+    /// <param name="contents">The stored text, null when the paragraph has none.</param>
+    /// <param name="styleRules">The paragraph's own style.</param>
     /// <param name="problem">Why the Markdown writer refused, or null.</param>
     /// <param name="write">The writer to use; the one that reads the paragraph when null.</param>
-    public string ToMarkdownOrPlain(IStTxtPara paragraph, out string? problem, Func<IStTxtPara, string>? write = null)
+    public string ToMarkdownOrPlain(ITsString? contents, ITsTextProps? styleRules, out string? problem, Func<string>? write = null)
     {
         problem = null;
         try
         {
-            return (write ?? ToMarkdown)(paragraph);
+            return write is not null ? write() : contents is null ? "" : ToMarkdown(contents, styleRules);
         }
         catch (MarkdownWriteException failure)
         {
             problem = failure.Message;
-            return paragraph.Contents?.Text ?? "";
+            return contents?.Text ?? "";
         }
     }
 

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using SIL.LCModel;
+using SIL.LCModel.Core.KernelInterfaces;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
 
@@ -227,7 +228,16 @@ public sealed class MotifIssueTree
     }
 }
 
-/// <summary>Reads every issue record of an open project into a tree, whatever Send/Receive left behind.</summary>
+/// <summary>One issue record as a project holds it, whichever way it was read.</summary>
+internal sealed record StoredIssue(
+    Guid Guid, string Number, string Title, string Status, string Parent, string Position, string Data,
+    DateTime Created, DateTime Modified, IReadOnlyList<Guid> SeeAlso,
+    IReadOnlyList<StoredParagraph> Description, IReadOnlyList<StoredParagraph> Discussion, IReadOnlyList<StoredParagraph> Questions);
+
+/// <summary>One stored paragraph; <paramref name="Write"/> replaces the Markdown writer when a test drives the fallback.</summary>
+internal sealed record StoredParagraph(ITsString? Contents, ITsTextProps? StyleRules, Func<string>? Write = null);
+
+/// <summary>Reads every issue record of a project into a tree, whatever Send/Receive left behind.</summary>
 public static class MotifIssueReader
 {
     public static MotifIssueTree Read(LcmCache cache) => Read(cache, null);
@@ -236,8 +246,15 @@ public static class MotifIssueReader
     internal static MotifIssueTree Read(LcmCache cache, Func<IStTxtPara, string>? writeMarkdown)
     {
         ArgumentNullException.ThrowIfNull(cache);
+        var stored = Stored(cache, writeMarkdown);
+        return Build(stored, stored.Count == 0 ? null : new MotifIssueText(cache));
+    }
+
+    /// <summary>The tree of <paramref name="stored"/>, in the order given; <paramref name="text"/> is needed when there is a record.</summary>
+    internal static MotifIssueTree Build(IReadOnlyList<StoredIssue> stored, MotifIssueText? text)
+    {
         var findings = new List<MotifIssueFinding>();
-        var records = ReadRecords(cache, findings, writeMarkdown);
+        var records = stored.Select(record => ToRaw(record, text!, findings)).ToList();
         MarkDuplicates(records, findings);
         var byGuid = records.ToDictionary(record => record.Guid);
 
@@ -287,54 +304,66 @@ public static class MotifIssueReader
 
     private static (int, string) Order(Raw record) => (record.Number ?? int.MaxValue, record.Guid.ToString());
 
-    private static List<Raw> ReadRecords(LcmCache cache, List<MotifIssueFinding> findings, Func<IStTxtPara, string>? writeMarkdown)
+    private static List<StoredIssue> Stored(LcmCache cache, Func<IStTxtPara, string>? writeMarkdown)
     {
-        var records = new List<Raw>();
+        var records = new List<StoredIssue>();
         var notebook = cache.LangProject.ResearchNotebookOA;
         if (notebook is null || MotifIssueSchema.TryResolveFields(cache) is not { } fields) return records;
-        var text = new MotifIssueText(cache);
+        IReadOnlyList<StoredParagraph> Paragraphs(IStText? stText) => stText is null ? [] : stText.ParagraphsOS.OfType<IStTxtPara>()
+            .Select(paragraph => new StoredParagraph(paragraph.Contents, paragraph.StyleRules,
+                writeMarkdown is null ? null : () => writeMarkdown(paragraph))).ToArray();
         foreach (var record in notebook.RecordsOC.OfType<IRnGenericRec>())
         {
             var number = Text(cache, record, fields.Number);
             if (number.Length == 0) continue;
-            var data = Text(cache, record, fields.Data);
-            var raw = new Raw
-            {
-                Guid = record.Guid,
-                RawNumber = number,
-                Number = int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null,
-                Title = record.Title?.Text?.Trim() ?? "",
-                Status = Text(cache, record, fields.Status),
-                RawParent = Text(cache, record, fields.Parent).Trim(),
-                Position = Text(cache, record, fields.Position).Trim(),
-                Pos = long.TryParse(Text(cache, record, fields.Position).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var pos) ? pos : null,
-                Created = record.DateCreated,
-                Modified = record.DateModified,
-                Description = ReadParagraphs(text, record.DescriptionOA, ClosureHead, true, record.Guid, number, findings, writeMarkdown),
-                Discussion = ReadParagraphs(text, record.DiscussionOA, CommentHead, false, record.Guid, number, findings, writeMarkdown),
-                SeeAlso = record.SeeAlsoRC.Select(other => other.Guid).ToArray(),
-                Questions = ReadParagraphs(text, record.FurtherQuestionsOA, QuestionHead, true, record.Guid, number, findings, writeMarkdown),
-                RawData = data,
-            };
-            // A published copy keeps an issue without its data, which is no damage.
-            if (data.Length == 0)
-                raw.Data = new MotifIssueData(new Dictionary<string, string>());
-            else if (!MotifIssueData.TryParse(data, out var parsed, out var problem))
-            {
-                raw.DataProblem = problem;
-                findings.Add(new MotifIssueFinding(MotifIssueFindingKinds.DataMalformed, [raw.Guid],
-                    $"{raw.Label} has malformed data ({problem}); the text is kept as written and not used."));
-            }
-            else
-            {
-                raw.Data = parsed;
-            }
-            if (raw.Number is null)
-                findings.Add(new MotifIssueFinding(MotifIssueFindingKinds.NumberInvalid, [raw.Guid],
-                    $"{raw.Label} has the number '{number}', which is not digits."));
-            records.Add(raw);
+            records.Add(new StoredIssue(record.Guid, number, record.Title?.Text ?? "",
+                Text(cache, record, fields.Status), Text(cache, record, fields.Parent), Text(cache, record, fields.Position),
+                Text(cache, record, fields.Data), record.DateCreated, record.DateModified,
+                record.SeeAlsoRC.Select(other => other.Guid).ToArray(),
+                Paragraphs(record.DescriptionOA), Paragraphs(record.DiscussionOA), Paragraphs(record.FurtherQuestionsOA)));
         }
         return records;
+    }
+
+    private static Raw ToRaw(StoredIssue record, MotifIssueText text, List<MotifIssueFinding> findings)
+    {
+        var number = record.Number;
+        var data = record.Data;
+        var raw = new Raw
+        {
+            Guid = record.Guid,
+            RawNumber = number,
+            Number = int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null,
+            Title = record.Title.Trim(),
+            Status = record.Status,
+            RawParent = record.Parent.Trim(),
+            Position = record.Position.Trim(),
+            Pos = long.TryParse(record.Position.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var pos) ? pos : null,
+            Created = record.Created,
+            Modified = record.Modified,
+            Description = ReadParagraphs(text, record.Description, ClosureHead, true, record.Guid, number, findings),
+            Discussion = ReadParagraphs(text, record.Discussion, CommentHead, false, record.Guid, number, findings),
+            SeeAlso = record.SeeAlso,
+            Questions = ReadParagraphs(text, record.Questions, QuestionHead, true, record.Guid, number, findings),
+            RawData = data,
+        };
+        // A published copy keeps an issue without its data, which is no damage.
+        if (data.Length == 0)
+            raw.Data = new MotifIssueData(new Dictionary<string, string>());
+        else if (!MotifIssueData.TryParse(data, out var parsed, out var problem))
+        {
+            raw.DataProblem = problem;
+            findings.Add(new MotifIssueFinding(MotifIssueFindingKinds.DataMalformed, [raw.Guid],
+                $"{raw.Label} has malformed data ({problem}); the text is kept as written and not used."));
+        }
+        else
+        {
+            raw.Data = parsed;
+        }
+        if (raw.Number is null)
+            findings.Add(new MotifIssueFinding(MotifIssueFindingKinds.NumberInvalid, [raw.Guid],
+                $"{raw.Label} has the number '{number}', which is not digits."));
+        return raw;
     }
 
     private static readonly Regex ClosureHead = new(@"^Closure \((?:done|answered|dropped)\)(?:: )?", RegexOptions.CultureInvariant);
@@ -342,14 +371,13 @@ public static class MotifIssueReader
     private static readonly Regex QuestionHead = new(@"^(?:Needs|Decided by) .+?: ", RegexOptions.CultureInvariant);
 
     // One odd FieldWorks edit must not hide the issue, so the paragraph shows as plain text with a finding.
-    private static IReadOnlyList<MotifIssueParagraph> ReadParagraphs(MotifIssueText text, IStText? stText, Regex head, bool stripHead, Guid issue,
-        string number, List<MotifIssueFinding> findings, Func<IStTxtPara, string>? writeMarkdown)
+    private static IReadOnlyList<MotifIssueParagraph> ReadParagraphs(MotifIssueText text, IReadOnlyList<StoredParagraph> stored, Regex head,
+        bool stripHead, Guid issue, string number, List<MotifIssueFinding> findings)
     {
-        if (stText is null) return [];
-        return stText.ParagraphsOS.OfType<IStTxtPara>().Select(paragraph =>
+        return stored.Select(paragraph =>
         {
             var plain = paragraph.Contents?.Text ?? "";
-            var shown = text.ToMarkdownOrPlain(paragraph, out var problem, writeMarkdown);
+            var shown = text.ToMarkdownOrPlain(paragraph.Contents, paragraph.StyleRules, out var problem, paragraph.Write);
             if (problem is not null)
                 findings.Add(new MotifIssueFinding(MotifIssueFindingKinds.TextUnwritable, [issue],
                     $"BI-{number} ({issue}) has a paragraph FieldWorks Markdown cannot write ({problem}); it is shown as plain text."));
