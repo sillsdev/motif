@@ -178,7 +178,7 @@ function Assert-MotifStagedIcu {
     } else {
         "Build it as the macOS legs of .github/workflows/ci.yml do (the payload is in tools/icu-payload.json)."
     }
-    $fix = "Set MOTIF_SIL_ICU_STAGE to the staged SIL ICU folder: export it, or on a stile machine add it to the stile build env in machine.toml ([placements.<name>.build].env). $how See AGENTS.md, 'Linux and macOS need SIL ICU staged once'."
+    $fix = "Set MOTIF_SIL_ICU_STAGE to the staged SIL ICU folder: export it, or on a stile machine add it to the stile build env in machine.toml ([placements.<name>.build].env). $how See docs/build-and-test.md, 'Linux and macOS need SIL ICU staged once'."
     if ([string]::IsNullOrWhiteSpace($stage)) {
         throw "MOTIF_SIL_ICU_STAGE is not set; the build would skip the SIL ICU libraries for $($info.Rid) and the PanGloss interface gate and every test that opens a FieldWorks project would fail. $fix"
     }

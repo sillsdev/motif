@@ -46,7 +46,7 @@ New Assessment records freeze this identity from the measured source. Trial `Ass
 
 Trial review preserves observed Readings in order, including repeated Readings. A Reading with unavailable canonical identity has `identityState: "unavailable"`, `identityDigest: null`, and `signature: null`. If either side contains such a Reading, the canonical comparison stays unknown and the case remains visible under the `review` filter.
 
-FieldWorks integration follows the save-boundary contract: release the project, call `motif apply --all-pending`, inspect the documented response, then reload when required. See the [compatibility target and integration contract](../AGENTS.md#compatibility-targets) rather than relying on older in-process `net48` plans.
+FieldWorks integration follows the save-boundary contract: release the project, call `motif apply --all-pending`, inspect the documented response, then reload when required. See the [compatibility target and integration contract](../CODING_STANDARDS.md#compatibility-targets) rather than relying on older in-process `net48` plans.
 
 ## Normative references
 

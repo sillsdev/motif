@@ -321,7 +321,7 @@ try {
             $text = $null
             try { Assert-MotifStagedIcu -RepoRoot $repoRoot } catch { $text = $_.Exception.Message }
             if ($null -eq $text) { throw "$Message It did not throw." }
-            if ($text -notmatch $Pattern -or $text -notmatch 'MOTIF_SIL_ICU_STAGE' -or $text -notmatch 'AGENTS\.md') { throw "$Message The text was: $text" }
+            if ($text -notmatch $Pattern -or $text -notmatch 'MOTIF_SIL_ICU_STAGE' -or $text -notmatch 'docs/build-and-test\.md') { throw "$Message The text was: $text" }
         }
         try {
             $env:MOTIF_SIL_ICU_STAGE = $null

@@ -1,7 +1,7 @@
 <#
   .SYNOPSIS
   Packs a local libpalaso checkout so motif can build and test against it instead of the pinned
-  NuGet release. See the local libpalaso override section in AGENTS.md.
+  NuGet release. See docs/local-libpalaso.md.
 
   .DESCRIPTION
   Adapted from FieldWorks' Build/Manage-LocalLibraries.ps1 and cut down to what motif actually
