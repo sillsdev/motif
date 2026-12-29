@@ -437,6 +437,11 @@ public static class CorpusQueryCommand
                     changedMatch = hints.ChangedMatch;
                     if (changeBias == WordBudgetChangeBias.None) changeBias = hints.Bias;
                 }
+                // What --vs compares is chosen as if nothing were stored.
+                var stored = !comparing && !effectiveMaxWords.IsAll && allCorpusWords.Count > effectiveMaxWords.Count!.Value
+                    ? RealizesParseIndexCache.StoredWords(activeCacheRoot, request.GrammarPath!, allCorpusWords, activeBuilder, cancellationToken,
+                        catalogUsed?.VernacularWritingSystem, stoppedToo: offset > 0 || request.LaterPage)
+                    : null;
                 var budgetSelection = WordBudgetSelector.Select(
                     [.. allCorpusWords.Select(word => (word, corpus.TryGet(word, out var held) ? held!.Tokens : 0L))],
                     effectiveMaxWords,
@@ -446,6 +451,9 @@ public static class CorpusQueryCommand
                     currentlyParsed: request.CurrentlyParsed ?? parsedFromCache,
                     screenDiffers: request.ScreenDiffers,
                     ambiguous: ambiguousFromCache,
+                    freeWords: stored,
+                    // A later page shows what the first one parsed, so it parses nothing further.
+                    freeOnly: (offset > 0 || request.LaterPage) && stored is { Count: > 0 },
                     seed: budgetSeed);
                 var words = budgetSelection.Selected;
                 WordformPairing? pairing = null;
@@ -570,7 +578,7 @@ public static class CorpusQueryCommand
                     allCorpusWords.Count,
                     budgetSelection.ExplicitCount,
                     notParsedSet is not null,
-                    Saved: true);
+                    Saved: true) { Reused = built.Borrowed > 0 ? built.Borrowed : null };
                 if (seqItems.Count > 0)
                 {
                     seqPlan = MorphSeqSupport.Compile(realizes is null ? where! : realizes.Lowered!, item =>

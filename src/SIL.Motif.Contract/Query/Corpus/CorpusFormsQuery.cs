@@ -135,6 +135,10 @@ public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null
     [JsonIgnore]
     public bool LazyRows { get; init; }
 
+    /// <summary>Whether the caller pages the rows itself and wants a page after the first; a cut answer then parses no further words.</summary>
+    [JsonIgnore]
+    public bool LaterPage { get; init; }
+
     /// <summary>The analysis writing systems <c>+parse</c> gives each sense's glosses in, in the order asked; null asks for the project's default. Only the words subject sets it.</summary>
     [JsonIgnore]
     public IReadOnlyList<string>? GlossWritingSystems { get; init; }

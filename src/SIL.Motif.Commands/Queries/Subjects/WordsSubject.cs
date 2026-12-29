@@ -380,6 +380,7 @@ internal static class WordsSubject
                 WithAmbiguity = WordsAnswer.Names(plainSelect, ReadingColumns.Ambiguity) || WordsAnswer.Names(plainSelect, ReadingColumns.AmbiguityIds),
                 MaxWords = source.Value!.MaxWords(request.MaxWords),
                 MaxWordsSeed = seed,
+                LaterPage = offset > 0,
                 ExplicitWords = declaredChanges?.AllDeclaredKeys(),
             };
             if (request.At is not null || request.Vs is not null) BaselineReadScope.ReleaseActiveCache();

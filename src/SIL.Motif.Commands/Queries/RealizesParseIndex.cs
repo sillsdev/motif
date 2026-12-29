@@ -611,12 +611,15 @@ internal sealed class RealizesParseIndex
                     : null);
     }
 
-    /// <summary>Reads an index written by <see cref="Write"/>; null when the stream is not one of this format.</summary>
-    public static RealizesParseIndex? Read(Stream source)
+    /// <summary>
+    /// Reads an index written by <see cref="Write"/>; null when the stream is not one of this format. <paramref name="wanted"/> keeps only the rows it
+    /// accepts, and without <paramref name="withAnalyses"/> a row holds its status and no analyses.
+    /// </summary>
+    public static RealizesParseIndex? Read(Stream source, Func<string, IndexedStatus, bool>? wanted = null, bool withAnalyses = true, IndexPool? shared = null)
     {
         using var zip = new GZipStream(source, CompressionMode.Decompress);
         var words = new Dictionary<string, IndexedWord>(StringComparer.Ordinal);
-        var pool = new IndexPool();
+        var pool = shared ?? new IndexPool();
         try
         {
             var headed = false;
@@ -632,6 +635,7 @@ internal sealed class RealizesParseIndex
                 string? word = null;
                 int? status = null;
                 List<IndexedAnalysis>? analyses = null;
+                var take = true;
                 if (!row.Read() || row.TokenType != JsonTokenType.StartObject) throw new InvalidOperationException("not an object");
                 while (row.Read() && row.TokenType != JsonTokenType.EndObject)
                 {
@@ -642,6 +646,12 @@ internal sealed class RealizesParseIndex
                     else if (name == "a")
                     {
                         analyses = [];
+                        take = wanted is null || word is not null && status is { } known && wanted(word, (IndexedStatus)known);
+                        if (!take || !withAnalyses)
+                        {
+                            row.Skip();
+                            continue;
+                        }
                         while (row.Read() && row.TokenType != JsonTokenType.EndArray)
                         {
                             using var document = JsonDocument.ParseValue(ref row);
@@ -651,6 +661,7 @@ internal sealed class RealizesParseIndex
                     else row.Skip();
                 }
                 if (status is not { } code || analyses is null || !Enum.IsDefined((IndexedStatus)code)) return null;
+                if (!take) continue;
                 words[word ?? throw new KeyNotFoundException("w")] =
                     analyses.Count == 0 ? EmptyWord((IndexedStatus)code) : new IndexedWord((IndexedStatus)code, analyses.ToArray());
             }
@@ -1267,6 +1278,9 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
 /// <summary>An index with how it was got, and the digest of the grammar it answers for.</summary>
 internal sealed record ParseIndexAt(RealizesParseIndex Index, bool Built, double Seconds, string GrammarDigest)
 {
+    /// <summary>How many words were taken from the indexes of other word lists instead of being parsed.</summary>
+    public int Borrowed { get; init; }
+
     /// <summary>What an answer from this index must say about how the grammar was read, or null.</summary>
     public string? Note { get; init; }
 }
@@ -1285,10 +1299,17 @@ internal static class RealizesParseIndexCache
     internal static List<string> Keys(IEnumerable<string> words) =>
         [.. words.Select(WordTypeKey.Of).Distinct(StringComparer.Ordinal)];
 
-    /// <summary>The file name for one grammar digest, word list, parser identity and resolved casing culture.</summary>
+    /// <summary>The file name for one grammar digest, parser identity, resolved casing culture and word list, in that order.</summary>
     public static string KeyFor(string grammarDigest, IEnumerable<string> words, string parserIdentity,
         string? vernacularWritingSystem = null) =>
-        $"{Bare(grammarDigest)[..16]}-{CorpusKey(words, vernacularWritingSystem)}-{Bare(parserIdentity)[..16]}.{RealizesParseIndex.FileTag}.gz";
+        $"{SharedPrefix(grammarDigest, parserIdentity, vernacularWritingSystem)}{CorpusKey(words, vernacularWritingSystem)}.{RealizesParseIndex.FileTag}.gz";
+
+    // What every index that can lend a row to another has in common.
+    private static string SharedPrefix(string grammarDigest, string parserIdentity, string? vernacularWritingSystem) =>
+        $"{Bare(grammarDigest)[..16]}-{Bare(parserIdentity)[..16]}-{CultureKey(vernacularWritingSystem)}_";
+
+    private static string CultureKey(string? vernacularWritingSystem) =>
+        RealizesParseIndex.ResolveCulture(vernacularWritingSystem).Name is { Length: > 0 } name ? name : "inv";
 
     private static string CorpusKey(IEnumerable<string> words, string? vernacularWritingSystem = null)
     {
@@ -1302,7 +1323,7 @@ internal static class RealizesParseIndexCache
     internal static bool HasAnyFor(string root, IReadOnlyList<string> words, string? vernacularWritingSystem = null)
     {
         if (words.Count == 0 || !Directory.Exists(root)) return false;
-        try { return Directory.EnumerateFiles(root, $"*-{CorpusKey(words, vernacularWritingSystem)}-*.{RealizesParseIndex.FileTag}.gz").Any(); }
+        try { return Directory.EnumerateFiles(root, $"*_{CorpusKey(words, vernacularWritingSystem)}.{RealizesParseIndex.FileTag}.gz").Any(); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return false; }
     }
 
@@ -1473,7 +1494,12 @@ internal static class RealizesParseIndexCache
         {
             using var grammar = builder.Prepare(grammarPath, root, cancellationToken);
             var path = Path.Combine(root, KeyFor(grammar.Digest, words, builder.Identity, vernacularWritingSystem));
-            if (grammar.Note is not null || !File.Exists(path)) return null;
+            if (grammar.Note is not null) return null;
+            if (!File.Exists(path))
+            {
+                var lent = Settled(root, grammar.Digest, builder.Identity, vernacularWritingSystem, words);
+                return words.Count > 0 && lent.Count == words.Count ? new RealizesParseIndex(lent) : null;
+            }
             using var stream = File.OpenRead(path);
             return RealizesParseIndex.Read(stream);
         }
@@ -1487,6 +1513,7 @@ internal static class RealizesParseIndexCache
     /// <paramref name="project"/> names the project for that notice. A cached index that holds unanswered words has just those parsed once more, where a builder
     /// may run, and is written back when one answered; a busy build or a failed parse returns it as it is, its words still marked.
     /// A stored index of <paramref name="covering"/>, a larger word list, answers instead when every one of <paramref name="words"/> finished in it.
+    /// A list with no stored index takes each settled word from the indexes of other lists and parses only the rest.
     /// An empty word list prepares the grammar and parses nothing.
     /// </summary>
     public static ParseIndexAt GetOrBuild(string root, string grammarPath, IReadOnlyList<string> words,
@@ -1526,6 +1553,63 @@ internal static class RealizesParseIndexCache
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// The words of <paramref name="words"/> that some stored index of this grammar, parser and casing already answers for good, whatever list it
+    /// was built for; with <paramref name="stoppedToo"/>, also those it holds as stopped or unanswered. Parses nothing; empty when none can be told.
+    /// </summary>
+    internal static HashSet<string> StoredWords(string root, string grammarPath, IReadOnlyList<string> words, IRealizesIndexBuilder builder,
+        CancellationToken cancellationToken, string? vernacularWritingSystem = null, bool stoppedToo = false)
+    {
+        var none = new HashSet<string>(StringComparer.Ordinal);
+        vernacularWritingSystem ??= TryReadDefaultVernacular(grammarPath);
+        try
+        {
+            if (!Directory.Exists(root) || !Directory.EnumerateFiles(root, $"*-{CultureKey(vernacularWritingSystem)}_*.{RealizesParseIndex.FileTag}.gz").Any())
+                return none;
+            using var grammar = builder.Prepare(grammarPath, root, cancellationToken);
+            if (grammar.Note is not null) return none;
+            var held = Settled(root, grammar.Digest, builder.Identity, vernacularWritingSystem, Keys(words), withAnalyses: false, stoppedToo);
+            return words.Where(word => held.ContainsKey(WordTypeKey.Of(word))).ToHashSet(StringComparer.Ordinal);
+        }
+        // A lookup never fails a query: what it cannot tell is parsed, and the parse reports what is wrong.
+        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or RealizesIndexException) { return none; }
+    }
+
+    // The work cap is part of the name, so a capped word would stop there again; time and memory depend on the run.
+    private static bool IsSettled(IndexedStatus status) => status is IndexedStatus.Ok or IndexedStatus.Capped or IndexedStatus.Unsegmentable;
+
+    // Settled rows of the wanted words, newest file first until none is missing; a damaged file lends nothing.
+    private static Dictionary<string, IndexedWord> Settled(string root, string grammarDigest, string parserIdentity, string? vernacularWritingSystem,
+        IReadOnlyList<string> wanted, bool withAnalyses = true, bool stoppedToo = false)
+    {
+        var found = new Dictionary<string, IndexedWord>(StringComparer.Ordinal);
+        var missing = wanted.ToHashSet(StringComparer.Ordinal);
+        var pool = new IndexPool();
+        List<FileInfo> files;
+        try
+        {
+            files = [.. new DirectoryInfo(root).EnumerateFiles($"{SharedPrefix(grammarDigest, parserIdentity, vernacularWritingSystem)}*.{RealizesParseIndex.FileTag}.gz")
+                .OrderByDescending(file => file.LastWriteTimeUtc)];
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return found; }
+        foreach (var file in files)
+        {
+            if (missing.Count == 0) break;
+            try
+            {
+                using var stream = file.OpenRead();
+                var held = RealizesParseIndex.Read(stream, (word, status) => (stoppedToo || IsSettled(status)) && missing.Contains(word), withAnalyses, pool);
+                if (held is null || held.Words.Count == 0) continue;
+                foreach (var (word, answer) in held.Words)
+                    if (missing.Remove(word)) found[word] = answer;
+                // A file that lends is in use, so it is kept.
+                file.LastWriteTimeUtc = DateTime.UtcNow;
+            }
+            catch (Exception exception) when (exception is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException) { }
+        }
+        return found;
     }
 
     private static ParseIndexAt GetOrBuildOnce(string root, string grammarPath, IReadOnlyList<string> words, IRealizesIndexBuilder builder,
@@ -1584,11 +1668,14 @@ internal static class RealizesParseIndexCache
                 ? Reparse(root, path, hit, grammar, grammarPath, project, builder, notice, waiting, cancellationToken, timedOut, vernacularWritingSystem)
                 : hit, false);
         }
-        if (!builder.CanBuild) throw new SIL.Motif.Contract.Query.QueryRefusalException(ColdRefusal(path));
-        Directory.CreateDirectory(root);
         while (true)
         {
-            using var buildLock = BuildLock.Acquire(path, grammarPath, project, words.Count, notice, waiting ?? BuildWaiting.Default, cancellationToken);
+            var lent = Settled(root, grammar.Digest, builder.Identity, vernacularWritingSystem, words);
+            IReadOnlyList<string> missing = lent.Count == 0 ? words : [.. words.Where(word => !lent.ContainsKey(word))];
+            if (missing.Count == 0) return At(new RealizesParseIndex(lent), false) with { Borrowed = lent.Count };
+            if (!builder.CanBuild) throw new SIL.Motif.Contract.Query.QueryRefusalException(ColdRefusal(path));
+            Directory.CreateDirectory(root);
+            using var buildLock = BuildLock.Acquire(path, grammarPath, project, missing.Count, notice, waiting ?? BuildWaiting.Default, cancellationToken);
             // The process that held the lock may have written the index while this one waited.
             if (buildLock is not null && TryRead(path, notice) is { } built) return At(built, false);
             var keyed = grammar.Digest;
@@ -1599,19 +1686,25 @@ internal static class RealizesParseIndexCache
                 path = PathNow();
                 continue;
             }
-            notice($"building parse index for {words.Count} word types (one-off per grammar content, corpus and PanGloss build); {EstimateText(rateFile, words.Count)}");
+            notice($"building parse index for {missing.Count} word types (one-off per grammar content, word and PanGloss build); {EstimateText(rateFile, missing.Count)}");
             var buildClock = Stopwatch.StartNew();
             // Only the holder has a PanGloss child, bound to the holder's process; a waiter has none and kills nothing.
-            var analyses = builder.Build(grammar.Path, words, buildLock is null ? null : buildLock.Progress, notice, cancellationToken);
-            RecordRate(rateFile, buildClock.Elapsed.TotalSeconds, words.Count);
+            var analyses = builder.Build(grammar.Path, missing, buildLock is null ? null : buildLock.Progress, notice, cancellationToken);
+            RecordRate(rateFile, buildClock.Elapsed.TotalSeconds, missing.Count);
             try
             {
                 grammar.RequireUnchanged();
-                using var memoryScope = SIL.Motif.Host.MemoryBudget.Doing($"reading the parse of {words.Count} word types");
-                var index = RealizesParseIndex.FromBatch(analyses, words, vernacularWritingSystem: vernacularWritingSystem);
+                using var memoryScope = SIL.Motif.Host.MemoryBudget.Doing($"reading the parse of {missing.Count} word types");
+                var index = RealizesParseIndex.FromBatch(analyses, missing, vernacularWritingSystem: vernacularWritingSystem);
+                if (lent.Count > 0)
+                {
+                    var merged = new Dictionary<string, IndexedWord>(index.Words, StringComparer.Ordinal);
+                    foreach (var (word, answer) in lent) merged[word] = answer;
+                    index = new RealizesParseIndex(merged);
+                }
                 Store(root, path, index);
                 WriteNet(path, builder);
-                return At(index, true);
+                return At(index, true) with { Borrowed = lent.Count };
             }
             finally
             {

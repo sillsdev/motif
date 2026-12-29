@@ -177,7 +177,7 @@ public sealed class GuideEvidenceRunnerTests : IDisposable
         var before = Snapshot();
         Assert.Equal(GuideEvidenceStatus.Ready, Evaluate(RunLine, builder).Status);
         Assert.Equal(before, Snapshot());
-        File.WriteAllText(Path.Combine(_folder, "other.tsv"), "solo\t1\n");
+        File.WriteAllText(Path.Combine(_folder, "other.tsv"), "unseen\t1\n");
         before = Snapshot();
         Assert.Equal(GuideEvidenceStatus.ColdIndex, Evaluate(RunLine.Replace("words.tsv", "other.tsv", StringComparison.Ordinal), builder).Status);
         Assert.Equal(before, Snapshot());

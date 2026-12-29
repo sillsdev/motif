@@ -129,6 +129,8 @@ internal static class SubjectQueryCli
         if (answer["maxWords"] is JsonObject maxWords && maxWords["limited"]?.GetValue<bool>() == true)
             text.Append(CultureInfo.InvariantCulture,
                 $"# max-words: {Cell(maxWords["limit"])} (seed {Cell(maxWords["seed"])}); {Cell(maxWords["parsed"])} parsed, {Cell(maxWords["notParsed"])} not parsed of {Cell(maxWords["total"])}\n");
+        if ((answer["maxWords"] as JsonObject)?["reused"] is { } reused)
+            text.Append(CultureInfo.InvariantCulture, $"# {reused} words from earlier queries\n");
         // What an incomplete or partly read parse must be read with.
         foreach (var block in new[] { answer["readingsInfo"], answer["vsInfo"] }.OfType<JsonObject>())
             if (block["complete"]?.GetValue<bool>() == false && block["note"] is { } note)
