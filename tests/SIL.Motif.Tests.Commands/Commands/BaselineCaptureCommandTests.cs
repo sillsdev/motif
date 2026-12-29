@@ -307,7 +307,7 @@ public sealed class BaselineCaptureCommandTests : IClassFixture<BaselineCaptureC
 
         var refusal = command == "Trial"
             ? TrialWorkflow.Enqueue(new EnqueueTrialRequest(path, MotifProductVersion.CurrentText, "proposal/one"),
-                root, "unused", BaselineMode.BestEffort, cancel.Token).Refusal
+                root, "unused", cancel.Token).Refusal
             : InCommandJobs.DryRun(new EnqueueDryRunRequest(path, MotifProductVersion.CurrentText, "proposal/one"),
                 new InCommandRun(root, null), cancel.Token).Refusal;
 
@@ -329,7 +329,7 @@ public sealed class BaselineCaptureCommandTests : IClassFixture<BaselineCaptureC
         TrialWorkflow.BeforeSideForTests.Value = () => before = PanGlossSlotWait.Current;
 
         TrialWorkflow.Enqueue(new EnqueueTrialRequest(path, MotifProductVersion.CurrentText, "proposal/one"),
-            _managedRootsParent.Combine("renewed"), "unused", BaselineMode.BestEffort, CancellationToken.None);
+            _managedRootsParent.Combine("renewed"), "unused", CancellationToken.None);
 
         Assert.Equal(TimeSpan.FromHours(1), before!.Allowance!.Left);
         Assert.Equal(TimeSpan.FromHours(1), before.Timeout);

@@ -46,7 +46,8 @@ public sealed class TrialDeclaredWordsTests : IDisposable
         {
             measured.AddRange(words);
             return SIL.Motif.Contract.Commands.CommandOutcome<AssessCommandResponse>.Refused(new(
-                SIL.Motif.Contract.Commands.RefusalCodes.AssessmentStoppedByBudget, FailureReason.StoppedByBudget, "Stopped"));
+                SIL.Motif.Contract.Commands.RefusalCodes.AssessmentStoppedByBudget, FailureReason.StoppedByBudget, "Stopped",
+                new Dictionary<string, string> { ["wordsDone"] = "1" }));
         });
         Assert.Equal(1, measured.Count(word => word == SeededProject.FirstForm));
         Assert.Equal(1, measured.Count(word => word == SeededProject.SecondForm));
@@ -69,7 +70,8 @@ public sealed class TrialDeclaredWordsTests : IDisposable
         {
             measured.AddRange(words);
             return SIL.Motif.Contract.Commands.CommandOutcome<AssessCommandResponse>.Refused(new(
-                SIL.Motif.Contract.Commands.RefusalCodes.AssessmentStoppedByBudget, FailureReason.StoppedByBudget, "Stopped"));
+                SIL.Motif.Contract.Commands.RefusalCodes.AssessmentStoppedByBudget, FailureReason.StoppedByBudget, "Stopped",
+                new Dictionary<string, string> { ["wordsDone"] = "1" }));
         });
         Assert.Equal(1, measured.Count(word => word == SeededProject.FirstForm));
         Assert.Equal(1, measured.Count(word => word == SeededProject.SecondForm));

@@ -92,7 +92,7 @@ public sealed class TrialTextDeletionTests : IDisposable
         await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(_project.ManagedRoot));
 
         var trial = TrialWorkflow.Enqueue(new EnqueueTrialRequest(path, version, proposalId, NoBackground: true),
-            _project.ManagedRoot, _parser, BaselineMode.Required, CancellationToken.None);
+            _project.ManagedRoot, _parser, CancellationToken.None);
         Assert.True(trial.Succeeded, trial.Refusal?.Message);
         runner.Start(path);
         var waited = JobCommands.WaitForJob(new WaitForJobRequest(path, trial.Value!.Job.JobId, version,

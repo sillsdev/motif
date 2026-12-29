@@ -131,7 +131,7 @@ public sealed partial class TrialBaselineRowRepairTests : IDisposable
         await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(_managedRoot));
 
         var trial = TrialWorkflow.Enqueue(new EnqueueTrialRequest(_fwDataPath, version, proposalId, NoBackground: true),
-            _managedRoot, _parser, BaselineMode.Required, CancellationToken.None);
+            _managedRoot, _parser, CancellationToken.None);
         Assert.True(trial.Succeeded, trial.Refusal?.Message);
         Assert.Equal(universe.Count - 1, trial.Value!.Affected!.NoBaselineRow);
         Assert.Equal(0, trial.Value.Affected.RepairedBaselineRows);
@@ -174,7 +174,7 @@ public sealed partial class TrialBaselineRowRepairTests : IDisposable
         await runner.DisposeAsync();
         foreach (var how in new[] { "failed", "cancelled" })
         {
-            var queued = TrialWorkflow.Enqueue(request, _managedRoot, _parser, BaselineMode.Required, CancellationToken.None);
+            var queued = TrialWorkflow.Enqueue(request, _managedRoot, _parser, CancellationToken.None);
             Assert.True(queued.Succeeded, how + ": " + queued.Refusal?.Message);
             StillRefuses("queued");
             EndJob(queued.Value!.Job.JobId, how);
@@ -252,7 +252,7 @@ public sealed partial class TrialBaselineRowRepairTests : IDisposable
                 "assessment.cancelled", FailureReason.Cancelled, "Cancelled.")));
 
         var queued = TrialWorkflow.Enqueue(new EnqueueTrialRequest(_fwDataPath, MotifProductVersion.CurrentText, proposalId),
-            _managedRoot, _parser, BaselineMode.Required, CancellationToken.None);
+            _managedRoot, _parser, CancellationToken.None);
 
         Assert.Equal("assessment.cancelled", queued.Refusal?.Code);
         using var database = ProjectMotifDatabase.Open(_fwDataPath);
@@ -409,15 +409,17 @@ public sealed partial class TrialBaselineRowRepairTests : IDisposable
         try
         {
             var firstProposal = NewProposal("repair-stopped");
-            var firstRun = Task.Run(() => Enqueue(firstProposal));
+            var firstRun = Task.Run(() => TrialWorkflow.Enqueue(
+                new EnqueueTrialRequest(_fwDataPath, MotifProductVersion.CurrentText, firstProposal),
+                _managedRoot, _parser, CancellationToken.None));
             // Let word 0 finish and wait for its row in out.tsv, then trigger the time-limit stop.
             File.WriteAllText(release + ".0", string.Empty);
             await Wait.ForAsync(() => firstRun.IsCompleted || HasRepairRow(missing[0]), TimeSpan.FromSeconds(60));
             stop.Cancel();
-            var firstAffected = await Wait.Bound(firstRun, "the first Trial with a budget-stopped repair to return", TimeSpan.FromSeconds(60));
+            var first = await Wait.Bound(firstRun, "the first Trial with a budget-stopped repair to be refused", TimeSpan.FromSeconds(60));
 
-            Assert.Equal(missing.Length, firstAffected.NoBaselineRow);
-            Assert.Equal(0, firstAffected.RepairedBaselineRows);
+            // The stop leaves the Baseline side with no result, so no Trial starts; the finished word is kept.
+            Assert.StartsWith("Trial not started: no usable Baseline.", first.Refusal?.Message);
             Assert.Equal(savedBefore, StandaloneAssessments());
             Assert.True(Directory.Exists(resumeFolder));
             Assert.Single(Directory.GetFiles(resumeFolder, "*.jsonl.gz"));
@@ -493,7 +495,7 @@ public sealed partial class TrialBaselineRowRepairTests : IDisposable
     {
         var version = MotifProductVersion.CurrentText;
         var trial = TrialWorkflow.Enqueue(new EnqueueTrialRequest(_fwDataPath, version, proposalId, NoBackground: true),
-            _managedRoot, _parser, BaselineMode.Required, CancellationToken.None);
+            _managedRoot, _parser, CancellationToken.None);
         Assert.True(trial.Succeeded, trial.Refusal?.Message);
         runner.Start(_fwDataPath);
         var waited = JobCommands.WaitForJob(new WaitForJobRequest(_fwDataPath, trial.Value!.Job.JobId, version,
@@ -525,7 +527,7 @@ public sealed partial class TrialBaselineRowRepairTests : IDisposable
 
     private void RunTrial(InProcessRunnerLauncher runner, EnqueueTrialRequest request)
     {
-        var trial = TrialWorkflow.Enqueue(request, _managedRoot, _parser, BaselineMode.Required, CancellationToken.None);
+        var trial = TrialWorkflow.Enqueue(request, _managedRoot, _parser, CancellationToken.None);
         Assert.True(trial.Succeeded, trial.Refusal?.Message);
         runner.Start(_fwDataPath);
         var waited = JobCommands.WaitForJob(new WaitForJobRequest(_fwDataPath, trial.Value!.Job.JobId, request.ProductVersion,
@@ -624,7 +626,7 @@ public sealed partial class TrialBaselineRowRepairTests : IDisposable
     private TrialAffected Enqueue(string proposalId)
     {
         var queued = TrialWorkflow.Enqueue(new EnqueueTrialRequest(_fwDataPath, MotifProductVersion.CurrentText, proposalId),
-            _managedRoot, _parser, BaselineMode.Required, CancellationToken.None);
+            _managedRoot, _parser, CancellationToken.None);
         Assert.True(queued.Succeeded, queued.Refusal?.Message);
         return queued.Value!.Affected!;
     }

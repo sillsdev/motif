@@ -607,7 +607,7 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : IDispo
         var queued = TrialWorkflow.Enqueue(new EnqueueTrialRequest(_project.FwDataPath,
             MotifProductVersion.CurrentText, _proposalId!, Words: words, Limits: limits,
                 BaselineAssessmentIds: before) { ExpectedGain = gain },
-            _project.ManagedRoot, Parser, BaselineMode.Required, CancellationToken.None);
+            _project.ManagedRoot, Parser, CancellationToken.None);
         Assert.True(queued.Succeeded, queued.Refusal?.Message);
         onQueued?.Invoke(queued.Value!.Job.JobId);
         var project = new ProjectLocator(Path.GetFullPath(_project.FwDataPath),

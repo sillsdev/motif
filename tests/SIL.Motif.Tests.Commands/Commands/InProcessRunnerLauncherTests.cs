@@ -45,7 +45,7 @@ public sealed class InProcessRunnerLauncherTests(PristineProjectFixture pristine
         using var cancellation = new CancellationTokenSource();
 
         var queued = TrialWorkflow.Enqueue(new EnqueueTrialRequest(path, version, pending.DraftId!,
-            Words: ["held-trial"]), root, parser, BaselineMode.BestEffort, cancellation.Token);
+            Words: ["held-trial"]), root, parser, cancellation.Token);
         Assert.True(queued.Succeeded, queued.Refusal?.Message);
         var jobId = queued.Value!.Job.JobId;
         runner.Start(path);
@@ -85,7 +85,7 @@ public sealed class InProcessRunnerLauncherTests(PristineProjectFixture pristine
                 CanonicalId.FromGuid(wordformId).Value, "polled-trial")), TestActors.Person).Value!;
         await using var runner = new InProcessRunnerLauncher(new JobRunnerLaunchOptions(root, parser));
         var queued = TrialWorkflow.Enqueue(new EnqueueTrialRequest(path, version, pending.DraftId!,
-            Words: ["polled-trial"]), root, parser, BaselineMode.BestEffort, CancellationToken.None);
+            Words: ["polled-trial"]), root, parser, CancellationToken.None);
         Assert.True(queued.Succeeded, queued.Refusal?.Message);
         var jobId = queued.Value!.Job.JobId;
 

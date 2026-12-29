@@ -17,7 +17,7 @@ internal static class DraftTrials
         var version = MotifProductVersion.CurrentText;
         var queued = await Task.Run(() => TrialWorkflow.Enqueue(
             new EnqueueTrialRequest(path, version, draftId, Words: words), runner.Options.Root,
-            runner.Options.ParserPath, BaselineMode.BestEffort, CancellationToken.None));
+            runner.Options.ParserPath, CancellationToken.None));
         Assert.True(queued.Succeeded, queued.Refusal?.Message);
         var jobId = queued.Value!.Job.JobId;
         runner.Start(path);

@@ -62,7 +62,7 @@ public sealed class TrialSharedParsesTests(PristineProjectFixture pristine) : ID
 
         await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(_managedRoot, parser));
         var trial = TrialWorkflow.Enqueue(new EnqueueTrialRequest(fwdata, version, created.Value!.ProposalId,
-            NoBackground: true) { Words = words }, _managedRoot, parser, BaselineMode.Required, CancellationToken.None);
+            NoBackground: true) { Words = words }, _managedRoot, parser, CancellationToken.None);
         Assert.True(trial.Succeeded, trial.Refusal?.Message);
         runner.Start(fwdata);
         var waited = JobCommands.WaitForJob(new WaitForJobRequest(fwdata, trial.Value!.Job.JobId, version,

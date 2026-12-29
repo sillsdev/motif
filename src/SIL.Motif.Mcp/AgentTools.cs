@@ -1761,7 +1761,7 @@ internal static class AgentTools
                     ExpectedLostReadings = lostReadings.Count == 0 ? null : lostReadings };
             using var parseStatus = context.OnParseStatus is { } say ? ParseRunStatus.Begin(say) : null;
             var queued = await Task.Run(() => InCommandJobs.Trial(request,
-                new InCommandRun(context.WorkerRoot, context.JobParserPath), BaselineMode.Required, cancellation));
+                new InCommandRun(context.WorkerRoot, context.JobParserPath), cancellation));
             if (!queued.Succeeded) return ToolOutcome.Refused(queued.Refusal!);
             job = queued.Value!.Job.JobId;
             waitedMs = queued.Value.Job.WaitedMs;

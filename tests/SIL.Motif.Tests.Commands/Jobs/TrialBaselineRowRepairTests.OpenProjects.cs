@@ -45,7 +45,7 @@ public sealed partial class TrialBaselineRowRepairTests
         AssessWords([Universe()[0]]);
         var trial = InCommandJobs.Trial(
             new EnqueueTrialRequest(_fwDataPath, MotifProductVersion.CurrentText, proposal),
-            new InCommandRun(_managedRoot, _parser), BaselineMode.Required, CancellationToken.None);
+            new InCommandRun(_managedRoot, _parser), CancellationToken.None);
 
         Assert.True(trial.Succeeded, trial.Refusal?.Message);
         Assert.Contains("affected screen", watched.Waits);

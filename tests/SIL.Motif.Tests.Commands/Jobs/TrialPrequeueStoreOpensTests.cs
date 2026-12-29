@@ -38,7 +38,7 @@ public sealed class TrialPrequeueStoreOpensTests : IDisposable
         var queued = TrialWorkflow.Enqueue(
             new EnqueueTrialRequest(_project.FwDataPath, ProductVersion, created.Value!.ProposalId,
                 Words: [SeededProject.FirstForm]),
-            _project.ManagedRoot, _parser, BaselineMode.Required, CancellationToken.None);
+            _project.ManagedRoot, _parser, CancellationToken.None);
 
         Assert.True(queued.Succeeded, queued.Refusal?.Message);
         using var database = ProjectMotifDatabase.Open(_project.FwDataPath);

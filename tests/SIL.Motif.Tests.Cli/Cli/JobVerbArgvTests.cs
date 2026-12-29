@@ -200,9 +200,8 @@ public sealed class JobVerbArgvTests(PristineProjectFixture pristine) : IDisposa
         var result = Run($"trial --project \"{project}\" {proposalId}");
 
         // The corpus holds no words, so the finished Trial holds and the command exits with the gate's code.
-        Assert.Equal(2, result.ExitCode);
-        Assert.Contains("warning: the Trial has no Baseline Assessment", result.Error, StringComparison.Ordinal);
-        Assert.Contains("affected: 0 of 0 words", result.Error, StringComparison.Ordinal);
+        Assert.True(result.ExitCode == 2, result.Error);
+        Assert.True(result.Error.Contains("affected: 0 of 0 words", StringComparison.Ordinal), result.Error);
         Assert.Contains("No text was measured", result.Error, StringComparison.Ordinal);
         AssertTrialCompleted(project);
     }

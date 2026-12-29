@@ -88,7 +88,7 @@ public sealed partial class PendingTrialArgvTests
         using var cancel = new CancellationTokenSource();
         var keptWords = InCommandJobs.CountWordsKeptFrom(path);
 
-        var first = Task.Run(() => InCommandJobs.Trial(request, run, BaselineMode.BestEffort, cancel.Token));
+        var first = Task.Run(() => InCommandJobs.Trial(request, run, cancel.Token));
         File.WriteAllText(release + ".0", string.Empty);
         Wait.Until(() => first.IsCompleted || BatchLines(wordsLog).Length == 3 &&
             JobProgress.LatestJobId(path, JobCommands.TrialKind) is { } id &&
@@ -106,7 +106,7 @@ public sealed partial class PendingTrialArgvTests
         // This fake writes each analysis as it goes, so the one word it finished is kept.
         Assert.Equal(1, keptWords());
 
-        var again = InCommandJobs.Trial(request, run, BaselineMode.BestEffort, CancellationToken.None);
+        var again = InCommandJobs.Trial(request, run, CancellationToken.None);
 
         Assert.True(again.Succeeded, again.Refusal?.Message);
         Assert.Equal(JobStatus.Completed, StoredJob(path, JobCommands.TrialKind).Status);
@@ -160,7 +160,7 @@ public sealed partial class PendingTrialArgvTests
         Assert.Equal(killed.JobId, recorded.JobId);
         Assert.Equal(JobStatus.Interrupted, recorded.Status);
         var again = InCommandJobs.Trial(new EnqueueTrialRequest(path, MotifProductVersion.CurrentText, draftId),
-            new InCommandRun(root, shared.PrepareParser()), BaselineMode.BestEffort, CancellationToken.None);
+            new InCommandRun(root, shared.PrepareParser()), CancellationToken.None);
         Assert.True(again.Succeeded, again.Refusal?.Message);
         // Every Trial of the Draft has to have ended for this to succeed.
         var discarded = ProposalCommands.DiscardDraft(new DiscardDraftRequest(path, MotifProductVersion.CurrentText,
@@ -181,7 +181,7 @@ public sealed partial class PendingTrialArgvTests
 
         var outcome = InCommandJobs.Trial(
             new EnqueueTrialRequest(path, MotifProductVersion.CurrentText, draftId),
-            new InCommandRun(root, shared.PrepareParser()), BaselineMode.BestEffort, CancellationToken.None,
+            new InCommandRun(root, shared.PrepareParser()), CancellationToken.None,
             onQueued: _ =>
             {
                 patience = PanGlossSlotWait.Patience;
@@ -216,7 +216,7 @@ public sealed partial class PendingTrialArgvTests
         var dried = InCommandJobs.DryRun(new EnqueueDryRunRequest(path, MotifProductVersion.CurrentText, draftId),
             run, CancellationToken.None, onQueued: _ => dryRun = PanGlossSlotWait.Patience);
         var tried = InCommandJobs.Trial(new EnqueueTrialRequest(path, MotifProductVersion.CurrentText, draftId),
-            run, BaselineMode.BestEffort, CancellationToken.None,
+            run, CancellationToken.None,
             onQueued: _ => trial = PanGlossSlotWait.Patience);
 
         Assert.True(dried.Succeeded, dried.Refusal?.Message);
@@ -439,7 +439,7 @@ public sealed partial class PendingTrialArgvTests
 
         var outcome = InCommandJobs.Trial(
             new EnqueueTrialRequest(path, MotifProductVersion.CurrentText, draftId),
-            new InCommandRun(root, shared.PrepareParser()), BaselineMode.BestEffort, CancellationToken.None,
+            new InCommandRun(root, shared.PrepareParser()), CancellationToken.None,
             onQueued: _ => duringRun = MotifUpdateGate.TryAcquireForUpdate());
 
         using var taken = duringRun;
@@ -471,7 +471,7 @@ public sealed partial class PendingTrialArgvTests
 
         Assert.Throws<InvalidOperationException>(() => InCommandJobs.Trial(
             new EnqueueTrialRequest(path, MotifProductVersion.CurrentText, draftId),
-            new InCommandRun(root, shared.PrepareParser()), BaselineMode.BestEffort, CancellationToken.None,
+            new InCommandRun(root, shared.PrepareParser()), CancellationToken.None,
             onQueued: _ => throw new InvalidOperationException("the caller failed")));
 
         Assert.Equal(JobStatus.Failed, StoredJob(path, JobCommands.TrialKind, write: false).Status);

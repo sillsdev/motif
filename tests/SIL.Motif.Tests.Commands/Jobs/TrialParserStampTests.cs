@@ -43,7 +43,7 @@ public sealed class TrialParserStampTests(PristineProjectFixture pristine)
         Assert.True(edited.Succeeded, edited.Refusal?.Message);
         var queued = TrialWorkflow.Enqueue(new EnqueueTrialRequest(projectFiles.FwDataPath,
             MotifProductVersion.CurrentText, created.Value!.ProposalId, Words: [SeededProject.FirstForm]),
-            projectFiles.ManagedRoot, given, BaselineMode.Required, CancellationToken.None);
+            projectFiles.ManagedRoot, given, CancellationToken.None);
         Assert.True(queued.Succeeded, queued.Refusal?.Message);
 
         // The runner's environment still names the parser it was first started under.

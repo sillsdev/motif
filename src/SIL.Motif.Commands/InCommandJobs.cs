@@ -32,12 +32,11 @@ public static class InCommandJobs
     /// <summary>Queues and runs a Trial of <paramref name="request"/> as <see cref="TrialWorkflow"/> queues it.</summary>
     /// <param name="request">What to try.</param>
     /// <param name="run">Where the Trial runs.</param>
-    /// <param name="mode">What a missing Baseline does.</param>
     /// <param name="cancellationToken">Stops the parse; words the parser had written are kept.</param>
     /// <param name="onQueued">Told what the Trial froze, before it starts to parse.</param>
     /// <param name="onProgress">Told what queuing is doing.</param>
     public static CommandOutcome<TrialEnqueued> Trial(EnqueueTrialRequest request, InCommandRun run,
-        BaselineMode mode, CancellationToken cancellationToken, Action<TrialEnqueued>? onQueued = null,
+        CancellationToken cancellationToken, Action<TrialEnqueued>? onQueued = null,
         Action<string>? onProgress = null)
     {
         // Everything the caller can put right is refused before a missing parser is.
@@ -54,7 +53,7 @@ public static class InCommandJobs
         using var patience = PanGlossSlotWait.WaitAsJob();
         return Run<TrialEnqueued>(request.FwDataPath, request.ProductVersion, run,
             claim => TrialWorkflow.Enqueue(request with { Claim = claim, NoBackground = true }, run.Root,
-                run.ParserPath!, mode, cancellationToken, onProgress: onProgress),
+                run.ParserPath!, cancellationToken, onProgress: onProgress),
             onQueued, cancellationToken);
     }
 

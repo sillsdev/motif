@@ -102,7 +102,7 @@ public sealed class ParserWaitWiringTests(PristineProjectFixture pristine)
             seen = PanGlossSlotWait.Waiter;
             return CommandOutcome<AssessCommandResponse>.Refused(
                 new Refusal("test.stop", FailureReason.Refused, "Not measured."));
-        }, BaselineMode.Required);
+        });
 
         Assert.True(seen == (PanGlossWaiter)expected, $"The before side waited as {seen}: {queued.Refusal?.Message}");
     }

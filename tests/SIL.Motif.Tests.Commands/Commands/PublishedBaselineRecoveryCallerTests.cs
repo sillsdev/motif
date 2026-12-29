@@ -128,7 +128,7 @@ public sealed class PublishedBaselineRecoveryCallerTests : IDisposable
             "baseline.text-words-unreadable", "difference.baseline-changed", "query.baseline-same-grammar",
             "query.trial-baseline-moved", "assess.baseline-changed", "phonology-examples.baseline-changed",
             "job.baseline-assessment-mismatch", "job.baseline-staging-unavailable", "word-context.baseline-changed",
-            "guide.baseline-changed", "guide.at-baseline-only", "trial.review-baseline-changed",
+            "guide.baseline-changed", "guide.at-baseline-only", "trial.review-baseline-changed", "trial.baseline-unavailable",
         };
         var codes = typeof(RefusalCodes).GetFields()
             .Where(field => field.IsLiteral && field.GetValue(null) is string).Select(field => (string)field.GetValue(null)!)
