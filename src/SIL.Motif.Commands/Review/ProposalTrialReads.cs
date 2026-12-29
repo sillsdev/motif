@@ -391,17 +391,19 @@ public static class ProposalTrialReads
         if (report["build"] is { } build) summary["build"] = build.DeepClone();
         if (report["declaredGate"] is JsonObject declaredGate) summary["declaredGate"] = FirstSetsOf(declaredGate);
         if (report["losses"]?["retirementAttestation"] is JsonObject attestation)
-            summary["retirementAttestation"] = new JsonObject
-            {
-                ["reportDigest"] = attestation["reportDigest"]?.DeepClone(), ["complete"] = attestation["complete"]?.DeepClone(),
-                ["caseCount"] = attestation["caseCount"]?.DeepClone(), ["lostCopies"] = attestation["lostCopies"]?.DeepClone(),
-                ["rowCount"] = attestation["rowCount"]?.DeepClone(), ["limitations"] = attestation["limitations"]?.DeepClone(),
-                ["waivedWords"] = attestation["waivedWords"]?.DeepClone(), ["unresolvedWords"] = attestation["unresolvedWords"]?.DeepClone(),
-            };
+            summary["retirementAttestation"] = BriefAttestation(attestation);
         // Flags only: the reason itself is read in the whole report.
         if (report["expectedWorkReason"] is not null) summary["workRiseDeclared"] = true;
         if (report["unusedWorkReason"] is not null) summary["workDeclarationUnused"] = true;
-        if (report["lossDeclarations"] is { } declarations) summary["lossDeclarations"] = declarations.DeepClone();
+        if (report["lossDeclarations"] is JsonObject declarations)
+            summary["lossDeclarations"] = new JsonObject
+            {
+                ["startTime"] = (declarations["startTime"] as JsonArray)?.Count ?? 0,
+                ["afterTrial"] = (declarations["afterTrial"] as JsonArray)?.Count ?? 0,
+                ["afterTrialExcused"] = (declarations["afterTrialExcused"] as JsonArray)?.Count ?? 0,
+                ["afterTrialRefused"] = (declarations["afterTrialRefused"] as JsonArray)?.Count ?? 0,
+                ["declaredUtc"] = declarations["declaredUtc"]?.DeepClone(),
+            };
         // A mistyped line shows here; the report lists them all.
         if (report["losses"]?["unmatchedLostReadingLines"] is JsonArray { Count: > 0 } unmatched)
             summary["unmatchedLostReadingLines"] = new JsonObject
@@ -504,17 +506,78 @@ public static class ProposalTrialReads
     /// <summary>The most declared word sets a summary names; the report names them all.</summary>
     private const int NamedSets = 5;
 
-    // A project can declare many word sets, so the summary names the first few and counts the rest.
+    // A project can declare many word sets, so the summary keeps digests compact and names the first few sets.
     private static JsonObject FirstSetsOf(JsonObject declaredGate)
     {
-        var brief = declaredGate.DeepClone().AsObject();
-        foreach (var (owner, key, omitted) in new[] { (brief, "wordSets", "wordSetsOmitted"), (brief["declaredSets"] as JsonObject, "sets", "setsOmitted") })
+        var brief = new JsonObject();
+        if (declaredGate["policyDigest"] is { } policy) brief["policyDigest"] = ShortDigest(policy);
+        if (declaredGate["scopeDigest"] is { } scope) brief["scopeDigest"] = ShortDigest(scope);
+        if (declaredGate["wordSets"] is JsonArray wordSets)
         {
-            if (owner?[key] is not JsonArray all || all.Count <= NamedSets) continue;
-            owner[key] = new JsonArray([.. all.Take(NamedSets).Select(item => item?.DeepClone())]);
-            owner[omitted] = all.Count - NamedSets;
+            brief["wordSetCount"] = wordSets.Count;
+            brief["wordSets"] = new JsonArray([.. wordSets.Take(NamedSets).Select(item =>
+                item is JsonObject obj ? (JsonNode?)new JsonObject { ["id"] = obj["id"]?.DeepClone() } : item?.DeepClone())]);
+            if (wordSets.Count > NamedSets) brief["wordSetsOmitted"] = wordSets.Count - NamedSets;
+        }
+        if (declaredGate["declaredSets"] is JsonObject declaredSets)
+        {
+            var briefDeclared = new JsonObject();
+            if (declaredSets["digest"] is { } digest) briefDeclared["digest"] = digest.DeepClone();
+            if (declaredSets["sets"] is JsonArray sets)
+            {
+                briefDeclared["setCount"] = sets.Count;
+                briefDeclared["sets"] = new JsonArray([.. sets.Take(NamedSets).Select(item =>
+                    item is JsonObject obj
+                        ? (JsonNode?)new JsonObject
+                        {
+                            ["id"] = obj["id"]?.DeepClone(),
+                            ["kind"] = obj["kind"]?.DeepClone(),
+                            ["count"] = obj["count"]?.DeepClone(),
+                            ["sha256"] = ShortDigest(obj["sha256"]),
+                        }
+                        : item?.DeepClone())]);
+                if (sets.Count > NamedSets) briefDeclared["setsOmitted"] = sets.Count - NamedSets;
+            }
+            brief["declaredSets"] = briefDeclared;
         }
         return brief;
+    }
+
+    private static JsonObject BriefAttestation(JsonObject attestation)
+    {
+        var brief = new JsonObject
+        {
+            ["reportDigest"] = attestation["reportDigest"]?.DeepClone(),
+            ["complete"] = attestation["complete"]?.DeepClone(),
+            ["caseCount"] = attestation["caseCount"]?.DeepClone(),
+            ["lostCopies"] = attestation["lostCopies"]?.DeepClone(),
+            ["rowCount"] = attestation["rowCount"]?.DeepClone(),
+            ["limitations"] = attestation["limitations"]?.DeepClone(),
+        };
+        foreach (var (key, omitted) in new[] { ("waivedWords", "waivedWordsOmitted"), ("unresolvedWords", "unresolvedWordsOmitted") })
+        {
+            if (attestation[key] is not JsonArray all)
+            {
+                brief[key] = attestation[key]?.DeepClone();
+                continue;
+            }
+            if (all.Count <= NamedSets)
+            {
+                brief[key] = all.DeepClone();
+                continue;
+            }
+            brief[key] = new JsonArray([.. all.Take(NamedSets).Select(item => item?.DeepClone())]);
+            brief[omitted] = all.Count - NamedSets;
+        }
+        return brief;
+    }
+
+    private static JsonNode? ShortDigest(JsonNode? node)
+    {
+        if (node is not JsonValue value || !value.TryGetValue<string>(out var text)) return node?.DeepClone();
+        var prefix = text.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) ? text[..7] : "";
+        var hex = prefix.Length > 0 ? text[7..] : text;
+        return JsonValue.Create(hex.Length > 12 ? prefix + hex[..12] : text);
     }
 
     private static JsonObject WithAlertsFirst(JsonObject summary, JsonObject alerts)
