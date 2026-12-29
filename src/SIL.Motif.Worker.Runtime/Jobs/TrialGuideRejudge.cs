@@ -1,6 +1,7 @@
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.Gdr;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Worker.Jobs;

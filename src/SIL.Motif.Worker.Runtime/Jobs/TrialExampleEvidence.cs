@@ -1,5 +1,6 @@
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Gdr;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Worker.Jobs;
