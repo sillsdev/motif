@@ -736,7 +736,7 @@ public static class PendingChanges
         {
             var own = ownOperationIds.ToHashSet(StringComparer.Ordinal);
             var afterOperations = ParseDraft(afterJson).Operations;
-            if (!own.All(id => afterOperations.Any(operation => operation.OperationId == id))) return false;
+            if (!own.IsSubsetOf(afterOperations.Select(operation => operation.OperationId))) return false;
             var remaining = afterOperations.Where(operation => !own.Contains(operation.OperationId))
                 .Select(operation => JsonSerializer.Serialize(operation, JsonOptions));
             var earlier = beforeJson is null
@@ -1093,6 +1093,7 @@ public static class PendingChanges
         IReadOnlyList<ChangeFitResult> results)
     {
         var operationFits = results.ToDictionary(item => item.OperationId, StringComparer.Ordinal);
+        var drafted = draft.Operations.ToLookup(operation => operation.OperationId);
         return changes.Select(change =>
         {
             var operationResults = new List<ChangeFitResult>();
@@ -1100,8 +1101,7 @@ public static class PendingChanges
             var mappingMissing = false;
             foreach (var id in change.OperationIds)
             {
-                if (!draft.Operations.Any(operation => operation.OperationId == id &&
-                        ChangeIdOf(operation) == change.ChangeId) || !operationFits.TryGetValue(id, out var fit))
+                if (!drafted[id].Any(operation => ChangeIdOf(operation) == change.ChangeId) || !operationFits.TryGetValue(id, out var fit))
                 {
                     mappingMissing = true;
                     reasons.Add(ChangeFitReasons.MappingMissing);
@@ -1124,7 +1124,7 @@ public static class PendingChanges
             return new ChangeFit(change.ChangeId, status, distinctReasons)
             {
                 Uncertainty = uncertainty,
-                Occurrence = OccurrenceOf(draft, change),
+                Occurrence = OccurrenceOf(drafted, change),
             };
         }).ToArray();
     }
@@ -1132,8 +1132,9 @@ public static class PendingChanges
     private static IReadOnlyList<ChangeFit> AddOccurrenceAnchors(IReadOnlyList<ChangeFit> fits,
         DraftDocument draft, IReadOnlyList<PendingChange> changes)
     {
+        var drafted = draft.Operations.ToLookup(operation => operation.OperationId);
         var anchors = changes.ToDictionary(change => change.ChangeId,
-            change => OccurrenceOf(draft, change), StringComparer.Ordinal);
+            change => OccurrenceOf(drafted, change), StringComparer.Ordinal);
         return fits.Select(fit => fit with { Occurrence = anchors.GetValueOrDefault(fit.ChangeId) }).ToArray();
     }
 
@@ -1146,12 +1147,11 @@ public static class PendingChanges
         catch (JsonException) { return null; }
     }
 
-    private static OccurrenceAnchor? OccurrenceOf(DraftDocument draft, PendingChange change)
+    private static OccurrenceAnchor? OccurrenceOf(ILookup<string, DraftOperation> drafted, PendingChange change)
     {
         foreach (var id in change.OperationIds)
         {
-            var operation = draft.Operations.FirstOrDefault(item => item.OperationId == id &&
-                ChangeIdOf(item) == change.ChangeId);
+            var operation = drafted[id].FirstOrDefault(item => ChangeIdOf(item) == change.ChangeId);
             if (operation is not null && ReadFingerprint(operation)?.Occurrence is { } occurrence)
                 return occurrence.Anchor;
         }
