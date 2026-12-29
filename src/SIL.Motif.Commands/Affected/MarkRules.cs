@@ -1,6 +1,8 @@
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Host.Texts;
+using SIL.Motif.Runner.Operations;
 
 namespace SIL.Motif.Commands.Affected;
 
@@ -24,6 +26,9 @@ public enum MarkFamily
 
     /// <summary>A Source approval, which names its word in its payload.</summary>
     SourceApproval,
+
+    /// <summary>Paragraphs added to a Text, which name their own words and none of the Text's others.</summary>
+    AppendedText,
 }
 
 /// <summary>The rule one operation kind is marked by.</summary>
@@ -181,6 +186,7 @@ public static class MarkRules
         ["grammar/partOfSpeech/moveAffixTemplates"] = new(MarkFamily.Inert, "template list order is read by no parse"),
         ["grammar/phPhonData/movePhonRules"] = new(MarkFamily.RuleOrder),
         ["grammar/phPhonData/createPhonemeSets"] = new(MarkFamily.Unmarkable, Alphabet),
+        [LangProjectTextsAppendOperationKinds.Append] = new(MarkFamily.AppendedText),
         ["scripture/source/approveOccurrence"] = new(MarkFamily.SourceApproval),
         ["scripture/source/clearOccurrence"] = new(MarkFamily.Unmarkable, "a cleared Source approval names no word"),
         ["scripture/source/create"] = new(MarkFamily.Inert, "a Source's metadata is read by no parse"),
@@ -234,9 +240,19 @@ public static class MarkRules
             new(operation.OperationId.Value, operation.Kind, disposition, reason, query,
                 [.. (words ?? []).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)]);
         if (rule is null) return Done(OperationDisposition.Unmarkable, "no mark rule for operation kind " + operation.Kind);
+        var written = operation.Kind == LangProjectTextsOperationKinds.Create ? operation.EntityId
+            : rule.Family == MarkFamily.AppendedText ? operation.Target : null;
+        if (written is { } textId &&
+            context.After.ServiceLocator.ObjectRepository.TryGetObject(textId.ToGuid(), out var found) &&
+            found is SIL.LCModel.IText writtenText && !CountedTexts.Counts(writtenText))
+            return Done(OperationDisposition.Inert, "a Text Motif writes itself is not evidence");
         switch (rule.Family)
         {
             case MarkFamily.Inert: return Done(OperationDisposition.Inert, rule.Reason);
+            case MarkFamily.AppendedText:
+                var appended = ObjectMarks.AppendedWords(context.After, TextAppendPayload.Parse(operation.After!.Value));
+                return appended.Count > 0 ? Done(OperationDisposition.DirectWords, null, words: appended)
+                    : Done(OperationDisposition.Unmarkable, "the operation names no word either grammar holds");
             case MarkFamily.Unmarkable: return Done(OperationDisposition.Unmarkable, rule.Reason);
             case MarkFamily.SourceApproval:
                 return operation.After is { ValueKind: JsonValueKind.Object } payload && payload.TryGetProperty("word", out var word) &&

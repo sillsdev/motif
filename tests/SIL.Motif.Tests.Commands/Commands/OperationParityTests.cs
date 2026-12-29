@@ -240,6 +240,42 @@ public sealed class OperationParityTests(
             return [Op(LangProjectTextsOperationKinds.Create, Id(cache.LangProject), CanonicalId.Mint(), after)];
         });
 
+    private static Sample TextAppendSample() => new(
+        LangProjectTextsAppendOperationKinds.Append,
+        cache => InUnitOfWork(cache, () =>
+        {
+            cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
+                .Create(TsStringUtils.MakeString("kala", cache.DefaultVernWs));
+            var text = cache.ServiceLocator.GetInstance<ITextFactory>().Create(Guid.NewGuid());
+            text.ContentsOA = cache.ServiceLocator.GetInstance<IStTextFactory>().Create(Guid.NewGuid());
+            return text.Guid;
+        }),
+        (cache, textGuid) =>
+        {
+            var word = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances()
+                .Single(item => item.Form.get_String(cache.DefaultVernWs).Text == "kala");
+            return [Op(LangProjectTextsAppendOperationKinds.Append, CanonicalId.FromGuid(textGuid), after: new
+            {
+                analysisWs = AnalWs(cache),
+                paragraphs = new[]
+                {
+                    new
+                    {
+                        id = CanonicalId.Mint().Value, ws = VernWs(cache), text = "kala.",
+                        segments = new[]
+                        {
+                            new
+                            {
+                                id = CanonicalId.Mint().Value, beginOffset = 0, words = new[] { Id(word).Value },
+                                freeTranslation = "fish",
+                                notes = new[] { new { id = CanonicalId.Mint().Value, text = "note" } },
+                            },
+                        },
+                    },
+                },
+            })];
+        });
+
     private static Sample StyleCreateSample() => new(
         StyleCreateOperationKinds.Create,
         cache => InUnitOfWork(cache, () =>
@@ -529,6 +565,7 @@ public sealed class OperationParityTests(
 
         Add(LangProjectTextsOperationKinds.Create + " legacy", TextCreateSample(parsed: false));
         Add(LangProjectTextsOperationKinds.Create + " parsed", TextCreateSample(parsed: true));
+        Add(LangProjectTextsAppendOperationKinds.Append, TextAppendSample());
         Add(StyleCreateOperationKinds.Create, StyleCreateSample());
         Add(AdhocProhibitionCreateOperationKinds.Create + " morpheme", AdhocProhibitionSample(morpheme: true));
         Add(AdhocProhibitionCreateOperationKinds.Create + " allomorph", AdhocProhibitionSample(morpheme: false));

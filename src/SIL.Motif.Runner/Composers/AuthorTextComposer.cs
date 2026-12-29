@@ -51,9 +51,34 @@ public static class AuthorTextComposer
         ArgumentNullException.ThrowIfNull(intent);
         var (ws, analysisWs, writingSystemTag) = Resolve(cache, intent);
         var textId = IdentityOf(writingSystemTag, analysisWs, intent);
-        var objects = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
         if (AuthorTextExisting.Check(cache, intent) is not null) return [];
         var project = CanonicalId.FromGuid(cache.LangProject.Guid);
+        var paragraphIds = intent.Paragraphs.Select((_, index) =>
+            DerivedIdentity.Derive("text-paragraph", textId.Value, index.ToString(CultureInfo.InvariantCulture))).ToArray();
+        var (creates, paragraphs) = Paragraphs(cache, scratch, intent.WritingSystem, intent.Paragraphs, paragraphIds);
+        var after = JsonSerializer.SerializeToElement(new
+        {
+            name = new { ws = intent.WritingSystem, text = intent.Title }, analysisWs,
+            contents = DerivedIdentity.Derive("text-contents", textId.Value, "").Value, paragraphs,
+        }, new JsonSerializerOptions { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
+        LangProjectTextsCreatePayload.Parse(after);
+        foreach (var create in creates) LangProjectWordformsCreatePayload.Parse(create.After!.Value);
+        var createText = new OperationEnvelope(DerivedIdentity.Derive("text-create-operation", textId.Value, ""), LangProjectTextsOperationKinds.Create, textId, project, after,
+            dependsOn: creates.Select(create => new OperationDependency(create.OperationId)).ToArray(), rationale: Rationale);
+        return [.. creates, createText];
+    }
+
+    /// <summary>
+    /// The wordform creations and the payload paragraphs for <paramref name="authoredParagraphs"/> under the given
+    /// paragraph ids, with LibLCM's segment and word boundaries.
+    /// </summary>
+    internal static (List<OperationEnvelope> Creates, object[] Paragraphs) Paragraphs(LcmCache cache, LcmCache scratch,
+        string writingSystem, IReadOnlyList<AuthorTextParagraph> authoredParagraphs, IReadOnlyList<CanonicalId> paragraphIds)
+    {
+        var ws = cache.WritingSystemFactory.GetWsFromStr(writingSystem);
+        var writingSystemTag = cache.ServiceLocator.WritingSystemManager.Get(ws).Id;
+        var project = CanonicalId.FromGuid(cache.LangProject.Guid);
+        var objects = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
         var repository = cache.ServiceLocator.GetInstance<IWfiWordformRepository>();
         var wordforms = new Dictionary<string, CanonicalId>(StringComparer.Ordinal);
         var creates = new List<OperationEnvelope>();
@@ -68,11 +93,11 @@ public static class AuthorTextComposer
                     "restore or rename that wordform first.");
             wordforms[form] = id;
             creates.Add(new OperationEnvelope(AuthorWordformComposer.OperationIdOf(id), LangProjectWordformsOperationKinds.Create, id, project,
-                JsonSerializer.SerializeToElement(new { ws = intent.WritingSystem, text = form }), rationale: Rationale));
+                JsonSerializer.SerializeToElement(new { ws = writingSystem, text = form }), rationale: Rationale));
             return id;
         }
 
-        var scratchWs = scratch.WritingSystemFactory.GetWsFromStr(intent.WritingSystem);
+        var scratchWs = scratch.WritingSystemFactory.GetWsFromStr(writingSystem);
         if (scratchWs == 0) throw new InvalidOperationException($"'{ConstructName}': the parsing cache lacks the writing system.");
         var parsed = new List<IStTxtPara>();
         NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
@@ -82,7 +107,7 @@ public static class AuthorTextComposer
             {
                 var text = scratch.ServiceLocator.GetInstance<ITextFactory>().Create();
                 text.ContentsOA = scratch.ServiceLocator.GetInstance<IStTextFactory>().Create();
-                foreach (var paragraph in intent.Paragraphs)
+                foreach (var paragraph in authoredParagraphs)
                 {
                     var para = scratch.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
                     text.ContentsOA.ParagraphsOS.Add(para);
@@ -97,7 +122,7 @@ public static class AuthorTextComposer
                 }
             }
         });
-        var paragraphs = intent.Paragraphs.Select((paragraph, paragraphIndex) =>
+        var paragraphs = authoredParagraphs.Select((paragraph, paragraphIndex) =>
         {
             var baseline = string.Join(" ", paragraph.Segments.Select(segment => segment.Text));
             var text = TsStringUtils.MakeString(baseline, ws);
@@ -115,10 +140,10 @@ public static class AuthorTextComposer
                 }
                 offset += authored.Text.Length + 1;
             }
-            var paragraphId = DerivedIdentity.Derive("text-paragraph", textId.Value, paragraphIndex.ToString(CultureInfo.InvariantCulture));
+            var paragraphId = paragraphIds[paragraphIndex];
             return new
             {
-                id = paragraphId.Value, ws = intent.WritingSystem, text = baseline,
+                id = paragraphId.Value, ws = writingSystem, text = baseline,
                 segments = parsed[paragraphIndex].SegmentsOS.Select((segment, segmentIndex) =>
                 {
                     var segmentId = DerivedIdentity.Derive("text-segment", paragraphId.Value, segmentIndex.ToString(CultureInfo.InvariantCulture));
@@ -138,16 +163,7 @@ public static class AuthorTextComposer
                     };
                 }).ToArray(),
             };
-        }).ToArray();
-        var after = JsonSerializer.SerializeToElement(new
-        {
-            name = new { ws = intent.WritingSystem, text = intent.Title }, analysisWs,
-            contents = DerivedIdentity.Derive("text-contents", textId.Value, "").Value, paragraphs,
-        }, new JsonSerializerOptions { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
-        LangProjectTextsCreatePayload.Parse(after);
-        foreach (var create in creates) LangProjectWordformsCreatePayload.Parse(create.After!.Value);
-        var createText = new OperationEnvelope(DerivedIdentity.Derive("text-create-operation", textId.Value, ""), LangProjectTextsOperationKinds.Create, textId, project, after,
-            dependsOn: creates.Select(create => new OperationDependency(create.OperationId)).ToArray(), rationale: Rationale);
-        return [.. creates, createText];
+        }).ToArray<object>();
+        return (creates, paragraphs);
     }
 }

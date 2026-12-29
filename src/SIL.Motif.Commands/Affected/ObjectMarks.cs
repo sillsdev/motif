@@ -685,10 +685,23 @@ internal static class ObjectMarks
             found.Inert.Add("a Grammar Guide section's prose is read by no parse");
             return;
         }
-        // The same word breaker the corpus universe uses: the writing system's word-forming characters.
+        found.Words.UnionWith(WordsOf(cache, text.ParagraphsOS.OfType<IStTxtPara>()));
+    }
+
+    /// <summary>The words of the paragraphs an append names, as they stand in <paramref name="cache"/>.</summary>
+    public static IReadOnlyList<string> AppendedWords(LcmCache cache, TextAppendPayload payload)
+    {
+        var repository = cache.ServiceLocator.ObjectRepository;
+        var paragraphs = payload.Paragraphs.Select(paragraph =>
+            repository.TryGetObject(paragraph.Id.ToGuid(), out var found) ? found as IStTxtPara : null);
+        return [.. WordsOf(cache, paragraphs.OfType<IStTxtPara>())];
+    }
+
+    // The same word breaker the corpus universe uses: the writing system's word-forming characters.
+    private static IEnumerable<string> WordsOf(LcmCache cache, IEnumerable<IStTxtPara> paragraphs)
+    {
         var tokeniser = new WritingSystemWordTokeniser(cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem);
-        foreach (var paragraph in text.ParagraphsOS.OfType<IStTxtPara>())
-            foreach (var word in tokeniser.Tokenise(paragraph.Contents?.Text ?? ""))
-                found.Words.Add(SIL.Motif.Contract.Dispositions.WordTypeKey.Of(word));
+        return paragraphs.SelectMany(paragraph => tokeniser.Tokenise(paragraph.Contents?.Text ?? ""))
+            .Select(SIL.Motif.Contract.Dispositions.WordTypeKey.Of);
     }
 }

@@ -204,6 +204,18 @@ parser. Punctuation remains in the baseline and in Punctuation Forms, never word
 has no word bindings. Free Translation, Literal Translation and ordered Notes are optional and use the project's
 analysis writing system named by `analysisWs`. Annotation-bearing payloads require that tag.
 
+`"genre": "motif"` puts the new Text in the Genre "Motif", which keeps it out of every count, and makes that Genre with
+its fixed id when the project lacks it. A Genre of that name under another id is refused with
+`text.motif-genre-name-taken`.
+
+Paragraphs are added at the end of an existing Text by `texts/text/appendParagraphs`, which targets the Text with
+`{ "genre": "motif", "analysisWs": <tag>, "paragraphs": [...] }`; the paragraphs have the create's shape with their
+`text`, and `genre` and `analysisWs` are optional. No other paragraph is touched. A paragraph the Text already holds under
+its id with the same text, translations and Notes is left alone, however its words are bound; one that differs is refused
+with `text.paragraph-conflict`. When a create makes the Genre "Motif" itself, its Dry Run effect shows `genreCreated`.
+With `genre`, a Text that is not in the Genre
+"Motif" is refused with `text.motif-genre-missing`. A wordform or Text created in the same Proposal must be in `dependsOn`.
+
 The Notes of an existing Segment are replaced by `texts/segment/setNotes`, which targets the Segment with the closed payload
 `{ "ws": <tag>, "note": { "id", "text" }, "expected": [ { <tag>: <text>, ... }, ... ] }`. `expected` lists each current Note's
 nonempty text per writing system, in order; Apply stops with `text-notes.stale-source` if any differ. The Segment then holds
