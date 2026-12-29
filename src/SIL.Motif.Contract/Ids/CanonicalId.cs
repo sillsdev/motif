@@ -12,7 +12,8 @@ namespace SIL.Motif.Contract.Ids;
 /// <remarks>
 /// Only the trailing 22 characters are structurally enforced: URL-safe base64 alphabet, no
 /// padding, decoding to exactly 16 bytes. The prefix is preserved exactly with no normalization
-/// and carries no structural meaning.
+/// and carries no structural meaning. A text that <see cref="Guid"/> reads is refused;
+/// <see cref="ObjectId"/> reads both spellings of an id.
 ///
 /// An id's identity is the 128 bits its suffix decodes to. <see cref="Equals(CanonicalId)"/>,
 /// <see cref="GetHashCode"/>, <c>==</c> and <c>!=</c> compare that identity, so a prefixed and a bare
@@ -95,6 +96,13 @@ public readonly struct CanonicalId : IEquatable<CanonicalId>
             error =
                 $"'{text}' is only {text.Length} characters long; a canonical id requires at " +
                 $"least the {SuffixLength}-character suffix.";
+            return false;
+        }
+
+        // A hyphenated or 32-digit GUID also fits the prefix-and-suffix shape, and would decode to other bytes.
+        if (Guid.TryParse(text, out _))
+        {
+            error = $"'{text}' is a guid, not a canonical id.";
             return false;
         }
 
