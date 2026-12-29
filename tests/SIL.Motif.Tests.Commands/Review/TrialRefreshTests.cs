@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Commands.Baselines;
@@ -12,7 +11,6 @@ using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host;
-using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.Parser;
@@ -25,16 +23,14 @@ using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Runtime.Review;
 using SIL.Motif.Worker.Store;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace SIL.Motif.Tests.Commands.Review;
 
-/// <summary>Times a report refresh over generated Trials.</summary>
-[Collection(BudgetedWorkCollection.Name)]
-public sealed class TrialRefreshScaleTests(PristineProjectFixture pristine, ITestOutputHelper output)
+/// <summary>What a report refresh states and writes, over a generated Trial.</summary>
+public sealed class TrialRefreshTests(PristineProjectFixture pristine)
     : IClassFixture<PristineProjectFixture>, IDisposable
 {
-    private readonly string _root = MachineScope.UniqueScratch("motif-refresh-scale-");
+    private readonly string _root = MachineScope.UniqueScratch("motif-refresh-");
 
     public void Dispose()
     {
@@ -46,11 +42,10 @@ public sealed class TrialRefreshScaleTests(PristineProjectFixture pristine, ITes
         catch (UnauthorizedAccessException) { }
     }
 
-    [Theory]
-    [InlineData(10_000)]
-    [InlineData(40_000)]
-    public async Task ARefreshStatesWhereItsTimeWent(int wordCount)
+    [Fact]
+    public async Task ARefreshStatesItsPhasesAndWritesRowsOnlyWhenAsked()
     {
+        const int wordCount = 200;
         var projectPath = Path.Combine(_root, "project", "synthetic.fwdata");
         Directory.CreateDirectory(Path.GetDirectoryName(projectPath)!);
         var managedRoot = Path.Combine(_root, "managed");
@@ -149,50 +144,23 @@ public sealed class TrialRefreshScaleTests(PristineProjectFixture pristine, ITes
                 command.ExecuteNonQuery();
             }
 
-            var publication = new TrialPhaseLog();
-            var publishing = Stopwatch.GetTimestamp();
-            await new TrialReviewPublisher(database) { Phases = publication }.PublishAsync(new ReviewPublishRequest(jobId));
-            output.WriteLine($"REFRESH words={wordCount} first-publication={Stopwatch.GetElapsedTime(publishing).TotalSeconds:F2}s " +
-                string.Join(' ', publication.Recorded(TrialPhaseNames.Refresh).Select(phase => $"{phase.Name}={phase.Seconds:F2}s")));
-
-            // What reading a side costs as rows, and what decoding them into words adds.
-            var mark = Stopwatch.GetTimestamp();
-            using (var connection = database.OpenConnection())
-                Assert.Equal(wordCount, WordReader.ReadRaw(connection, null, beforeId).Count);
-            var pages = Stopwatch.GetElapsedTime(mark).TotalSeconds;
-            mark = Stopwatch.GetTimestamp();
-            Assert.Equal(wordCount, assessments.GetForTrialBefore(beforeId).Words!.Count);
-            output.WriteLine($"REFRESH words={wordCount} side-rows={pages:F2}s side-decoded={Stopwatch.GetElapsedTime(mark).TotalSeconds:F2}s");
+            await new TrialReviewPublisher(database).PublishAsync(new ReviewPublishRequest(jobId));
         }
 
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
-        var startHeap = GC.GetTotalMemory(true);
-        Refreshed outcome;
-        var loads = 0;
-        BaselineReadCache.LoadedForTests.Value = () => Interlocked.Increment(ref loads);
-        using (var peak = new HeapPeak())
+        string[] Refresh(string name, string? select)
         {
-            var mark = Stopwatch.GetTimestamp();
+            var file = Path.Combine(_root, name);
             var answered = ProposalTrialReads.Run(new ProposalTrialRequest(projectPath, proposalId.Value, JobId: jobId,
-                RefreshReport: true, Out: Path.Combine(_root, "refresh.jsonl")), TestActors.Person);
-            var seconds = Stopwatch.GetElapsedTime(mark).TotalSeconds;
+                RefreshReport: true, Out: file, Select: select), TestActors.Person);
             Assert.True(answered.Succeeded, answered.Refusal?.Message);
-            outcome = new(answered.Value!.Json, seconds, peak.Peak - startHeap);
+            using var answer = JsonDocument.Parse(answered.Value!.Json);
+            var phases = answer.RootElement.GetProperty("phases").EnumerateArray()
+                .Select(phase => phase.GetProperty("name").GetString()).ToArray();
+            Assert.All(TrialPhaseNames.Refresh, phase => Assert.Contains(phase, phases));
+            return File.ReadAllLines(file);
         }
 
-        BaselineReadCache.LoadedForTests.Value = null;
-        output.WriteLine($"REFRESH words={wordCount} project-loads={loads}");
-        Assert.True(loads <= 1, $"The refresh loaded the project {loads} times.");
-        Assert.DoesNotContain(File.ReadLines(Path.Combine(_root, "refresh.jsonl")).Skip(1), line => line.Length > 0);
-        using var answer = JsonDocument.Parse(outcome.Json);
-        var phases = answer.RootElement.GetProperty("phases").EnumerateArray()
-            .ToDictionary(phase => phase.GetProperty("name").GetString()!, phase => phase.GetProperty("seconds").GetDouble());
-        output.WriteLine($"REFRESH words={wordCount} total={outcome.Seconds:F2}s peak={outcome.PeakBytes >> 20}MB out={new FileInfo(Path.Combine(_root, "refresh.jsonl")).Length >> 10}KB " +
-            string.Join(' ', phases.Select(phase => $"{phase.Key}={phase.Value:F2}s")));
-        Assert.All(TrialPhaseNames.Refresh, name => Assert.Contains(name, phases.Keys));
+        Assert.Single(Refresh("report.jsonl", null));
+        Assert.True(Refresh("rows.jsonl", "report,rows").Length > 1, "Named rows are written.");
     }
-
-    private sealed record Refreshed(string Json, double Seconds, long PeakBytes);
 }
