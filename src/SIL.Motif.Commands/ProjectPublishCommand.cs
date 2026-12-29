@@ -47,10 +47,10 @@ public static class ProjectPublishCommand
         var folder = Path.GetDirectoryName(destination)!;
         if (OutFileGuard.CheckDirectory(folder, actor, motifOnly: true) is { } confined)
             return CommandOutcome<ProjectPublishedResponse>.Refused(confined);
-        if (string.Equals(Path.TrimEndingDirectorySeparator(folder),
-                Path.TrimEndingDirectorySeparator(Path.GetDirectoryName(source)!), HostPaths.Comparison))
+        var projectFolder = Path.TrimEndingDirectorySeparator(Path.GetDirectoryName(source)!) + Path.DirectorySeparatorChar;
+        if ((Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar).StartsWith(projectFolder, HostPaths.Comparison))
             return Refused(RefusalCodes.ProjectCopySameProject, FailureReason.InvalidArgument,
-                "The copy must go in a folder of its own, not into the working project's folder; nothing was written.",
+                "The copy must go outside the working project's folder; nothing was written.",
                 ("projectPath", source), ("to", destination));
         if (File.Exists(folder) || (Directory.Exists(folder) && Directory.EnumerateFileSystemEntries(folder).Any()))
             return Refused(RefusalCodes.ProjectCopyDestinationExists, FailureReason.Refused,
@@ -66,7 +66,9 @@ public static class ProjectPublishCommand
         var made = false;
         var finished = false;
         var written = new List<string>();
-        using var scratch = ScratchCopies.Lend("publish", source);
+        var held = File.Exists(source + ".lock");
+        // Not beside the project: this copy holds the issues until they are removed, so it stays in the private temp folder.
+        using var scratch = ScratchCopies.Lend("publish");
         try
         {
             var copy = new SavedProjectFileCopier().CopyAsync(source, scratch.Path, CancellationToken.None).GetAwaiter().GetResult();
@@ -77,32 +79,33 @@ public static class ProjectPublishCommand
                 publication = MotifIssuePublisher.LeaveOut(cache, keepLabel);
                 loader.Save(cache);
             }
-            var links = MotifIssuePublisher.RemoveLinks(copy.FwDataPath, publication.RemovedGuids);
+            var removedLinks = MotifIssuePublisher.RemoveLinks(copy.FwDataPath, publication.RemovedGuids);
 
             made = !Directory.Exists(folder);
             Directory.CreateDirectory(folder);
-            var copied = new List<string>();
-            foreach (var (relative, path) in SavedProjectFileCopier.CapturedFiles(copy.FwDataPath).Skip(1))
+            var placed = new List<(string Relative, string Path)>();
+            foreach (var (relative, path) in SavedProjectFileCopier.CapturedFiles(copy.FwDataPath).Skip(1).Where(IsPublished))
             {
                 var target = Path.Combine(folder, relative.Replace('/', Path.DirectorySeparatorChar));
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                written.Add(target);
-                File.Copy(path, target, overwrite: false);
-                copied.Add(relative);
+                Place(path, target, written);
+                placed.Add((relative, target));
             }
-            // The project file is placed last and whole, so a copy stopped half way is no project.
+            // The project file takes its name last, after the check, so a stopped publish leaves no project.
             var partial = destination + ".partial";
-            written.Add(partial);
-            File.Copy(copy.FwDataPath, partial, overwrite: false);
+            Place(copy.FwDataPath, partial, written);
+            placed.Insert(0, (Path.GetFileName(destination), partial));
+            Verify(placed, publication.Kept.Count);
             File.Move(partial, destination);
-            copied.Insert(0, Path.GetFileName(destination));
             finished = true;
 
             return CommandOutcome<ProjectPublishedResponse>.Success(new ProjectPublishedResponse(
                 source, destination, publication.LeftOut, publication.Kept.Count,
                 publication.Kept.Take(ListLimit).ToList(), publication.ParentLeftOut.Take(ListLimit).ToList(),
                 publication.Mentions.Take(ListLimit).Select(mention => new PublishedMention(mention.Issue, mention.Names)).ToList(),
-                links, copied, NotCopied));
+                publication.Links.Take(ListLimit)
+                    .Select(links => new PublishedLinks(links.Issue, links.Targets.Take(ListLimit).ToList())).ToList(),
+                held, removedLinks, placed.Select(file => file.Relative).ToList(), NotCopied));
         }
         catch (MotifPublishUnsafeException exception)
         {
@@ -134,6 +137,32 @@ public static class ProjectPublishCommand
         }
     }
 
+    // A list of what is taken: a user's own settings file, for one, is named for the account.
+    private static bool IsPublished((string Relative, string Path) file) =>
+        file.Relative == "SharedSettings/LexiconSettings.plsx" ||
+        file.Relative.StartsWith("WritingSystemStore/", StringComparison.Ordinal) &&
+        file.Relative.EndsWith(".ldml", StringComparison.OrdinalIgnoreCase);
+
+    // Only a file this publish created is listed for deletion.
+    private static void Place(string from, string to, List<string> written)
+    {
+        using var input = File.OpenRead(from);
+        using var output = new FileStream(to, FileMode.CreateNew, FileAccess.Write);
+        written.Add(to);
+        input.CopyTo(output);
+    }
+
+    private static void Verify(IReadOnlyList<(string Relative, string Path)> placed, int kept)
+    {
+        var issues = MotifPublicationCheck.Read(placed[0].Path);
+        var wrong = MotifPublicationNames.Find(placed).ToList();
+        wrong.AddRange(issues.Where(issue => issue.OtherFields.Count > 0)
+            .Select(issue => $"{issue.Id} still holds {string.Join(", ", issue.OtherFields)}"));
+        if (issues.Count != kept) wrong.Add($"the copy holds {issues.Count} issues where {kept} were to be kept");
+        if (wrong.Count > 0)
+            throw new MotifPublishUnsafeException("The finished copy failed its check: " + string.Join("; ", wrong.Take(10)) + ".");
+    }
+
     private static void RemoveIfEmpty(string folder)
     {
         if (Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
@@ -148,12 +177,17 @@ public static class ProjectPublishCommand
         var source = located.Value!.FullFwDataPath;
         return ProjectStoreCommand.RunOperation(source, () =>
         {
-            using var read = new SavedProjectRead(located.Value!);
-            var found = read.Read((_, cache) => MotifIssuePublisher.Inspect(cache));
-            var other = found.Issues.Count(issue => issue.OtherFields.Count > 0);
+            IReadOnlyList<MotifPublishedIssue> issues;
+            try { issues = MotifPublicationCheck.Read(source); }
+            catch (Exception exception) when (exception is MotifPublishUnsafeException or System.Xml.XmlException)
+            {
+                return CommandOutcome<ProjectPublishCheckResponse>.Refused(new Refusal(RefusalCodes.ProjectPublishUnsafe,
+                    FailureReason.Refused, exception.Message,
+                    new Dictionary<string, string>(StringComparer.Ordinal) { ["projectPath"] = source }));
+            }
             return CommandOutcome<ProjectPublishCheckResponse>.Success(new ProjectPublishCheckResponse(
-                source, found.Issues.Count, other, found.Unnumbered.Count,
-                found.Issues.OrderByDescending(issue => issue.OtherFields.Count > 0).Take(CheckLimit)
+                source, issues.Count, issues.Count(issue => issue.OtherFields.Count > 0), issues.Count(issue => !issue.Numbered),
+                issues.OrderByDescending(issue => issue.OtherFields.Count > 0).Take(CheckLimit)
                     .Select(issue => new PublishCheckIssue(issue.Id,
                         issue.Title.Length > TitleLimit ? issue.Title[..TitleLimit] + "..." : issue.Title, issue.OtherFields))
                     .ToList()));

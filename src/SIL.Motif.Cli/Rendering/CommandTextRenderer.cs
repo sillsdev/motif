@@ -1196,11 +1196,14 @@ public static class CommandTextRenderer
         var sb = new StringBuilder();
         sb.AppendLine($"Wrote a copy of '{r.SourcePath}' to '{r.FwDataPath}'.");
         sb.AppendLine($"  {r.LeftOut} issues left out, {r.Kept} kept.");
+        if (r.FieldWorksOpen) sb.AppendLine("  FieldWorks has the project open: the copy holds its last saved state.");
         if (r.KeptIssues.Count > 0) sb.AppendLine($"  Kept: {string.Join(", ", r.KeptIssues)}");
         if (r.ParentLeftOut.Count > 0)
             sb.AppendLine($"  At the top level because the parent was left out: {string.Join(", ", r.ParentLeftOut)}");
         foreach (var mention in r.Mentions)
             sb.AppendLine($"  Check before publishing: {mention.Issue} names {string.Join(", ", mention.Names)}, left out.");
+        foreach (var links in r.Links)
+            sb.AppendLine($"  Check before publishing: {links.Issue} links to {string.Join(", ", links.Targets)}");
         if (r.LinksRemoved > 0) sb.AppendLine($"  Links to left-out issues removed: {r.LinksRemoved}");
         sb.AppendLine($"  Files: {string.Join(", ", r.CopiedFiles)}");
         sb.AppendLine("  " + r.NotCopied);

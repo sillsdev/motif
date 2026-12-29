@@ -11,21 +11,19 @@ namespace SIL.Motif.LiveHost.Issues;
 /// <summary>A kept issue whose text names issues that the copy does not hold.</summary>
 public sealed record MotifIssueMention(string Issue, IReadOnlyList<string> Names);
 
+/// <summary>The file, web and FieldWorks links a kept issue's title and description hold.</summary>
+public sealed record MotifIssueLinks(string Issue, IReadOnlyList<string> Targets);
+
 /// <summary>What leaving issues out of a project did.</summary>
 /// <param name="LeftOut">How many issue records were removed.</param>
 /// <param name="Kept">The ids of the kept issues.</param>
 /// <param name="ParentLeftOut">The kept issues whose parent was removed.</param>
 /// <param name="Mentions">The kept issues whose title or description names a removed issue.</param>
+/// <param name="Links">The links the kept issues hold.</param>
 /// <param name="RemovedGuids">The removed records and everything they owned, none of which the saved file may name.</param>
 public sealed record MotifIssuePublication(
     int LeftOut, IReadOnlyList<string> Kept, IReadOnlyList<string> ParentLeftOut,
-    IReadOnlyList<MotifIssueMention> Mentions, IReadOnlySet<Guid> RemovedGuids);
-
-/// <summary>One issue a project file holds, and what it holds besides the fields a published copy may keep.</summary>
-public sealed record MotifPublishedIssue(string Id, string Title, IReadOnlyList<string> OtherFields);
-
-/// <summary>Every issue a project holds, and the records that hold issue fields without a number.</summary>
-public sealed record MotifPublishedIssues(IReadOnlyList<MotifPublishedIssue> Issues, IReadOnlyList<Guid> Unnumbered);
+    IReadOnlyList<MotifIssueMention> Mentions, IReadOnlyList<MotifIssueLinks> Links, IReadOnlySet<Guid> RemovedGuids);
 
 /// <summary>The project's records cannot be cut down safely, so no copy may be published.</summary>
 public sealed class MotifPublishUnsafeException(string message) : Exception(message);
@@ -49,7 +47,7 @@ public static class MotifIssuePublisher
 
     private sealed record Found(IRnGenericRec Record, string Number)
     {
-        public string Id => "BI-" + Number;
+        public string Id => Number.Length > 0 ? "BI-" + Number : Record.Guid.ToString();
     }
 
     /// <summary>Removes every issue without <paramref name="keepLabel"/> and empties the other fields of the kept ones.</summary>
@@ -78,11 +76,27 @@ public static class MotifIssuePublisher
             .ToList();
         var removed = issues.Except(kept).ToList();
         var keptNumbers = kept.Select(issue => issue.Number).ToHashSet(StringComparer.Ordinal);
-        var leftNumbers = removed.Select(issue => issue.Number).Where(number => !keptNumbers.Contains(number)).ToHashSet(StringComparer.Ordinal);
+        var leftNumbers = removed.Select(issue => issue.Number).Where(number => number.Length > 0 && !keptNumbers.Contains(number))
+            .ToHashSet(StringComparer.Ordinal);
         var removedRecords = removed.Select(issue => issue.Record.Guid).ToHashSet();
         var removedGuids = new HashSet<Guid>(removedRecords);
         foreach (var issue in removed)
             removedGuids.UnionWith(issue.Record.AllOwnedObjects.Select(owned => owned.Guid));
+
+        var links = new List<MotifIssueLinks>();
+        foreach (var issue in kept)
+        {
+            RequireRecognisableClosure(cache, fields, issue);
+            var targets = LinkTargets(issue.Record);
+            var named = removed.Where(other => targets.Any(target => GuidText.Matches(target)
+                    .Any(match => Guid.Parse(match.Value) == other.Record.Guid)))
+                .Select(other => other.Id).ToList();
+            if (named.Count > 0)
+                throw new MotifPublishUnsafeException(
+                    $"The title or description of {issue.Id} links to {string.Join(", ", named)}, which the copy leaves out, and the " +
+                    "link's words may be that issue's title. Take the link out, or keep both issues.");
+            if (targets.Count > 0) links.Add(new MotifIssueLinks(issue.Id, targets));
+        }
 
         var parentLeftOut = kept
             .Where(issue => Guid.TryParse(Text(cache, issue.Record, fields.Parent), out var parent) && removedRecords.Contains(parent))
@@ -101,8 +115,28 @@ public static class MotifIssuePublisher
                 if (names.Count > 0) mentions.Add(new MotifIssueMention(issue.Id, names));
             }
         });
-        return new MotifIssuePublication(removed.Count, kept.Select(issue => issue.Id).ToList(), parentLeftOut, mentions, removedGuids);
+        return new MotifIssuePublication(
+            removed.Count, kept.Select(issue => issue.Id).ToList(), parentLeftOut, mentions, links, removedGuids);
     }
+
+    // The closing note is cut by its opening words, which a person can edit.
+    private static void RequireRecognisableClosure(LcmCache cache, Fields fields, Found issue)
+    {
+        var status = Text(cache, issue.Record, fields.Status);
+        if (status == MotifIssueStatuses.Open || Paragraphs(issue.Record.DescriptionOA).Any(IsClosure)) return;
+        throw new MotifPublishUnsafeException(
+            $"{issue.Id} is {status} but no paragraph of its description begins '{MotifIssueWriter.ClosurePrefix}', so its closing " +
+            $"note cannot be told apart. In FieldWorks, begin the closing note with '{MotifIssueWriter.ClosurePrefix}{status})'.");
+    }
+
+    private static List<string> LinkTargets(IRnGenericRec record) =>
+        Paragraphs(record.DescriptionOA).TakeWhile(paragraph => !IsClosure(paragraph)).Select(paragraph => paragraph.Contents)
+            .Prepend(record.Title)
+            .Where(text => text is not null)
+            .SelectMany(text => Enumerable.Range(0, text!.RunCount)
+                .Select(run => text.get_Properties(run).GetStrPropValue((int)FwTextPropType.ktptObjData)))
+            .Where(data => data is { Length: > 1 } && data[0] == (char)FwObjDataTypes.kodtExternalPathName)
+            .Select(data => data[1..]).Distinct(StringComparer.Ordinal).ToList();
 
     /// <summary>Takes out of a saved project file every hyperlink to a removed record, keeping its text.</summary>
     /// <returns>How many links were taken out.</returns>
@@ -152,24 +186,6 @@ public static class MotifIssuePublisher
         return line.Length > 0;
     }
 
-    /// <summary>Reports the issues the project holds and what each holds beyond number, title, status and description.</summary>
-    public static MotifPublishedIssues Inspect(LcmCache cache)
-    {
-        ArgumentNullException.ThrowIfNull(cache);
-        var fields = ResolveFields(cache);
-        var (issues, unnumbered) = Scan(cache, fields);
-        var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
-        var found = issues.Select(issue =>
-        {
-            var record = issue.Record;
-            var other = OtherFields(cache, fields, record).Where(flid => HoldsValue(cache, record, flid))
-                .Select(metadata.GetFieldName).ToList();
-            if (Paragraphs(record.DescriptionOA).Any(IsClosure)) other.Add("closing note");
-            return new MotifPublishedIssue(issue.Id, record.Title?.Text ?? "", other);
-        }).ToList();
-        return new MotifPublishedIssues(found, unnumbered);
-    }
-
     private static Fields ResolveFields(LcmCache cache)
     {
         var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
@@ -193,6 +209,7 @@ public static class MotifIssuePublisher
             var number = Text(cache, record, fields.Number);
             if (number.Length > 0) issues.Add(new Found(record, number));
             else if (fields.All.Any(flid => Text(cache, record, [flid]).Length > 0)) unnumbered.Add(record.Guid);
+            else if (record.TypeRA?.Guid == MotifIssueSchema.RecordTypeGuid) issues.Add(new Found(record, ""));
         }
         return (issues.OrderBy(issue => issue.Number.Length).ThenBy(issue => issue.Number, StringComparer.Ordinal).ToList(), unnumbered);
     }

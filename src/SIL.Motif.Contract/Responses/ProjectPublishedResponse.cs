@@ -3,6 +3,9 @@ namespace SIL.Motif.Contract.Responses;
 /// <summary>A kept issue whose title or description names issues that were left out.</summary>
 public sealed record PublishedMention(string Issue, IReadOnlyList<string> Names);
 
+/// <summary>The links a kept issue holds, for a person to check before publishing.</summary>
+public sealed record PublishedLinks(string Issue, IReadOnlyList<string> Targets);
+
 /// <summary>A copy of a project that may be published. Each list holds at most 100 items.</summary>
 /// <param name="SourcePath">The full path of the working project.</param>
 /// <param name="FwDataPath">The full path of the copy's <c>.fwdata</c>.</param>
@@ -11,6 +14,8 @@ public sealed record PublishedMention(string Issue, IReadOnlyList<string> Names)
 /// <param name="KeptIssues">The ids of the kept issues.</param>
 /// <param name="ParentLeftOut">The kept issues whose parent was left out.</param>
 /// <param name="Mentions">The kept issues that name a left-out issue, to be checked by a person.</param>
+/// <param name="Links">The file, web and FieldWorks links in the kept issues.</param>
+/// <param name="FieldWorksOpen">Whether FieldWorks had the project open, so that only its last saved state is in the copy.</param>
 /// <param name="LinksRemoved">How many hyperlinks to left-out issues were taken out of the copy; their text stays.</param>
 /// <param name="CopiedFiles">Every file in the copy's folder, as paths relative to it.</param>
 /// <param name="NotCopied">What lies beside a project that the copy does not take.</param>
@@ -22,6 +27,8 @@ public sealed record ProjectPublishedResponse(
     IReadOnlyList<string> KeptIssues,
     IReadOnlyList<string> ParentLeftOut,
     IReadOnlyList<PublishedMention> Mentions,
+    IReadOnlyList<PublishedLinks> Links,
+    bool FieldWorksOpen,
     int LinksRemoved,
     IReadOnlyList<string> CopiedFiles,
     string NotCopied);

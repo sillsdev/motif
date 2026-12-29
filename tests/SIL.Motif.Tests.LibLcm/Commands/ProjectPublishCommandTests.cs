@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using SIL.LCModel;
 using SIL.LCModel.Core.Cellar;
 using SIL.LCModel.Core.KernelInterfaces;
@@ -51,7 +52,8 @@ public sealed class ProjectPublishCommandTests : IDisposable
 
         Assert.Equal((2, 0), (published.LeftOut, published.Kept));
         var text = Encoding.UTF8.GetString(File.ReadAllBytes(Copy));
-        foreach (var secret in secrets) Assert.DoesNotContain(secret, text, StringComparison.Ordinal);
+        foreach (var secret in secrets.Append("zzparenttitle").Append("zzkepttitle").Append("zzkeptdescription"))
+            Assert.DoesNotContain(secret, text, StringComparison.Ordinal);
         foreach (var guid in removedGuids)
             Assert.DoesNotContain(guid.ToString(), text, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("zzpersontitle", text, StringComparison.Ordinal);
@@ -103,7 +105,7 @@ public sealed class ProjectPublishCommandTests : IDisposable
         });
         var onSource = Check(Project);
         Assert.Contains("LaterIssueField", onSource.Issues.Single(issue => issue.Id == "BI-2").OtherFields);
-        Assert.Contains("closing note", onSource.Issues.Single(issue => issue.Id == "BI-2").OtherFields);
+        Assert.Contains("MotifIssueData", onSource.Issues.Single(issue => issue.Id == "BI-2").OtherFields);
 
         Publish(Label);
 
@@ -120,14 +122,20 @@ public sealed class ProjectPublishCommandTests : IDisposable
         File.WriteAllText(Project + ".bak", "backup");
         Directory.CreateDirectory(Path.Combine(folder, "LinkedFiles"));
         File.WriteAllText(Path.Combine(folder, "LinkedFiles", "a.wav"), "sound");
+        Directory.CreateDirectory(Path.Combine(folder, "SharedSettings"));
+        File.WriteAllText(Path.Combine(folder, "SharedSettings", "LexiconSettings.plsx"),
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?><ProjectLexiconSettings />");
+        File.WriteAllText(Path.Combine(folder, "SharedSettings", Environment.UserName + ".ulsx"),
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?><UserLexiconSettings />");
 
         var published = Publish();
 
         Assert.Equal(0, published.LeftOut);
         var files = Files(Path.GetDirectoryName(Copy)!);
         Assert.Equal(published.CopiedFiles.Order(StringComparer.Ordinal), files);
-        Assert.All(files, file => Assert.True(file == "copy.fwdata" || file.StartsWith("WritingSystemStore/", StringComparison.Ordinal) ||
-            file.StartsWith("SharedSettings/", StringComparison.Ordinal), file));
+        Assert.All(files, file => Assert.True(file == "copy.fwdata" || file == "SharedSettings/LexiconSettings.plsx" ||
+            (file.StartsWith("WritingSystemStore/", StringComparison.Ordinal) && file.EndsWith(".ldml", StringComparison.Ordinal)), file));
+        Assert.Contains("SharedSettings/LexiconSettings.plsx", files);
     }
 
     [Fact]
@@ -144,6 +152,10 @@ public sealed class ProjectPublishCommandTests : IDisposable
         var beside = Path.Combine(Path.GetDirectoryName(Project)!, "copy.fwdata");
         Assert.Equal("project.copy-same-project",
             ProjectPublishCommand.Publish(new ProjectPublishRequest(Project, beside), TestActors.Person).Refusal?.Code);
+        var below = Path.Combine(Path.GetDirectoryName(Project)!, "public", "copy.fwdata");
+        Assert.Equal("project.copy-same-project",
+            ProjectPublishCommand.Publish(new ProjectPublishRequest(Project, below), TestActors.Person).Refusal?.Code);
+        Assert.False(Directory.Exists(Path.GetDirectoryName(below)!));
     }
 
     [Fact]
@@ -157,6 +169,145 @@ public sealed class ProjectPublishCommandTests : IDisposable
 
         Assert.Equal("project.publish-unsafe", outcome.Refusal?.Code);
         Assert.False(Directory.Exists(Path.GetDirectoryName(Copy)!));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AHomeFolderPathOrThisMachinesNameStopsThePublishAndLeavesNoCopy(bool path)
+    {
+        var secret = path ? "/home/someone/notes.txt" : "seen on " + Environment.MachineName;
+        Edit((cache, _) =>
+        {
+            var person = cache.ServiceLocator.GetInstance<IRnGenericRecFactory>().Create(Guid.NewGuid());
+            cache.LangProject.ResearchNotebookOA.RecordsOC.Add(person);
+            person.Title = Ts(cache, secret);
+        });
+
+        var refusal = Refused();
+
+        Assert.Contains(path ? "a home folder path" : "this machine's name", refusal.Message, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(Path.GetDirectoryName(Copy)!));
+    }
+
+    [Fact]
+    public void AClosedIssueWithoutARecognisableClosingNoteIsRefused()
+    {
+        SeedTwoIssues(out _);
+        Edit((cache, issues) =>
+        {
+            var note = issues["BI-2"].DescriptionOA.ParagraphsOS.OfType<IStTxtPara>()
+                .Single(paragraph => paragraph.Contents.Text.StartsWith("Closure (", StringComparison.Ordinal));
+            note.Contents = Ts(cache, "Closed by hand: zzclosingnote");
+        });
+
+        var refusal = Refused(Label);
+
+        Assert.Contains("BI-2", refusal.Message, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(Path.GetDirectoryName(Copy)!));
+    }
+
+    [Fact]
+    public void AKeptDescriptionThatLinksToALeftOutIssueIsRefused()
+    {
+        SeedTwoIssues(out _);
+        Edit((cache, issues) => LinkFirstWords(cache, issues["BI-2"],
+            "silfw://localhost/link?database%3dp%26tool%3dnotebookEdit%26guid%3d" + issues["BI-1"].Guid));
+
+        var refusal = Refused(Label);
+
+        Assert.Contains("BI-2 links to BI-1", refusal.Message, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(Path.GetDirectoryName(Copy)!));
+    }
+
+    [Fact]
+    public void TheLinksOfAKeptIssueAreListedAndAnOpenProjectIsSaidToBeOpen()
+    {
+        SeedTwoIssues(out _);
+        Edit((cache, issues) => LinkFirstWords(cache, issues["BI-2"], "https://example.org/zzpage"));
+        File.WriteAllText(Project + ".lock", "");
+
+        var published = Publish(Label);
+
+        var links = Assert.Single(published.Links);
+        Assert.Equal(("BI-2", "https://example.org/zzpage"), (links.Issue, Assert.Single(links.Targets)));
+        Assert.True(published.FieldWorksOpen);
+    }
+
+    [Fact]
+    public void ARecordTypedAsAnIssueWithoutIssueFieldsIsLeftOutAndCounted()
+    {
+        SeedTwoIssues(out _);
+        Edit((cache, _) =>
+        {
+            var typed = cache.ServiceLocator.GetInstance<IRnGenericRecFactory>().Create(Guid.NewGuid());
+            cache.LangProject.ResearchNotebookOA.RecordsOC.Add(typed);
+            typed.Title = Ts(cache, "zztypedonly");
+            typed.TypeRA = cache.ServiceLocator.GetInstance<ICmPossibilityRepository>().GetObject(MotifIssueSchema.RecordTypeGuid);
+        });
+        Assert.Equal(1, Check(Project).UnnumberedRecords);
+
+        var published = Publish();
+
+        Assert.Equal(3, published.LeftOut);
+        Assert.DoesNotContain("zztypedonly", File.ReadAllText(Copy), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheCheckReportsATranslationAndALabelListAddedToAPublishedCopy()
+    {
+        SeedTwoIssues(out _);
+        Publish(Label);
+        Guid record, paragraph;
+        using (var cache = new FwDataProjectLoader().LoadCache(Copy))
+        {
+            record = Assert.Single(MotifIssueReader.Read(cache).All).Guid;
+            paragraph = cache.ServiceLocator.GetInstance<IRnGenericRecRepository>().GetObject(record)
+                .DescriptionOA.ParagraphsOS.First().Guid;
+        }
+        InsertInElement(Copy, record, "<Custom name=\"MotifIssueData\"><Str><Run ws=\"en\">labels: zz</Run></Str></Custom>");
+        InsertInElement(Copy, paragraph, $"<Translations><objsur guid=\"{Guid.NewGuid()}\" t=\"o\" /></Translations>");
+
+        var issue = Assert.Single(Check(Copy).Issues);
+
+        Assert.Contains("MotifIssueData", issue.OtherFields);
+        Assert.Contains("Description: Translations", issue.OtherFields);
+    }
+
+    [Fact]
+    public void TheCheckRefusesIssueFieldsItCannotTrust()
+    {
+        var text = File.ReadAllText(Project);
+        var at = text.IndexOf("<CustomField ", StringComparison.Ordinal);
+        File.WriteAllText(Project, text.Insert(at, "<CustomField name=\"MotifIssueStatus\" class=\"RnGenericRec\" type=\"Integer\" />"));
+
+        var outcome = ProjectPublishCommand.Check(new ProjectPublishCheckRequest(Project));
+
+        Assert.Equal("project.publish-unsafe", outcome.Refusal?.Code);
+        Assert.Contains("MotifIssueStatus", outcome.Refusal!.Message, StringComparison.Ordinal);
+    }
+
+    private Refusal Refused(string? label = null)
+    {
+        var outcome = ProjectPublishCommand.Publish(new ProjectPublishRequest(Project, Copy, label), TestActors.Person);
+        Assert.Equal("project.publish-unsafe", outcome.Refusal?.Code);
+        return outcome.Refusal!;
+    }
+
+    private static void LinkFirstWords(LcmCache cache, IRnGenericRec issue, string target)
+    {
+        var paragraph = issue.DescriptionOA.ParagraphsOS.OfType<IStTxtPara>().First();
+        var builder = paragraph.Contents.GetBldr();
+        builder.SetStrPropValue(0, 2, (int)FwTextPropType.ktptObjData, (char)FwObjDataTypes.kodtExternalPathName + target);
+        paragraph.Contents = builder.GetString();
+    }
+
+    private static void InsertInElement(string path, Guid element, string inner)
+    {
+        var text = File.ReadAllText(path);
+        var start = Regex.Match(text, $"<rt [^>]*guid=\"{element}\"[^>]*>", RegexOptions.IgnoreCase);
+        Assert.True(start.Success);
+        File.WriteAllText(path, text.Insert(start.Index + start.Length, inner));
     }
 
     // BI-1 is the parent; BI-2 carries the label, is closed and names BI-1. A person's record points at BI-1.
