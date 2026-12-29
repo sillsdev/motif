@@ -352,6 +352,33 @@ public sealed class IssueWriterTests : IDisposable
         Assert.Contains(shown.Links, l => l.Kind == "resolves" && l.Ref == id.Value);
     }
 
+    // Each id or name holds characters that Markdown reads as marks or that its writer escapes.
+    [Theory]
+    [InlineData("AZ-_bcdefgh_-ijklmnopA", "plural")]
+    [InlineData("-_bcdefghijkl_-mnopqrA", "plural")]
+    [InlineData("AZx-_bcdefghijklmnopqA", "plural")]
+    [InlineData("AZbcdefghijklmnopqrstA", "*x*")]
+    [InlineData("AZbcdefghijklmnopqrstA", "_new_draft_")]
+    public void ALinkNoteHoldsTheProposalsNameAndIdAsWritten(string proposalId, string name)
+    {
+        var project = NewProject();
+        Add(project, "One");
+        var id = CanonicalId.Parse(proposalId);
+        using (var database = ProjectMotifDatabase.Open(project))
+            new ProposalRepository(database).CreateDraft(name, id,
+                $$"""{"proposalId":"{{id.Value}}","contractVersions":{},"requires":[],"operations":[]}""", "cli:test");
+
+        var shown = Ok(IssueCommands.Link(new LinkIssueRequest(project, V, "BI-1", ResolvedBy: name), As));
+
+        var sentence = $"resolved-by Proposal {name} ({proposalId})";
+        using var cache = new FwDataProjectLoader().LoadCache(project);
+        var stored = cache.LangProject.ResearchNotebookOA.RecordsOC.Single().DiscussionOA.ParagraphsOS.OfType<IStTxtPara>().Single().Contents;
+        Assert.EndsWith(sentence, stored.Text, StringComparison.Ordinal);
+        Assert.Equal(1, stored.RunCount);
+        Assert.EndsWith(sentence, shown.Comments.Single(), StringComparison.Ordinal);
+        Assert.Contains(shown.Links, l => l.Kind == "resolves" && l.Ref == proposalId);
+    }
+
     [Fact]
     public void AnAutonomousCliAgentIsNotThePersonWhoseCliIdentityItWouldShare()
     {
