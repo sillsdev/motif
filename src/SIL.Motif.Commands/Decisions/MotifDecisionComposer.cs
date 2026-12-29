@@ -191,7 +191,7 @@ public static class MotifDecisionComposer
                 "be told from new ones.");
         var standing = DecisionStanding.Read(cache);
         // A person's decisions are judged first, so an agent's cannot stand against one in the same batch.
-        foreach (var index in fresh.OrderBy(index => decisions[index].ByAgent).ThenBy(index => decisions[index].When)
+        foreach (var index in fresh.OrderBy(at => decisions[at].ByAgent).ThenBy(at => decisions[at].When)
                      .ToArray())
         {
             var decision = decisions[index];
