@@ -41,9 +41,9 @@ internal static class SourceChangeFit
     private static string? CheckEdit(LcmCache cache, Proposal proposal, OperationEnvelope operation, string subject)
     {
         if (operation.Target is not { } target) return ChangeFitReasons.FingerprintIncomplete;
-        if (proposal.Operations.Any(other => other.Kind == ScriptureSourceOperationKinds.Create && other.EntityId == target))
-            return null;
-        var present = ScriptureSourceLookup.HoldsItem(cache, target.ToGuid());
+        // The Proposal is scanned only for a Source the project lacks, so editing many existing ones stays linear.
+        var present = ScriptureSourceLookup.HoldsItem(cache, target.ToGuid()) ||
+            proposal.Operations.Any(other => other.Kind == ScriptureSourceOperationKinds.Create && other.EntityId == target);
         return present ? null : $"The Source '{subject}' is no longer in the project's Source list.";
     }
 }

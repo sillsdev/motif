@@ -104,6 +104,8 @@ public static partial class ProposalCommands
         var calls = new HashSet<int>();
         var positionsMatch = true;
         var recordedPositions = true;
+        var places = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var at = 0; at < content.Operations.Count; at++) places.TryAdd(content.Operations[at].OperationId.Value, at);
         if (content.Extensions is { ValueKind: JsonValueKind.Object } extensions &&
             extensions.TryGetProperty("composers", out var composers) && composers.ValueKind == JsonValueKind.Array)
             foreach (var entry in composers.EnumerateArray())
@@ -133,7 +135,8 @@ public static partial class ProposalCommands
                 if (entry.TryGetProperty("label", out var label) && label.ValueKind == JsonValueKind.String)
                     item["as"] = label.GetString();
                 item["intent"] = JsonNode.Parse(intent.GetRawText());
-                var cited = content.Operations.FirstOrDefault(operation => ids.Contains(operation.OperationId.Value));
+                var first = ids.Where(places.ContainsKey).Select(id => (int?)places[id]).Min();
+                var cited = first is { } found ? content.Operations[found] : null;
                 if (cited is not null && OperationCitation.FromProvenance(cited.Provenance) is { } citation)
                 {
                     var cite = new JsonObject { ["source"] = citation.Source };
