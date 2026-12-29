@@ -51,8 +51,7 @@ public static class MotifPublicationCleaner
 
     private static string Place(IRnGenericRec record) => $"field Description of RnGenericRec record {record.Guid}";
 
-    // A record that may be an Apply's note and holds a message line. Message is the paragraph to cut: it is null
-    // unless the record has both the note's type and its receipt line, with the message right after that line.
+    // Message is null unless the record has the note's type and its receipt line, with the message right after it.
     private static IEnumerable<(IRnGenericRec Record, IStTxtPara? Message)> ApplyNotes(LcmCache cache)
     {
         foreach (var record in cache.ServiceLocator.GetInstance<IRnGenericRecRepository>().AllInstances())

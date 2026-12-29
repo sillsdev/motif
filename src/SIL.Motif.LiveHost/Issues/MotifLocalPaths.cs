@@ -96,8 +96,7 @@ public static class MotifLocalPaths
         return HomeFolder.Matches(read).Any(match => Counts(read, match.Index));
     }
 
-    // A home folder counts unless the word before it is part of a web address or a relative path. That word is read
-    // both as it stands and as beginning after a JSON escape, since a Windows path holds the same two characters.
+    // The word before is read with and without a JSON escape as its start: a Windows path holds the same two characters.
     private static bool Counts(string text, int at)
     {
         for (var start = at; start > 0; start--)
@@ -173,8 +172,7 @@ public static class MotifLocalPaths
         return after.IndexOfAny('/', '\\') < 0 ? end : null;
     }
 
-    // Where an escaped line break or tab ends the path before its end, in a path that doubles its backslashes or has
-    // forward slashes; elsewhere the same two characters are a separator and a folder's first letter.
+    // In a path with single backslashes, "\n" is a separator and a folder's first letter, not a line break.
     private static int BeforeEscape(string text, int start, int end)
     {
         foreach (Match match in EscapedBreak.Matches(text[start..end]))
