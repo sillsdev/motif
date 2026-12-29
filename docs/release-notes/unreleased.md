@@ -22,6 +22,7 @@
 - A Proposal can put a new Text in the Genre "Motif" (`"genre": "motif"`) and add paragraphs to an existing Text (`texts/text/appendParagraphs`) without touching the paragraphs it holds (#1068).
 - Importing an applied record folder again no longer refuses a file that leaves `show-complex-forms-in` out: it reads as unchanged while the project holds the default list, for Derivation and every other complex-form type (#2516).
 - A Dry Run, a Trial and an Apply of a large Proposal that creates many objects are much faster: the check of what each created object relies on now reads the Proposal once, not once per object.
+- A Dry Run, Trial and Apply of a large Draft take much less time: retargeted analyses, a shared owner of many created entries, a revision read again and a large job row are each worked out once (#2641).
 - A Text in the Genre "Motif" is one Motif writes itself and is in no count: no frequency, coverage, progress, word list or default Selection reads it. `texts list` names such Texts apart under `notCounted`, and naming one by its GUID still reads it. A project without them counts as before (#2511).
 - A project with no Genres list or no Text Markup Tags list no longer refuses Motif's Texts and tags: the list is made as FieldWorks makes it, and the Dry Run says so (#1068).
 - A Proposal can tag a word of a Text in the Genre "Motif" with one of eight Motif Text Markup Tags (`texts/text/addTags`, #1068).
