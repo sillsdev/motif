@@ -13,27 +13,33 @@ using SIL.Motif.Model.Snapshot;
 namespace SIL.Motif.Runner.Operations;
 
 /// <summary>
-/// Names the operation kind that records a named non-human agent's approval or disapproval of one analysis.
+/// Names the operation kinds that record and take back a named non-human agent's approval or disapproval of one
+/// analysis.
 /// </summary>
 /// <remarks>
 /// The closed <c>after</c> payload is <c>{ "agent": { "id", "name", "version" }, "member": "approves" | "disapproves" }</c>.
 /// The agent is found by its authored identity or created non-human under the project's analyzing agents; it is
 /// never matched by name. The default user agent, the parser agent and every other built-in agent are refused, so
-/// no route from this kind reaches a person's decision. One agent exists per name and version.
+/// no route from these kinds reaches a person's decision. One agent exists per name and version. The removal has the
+/// same payload and takes the agent's evaluation back only while it is the one <c>member</c> names.
 /// </remarks>
 public static class WfiAnalysisAgentEvaluationOperationKinds
 {
     public const string Add = "analysis/wfiAnalysis/addAgentEvaluations";
+    public const string Remove = "analysis/wfiAnalysis/removeAgentEvaluations";
 
 #pragma warning disable CA2255 // Load-time registration makes these kinds available before parsing and dispatch.
     [ModuleInitializer]
     internal static void Register()
     {
-        OperationKindRegistry.Register(Add);
-        OperationHandlerRegistry.Register(Add, new AgentEvaluationHandler());
-        OperationSlotRegistry.Register(Add, operation => new OperationSlot(
-            OperationSlotRegistry.Target(operation), SnapshotFields.WfiAnalysisEvaluations,
-            OperationSlotRegistry.MemberKey(AgentEvaluationPayload.Parse(OperationSlotRegistry.After(operation)).AgentId)));
+        foreach (var kind in new[] { Add, Remove })
+        {
+            OperationKindRegistry.Register(kind);
+            OperationHandlerRegistry.Register(kind, new AgentEvaluationHandler(kind));
+            OperationSlotRegistry.Register(kind, operation => new OperationSlot(
+                OperationSlotRegistry.Target(operation), SnapshotFields.WfiAnalysisEvaluations,
+                OperationSlotRegistry.MemberKey(AgentEvaluationPayload.Parse(OperationSlotRegistry.After(operation)).AgentId)));
+        }
     }
 #pragma warning restore CA2255
 }
@@ -104,9 +110,9 @@ public sealed class DecisionRefusalException(string code, string message)
     public string Code { get; } = code;
 }
 
-internal sealed class AgentEvaluationHandler : IOperationHandler
+internal sealed class AgentEvaluationHandler(string kind) : IOperationHandler
 {
-    private const string Kind = WfiAnalysisAgentEvaluationOperationKinds.Add;
+    private string Kind => kind;
 
     public ExpectedEffect ApplyAndCaptureEffect(LcmCache cache, OperationEnvelope operation, List<CanonicalId> touchedTargets)
     {
@@ -115,8 +121,11 @@ internal sealed class AgentEvaluationHandler : IOperationHandler
         var (id, analysis) = TargetResolution.Resolve<IWfiAnalysis>(cache, operation, Kind);
         touchedTargets.Add(id);
         var before = Read(cache, analysis, payload);
-        var agent = FindOrCreateAgent(cache, payload);
-        agent.SetEvaluation(analysis, payload.Approves ? Opinions.approves : Opinions.disapproves);
+        var opinion = payload.Approves ? Opinions.approves : Opinions.disapproves;
+        if (Kind == WfiAnalysisAgentEvaluationOperationKinds.Add)
+            FindOrCreateAgent(cache, payload).SetEvaluation(analysis, opinion);
+        else if (RequireUsable(cache, payload) is { } held && analysis.GetAgentOpinion(held) == opinion)
+            held.SetEvaluation(analysis, Opinions.noopinion);
         return new ExpectedEffect(id, SnapshotFields.WfiAnalysisEvaluations, before, Read(cache, analysis, payload));
     }
 
@@ -138,7 +147,7 @@ internal sealed class AgentEvaluationHandler : IOperationHandler
     }
 
     // One agent per name and version, so a built-in, human or renamed agent is never reused.
-    private static ICmAgent? RequireUsable(LcmCache cache, AgentEvaluationPayloadValue payload)
+    private ICmAgent? RequireUsable(LcmCache cache, AgentEvaluationPayloadValue payload)
     {
         var guid = payload.AgentId.ToGuid();
         if (BuiltInAgents(cache).Contains(guid))
@@ -169,7 +178,7 @@ internal sealed class AgentEvaluationHandler : IOperationHandler
         return existing;
     }
 
-    private static ICmAgent FindOrCreateAgent(LcmCache cache, AgentEvaluationPayloadValue payload)
+    private ICmAgent FindOrCreateAgent(LcmCache cache, AgentEvaluationPayloadValue payload)
     {
         if (RequireUsable(cache, payload) is { } existing) return existing;
         var agent = cache.ServiceLocator.GetInstance<ICmAgentFactory>().Create(payload.AgentId.ToGuid());

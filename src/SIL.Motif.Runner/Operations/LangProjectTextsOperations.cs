@@ -71,11 +71,13 @@ internal sealed class CreateTextHandler : IOperationHandler
         text.Name.set_String(nameWs, TsStringUtils.MakeString(payload.NameText, nameWs));
         text.ContentsOA = services.GetInstance<IStTextFactory>().Create(payload.Contents.ToGuid());
         var makesGenre = payload.MotifGenre && !repository.TryGetObject(MotifGenre.Id, out _);
+        var makesList = payload.MotifGenre && cache.LangProject.GenreListOA is null;
         if (payload.MotifGenre) text.GenresRC.Add(MotifGenre.Ensure(cache, Kind));
         foreach (var (paragraph, ws) in resolved)
             CreateParagraph(cache, text.ContentsOA, paragraph, ws, analysisWs, wordforms);
         touchedTargets.Add(id);
         var after = Read(cache, entityId);
+        if (makesList) after["genreListCreated"] = "Genres";
         if (makesGenre) after["genreCreated"] = $"{MotifGenre.Name} ({CanonicalId.FromGuid(MotifGenre.Id).Value})";
         return new ExpectedEffect(id, SnapshotFields.LangProjectTexts, before, after);
     }

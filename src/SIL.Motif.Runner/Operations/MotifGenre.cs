@@ -22,13 +22,10 @@ public static class MotifGenre
     /// <summary>Whether <paramref name="text"/> is in the Genre.</summary>
     public static bool Holds(IText text) => text.GenresRC.Any(genre => genre.Guid == Id);
 
-    /// <summary>The project's Genre "Motif", made when the project has none.</summary>
+    /// <summary>The project's Genre "Motif", made, with the Genres list, when the project has none.</summary>
     internal static ICmPossibility Ensure(LcmCache cache, string kind)
     {
-        var genres = cache.LangProject.GenreListOA ??
-            throw new InvalidOperationException(
-                $"'{kind}': the project has no Genres list (LangProject.GenreList) to hold the Genre \"{Name}\"; " +
-                "nothing was applied.");
+        var genres = FieldWorksLists.EnsureGenres(cache);
         if (cache.ServiceLocator.GetInstance<ICmObjectRepository>().TryGetObject(Id, out var found))
             return found as ICmPossibility ??
                 throw new InvalidOperationException($"'{kind}': the id of the Genre \"{Name}\" names a {found.ClassName}.");

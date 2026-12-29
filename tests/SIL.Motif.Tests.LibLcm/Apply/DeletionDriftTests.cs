@@ -29,6 +29,7 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
     // Kinds whose name says deletion and which delete no object.
     private static readonly Dictionary<string, string> DeletesNothing = new()
     {
+        ["analysis/wfiAnalysis/removeAgentEvaluations"] = "takes an agent's opinion off the analysis and deletes no object",
         ["guide/pattern/retire"] = "marks the pattern retired and keeps it",
     };
 

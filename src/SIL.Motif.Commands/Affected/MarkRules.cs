@@ -187,6 +187,7 @@ public static class MarkRules
         ["grammar/phPhonData/movePhonRules"] = new(MarkFamily.RuleOrder),
         ["grammar/phPhonData/createPhonemeSets"] = new(MarkFamily.Unmarkable, Alphabet),
         [LangProjectTextsAppendOperationKinds.Append] = new(MarkFamily.AppendedText),
+        [LangProjectTextsTagOperationKinds.Add] = new(MarkFamily.Inert, "a Text tag is read by no parse"),
         ["scripture/source/approveOccurrence"] = new(MarkFamily.SourceApproval),
         ["scripture/source/clearOccurrence"] = new(MarkFamily.Unmarkable, "a cleared Source approval names no word"),
         ["scripture/source/create"] = new(MarkFamily.Inert, "a Source's metadata is read by no parse"),

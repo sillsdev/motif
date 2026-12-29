@@ -207,19 +207,26 @@ internal static class AnswerComposer
             targets = [creation.EntityId!.Value];
         }
         else targets = [.. matching.Select(analysis => CanonicalId.FromGuid(analysis.Guid))];
+        foreach (var target in targets)
+            operations.Add(AgentEvaluation(cache,
+                DerivedIdentity.Derive("answer-agent-evaluation", change.Id + "\n" + approves, target.Value), target, approves,
+                creation is null ? [] : [new OperationDependency(creation.OperationId)]));
+        return operations;
+    }
+
+    /// <summary>The operation that records, or takes back, the Motif assistant agent's evaluation of one analysis.</summary>
+    internal static OperationEnvelope AgentEvaluation(LcmCache cache, CanonicalId operationId, CanonicalId analysis, bool approves,
+        IReadOnlyList<OperationDependency> dependsOn, string kind = WfiAnalysisAgentEvaluationOperationKinds.Add)
+    {
         var agent = new
         {
             id = CanonicalId.FromGuid(MotifAssistantAgent.IdentityOf(cache.LangProject.Guid, MotifAssistantAgent.Name, MotifAssistantAgent.Version)).Value,
             name = MotifAssistantAgent.Name,
             version = MotifAssistantAgent.Version,
         };
-        foreach (var target in targets)
-            operations.Add(new OperationEnvelope(
-                DerivedIdentity.Derive("answer-agent-evaluation", change.Id + "\n" + approves, target.Value),
-                WfiAnalysisAgentEvaluationOperationKinds.Add, target: target,
-                after: JsonSerializer.SerializeToElement(new { agent, member = approves ? "approves" : "disapproves" }),
-                dependsOn: creation is null ? [] : [new OperationDependency(creation.OperationId)]));
-        return operations;
+        return new OperationEnvelope(operationId, kind, target: analysis,
+            after: JsonSerializer.SerializeToElement(new { agent, member = approves ? "approves" : "disapproves" }),
+            dependsOn: dependsOn);
     }
 
     // The decision a person already made about this Reading in the project, or null when none stands.

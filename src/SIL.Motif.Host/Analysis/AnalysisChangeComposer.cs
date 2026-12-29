@@ -53,7 +53,11 @@ public static class AnalysisChangeComposer
     /// <returns>The operations that implement the decision.</returns>
     public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, AnalysisChangeIntent intent)
     {
-        var wordform = Resolve<IWfiWordform>(cache, intent.WordformId);
+        // A wordform the same Proposal creates has no analyses yet, and only an addition can name it.
+        var creator = default(CanonicalId?);
+        if (intent.Kind == AnalysisChangeKinds.AddCandidate &&
+            intent.CreatedInProposal?.TryGetValue(intent.WordformId, out var created) == true) creator = created;
+        var wordform = creator is null ? Resolve<IWfiWordform>(cache, intent.WordformId) : null;
         if (intent.Kind == AnalysisChangeKinds.IncorrectSpelling)
             return [new OperationEnvelope(DerivedId(intent, "spelling-operation", intent.WordformId), WfiWordformSpellingStatusOperationKinds.SetSpellingStatus,
                 target: intent.WordformId, after: JsonSerializer.SerializeToElement(new { value = 2 }),
@@ -62,7 +66,7 @@ public static class AnalysisChangeComposer
         if (intent.Kind == AnalysisChangeKinds.RemoveAnalysis)
         {
             if (intent.StoredAnalysisId is not { } storedAnalysisId ||
-                !wordform.AnalysesOC.Any(analysis => analysis.Guid == storedAnalysisId.ToGuid()))
+                !wordform!.AnalysesOC.Any(analysis => analysis.Guid == storedAnalysisId.ToGuid()))
                 throw new InvalidOperationException("Choose one stored analysis under this wordform to remove.");
             return [new OperationEnvelope(DerivedId(intent, "delete-operation", storedAnalysisId), WfiAnalysisOperationKinds.DeleteAnalysis,
                 target: storedAnalysisId,
@@ -76,7 +80,7 @@ public static class AnalysisChangeComposer
             intent.Kind is AnalysisChangeKinds.Approve or AnalysisChangeKinds.Reject or AnalysisChangeKinds.Candidate)
         {
             // A person deciding on an analysis already stored needs no parser reading to find it.
-            existing = wordform.AnalysesOC.Where(analysis => analysis.Guid == decided.ToGuid()).ToArray();
+            existing = wordform!.AnalysesOC.Where(analysis => analysis.Guid == decided.ToGuid()).ToArray();
             if (existing.Length != 1)
                 throw new InvalidOperationException("Choose one stored analysis under this wordform.");
         }
@@ -87,7 +91,7 @@ public static class AnalysisChangeComposer
             if (reading.Morphs.Count == 0)
                 throw new InvalidOperationException("A parser reading requires at least one morph.");
             var matched = reading;
-            existing = wordform.AnalysesOC.Where(analysis => Matches(analysis, matched) &&
+            existing = (wordform?.AnalysesOC ?? Enumerable.Empty<IWfiAnalysis>()).Where(analysis => Matches(analysis, matched) &&
                 (intent.StoredAnalysisId is null || analysis.Guid == intent.StoredAnalysisId.Value.ToGuid())).ToArray();
             if (intent.StoredAnalysisId is not null && existing.Length != 1)
                 throw new InvalidOperationException("The chosen stored analysis does not match the reading.");
@@ -117,7 +121,8 @@ public static class AnalysisChangeComposer
         CanonicalId? creationId = null;
         if (existing.Length == 0)
         {
-            var prerequisites = new List<OperationDependency>();
+            var prerequisites = creator is { } wordformCreate
+                ? new List<OperationDependency> { new(wordformCreate) } : [];
             foreach (var morph in reading!.Morphs)
             {
                 if (morph.Form is { } form && !Created(FromGuid(form)))
