@@ -343,14 +343,14 @@ internal static class ApplyAuthorization
     /// the Assessments' words, so a command asks for it once, for the answer that carries the line.
     /// </summary>
     internal static CommandOutcome<TrialReviewResult> WithRefusedStops(CommandOutcome<TrialReviewResult> read,
-        MotifDatabase database, string? parserPath)
+        MotifDatabase database, Actor actor, string? parserPath)
     {
         if (read.Value is not AvailableTrialResult { Report: { StoppedWordsTotal: > 0 } report } available ||
             report.Gate?.State != TrialGateState.Green)
             return read;
         try
         {
-            var refused = RefusedStopsOf(report.Pins, database, parserPath);
+            var refused = RefusedStopsOf(report.Pins, database, actor, parserPath);
             if (refused.Count == 0) return read;
             return CommandOutcome<TrialReviewResult>.Success(available with
             {
@@ -366,7 +366,7 @@ internal static class ApplyAuthorization
     }
 
     private static IReadOnlyList<Readiness.RefusedStop> RefusedStopsOf(ReportPins pins, MotifDatabase database,
-        string? parserPath)
+        Actor actor, string? parserPath)
     {
         var project = database.Project;
         var id = CanonicalId.Parse(pins.ProposalId);
@@ -395,7 +395,7 @@ internal static class ApplyAuthorization
         var trial = Trials.GateTrialReadFor(database, project, id.Value, parserPath);
         // Apply binds the Trial's Dry Run first, so the question is asked as though it were bound.
         manifest.Anchor ??= trial is null ? null : ProposalCommands.BoundDryRunOf(trial)?.Anchor;
-        return Evaluate(database, project, record, content, manifest, Actor.Person("trial-report"), parserPath,
+        return Evaluate(database, project, record, content, manifest, actor, parserPath,
             trial, ApplyAdmissionPhase.Standing, gateAlreadyAdmitted: true).Readiness.RefusedStops;
     }
 

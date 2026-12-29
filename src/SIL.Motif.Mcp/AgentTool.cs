@@ -40,6 +40,9 @@ internal sealed class ServerContext(string projectPath, string productVersion, I
     /// <summary>The agent actor minted at the MCP entry point for this call.</summary>
     public Actor Actor => actor ?? throw new InvalidOperationException("No actor was bound to the MCP server context.");
 
+    /// <summary>The bound actor, or null when none was bound, for a read that only adds advice for a caller.</summary>
+    public Actor? BoundActor => actor;
+
     public string ProjectPath { get; } = projectPath;
 
     public string? ParserPath { get; } = parserPath;

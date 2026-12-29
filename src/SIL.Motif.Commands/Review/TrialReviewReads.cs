@@ -1,5 +1,6 @@
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Jobs;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host.Assess;
@@ -17,31 +18,31 @@ public static class TrialReviewReads
 {
     /// <summary>Reads a saved report without creating or upgrading the project's store.</summary>
     public static CommandOutcome<TrialReviewResult> ReadStored(string projectPath, ReviewReadRequest request,
-        string? parserPath = null, bool withRefusedStops = false)
+        string? parserPath = null, Actor? asker = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         return ProjectStoreCommand.ReadExisting(projectPath, Absent(request), (database, project) =>
             TrialRetirementPaging.Apply(
                 WithGuideSections(Refused(ReadReport(database, parserPath,
                     request with { ProjectKey = ProjectWorkspaceKey.Compute(project) }),
-                    database, parserPath, withRefusedStops), database, project),
+                    database, parserPath, asker), database, project),
                 request.EffectiveDetail == DetailLevel.Full ? null : request.Cursor,
                 request.EffectiveDetail == DetailLevel.Full ? null : request.Limit));
     }
 
     /// <summary>Reads a saved report with every retirement row, unpaged, for a caller that writes them to a file.</summary>
     public static CommandOutcome<TrialReviewResult> ReadStoredWhole(string projectPath, ReviewReadRequest request,
-        string? parserPath = null, bool withRefusedStops = false)
+        string? parserPath = null, Actor? asker = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         return ProjectStoreCommand.ReadExisting(projectPath, Absent(request), (database, project) =>
             Refused(ReadReport(database, parserPath, request with { ProjectKey = ProjectWorkspaceKey.Compute(project) }),
-                database, parserPath, withRefusedStops));
+                database, parserPath, asker));
     }
 
     private static CommandOutcome<TrialReviewResult> Refused(CommandOutcome<TrialReviewResult> read,
-        SIL.Motif.Host.Store.MotifDatabase database, string? parserPath, bool asked) =>
-        asked ? ApplyAuthorization.WithRefusedStops(read, database, parserPath) : read;
+        SIL.Motif.Host.Store.MotifDatabase database, string? parserPath, Actor? asker) =>
+        asker is null ? read : ApplyAuthorization.WithRefusedStops(read, database, asker, parserPath);
 
     // Only the summary names the Guide sections the Proposal affects (#1282).
     private static CommandOutcome<TrialReviewResult> WithGuideSections(CommandOutcome<TrialReviewResult> read,
@@ -159,12 +160,12 @@ public static class TrialReviewReads
     /// <param name="parserPath">The active parser override, when supplied by the caller.</param>
     public static CommandOutcome<TrialReviewResult> ReadJob(
         string projectPath, string productVersion, string proposal, string job, string? parserPath = null) =>
-        ReadJob(projectPath, productVersion, proposal, job, parserPath, withAlerts: false, static step => step());
+        ReadJob(projectPath, productVersion, proposal, job, parserPath, withAlerts: false, asker: null, static step => step());
 
     // Alerts first, so evidence is decoded before a project is held; only store steps retry.
     private static CommandOutcome<TrialReviewResult> ReadJob(
         string projectPath, string productVersion, string proposal, string job, string? parserPath, bool withAlerts,
-        Func<Func<CommandOutcome<TrialReviewResult>>, CommandOutcome<TrialReviewResult>> storeStep)
+        Actor? asker, Func<Func<CommandOutcome<TrialReviewResult>>, CommandOutcome<TrialReviewResult>> storeStep)
     {
         using var reads = TrialProjectRead.Begin();
         AlertRead? alerts = null;
@@ -196,7 +197,7 @@ public static class TrialReviewReads
             {
                 Gate = available.Report.Gate ?? GateOf(available, [], ReadGateWords(commands, key, proposal, available)),
             }), database);
-            return TrialRetirementPaging.Apply(WithGuideSections(ApplyAuthorization.WithRefusedStops(shown, database, parserPath),
+            return TrialRetirementPaging.Apply(WithGuideSections(Refused(shown, database, parserPath, asker),
                 database, project, shared: withAlerts ? reads : null));
         }));
         return alerts is null ? answer : ProposalTrialReads.WithAlertsRead(alerts, answer);
@@ -229,7 +230,7 @@ public static class TrialReviewReads
     public static CommandOutcome<TrialReviewResult> ReadJobAfterWait(
         string projectPath, string productVersion, string proposal, string job, TimeSpan timeout,
         CancellationToken cancellationToken = default, string? parserPath = null, TimeSpan? reportWait = null,
-        Action<string>? onProgress = null, bool withAlerts = false)
+        Action<string>? onProgress = null, bool withAlerts = false, Actor? asker = null)
     {
         var fullPath = SIL.Motif.Host.MachineScope.FullPath(projectPath);
         var store = ProjectDatabaseCatalog.DatabasePathFor(
@@ -255,7 +256,7 @@ public static class TrialReviewReads
                 " --project <fwdata>'.",
                 new Dictionary<string, string>(StringComparer.Ordinal) { ["jobId"] = job }));
         using (turn)
-            return ReadJob(projectPath, productVersion, proposal, job, parserPath, withAlerts,
+            return ReadJob(projectPath, productVersion, proposal, job, parserPath, withAlerts, asker,
                 step => JobWait.RunStoreWithinAsync(step, job, timeout, cancellationToken, startsJob: true)
                     .GetAwaiter().GetResult());
     }

@@ -592,10 +592,10 @@ public sealed class ApplyPromotionGatingAndSweepTests
             new ReviewReadRequest("", proposalId, JobId: jobId));
         Assert.True(read.Succeeded, read.Refusal?.Message);
         using var database = ProjectMotifDatabase.Open(_fwDataPath);
-        Assert.NotSame(read, ApplyAuthorization.WithRefusedStops(read, database, null));
+        Assert.NotSame(read, ApplyAuthorization.WithRefusedStops(read, database, TestActors.Person, null));
         File.AppendAllText(Path.ChangeExtension(_fwDataPath, ".motif.toml"), "\n[gate\n");
 
-        var answer = ApplyAuthorization.WithRefusedStops(read, database, null);
+        var answer = ApplyAuthorization.WithRefusedStops(read, database, TestActors.Person, null);
 
         Assert.Same(read, answer);
     }
@@ -615,7 +615,7 @@ public sealed class ApplyPromotionGatingAndSweepTests
         for (var run = 1; run <= 3; run++)
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            var answer = ApplyAuthorization.WithRefusedStops(read, database, null);
+            var answer = ApplyAuthorization.WithRefusedStops(read, database, TestActors.Person, null);
             _output.WriteLine($"refused-stops run {run}: {watch.Elapsed.TotalSeconds:F3} s");
             Assert.Equal(301, ((AvailableTrialResult)answer.Value!).Report.StoppedRefusedWords);
         }
