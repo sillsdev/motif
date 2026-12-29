@@ -15,7 +15,7 @@ public sealed class AmbiguityPatternGateTests
 {
     private static Guid G(int value) => new(value, 0, 0, [1, 2, 3, 4, 5, 6, 7, 8]);
 
-    private static string Id(int value) => CanonicalId.FromGuid(G(value)).Value;
+    internal static string Id(int value) => CanonicalId.FromGuid(G(value)).Value;
 
     private static readonly Guid Section = G(5000);
 
@@ -23,9 +23,9 @@ public sealed class AmbiguityPatternGateTests
         new(Id(msa + 1000), Id(900001), [], ReadingSenseStatus.Resolved, Id(msa), Id(msa + 2000), null, stem, null, []);
 
     // A Reading is the stem analysis 1 followed by the given affix analyses.
-    private static ReadingSignature Reading(params int[] affixes) => new([Morph(1, true), .. affixes.Select(msa => Morph(msa, false))]);
+    internal static ReadingSignature Reading(params int[] affixes) => new([Morph(1, true), .. affixes.Select(msa => Morph(msa, false))]);
 
-    private static GdrPattern Pattern(int id, string state = GdrPattern.Ok, string by = "person", Guid? pos = null, params int[][] forms) =>
+    internal static GdrPattern Pattern(int id, string state = GdrPattern.Ok, string by = "person", Guid? pos = null, params int[][] forms) =>
         new(G(id), Section, "Ambiguity: " + id, new GuidePatternBlock(by, by, DateTimeOffset.UnixEpoch, pos, null, null, "c1:0", "c1:0", []),
             [.. forms.Select((form, index) => new GdrPatternForm(G(id * 10 + index), "f" + index, [.. form.Select(G)], null, []))], state, []);
 
@@ -307,15 +307,15 @@ public sealed class AmbiguityPatternGateTests
     {
         var one = Reading(10);
         var two = Reading(20);
-        Assert.True(AmbiguityPatternCover.Disputed([Opinions(assistantDisapproved: [one])]));
-        Assert.False(AmbiguityPatternCover.Disputed([Opinions(humanApproved: [one], assistantDisapproved: [one])]));
-        Assert.True(AmbiguityPatternCover.Disputed([Opinions(humanApproved: [two], assistantDisapproved: [one])]));
-        Assert.True(AmbiguityPatternCover.Disputed([Opinions(humanApproved: [one], humanDisapproved: [one], assistantDisapproved: [one])]));
-        Assert.True(AmbiguityPatternCover.Disputed([Opinions(humanDisapproved: [one])]));
-        Assert.False(AmbiguityPatternCover.Disputed([Opinions(humanApproved: [one])]));
+        Assert.True(SIL.Motif.Worker.Runtime.Review.AmbiguityPatternRule.Disputed([Opinions(assistantDisapproved: [one])]));
+        Assert.False(SIL.Motif.Worker.Runtime.Review.AmbiguityPatternRule.Disputed([Opinions(humanApproved: [one], assistantDisapproved: [one])]));
+        Assert.True(SIL.Motif.Worker.Runtime.Review.AmbiguityPatternRule.Disputed([Opinions(humanApproved: [two], assistantDisapproved: [one])]));
+        Assert.True(SIL.Motif.Worker.Runtime.Review.AmbiguityPatternRule.Disputed([Opinions(humanApproved: [one], humanDisapproved: [one], assistantDisapproved: [one])]));
+        Assert.True(SIL.Motif.Worker.Runtime.Review.AmbiguityPatternRule.Disputed([Opinions(humanDisapproved: [one])]));
+        Assert.False(SIL.Motif.Worker.Runtime.Review.AmbiguityPatternRule.Disputed([Opinions(humanApproved: [one])]));
     }
 
     [Fact]
     public void ApprovalOnOneSpellingOverridesAnObjectionOnItsLowerCaseSpelling() =>
-        Assert.False(AmbiguityPatternCover.Disputed([Opinions(humanApproved: [Reading(10)]), Opinions(assistantDisapproved: [Reading(10)])]));
+        Assert.False(SIL.Motif.Worker.Runtime.Review.AmbiguityPatternRule.Disputed([Opinions(humanApproved: [Reading(10)]), Opinions(assistantDisapproved: [Reading(10)])]));
 }

@@ -8,6 +8,7 @@ internal sealed class TrialGateEvidence
 {
     private readonly HashSet<string> _held = new(StringComparer.Ordinal);
     private readonly HashSet<string> _doubled = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ReadingPatternCover> _patterned = new(StringComparer.Ordinal);
     private readonly HashSet<string> _undecided = new(StringComparer.Ordinal);
     private readonly List<(string Word, ReadingSignature Lost, bool Approved, IReadOnlyList<ReadingSignature> Remaining)> _lost = [];
     private readonly Dictionary<string, (SortedSet<string> Old, SortedSet<string> New)> _lostWordReadings = new(StringComparer.Ordinal);
@@ -72,12 +73,14 @@ internal sealed class TrialGateEvidence
     /// <param name="item">The judged case.</param>
     /// <param name="declaredSets">The word sets the gate names.</param>
     /// <param name="lost">What each side gives to judge lost readings by (<see cref="LostReadingSides"/>); null judges the case's own readings.</param>
+    /// <param name="pattern">Asked only about a word that would be held as doubled; an accepting pattern excuses it.</param>
     internal void Add(ReviewCaseDelta item, IReadOnlySet<string>? declaredSets,
-        (IReadOnlyList<ReadingRow>? Before, IReadOnlyList<ReadingRow>? After)? lost = null)
+        (IReadOnlyList<ReadingRow>? Before, IReadOnlyList<ReadingRow>? After)? lost = null,
+        Func<ReadingPatternCover?>? pattern = null)
     {
         if (item.Before.Completion == Completion.Complete && item.After.Completion == Completion.Complete &&
             item.Readings is { } readings)
-            AddSecondReadingEvidence(item, readings, declaredSets);
+            AddSecondReadingEvidence(item, readings, declaredSets, pattern);
         if (lost is null && item.Before.Completion == Completion.Complete && item.After.Completion == Completion.Complete &&
             item.Readings is { } rows)
         {
@@ -182,8 +185,14 @@ internal sealed class TrialGateEvidence
         else if (item.Before.Completion == Completion.Complete) _noParse.Add(item.Word);
     }
 
-    private void AddSecondReadingEvidence(ReviewCaseDelta item, IReadOnlyList<ReadingRow> readings, IReadOnlySet<string>? declaredSets)
+    private void AddSecondReadingEvidence(ReviewCaseDelta item, IReadOnlyList<ReadingRow> readings, IReadOnlySet<string>? declaredSets,
+        Func<ReadingPatternCover?>? pattern)
     {
+        void Hold(HashSet<string> into)
+        {
+            if (pattern?.Invoke() is { Accepts: true } found) _patterned.TryAdd(item.Word, found);
+            else into.Add(item.Word);
+        }
         var approved = ApprovedIds(item);
         // An approved word, or one of a declared gold set, is judged as approved; any other only for a doubled reading.
         var outside = approved.Count == 0 &&
@@ -210,17 +219,17 @@ internal sealed class TrialGateEvidence
             exactBefore.All(old => exactAfter.Any(now => now.IdentityDigest == old.IdentityDigest));
         if (outside)
         {
-            if (keepsAll && morePossible && CompetingParse.Gains(mostBefore, mostAfter)) _doubled.Add(item.Word);
+            if (keepsAll && morePossible && CompetingParse.Gains(mostBefore, mostAfter)) Hold(_doubled);
             else if (before.Length > 0 && novelUnsignedBefore.Length == 0 && novelUnsignedAfter.Length == 0 &&
-                morePossible && CompetingParse.Gains(mostBefore, mostAfter)) _doubled.Add(item.Word);
+                morePossible && CompetingParse.Gains(mostBefore, mostAfter)) Hold(_doubled);
             else if (before.Length > 0 && novelUnsignedBefore.Length > 0 && morePossible && CompetingParse.Gains(unapprovedBefore, mostAfter))
                 _undecided.Add(item.Word);
         }
         else if (keepsAll && CompetingParse.Gains(mostBefore, unapprovedAfter) && exactAfter.Length > exactBefore.Length)
-            _held.Add(item.Word);
+            Hold(_held);
         else if (before.Length > 0 && morePossible && CompetingParse.Gains(unapprovedBefore, mostAfter))
         {
-            if (novelUnsignedBefore.Length == 0 && novelUnsignedAfter.Length == 0) _held.Add(item.Word);
+            if (novelUnsignedBefore.Length == 0 && novelUnsignedAfter.Length == 0) Hold(_held);
             else _undecided.Add(item.Word);
         }
     }
@@ -329,6 +338,14 @@ internal sealed class TrialGateEvidence
         }
         return true;
     }
+
+    /// <summary>The words no hold names because a pattern accepts their double, grouped by that pattern.</summary>
+    internal IReadOnlyList<TrialPatternExcused> PatternExcused =>
+        [.. _patterned.Where(pair => !_held.Contains(pair.Key) && !_doubled.Contains(pair.Key))
+            .GroupBy(pair => (pair.Value.PatternId, pair.Value.Name))
+            .OrderBy(group => group.Key.PatternId, StringComparer.Ordinal)
+            .Select(group => new TrialPatternExcused(group.Key.PatternId, group.Key.Name, group.Count(),
+                [.. group.Select(pair => pair.Key).Order(StringComparer.Ordinal).Take(TrialGateEvaluation.MaxNamedHeldWords)]))];
 
     internal IReadOnlyList<string> HeldWords => _held.Order(StringComparer.Ordinal).ToArray();
     /// <summary>Words outside the approved and gold words that parsed before and gained more Readings after, in no case held as approved.</summary>

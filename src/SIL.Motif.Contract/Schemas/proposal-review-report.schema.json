@@ -417,6 +417,17 @@
       "dependentRequired": { "signature": ["count", "remainingReadingCount"], "count": ["signature"], "remainingReadingCount": ["signature"] },
       "additionalProperties": false
     },
+    "TrialPatternExcused": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["patternId", "name", "wordCount", "words"],
+      "properties": {
+        "patternId": { "type": "string" },
+        "name": { "type": "string" },
+        "wordCount": { "type": "integer", "minimum": 1 },
+        "words": { "type": "array", "items": { "type": "string" } }
+      }
+    },
     "TrialStoppedWord": {
       "type": "object",
       "properties": {
@@ -573,6 +584,7 @@
         "heldWords": { "type": "array", "items": { "type": "string" } },
         "heldWaivedWords": { "type": "array", "items": { "type": "string" } },
         "doubledWords": { "type": "array", "items": { "type": "string" } },
+        "patternExcused": { "type": "array", "items": { "$ref": "#/$defs/TrialPatternExcused" } },
         "openWords": { "type": "array", "items": { "type": "string" } },
         "openWaivedWords": { "type": "array", "items": { "type": "string" } },
         "declaredOpenButRead": { "type": "array", "items": { "type": "string" } },

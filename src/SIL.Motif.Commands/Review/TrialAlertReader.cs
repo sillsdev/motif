@@ -68,8 +68,7 @@ internal static class TrialAlertReader
             using var reader = SavedProjectReader.Open(database, project, CancellationToken.None);
             opinions = AnalysisOpinionSet.Read(reader.Cache);
         }
-        var kept = new CorpusWordOpinionRepository(database).Standing(wordsNfd);
-        return word => WithStored(opinions.For(word), kept.GetValueOrDefault(word));
+        return SIL.Motif.Worker.Runtime.Review.AmbiguityPatternRule.OpinionsOf(database, opinions, wordsNfd);
     }
 
     // The words the Trial's Proposal now holds an Answer about, however recorded since the Trial.
@@ -93,21 +92,5 @@ internal static class TrialAlertReader
             // A Trial whose Proposal cannot be read has no open Answers to count.
             return new HashSet<string>();
         }
-    }
-
-    // Answers about words the project does not hold count as that word's opinions.
-    private static WordOpinions WithStored(WordOpinions held, IReadOnlyList<CorpusWordOpinion>? stored)
-    {
-        if (stored is null) return held;
-        ImmutableArray<ReadingSignature> Add(ImmutableArray<ReadingSignature> existing, string agent, string decision) => [.. existing,
-            .. stored.Where(row => row.Agent == agent && row.Decision == decision)
-                .Select(row => JsonSerializer.Deserialize<ReadingSignature>(row.Signature)).OfType<ReadingSignature>()];
-        return held with
-        {
-            HumanApproved = Add(held.HumanApproved, CorpusWordOpinionAgents.Person, "approve"),
-            HumanDisapproved = Add(held.HumanDisapproved, CorpusWordOpinionAgents.Person, "disapprove"),
-            AssistantApproved = Add(held.AssistantApproved, CorpusWordOpinionAgents.Assistant, "approve"),
-            AssistantDisapproved = Add(held.AssistantDisapproved, CorpusWordOpinionAgents.Assistant, "disapprove"),
-        };
     }
 }

@@ -79,10 +79,10 @@ internal static class DoubledWords
             if (!parse.Measured.TryGetValue(word, out var row) || !row.Outcome.TryParseStoredOutcome(out var outcome) || outcome != WordOutcome.Analysed) continue;
             var count = Math.Max(row.Analyses.Count, row.Morphology?.Analyses.Count ?? 0);
             var signatures = SignaturesOf(row);
-            var readings = signatures?.Select(AmbiguityPatternCover.WordReadingOf).ToArray();
+            var readings = signatures?.Select(SIL.Motif.Worker.Runtime.Review.AmbiguityPatternRule.WordReadingOf).ToArray();
             if (readings is null && count > 0 && patterns.Count > 0) unreadable++;
             var grades = row.ReadingGrades ?? [];
-            var covering = count >= 2 && signatures is not null && matcher is not null ? AmbiguityPatternCover.Covering(matcher, signatures) : [];
+            var covering = count >= 2 && signatures is not null && matcher is not null ? SIL.Motif.Worker.Runtime.Review.AmbiguityPatternRule.Covering(matcher, signatures) : [];
             var disapproved = disapprovedWords.Contains(word);
             var allApproved = grades.Count == count && count > 0 && grades.All(grade => grade == ReadingGrade.Approved);
             if (count >= 2)

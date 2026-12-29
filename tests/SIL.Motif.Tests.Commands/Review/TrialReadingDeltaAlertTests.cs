@@ -350,7 +350,7 @@ public sealed partial class TrialReadingDeltaTests
             [new GdrPatternForm(G(771), "f0", [G(10)], null, []), new GdrPatternForm(G(772), "f1", [G(20)], null, [])],
             GdrPattern.Ok, []);
         var loads = 0;
-        AmbiguityPatternCover.PatternsForTests.Value = GuidePatternMatcher.Of([pattern]);
+        SIL.Motif.Worker.Runtime.Review.AmbiguityPatternRule.PatternsForTests.Value = GuidePatternMatcher.Of([pattern]);
         BaselineReadCache.LoadedForTests.Value = () => loads++;
         try
         {
@@ -363,7 +363,7 @@ public sealed partial class TrialReadingDeltaTests
         finally
         {
             BaselineReadCache.LoadedForTests.Value = null;
-            AmbiguityPatternCover.PatternsForTests.Value = null;
+            SIL.Motif.Worker.Runtime.Review.AmbiguityPatternRule.PatternsForTests.Value = null;
         }
     }
 

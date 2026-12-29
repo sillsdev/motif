@@ -1,11 +1,9 @@
 using SIL.Motif.Contract.HandAnalysis;
-using SIL.Motif.Contract.Query.Readings;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Review;
-using SIL.Motif.Host.Analysis;
-using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.Gdr;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Worker.Runtime.Review;
 
 namespace SIL.Motif.Commands.Review;
 
@@ -18,34 +16,15 @@ namespace SIL.Motif.Commands.Review;
 internal static class AmbiguityPatternCover
 {
     /// <summary>The limitation a Trial names when the Baseline's patterns could not be read: every double then stays flagged.</summary>
-    internal const string PatternsUnavailable = "patterns-unavailable";
+    internal const string PatternsUnavailable = AmbiguityPatternRule.PatternsUnavailable;
 
     /// <summary>The marked forms and, when the patterns could not be read, the limitation that says so.</summary>
     internal sealed record Marked(IReadOnlyList<ReadingDeltaForm> Forms, string? Limitation);
 
-    /// <summary>When set, supplies the matcher <see cref="TryOpenPatterns"/> returns without opening the Baseline copy.</summary>
-    internal static readonly AsyncLocal<GuidePatternMatcher?> PatternsForTests = new();
-
     /// <summary>Opens the current Baseline's approved ambiguity patterns once, reporting whether loading failed.</summary>
-    internal static (GuidePatternMatcher? Patterns, bool Failed) TryOpenPatterns(MotifDatabase database, string projectKey)
-    {
-        if (PatternsForTests.Value is { } injected) return (injected.Counting == 0 ? null : injected, false);
-        try
-        {
-            // No Baseline record means no patterns to read; a record whose copy is gone is a failed read.
-            if ((TrialProjectRead.Current?.Baseline(database) ??
-                new SIL.Motif.Worker.Baselines.BaselineRepository(database).GetCurrent(projectKey)) is not { } baseline) return (null, false);
-            if (!File.Exists(baseline.FwDataPath) && !Directory.Exists(baseline.FwDataPath)) return (null, true);
-            using var reader = TrialProjectRead.OpenBaseline(baseline.FwDataPath);
-            var patterns = GuidePatternMatcher.Build(reader.Cache, SIL.Motif.Commands.Queries.Subjects.GuideSubject.IndexOf(reader.Cache));
-            return (patterns.Counting == 0 ? null : patterns, false);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            // LCM can fail in many ways; no pattern then covers a word, so every double stays flagged, visibly.
-            return (null, true);
-        }
-    }
+    internal static (GuidePatternMatcher? Patterns, bool Failed) TryOpenPatterns(MotifDatabase database, string projectKey) =>
+        AmbiguityPatternRule.Load(database, projectKey, TrialProjectRead.Current?.Baseline(database),
+            SIL.Motif.Commands.Queries.Subjects.GuideSubject.IndexOf);
 
     /// <summary>Marks doubled words using a matcher already opened by <see cref="TryOpenPatterns"/>.</summary>
     internal static Marked Mark(MotifDatabase database, string projectKey, IReadOnlyList<ReadingDeltaForm> forms,
@@ -85,26 +64,9 @@ internal static class AmbiguityPatternCover
     /// </summary>
     internal static IReadOnlySet<string> DisapprovedWords(MotifDatabase database, IReadOnlyCollection<string> words)
     {
-        var nfd = words.SelectMany(Spellings).Distinct(StringComparer.Ordinal).ToArray();
+        var nfd = words.SelectMany(AmbiguityPatternRule.Spellings).Distinct(StringComparer.Ordinal).ToArray();
         var opinions = TrialAlertReader.OpinionsOf(database, database.Project, nfd);
-        return words.Where(word => Disputed(Spellings(word).Select(opinions))).ToHashSet(StringComparer.Ordinal);
-    }
-
-    /// <summary>Whether the opinions on a word's spellings stop a pattern excusing it: any person's Disapproved, or an Objection on a reading no person approved.</summary>
-    internal static bool Disputed(IEnumerable<SIL.Motif.Host.HandAnalysis.WordOpinions> spellings)
-    {
-        var all = spellings.ToArray();
-        if (all.Any(opinions => !opinions.HumanDisapproved.IsDefaultOrEmpty)) return true;
-        var approved = all.SelectMany(opinions => opinions.HumanApproved.IsDefaultOrEmpty ? [] : opinions.HumanApproved).Select(item => item.SenseFree()).ToHashSet();
-        return all.SelectMany(opinions => opinions.AssistantDisapproved.IsDefaultOrEmpty ? [] : opinions.AssistantDisapproved)
-            .Any(objected => !approved.Contains(objected.SenseFree()));
-    }
-
-    // A case-expanded word is also held to a disapproval stored on its lower-case spelling.
-    private static IEnumerable<string> Spellings(string word)
-    {
-        yield return word.Normalize(System.Text.NormalizationForm.FormD);
-        yield return word.ToLowerInvariant().Normalize(System.Text.NormalizationForm.FormD);
+        return words.Where(word => AmbiguityPatternRule.Disputed(AmbiguityPatternRule.Spellings(word).Select(opinions))).ToHashSet(StringComparer.Ordinal);
     }
 
     /// <summary>The same marking over a matcher already built: the pure rule the gate tests hold. The cover rule is <see cref="GuidePatternMatcher"/>, shared with the read side (#1467).</summary>
@@ -117,24 +79,13 @@ internal static class AmbiguityPatternCover
             // The pattern that covered the Baseline's readings: a report says which words are new to a pattern.
             var before = form.BeforeReadings.Count < 2 || form.BeforeCount != form.BeforeReadings.Count ? null : Cover(patterns, form.BeforeReadings);
             var marked = before is null ? form : form with { PatternBefore = CanonicalId.FromGuid(before.Id).Value };
-            // A repeated copy of a reading is a double no pattern names: cover only a word whose readings each occur once.
-            if (!IsCandidate(form) || form.AfterReadings.Count < 2 || form.AfterCount != form.AfterReadings.Count) return marked;
-            return Cover(patterns, form.AfterReadings) is not { } found ? marked
-                : marked with { Pattern = new ReadingPatternCover(CanonicalId.FromGuid(found.Id).Value, found.Name,
-                    CanonicalId.FromGuid(found.Section).Value, disapproved.Contains(form.Word)) };
+            if (!IsCandidate(form)) return marked;
+            return AmbiguityPatternRule.Excuse(form, patterns, disapproved.Contains(form.Word)) is not { } found ? marked
+                : marked with { Pattern = found };
         })];
 
     private static GdrPattern? Cover(GuidePatternMatcher patterns, IReadOnlyList<ReadingSignature> readings) =>
-        Covering(patterns, readings).FirstOrDefault();
-
-    /// <summary>Every pattern whose forms the readings reduce to, in id order: the one cover rule the gate and the statistics share.</summary>
-    internal static IReadOnlyList<GdrPattern> Covering(GuidePatternMatcher patterns, IReadOnlyList<ReadingSignature> readings) =>
-        [.. patterns.Cover([.. readings.Select(WordReadingOf)]).OrderBy(pattern => pattern.Id)];
-
-    // A Trial Reading as the read side's reading: identity only, so no morph has a recorded place.
-    internal static WordReading WordReadingOf(ReadingSignature reading) =>
-        new([.. reading.Morphemes.Select(morpheme => new ReadingMorph(morpheme.AllomorphId ?? "", morpheme.MsaId ?? "", "", MorphPlace.NotRecorded,
-            Entry: morpheme.EntryId, Kind: (morpheme.IsStem ? MorphKinds.Stem : MorphKinds.Inflectional)))]);
+        AmbiguityPatternRule.Covering(patterns, readings).FirstOrDefault();
 
     private static bool IsCandidate(ReadingDeltaForm form) =>
         form.Classes.Contains(ReadingDeltaClasses.Doubled) || form.Classes.Contains(ReadingDeltaClasses.NewCompetingParse);

@@ -658,8 +658,8 @@ public sealed class TrialFastCheckParityTests(ITestOutputHelper output)
         var proposal = Publish(fixture.Project, forms);
         var expectations = new TrialExpectations(MaxDoubled: 0);
 
-        var prevPatterns = AmbiguityPatternCover.PatternsForTests.Value;
-        AmbiguityPatternCover.PatternsForTests.Value = matcher;
+        var prevPatterns = SIL.Motif.Worker.Runtime.Review.AmbiguityPatternRule.PatternsForTests.Value;
+        SIL.Motif.Worker.Runtime.Review.AmbiguityPatternRule.PatternsForTests.Value = matcher;
         try
         {
             var fast = RunCheck(fixture.Project, proposal, expectations, forceFullDecode: false);
@@ -673,7 +673,7 @@ public sealed class TrialFastCheckParityTests(ITestOutputHelper output)
         }
         finally
         {
-            AmbiguityPatternCover.PatternsForTests.Value = prevPatterns;
+            SIL.Motif.Worker.Runtime.Review.AmbiguityPatternRule.PatternsForTests.Value = prevPatterns;
         }
     }
 
