@@ -798,12 +798,11 @@ public sealed class ProjectPublishCommandTests : IDisposable
     }
 
     [Theory]
-    [InlineData("\u2018/data/zz ", 32_000)]
     [InlineData("zz/home/zz", 16_000)]
     public void ATextThatTakesTooLongToReadIsLeftAsItIsAndListed(string piece, int times)
     {
         var content = string.Concat(Enumerable.Repeat(piece, times));
-        var note = AddNotes(content, 1)[0];
+        var note = AddLongNote(content);
 
         var looked = Assert.Single(Publish().Warnings, warning => warning.Kind == "look-before-publishing");
 
@@ -811,6 +810,31 @@ public sealed class ProjectPublishCommandTests : IDisposable
         using var copy = new FwDataProjectLoader().LoadCache(Copy);
         Assert.Equal(content, copy.ServiceLocator.GetInstance<INoteRepository>().GetObject(note).Content
             .get_String(copy.DefaultAnalWs).Text);
+    }
+
+    [Fact]
+    public void ManyUnclosedOpeningQuotesAreReadInLinearTimeAndLeftAsTheyAre()
+    {
+        var content = string.Concat(Enumerable.Repeat("\u2018/data/zz ", 32_000));
+        var note = AddLongNote(content);
+
+        var published = Publish();
+
+        Assert.DoesNotContain(published.Warnings, warning => warning.Kind == "look-before-publishing");
+        using var copy = new FwDataProjectLoader().LoadCache(Copy);
+        Assert.Equal(content, copy.ServiceLocator.GetInstance<INoteRepository>().GetObject(note).Content
+            .get_String(copy.DefaultAnalWs).Text);
+    }
+
+    // Bypass TsString creation for huge inputs to avoid minute-long LibLCM setup time.
+    private Guid AddLongNote(string content)
+    {
+        const string marker = "zzlongnoteplaceholder";
+        var note = AddNotes(marker, 1)[0];
+        var xml = File.ReadAllText(Project);
+        Assert.Contains(marker, xml, StringComparison.Ordinal);
+        File.WriteAllText(Project, xml.Replace(marker, content, StringComparison.Ordinal));
+        return note;
     }
 
     private List<Guid> AddNotes(string content, int count)

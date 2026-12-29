@@ -83,6 +83,7 @@ public static class MotifLocalPaths
         var ranges = new List<(int, int)>();
         var profile = Own.Value;
         var consumed = 0;
+        Dictionary<char, (int LineEnd, int NextClose)>? quoteCache = null;
         for (var index = 0; index < starts.Count; index++)
         {
             Check(deadline);
@@ -94,7 +95,7 @@ public static class MotifLocalPaths
                 next++;
             var limit = next < starts.Count ? starts[next].Index : text.Length;
             var whole = wholeValue && text.AsSpan(0, start).IsWhiteSpace() && text.IndexOfAny(LineEnds) < 0;
-            if (End(text, start, limit, whole) is not { } end) continue;
+            if (End(text, start, limit, whole, ref quoteCache) is not { } end) continue;
             var path = text[start..end];
             if (!IsLocal(path, profile)) continue;
             consumed = end;
@@ -185,7 +186,8 @@ public static class MotifLocalPaths
     private static string Plain(string text) => Slashes.Replace(Uri.UnescapeDataString(text).Replace('\\', '/'), "/");
 
     // Null when the text does not say where the path ends.
-    private static int? End(string text, int start, int limit, bool whole)
+    private static int? End(string text, int start, int limit, bool whole,
+        ref Dictionary<char, (int LineEnd, int NextClose)>? quoteCache)
     {
         var close = start > 0 ? Closing(text[start - 1]) : '\0';
         if (close != '\0')
@@ -193,14 +195,12 @@ public static class MotifLocalPaths
             // A quote written as \" inside a JSON string closes the same way.
             var escaped = start > 1 && text[start - 2] == '\\';
             int? closed = null;
-            for (var at = start; at < text.Length && Array.IndexOf(LineEnds, text[at]) < 0; at++)
+            var at = NextClosingQuote(text, start, close, ref quoteCache);
+            if (at >= 0)
             {
-                if (text[at] != close || (close is '\'' or '\u2019' && at + 1 < text.Length && char.IsLetterOrDigit(text[at + 1])))
-                    continue;
                 var slashes = 0;
                 while (at - slashes - 1 >= start && text[at - slashes - 1] == '\\') slashes++;
                 if (slashes % 2 == (escaped ? 1 : 0)) closed = escaped ? at - 1 : at;
-                break;
             }
             // Quotes that hold a second path are read as unquoted, so that neither path takes the other's words.
             if (closed is null || closed <= limit) return closed is { } quoted ? BeforeEscape(text, start, quoted) : null;
@@ -214,6 +214,37 @@ public static class MotifLocalPaths
         var lineEnd = text.IndexOfAny(LineEnds, end, limit - end);
         var after = text.AsSpan(end, (lineEnd < 0 ? limit : lineEnd) - end);
         return after.IndexOfAny('/', '\\') < 0 ? end : null;
+    }
+
+    // Caches the next closing quote on the current line because start positions advance monotonically.
+    private static int NextClosingQuote(string text, int start, char close,
+        ref Dictionary<char, (int LineEnd, int NextClose)>? quoteCache)
+    {
+        quoteCache ??= new Dictionary<char, (int LineEnd, int NextClose)>();
+        if (quoteCache.TryGetValue(close, out var cached) && start <= cached.LineEnd)
+        {
+            if (cached.NextClose < 0 || start <= cached.NextClose) return cached.NextClose;
+        }
+        var lineEnd = quoteCache.TryGetValue(close, out var sameLine) && start <= sameLine.LineEnd
+            ? sameLine.LineEnd
+            : text.AsSpan(start).IndexOfAny(LineEnds) is var rel && rel >= 0 ? start + rel : text.Length;
+        var searchFrom = start;
+        var found = -1;
+        while (searchFrom < lineEnd)
+        {
+            var offset = text.AsSpan(searchFrom, lineEnd - searchFrom).IndexOf(close);
+            if (offset < 0) break;
+            var candidate = searchFrom + offset;
+            if (close is '\'' or '\u2019' && candidate + 1 < text.Length && char.IsLetterOrDigit(text[candidate + 1]))
+            {
+                searchFrom = candidate + 1;
+                continue;
+            }
+            found = candidate;
+            break;
+        }
+        quoteCache[close] = (lineEnd, found);
+        return found;
     }
 
     // In a path with single backslashes, "\n" is a separator and a folder's first letter, not a line break.
