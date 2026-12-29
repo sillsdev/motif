@@ -169,7 +169,8 @@ public static class TrialReadingDelta
             {
                 also?.Invoke(measure.Measured);
                 return CommandOutcome<AlertRead>.Success(measure.Alerts.Value);
-            });
+            },
+            changedOnly: true);
     }
 
     /// <summary>Counts the distinct words that lost a reading copy and still have others.</summary>

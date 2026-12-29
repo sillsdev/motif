@@ -160,12 +160,13 @@ public static class TrialReviewReads
     /// <param name="parserPath">The active parser override, when supplied by the caller.</param>
     public static CommandOutcome<TrialReviewResult> ReadJob(
         string projectPath, string productVersion, string proposal, string job, string? parserPath = null) =>
-        ReadJob(projectPath, productVersion, proposal, job, parserPath, withAlerts: false, static step => step());
+        ReadJob(projectPath, productVersion, proposal, job, parserPath, withAlerts: false, static step => step(), onProgress: null);
 
     // Alerts first, so evidence is decoded before a project is held; only store steps retry.
     private static CommandOutcome<TrialReviewResult> ReadJob(
         string projectPath, string productVersion, string proposal, string job, string? parserPath, bool withAlerts,
-        Func<Func<CommandOutcome<TrialReviewResult>>, CommandOutcome<TrialReviewResult>> storeStep)
+        Func<Func<CommandOutcome<TrialReviewResult>>, CommandOutcome<TrialReviewResult>> storeStep,
+        Action<string>? onProgress)
     {
         using var reads = TrialProjectRead.Begin();
         AlertRead? alerts = null;
@@ -176,7 +177,9 @@ public static class TrialReviewReads
             {
                 var reports = new ReviewReportRepository(database);
                 // Reading a stored report loads the Baseline, so only a missing one is read, and built, here.
-                var built = reports.HasReportForJob(job) ? null : Stored(new TrialReviewCommands(database, parserPath),
+                var hasReport = reports.HasReportForJob(job);
+                if (!hasReport) onProgress?.Invoke("Building Trial report.");
+                var built = hasReport ? null : Stored(new TrialReviewCommands(database, parserPath),
                     ProjectWorkspaceKey.Compute(project), proposal, job);
                 if (built is { Succeeded: false }) return built;
                 reported = reports.HasReportForJob(job);
@@ -185,8 +188,13 @@ public static class TrialReviewReads
                     new TrialJobResult(proposal, job, JobStatus.Completed, null, null));
             }));
             if (!ready.Succeeded) return ready;
-            if (reported) alerts = ProposalTrialReads.AlertsOfJob(projectPath, job);
+            if (reported)
+            {
+                onProgress?.Invoke("Reading Trial Alerts.");
+                alerts = ProposalTrialReads.AlertsOfJob(projectPath, job);
+            }
         }
+        onProgress?.Invoke("Reading Trial report.");
         var answer = storeStep(() => ProjectStoreCommand.Run<TrialReviewResult>(projectPath, productVersion, (database, project) =>
         {
             var commands = new TrialReviewCommands(database, parserPath);
@@ -256,7 +264,8 @@ public static class TrialReviewReads
         using (turn)
             return ReadJob(projectPath, productVersion, proposal, job, parserPath, withAlerts,
                 step => JobWait.RunStoreWithinAsync(step, job, timeout, cancellationToken, startsJob: true)
-                    .GetAwaiter().GetResult());
+                    .GetAwaiter().GetResult(),
+                onProgress);
     }
 
     /// <summary>The words a report's rows name, when the report can list them.</summary>
