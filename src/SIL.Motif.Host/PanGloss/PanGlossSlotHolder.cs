@@ -161,15 +161,20 @@ internal sealed record PanGlossSlotHolder(
         return started is null || (started.Value - ProcessStartUtc).Duration() > StartTolerance;
     }
 
-    /// <summary>One line naming the holder, for a waiter's notice or refusal.</summary>
-    internal string Describe(DateTime nowUtc)
+    /// <summary>How many whole seconds the holder has held the slot as of <paramref name="nowUtc"/>.</summary>
+    internal long HeldSeconds(DateTime nowUtc) => Math.Max(0, (long)(nowUtc - TakenUtc).TotalSeconds);
+
+    /// <summary>The holder's identifying fields without its elapsed age.</summary>
+    internal string DescribeIdentity()
     {
-        var held = nowUtc - TakenUtc;
-        var seconds = Math.Max(0, (long)held.TotalSeconds);
         var project = ProjectPath.Length == 0 ? "" : $"project {ProjectPath}, ";
         return string.Create(CultureInfo.InvariantCulture,
-            $"pid {Pid}, {Purpose}, {project}motif {SourceSha}, held {seconds} s");
+            $"pid {Pid}, {Purpose}, {project}motif {SourceSha}");
     }
+
+    /// <summary>One line naming the holder, for a waiter's notice or refusal.</summary>
+    internal string Describe(DateTime nowUtc) =>
+        string.Create(CultureInfo.InvariantCulture, $"{DescribeIdentity()}, held {HeldSeconds(nowUtc)} s");
 
     /// <summary>A project's name: its file name without folders or the FieldWorks extension.</summary>
     internal static string ProjectName(string project)

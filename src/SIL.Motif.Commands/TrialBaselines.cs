@@ -8,6 +8,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Baselines;
+using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
@@ -241,6 +242,7 @@ public static class TrialBaselines
         var dispatched = new List<TrialBeforeDispatch>();
         var beforeStarted = 0L;
         var beforeSeconds = 0.0;
+        var beforeWaitSeconds = 0.0;
         var (secondPassWords, secondPassSeconds) = (0, 0.0);
         var allReused = true;
         var measuredAny = false;
@@ -251,6 +253,8 @@ public static class TrialBaselines
         foreach (var partition in partitions)
         {
             beforeStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+            var partitionWait = new SlotWaitTimer();
+            using var observeBeforeWait = PanGlossSlotWait.ObserveAdmissionWaits(partitionWait.Observe);
             var rowsBefore = partialRows.Count;
             var dispatchedBefore = dispatched.Count;
             var measuredAnyBefore = measuredAny;
@@ -315,7 +319,9 @@ public static class TrialBaselines
                     : CommandOutcome<JobEnqueuedResponse>.Refused(NotStarted(cause, request.FwDataPath, capturing: false));
             }
             sharedParses.Commit();
-            beforeSeconds += System.Diagnostics.Stopwatch.GetElapsedTime(beforeStarted).TotalSeconds;
+            var waitedThisPartition = partitionWait.ElapsedSeconds;
+            beforeWaitSeconds += waitedThisPartition;
+            beforeSeconds += Math.Max(0, System.Diagnostics.Stopwatch.GetElapsedTime(beforeStarted).TotalSeconds - waitedThisPartition);
             allReused &= before.Value!.ReusedEvidence;
             if (before.Value!.SecondPassTime is { } second)
                 (secondPassWords, secondPassSeconds) = (secondPassWords + second.Words, secondPassSeconds + second.Seconds);
@@ -343,6 +349,7 @@ public static class TrialBaselines
                     Reason = parsedAgain },
             BeforeSecondPassPhase = secondPassWords == 0 ? null
                 : new TrialPhase(TrialPhaseNames.SecondPassBefore, Math.Round(secondPassSeconds, 3)) { Words = secondPassWords },
+            BeforeSlotWaitSeconds = beforeWaitSeconds > 0 ? Math.Round(beforeWaitSeconds, 3) : null,
             Words = request.ReviewSnapshot is null ? request.Words : words,
             BaselineAssessmentIds = assessmentIds,
             ReviewBaselines = request.ReviewSnapshot is null ? null : baselines,

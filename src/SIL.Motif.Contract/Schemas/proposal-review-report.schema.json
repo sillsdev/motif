@@ -4396,6 +4396,9 @@
         },
         "beforeParsedAgain": {
           "type": "string"
+        },
+        "parserWaitSeconds": {
+          "type": "number"
         }
       },
       "required": [

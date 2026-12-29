@@ -172,7 +172,7 @@ public static class ProposalTrialReads
         {
             if (produced.Value is not AvailableTrialResult available) return null;
             var times = TrialTimes.Totalled(phases.Recorded(TrialPhaseNames.Refresh), TrialPhaseLog.Since(started), null);
-            return available with { TotalSeconds = times.TotalSeconds, Phases = times.Phases, BeforeParsedAgain = null };
+            return available with { TotalSeconds = times.TotalSeconds, Phases = times.Phases, BeforeParsedAgain = null, ParserWaitSeconds = null };
         }
         var limit = request.Limit ?? ProposalTrialRequest.DefaultLimit;
         (AlertRead Alerts, DeltaFacts? Facts) Alerts()
@@ -409,7 +409,7 @@ public static class ProposalTrialReads
                 ["notMeasured"] = (item["notMeasured"] as JsonArray)?.Count ?? 0,
             }).ToArray());
         var gate = report["gate"] as JsonObject;
-        foreach (var name in (string[])["totalSeconds", "phases", "beforeParsedAgain"])
+        foreach (var name in (string[])["totalSeconds", "phases", "parserWaitSeconds", "beforeParsedAgain"])
             if (whole[name] is { } times) summary[name] = times.DeepClone();
         int Count(JsonNode? node) => node is JsonArray array ? array.Count : 0;
         var openRecorded = report["openWords"] is not null || report["openWaivedWords"] is not null;

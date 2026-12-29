@@ -81,6 +81,9 @@ public sealed record EnqueueTrialRequest(
     /// <summary>The before side's second pass, when it ran one.</summary>
     internal SIL.Motif.Contract.Responses.TrialPhase? BeforeSecondPassPhase { get; init; }
 
+    /// <summary>Non-overlapping seconds the before-side parse waited for a parser or small-lane slot.</summary>
+    internal double? BeforeSlotWaitSeconds { get; init; }
+
     /// <summary>Where the time limit came from when an earlier measurement of this Baseline set it; null when the policy's own limit was used.</summary>
     internal string? AdoptedNetDetail { get; init; }
 

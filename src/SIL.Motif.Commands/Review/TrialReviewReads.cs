@@ -94,6 +94,7 @@ public static class TrialReviewReads
         return CommandOutcome<TrialReviewResult>.Success(available with
         {
             TotalSeconds = times.TotalSeconds, Phases = times.Phases, BeforeParsedAgain = times.BeforeParsedAgain,
+            ParserWaitSeconds = times.ParserWaitSeconds,
         });
     }
 
@@ -106,7 +107,7 @@ public static class TrialReviewReads
         var times = TrialTimes.Totalled(phases, elapsed.TotalSeconds, available.BeforeParsedAgain);
         return CommandOutcome<TrialReviewResult>.Success(available with
         {
-            TotalSeconds = times.TotalSeconds, Phases = times.Phases,
+            TotalSeconds = times.TotalSeconds, Phases = times.Phases, ParserWaitSeconds = times.ParserWaitSeconds,
         });
     }
 

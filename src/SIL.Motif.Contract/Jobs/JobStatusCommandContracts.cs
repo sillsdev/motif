@@ -85,6 +85,10 @@ public sealed record JobStatusResponse
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyOrder(19)] public string? BeforeParsedAgain { get; init; }
 
+    /// <summary>Total non-overlapping seconds the Trial spent waiting for parser or small-lane slots.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyOrder(20)] public double? ParserWaitSeconds { get; init; }
+
     /// <summary>The last word-level progress published by a sequential Trial, if available.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyOrder(11)] public TrialWordProgress? TrialProgress { get; init; }

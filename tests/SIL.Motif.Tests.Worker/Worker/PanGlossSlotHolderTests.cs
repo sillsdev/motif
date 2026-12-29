@@ -70,6 +70,23 @@ public sealed class PanGlossSlotHolderTests : IDisposable
     }
 
     [Fact]
+    public void WaitNoticePrintsWaiterElapsedAlongsideHolderAge()
+    {
+        var holder = Holder();
+        var line = SlotWaitReporter.NoticeText(holder, holder.TakenUtc.AddSeconds(376),
+            PanGlossJobClass.Small, TimeSpan.FromSeconds(332));
+
+        Assert.Contains("waited 332 s (holder running 376 s)", line);
+        Assert.Contains("pid 4242", line);
+        Assert.DoesNotContain("held 376 s", line);
+
+        var unknown = SlotWaitReporter.NoticeText(null, holder.TakenUtc,
+            PanGlossJobClass.Diagnostic, TimeSpan.FromSeconds(12));
+        Assert.Contains("diagnostic PanGloss parser lane", unknown);
+        Assert.Contains("waited 12 s", unknown);
+    }
+
+    [Fact]
     public void ARecordForADeadProcessIsStale()
     {
         Holder().Write(RecordPath);
