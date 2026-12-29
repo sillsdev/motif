@@ -41,6 +41,46 @@ public sealed class DeclaredRetargetScaleTests
         Assert.Equal(scanned, declared.ByAnalysis.Keys.Order(StringComparer.Ordinal));
     }
 
+    [Fact]
+    public void AnAnalysisNamedAnywhereInAnotherOperationIsLeftOut()
+    {
+        var (retargets, places) = Retargeting(analyses: 12);
+        var only = retargets.Where(operation => operation.Kind == AllomorphRetargetOperationKinds.SetBundleMorph).ToArray();
+        var named = places.Values.Select(place => place.Analysis).Take(9).ToArray();
+        JsonElement Holding(CanonicalId id) => JsonSerializer.SerializeToElement(new { nested = new[] { id.Value } });
+        OperationEnvelope Other(CanonicalId? entity = null, CanonicalId? target = null, JsonElement? after = null,
+            Placement? placement = null, CanonicalId? depends = null, CanonicalId? storage = null,
+            string? rationale = null, JsonElement? extensions = null, JsonElement? provenance = null) =>
+            new(CanonicalId.Mint(), LexicalSenseOperationKinds.SetGloss, entity, target, after, placement,
+                depends is { } edge ? [new OperationDependency(edge)] : null, storage, rationale, null,
+                provenance is { } item ? [item] : null, extensions);
+        OperationEnvelope[] others =
+        [
+            Other(entity: named[0]), Other(target: named[1]), Other(after: Holding(named[2])),
+            Other(placement: new Placement(named[3], null)), Other(depends: named[4]), Other(storage: named[5]),
+            Other(rationale: "see " + named[6].Value), Other(extensions: Holding(named[7])),
+            Other(provenance: Holding(named[8])),
+        ];
+
+        var declared = ProposalRetargets.From([.. only, .. others], places.GetValueOrDefault);
+
+        Assert.Equal(places.Values.Select(place => place.Analysis.Value).Except(named.Select(id => id.Value))
+            .Order(StringComparer.Ordinal), declared.ByAnalysis.Keys.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void PlacingRetargetsDoesNotSerializeEveryOtherOperation()
+    {
+        var (operations, places) = Retargeting(analyses: 2_000);
+        var others = operations.Where(operation => operation.Kind != AllomorphRetargetOperationKinds.SetBundleMorph).ToArray();
+
+        var placing = WorkBudget.Measure(() => ProposalRetargets.From(others, places.GetValueOrDefault)).AllocatedBytes;
+        var serializing = WorkBudget.Measure(() => Text(others)).AllocatedBytes;
+
+        Assert.True(placing * 2 < serializing,
+            $"placing allocated {placing:N0} bytes, serializing the same operations {serializing:N0}.");
+    }
+
     private static IReadOnlyList<string> Text(IEnumerable<OperationEnvelope> operations) =>
         operations.Select(operation => JsonSerializer.Serialize(operation, MotifJson.CreateOptions())).ToArray();
 

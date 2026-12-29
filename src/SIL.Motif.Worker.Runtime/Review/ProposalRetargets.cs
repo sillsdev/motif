@@ -86,10 +86,37 @@ internal static class ProposalRetargets
         return found;
     }
 
+    // Each place an operation can name an id, as it stands: serializing whole operations takes seconds.
     private static IReadOnlyList<string> Describe(IEnumerable<OperationEnvelope> operations)
     {
-        var options = SIL.Motif.Contract.MotifJson.CreateOptions();
-        return operations.Select(operation => JsonSerializer.Serialize(operation, options)).ToArray();
+        var texts = new List<string>();
+        foreach (var operation in operations)
+        {
+            Add(operation.OperationId);
+            Add(operation.EntityId);
+            Add(operation.Target);
+            Add(operation.StorageIdOverride);
+            Add(operation.Placement?.After);
+            Add(operation.Placement?.Before);
+            foreach (var edge in operation.DependsOn) Add(edge.OperationId);
+            if (operation.Rationale is { } rationale) texts.Add(rationale);
+            if (operation.After is { } after) texts.Add(Text(after));
+            if (operation.Extensions is { } extensions) texts.Add(Text(extensions));
+            foreach (var item in operation.Provenance) texts.Add(Text(item));
+        }
+        return texts;
+
+        void Add(CanonicalId? id)
+        {
+            if (id is { } named) texts.Add(named.Value);
+        }
+    }
+
+    // An escaped character could hide an id, so such a value is written again the plain way.
+    private static string Text(JsonElement element)
+    {
+        var raw = element.GetRawText();
+        return raw.Contains('\\') ? JsonSerializer.Serialize(element) : raw;
     }
 
     private static bool IsRetarget(OperationEnvelope operation) =>
