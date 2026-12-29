@@ -1046,6 +1046,60 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
     }
 
     [Fact]
+    public void RefreshWithExpectLostReadingClearsUndeclaredPartialLossesCount()
+    {
+        using var fixture = new SqliteProjectFixture();
+        var proposal = PublishGold(fixture.Project, Word("one", [1, 2], [1]), Word("two", [3, 2], [3]));
+        var first = ReadHeld(fixture.Project, proposal);
+        Assert.NotEqual(TrialGateState.Green, first.Report.Gate!.State);
+        Assert.Equal(2, first.Report.Losses!.PartialLosses!.WordCount);
+        Assert.Equal(2, first.Report.Losses!.PartialLosses!.UndeclaredWordCount);
+
+        var cause = Assert.Single(Holding(first));
+        var file = Path.Combine(fixture.Root, "lost.txt");
+        File.WriteAllLines(file, [cause.DeclarationLine("retired affix")]);
+
+        var refreshed = ProposalTrialReads.Run(
+            new ProposalTrialRequest(fixture.Project, proposal, RefreshReport: true, ExpectLostReading: file), TestActors.Person);
+
+        Assert.True(refreshed.Succeeded, refreshed.Refusal?.Message);
+        using var doc = System.Text.Json.JsonDocument.Parse(refreshed.Value!.Json);
+        var gate = doc.RootElement.GetProperty("gate");
+        var counts = doc.RootElement.GetProperty("counts");
+        Assert.Equal("green", gate.GetProperty("state").GetString());
+        Assert.Equal(2, counts.GetProperty("partialLosses").GetInt64());
+        Assert.Equal(0, counts.GetProperty("undeclaredPartialLosses").GetInt64());
+        var report = ReadHeld(fixture.Project, proposal);
+        Assert.Equal(2, report.Report.Losses!.PartialLosses!.WordCount);
+        Assert.Equal(0, report.Report.Losses!.PartialLosses!.UndeclaredWordCount);
+    }
+
+    [Fact]
+    public void RefreshWithPartialExpectLostReadingKeepsPartiallyWaivedWordUndeclared()
+    {
+        using var fixture = new SqliteProjectFixture();
+        var proposal = PublishGold(fixture.Project, Word("one", [1, 2, 3], [1]));
+        var first = ReadHeld(fixture.Project, proposal);
+        Assert.Equal(2, Holding(first).Length);
+        Assert.Equal(1, first.Report.Losses!.PartialLosses!.WordCount);
+        Assert.Equal(1, first.Report.Losses!.PartialLosses!.UndeclaredWordCount);
+
+        var file = Path.Combine(fixture.Root, "lost.txt");
+        File.WriteAllLines(file, [Holding(first)[0].DeclarationLine("only one cause waived")]);
+
+        var refreshed = ProposalTrialReads.Run(
+            new ProposalTrialRequest(fixture.Project, proposal, RefreshReport: true, ExpectLostReading: file), TestActors.Person);
+
+        Assert.True(refreshed.Succeeded, refreshed.Refusal?.Message);
+        using var doc = System.Text.Json.JsonDocument.Parse(refreshed.Value!.Json);
+        var gate = doc.RootElement.GetProperty("gate");
+        var counts = doc.RootElement.GetProperty("counts");
+        Assert.NotEqual("green", gate.GetProperty("state").GetString());
+        Assert.Equal(1, counts.GetProperty("partialLosses").GetInt64());
+        Assert.Equal(1, counts.GetProperty("undeclaredPartialLosses").GetInt64());
+    }
+
+    [Fact]
     public void ALineThatNamesNoCauseIsRefused()
     {
         using var fixture = new SqliteProjectFixture();

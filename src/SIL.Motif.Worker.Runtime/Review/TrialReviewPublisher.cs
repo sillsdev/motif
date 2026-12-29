@@ -41,10 +41,13 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
     /// <summary>Runs between building a report and storing it, so a test can publish in that window.</summary>
     internal static readonly AsyncLocal<Action?> BeforeStoringForTests = new();
 
-    private const string Algorithm = "review-v7";
+    private const string Algorithm = "review-v8";
 
     /// <summary>Lets a test publish as an earlier counting rule did.</summary>
     internal static readonly AsyncLocal<string?> AlgorithmForTests = new();
+
+    /// <summary>When true, disables the fast declaration-only refresh path so parity tests can compare against a full publish.</summary>
+    internal static readonly AsyncLocal<bool> DisableFastRefreshForTests = new();
     private readonly MotifDatabase _database = database ?? throw new ArgumentNullException(nameof(database));
 
     /// <summary>Where the publication's time is recorded, when a caller states it.</summary>
@@ -87,7 +90,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         return reports.ReadPins(id)?.AlgorithmVersion == (AlgorithmForTests.Value ?? Algorithm) ? id : null;
     }
 
-    private async Task<ReviewReportId> BuildAndStoreAsync(ReviewPublishRequest request, TrialReviewLedger? ledger, CancellationToken ct)
+    private async Task<ReviewReportId> BuildAndStoreAsync(ReviewPublishRequest request, TrialReviewLedger? ledger, CancellationToken ct,
+        bool allowFastRefresh = true)
     {
         var mark = System.Diagnostics.Stopwatch.GetTimestamp();
         void Timed(string phase)
@@ -107,31 +111,35 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             throw new InvalidDataException("The captured review scope does not match its Trial.");
         if (ledger is not null && (ledger.JobId != job.JobId || ledger.Inputs != reference))
             throw new InvalidDataException("The Trial review ledger does not match its job.");
-        ledger ??= TrialReviewEvidence.BuildFromStore(_database, job.JobId) ?? throw new InvalidDataException("The Trial evidence is missing.");
-        var before = Index(ledger.Before);
-        var after = Index(ledger.After);
-        var retargets = ProposalRetargets.ReadBaseline(artifact.BaselineFile, proposal);
-        var accumulator = new ReviewSummaryAccumulator(inputs.Sets, inputs.Cases);
-        var identity = new ReviewWordIdentity(inputs.Cases.Select(item => (item.Word, item.WritingSystemId)));
-        var parsimony = TrialReviewParsimony.Read(job);
-        var hasWarnings = ledger.BeforeWarnings is not null && ledger.AfterWarnings is not null;
-        var warningDelta = hasWarnings ? ReviewFindingComparison.Compare(new ReviewFindingInputs(
-            ledger.BeforeWarnings!.Select(ReviewDiagnosticIdentity.FromGrammarWarning).ToArray(),
-            ledger.AfterWarnings!.Select(ReviewDiagnosticIdentity.FromGrammarWarning).ToArray(), null, null)) : null;
-        if (warningDelta is not null || parsimony is not null)
-            accumulator.SetFindings(new ReviewFindingDelta(warningDelta?.AddedWarnings ?? [], warningDelta?.RemovedWarnings ?? [],
-                parsimony?.Findings.Measures ?? [],
-                (warningDelta?.Limitations.Where(code => code != "parsimony-unavailable") ?? ["warnings-unavailable"])
-                    .Concat(parsimony?.Findings.Limitations.Where(code => code != "warnings-unavailable") ?? ["parsimony-unavailable"])
-                    .Distinct(StringComparer.Ordinal).ToArray()));
-        var afterAssessmentIds = AfterAssessments(job.ResultJson).Distinct(StringComparer.Ordinal).ToArray();
-        var isDeltaIndexed = afterAssessmentIds.Length > 0;
-        var overlappingLosses = new HashSet<(string Word, string Reading)>();
-        var negativeSets = new HashSet<string>(StringComparer.Ordinal);
         var reports = new ReviewReportRepository(_database);
         var combinedFrom = reports.ReadLatestForTrial(job.JobId)?.ReportId;
-        var later = LaterDeclarations.Combine(combinedFrom is not null
-                ? reports.ReadManifest(new ReviewReportId(combinedFrom))?.Summary.LaterDeclarations ?? [] : [],
+        var algorithm = AlgorithmForTests.Value ?? Algorithm;
+        var afterAssessmentIds = AfterAssessments(job.ResultJson).Distinct(StringComparer.Ordinal).ToArray();
+        var isDeltaIndexed = afterAssessmentIds.Length > 0;
+        var priorManifest = ledger is null && combinedFrom is not null
+            ? reports.ReadManifest(new ReviewReportId(combinedFrom)) : null;
+        var priorMeta = priorManifest is { DetailAvailable: true, Provenance: not null }
+            ? reports.ReadStoredCaseKeys(new ReviewReportId(combinedFrom!)) : default;
+        var fastRefresh = allowFastRefresh
+            && !DisableFastRefreshForTests.Value
+            && ledger is null
+            && combinedFrom is not null
+            && priorManifest is { DetailAvailable: true, Provenance: not null }
+            && priorMeta.IsDeltaIndexed
+            && priorMeta.DetailAvailable
+            && isDeltaIndexed
+            && priorManifest.Summary.Pins.AlgorithmVersion == algorithm
+            && priorManifest.Summary.Pins.TrialJobId == job.JobId
+            && priorManifest.Summary.Pins.EvidenceManifestDigest == inputs.EvidenceManifestDigest
+            && priorManifest.Summary.OpenWords is not null
+            && priorManifest.Summary.Losses?.PartialLosses is not null
+            && input.ReviewBeforeStopCode is null
+            && input.ReviewBeforePartial is null
+            && (artifact.BaselineFile is null || !File.Exists(artifact.BaselineFile))
+            && !(inputs.DeclaredGate is not null &&
+                 priorManifest.Summary.Gate?.Reason?.Contains("rejects every word", StringComparison.Ordinal) == true);
+        var later = LaterDeclarations.Combine(priorManifest?.Summary.LaterDeclarations ?? (combinedFrom is not null
+                ? reports.ReadManifest(new ReviewReportId(combinedFrom))?.Summary.LaterDeclarations ?? [] : []),
             input, request, inputs.Cases.Select(item => item.Word));
         var cappedWords = LaterDeclarations.Words((input.ExpectedCapped ?? [])
             .Concat(LaterDeclarations.Lines(later, TrialDeclarationKinds.ExpectedCapped)));
@@ -143,11 +151,16 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var unread = new SortedSet<string>(StringComparer.Ordinal);
         var unjudgedOpen = new SortedSet<string>(StringComparer.Ordinal);
         var openButRead = new SortedSet<string>(StringComparer.Ordinal);
-        var merges = EntryMergeMap.From((string.IsNullOrWhiteSpace(job.ResultJson) ? null
-            : TrialJobHandler.TryParseCompletionReview(job.ResultJson)?.ReviewEntryMerges) ?? ledger.EntryMerges ?? []);
-        var named = new TrialGateEvidence(cappedWords,
-            (input.ExpectedGain ?? []).Select(line => line.Split('\t', 2)[0].Trim()))
-        { Merges = merges };
+        var completion = string.IsNullOrWhiteSpace(job.ResultJson) ? null : TrialJobHandler.TryParseCompletionReview(job.ResultJson);
+        var beforeAssessmentIds = (input.BaselineAssessmentIds ?? []).Concat(input.ReviewBaselines?.SelectMany(part => part.AssessmentIds) ?? [])
+            .Distinct(StringComparer.Ordinal).ToArray();
+        var repository = new AssessmentRepository(_database);
+        var assessments = repository;
+        var (_, partitionsBefore) = TrialReviewEvidence.ResolvePartitions(input.ReviewBaselines,
+            static p => p.WritingSystemId, static p => (IReadOnlyList<string>)p.AssessmentIds, beforeAssessmentIds);
+        var (_, partitionsAfter) = TrialReviewEvidence.ResolvePartitions(completion?.ReviewAfter,
+            static p => p.WritingSystemId, static p => (IReadOnlyList<string>)p.AssessmentIds, afterAssessmentIds);
+        var parsimony = TrialReviewParsimony.Read(job);
         var excuses = new PatternExcuses(_database, job.ProjectKey, Reads);
         // Later lines excuse a word only when the evidence shows a planned removal.
         var startLosses = (input.ExpectedLosses ?? []).Distinct(StringComparer.Ordinal).ToArray();
@@ -178,22 +191,88 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var unmatchableAssertionKeys = inputs.Cases
             .Where(item => item.Assertions.Count > 0 && string.IsNullOrWhiteSpace(item.WritingSystemId))
             .Select(item => item.CaseKey).ToHashSet(StringComparer.Ordinal);
-        var beforeAssessmentIds = (input.BaselineAssessmentIds ?? []).Concat(input.ReviewBaselines?.SelectMany(part => part.AssessmentIds) ?? [])
-            .Distinct(StringComparer.Ordinal).ToArray();
-        var assessments = new AssessmentRepository(_database);
-        var completion = string.IsNullOrWhiteSpace(job.ResultJson) ? null : TrialJobHandler.TryParseCompletionReview(job.ResultJson);
-        var (_, beforeDispatchedSet) = TrialReviewEvidence.ReadBeforeDispatches(_database, input.ReviewBeforeDispatches);
-        var repository = new AssessmentRepository(_database);
-        var beforeIdsArr = beforeAssessmentIds.ToArray();
-        var afterIdsArr = afterAssessmentIds.ToArray();
-        var (_, partitionsBefore) = TrialReviewEvidence.ResolvePartitions(input.ReviewBaselines,
-            static p => p.WritingSystemId, static p => (IReadOnlyList<string>)p.AssessmentIds, beforeIdsArr);
-        var (_, partitionsAfter) = TrialReviewEvidence.ResolvePartitions(completion?.ReviewAfter,
-            static p => p.WritingSystemId, static p => (IReadOnlyList<string>)p.AssessmentIds, afterIdsArr);
-        var workPairs = ParserWorkSum.Pair(repository, partitionsBefore, partitionsAfter,
-            inputs.Cases.Select(item => (item.WritingSystemId, item.Word)));
-        var work = ParserWorkSum.Of(workPairs.Select(pair => (pair.Key.Word, pair.Value.Before, pair.Value.After)));
-        accumulator.SetWork(work);
+
+        IReadOnlyList<ReviewPlannedCase> casesToProcess;
+        Dictionary<string, TrialReviewObservation> before;
+        Dictionary<string, TrialReviewObservation> after;
+        ReviewSummaryAccumulator? accumulator = null;
+        EntryMergeMap merges;
+        DeclaredRetargets? retargets;
+        bool hasWarnings = false;
+        IReadOnlyList<ReviewSectionItem>? warningRows = null;
+        Dictionary<(string? WritingSystemId, string Word), (ParserWorkSum.Side? Before, ParserWorkSum.Side? After)>? workPairs = null;
+        ParserWorkChange? work = null;
+        var negativeSets = new HashSet<string>(StringComparer.Ordinal);
+        ReviewPlannedCase[]? subsetList = null;
+        if (fastRefresh)
+        {
+            var subset = inputs.Cases.Where(item =>
+                priorMeta.CaseKeys.Contains(item.CaseKey) ||
+                explicitWords.Contains(item.Word) ||
+                unmatchableAssertionKeys.Contains(item.CaseKey)).ToList();
+            if (inputs.DeclaredGate is { WordSets.Count: > 0 } declaredGate)
+            {
+                // Include one non-subset case per declared set so unchanged sets still prove themselves without a full scan.
+                var subsetKeysSoFar = subset.Select(item => item.CaseKey).ToHashSet(StringComparer.Ordinal);
+                foreach (var pin in declaredGate.WordSets)
+                {
+                    var probe = inputs.Cases.FirstOrDefault(item =>
+                        !subsetKeysSoFar.Contains(item.CaseKey) &&
+                        item.Memberships.Any(m => m.SetId == pin.Id));
+                    if (probe is not null && subsetKeysSoFar.Add(probe.CaseKey))
+                        subset.Add(probe);
+                }
+            }
+            subsetList = subset.ToArray();
+        }
+        if (fastRefresh)
+        {
+            casesToProcess = subsetList!;
+            var subsetKeys = subsetList!.Select(item => item.CaseKey).ToHashSet(StringComparer.Ordinal);
+            var beforeParts = (input.ReviewBaselines ?? []).Select(p => (p.WritingSystemId, (IReadOnlyList<string>?)p.CaseKeys, (IReadOnlyList<string>)p.AssessmentIds));
+            var afterParts = (completion?.ReviewAfter ?? []).Select(p => (p.WritingSystemId, (IReadOnlyList<string>?)p.CaseKeys, (IReadOnlyList<string>)p.AssessmentIds));
+            before = LoadSubsetObservations(repository, inputs, subsetKeys, beforeParts);
+            after = LoadSubsetObservations(repository, inputs, subsetKeys, afterParts);
+            merges = EntryMergeMap.From(completion?.ReviewEntryMerges ?? priorManifest!.Provenance?.EntryMerges ?? []);
+            retargets = ProposalRetargets.ReadBaseline(artifact.BaselineFile, proposal);
+            foreach (var openWord in priorManifest!.Summary.OpenWords!) unread.Add(openWord);
+            foreach (var waivedLine in priorManifest.Summary.OpenWaivedWords ?? [])
+            {
+                var tab = waivedLine.IndexOf('\t');
+                unread.Add(tab >= 0 ? waivedLine[..tab] : waivedLine);
+            }
+        }
+        else
+        {
+            ledger ??= TrialReviewEvidence.BuildFromStore(_database, job.JobId) ?? throw new InvalidDataException("The Trial evidence is missing.");
+            before = Index(ledger.Before);
+            after = Index(ledger.After);
+            retargets = ProposalRetargets.ReadBaseline(artifact.BaselineFile, proposal);
+            merges = EntryMergeMap.From((string.IsNullOrWhiteSpace(job.ResultJson) ? null
+                : completion?.ReviewEntryMerges) ?? ledger.EntryMerges ?? []);
+            accumulator = new ReviewSummaryAccumulator(inputs.Sets, inputs.Cases);
+            hasWarnings = ledger.BeforeWarnings is not null && ledger.AfterWarnings is not null;
+            var warningDelta = hasWarnings ? ReviewFindingComparison.Compare(new ReviewFindingInputs(
+                ledger.BeforeWarnings!.Select(ReviewDiagnosticIdentity.FromGrammarWarning).ToArray(),
+                ledger.AfterWarnings!.Select(ReviewDiagnosticIdentity.FromGrammarWarning).ToArray(), null, null)) : null;
+            if (warningDelta is not null || parsimony is not null)
+                accumulator.SetFindings(new ReviewFindingDelta(warningDelta?.AddedWarnings ?? [], warningDelta?.RemovedWarnings ?? [],
+                    parsimony?.Findings.Measures ?? [],
+                    (warningDelta?.Limitations.Where(code => code != "parsimony-unavailable") ?? ["warnings-unavailable"])
+                        .Concat(parsimony?.Findings.Limitations.Where(code => code != "parsimony-unavailable") ?? ["parsimony-unavailable"])
+                        .Distinct(StringComparer.Ordinal).ToArray()));
+            workPairs = ParserWorkSum.Pair(repository, partitionsBefore, partitionsAfter,
+                inputs.Cases.Select(item => (item.WritingSystemId, item.Word)));
+            work = ParserWorkSum.Of(workPairs.Select(pair => (pair.Key.Word, pair.Value.Before, pair.Value.After)));
+            accumulator.SetWork(work);
+            casesToProcess = inputs.Cases;
+            warningRows = hasWarnings ? WarningRows(ledger.BeforeWarnings!, ledger.AfterWarnings!) : null;
+        }
+        var identity = new ReviewWordIdentity(inputs.Cases.Select(item => (item.Word, item.WritingSystemId)));
+        var overlappingLosses = new HashSet<(string Word, string Reading)>();
+        var named = new TrialGateEvidence(cappedWords,
+            (input.ExpectedGain ?? []).Select(line => line.Split('\t', 2)[0].Trim()))
+        { Merges = merges };
         var beforeLower = repository.ReadLowercaseMappingsByPartition(partitionsBefore);
         var afterLower = repository.ReadLowercaseMappingsByPartition(partitionsAfter);
 
@@ -206,14 +285,14 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             artifact.BeforeExpansionForms?.TryGetValue(caseKey, out var expansion) == true && wrongWords.Contains(expansion) ||
             beforeLower.TryGetValue((writingSystem, word), out var lowerBefore) && lowerBefore.Any(wrongWords.Contains) ||
             afterLower.TryGetValue((writingSystem, word), out var lowerAfter) && lowerAfter.Any(wrongWords.Contains);
-        var unmeasuredBefore = inputs.Cases.Where(item =>
+        var unmeasuredBefore = casesToProcess.Where(item =>
             JudgedByAWrongRow(item.CaseKey, item.WritingSystemId, item.Word) &&
             (explicitWords.Contains(item.Word) || item.Assertions.Count > 0 || item.Memberships.Any(member =>
                 member.Role is "regression" or "negative" || required?.Contains(member.SetId) == true))).ToArray();
         foreach (var item in unmeasuredBefore) before.Remove(item.CaseKey);
 
         var extraFormsNeeded = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-        foreach (var item in inputs.Cases)
+        foreach (var item in casesToProcess)
         {
             var wsKey = item.WritingSystemId ?? "";
             void Need(string f)
@@ -357,14 +436,16 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 casings[id] = casing = LowercasePass.ForTag(writingSystem);
             return casing.LowercaseOf(word) is not null;
         }
+        var materialCases = new List<ReviewCaseDelta>();
         var materialEstimateBytes = 0L;
         var measuredCount = 0;
         var parsedBeforeCount = 0;
         var goldParsedBeforeCount = 0;
-        foreach (var item in Classify(inputs, before, after, retargets, merges).Select(item => WithStops(WithTwins(item))))
+        foreach (var rawItem in Classify(casesToProcess, before, after, retargets, merges, skipUnchangedReadings: isDeltaIndexed).Select(item => WithStops(WithTwins(item))))
         {
+            var item = rawItem;
             ct.ThrowIfCancellationRequested();
-            accumulator.Add(item);
+            accumulator?.Add(item);
             if (item.Changed == true) changedWords.Add(item.Word);
             // A canary word the Baseline could not parse is not held: a gain there is no hold on its own.
             if (item.Changed != false && item.Before.Parsed == true &&
@@ -372,7 +453,21 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 (item.Changed == true ? changedCanary : uncomparableCanary).Add(item.Word);
             var isExplicit = explicitWords.Contains(item.Word) || unmatchableAssertionKeys.Contains(item.CaseKey);
             if (isExplicit) explicitCaseKeys.Add(item.CaseKey);
-            if (isExplicit || ReviewReportRepository.IsMaterialCase(item, null))
+            var isMaterial = isExplicit || ReviewReportRepository.IsMaterialCase(item, null);
+            var beforeObs = before.GetValueOrDefault(item.CaseKey);
+            var afterObs = after.GetValueOrDefault(item.CaseKey);
+            var sameCompleteNonEmpty = isDeltaIndexed && item.Readings is null && SameCompleteNonEmptyObservations(beforeObs, afterObs);
+            if (isMaterial && item.Readings is null && ReadingsCaptured(beforeObs) && ReadingsCaptured(afterObs) &&
+                (beforeObs?.Morphology is not null || afterObs?.Morphology is not null))
+            {
+                item = item with
+                {
+                    Readings = Readings(item.Assertions, beforeObs, Side.Before)
+                        .Concat(Readings(item.Assertions, afterObs, Side.After)).ToArray(),
+                };
+            }
+            if (!isDeltaIndexed || isMaterial) materialCases.Add(item);
+            if (isMaterial)
             {
                 var readingsCount = !isDeltaIndexed || ReviewReportRepository.ShouldPersistReadingEvents(item)
                     ? item.Readings?.Count ?? 0 : 0;
@@ -391,8 +486,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                     item.Memberships.Any(m => required is null ? m.Role == "regression" : required.Contains(m.SetId)))
                     goldParsedBeforeCount++;
             }
-            named.Add(item, required, LostSides(item),
-                () => excuses.For(item.Word, item.CaseKey, after.GetValueOrDefault(item.CaseKey)?.Morphology));
+            named.Add(item, required, sameCompleteNonEmpty ? null : LostSides(item),
+                () => excuses.For(item.Word, item.CaseKey, afterObs?.Morphology));
             // A word meant to parse that has no reading in either spelling; a lost reading is judged as a loss.
             var meantToParse = TrialGateEvidence.MeantToParse(item);
             var declaredAsOpen = declaredOpen.ContainsKey(item.Word.Normalize(System.Text.NormalizationForm.FormC));
@@ -417,12 +512,12 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                     }
                 }
             }
-            var beforeMorph = before.GetValueOrDefault(item.CaseKey)?.Judged;
-            var afterMorph = after.GetValueOrDefault(item.CaseKey)?.Judged;
+            var beforeMorph = beforeObs?.Judged;
+            var afterMorph = afterObs?.Judged;
             retirement.Add(item, beforeMorph, afterMorph);
-            partialLosses.Add(item, beforeMorph, afterMorph);
-            var beforeRejected = Rejected(before.GetValueOrDefault(item.CaseKey));
-            var afterRejected = Rejected(after.GetValueOrDefault(item.CaseKey));
+            if (!sameCompleteNonEmpty) partialLosses.Add(item, beforeMorph, afterMorph);
+            var beforeRejected = Rejected(beforeObs);
+            var afterRejected = Rejected(afterObs);
             var rejectedBoth = beforeRejected && afterRejected;
             var negative = item.Memberships.Any(member => member.Role == "negative");
             var negativeOnly = ReviewCaseClassifier.IsNegativeOnly(item);
@@ -465,16 +560,18 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 }
             }
         }
-        var facts = accumulator.Snapshot();
+        var facts = accumulator?.Snapshot();
+        if (fastRefresh && inputs.DeclaredGate is { WordSets.Count: > 0 } declaredGateCheck &&
+            declaredGateCheck.WordSets.Any(pin => !provingSets.Contains(pin.Id)))
+            return await BuildAndStoreAsync(request, ledger, ct, allowFastRefresh: false).ConfigureAwait(false);
         // Each later declaration, with who made it and when, is part of what the report was built from.
         var declaredLines = declaredAfter.Select(item => item.Line).Order(StringComparer.Ordinal).ToArray();
-        var algorithm = AlgorithmForTests.Value ?? Algorithm;
         Timed(TrialPhaseNames.Classify);
         string digest;
         using (var hashing = new HashingCountingStream())
         {
             JsonSerializer.Serialize(hashing, new { input = reference.Sha256, job.JobId,
-                job.InputJson, job.ResultJson, ledger, parsimony = parsimony?.ResultDigest, algorithm },
+                job.InputJson, job.ResultJson, parsimony = parsimony?.ResultDigest, algorithm },
                 MotifJson.CreateOptions());
             foreach (var item in later.OrderBy(item => item.Kind, StringComparer.Ordinal))
                 hashing.Write(System.Text.Encoding.UTF8.GetBytes("\n" + item.Kind + ":" + item.DeclaredBy + "\t" + item.DeclaredUtc +
@@ -488,91 +585,114 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             digest = "sha256:" + Convert.ToHexStringLower(hashing.GetHashAndReset());
         }
         Timed(TrialPhaseNames.Digest);
-        var checkpoints = new[]
+        ReportPins pins;
+        ReviewSummary summary;
+        List<Limitation> limitations;
+        FlagEvidence[] evidence;
+        if (fastRefresh)
         {
-            Checkpoint(assessments, Side.Before, beforeAssessmentIds, input, inputs.ScopeDigest),
-            Checkpoint(assessments, Side.After, afterAssessmentIds, input, inputs.ScopeDigest),
-        };
-        var dryRun = ReadDryRun(job.JobId, job.DryRunJson, IntentDigest.Compute(proposal));
-        var pins = new ReportPins(inputs.ProjectKey, inputs.ProposalId, null, IntentDigest.Compute(proposal), input.ReviewRevision,
-            (input.Prerequisites ?? []).Select(item => new PrerequisitePin(item.ProposalId, item.IntentDigest)).ToArray(),
-            job.JobId, baseline, new CandidatePin(job.JobId, ledger.CandidateFileDigest, null), dryRun.Found?.Pin, checkpoints, inputs.Sets.Count,
-            Digest(inputs.Sets), Digest(inputs.Cases.Select(item => item.Assertions)), new WarningCheckPins(null, null),
-            parsimony?.Pins ?? [], inputs.EvidenceManifestDigest, algorithm);
-        var parseCost = ParseCostBuilder.Build(work, workPairs,
-            ParserWorkSum.WorkCap(repository, partitionsBefore), ParserWorkSum.WorkCap(repository, partitionsAfter));
-        var warningRows = hasWarnings ? WarningRows(ledger.BeforeWarnings!, ledger.AfterWarnings!) : null;
-        var summary = BuildSummary(facts, inputs, ledger, overlappingLosses.Count, negativeSets.Order(StringComparer.Ordinal).ToArray(), hasWarnings, warningRows)
-            with { Gains = BuildGains(facts, inputs, proposal.Operations, unmeasuredCases), SameShapes = BuildSameShapes(inputs, proposal.Operations), GdrSync = ClaimsTouched(ledger, changedWords, proposal.ProposalId.Value), ShadowedAlternates = ledger.ShadowedAlternates,
-                ParseCost = parseCost.PairedWords == 0 && parseCost.Rows.Count == 0 ? null : parseCost };
-        if (dryRun.Found is { } found)
-            summary = summary with
+            pins = priorManifest!.Summary.Pins;
+            summary = priorManifest.Summary.Summary;
+            evidence = [.. priorManifest.Summary.FlagEvidence];
+            limitations = priorManifest.Summary.Limitations
+                .Where(item => item.Code is not (AmbiguityPatternRule.PatternsUnavailable or TrialGateEvaluation.HoldIdentityUnavailable))
+                .ToList();
+            var undecided = named.HoldUndecidedWords;
+            if (undecided.Count > 0)
+                limitations.Add(new Limitation(TrialGateEvaluation.HoldIdentityUnavailable, ["wordforms"],
+                    TrialGateEvaluation.IdentityUnavailableReason(undecided), undecided));
+            if (excuses.Unavailable)
+                limitations.Add(new Limitation(AmbiguityPatternRule.PatternsUnavailable, ["wordforms"],
+                    "The Baseline's ambiguity patterns or the project's opinions could not be read, so every double stays held.", []));
+            summary = summary with { Incomplete = summary.Incomplete with { EvidenceGapCount = limitations.Count } };
+        }
+        else
+        {
+            var checkpoints = new[]
             {
-                Effects = new EffectsSummary(found.Count, true),
-                WordsInNoText = InNoTextLine(found.WordsInNoText),
+                Checkpoint(assessments, Side.Before, beforeAssessmentIds, input, inputs.ScopeDigest),
+                Checkpoint(assessments, Side.After, afterAssessmentIds, input, inputs.ScopeDigest),
             };
+            var dryRun = ReadDryRun(job.JobId, job.DryRunJson, IntentDigest.Compute(proposal));
+            pins = new ReportPins(inputs.ProjectKey, inputs.ProposalId, null, IntentDigest.Compute(proposal), input.ReviewRevision,
+                (input.Prerequisites ?? []).Select(item => new PrerequisitePin(item.ProposalId, item.IntentDigest)).ToArray(),
+                job.JobId, baseline, new CandidatePin(job.JobId, ledger!.CandidateFileDigest, null), dryRun.Found?.Pin, checkpoints, inputs.Sets.Count,
+                Digest(inputs.Sets), Digest(inputs.Cases.Select(item => item.Assertions)), new WarningCheckPins(null, null),
+                parsimony?.Pins ?? [], inputs.EvidenceManifestDigest, algorithm);
+            var parseCost = ParseCostBuilder.Build(work!, workPairs!,
+                ParserWorkSum.WorkCap(repository, partitionsBefore), ParserWorkSum.WorkCap(repository, partitionsAfter));
+            summary = BuildSummary(facts!, inputs, ledger, overlappingLosses.Count, negativeSets.Order(StringComparer.Ordinal).ToArray(), hasWarnings, warningRows)
+                with { Gains = BuildGains(facts!, inputs, proposal.Operations, unmeasuredCases), SameShapes = BuildSameShapes(inputs, proposal.Operations), GdrSync = ClaimsTouched(ledger, changedWords, proposal.ProposalId.Value), ShadowedAlternates = ledger.ShadowedAlternates,
+                    ParseCost = parseCost.PairedWords == 0 && parseCost.Rows.Count == 0 ? null : parseCost };
+            if (dryRun.Found is { } found)
+                summary = summary with
+                {
+                    Effects = new EffectsSummary(found.Count, true),
+                    WordsInNoText = InNoTextLine(found.WordsInNoText),
+                };
+            limitations = facts!.Limitations.Select(code => new Limitation(code,
+                code == "negative-context-unavailable" ? ["negative-controls"] :
+                code == "expectation-identity-unavailable" ? ["wordforms", "controls"] :
+                code == ReviewCaseClassifier.ReadingIdentityUnavailable ? ["wordforms"] :
+                code == ReviewCaseClassifier.NegativePositiveConflict ? ["wordforms", "negative-controls"] : [],
+                code == ReviewCaseClassifier.NegativePositiveConflict
+                    ? "A word belongs to both a negative set and a positive or approved expectation; if it stops parsing, it is held as a loss instead of counted as a rejected negative."
+                    : code,
+                code == ReviewCaseClassifier.NegativePositiveConflict ? facts.NegativePositiveConflictWords : [])).ToList();
+            // An undecided hold is not waivable; the limitation names its words and what clears it.
+            var undecided = named.HoldUndecidedWords;
+            if (undecided.Count > 0)
+                limitations.Add(new Limitation(TrialGateEvaluation.HoldIdentityUnavailable, ["wordforms"],
+                    TrialGateEvaluation.IdentityUnavailableReason(undecided), undecided));
+            if (excuses.Unavailable)
+                limitations.Add(new Limitation(AmbiguityPatternRule.PatternsUnavailable, ["wordforms"],
+                    "The Baseline's ambiguity patterns or the project's opinions could not be read, so every double stays held.", []));
+            foreach (var code in facts.Findings?.Limitations.Where(code => code is not ("warnings-unavailable" or "parsimony-unavailable")) ?? [])
+                limitations.Add(new Limitation(code, ["warnings", "parsimony"], code, []));
+            if (inputs.OmittedSetIds.Count > 0)
+                limitations.Add(new Limitation("sets-omitted", ["evidence"], "Some configured review sets were omitted.", inputs.OmittedSetIds));
+            if (work!.WordsCompared == 0)
+                limitations.Add(new Limitation("work-unavailable", ["wordforms"],
+                    "No word was searched to the end both before and after, so parser work was not measured and nothing holds on it.", []));
+            if (!hasWarnings)
+                limitations.Add(new Limitation("warnings-unavailable", ["warnings"], "Paired warning evidence is unavailable.", []));
+            if (parsimony is null)
+                limitations.Add(new Limitation("parsimony-unavailable", ["parsimony"], "Paired Parsimony evidence is unavailable.", []));
+            if (dryRun.Found is not null)
+                limitations.Add(new Limitation("effects-detail-unavailable", ["effects"], "The Dry Run effect rows are not retained in this report.", []));
+            if (takenOver is { Warning: { } wrongRows, WrongBaselineWords: { } wrongRowWords })
+                limitations.Add(new Limitation(TrialGateEvaluation.BaselineRowsDisagree, ["wordforms"], wrongRows, wrongRowWords));
+            if (dryRun.Error is { } dryRunError)
+                limitations.Add(new Limitation("dry-run-unreadable", ["effects"], dryRunError, []));
+            summary = summary with { Incomplete = summary.Incomplete with { EvidenceGapCount = limitations.Count } };
+            evidence = Enum.GetValues<ReviewFlagId>().Select(id => new FlagEvidence(id,
+                id == ReviewFlagId.NewWarningsOrParsimony && parsimony is null && !hasWarnings ||
+                    id == ReviewFlagId.ParserWorkIncrease && work.WordsCompared == 0 ? EvidenceState.Unavailable :
+                id == ReviewFlagId.ParserWorkIncrease && work.LeftOut.Total > 0 ? EvidenceState.Partial :
+                id == ReviewFlagId.KnownNonwordsNowAccepted && !inputs.Sets.Any(set => set.Role == "negative") ? EvidenceState.NotConfigured :
+                id == ReviewFlagId.NewWarningsOrParsimony && (parsimony is null || !hasWarnings ||
+                    (facts.Findings?.Limitations.Count ?? 0) > 0) ? EvidenceState.Partial :
+                id == ReviewFlagId.KnownNonwordsNowAccepted &&
+                    (facts.Limitations.Contains("negative-context-unavailable") || facts.Negatives.UnknownWords > 0) ||
+                id is ReviewFlagId.NewWordFailures or ReviewFlagId.ConfirmedReadingsLost &&
+                    facts.Limitations.Contains("expectation-identity-unavailable") ? EvidenceState.Partial :
+                facts.IncompleteCases > 0 && id != ReviewFlagId.ParserWorkIncrease ? EvidenceState.Partial : EvidenceState.Complete,
+                id == ReviewFlagId.KnownNonwordsNowAccepted && facts.Limitations.Contains("negative-context-unavailable")
+                    ? ["negative-context-unavailable"] :
+                id is ReviewFlagId.NewWordFailures or ReviewFlagId.ConfirmedReadingsLost &&
+                    facts.Limitations.Contains("expectation-identity-unavailable") ? ["expectation-identity-unavailable"] : [],
+                id switch { ReviewFlagId.NewWordFailures => facts.NewWordFailureWords,
+                    ReviewFlagId.ConfirmedReadingsLost => facts.UniqueReadingLosses,
+                    ReviewFlagId.KnownNonwordsNowAccepted => facts.NewlyAcceptedNegativeWords,
+                    ReviewFlagId.ParserWorkIncrease => facts.Flags.Contains(ReviewFlagId.ParserWorkIncrease) ? 1 : 0,
+                    ReviewFlagId.NewWarningsOrParsimony => (facts.Findings?.AddedWarnings.Count ?? 0) +
+                        (facts.Findings?.Measures.Sum(measure => measure.Limitation is null ? measure.Added.Count : 0) ?? 0), _ => 0 })).ToArray();
+        }
         var (parsedWaivers, waiverError) = CompetingParse.ParseWaivers(
             [.. input.ExpectedGoldDoubled ?? [], .. LaterDeclarations.Lines(later, TrialDeclarationKinds.GoldDoubled)]);
         if (waiverError is not null) throw new TrialGoldDoubledWaiversUnreadableException("The Trial's gold-doubled waivers are unreadable: " + waiverError);
         var goldWaivers = parsedWaivers
             .ToDictionary(item => item.Word, item => item.Reason, StringComparer.Ordinal);
-        var limitations = facts.Limitations.Select(code => new Limitation(code,
-            code == "negative-context-unavailable" ? ["negative-controls"] :
-            code == "expectation-identity-unavailable" ? ["wordforms", "controls"] :
-            code == ReviewCaseClassifier.ReadingIdentityUnavailable ? ["wordforms"] :
-            code == ReviewCaseClassifier.NegativePositiveConflict ? ["wordforms", "negative-controls"] : [],
-            code == ReviewCaseClassifier.NegativePositiveConflict
-                ? "A word belongs to both a negative set and a positive or approved expectation; if it stops parsing, it is held as a loss instead of counted as a rejected negative."
-                : code,
-            code == ReviewCaseClassifier.NegativePositiveConflict ? facts.NegativePositiveConflictWords : [])).ToList();
-        // An undecided hold is not waivable; the limitation names its words and what clears it.
-        var undecided = named.HoldUndecidedWords;
-        if (undecided.Count > 0)
-            limitations.Add(new Limitation(TrialGateEvaluation.HoldIdentityUnavailable, ["wordforms"],
-                TrialGateEvaluation.IdentityUnavailableReason(undecided), undecided));
-        if (excuses.Unavailable)
-            limitations.Add(new Limitation(AmbiguityPatternRule.PatternsUnavailable, ["wordforms"],
-                "The Baseline's ambiguity patterns or the project's opinions could not be read, so every double stays held.", []));
-        foreach (var code in facts.Findings?.Limitations.Where(code => code is not ("warnings-unavailable" or "parsimony-unavailable")) ?? [])
-            limitations.Add(new Limitation(code, ["warnings", "parsimony"], code, []));
-        if (inputs.OmittedSetIds.Count > 0)
-            limitations.Add(new Limitation("sets-omitted", ["evidence"], "Some configured review sets were omitted.", inputs.OmittedSetIds));
-        if (work.WordsCompared == 0)
-            limitations.Add(new Limitation("work-unavailable", ["wordforms"],
-                "No word was searched to the end both before and after, so parser work was not measured and nothing holds on it.", []));
-        if (!hasWarnings)
-            limitations.Add(new Limitation("warnings-unavailable", ["warnings"], "Paired warning evidence is unavailable.", []));
-        if (parsimony is null)
-            limitations.Add(new Limitation("parsimony-unavailable", ["parsimony"], "Paired Parsimony evidence is unavailable.", []));
-        if (dryRun.Found is not null)
-            limitations.Add(new Limitation("effects-detail-unavailable", ["effects"], "The Dry Run effect rows are not retained in this report.", []));
-        if (takenOver is { Warning: { } wrongRows, WrongBaselineWords: { } wrongRowWords })
-            limitations.Add(new Limitation(TrialGateEvaluation.BaselineRowsDisagree, ["wordforms"], wrongRows, wrongRowWords));
-        if (dryRun.Error is { } dryRunError)
-            limitations.Add(new Limitation("dry-run-unreadable", ["effects"], dryRunError, []));
-        summary = summary with { Incomplete = summary.Incomplete with { EvidenceGapCount = limitations.Count } };
-        var evidence = Enum.GetValues<ReviewFlagId>().Select(id => new FlagEvidence(id,
-            id == ReviewFlagId.NewWarningsOrParsimony && parsimony is null && !hasWarnings ||
-                id == ReviewFlagId.ParserWorkIncrease && work.WordsCompared == 0 ? EvidenceState.Unavailable :
-            id == ReviewFlagId.ParserWorkIncrease && work.LeftOut.Total > 0 ? EvidenceState.Partial :
-            id == ReviewFlagId.KnownNonwordsNowAccepted && !inputs.Sets.Any(set => set.Role == "negative") ? EvidenceState.NotConfigured :
-            id == ReviewFlagId.NewWarningsOrParsimony && (parsimony is null || !hasWarnings ||
-                (facts.Findings?.Limitations.Count ?? 0) > 0) ? EvidenceState.Partial :
-            id == ReviewFlagId.KnownNonwordsNowAccepted &&
-                (facts.Limitations.Contains("negative-context-unavailable") || facts.Negatives.UnknownWords > 0) ||
-            id is ReviewFlagId.NewWordFailures or ReviewFlagId.ConfirmedReadingsLost &&
-                facts.Limitations.Contains("expectation-identity-unavailable") ? EvidenceState.Partial :
-            facts.IncompleteCases > 0 && id != ReviewFlagId.ParserWorkIncrease ? EvidenceState.Partial : EvidenceState.Complete,
-            id == ReviewFlagId.KnownNonwordsNowAccepted && facts.Limitations.Contains("negative-context-unavailable")
-                ? ["negative-context-unavailable"] :
-            id is ReviewFlagId.NewWordFailures or ReviewFlagId.ConfirmedReadingsLost &&
-                facts.Limitations.Contains("expectation-identity-unavailable") ? ["expectation-identity-unavailable"] : [],
-            id switch { ReviewFlagId.NewWordFailures => facts.NewWordFailureWords,
-                ReviewFlagId.ConfirmedReadingsLost => facts.UniqueReadingLosses,
-                ReviewFlagId.KnownNonwordsNowAccepted => facts.NewlyAcceptedNegativeWords,
-                ReviewFlagId.ParserWorkIncrease => facts.Flags.Contains(ReviewFlagId.ParserWorkIncrease) ? 1 : 0,
-                ReviewFlagId.NewWarningsOrParsimony => (facts.Findings?.AddedWarnings.Count ?? 0) +
-                    (facts.Findings?.Measures.Sum(measure => measure.Limitation is null ? measure.Added.Count : 0) ?? 0), _ => 0 })).ToArray();
         var attestation = retirement.Attestation(digest);
         var judged = AfterTrialLossDeclaration.Judge(declaredAfter, retirement.Rows, retirement);
         var excusedAfter = judged.Excused;
@@ -588,7 +708,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var expectedLosses = startLosses.Concat(excusedAfter).ToArray();
         var losses = named.Losses with
         {
-            RetirementAttestation = attestation, PartialLosses = partialLosses.Summary(expectedLosses), LostGoldReadings = lostReadings.Causes,
+            RetirementAttestation = attestation,
+            PartialLosses = partialLosses.Summary(expectedLosses.Concat(lostReadings.Covered)),
+            LostGoldReadings = lostReadings.Causes,
             DeclaredLostReadings = lostReadings.Declared.Count == 0 ? null : lostReadings.Declared,
             UnmatchedLostReadingLines = lostReadings.Unmatched.Count == 0 ? null : lostReadings.Unmatched,
         };
@@ -641,132 +763,146 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 DeclaredReadingWords = [.. lostReadings.Covered.Except(losses.NewNoParseWords, StringComparer.Ordinal)],
                 PolicyReason = DeclaredTrialGateEvaluation.Reason(inputs, summary, requiredIncomplete, unmeasuredForms, accepted,
                     provingSets, parsimony) }) };
-        // Estimate strictly from the sparse rows persisted to SQLite, never the discarded full in-memory ledger.
-        var estimate = checked(10_000L + materialEstimateBytes + (long)inputs.Sets.Count * 2_000L);
         var references = (input.BaselineAssessmentIds ?? []).Concat(input.ReviewBaselines?.SelectMany(part => part.AssessmentIds) ?? [])
             .Concat(AfterAssessments(job.ResultJson)).Concat(["sha256:" + reference.Sha256])
             .Concat(input.ReviewBeforePartial is { } partial ? ["review-before:" + partial] : [])
             .Distinct(StringComparer.Ordinal).ToArray();
-        var parserVersions = new Dictionary<string, string>(StringComparer.Ordinal);
-        if (checkpoints[0].ParserVersion is { } beforeVer) parserVersions["before"] = beforeVer;
-        if (checkpoints[1].ParserVersion is { } afterVer) parserVersions["after"] = afterVer;
-        var entryMerges = completion?.ReviewEntryMerges ?? ledger.EntryMerges;
-        static bool CompleteObs(TrialReviewObservation? obs) =>
-            obs is not null && (obs.Completion == Completion.Complete || Rejected(obs));
-
-        static bool ExpComplete(ParseWordEvidence? exp) =>
-            exp is not null && TrialReviewEvidence.IsWordComplete(TrialReviewEvidence.PartialWord(exp));
-
-        var expandedCount = 0;
-        var beforeDispatchedCount = 0;
-        var beforeFinishedCount = 0;
-        var afterDispatchedCount = 0;
-        var afterFinishedCount = 0;
-        var measuredByWsForm = new Dictionary<(string WsKey, string NormalizedForm), bool>();
-        void TrackMeasured(string? ws, string form, bool completeBefore, bool completeAfter,
-            ParseWordEvidence? beforeMorph, ParseWordEvidence? afterMorph)
+        ReviewReportProvenance provenance;
+        IReadOnlyList<string> sections;
+        long estimate;
+        if (fastRefresh)
         {
-            if (!completeBefore || !completeAfter ||
-                !TrialReviewEvidence.TryReadLexiconReadings(beforeMorph, out var beforeReadings) ||
-                !TrialReviewEvidence.TryReadLexiconReadings(afterMorph, out _))
-                return;
-            measuredByWsForm.TryAdd((ws ?? "", form.Normalize(System.Text.NormalizationForm.FormC)), beforeReadings.Count > 0);
+            provenance = priorManifest!.Provenance!;
+            sections = [];
+            estimate = checked(10_000L + materialEstimateBytes + (long)inputs.Sets.Count * 2_000L);
         }
-
-        foreach (var item in inputs.Cases)
+        else
         {
-            expandedCount++;
-            before.TryGetValue(item.CaseKey, out var bObs);
-            after.TryGetValue(item.CaseKey, out var aObs);
-            var bDispatched = input.ReviewBeforeDispatches is { Count: > 0 }
-                ? beforeDispatchedSet.Contains((item.WritingSystemId, item.Word)) || bObs?.Morphology is not null
-                : bObs is { Morphology: not null } || (bObs is not null && bObs.Outcome != "not-measured");
-            if (bDispatched) beforeDispatchedCount++;
-            var bComplete = CompleteObs(bObs);
-            if (bComplete) beforeFinishedCount++;
-            if (aObs is { Morphology: not null } || (aObs is not null && aObs.Outcome != "not-measured")) afterDispatchedCount++;
-            var aComplete = CompleteObs(aObs);
-            if (aComplete) afterFinishedCount++;
-            TrackMeasured(item.WritingSystemId, item.Word, bComplete, aComplete, bObs?.Morphology, aObs?.Morphology);
+            var (_, beforeDispatchedSet) = TrialReviewEvidence.ReadBeforeDispatches(_database, input.ReviewBeforeDispatches);
+            var parserVersions = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (pins.Checkpoints.ElementAtOrDefault(0)?.ParserVersion is { } beforeVer) parserVersions["before"] = beforeVer;
+            if (pins.Checkpoints.ElementAtOrDefault(1)?.ParserVersion is { } afterVer) parserVersions["after"] = afterVer;
+            var entryMerges = completion?.ReviewEntryMerges ?? ledger!.EntryMerges;
+            static bool CompleteObs(TrialReviewObservation? obs) =>
+                obs is not null && (obs.Completion == Completion.Complete || Rejected(obs));
 
-            var expansions = new HashSet<string>(StringComparer.Ordinal);
-            if (artifact.BeforeExpansionForms is not null && artifact.BeforeExpansionForms.TryGetValue(item.CaseKey, out var plannedExp))
-                expansions.Add(plannedExp);
-            if (beforeLower.TryGetValue((item.WritingSystemId, item.Word), out var bList))
-                foreach (var f in bList) expansions.Add(f);
-            if (afterLower.TryGetValue((item.WritingSystemId, item.Word), out var aList))
-                foreach (var f in aList) expansions.Add(f);
-            expansions.Remove(item.Word);
+            static bool ExpComplete(ParseWordEvidence? exp) =>
+                exp is not null && TrialReviewEvidence.IsWordComplete(TrialReviewEvidence.PartialWord(exp));
 
-            foreach (var expandedForm in expansions)
+            var expandedCount = 0;
+            var beforeDispatchedCount = 0;
+            var beforeFinishedCount = 0;
+            var afterDispatchedCount = 0;
+            var afterFinishedCount = 0;
+            var measuredByWsForm = new Dictionary<(string WsKey, string NormalizedForm), bool>();
+            void TrackMeasured(string? ws, string form, bool completeBefore, bool completeAfter,
+                ParseWordEvidence? beforeMorph, ParseWordEvidence? afterMorph)
+            {
+                if (!completeBefore || !completeAfter ||
+                    !TrialReviewEvidence.TryReadLexiconReadings(beforeMorph, out var beforeReadings) ||
+                    !TrialReviewEvidence.TryReadLexiconReadings(afterMorph, out _))
+                    return;
+                measuredByWsForm.TryAdd((ws ?? "", form.Normalize(System.Text.NormalizationForm.FormC)), beforeReadings.Count > 0);
+            }
+
+            foreach (var item in inputs.Cases)
             {
                 expandedCount++;
-                var bExpWord = extraBeforeWords.GetValueOrDefault((item.WritingSystemId, expandedForm));
-                var bExpObs = bObs?.ExpandedForms?.FirstOrDefault(f => string.Equals(f.Word, expandedForm, StringComparison.Ordinal));
-                var bExpDispatched = input.ReviewBeforeDispatches is { Count: > 0 }
-                    ? beforeDispatchedSet.Contains((item.WritingSystemId, expandedForm)) || bExpWord?.Morphology is not null || bExpObs is not null
-                    : bExpWord is not null || bExpObs is not null;
-                if (bExpDispatched) beforeDispatchedCount++;
-                var bExpComplete = TrialReviewEvidence.IsWordComplete(bExpWord) || ExpComplete(bExpObs);
-                if (bExpComplete) beforeFinishedCount++;
+                before.TryGetValue(item.CaseKey, out var bObs);
+                after.TryGetValue(item.CaseKey, out var aObs);
+                var bDispatched = input.ReviewBeforeDispatches is { Count: > 0 }
+                    ? beforeDispatchedSet.Contains((item.WritingSystemId, item.Word)) || bObs?.Morphology is not null
+                    : bObs is { Morphology: not null } || (bObs is not null && bObs.Outcome != "not-measured");
+                if (bDispatched) beforeDispatchedCount++;
+                var bComplete = CompleteObs(bObs);
+                if (bComplete) beforeFinishedCount++;
+                if (aObs is { Morphology: not null } || (aObs is not null && aObs.Outcome != "not-measured")) afterDispatchedCount++;
+                var aComplete = CompleteObs(aObs);
+                if (aComplete) afterFinishedCount++;
+                TrackMeasured(item.WritingSystemId, item.Word, bComplete, aComplete, bObs?.Morphology, aObs?.Morphology);
 
-                var aExpWord = extraAfterWords.GetValueOrDefault((item.WritingSystemId, expandedForm));
-                var aExpObs = aObs?.ExpandedForms?.FirstOrDefault(f => string.Equals(f.Word, expandedForm, StringComparison.Ordinal));
-                if (aExpWord is not null || aExpObs is not null) afterDispatchedCount++;
-                var aExpComplete = TrialReviewEvidence.IsWordComplete(aExpWord) || ExpComplete(aExpObs);
-                if (aExpComplete) afterFinishedCount++;
-                TrackMeasured(item.WritingSystemId, expandedForm, bExpComplete, aExpComplete,
-                    bExpWord?.Morphology ?? bExpObs, aExpWord?.Morphology ?? aExpObs);
+                var expansions = new HashSet<string>(StringComparer.Ordinal);
+                if (artifact.BeforeExpansionForms is not null && artifact.BeforeExpansionForms.TryGetValue(item.CaseKey, out var plannedExp))
+                    expansions.Add(plannedExp);
+                if (beforeLower.TryGetValue((item.WritingSystemId, item.Word), out var bList))
+                    foreach (var f in bList) expansions.Add(f);
+                if (afterLower.TryGetValue((item.WritingSystemId, item.Word), out var aList))
+                    foreach (var f in aList) expansions.Add(f);
+                expansions.Remove(item.Word);
+
+                foreach (var expandedForm in expansions)
+                {
+                    expandedCount++;
+                    var bExpWord = extraBeforeWords.GetValueOrDefault((item.WritingSystemId, expandedForm));
+                    var bExpObs = bObs?.ExpandedForms?.FirstOrDefault(f => string.Equals(f.Word, expandedForm, StringComparison.Ordinal));
+                    var bExpDispatched = input.ReviewBeforeDispatches is { Count: > 0 }
+                        ? beforeDispatchedSet.Contains((item.WritingSystemId, expandedForm)) || bExpWord?.Morphology is not null || bExpObs is not null
+                        : bExpWord is not null || bExpObs is not null;
+                    if (bExpDispatched) beforeDispatchedCount++;
+                    var bExpComplete = TrialReviewEvidence.IsWordComplete(bExpWord) || ExpComplete(bExpObs);
+                    if (bExpComplete) beforeFinishedCount++;
+
+                    var aExpWord = extraAfterWords.GetValueOrDefault((item.WritingSystemId, expandedForm));
+                    var aExpObs = aObs?.ExpandedForms?.FirstOrDefault(f => string.Equals(f.Word, expandedForm, StringComparison.Ordinal));
+                    if (aExpWord is not null || aExpObs is not null) afterDispatchedCount++;
+                    var aExpComplete = TrialReviewEvidence.IsWordComplete(aExpWord) || ExpComplete(aExpObs);
+                    if (aExpComplete) afterFinishedCount++;
+                    TrackMeasured(item.WritingSystemId, expandedForm, bExpComplete, aExpComplete,
+                        bExpWord?.Morphology ?? bExpObs, aExpWord?.Morphology ?? aExpObs);
+                }
             }
+            var comparisonComplete = ledger!.Interruptions.Count == 0 &&
+                beforeFinishedCount == expandedCount && afterFinishedCount == expandedCount;
+            var seenFormCount = new Dictionary<string, bool>(StringComparer.Ordinal);
+            foreach (var ((_, norm), lexBefore) in measuredByWsForm.OrderBy(static p => p.Key.WsKey, StringComparer.Ordinal)
+                .ThenBy(static p => p.Key.NormalizedForm, StringComparer.Ordinal))
+                seenFormCount.TryAdd(norm, lexBefore);
+            var measuredFormsCount = seenFormCount.Count;
+            var parsedBeforeFormsCount = seenFormCount.Values.Count(static v => v);
+            provenance = new ReviewReportProvenance(
+                baseline.SemanticSnapshotDigest,
+                parserVersions.Count == 0 ? null : parserVersions,
+                entryMerges,
+                beforeAssessmentIds,
+                afterAssessmentIds,
+                inputs.Cases.Count,
+                measuredCount,
+                parsedBeforeCount,
+                goldParsedBeforeCount)
+            {
+                ExpandedCount = expandedCount,
+                FinishedCount = afterFinishedCount,
+                BeforeDispatchedCount = beforeDispatchedCount,
+                BeforeFinishedCount = beforeFinishedCount,
+                AfterDispatchedCount = afterDispatchedCount,
+                AfterFinishedCount = afterFinishedCount,
+                ComparisonComplete = comparisonComplete,
+                ProposalRevision = input.ExportRevision ?? input.ReviewRevision ?? IntentDigest.Compute(proposal),
+                BaselineBundle = baseline.BundleDigest,
+                MeasuredFormsCount = measuredFormsCount,
+                ParsedBeforeFormsCount = parsedBeforeFormsCount,
+            };
+            estimate = checked(10_000L + materialEstimateBytes + (long)inputs.Sets.Count * 2_000L +
+                (long)((warningRows?.Count ?? 0) + (parsimony?.Rows.Count ?? 0)) * 2_200L);
+            var sectionList = new List<string> { "evidence" };
+            if (warningRows is not null) sectionList.Add("warnings");
+            if (parsimony is not null) sectionList.Add("parsimony");
+            sections = sectionList;
         }
-        var comparisonComplete = ledger.Interruptions.Count == 0 &&
-            beforeFinishedCount == expandedCount && afterFinishedCount == expandedCount;
-        var seenFormCount = new Dictionary<string, bool>(StringComparer.Ordinal);
-        foreach (var ((_, norm), lexBefore) in measuredByWsForm.OrderBy(static p => p.Key.WsKey, StringComparer.Ordinal)
-            .ThenBy(static p => p.Key.NormalizedForm, StringComparer.Ordinal))
-            seenFormCount.TryAdd(norm, lexBefore);
-        var measuredFormsCount = seenFormCount.Count;
-        var parsedBeforeFormsCount = seenFormCount.Values.Count(static v => v);
-        var provenance = new ReviewReportProvenance(
-            baseline.SemanticSnapshotDigest,
-            parserVersions.Count == 0 ? null : parserVersions,
-            entryMerges,
-            beforeAssessmentIds,
-            afterAssessmentIds,
-            inputs.Cases.Count,
-            measuredCount,
-            parsedBeforeCount,
-            goldParsedBeforeCount)
-        {
-            ExpandedCount = expandedCount,
-            FinishedCount = afterFinishedCount,
-            BeforeDispatchedCount = beforeDispatchedCount,
-            BeforeFinishedCount = beforeFinishedCount,
-            AfterDispatchedCount = afterDispatchedCount,
-            AfterFinishedCount = afterFinishedCount,
-            ComparisonComplete = comparisonComplete,
-            ProposalRevision = input.ExportRevision ?? input.ReviewRevision ?? IntentDigest.Compute(proposal),
-            BaselineBundle = baseline.BundleDigest,
-            MeasuredFormsCount = measuredFormsCount,
-            ParsedBeforeFormsCount = parsedBeforeFormsCount,
-        };
-        estimate = checked(estimate + (long)((warningRows?.Count ?? 0) + (parsimony?.Rows.Count ?? 0)) * 2_200L);
-        var sections = new List<string> { "evidence" };
-        if (warningRows is not null) sections.Add("warnings");
-        if (parsimony is not null) sections.Add("parsimony");
         var publication = new ReviewReportPublication(inputs.ProjectKey, inputs.ProposalId, job.JobId, digest, report, references, estimate)
         { AvailableSections = sections,
             CombinedFrom = new LatestReport(combinedFrom),
+            CopySectionsFromReportId = fastRefresh ? combinedFrom : null,
             IsDeltaIndexed = isDeltaIndexed,
             ExplicitCaseKeys = explicitCaseKeys,
             Provenance = provenance,
-            SectionItems = Sections(SetRows(inputs).Concat(warningRows ?? []).Concat(parsimony?.Rows ?? []), ct) };
+            SectionItems = fastRefresh ? null : Sections(SetRows(inputs).Concat(warningRows ?? []).Concat(parsimony?.Rows ?? []), ct) };
         Timed(TrialPhaseNames.Classify);
         BeforeStoringForTests.Value?.Invoke();
         var id = await new ReviewReportRepository(_database).PublishAsync(publication,
-            Cases(inputs, before, after, retargets, merges, item => WithStops(WithTwins(item)), ct), ct).ConfigureAwait(false);
-        Timed(TrialPhaseNames.Store);
+            StreamCases(materialCases, ct), ct).ConfigureAwait(false);
         TrialScratchRetention.TrySweepReviewInputs(_database);
+        Timed(TrialPhaseNames.Store);
         return id;
     }
 
@@ -836,11 +972,11 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         ledger.GdrSync is { } check && ledger.GdrClaimScopes is { Count: > 0 } scopes && changedWords.Count > 0
             ? SIL.Motif.Host.Gdr.GdrClaimTouches.With(check, scopes, changedWords, proposalId) : ledger.GdrSync;
 
-    private static IEnumerable<ReviewCaseDelta> Classify(FrozenReviewInputs inputs,
+    private static IEnumerable<ReviewCaseDelta> Classify(IReadOnlyList<ReviewPlannedCase> cases,
         IReadOnlyDictionary<string, TrialReviewObservation> before, IReadOnlyDictionary<string, TrialReviewObservation> after,
-        DeclaredRetargets? retargets, EntryMergeMap merges)
+        DeclaredRetargets? retargets, EntryMergeMap merges, bool skipUnchangedReadings = false)
     {
-        foreach (var item in inputs.Cases)
+        foreach (var item in cases)
         {
             before.TryGetValue(item.CaseKey, out var b);
             after.TryGetValue(item.CaseKey, out var a);
@@ -849,11 +985,64 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             { IdentityAvailable = !string.IsNullOrWhiteSpace(item.CaseKey) && !string.IsNullOrWhiteSpace(item.WordKey) &&
                 !string.IsNullOrWhiteSpace(item.WritingSystemId), Retargeted = Retargeted(retargets, merges, item.Assertions) };
             var delta = ReviewCaseClassifier.Compare(facts, b?.Outcome, a?.Outcome);
-            var readings = Readings(item.Assertions, b, Side.Before).Concat(Readings(item.Assertions, a, Side.After)).ToArray();
+            var captureReadings = ReadingsCaptured(b) && ReadingsCaptured(a) && (b?.Morphology is not null || a?.Morphology is not null) &&
+                !(skipUnchangedReadings && SameCompleteNonEmptyObservations(b, a));
+            var readings = captureReadings
+                ? Readings(item.Assertions, b, Side.Before).Concat(Readings(item.Assertions, a, Side.After)).ToArray()
+                : null;
             yield return delta with { Attested = item.Attested, DeclaredOnly = item.DeclaredOnly, Before = SideState(delta.Before, b), After = SideState(delta.After, a),
-                Readings = ReadingsCaptured(b) && ReadingsCaptured(a) && (b?.Morphology is not null || a?.Morphology is not null)
-                    ? readings : null };
+                Readings = readings };
         }
+    }
+
+    private static bool SameCompleteNonEmptyObservations(TrialReviewObservation? before, TrialReviewObservation? after)
+    {
+        if (before is null || after is null) return false;
+        if (before.Completion != Completion.Complete || after.Completion != Completion.Complete) return false;
+        if (before.Morphology is not { InvalidShape: false, Refusal: null, Analyses: { Count: > 0 } ba } ||
+            after.Morphology is not { InvalidShape: false, Refusal: null, Analyses: { Count: > 0 } aa })
+            return false;
+        if (ReferenceEquals(before.Morphology, after.Morphology))
+            return ba.All(analysis => analysis.Signature is not null);
+        if (ba.Count != aa.Count) return false;
+        for (var i = 0; i < ba.Count; i++)
+        {
+            var left = ba[i].Signature;
+            var right = aa[i].Signature;
+            if (left is null || right is null || !string.Equals(left.Id, right.Id, StringComparison.Ordinal))
+                return false;
+        }
+        return true;
+    }
+
+    private static Dictionary<string, TrialReviewObservation> LoadSubsetObservations(
+        AssessmentRepository repository,
+        FrozenReviewInputs inputs,
+        IReadOnlySet<string> subsetKeys,
+        IEnumerable<(string? WritingSystemId, IReadOnlyList<string>? CaseKeys, IReadOnlyList<string> AssessmentIds)> partitions)
+    {
+        var merged = new Dictionary<string, TrialReviewObservation>(StringComparer.Ordinal);
+        if (subsetKeys.Count == 0) return merged;
+        var subsetCases = inputs.Cases.Where(item => subsetKeys.Contains(item.CaseKey)).ToArray();
+        foreach (var (ws, caseKeys, assessmentIds) in partitions)
+        {
+            if (assessmentIds.Count == 0) continue;
+            var partKeys = ReviewInputPartitions.ResolveCaseKeys(inputs, ws, caseKeys);
+            var wantedCases = subsetCases.Where(item => partKeys.Contains(item.CaseKey)).ToArray();
+            if (wantedCases.Length == 0) continue;
+            var wantedWords = wantedCases.Select(item => item.Word).ToHashSet(StringComparer.Ordinal);
+            var loaded = new Dictionary<(string? WritingSystemId, string Word), AssessedWord>();
+            TrialReviewEvidence.LoadPartitionWords(repository, [(ws, assessmentIds)], _ => wantedWords, loaded);
+            foreach (var item in wantedCases)
+            {
+                if (!loaded.TryGetValue((ws, item.Word), out var row)) continue;
+                var obs = new TrialReviewObservation(item.CaseKey, item.Word, row.Outcome, row.Morphology);
+                if (!merged.TryGetValue(obs.CaseKey, out var held) ||
+                    obs.Completion == Completion.Complete || held.Completion != Completion.Complete)
+                    merged[obs.CaseKey] = obs;
+            }
+        }
+        return merged;
     }
 
     // A project assertion's id is its analysis's id, which is what a declared retarget names.
@@ -1008,13 +1197,11 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         return evidence;
     }
 
-    private static async IAsyncEnumerable<ReviewCaseDelta> Cases(FrozenReviewInputs inputs,
-        IReadOnlyDictionary<string, TrialReviewObservation> before, IReadOnlyDictionary<string, TrialReviewObservation> after,
-        DeclaredRetargets? retargets, EntryMergeMap merges, Func<ReviewCaseDelta, ReviewCaseDelta> amend,
+    private static async IAsyncEnumerable<ReviewCaseDelta> StreamCases(IReadOnlyList<ReviewCaseDelta> cases,
         [EnumeratorCancellation] CancellationToken ct)
     {
         var emitted = 0;
-        foreach (var item in Classify(inputs, before, after, retargets, merges).Select(amend))
+        foreach (var item in cases)
         {
             ct.ThrowIfCancellationRequested();
             yield return item;
