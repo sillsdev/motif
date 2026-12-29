@@ -1,3 +1,4 @@
+using SIL.Motif.Contract;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Corpus;

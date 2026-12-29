@@ -1,4 +1,3 @@
-using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Assess;
