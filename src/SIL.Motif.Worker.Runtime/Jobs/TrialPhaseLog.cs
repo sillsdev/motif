@@ -33,6 +33,10 @@ internal sealed class TrialPhaseLog
 
     internal static double Since(long startTimestamp) => Stopwatch.GetElapsedTime(startTimestamp).TotalSeconds;
 
+    /// <summary>The phases of <paramref name="order"/> that were added, in that order.</summary>
+    internal IReadOnlyList<TrialPhase> Recorded(IReadOnlyList<string> order) => order.Where(_phases.ContainsKey)
+        .Select(name => _phases[name] with { Seconds = Math.Round(_phases[name].Seconds, 3) }).ToArray();
+
     /// <summary>Every phase in its stable order; one that did not run reads 0 and is noted as such.</summary>
     internal IReadOnlyList<TrialPhase> Snapshot() => TrialPhaseNames.All.Select(name =>
         _phases.TryGetValue(name, out var phase)

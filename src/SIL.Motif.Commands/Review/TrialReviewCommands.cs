@@ -181,6 +181,9 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         name, $"motif://projects/{Uri.EscapeDataString(project)}/trial-reports/{Uri.EscapeDataString(report)}" +
         (suffix is null ? "" : "/" + suffix), null, null);
 
+    /// <summary>Where <see cref="ProduceAsync"/> records its time, when a caller states it.</summary>
+    internal SIL.Motif.Worker.Jobs.TrialPhaseLog? Phases { get; init; }
+
     /// <summary>Produces a report explicitly from the selected retained Trial.</summary>
     public async Task<CommandOutcome<TrialReviewResult>> ProduceAsync(ReviewProduceRequest request, CancellationToken ct = default)
     {
@@ -254,7 +257,7 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
             return CommandOutcome<TrialReviewResult>.Refused(differs);
         try
         {
-            var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(job.JobId, expectedLosses,
+            var id = await new TrialReviewPublisher(_database) { Phases = Phases }.PublishAsync(new ReviewPublishRequest(job.JobId, expectedLosses,
                 expectedGoldDoubled, expectedCapped, request.DeclaredBy, expectedOpen, request.ExpectedWork,
                 expectedLostReadings), ct).ConfigureAwait(false);
             return Read(new ReviewReadRequest(request.ProjectKey, request.ProposalId, ReportId: id.Value));

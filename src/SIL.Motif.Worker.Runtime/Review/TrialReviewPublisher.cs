@@ -47,6 +47,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
     private readonly MotifDatabase _database = database ?? throw new ArgumentNullException(nameof(database));
 
     /// <summary>Classifies the retained observations and atomically publishes their summary and detail.</summary>
+    /// <summary>Where the publication's time is recorded, when a caller states it.</summary>
+    internal TrialPhaseLog? Phases { get; init; }
+
     public Task<ReviewReportId> PublishAsync(ReviewPublishRequest request, CancellationToken ct = default) =>
         PublishAsync(request, ledger: null, ct);
 
@@ -82,6 +85,12 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
 
     private async Task<ReviewReportId> BuildAndStoreAsync(ReviewPublishRequest request, TrialReviewLedger? ledger, CancellationToken ct)
     {
+        var mark = System.Diagnostics.Stopwatch.GetTimestamp();
+        void Timed(string phase)
+        {
+            Phases?.Add(phase, TrialPhaseLog.Since(mark));
+            mark = System.Diagnostics.Stopwatch.GetTimestamp();
+        }
         var job = new JobRepository(_database).Get(request.JobId) ?? throw new KeyNotFoundException("The Trial was not found.");
         if (!JobStateMachine.IsTerminal(job.Status)) throw new InvalidOperationException("The Trial has not finished.");
         var input = TrialJobInput.Parse(job.InputJson);
@@ -203,6 +212,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var extraAfterWords = new Dictionary<(string? WritingSystemId, string Word), SIL.Motif.Host.Parser.AssessedWord>();
         TrialReviewEvidence.LoadPartitionWords(repository, partitionsBefore, ws => extraFormsNeeded.GetValueOrDefault(ws ?? ""), extraBeforeWords);
         TrialReviewEvidence.LoadPartitionWords(repository, partitionsAfter, ws => extraFormsNeeded.GetValueOrDefault(ws ?? ""), extraAfterWords);
+
+        Timed(TrialPhaseNames.Load);
 
         HashSet<string> LowercaseForms(string caseKey, string? writingSystem, string word)
         {
@@ -439,6 +450,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         // Each later declaration, with who made it and when, is part of what the report was built from.
         var declaredLines = declaredAfter.Select(item => item.Line).Order(StringComparer.Ordinal).ToArray();
         var algorithm = AlgorithmForTests.Value ?? Algorithm;
+        Timed(TrialPhaseNames.Classify);
         string digest;
         using (var hashing = new HashingCountingStream())
         {
@@ -454,6 +466,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                     "\n" + string.Join('\n', excused.Words)));
             digest = "sha256:" + Convert.ToHexStringLower(hashing.GetHashAndReset());
         }
+        Timed(TrialPhaseNames.Digest);
         var checkpoints = new[]
         {
             Checkpoint(assessments, Side.Before, beforeAssessmentIds, input, inputs.ScopeDigest),
@@ -715,9 +728,11 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             ExplicitCaseKeys = explicitCaseKeys,
             Provenance = provenance,
             SectionItems = Sections(SetRows(inputs).Concat(warningRows ?? []).Concat(parsimony?.Rows ?? []), ct) };
+        Timed(TrialPhaseNames.Classify);
         BeforeStoringForTests.Value?.Invoke();
         var id = await new ReviewReportRepository(_database).PublishAsync(publication,
             Cases(inputs, before, after, retargets, merges, item => WithStops(WithTwins(item)), ct), ct).ConfigureAwait(false);
+        Timed(TrialPhaseNames.Store);
         TrialScratchRetention.TrySweepReviewInputs(_database);
         return id;
     }
