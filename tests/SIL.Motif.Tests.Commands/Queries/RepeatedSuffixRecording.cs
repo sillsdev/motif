@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace SIL.Motif.Tests.Commands.Queries;
 
 /// <summary>Analysis rows PanGloss 0.57.0 wrote for a synthetic suffix applied more than once.</summary>
@@ -23,5 +25,11 @@ internal static class RepeatedSuffixRecording
     ];
 
     /// <summary>The row for <paramref name="word"/>, as the parser wrote it.</summary>
-    public static string Of(string word) => Rows.Single(row => row.Contains("\"word\":\"" + word + "\",", StringComparison.Ordinal)) + "\n";
+    public static string Of(string word) => Rows.Single(row => Word(row) == word) + "\n";
+
+    private static string? Word(string row)
+    {
+        using var document = JsonDocument.Parse(row);
+        return document.RootElement.GetProperty("word").GetString();
+    }
 }
