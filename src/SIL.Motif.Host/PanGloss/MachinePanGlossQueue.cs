@@ -412,7 +412,6 @@ public sealed class MachinePanGlossQueue : IDisposable
         Action<bool>? onAdmissionWait, Action<bool>? waitObserver, PanGlossSlotWait.Scope? scope, PanGlossWaiter waiter,
         bool oneSlot, object? output, ParseRunStatus? status = null, OpenProjects? watched = null)
     {
-        watched?.AtParserWait(scope?.Purpose ?? jobId);
         // One owner per slot per wait: ownership is per-thread, and per-poll owners would churn threads.
         var slotNames = lane.SlotNames;
         var owners = new List<WorkerMutexOwner>(slotNames.Count);
@@ -473,7 +472,8 @@ public sealed class MachinePanGlossQueue : IDisposable
                 var expired = Waited() >= (given?.Left ?? PanGlossSlotWait.PatienceOf(waiter));
                 for (var i = 0; i < owners.Count && acquired.Count < needed; i++)
                     if (!acquired.Contains(i) && owners[i].TryAcquire()) acquired.Add(i);
-                var free = acquired.Count == needed;
+                // A watched run takes the wait's path once, so a test sees it without holding a slot.
+                var free = acquired.Count == needed && (waitReported || watched is not { FindsSlotsBusy: true });
                 int? ahead = null;
                 if (line is not null && (free || place is not null))
                 {
@@ -555,6 +555,7 @@ public sealed class MachinePanGlossQueue : IDisposable
                     NotifyAdmissionWait(onAdmissionWait, waiting: true, output);
                     NotifyAdmissionWait(waitObserver, waiting: true, output);
                     SlotWaitStarted?.Invoke(jobId);
+                    watched?.AtParserWait(scope?.Purpose ?? jobId);
                     // No known end: hand back what the work before the wait left behind, which .NET otherwise keeps.
                     GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
                 }
