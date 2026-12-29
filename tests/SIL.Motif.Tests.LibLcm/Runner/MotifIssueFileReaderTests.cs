@@ -135,7 +135,7 @@ public sealed class MotifIssueFileReaderTests : IDisposable
         }
 
         var links = string.Join(" ", targets.Select((target, i) =>
-            $"[link {i}](silfw://localhost/link?database={NewLangProjFixture.ProjectName}&tool=lexiconEdit&guid={target}&tag=)"));
+            $"[link {i}](silfw://localhost/link?database=this$&tool=lexiconEdit&guid={target}&tag=)"));
         var rich = "First **bold** and *slanted* caf\u00e9 with [una palabra]{ws=es}, [un mot]{ws=fr} and \\_marks\\_.\n\nSecond paragraph.";
         Ok(IssueCommands.Add(new AddIssueRequest(project, V, "Epic caf\u00e9", Intent: rich), TestActors.Person));
         Ok(IssueCommands.Add(new AddIssueRequest(project, V, "Child", Intent: "- a list item", Parent: "BI-1", Scope: "nouns",
