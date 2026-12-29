@@ -69,7 +69,14 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : IDispo
     {
         Prepare();
         var first = await TrialAsync(Words[..2]);
-        Behave(new { words = new object[] { new { word = "kappa", outcome = "capped" } } });
+        // Listing any word replaces the fake's own answer for the first form, so it is listed again.
+        Behave(new
+        {
+            words = new object[]
+            {
+                new { word = SeededProject.FirstForm, outcome = "complete" }, new { word = "kappa", outcome = "capped" },
+            },
+        });
 
         var second = await TrialAsync(Words);
 
