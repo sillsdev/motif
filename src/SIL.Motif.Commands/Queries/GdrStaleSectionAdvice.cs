@@ -72,11 +72,12 @@ internal static class GdrStaleSectionAdvice
             if (newer.Length == 0) continue;
             var label = section.Number.Length > 0 ? section.Number : section.Title;
             var shown = string.Join(", ", newer.Take(SubjectCap)) + (newer.Length > SubjectCap ? ", ..." : "");
+            var editTarget = section.Number.Length > 0 ? section.Number : section.CanonicalIdText;
             var since = hasLastEdit ? $"after its last text change ({lastEdit:yyyy-MM-dd})" : "with no recorded text change";
             findings.Add(new GdrSyncFinding(
                 GdrSyncCodes.SectionStale,
                 $"{label} ({section.Title}): {newer.Length} applied Proposal(s) ({shown}) changed objects it describes {since}. " +
-                "Review and update the section (a decision record alone does not refresh it), or run 'guide reaffirm'.",
+                $"Review the section and update it with 'motif guide edit {editTarget} --from-file <file.md>' (a decision record alone does not refresh it).",
                 label, null, null, newer.Length, newer.Take(SubjectCap).ToArray()));
         }
         return findings;

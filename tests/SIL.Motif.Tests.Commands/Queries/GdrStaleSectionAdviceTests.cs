@@ -161,6 +161,8 @@ public sealed class GdrStaleSectionAdviceTests(PristineProjectFixture pristine) 
         Assert.Equal("GDR-1", stale.Gdr);
         Assert.Equal([p1], stale.Subjects);
         Assert.Contains("with no recorded text change.", stale.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("guide reaffirm", stale.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("motif guide edit GDR-1 --from-file", stale.Message, StringComparison.Ordinal);
 
         var pRename = CanonicalId.Mint().Value;
         RecordReceipt(db, pRename, baseTime.AddMinutes(90),
