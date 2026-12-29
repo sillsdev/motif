@@ -68,7 +68,7 @@ public sealed class PanGlossGiveWayTests : IDisposable
         PassOneTurn();
         await DriveAsync(other.Started, "the waiting run got the slot");
         Release(2, 3);
-        _lane.Advance(TimeSpan.FromHours(2));
+        Advance(TimeSpan.FromHours(2));
         other.Finish();
         var shared = await batch.FinishAsync();
 
@@ -131,8 +131,8 @@ public sealed class PanGlossGiveWayTests : IDisposable
 
         using var second = new Other(_slots);
         await second.Waiting;
-        _lane.Advance(TimeSpan.FromSeconds(1));
-        _lane.Advance(PanGlossInvoker.MinimumTurn - TimeSpan.FromMinutes(1));
+        Advance(TimeSpan.FromSeconds(1));
+        Advance(PanGlossInvoker.MinimumTurn - TimeSpan.FromMinutes(1));
         Release(1);
         await batch.FinishAsync();
 
@@ -226,17 +226,29 @@ public sealed class PanGlossGiveWayTests : IDisposable
         foreach (var index in indices) File.WriteAllText(_release + "." + index, "");
     }
 
+    // A waiting run looks every few milliseconds: run inline, its looks would take the whole advance in real time.
+    private void Advance(TimeSpan elapsed)
+    {
+        var before = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new QueuesContinuations());
+        try { _lane.Advance(elapsed); }
+        finally { SynchronizationContext.SetSynchronizationContext(before); }
+    }
+
+    // A context of its own type keeps a continuation from running on the thread that advances the clock.
+    private sealed class QueuesContinuations : SynchronizationContext;
+
     // The first look after the first words measures the grammar's load; the second is past the turn.
     private void PassOneTurn()
     {
-        _lane.Advance(TimeSpan.FromSeconds(1));
-        _lane.Advance(2 * PanGlossInvoker.MinimumTurn);
+        Advance(TimeSpan.FromSeconds(1));
+        Advance(2 * PanGlossInvoker.MinimumTurn);
     }
 
     // Waiting runs look for a slot on the test's clock.
     private async Task DriveAsync(Task done, string why)
     {
-        await Wait.UntilAsync(() => done.IsCompleted, why, between: () => _lane.Advance(TimeSpan.FromMilliseconds(100)));
+        await Wait.UntilAsync(() => done.IsCompleted, why, between: () => Advance(TimeSpan.FromMilliseconds(100)));
         await done;
     }
 
