@@ -388,10 +388,10 @@ public static class CheckCommand
         // A word FieldWorks cannot parse as written is tried lowercased, and takes that row's answer.
         Answer Of(IReadOnlyDictionary<string, Answer> side, string word)
         {
-            var own = side.GetValueOrDefault(word) ?? new Answer([], "no-answer", null);
-            if (own.Readings.Count > 0 || casing.Expand([word]).Words.ElementAtOrDefault(1) is not { } lower ||
-                !side.TryGetValue(lower, out var lowered))
-                return own;
+            var (read, lowered) = casing.AnswersFor(word, form => side.GetValueOrDefault(form),
+                answer => answer.Readings.Count > 0);
+            var own = read ?? new Answer([], "no-answer", null);
+            if (lowered is null) return own;
             // A search of the word as written that did not finish stays unfinished, whatever the lowercase form gave.
             var unfinished = own.Unknown is "capped" or "timed-out" or "rule-not-loaded" ? own.Unknown : null;
             return lowered.Readings.Count > 0

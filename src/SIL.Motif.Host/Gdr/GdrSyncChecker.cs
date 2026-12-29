@@ -4,6 +4,8 @@ using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Core.Text;
 using SIL.Motif.Contract.Gdr;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.Parser;
+using SIL.Motif.Host.Texts;
 using SIL.TextEditing;
 using SIL.TextEditing.Markdown;
 using SIL.TextEditing.LCModel;
@@ -17,10 +19,10 @@ namespace SIL.Motif.Host.Gdr;
 /// </summary>
 public sealed record GdrExampleReading(string AssessmentId, bool Parsed, bool Conclusive, IReadOnlyList<IReadOnlyList<Guid>> Analyses);
 
-/// <summary>Stored parse results for example words. Reads rows already in the store; it never parses.</summary>
+/// <summary>Parse results for example words that already exist. It never parses.</summary>
 public interface IGdrExampleEvidence
 {
-    /// <summary>The newest reading of each word that has one, keyed by the word as asked.</summary>
+    /// <summary>The reading of each word that has one, keyed by the word as asked.</summary>
     IReadOnlyDictionary<string, GdrExampleReading> Read(IReadOnlyCollection<string> words);
 }
 
@@ -168,8 +170,17 @@ public static class GdrSyncChecker
     /// <summary>Checks the records of <paramref name="cache"/>.</summary>
     public static GdrCheckResponse Check(LcmCache cache, IGdrExampleEvidence evidence, IReadOnlyList<GdrLedgerLink> ledger)
     {
-        ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(evidence);
+        return Read(cache, ledger).Judge(evidence);
+    }
+
+    /// <summary>
+    /// Everything the check takes from the project, so the example words can be judged after it is closed: by the
+    /// candidate parse of a Trial, which starts once the scratch project is gone.
+    /// </summary>
+    public static GdrSyncPlan Read(LcmCache cache, IReadOnlyList<GdrLedgerLink> ledger)
+    {
+        ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(ledger);
         var findings = new List<GdrSyncFinding>();
         var records = GdrReader.ReadStructure(cache);
@@ -233,58 +244,37 @@ public static class GdrSyncChecker
 
         AddInterlinear(findings, sections, cache);
 
-        // (c) examples against the stored rows.
+        // (c) examples: what the project says about them; their parse results are judged later.
         var examples = sections.Where(section => section.Expectation != Expectation.None)
             .SelectMany(section => section.Paragraphs.SelectMany(paragraph => paragraph.Words.Select(word => (section, paragraph, word))))
             .ToArray();
-        var distinct = examples.Select(example => example.word).Distinct(StringComparer.Ordinal).ToArray();
-        var readings = distinct.Length == 0 ? new Dictionary<string, GdrExampleReading>() : evidence.Read(distinct);
-        var checkedWords = new HashSet<string>(StringComparer.Ordinal);
-        var assessments = new List<string>();
-        foreach (var group in examples.GroupBy(example => (example.section.Gdr, example.section.Title, example.section.Expectation)))
-        {
-            var notParsing = new List<string>();
-            var changed = new List<string>();
-            var nowParses = new List<string>();
-            var unverified = new List<string>();
-            foreach (var (_, paragraph, word) in group.DistinctBy(example => (example.word, example.paragraph)))
-            {
-                if (!readings.TryGetValue(word, out var reading) || !reading.Conclusive)
-                {
-                    unverified.Add(word);
-                    continue;
-                }
-                checkedWords.Add(word);
-                if (!assessments.Contains(reading.AssessmentId)) assessments.Add(reading.AssessmentId);
-                if (group.Key.Expectation == Expectation.Parses)
-                {
-                    if (!reading.Parsed) notParsing.Add(word);
-                    else if (!UsesCited(repository, paragraph.Links, reading.Analyses)) changed.Add(word);
-                }
-                else if (reading.Parsed) nowParses.Add(word);
-            }
-            var section = group.Key.Title.Length == 0 ? null : group.Key.Title;
-            Add(findings, GdrSyncCodes.ExampleNotParsing, notParsing, group.Key.Gdr, section,
-                "example word(s) no longer parse. Re-read them from the grammar and fix the rule or the example.");
-            Add(findings, GdrSyncCodes.ExampleAnalysisChanged, changed, group.Key.Gdr, section,
-                "example word(s) parse, but no analysis uses the morphemes the example row cites. Update the row or the grammar.");
-            Add(findings, GdrSyncCodes.ExampleNowParses, nowParses, group.Key.Gdr, section,
-                "word(s) listed as not parsing now parse. Update the section or the rule that lets them through.");
-            Add(findings, GdrSyncCodes.ExampleUnverified, unverified, group.Key.Gdr, section,
-                "example word(s) have no conclusive Trial or Assessment row. Include them in the next Trial's words; nothing was parsed.");
-        }
+        var casing = LowercasePass.ForCache(cache);
+        var spellings = ScriptWordIndex.Read(cache);
+        // A word the index refuses keeps its own spelling, so it reads as not measured.
+        var forms = examples.Select(example => example.word).Distinct(StringComparer.Ordinal).ToDictionary(word => word,
+            word => (spellings.Apply([word.Normalize(NormalizationForm.FormD)]).Words.FirstOrDefault() ?? word),
+            StringComparer.Ordinal);
+        var groups = examples.GroupBy(example => (example.section.Gdr, example.section.Title, example.section.Expectation))
+            .Select(group => new GdrSyncPlan.ExampleGroup(group.Key.Gdr,
+                group.Key.Title.Length == 0 ? null : group.Key.Title, group.Key.Expectation == Expectation.DoesNotParse,
+                [.. group.DistinctBy(example => (example.word, example.paragraph))
+                    .Select(example => new GdrSyncPlan.Example(example.word, CitedIds(repository, example.paragraph.Links)))]))
+            .ToArray();
+        var beforeExamples = findings.Count;
 
         if (GdrReader.UsesOldListName(cache))
+        {
+            beforeExamples++;
             findings.Insert(0, new GdrSyncFinding(GdrSyncCodes.ListOldName,
                 $"The list is still named '{GdrReader.OldListName}'. Motif reads it, but rename it to '{GdrReader.ListName}' in FieldWorks (Lists > rename).",
                 null, null, null, 0, []));
+        }
 
         AddSoundRuleSourceAdvice(findings, cache, records);
         AddSoundsPartOrderAdvice(findings, cache);
 
-        var counts = new GdrSyncCounts(records.Count, sections.Count(section => section.Title.Length > 0), linkCount,
-            distinct.Length, checkedWords.Count, assessments);
-        return new GdrCheckResponse(true, findings.All(finding => IsAdvisoryOnly(finding.Code)), coverage, findings, counts);
+        return new GdrSyncPlan(casing, forms, groups, findings, beforeExamples, coverage, records.Count,
+            sections.Count(section => section.Title.Length > 0), linkCount);
     }
 
     private const string OurOwnAnalysisMarker = "our own analysis";
@@ -380,7 +370,7 @@ public static class GdrSyncChecker
     private static string LexiconKey(string text) =>
         TextNormalizer.Normalize(text.Trim('-', '=', '~', '*', ' '), NormalizationForm.FormC).ToLowerInvariant();
 
-    private static void Add(List<GdrSyncFinding> findings, string code, List<string> words, string gdr, string? section, string tail)
+    internal static void Add(List<GdrSyncFinding> findings, string code, List<string> words, string gdr, string? section, string tail)
     {
         if (words.Count == 0) return;
         findings.Add(new GdrSyncFinding(code, $"{Place(gdr, section)}: {words.Count} {tail}", gdr, section, null, words.Count,
@@ -399,8 +389,8 @@ public static class GdrSyncChecker
 
     private static string Normal(string text) => text.Trim().TrimEnd(':').Trim().ToLowerInvariant();
 
-    // Only cited morphemes are claims a stored row can test; rules and categories leave no id in an analysis.
-    private static bool UsesCited(ICmObjectRepository repository, IReadOnlyList<Guid> links, IReadOnlyList<IReadOnlyList<Guid>> analyses)
+    // Only cited morphemes are claims a parse row can test; rules and categories leave no id in an analysis.
+    private static Guid[][] CitedIds(ICmObjectRepository repository, IReadOnlyList<Guid> links)
     {
         var claims = new List<Guid[]>();
         foreach (var guid in links.Distinct())
@@ -414,7 +404,7 @@ public static class GdrSyncChecker
                 case ILexSense sense: claims.Add(SenseIds(sense)); break;
             }
         }
-        return claims.Count == 0 || analyses.Any(analysis => claims.All(claim => claim.Any(analysis.Contains)));
+        return [.. claims];
     }
 
     private static Guid[] SenseIds(ILexSense sense)

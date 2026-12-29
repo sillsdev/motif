@@ -149,6 +149,18 @@ public sealed class LowercasePass
     }
 
     /// <summary>
+    /// The answers that decide what a word does, as FieldWorks reads it (ADR 0019): its own, and, when that does not
+    /// parse, its lowercase form's. <c>Lowered</c> is null when the word's own answer parses, when it has no lowercase
+    /// form, or when that form has no answer.
+    /// </summary>
+    public (T? Own, T? Lowered) AnswersFor<T>(string word, Func<string, T?> read, Func<T, bool> parses) where T : class
+    {
+        var own = read(word);
+        if (own is not null && parses(own)) return (own, null);
+        return (own, LowercaseOf(word) is { } lower ? read(lower) : null);
+    }
+
+    /// <summary>
     /// <paramref name="words"/> in their order, then each lowercase form that is not already in the list. A lowercase
     /// form shared by several words, or already asked for, is parsed once. The returned map names, for each appended
     /// form, the first word it came from.

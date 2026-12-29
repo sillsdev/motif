@@ -60,7 +60,7 @@ public sealed partial class TrialJobHandlerTests
             .Deserialize<GdrCheckResponse>(MotifJson.CreateOptions())!;
         var examples = check.Findings.Where(finding => finding.Code.StartsWith("guide.example-", StringComparison.Ordinal))
             .ToArray();
-        Assert.Equal([broken], Assert.Single(examples, finding => finding.Code == "guide.example-stops-parsing").Subjects);
+        Assert.Equal([broken], Assert.Single(examples, finding => finding.Code == GdrSyncCodes.ExampleStopsParsing).Subjects);
         var before = Assert.Single(examples, finding => finding.Code == GdrSyncCodes.ExampleNotParsing);
         Assert.Equal([neverParsed], before.Subjects);
         Assert.Contains("did not parse before it either", before.Message, StringComparison.Ordinal);

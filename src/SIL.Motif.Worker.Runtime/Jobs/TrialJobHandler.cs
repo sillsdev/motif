@@ -523,7 +523,10 @@ internal sealed class TrialJobHandler
             phases.Add(TrialPhaseNames.ScratchPrepare, candidate.PrepareSeconds);
             review?.BindCandidate(candidate.GrammarPath);
             review?.BindEntryMerges(candidate.DryRun.ExpectedEffects);
-            review?.SetGdrSync(candidate.GdrSync, candidate.GdrClaimScopes);
+            // Until the candidate is parsed, a report can only say the Guide's example words are not measured.
+            review?.SetGdrSync(candidate.GuidePlan is { } unjudged
+                ? GdrSyncAdvisory(claim.JobId, () => unjudged.Judge(NoExamples.Instance, NoExamples.Instance)) : null,
+                candidate.GdrClaimScopes);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -810,11 +813,14 @@ internal sealed class TrialJobHandler
                         candidate.GrammarPath, "trial-after-grammar-digest", cancellationToken).ConfigureAwait(false)
                     : null;
                 var records = new List<NewAssessmentRecord>();
+                var beforeAssessments = new List<string>();
                 var reviewAfter = new List<ReviewAfterPartition>();
                 var frozenAfter = review?.FrozenAfterByWord;
                 foreach (var group in groups)
                 {
                     var baseHeaders = BaselineHeadersForPartition(input, group.Partition);
+                    beforeAssessments.AddRange(baseHeaders.Select(header => header.AssessmentId)
+                        .Except(beforeAssessments, StringComparer.Ordinal).ToArray());
                     var part = group.Records.Select(record =>
                     {
                         var updated = record;
@@ -865,6 +871,14 @@ internal sealed class TrialJobHandler
                         part.Select(record => record.AssessmentId).ToArray()));
                 }
                 groups.Clear();
+                if (review is not null && candidate.GuidePlan is { } guide)
+                {
+                    var before = new GdrExampleEvidenceRepository(claim.Database, beforeAssessments);
+                    // Under an Affected Set a word the candidate did not parse again keeps its Baseline answer.
+                    var after = new TrialExampleEvidence(records, input.Affected is null ? null : before);
+                    review.SetGdrSync(GdrSyncAdvisory(claim.JobId, () => guide.Judge(after, before)),
+                        candidate.GdrClaimScopes);
+                }
                 candidate = null!;
                 var hasReview = reviewArtifact is not null;
                 reviewArtifact = null;
@@ -1050,7 +1064,7 @@ internal sealed class TrialJobHandler
 
     private sealed record CandidateRun(DryRunModel DryRun, AssessmentScope.Words Scope, Selection Selection,
         string ExportedDirectory, string GrammarPath, IReadOnlyDictionary<string, string> ProjectStandings,
-        IReadOnlyList<CandidatePartition> Partitions, GdrCheckResponse? GdrSync = null, double PrepareSeconds = 0,
+        IReadOnlyList<CandidatePartition> Partitions, GdrSyncPlan? GuidePlan = null, double PrepareSeconds = 0,
         IReadOnlyList<GdrClaimScope>? GdrClaimScopes = null, CandidateRulings? Rulings = null);
 
     private sealed record CandidateRulings(HumanJudgmentLineageProjection? Saved,
@@ -1146,7 +1160,7 @@ internal sealed class TrialJobHandler
                 candidate = new CandidateRun(dryRun, scope, Selection.Create(scopeConfiguration.Name, words),
                     exportedDirectory, MachineScope.FullPath(cache?.ProjectId.Path
                         ?? throw new InvalidOperationException("A Trial requires a scratch project for grammar health.")),
-                    projectStandings, partitions, GdrSyncAdvisory(claim.JobId, () => GdrSyncCheck(claim.Database, cache)),
+                    projectStandings, partitions, ReadGuidePlan(claim.JobId, claim.Database, cache),
                     GdrClaimScopes: GdrClaimScopesAdvisory(claim.JobId, cache), Rulings: rulings);
                 candidate = candidate with { PrepareSeconds = TrialPhaseLog.Since(prepareStarted) };
             }
@@ -1178,12 +1192,21 @@ internal sealed class TrialJobHandler
         }
     }
 
-    private static GdrCheckResponse? GdrSyncCheck(MotifDatabase database, LcmCache? cache)
+    // Read while the candidate project is open; its examples are judged once the candidate is parsed.
+    private static GdrSyncPlan? ReadGuidePlan(string jobId, MotifDatabase database, LcmCache? cache)
     {
         if (cache is null) return null;
-        var ledger = new HypothesisRepository(database).PassedGdrLinks()
-            .Select(link => new GdrLedgerLink(link.HypothesisId, link.GdrId, link.GdrSection)).ToArray();
-        return GdrSyncChecker.Check(cache, new GdrExampleEvidenceRepository(database), ledger);
+        try
+        {
+            var ledger = new HypothesisRepository(database).PassedGdrLinks()
+                .Select(link => new GdrLedgerLink(link.HypothesisId, link.GdrId, link.GdrSection)).ToArray();
+            return GdrSyncChecker.Read(cache, ledger);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            ReportTrialMaintenanceFailure(jobId, "run the advisory Guide check", exception);
+            return null;
+        }
     }
 
     private static IReadOnlyList<GdrClaimScope>? GdrClaimScopesAdvisory(string jobId, LcmCache? cache)
