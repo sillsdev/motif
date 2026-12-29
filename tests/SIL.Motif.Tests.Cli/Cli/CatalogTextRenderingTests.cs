@@ -417,6 +417,24 @@ public sealed class CatalogTextRenderingTests
 
     }
 
+    [Fact]
+    public void TrialTextWarnsOfWrongStoredRowsAndSaysWhyASampleWasTooSmall()
+    {
+        var trial = new TrialRecord("job/1", "p/1", "sha256:x", new BaselineToken("project", "sha256:" + new string('a', 64),
+                "1", "2026-10-05T00:00:00Z", "sha256:" + new string('b', 64)),
+            null, new Dictionary<string, string>(), [], false, null, JobStatus.Completed, null, TrialFreshness.Current);
+        string Text(TrialTakenOver taken) => CommandTextRenderer.Render(
+            CommandOutcome<TrialRecord>.Success(trial with { TakenOver = taken }), asJson: false).Output;
+
+        Assert.Contains("Warning: 1 stored Baseline result(s) disagree.", Text(new TrialTakenOver(0, null, 200, 1)
+        {
+            Warning = "1 stored Baseline result(s) disagree.",
+            WrongBaselineWords = ["mwalimu"],
+        }), StringComparison.Ordinal);
+        Assert.Contains("Every word was parsed: only 90 finished.",
+            Text(new TrialTakenOver(0, null, 90, 0) { NotTakenReason = "only 90 finished" }), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(0, 20, 1, false,
         "Words from Trial job/0 were not taken over: 1 of 20 sampled words answered differently, so every word was parsed.")]

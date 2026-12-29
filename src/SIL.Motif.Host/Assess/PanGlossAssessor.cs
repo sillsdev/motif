@@ -173,9 +173,10 @@ public sealed class PanGlossAssessor : IAssessor
         Show(requestedWords.Where(held.ContainsKey).ToArray());
         var sharedCount = held.Count;
         var offered = requestedWords.Where(word => !held.ContainsKey(word) && stored?.Offers(word) == true).ToArray();
-        // The sample rides along with a batch that runs anyway and never causes the only grammar load.
-        var sample = offered.Length > 0 && (stored!.BatchRunsAnyway || offered.Length + sharedCount < requestedWords.Length)
-            ? stored.Sample(offered) : [];
+        // Only rows from another file are sampled when no batch runs for other words.
+        var sample = offered.Length > 0
+            ? stored!.Sample(offered, stored.BatchRunsAnyway || offered.Length + sharedCount < requestedWords.Length)
+            : [];
         var taken = offered.Except(sample, StringComparer.Ordinal).ToArray();
         foreach (var word in taken) held[word] = stored!.Parsed(word);
         string[] Unheld() => requestedWords.Where(word => !held.ContainsKey(word)).ToArray();
@@ -202,17 +203,27 @@ public sealed class PanGlossAssessor : IAssessor
         {
             var sampled = sample.ToHashSet(StringComparer.Ordinal);
             var comparedEarlier = stored!.Compared;
-            stored.Compare(parsed!.Rows.Where(row => sampled.Contains(row.Word)));
+            var fromSample = parsed!.Rows.Where(row => sampled.Contains(row.Word)).ToArray();
+            stored.Compare(fromSample);
             // A sample stopped to its last word confirms nothing, so this list takes nothing either.
-            if (stored.Rejected || stored.Compared == comparedEarlier)
+            var dropped = stored.Compared == comparedEarlier
+                ? taken : taken.Where(word => !stored.Offers(word)).ToArray();
+            if (dropped.Length > 0)
             {
-                stored.Return(takenFirst);
-                foreach (var word in taken) held.Remove(word);
+                stored.Return(takenFirst.Intersect(dropped, StringComparer.Ordinal));
+                foreach (var word in dropped) held.Remove(word);
+                // The sample's fresh answers stand, so only the dropped words and those never parsed are left.
+                var earlierRows = parsed.Rows.ToArray();
+                for (var index = 0; index < toParse.Length; index++)
+                    held[toParse[index]] = new(earlierRows[index], parsed.Evidence);
                 if (parsed.ArtifactLease is { } rejected) rejected.Dispose();
                 else DiscardBestEffort(parsed.PublishedSource, parsed.Directory);
+                var answered = toParse.Length;
                 toParse = Unheld();
-                parsed = await ParseAsync(wordsScope, toParse, sources[0], onProgress, onAdmissionWait,
-                    importedSnapshot, onPartial, onDispatched, cancellationToken).ConfigureAwait(false);
+                parsed = await ParseAsync(wordsScope, toParse, sources[0], onProgress is null ? null
+                        : wp => onProgress(wp.SecondPass ? wp
+                            : wp with { Completed = answered + wp.Completed, Total = answered + wp.Total }),
+                    onAdmissionWait, importedSnapshot, onPartial, onDispatched, cancellationToken).ConfigureAwait(false);
             }
         }
         var takenOver = taken.Where(held.ContainsKey).Distinct(StringComparer.Ordinal).ToArray();

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using SIL.Motif.Contract.Assess;
+using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.PanGloss;
@@ -12,7 +13,8 @@ namespace SIL.Motif.Worker.Jobs;
 
 /// <summary>
 /// The words a Trial's After side takes instead of parsing them: from the same Proposal's latest completed Trial, then
-/// from its own Before side, each only when the candidate is the same grammar under the same parser and limits.
+/// from its own Before side, each only when the candidate is the same grammar under the same parser and limits. Before
+/// runs over another file than the Baseline's give their words only after a sample of them agrees.
 /// </summary>
 internal static class TrialStoredParses
 {
@@ -21,15 +23,30 @@ internal static class TrialStoredParses
     internal sealed record Found(string? EarlierJobId, StoredParses Parses, bool EarlierUnreadable)
     {
         /// <summary>What the Trial's record says it took, read after the parse; null when there is nothing to say.</summary>
-        internal TrialTakenOver? TakenOver()
+        internal TrialTakenOver? TakenOver(string fwDataPath)
         {
-            if (Parses.Taken == 0 && Parses.Compared == 0 && !EarlierUnreadable) return null;
+            if (Parses.Taken == 0 && Parses.Compared == 0 && !EarlierUnreadable && Parses.TooFewCompared is null) return null;
             var source = EarlierUnreadable || Parses.OffersEarlierTrial ? EarlierJobId : null;
             return new TrialTakenOver(Parses.Taken, source, Parses.Compared, Parses.Differences)
             {
                 SourceUnreadable = EarlierUnreadable,
                 WordsFromBefore = Parses.TakenFromBefore,
+                NotTakenReason = Parses.TooFewCompared,
+                WrongBaselineWords = Parses.WrongBeforeWords.Count == 0 ? null : Parses.WrongBeforeWords,
+                Warning = WrongRowsWarning(Parses.WrongBeforeWords, fwDataPath),
             };
+        }
+
+        private const int NamedWrongWords = 10;
+
+        private static string? WrongRowsWarning(IReadOnlyList<string> words, string fwDataPath)
+        {
+            if (words.Count == 0) return null;
+            var more = words.Count - NamedWrongWords;
+            return $"{words.Count:N0} stored Baseline result(s) disagree with a fresh parse: " +
+                string.Join(", ", words.Take(NamedWrongWords)) + (more > 0 ? $" and {more:N0} more" : "") +
+                ". The next Trial or assess parses the Baseline words those runs gave again by itself; to do it now, " +
+                $"run `motif assess \"{fwDataPath}\" --all-wordforms`.";
         }
     }
 
@@ -42,7 +59,7 @@ internal static class TrialStoredParses
     internal static async Task<Found?> FindAsync(MotifDatabase database, string jobId, string proposalId,
         AssessmentScope.Words scope, IReadOnlySet<string> wanted, string grammarPath, string parserPath,
         Func<Task<string?>> grammarDigest, IReadOnlyList<AssessmentRecord> before, string baselinePath,
-        Func<Task<string?>> baselineDigest, CancellationToken cancellationToken)
+        Func<Task<string?>> baselineDigest, BaselineSemanticIdentity baseline, CancellationToken cancellationToken)
     {
         var earlier = LatestCompleted(database, jobId, proposalId);
         if (earlier is null && before.Count == 0) return null;
@@ -53,9 +70,12 @@ internal static class TrialStoredParses
         var limits = new TrialLimits(scope.PerWordLimit, scope.PerWordParserWorkLimit) { SecondPass = scope.SecondPass };
         bool Serves(BatchInvocationEvidence run) => StoredParseRules.HeaderRefusal(ReuseInvocationFacts.Of(run),
             parser, version, GrammarExportFormats.ForPath(grammarPath), scope.Collect, limits, null) is null;
-        var sameBytes = SameSource(before, baselinePath).Where(header => Serves(header.Invocation!))
-            .Select(header => header.AssessmentId).ToArray();
-        if (earlier is null && sameBytes.Length == 0) return null;
+        var rejected = RejectedBeforeRuns.Read(database, baseline);
+        var usable = before.Where(header => header.Invocation is { } run && !rejected.Contains(run.InvocationId) &&
+            Serves(run)).ToArray();
+        var sameBytes = SameSource(usable, baselinePath).Select(header => header.AssessmentId).ToArray();
+        var otherBytes = usable.Select(header => header.AssessmentId).Except(sameBytes, StringComparer.Ordinal).ToArray();
+        if (earlier is null && usable.Length == 0) return null;
         if (await grammarDigest().ConfigureAwait(false) is not { } digest) return null;
 
         var assessments = new AssessmentRepository(database);
@@ -80,7 +100,8 @@ internal static class TrialStoredParses
             }
         }
 
-        var stored = new StoredParses(digest, earlier?.JobId, []);
+        void Reject(IReadOnlyCollection<string> runs) => RejectedBeforeRuns.Reject(database, runs, baseline);
+        var stored = new StoredParses(digest, earlier?.JobId, []) { Seed = jobId, OnWrongRuns = Reject };
         var unreadable = false;
         if (earlier is { } trial)
         {
@@ -89,7 +110,8 @@ internal static class TrialStoredParses
                 stored = new StoredParses(digest, trial.JobId,
                     Settled(JsonSerializer.Deserialize<string[]>(trial.AssessmentIds) ?? [], run =>
                         run.GrammarDigest == digest &&
-                        run.GrammarDigestSemantics == PanGlossInterfaceVersions.GrammarDigestSemantics));
+                        run.GrammarDigestSemantics == PanGlossInterfaceVersions.GrammarDigestSemantics))
+                { Seed = jobId, OnWrongRuns = Reject };
             }
             // A source that cannot be read gives nothing; the words are parsed, and every rerun does the same.
             catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException))
@@ -98,11 +120,18 @@ internal static class TrialStoredParses
                 unread = new HashSet<string>(wanted, StringComparer.Ordinal);
             }
         }
-        // A Before record names no digest, so the parser names the bytes it was parsed from.
-        if (sameBytes.Length > 0 && !wanted.All(stored.Offers) &&
+        // A Before record names no digest, so the parser names the Baseline file; rows from other bytes are sampled.
+        if (usable.Length > 0 && !wanted.All(stored.Offers) &&
             await baselineDigest().ConfigureAwait(false) == digest)
         {
-            try { stored.AddFromBefore(Settled(sameBytes, _ => true)); }
+            try
+            {
+                stored.AddFromBefore(Settled(sameBytes, _ => true));
+                // A run over another file that names its grammar must name this one.
+                stored.AddFromOtherFile(Settled(otherBytes, run => run.GrammarDigest is null ||
+                    run.GrammarDigestSemantics != PanGlossInterfaceVersions.GrammarDigestSemantics ||
+                    run.GrammarDigest == digest));
+            }
             catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException))
             {
                 // The words are parsed instead.

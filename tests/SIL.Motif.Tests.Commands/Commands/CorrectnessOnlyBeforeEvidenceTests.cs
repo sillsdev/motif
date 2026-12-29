@@ -386,7 +386,7 @@ public sealed partial class CorrectnessOnlyBeforeEvidenceTests(PristineProjectFi
             limits = new TrialLimits(boundScope.PerWordLimit, boundScope.PerWordParserWorkLimit);
         }
 
-        // Produce a full non-bound Correctness-only run covering both words on the same Baseline.
+        // Produce a full non-bound Correctness-only run covering both words on this very Baseline.
         var fullNonBound = AssessCommand.AssessWithLimits(
             new AssessRequest(path, new SelectionRequest(false, [], [wordA, wordB], false, null)),
             RootFor(path), parser, null, CancellationToken.None, limits,
@@ -402,6 +402,24 @@ public sealed partial class CorrectnessOnlyBeforeEvidenceTests(PristineProjectFi
                 limits.PerWordLimit, limits.PerWordParserWorkLimit);
             var partial = BeforeAssessmentReuse.FindPartial(
                 database, assessments, token, scope, readScope.Cache, parser, CancellationToken.None);
+            Assert.NotNull(partial);
+            Assert.Equal([fullNonBoundId], partial!.AssessmentIds);
+            Assert.True(partial.ServedWords.SetEquals([wordA, wordB]));
+        }
+
+        // On a Baseline with the same grammar identity but another bundle, the bound record still leads.
+        var otherBundle = new BaselineToken(token.ProjectIdentity, token.SemanticSnapshotDigest,
+            token.ProjectionVersion, token.CapturedUtc, "sha256:" + new string('c', 64),
+            token.CapturedHostSessionId, token.CapturedEditGeneration);
+        Assert.NotEqual(token.BundleDigest, otherBundle.BundleDigest);
+        using (var database = ProjectMotifDatabase.Open(path))
+        using (var readScope = BaselineReadScope.Open(captured.Value.FwDataPath))
+        {
+            var assessments = new AssessmentRepository(database);
+            var scope = new AssessmentScope.Words([wordA, wordB], [AssessmentKind.Correctness],
+                limits.PerWordLimit, limits.PerWordParserWorkLimit);
+            var partial = BeforeAssessmentReuse.FindPartial(
+                database, assessments, otherBundle, scope, readScope.Cache, parser, CancellationToken.None);
             Assert.NotNull(partial);
             Assert.Equal(boundId, partial!.AssessmentIds[0]);
             Assert.Contains(fullNonBoundId, partial.AssessmentIds);

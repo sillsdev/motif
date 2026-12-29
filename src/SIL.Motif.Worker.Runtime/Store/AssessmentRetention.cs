@@ -1053,6 +1053,8 @@ internal static class AssessmentRetention
                         throw new InvalidDataException(
                             $"Report '{reportId}' has no direct Assessment citation for kind '{kind}'.");
                     break;
+                case RejectedBeforeRuns.Kind:
+                    break;
                 case null:
                     if (assessmentId is null && (!reader.IsDBNull(3) || !reader.IsDBNull(4)))
                         throw new InvalidDataException(

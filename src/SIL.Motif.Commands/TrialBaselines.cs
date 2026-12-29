@@ -348,11 +348,14 @@ public static class TrialBaselines
             var repository = new AssessmentRepository(database);
             var bindings = new SIL.Motif.Worker.Store.BeforeAssessmentBindingRepository(database);
             var stale = new List<string>();
+            var rejected = SIL.Motif.Worker.Store.RejectedBeforeRuns.Read(database, current.Baseline.Token.SemanticIdentity);
             foreach (var id in request.BaselineAssessmentIds!)
             {
                 AssessmentRecord record;
                 try { record = repository.Get(id); }
                 catch (KeyNotFoundException) { continue; }
+                if (record.Invocation is { } run && rejected.Contains(run.InvocationId))
+                    return Refuse($"The supplied Baseline Assessment {id} holds a row a fresh parse contradicted.");
                 try { if (!bindings.MatchesBaseline(record, current.Baseline.Token)) stale.Add(id); }
                 catch (Exception exception) when (exception is System.Text.Json.JsonException or ArgumentException) { stale.Add(id); }
             }
