@@ -1,0 +1,11 @@
+{
+  "name": "motif",
+  "version": "0.2.0",
+  "description": "FieldWorks expertise and safe, plain-language Motif linguist workflows.",
+  "mcpServers": {
+    "motif": {
+      "command": "motif",
+      "args": ["mcp"]
+    }
+  }
+}
