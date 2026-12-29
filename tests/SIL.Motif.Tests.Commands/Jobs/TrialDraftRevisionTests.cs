@@ -94,6 +94,27 @@ public sealed class TrialDraftRevisionTests : IDisposable
     }
 
     [Fact]
+    public void ATrialJobInputStaysTheSameSizeAsItsProposalGrows()
+    {
+        var id = NewDraftWithOneGloss("growing-trial");
+        var small = QueuedTrialInput(id);
+        for (var index = 0; index < 20; index++) AddGloss("growing-trial", "gloss " + index);
+
+        var large = QueuedTrialInput(id);
+
+        Assert.Equal(small.Length, large.Length);
+        Assert.DoesNotContain("operations", large, StringComparison.Ordinal);
+    }
+
+    private string QueuedTrialInput(string id)
+    {
+        var queued = JobCommands.EnqueueTrial(new EnqueueTrialRequest(_fwDataPath, ProductVersion, id, Words: ["word"]));
+        Assert.True(queued.Succeeded, queued.Refusal?.Message);
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        return new JobRepository(database).Get(queued.Value!.JobId)!.InputJson;
+    }
+
+    [Fact]
     public void ADryRunInputQueuedByAnotherBuildIsRefusedWithQueueItAgain()
     {
         const string older = """
