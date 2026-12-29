@@ -24,8 +24,6 @@ public sealed class HelpCommandTests : HelpTestBase
         var named = list.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries).Where(word => word != "or").ToArray();
         Assert.Equal(registered.Order(StringComparer.Ordinal), named.Order(StringComparer.Ordinal));
         Assert.Contains("--in trial:<jobId>", subject, StringComparison.Ordinal);
-        Assert.Contains("--format manifests", subject, StringComparison.Ordinal);
-        Assert.Contains("refuses where, select, group, having, sort and cursor", subject, StringComparison.Ordinal);
 
         var group = Run("help", "query").Output;
         var summary = group.Split('\n').Single(text => text.StartsWith("query <subject> reads", StringComparison.Ordinal));

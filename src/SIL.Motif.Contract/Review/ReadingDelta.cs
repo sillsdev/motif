@@ -41,7 +41,7 @@ public static class ReadingDeltaClasses
 /// <summary>One Reading by signature with the number of copies the parser emitted or stopped emitting.</summary>
 /// <param name="Id">The signature's canonical identity, the one the Trial export and report rows carry.</param>
 /// <param name="Count">The copies that differ between the sides; one Reading may occur more than once.</param>
-/// <param name="Signature">The signature as one manifest row writes it, an array of morpheme objects.</param>
+/// <param name="Signature">The signature an array of morpheme objects.</param>
 public sealed record ReadingDeltaReading(string Id, long Count, JsonElement Signature);
 
 /// <summary>A measured form's Reading change between the Baseline and the Trial copy.</summary>
@@ -129,14 +129,14 @@ public sealed record ReadingDeltaClass(string Class, long Total, IReadOnlyList<R
 /// <param name="Gained">Forms of the gained class.</param>
 /// <param name="Changed">Forms of the changed class.</param>
 /// <param name="Doubled">Forms of the doubled class.</param>
-/// <param name="RejectedNegatives">Known non-words that stopped parsing, an improvement that needs no manifest row.</param>
+/// <param name="RejectedNegatives">Known non-words that stopped parsing, an improvement.</param>
 /// <param name="RetiredReadings">Reading copies retired across every measured form, not counting those of a sense change.</param>
 /// <param name="AddedReadings">Reading copies added across every measured form, not counting those of a sense change.</param>
 /// <param name="Unmeasured">Forms left out because a side did not finish or a Reading has no complete identity.</param>
 /// <param name="SenseChanged">Reading pairs that share entry, MSA and allomorph and differ only in sense resolution,
 /// as when a form that resolved to one sense now lists it among several candidates. A swap or narrowing that loses the
 /// before sense is not paired. Each pair is one change, not a loss and a gain,
-/// and is counted in neither the retired and added counts nor the manifests.</param>
+/// and is counted in neither the retired nor the added count.</param>
 public sealed record ReadingDeltaCounts(long Measured, long ParsedBefore, long Lost, long Gained, long Changed,
     long Doubled, long RejectedNegatives, long RetiredReadings, long AddedReadings, long Unmeasured, long SenseChanged)
 {
@@ -149,41 +149,10 @@ public sealed record ReadingDeltaCounts(long Measured, long ParsedBefore, long L
     /// <summary>
     /// Reading copies the Proposal's entry merges only renamed: the retired Reading equals an added one once the retired
     /// entry, and the MSA and allomorph the merge absorbed, name the survivor's. Each is no change, in none of the counts
-    /// above and in no manifest.
+    /// above.
     /// </summary>
     public long EntryMerged { get; init; }
 }
-
-/// <summary>Reading copies grouped by one object a manifest row names.</summary>
-/// <param name="Id">The entry, morphosyntactic analysis or allomorph.</param>
-/// <param name="Readings">The Reading copies that name it.</param>
-/// <param name="Words">The distinct words those copies belong to.</param>
-public sealed record ReadingDeltaObject(string Id, long Readings, long Words);
-
-/// <summary>What one manifest file holds.</summary>
-/// <param name="Kind">retired or added.</param>
-/// <param name="Path">The file, or null when the read wrote none.</param>
-/// <param name="Rows">Manifest rows.</param>
-/// <param name="Readings">Reading copies across the rows.</param>
-/// <param name="ByObject">Reading and word counts per entry, MSA and allomorph, keyed by level.</param>
-/// <param name="ByMechanism">Rows and Reading copies per <see cref="ReadingMechanisms"/> class, every class listed, in that order.</param>
-/// <param name="EntryMergeGroups">The <see cref="ReadingMechanisms.EntryMerge"/> rows grouped by the senses the added Reading now lists, largest first; empty when there are none.</param>
-public sealed record ReadingManifestSummary(string Kind, string? Path, long Rows, long Readings,
-    IReadOnlyDictionary<string, IReadOnlyList<ReadingDeltaObject>> ByObject,
-    IReadOnlyList<ReadingMechanismCount> ByMechanism, IReadOnlyList<EntryMergeGroup> EntryMergeGroups);
-
-/// <summary>The entry-merge manifest rows that share one sense change the merge caused.</summary>
-/// <param name="Change">For example <c>sense now ambiguous between S_A and S_B</c>.</param>
-/// <param name="Rows">Manifest rows of the group.</param>
-/// <param name="Readings">Reading copies across those rows.</param>
-/// <param name="Words">Distinct words the rows belong to.</param>
-public sealed record EntryMergeGroup(string Change, long Rows, long Readings, long Words);
-
-/// <summary>The manifest rows of one mechanism class.</summary>
-/// <param name="Mechanism">One of <see cref="ReadingMechanisms.All"/>.</param>
-/// <param name="Rows">Manifest rows of the class.</param>
-/// <param name="Readings">Reading copies across those rows.</param>
-public sealed record ReadingMechanismCount(string Mechanism, long Rows, long Readings);
 
 /// <summary>
 /// The Reading changes of one Trial, computed from the evidence its first pass retained: no second measurement.
@@ -193,31 +162,20 @@ public sealed record ReadingMechanismCount(string Mechanism, long Rows, long Rea
 /// <param name="ProposalRevision">The Proposal revision the Trial measured.</param>
 /// <param name="Counts">Counts over every measured form.</param>
 /// <param name="Classes">The requested classes, each with a page of rows.</param>
-/// <param name="Manifests">The retired and added manifests, in that order, or empty when none was requested.</param>
 /// <param name="Limitations">Why some forms are not in the delta, by code.</param>
 /// <param name="Groups">The changed Readings grouped by cause, present only when the read asked for a grouping; the class rows are then left out.</param>
-/// <param name="Remapped">The file listing the Readings an entry merge only renamed, present only when manifests were written.</param>
 /// <param name="GainTargets">The words the Trial declared with <c>--expect-gain</c>, each as gained, not gained or already parsed; present only when it declared any.</param>
 public sealed record ReadingDelta(int SchemaVersion, string JobId, string ProposalRevision, ReadingDeltaCounts Counts,
-    IReadOnlyList<ReadingDeltaClass> Classes, IReadOnlyList<ReadingManifestSummary> Manifests,
+    IReadOnlyList<ReadingDeltaClass> Classes,
     IReadOnlyList<string> Limitations,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     ReadingDeltaGroups? Groups = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    ReadingRemappedManifest? Remapped = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<GainTarget>? GainTargets = null)
 {
     /// <summary>The current version of this shape.</summary>
     public const int Version = 1;
 }
-
-/// <summary>The manifest of Readings an entry merge only renamed, so a gate can account for every dropped Reading.</summary>
-/// <param name="Path">The file.</param>
-/// <param name="Rows">Rows: one per retired Reading and the added Reading it equals.</param>
-/// <param name="Readings">Reading copies across the rows; equals <see cref="ReadingDeltaCounts.EntryMerged"/>.</param>
-/// <param name="Digest">The sha256 of the rows.</param>
-public sealed record ReadingRemappedManifest(string Path, long Rows, long Readings, string Digest);
 
 /// <summary>A Reading copy on one side of a measured form, ready for comparison.</summary>
 /// <param name="Id">The signature's canonical identity.</param>

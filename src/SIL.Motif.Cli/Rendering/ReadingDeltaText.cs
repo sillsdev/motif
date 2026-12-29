@@ -19,7 +19,7 @@ internal static class ReadingDeltaText
         if (counts.SenseChanged > 0)
             text.AppendLine(string.Create(CultureInfo.InvariantCulture,
                 $"{counts.SenseChanged} Readings differ only in sense resolution (a sense became ambiguous or resolved); " +
-                $"each is one sense change, neither retired nor added, and needs no manifest row ({counts.ReadingChanges} Reading changes in all)."));
+                $"each is one sense change, neither retired nor added ({counts.ReadingChanges} Reading changes in all)."));
         if (counts.EntryMerged > 0)
             text.AppendLine(string.Create(CultureInfo.InvariantCulture,
                 $"{counts.EntryMerged} Readings remapped by entry merge: they equal an added Reading once the ids the merge recorded (entry, absorbed MSA and allomorph) are renamed, so they are no change; the remapped file lists each."));
@@ -49,16 +49,6 @@ internal static class ReadingDeltaText
             if (groups.NextCursor is { } nextGroups)
                 text.AppendLine(string.Create(CultureInfo.InvariantCulture, $"  more groups; use --cursor {nextGroups}."));
         }
-        foreach (var manifest in delta.Manifests)
-            text.AppendLine(string.Create(CultureInfo.InvariantCulture,
-                $"Wrote {manifest.Path}: {manifest.Rows} rows, {manifest.Readings} Readings" +
-                $"{(manifest.Rows == 0 ? "" : "; " + string.Join(", ", manifest.ByMechanism.Where(item => item.Rows > 0).Select(item => $"{item.Mechanism} {item.Rows}")))}."));
-        foreach (var manifest in delta.Manifests)
-            foreach (var group in manifest.EntryMergeGroups)
-                text.AppendLine(string.Create(CultureInfo.InvariantCulture,
-                    $"  entry-merge ({manifest.Kind}) {group.Change}: {group.Rows} rows, {group.Readings} Readings, {group.Words} words"));
-        if (delta.Manifests.Any(manifest => manifest.EntryMergeGroups.Count > 0))
-            text.AppendLine("entry-merge rows: the merge left duplicate senses on one MSA; merge the duplicate senses next to resolve them.");
         foreach (var limitation in delta.Limitations) text.AppendLine("Limitation: " + limitation);
         return text.ToString();
     }

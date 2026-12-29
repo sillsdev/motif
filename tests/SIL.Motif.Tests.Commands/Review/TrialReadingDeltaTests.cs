@@ -366,62 +366,7 @@ public sealed partial class TrialReadingDeltaTests(
     }
 
     [Fact]
-    public void ManifestsMatchTheLaneFormatAndEnumerateTheWholeDelta()
-    {
-        var fixture = sharedAcceptance.RestoreSqlite();
-        var proposal = Publish(fixture.Project, Form("lost", [1], []), Form("changed", [3], [4]), Form("partial", [7, 9], [7]));
-        var directory = Path.Combine(fixture.Root, "manifests");
-
-        var result = TrialReadingDelta.ReadAndWrite(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), directory);
-
-        Assert.True(result.Succeeded, result.Refusal?.Message);
-        var retired = File.ReadAllLines(Path.Combine(directory, "expect-retired.jsonl"));
-        Assert.Equal(["changed", "lost", "partial"], retired.Select(line => line[10..line.IndexOf('"', 10)]));
-        Assert.Equal(ReadingManifestFormat.Row("partial", Sig(9), 1, null, ReadingMechanisms.Unclassified), retired[2]);
-        var partial = System.Text.Json.Nodes.JsonNode.Parse(retired[2])!.AsObject();
-        Assert.Equal(1, (int)partial["count"]!);
-        Assert.Equal(ReadingMechanisms.Unclassified, (string?)partial["mechanism"]);
-        Assert.Single(File.ReadAllLines(Path.Combine(directory, "expect-added.jsonl")));
-        Assert.Equal(3, result.Value!.Manifests[0].Rows);
-        Assert.Equal(1, result.Value.Manifests[1].Rows);
-        Assert.All(retired, line => Assert.True(ReadingManifestFormat.TryParseRow(line, out _, out _, out _)));
-    }
-
-    private static ReadingSignature Chain(params int[] entries) => new([.. entries.Select((entry, index) => new ReadingMorpheme(
-        Id(entry), Id(900001), [], ReadingSenseStatus.Resolved, Id(entry + 100 + (entry >= 500 ? 1 : 0)), Id(entry + 200), null,
-        index == 0, null, []))]);
-
-    [Fact]
-    public void EveryManifestRowCarriesItsMechanismAndTheSummaryCountsEachClass()
-    {
-        var fixture = sharedAcceptance.RestoreSqlite();
-        ReadingSignature Msa(int msa) => new([new ReadingMorpheme(Id(1), Id(900001), [], ReadingSenseStatus.Resolved, Id(msa), Id(201), null, true, null, [])]);
-        ProposalCompareExports.FormSpec Swap(string form, ReadingSignature before, ReadingSignature after) =>
-            new(form, [], []) { BeforeSignatures = [before], AfterSignatures = [after] };
-        var proposal = Publish(fixture.Project,
-            Swap("collapse", Chain(1, 2, 3), Chain(1, 3)), Swap("retarget", Msa(101), Msa(102)),
-            Swap("reanalysis", Chain(1, 2), Chain(1, 4)), Form("lost", [9], []));
-        var directory = Path.Combine(fixture.Root, "mechanisms");
-
-        var result = TrialReadingDelta.ReadAndWrite(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), directory);
-
-        Assert.True(result.Succeeded, result.Refusal?.Message);
-        string Mechanism(string file, string word) => Rows(directory, file).Select(line => System.Text.Json.Nodes.JsonNode.Parse(line)!)
-            .Single(row => (string?)row["word"] == word)["mechanism"]!.GetValue<string>();
-        Assert.Equal("ghost-collapse", Mechanism("expect-retired.jsonl", "collapse"));
-        Assert.Equal("ghost-collapse", Mechanism("expect-added.jsonl", "collapse"));
-        Assert.Equal("msa-retarget", Mechanism("expect-retired.jsonl", "retarget"));
-        Assert.Equal("reanalysis", Mechanism("expect-added.jsonl", "reanalysis"));
-        Assert.Equal("unclassified", Mechanism("expect-retired.jsonl", "lost"));
-        var retired = result.Value!.Manifests[0].ByMechanism;
-        Assert.Equal(ReadingMechanisms.All, retired.Select(item => item.Mechanism));
-        Assert.Equal([1L, 1L, 1L, 0L, 0L, 0L, 1L], retired.Select(item => item.Rows));
-        Assert.Equal(4, retired.Sum(item => item.Readings));
-        Assert.All(Rows(directory, "expect-retired.jsonl"), line => Assert.True(ReadingManifestFormat.TryParseRow(line, out _, out _, out _)));
-    }
-
-    [Fact]
-    public void AReadingWithoutACompleteIdentityRefusesManifestsAndIsCounted()
+    public void AReadingWithoutACompleteIdentityIsCounted()
     {
         var fixture = sharedAcceptance.RestoreSqlite();
         var partial = new ProposalCompareExports.FormSpec("odd", [], []) { BeforeSignatures = [ProposalCompareExports.Signature(5)], AfterSignatures = [] };
@@ -429,13 +374,7 @@ public sealed partial class TrialReadingDeltaTests(
         var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal);
 
         Assert.Equal(1, TrialReadingDelta.Read(request).Value!.Counts.Unmeasured);
-        var refused = TrialReadingDelta.ReadAndWrite(request, Path.Combine(fixture.Root, "none"));
-
-        Assert.Equal(RefusalCodes.TrialCheckIncomplete, refused.Refusal?.Code);
-        Assert.False(Directory.Exists(Path.Combine(fixture.Root, "none")));
     }
-
-    private static string[] Rows(string directory, string file) => File.ReadAllLines(Path.Combine(directory, file));
 
     private static void DeclareGate(string project, params (string Id, string Role, string[] Words)[] sets)
     {
@@ -469,214 +408,6 @@ public sealed partial class TrialReadingDeltaTests(
         Assert.Equal(RefusalCodes.TrialCheckInvalid, TrialReadingDelta.Read(new(fixture.Project)).Refusal?.Code);
         Assert.Equal(RefusalCodes.TrialCheckInvalid,
             TrialReadingDelta.Read(new(fixture.Project, JobId: "job/x", Classes: ["nope"])).Refusal?.Code);
-    }
-
-    private static string G(int number) => CanonicalId.FromGuid(Guid.Parse($"{number:x8}-0000-0000-0102-030405060708")).Value;
-
-    private static ReadingMorpheme Morph(int entry, int sense, int msa, int allomorph, bool stem = true, int? inflection = null,
-        (int, int)? derivation = null, ReadingFeatureValue[]? features = null, int[]? candidates = null) =>
-        new(G(entry), candidates is null ? G(sense) : null, candidates is null ? [] : [.. candidates.Select(G)],
-            candidates is null ? ReadingSenseStatus.Resolved : ReadingSenseStatus.Ambiguous, G(msa), G(allomorph),
-            inflection is { } type ? G(type) : null, stem, derivation is { } pair ? new ReadingDerivation(G(pair.Item1), G(pair.Item2)) : null,
-            [.. features ?? []]);
-
-    private static ReadingFeatureValue Feature(ReadingFeatureRole role, int[] path, int[] values) =>
-        new(role, [.. path.Select(G)], [.. values.Select(G)]);
-
-    private static string Rig(string name)
-    {
-        using var stream = typeof(TrialReadingDeltaTests).Assembly.GetManifestResourceStream("RigManifests." + name)!;
-        return new StreamReader(stream).ReadToEnd();
-    }
-
-    // Ids a run mints differ every time; the salt stands in for a second run's fresh GUIDs.
-    private static string Salted(int number, int salt) =>
-        CanonicalId.FromGuid(Guid.Parse($"{number:x8}-{salt:x4}-0000-0102-030405060708")).Value;
-
-    private string ManifestsOfOneRun(string root, string name, int salt, bool aliasCreated = true)
-    {
-        string G(int number) => number >= 500 ? Salted(number, salt) : Salted(number, 0);
-        ReadingMorpheme Morph(int entry, int sense, int msa, int allomorph, int[]? candidates = null,
-            ReadingFeatureValue[]? features = null) =>
-            new(G(entry), candidates is null ? G(sense) : null, candidates is null ? [] : [.. candidates.Select(G)],
-                candidates is null ? ReadingSenseStatus.Resolved : ReadingSenseStatus.Ambiguous, G(msa), G(allomorph),
-                null, true, null, [.. features ?? []]);
-        // Ids 1 to 3 belong to the project; 501 and up are what the Proposal creates.
-        var withNewSense = new ReadingSignature([Morph(501, 504, 503, 502,
-            features: [new(ReadingFeatureRole.Inflection, [G(508)], [G(509), G(1)])])]);
-        var withAlternate = new ReadingSignature([Morph(501, 504, 503, 506)]);
-        var onOldEntry = new ReadingSignature([Morph(1, 505, 2, 507)]);
-        var ambiguous = new ReadingSignature([Morph(1, 0, 2, 3, candidates: [505, 1])]);
-        (string, int)[] created =
-        [
-            ("lexical/lexDb/createEntries", 501), ("lexical/lexEntry/createLexemeForm", 502),
-            ("lexical/lexEntry/createMorphoSyntaxAnalyses", 503), ("lexical/lexEntry/createSenses", 504),
-            ("lexical/lexEntry/createSenses", 505), ("lexical/lexEntry/createAlternateForms", 506),
-            ("lexical/lexEntry/createAlternateForms", 507), ("lists/cmPossibilityList/createPossibilities", 508),
-            ("lists/cmPossibilityList/createPossibilities", 509),
-        ];
-        // A run may emit its operations in any spelling and with its own operation ids; only the entity ids matter.
-        var operations = created.Select(item => (object)new
-        {
-            operationId = CanonicalId.Mint("operation/").Value, kind = item.Item1, entityId = G(item.Item2), after = new { },
-        }).ToArray();
-        var fixture = sharedAcceptance.RestoreSqlite();
-        var proposal = "";
-        var published = ProjectStoreCommand.Run<string>(fixture.Project, MotifProductVersion.CurrentText, (database, located) =>
-        {
-            proposal = ProposalCompareExports.AddTrial(database, located,
-            [
-                new("kata", [], []) { BeforeSignatures = [], AfterSignatures = [withNewSense, withAlternate] },
-                new("pata", [], []) { BeforeSignatures = [onOldEntry], AfterSignatures = [ambiguous] },
-            ], operations: operations);
-            return CommandOutcome<string>.Success("");
-        });
-        Assert.True(published.Succeeded, published.Refusal?.Message);
-        var directory = Path.Combine(root, name);
-        var result = TrialReadingDelta.ReadAndWrite(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), directory,
-            new ManifestOptions(AliasCreated: aliasCreated));
-        Assert.True(result.Succeeded, result.Refusal?.Message);
-        return File.ReadAllText(Path.Combine(directory, "expect-retired.jsonl")) + "\n" +
-            File.ReadAllText(Path.Combine(directory, "expect-added.jsonl"));
-    }
-
-    [Fact]
-    public void TheSameProposalRunTwiceWithFreshIdsWritesByteIdenticalManifests()
-    {
-        var root = MachineScope.UniqueScratch("manifest-runs-");
-        try
-        {
-            var first = ManifestsOfOneRun(root, "one", salt: 0x1111);
-            var second = ManifestsOfOneRun(root, "two", salt: 0x2222);
-
-            Assert.Equal(first, second);
-            // Every object the Proposal creates, in every field a row names it, is a label and never a minted id.
-            foreach (var label in new[] { "created:0", "created:1", "created:2", "created:3", "created:4", "created:5",
-                "created:6", "created:7", "created:8" })
-                Assert.Contains(label, first);
-            Assert.All(first.Split('\n', StringSplitOptions.RemoveEmptyEntries), line =>
-                Assert.DoesNotContain(Salted(504, 0x1111), line));
-
-            var rawOne = ManifestsOfOneRun(root, "rawone", salt: 0x1111, aliasCreated: false);
-            var rawTwo = ManifestsOfOneRun(root, "rawtwo", salt: 0x2222, aliasCreated: false);
-            Assert.NotEqual(rawOne, rawTwo);
-            Assert.DoesNotContain("created:", rawOne);
-        }
-        finally
-        {
-            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
-        }
-    }
-
-    // The fixtures come from the lane gate's local_ids and draft_manifests run on the same data.
-    [Fact]
-    public void ManifestsAreByteForByteWhatTheLaneGateWritesWhenTheProposalCreatesIds()
-    {
-        var fixture = sharedAcceptance.RestoreSqlite();
-        var r1 = new ReadingSignature([Morph(1, 21, 2, 3,
-            features: [Feature(ReadingFeatureRole.Inflection, [31], [32, 33])])]);
-        var r2 = new ReadingSignature([Morph(11, 0, 12, 13, inflection: 41, derivation: (51, 52), candidates: [22, 23],
-            features: [Feature(ReadingFeatureRole.DerivationInput, [31, 32], [33, 32])])]);
-        var r3 = new ReadingSignature([Morph(1, 21, 2, 3), Morph(14, 23, 12, 13, stem: false,
-            features: [Feature(ReadingFeatureRole.Inflection, [31], [32])])]);
-        (string, int)[] created =
-        [
-            ("lexical/lexDb/createEntries", 11), ("lexical/lexEntry/createMorphoSyntaxAnalyses", 12),
-            ("lexical/lexEntry/createAlternateForms", 13), ("lexical/lexEntry/createSenses", 23),
-            ("lists/cmPossibilityList/createPossibilities", 32), ("lists/cmPossibilityList/createPossibilities", 51), ("lexical/lexEntry/createAlternateForms", 14),
-        ];
-        var operations = created.Select(item => (object)new
-        {
-            operationId = CanonicalId.Mint("operation/").Value, kind = item.Item1, entityId = G(item.Item2), after = new { },
-        }).ToArray();
-        var proposal = "";
-        var published = ProjectStoreCommand.Run<string>(fixture.Project, MotifProductVersion.CurrentText, (database, located) =>
-        {
-            proposal = ProposalCompareExports.AddTrial(database, located,
-            [
-                new("Kata", [], []) { BeforeSignatures = [r1, r1], AfterSignatures = [r2] },
-                new("Ma\u0301ta", [], []) { BeforeSignatures = [r1], AfterSignatures = [] },
-                new("pata", [], []) { BeforeSignatures = [], AfterSignatures = [r3] },
-            ], operations: operations);
-            return CommandOutcome<string>.Success("");
-        });
-        Assert.True(published.Succeeded, published.Refusal?.Message);
-        var directory = Path.Combine(fixture.Root, "manifests");
-
-        var result = TrialReadingDelta.ReadAndWrite(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), directory);
-
-        Assert.True(result.Succeeded, result.Refusal?.Message);
-        // The lane writer has no mechanism, so the rows equal its bytes once that last member is removed.
-        static string WithoutMechanism(string text) => System.Text.RegularExpressions.Regex.Replace(text, ", \"mechanism\": \"[a-z-]+\"}", "}");
-        Assert.Equal(Rig("expect-retired.jsonl"), WithoutMechanism(File.ReadAllText(Path.Combine(directory, "expect-retired.jsonl"))));
-        Assert.Equal(Rig("expect-added.jsonl"), WithoutMechanism(File.ReadAllText(Path.Combine(directory, "expect-added.jsonl"))));
-        Assert.All(File.ReadAllLines(Path.Combine(directory, "expect-retired.jsonl")), line => JsonAssert.HasMemberOfKind(line, "mechanism", System.Text.Json.JsonValueKind.String));
-        var real = TrialReadingDelta.ReadAndWrite(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal),
-            Path.Combine(fixture.Root, "real"), new ManifestOptions(AliasCreated: false, KeepCase: true));
-        Assert.True(real.Succeeded, real.Refusal?.Message);
-        var added = File.ReadAllText(Path.Combine(fixture.Root, "real", "expect-added.jsonl"));
-        Assert.DoesNotContain("created:", added);
-        Assert.Equal("Kata", (string?)System.Text.Json.Nodes.JsonNode.Parse(added.Split('\n')[0])!["word"]);
-    }
-
-    // A Proposal that adds sense 504 to entry 1: "pata" gains it, "kata" has its sense become ambiguous with it.
-    private static string ProposalCreatingASense(string project)
-    {
-        var added = new ReadingSignature([Morph(1, 504, 2, 3)]);
-        var resolved = new ReadingSignature([Morph(1, 21, 2, 3)]);
-        var ambiguous = new ReadingSignature([Morph(1, 0, 2, 3, candidates: [21, 504])]);
-        var operations = new[] { ("lexical/lexEntry/createSenses", 504) }.Select(item => (object)new
-        {
-            operationId = CanonicalId.Mint("operation/").Value, kind = item.Item1, entityId = G(item.Item2), after = new { },
-        }).ToArray();
-        var proposal = "";
-        Change(project, (database, located) => proposal = ProposalCompareExports.AddTrial(database, located,
-        [
-            new("pata", [], []) { BeforeSignatures = [], AfterSignatures = [added] },
-            new("kata", [], []) { BeforeSignatures = [resolved], AfterSignatures = [ambiguous] },
-        ], operations: operations));
-        Change(project, (database, located) => ProposalCompareExports.RecordCurrentBaseline(database, located));
-        return proposal;
-    }
-
-    private static string SenseChangeText(ReadingDelta delta) => System.Text.Json.JsonSerializer.Serialize(
-        delta.Classes.Single(item => item.Class == "sense-changed").Rows.Single().SenseChanges);
-
-    [Fact]
-    public void ACreatedSenseIsTheSameCreatedLabelInSenseChangesAndInAddedRows()
-    {
-        var fixture = sharedAcceptance.RestoreSqlite();
-        var proposal = ProposalCreatingASense(fixture.Project);
-        var directory = Path.Combine(fixture.Root, "manifests");
-
-        var written = TrialReadingDelta.ReadAndWrite(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal,
-            Classes: ["sense-changed", "gained"]), directory);
-
-        Assert.True(written.Succeeded, written.Refusal?.Message);
-        var senseChanges = SenseChangeText(written.Value!);
-        Assert.Contains("created:0", senseChanges);
-        Assert.DoesNotContain(G(504), senseChanges);
-        var addedRow = System.Text.Json.JsonSerializer.Serialize(
-            written.Value!.Classes.Single(item => item.Class == "gained").Rows.Single().Added);
-        Assert.Contains("created:0", addedRow);
-        Assert.DoesNotContain(G(504), addedRow);
-        Assert.Contains("created:0", File.ReadAllText(Path.Combine(directory, "expect-added.jsonl")));
-    }
-
-    [Fact]
-    public void WithoutAliasCreatedTheSenseChangesKeepTheRealIds()
-    {
-        var fixture = sharedAcceptance.RestoreSqlite();
-        var proposal = ProposalCreatingASense(fixture.Project);
-
-        var raw = TrialReadingDelta.ReadAndWrite(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal,
-            Classes: ["sense-changed"]), Path.Combine(fixture.Root, "raw"), new ManifestOptions(AliasCreated: false));
-        var plain = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal, Classes: ["sense-changed"]));
-
-        Assert.True(raw.Succeeded, raw.Refusal?.Message);
-        Assert.Contains(G(504), SenseChangeText(raw.Value!));
-        Assert.DoesNotContain("created:", SenseChangeText(raw.Value!));
-        Assert.Equal(SenseChangeText(raw.Value!), SenseChangeText(plain.Value!));
     }
 
     private sealed class FakeCauses(Dictionary<string, long> tokens, Dictionary<string, string> entries,
@@ -751,7 +482,7 @@ public sealed partial class TrialReadingDeltaTests(
     {
         var plan = SIL.Motif.Contract.Query.Subjects.SubjectEngine.Plan(SIL.Motif.Contract.Query.Subjects.ReadSubjects.Readings,
             new(SIL.Motif.Contract.Query.Subjects.ReadSubjects.Readings.Name, Group: [group])).Value!;
-        var outcome = TrialReadingDelta.ReadMeasured(project, job, new ManifestOptions(AliasCreated: false), false, false, false, measure =>
+        var outcome = TrialReadingDelta.ReadMeasured(project, job, false, false, false, measure =>
         {
             var rows = SIL.Motif.Commands.Queries.Subjects.ReadingsSubject.Rows(measure with { Causes = causes });
             var result = SIL.Motif.Contract.Query.Subjects.SubjectEngine.Run(plan, rows).Value!;

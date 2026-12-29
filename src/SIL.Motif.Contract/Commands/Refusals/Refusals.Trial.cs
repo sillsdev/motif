@@ -24,8 +24,6 @@ public static partial class RefusalCodes
     public const string TrialDeltaGroupUnsupported = "trial.delta-group-unsupported";
     /// <summary>Some forms were not measured on both sides or have no complete Reading identity, so no check or manifest is exact.</summary>
     public const string TrialCheckIncomplete = "trial.check-incomplete";
-    /// <summary>A manifest file could not be written to the requested directory.</summary>
-    public const string TrialDeltaManifestUnwritable = "trial.delta-manifest-unwritable";
     /// <summary>The Trial was queued with an expect-gold-doubled line that is not a word, a tab and a reason.</summary>
     public const string TrialGoldDoubledWaiversUnreadable = "trial.gold-doubled-waivers-unreadable";
     /// <summary>A refresh named a declared-sets digest that differs from the one the Trial gated.</summary>
@@ -69,7 +67,6 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.TrialCheckIncomplete, FailureReason.Refused),
         Spec(RefusalCodes.TrialGoldDoubledWaiversUnreadable, FailureReason.InvalidArgument),
         Spec(RefusalCodes.TrialDeclaredSetsMismatch, FailureReason.Refused),
-        Spec(RefusalCodes.TrialDeltaManifestUnwritable, FailureReason.InvalidArgument),
         Spec(RefusalCodes.TrialReviewInputUnavailable, FailureReason.Refused),
         Spec(RefusalCodes.TrialWorkingSetNotAGate, FailureReason.Refused),
         Spec(RefusalCodes.TrialTraceUnavailable, FailureReason.Refused),

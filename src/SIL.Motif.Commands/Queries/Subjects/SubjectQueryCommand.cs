@@ -36,14 +36,6 @@ public static class SubjectQueryCommand
         if (request.Out is null && (request.Format is not null || request.Force))
             return Refuse(request.Subject, "--format and --force go with --out.", "out");
         var isReadings = request.Subject == ReadSubjects.Readings.Name;
-        if (!isReadings && ReadingsSubject.IsManifests(request.Format))
-            return CommandOutcome<JsonObject>.Refused(new Refusal(RefusalCodes.QueryFormatSubject, FailureReason.InvalidArgument,
-                $"--format manifests is written by the readings subject only, not by {request.Subject}.",
-                new Dictionary<string, string>(StringComparer.Ordinal)
-                {
-                    ["allowed"] = RefusalText.JsonArray(["tsv", "jsonl"]),
-                    ["next"] = "motif query readings --project <fwdata> --in trial:<jobId> --out <dir> --format manifests",
-                }));
         var isWords = request.Subject == ReadSubjects.Words.Name;
         var isEntries = request.Subject == ReadSubjects.Entries.Name;
         var isGuide = request.Subject == ReadSubjects.Guide.Name;

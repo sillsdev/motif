@@ -185,71 +185,6 @@ public sealed class ReadingsSubjectTests(ReadingsSubjectTests.SharedReadingsFixt
             In: @in ?? "trial:" + TrialReadingDeltaTests.ParityJob, Vs: vs);
 
     [Fact]
-    public void ManifestsAreByteIdenticalToTheOnesTheRetiredDeltaCommandWrote()
-    {
-        var project = shared.ParityProject;
-        using var directory = new TempDirectory();
-
-        var outcome = SubjectQueryCommand.Run(Request(project, output: directory.Path, format: "manifests"), TestActors.Person);
-
-        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
-        foreach (var name in new[] { "expect-retired.jsonl", "expect-added.jsonl", "remapped.jsonl" })
-            Assert.Equal(Golden(name), File.ReadAllText(Path.Combine(directory.Path, name)));
-        var golden = JsonNode.Parse(Golden("receipt-values.json"))!;
-        var receipt = outcome.Value!;
-        Assert.Equal(golden["jobId"]!.ToString(), receipt["jobId"]!.ToString());
-        Assert.Equal(golden["counts"]!.ToJsonString(), receipt["counts"]!.ToJsonString());
-        Assert.Equal(Path.GetFullPath(directory.Path), receipt["dir"]!.ToString());
-        Assert.True(receipt.ContainsKey("reportId") && receipt.ContainsKey("reportDigest"));
-        var manifests = receipt["manifests"]!.AsArray();
-        for (var i = 0; i < 2; i++)
-        {
-            Assert.Equal(golden["manifests"]![i]!["kind"]!.ToString(), manifests[i]!["kind"]!.ToString());
-            Assert.Equal((long)golden["manifests"]![i]!["rows"]!, (long)manifests[i]!["rows"]!);
-            Assert.Equal((long)golden["manifests"]![i]!["readings"]!, (long)manifests[i]!["readings"]!);
-            var bytes = File.ReadAllBytes(manifests[i]!["path"]!.ToString());
-            Assert.Equal("sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)), manifests[i]!["sha256"]!.ToString());
-        }
-        Assert.Equal(golden["remapped"]!.ToJsonString(), new JsonObject
-        {
-            ["rows"] = receipt["remapped"]!["rows"]!.DeepClone(), ["readings"] = receipt["remapped"]!["readings"]!.DeepClone(),
-            ["digest"] = receipt["remapped"]!["digest"]!.DeepClone(),
-        }.ToJsonString());
-    }
-
-    [Fact]
-    public void SenseChangesFileMatchesTheRigScriptRows()
-    {
-        var project = shared.ParityProject;
-        using var directory = new TempDirectory();
-        var outcome = SubjectQueryCommand.Run(Request(project, output: directory.Path, format: "manifests"), TestActors.Person);
-        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
-
-        // Rig script logic: lower-case then NFC, one row per word, first wins.
-        var rows = SubjectQueryCommand.Run(Request(project, where: "bucket is sense"), TestActors.Person).Value!;
-        var expected = new List<(string Word, JsonNode? Before, JsonNode? After)>();
-        var seen = new HashSet<string>();
-        foreach (var row in rows["rows"]!.AsArray())
-        {
-            var word = row!["word"]!.ToString().ToLowerInvariant().Normalize(NormalizationForm.FormC);
-            if (!seen.Add(word)) continue;
-            expected.Add((word, row["senseBefore"], row["senseAfter"]));
-        }
-        var lines = File.ReadAllLines(Path.Combine(directory.Path, "sense-changes.jsonl"));
-        Assert.Equal(expected.Count, lines.Length);
-        Assert.Equal((long)outcome.Value!["senseChanges"]!["rows"]!, lines.Length);
-        Assert.Equal(1, (long)outcome.Value!["counts"]!["senseChanged"]!);
-        var line = JsonNode.Parse(lines[0])!.AsObject();
-        Assert.Equal(["word", "before", "after", "count", "jobId"], line.Select(pair => pair.Key));
-        Assert.Equal("kata", line["word"]!.ToString());
-        Assert.NotEmpty(line["before"]!.AsArray());
-        Assert.All(line["before"]!.AsArray(), reading => Assert.IsAssignableFrom<JsonObject>(reading));
-        Assert.Equal(1, (long)line["count"]!);
-        Assert.Equal(TrialReadingDeltaTests.ParityJob, line["jobId"]!.ToString());
-        Assert.NotEqual(line["before"]!.ToJsonString(), line["after"]!.ToJsonString());
-    }
-
-    [Fact]
     public void RowsKeepTheShapesTheTrialDeltaRowsHad()
     {
         var project = shared.ParityProject;
@@ -342,22 +277,6 @@ public sealed class ReadingsSubjectTests(ReadingsSubjectTests.SharedReadingsFixt
         Assert.Equal(rows.SelectMany(entries => entries.Distinct()).GroupBy(entry => entry).ToDictionary(group => group.Key, group => group.Count()), byMorph);
     }
 
-    [Fact]
-    public void BucketSenseKeepsTheSenseChangesTheManifestFileHolds()
-    {
-        var project = shared.ParityProject;
-        using var directory = new TempDirectory();
-        Assert.True(SubjectQueryCommand.Run(Request(project, output: directory.Path, format: "manifests"), TestActors.Person).Succeeded);
-        var file = JsonNode.Parse(File.ReadAllLines(Path.Combine(directory.Path, "sense-changes.jsonl")).Single())!;
-
-        var row = SubjectQueryCommand.Run(Request(project, where: "bucket is sense", select: "word,count,sense-before,sense-after"), TestActors.Person).Value!["rows"]!.AsArray().Single()!;
-
-        Assert.Equal(file["word"]!.ToString(), row["word"]!.ToString().ToLowerInvariant());
-        Assert.Equal((long)file["count"]!, long.Parse(row["count"]!.ToString()));
-        AssertSameSensesExceptCreatedAliases(file["before"], row["senseBefore"]);
-        AssertSameSensesExceptCreatedAliases(file["after"], row["senseAfter"]);
-    }
-
     static void AssertSameSensesExceptCreatedAliases(JsonNode? fromFile, JsonNode? fromRow)
     {
         if (fromFile is JsonValue value && value.TryGetValue<string>(out var text) && text.StartsWith("created:", StringComparison.Ordinal)) return;
@@ -387,26 +306,6 @@ public sealed class ReadingsSubjectTests(ReadingsSubjectTests.SharedReadingsFixt
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.QueryTrialBaselineMoved, outcome.Refusal!.Code);
         Assert.True(SubjectQueryCommand.Run(Request(project, vs: null), TestActors.Person).Succeeded);
-    }
-
-    [Fact]
-    public void WithoutASenseChangeThereIsNoSenseChangesFileAndAStaleOneIsRemoved()
-    {
-        var project = shared.RestoreBaseForMutation();
-        TrialReadingDeltaTests.PublishNoSenseChangeTrial(project);
-        using var directory = new TempDirectory();
-        File.WriteAllText(Path.Combine(directory.Path, "sense-changes.jsonl"), "stale\n");
-
-        var outcome = SubjectQueryCommand.Run(Request(project, output: directory.Path, format: "manifests"), TestActors.Person);
-
-        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
-        var sense = outcome.Value!["senseChanges"]!;
-        Assert.Null(sense["path"]);
-        Assert.Null(sense["digest"]);
-        Assert.Equal(0, (long)sense["rows"]!);
-        Assert.Equal(0, (long)sense["pairs"]!);
-        Assert.False(File.Exists(Path.Combine(directory.Path, "sense-changes.jsonl")));
-        Assert.True(File.Exists(Path.Combine(directory.Path, "expect-retired.jsonl")));
     }
 
     [Theory]
@@ -447,95 +346,6 @@ public sealed class ReadingsSubjectTests(ReadingsSubjectTests.SharedReadingsFixt
             QueryExprText.TryParse("parse.state is approved", out var approved, out _) ? approved : null));
         Assert.True(SubjectEngine.Plan(ReadSubjects.Msas, new SubjectQuery("msas", Where: "kind is MoUnclassifiedAffixMsa")).Succeeded);
         Assert.True(SubjectEngine.Plan(ReadSubjects.Msas, new SubjectQuery("msas", Where: "kind is MoDerivStepMsa")).Succeeded);
-    }
-
-    [Fact]
-    public void AFailedRenameRestoresTheOldSetWhole()
-    {
-        var project = shared.ParityProject;
-        using var directory = new TempDirectory();
-        File.WriteAllText(Path.Combine(directory.Path, "expect-retired.jsonl"), "old-retired\n");
-        File.WriteAllText(Path.Combine(directory.Path, "expect-added.jsonl"), "old-added\n");
-        Directory.CreateDirectory(Path.Combine(directory.Path, "remapped.jsonl"));
-
-        var outcome = SubjectQueryCommand.Run(Request(project, output: directory.Path, format: "manifests"), TestActors.Person);
-
-        Assert.False(outcome.Succeeded);
-        Assert.Equal("old-retired\n", File.ReadAllText(Path.Combine(directory.Path, "expect-retired.jsonl")));
-        Assert.Equal("old-added\n", File.ReadAllText(Path.Combine(directory.Path, "expect-added.jsonl")));
-        Assert.DoesNotContain(Directory.GetFileSystemEntries(directory.Path), path => Path.GetFileName(path).StartsWith(".", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void ManifestsHoldEveryRowOfADeltaLargerThanAnyDefaultCapAndTheReceiptCountsMatchTheLines()
-    {
-        const int Words = 1250;
-        var project = shared.RestoreBaseForMutation();
-        const string job = "job/00000000-0000-0000-0000-0000000000b7";
-        var forms = Enumerable.Range(0, Words).Select(index => TrialReadingDeltaTests.Form("lost" + index.ToString("D5"), [index + 1], []))
-            .Concat(Enumerable.Range(0, Words).Select(index => TrialReadingDeltaTests.Form("gain" + index.ToString("D5"), [], [Words + index + 1])))
-            .ToArray();
-        var published = SIL.Motif.Commands.ProjectStoreCommand.Run<string>(project, SIL.Motif.Host.MotifProductVersion.CurrentText, (database, located) =>
-        {
-            ProposalCompareExports.AddTrial(database, located, forms, jobId: job);
-            ProposalCompareExports.RecordCurrentBaseline(database, located);
-            return CommandOutcome<string>.Success("");
-        });
-        Assert.True(published.Succeeded, published.Refusal?.Message);
-        using var directory = new TempDirectory();
-
-        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(project, "readings", "trial:" + job,
-            Out: directory.Path, Format: "manifests", In: "trial:" + job, Vs: "baseline"), TestActors.Person);
-
-        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
-        var manifests = outcome.Value!["manifests"]!.AsArray();
-        var retired = File.ReadAllLines(Path.Combine(directory.Path, "expect-retired.jsonl"));
-        var added = File.ReadAllLines(Path.Combine(directory.Path, "expect-added.jsonl"));
-        Assert.Equal(Words, retired.Length);
-        Assert.Equal(Words, added.Length);
-        Assert.Equal(retired.Length, (int)(long)manifests[0]!["rows"]!);
-        Assert.Equal(added.Length, (int)(long)manifests[1]!["rows"]!);
-        Assert.Equal(File.ReadAllLines(Path.Combine(directory.Path, "remapped.jsonl")).Length, (int)(long)outcome.Value["remapped"]!["rows"]!);
-    }
-
-    [Fact]
-    public void AnotherSubjectRefusesTheManifestsFormat()
-    {
-        var project = shared.ParityProject;
-        using var directory = new TempDirectory();
-
-        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(project, "entries", Out: directory.Path, Format: "manifests"), TestActors.Person);
-
-        Assert.False(outcome.Succeeded);
-        Assert.Equal(RefusalCodes.QueryFormatSubject, outcome.Refusal!.Code);
-    }
-
-    [Fact]
-    public void ManifestsRefuseASlicingFlagAndWriteNothing()
-    {
-        var project = shared.ParityProject;
-        using var directory = new TempDirectory();
-
-        var outcome = SubjectQueryCommand.Run(Request(project, where: "word is 'lost'", output: directory.Path, format: "manifests"), TestActors.Person);
-
-        Assert.False(outcome.Succeeded);
-        Assert.Empty(Directory.GetFileSystemEntries(directory.Path));
-    }
-
-    [Fact]
-    public void AnUnwritableDirectoryLeavesNoPartialFiles()
-    {
-        var project = shared.ParityProject;
-        using var directory = new TempDirectory();
-        var blocked = Path.Combine(directory.Path, "expect-retired.jsonl");
-        Directory.CreateDirectory(blocked);
-
-        var outcome = SubjectQueryCommand.Run(Request(project, output: directory.Path, format: "manifests"), TestActors.Person);
-
-        Assert.False(outcome.Succeeded);
-        Assert.Equal(RefusalCodes.TrialDeltaManifestUnwritable, outcome.Refusal!.Code);
-        Assert.DoesNotContain(Directory.GetFileSystemEntries(directory.Path), path => Path.GetFileName(path).StartsWith(".tmp-", StringComparison.Ordinal));
-        Assert.False(File.Exists(Path.Combine(directory.Path, "remapped.jsonl")));
     }
 
     private sealed class TempDirectory : IDisposable

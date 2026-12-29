@@ -164,7 +164,7 @@ public static class CommandCatalog
                 "<subject> is " + ReadSubjects.NameList() + "; --schema lists a subject's columns and presets.",
                 "query affected --project <fwdata> --at <proposalId> [--scope auto|affected|all] [--budget-ms <ms>] [--where <expression>] [--select <columns>] [--limit <1-200>] [--cursor <c>] [--out <file> [--format tsv|jsonl|words] [--force]] [--json]",
                 "query guide --project <fwdata> --at <proposalId> --affected [--vs baseline] [--where <expression>] [--select <columns>] [--limit <1-200>] [--cursor <c>] [--out <file> [--format tsv|jsonl|words] [--force]] [--json]",
-                "query <subject> --project <fwdata> --in trial:<jobId> --at trial:<jobId> --vs baseline [--where <expression>] [--group <columns>] [--out <dir> --format manifests[:keep-case]]",
+                "query <subject> --project <fwdata> --in trial:<jobId> --at trial:<jobId> --vs baseline [--where <expression>] [--group <columns>]",
                 "query words --in corpus:<paths>|file:<words>|texts|examples [--project <fwdata>] [--at baseline|<proposalId>|draft:<name>|trial:<jobId>|file:<fwdata>|retire:<ids>] [--vs baseline|<proposalId>|trial:<jobId>|file:<fwdata>|approved:<file.jsonl>|export:<file>] [--signature allomorphs|morphs] [--expect-loss <file>] [--expect-changed <file>] [--expect-gold-doubled <file>] [--where <expression>] [--group <columns>] [--twin <template>] [--sample <n>[:<seed>]] [--max-words <n|all>] [--pair suffix|prefix [--x <regex>] [--with <x1,x2>] [--max-x <1-12>] [--segments <file>] [--split-hyphens] [--examples <n>]] [--fold-case] [--no-wait] [--out <file> --format tsv|jsonl|words|export [--force]] [--json]",
                 "A batch file holds one JSON object per line, keyed by the flag names (\"where\", \"select\", \"group\", \"limit\"...); the state is opened once and each line answers as one JSON line.",
             })
@@ -186,7 +186,7 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("limit", "<1-200>"),
                     CliCommandSyntax.Opt("cursor", "<c>"),
                     CliCommandSyntax.Opt("out", "<file>"),
-                    CliCommandSyntax.Opt("format", "tsv|jsonl|words|export|manifests[:keep-case]"),
+                    CliCommandSyntax.Opt("format", "tsv|jsonl|words|export"),
                     CliCommandSyntax.Flag("force", acceptsExplicitBool: true),
                     CliCommandSyntax.Opt("batch", "<file|->"),
                     CliCommandSyntax.Opt("scope", "auto|affected|all"),
