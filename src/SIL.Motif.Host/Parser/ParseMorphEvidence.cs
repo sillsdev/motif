@@ -64,7 +64,7 @@ public static class ParseMorphEvidence
 
     private sealed record WireUnsegmentableAt(int CharIndex, int Offset);
 
-    // One list per reading on the wire, whose items also name the entry and the application, which Motif does not keep.
+    // One list per reading on the wire; its items also name the entry and application, which Motif does not keep.
     private sealed class WireOccurrences : JsonConverter<IReadOnlyList<IReadOnlyList<ParseMorph>>>
     {
         public override IReadOnlyList<IReadOnlyList<ParseMorph>> Read(ref Utf8JsonReader reader, Type typeToConvert,

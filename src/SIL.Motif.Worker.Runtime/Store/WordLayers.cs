@@ -254,8 +254,7 @@ internal static class WordLayers
                 ParseMorphEvidence.JsonOptions);
         }
 
-        // Attempts and occurrences follow from the run and the word list, not from the word's result. Repeats are
-        // part of it only where both layers recorded them.
+        // Attempts and occurrences follow from the run and word list; repeats count only if both sides have them.
         static bool SameResult(string? old, string? now)
         {
             static Extra Read(string? json) => (json is null ? new Extra()
@@ -1222,8 +1221,7 @@ internal static class WordLayers
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ParserRefusal? Refusal { get; init; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ParseWordEvidence? Whole { get; init; }
 
-        // In step with the readings, apart from them so that repeats change no reading bytes: null where not
-        // recorded, empty where the only list is the reading's own morphs.
+        // Kept beside the readings so their bytes stay the same. Null: not recorded. Empty: only their own morphs.
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IReadOnlyList<IReadOnlyList<IReadOnlyList<ParseMorph>>?>? Repeats { get; init; }
     }

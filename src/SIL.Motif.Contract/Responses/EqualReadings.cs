@@ -31,20 +31,13 @@ public static class EqualReadings
         IEqualityComparer<T> equality, Func<T, IReadOnlyList<T>, T> merge) where T : notnull
     {
         if (readings is null || readings.Count < 2) return (readings!, null);
-        var copies = new Dictionary<T, List<T>>(equality);
+        var seen = new HashSet<T>(equality);
         var positions = new List<int>(readings.Count);
         for (var index = 0; index < readings.Count; index++)
-        {
-            if (copies.TryGetValue(readings[index], out var held)) held.Add(readings[index]);
-            else
-            {
-                copies[readings[index]] = [readings[index]];
-                positions.Add(index);
-            }
-        }
-        return positions.Count == readings.Count
-            ? (readings, null)
-            : (positions.Select(index => merge(readings[index], copies[readings[index]])).ToArray(), positions);
+            if (seen.Add(readings[index])) positions.Add(index);
+        if (positions.Count == readings.Count) return (readings, null);
+        var copies = readings.ToLookup(reading => reading, equality);
+        return (positions.Select(index => merge(readings[index], [.. copies[readings[index]]])).ToArray(), positions);
     }
 
     internal static ParseAnalysis Merge(ParseAnalysis kept, IReadOnlyList<ParseAnalysis> copies) =>
