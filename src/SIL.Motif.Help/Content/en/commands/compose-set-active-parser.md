@@ -23,7 +23,7 @@ motif compose-set-active-parser --project language.fwdata --draft use-hc --inten
 motif proposal rationale <proposalId> --project language.fwdata --text "FieldWorks should parse with HermitCrab, the parser Motif measures with."
 motif proposal black use-hc --project language.fwdata --not-applicable guide --reason "Only selects the HermitCrab parser"
 motif finalize --project language.fwdata --draft use-hc
-motif dry-run --project language.fwdata <proposalId> --wait
+motif dry-run --project language.fwdata <proposalId>
 motif apply --proposal <proposalId> --project language.fwdata --message "Use HermitCrab"
 motif baseline capture --project language.fwdata
 ```

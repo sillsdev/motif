@@ -177,37 +177,30 @@ public sealed class ProposalWorkflowTests : IDisposable
     }
 
     [Fact]
-    public async Task ATrialWithDeclarationsBuildsItsReportOnceWhileTheCommandWaits()
+    public async Task ATrialWithDeclarationsBuildsItsReportOnce()
     {
-        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var builds = 0;
-        // The first build stays unfinished until the command is seen waiting for it.
-        var run = await TrialWith(() =>
-        {
-            if (Interlocked.Increment(ref builds) == 1)
-                Wait.Bound(waiting.Task, "the command to wait for the report", TimeSpan.FromMinutes(1)).GetAwaiter().GetResult();
-        }, () => waiting.TrySetResult(), declare: true);
+        var run = await TrialWith(() => Interlocked.Increment(ref builds), declare: true);
 
         Assert.Contains("\"reportId\"", run.Output, StringComparison.Ordinal);
         Assert.Equal(1, builds);
-        Assert.True(waiting.Task.IsCompleted, "The command never waited for the report.");
     }
 
     [Fact]
-    public async Task TheCommandBuildsTheReportTheWorkerCouldNot()
+    public async Task TheAnswerBuildsTheReportTheRunCouldNot()
     {
         var builds = 0;
-        // The worker builds first. After running out of memory it does not build again, so the second is the command's.
+        // The run builds first. After running out of memory it does not build again, so the second is the answer's.
         var run = await TrialWith(() =>
         {
-            if (Interlocked.Increment(ref builds) == 1) throw new OutOfMemoryException("The worker's build fails.");
-        }, () => { }, declare: false);
+            if (Interlocked.Increment(ref builds) == 1) throw new OutOfMemoryException("The run's build fails.");
+        }, declare: false);
 
         Assert.True(run.Output.Contains("\"reportId\"", StringComparison.Ordinal), run.Error + run.Output);
         Assert.Equal(2, builds);
     }
 
-    private async Task<(int ExitCode, string Output, string Error)> TrialWith(Action onBuild, Action onWait, bool declare)
+    private async Task<(int ExitCode, string Output, string Error)> TrialWith(Action onBuild, bool declare)
     {
         using var parser = SIL.Motif.Contract.Settings.AmbientEnvironment.Push(new Dictionary<string, string?>
             { [SIL.Motif.Host.Parser.PanGlossExecutable.PathVariable] = FakeParser.ExecutablePath });
@@ -216,7 +209,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         Assert.True(created.Succeeded, created.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, draft,
             CanonicalId.FromGuid(_seed.FirstSenseId).Value, "en", "first"), TestActors.Person).Succeeded);
-        List<string> arguments = ["trial", "--project", _fwDataPath, created.Value!.ProposalId, "--wait", "--json"];
+        List<string> arguments = ["trial", "--project", _fwDataPath, created.Value!.ProposalId, "--json"];
         if (declare)
         {
             string Listed(string option, string lines)
@@ -225,13 +218,12 @@ public sealed class ProposalWorkflowTests : IDisposable
                 File.WriteAllText(file, lines);
                 return file;
             }
-            arguments.AddRange(["--wait-timeout-ms", "5400000", "--no-background",
+            arguments.AddRange(["--wait-timeout-ms", "5400000",
                 "--expect-loss", Listed("expect-loss", "alpha\n"),
                 "--expect-gold-doubled", Listed("expect-gold-doubled", "beta\tintended\n"),
                 "--expect-open", Listed("expect-open", "gamma\tstays open\n")]);
         }
         TrialReviewPublisher.BeforeStoringForTests.Value = onBuild;
-        TrialReportTurn.WaitingForTests.Value = onWait;
         try
         {
             return await CliInProcess.RunDrainingAsync(CliProcess.CreateStartInfo(_workerRoot, FakeParser.ExecutablePath,
@@ -240,7 +232,6 @@ public sealed class ProposalWorkflowTests : IDisposable
         finally
         {
             TrialReviewPublisher.BeforeStoringForTests.Value = null;
-            TrialReportTurn.WaitingForTests.Value = null;
         }
     }
 

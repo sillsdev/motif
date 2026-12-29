@@ -31,7 +31,7 @@ internal static class ActiveParserWarning
             $"motif proposal rationale <proposalId> {project} --text \"FieldWorks should parse with HermitCrab.\"",
             $"motif proposal black use-hc {project} --not-applicable guide --reason \"Only selects the HermitCrab parser\"",
             $"motif finalize {project} --draft use-hc",
-            $"motif dry-run {project} <proposalId> --wait",
+            $"motif dry-run {project} <proposalId>",
             $"motif apply --proposal <proposalId> {project} --message \"Use HermitCrab\"",
             $"motif baseline capture {project}",
         ];
