@@ -90,6 +90,22 @@ public sealed class WordDecisionCommandTests
     }
 
     [Fact]
+    public void AReadingNamedByGuidIsTheReadingItsCanonicalIdsName()
+    {
+        string Named(string form, string msa) => Row("right-reading", "sita",
+            extra: $"\"reading\":[{{\"form\":\"{form}\",\"msa\":\"{msa}\"}}]");
+        var form = CanonicalId.Parse(_form).ToGuid().ToString("D");
+        var msa = CanonicalId.Parse(_msa).ToGuid().ToString("D");
+
+        var (lines, problem, _) = WordDecisionFile.Read(FileOf(Named(_form, _msa), Named(form, msa),
+            Named(form.ToUpperInvariant(), msa.ToUpperInvariant())));
+
+        Assert.Null(problem);
+        var readings = lines!.Select(line => line.Decision!.Reading!.Morphs.Single()).ToArray();
+        Assert.Equal([readings[0], readings[0], readings[0]], readings);
+    }
+
+    [Fact]
     public void TheSameFileASecondTimeWritesNothing()
     {
         var file = FileOf(

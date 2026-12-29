@@ -4,10 +4,8 @@ using SIL.LCModel;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Decisions;
-using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Assess;
-using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Dispositions;
 using SIL.Motif.Contract.HandAnalysis;
 using SIL.Motif.Contract.Ids;
@@ -124,18 +122,7 @@ public sealed class WordDecisionSentenceTests
 
         var (rows, response) = Export();
 
-        var only = ProjectStoreCommand.ReadExisting(_project, CommandOutcome<string>.Success("no store"), (database, project) =>
-        {
-            var opinions = new CorpusWordOpinionRepository(database).AllStanding().Select(item => item.Opinion).ToArray();
-            var evidence = CurrentEvidenceQuery.ReadCurrentEvidence(database, project, includeResolvedReadings: false,
-                includeWordContext: false);
-            return CommandOutcome<string>.Success($"{opinions.Length} opinions; only " +
-                string.Join(',', WordDecisionCommands.OnlyReadings(database, project, opinions)) +
-                $"; evidence {evidence.Succeeded} {evidence.Refusal?.Message} " +
-                $"{evidence.Value?.EffectiveWords.Count}; signature {opinions.First(item => item.Form == "sita").Signature}");
-        });
-        Assert.True("tatu kitu mutu sita." == Of(rows["sita"], "sentence"),
-            $"{only.Value} {only.Refusal?.Message}; notices {string.Join(" | ", response.Notices)}");
+        Assert.Equal("tatu kitu mutu sita.", Of(rows["sita"], "sentence"));
         Assert.Null(Of(rows["mutu"], "sentence"));
         Assert.Null(Of(rows["kitu"], "sentence"));
         Assert.Contains("no sentence: 2", response.Notices);
