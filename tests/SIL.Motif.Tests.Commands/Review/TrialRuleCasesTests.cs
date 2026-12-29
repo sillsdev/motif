@@ -233,7 +233,7 @@ public sealed class TrialRuleCasesTests
             {
                 var reports = new ReviewReportRepository(database);
                 var latest = reports.ReadLatestForTrial(Job(database, project, _proposal))!;
-                var page = new ReviewReportPages(database).ReadPage(new ReviewPageRequest(ProjectWorkspaceKey.Compute(project),
+                var page = reports.ReadPage(new ReviewPageRequest(ProjectWorkspaceKey.Compute(project),
                     new ReviewReportId(latest.Value.ReportId), "wordforms", Filter: "changed"));
                 words = [.. page.Items.Cast<WordRow>().Select(row => row.Word)];
                 return Task.CompletedTask;

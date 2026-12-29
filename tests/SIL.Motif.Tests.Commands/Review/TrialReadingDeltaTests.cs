@@ -1487,4 +1487,16 @@ public sealed partial class TrialReadingDeltaTests(
         Assert.Contains("form-unfinished", read.Value.Limitations);
         Assert.Equal(1, read.Value.Counts.Lost);
     }
+
+    private static string G(int number) => CanonicalId.FromGuid(Guid.Parse($"{number:x8}-0000-0000-0102-030405060708")).Value;
+
+    private static ReadingMorpheme Morph(int entry, int sense, int msa, int allomorph, bool stem = true, int? inflection = null,
+        (int, int)? derivation = null, ReadingFeatureValue[]? features = null, int[]? candidates = null) =>
+        new(G(entry), candidates is null ? G(sense) : null, candidates is null ? [] : [.. candidates.Select(G)],
+            candidates is null ? ReadingSenseStatus.Resolved : ReadingSenseStatus.Ambiguous, G(msa), G(allomorph),
+            inflection is { } type ? G(type) : null, stem, derivation is { } pair ? new ReadingDerivation(G(pair.Item1), G(pair.Item2)) : null,
+            [.. features ?? []]);
+
+    private static ReadingFeatureValue Feature(ReadingFeatureRole role, int[] path, int[] values) =>
+        new(role, [.. path.Select(G)], [.. values.Select(G)]);
 }
