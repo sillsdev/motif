@@ -34,18 +34,35 @@ internal sealed class DecisionStanding
     private readonly Dictionary<string, Known> _readings = new(StringComparer.Ordinal);
     private readonly Dictionary<string, long> _spelled = new(StringComparer.Ordinal);
 
+    private readonly HashSet<string> _recorded = new(StringComparer.Ordinal);
+
     private DecisionStanding(LcmCache cache) => _cache = cache;
 
-    /// <summary>Reads the Notes of every Motif Text, of every Source.</summary>
+    /// <summary>Reads the Notes of every Motif Text, of every Source, in the Genre or not.</summary>
     public static DecisionStanding Read(LcmCache cache)
     {
         var standing = new DecisionStanding(cache);
-        foreach (var text in cache.ServiceLocator.GetInstance<ITextRepository>().AllInstances().Where(MotifGenre.Holds))
+        foreach (var text in cache.ServiceLocator.GetInstance<ITextRepository>().AllInstances()
+                     .Where(text => MotifGenre.Holds(text) || MotifGenre.Lost(text)))
             foreach (var paragraph in text.ContentsOA?.ParagraphsOS.OfType<IStTxtPara>() ?? [])
                 foreach (var note in paragraph.SegmentsOS.SelectMany(segment => segment.NotesOS))
                     foreach (var ws in note.Content.AvailableWritingSystemIds)
                         standing.Add(note.Content.get_String(ws).Text);
         return standing;
+    }
+
+    /// <summary>Whether a Note of any Source records the same word, kind, decider, time, reading and intended form.</summary>
+    public bool Records(MotifDecision decision) =>
+        _recorded.Contains(Identity(MotifDecisionComposer.Note(decision))!);
+
+    /// <summary>What <see cref="Records"/> compares of a Note, or null for a Note Motif did not write.</summary>
+    public static string? Identity(string? note)
+    {
+        var lines = note?.Split('\n', '\u2028');
+        if (lines is null || lines[0] != FirstLine) return null;
+        return string.Join('\n', new[] { "Word", "Decision", "Decided by", "When", "Reading", "Intended form" }
+            .Select(name => lines.FirstOrDefault(line => line.StartsWith(name + ": ", StringComparison.Ordinal))
+                ?[(name.Length + 2)..] is { } value ? Clean(value) : ""));
     }
 
     /// <summary>The evaluation time as a Note writes it.</summary>
@@ -167,6 +184,7 @@ internal sealed class DecisionStanding
     {
         var lines = note?.Split('\n', '\u2028');
         if (lines is null || lines[0] != FirstLine) return;
+        _recorded.Add(Identity(note)!);
         string? Field(string name) =>
             lines.FirstOrDefault(line => line.StartsWith(name + ": ", StringComparison.Ordinal))?[(name.Length + 2)..];
         var kind = Enum.GetValues<MotifTagKind>().Cast<MotifTagKind?>()

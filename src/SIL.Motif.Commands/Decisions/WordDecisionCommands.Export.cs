@@ -1,5 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
+using SIL.LCModel;
+using SIL.LCModel.Core.Text;
+using SIL.Motif.Runner.Composers;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
@@ -8,6 +11,7 @@ using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.Analysis;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Scripture;
@@ -119,7 +123,7 @@ public static partial class WordDecisionCommands
     private sealed record Exported(string Kind, string Word, string By, string When,
         IReadOnlyList<WordDecisionFile.Morph>? Reading, string? Intended, string? Reason, bool Sure);
 
-    // The words whose one decided reading is also the only one the stored parse gives.
+    // The words whose one decided reading is also the only one the stored parse gives and a person approved.
     private static IReadOnlySet<string> OnlyReadings(MotifDatabase database, ProjectLocator project,
         IReadOnlyList<CorpusWordOpinion> opinions)
     {
@@ -144,7 +148,23 @@ public static partial class WordDecisionCommands
                         (Id(morpheme.AllomorphId), Id(morpheme.MsaId), Id(morpheme.InflectionTypeId)))))
                 only.Add(word.Key);
         }
-        return only;
+        if (only.Count == 0) return only;
+        return ProjectReadCache.ReadSaved(project, (_, cache) =>
+        {
+            only.RemoveWhere(word => ApprovedOtherwise(cache, word, parsed[word]));
+            return only;
+        });
+    }
+
+    private static bool ApprovedOtherwise(LcmCache cache, string word, ParseAnalysis reading)
+    {
+        var form = TsStringUtils.MakeString(word, cache.DefaultVernWs);
+        if (!cache.ServiceLocator.GetInstance<IWfiWordformRepository>().TryGetObject(form, out var wordform))
+            return false;
+        var people = cache.LangProject.AnalyzingAgentsOC.Where(agent => agent.Human)
+            .Append(cache.LangProject.DefaultUserAgent).ToArray();
+        return wordform.AnalysesOC.Any(analysis => !AnalysisChangeComposer.Matches(analysis, reading) &&
+            people.Any(agent => analysis.GetAgentOpinion(agent) == Opinions.approves));
     }
 
     private static IReadOnlyDictionary<string, SourceSentence> Picked(ProjectLocator project,

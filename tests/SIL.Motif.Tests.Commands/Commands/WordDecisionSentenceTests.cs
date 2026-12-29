@@ -1,6 +1,8 @@
 using System.Collections.Immutable;
 using System.Text.Json;
 using SIL.LCModel;
+using SIL.LCModel.Infrastructure;
+using SIL.LCModel.Core.Text;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Decisions;
@@ -51,7 +53,7 @@ public sealed class WordDecisionSentenceTests
             new("NOTES", "Notes", "", "corpus", null, null, "notes", "Field notes", "CC0", null));
         new FwDataProjectLoader().SavePrivate(cache);
         Corpus("gone", "tatu tatu tatu.");
-        Corpus("notes", "tatu.\ntatu kitu mutu sita.\nnne.");
+        Corpus("notes", "tatu.\ntatu kitu mutu sita.\nnne.\nsaba2 kitu mutu.");
     }
 
     private void Corpus(string folder, string text)
@@ -128,6 +130,67 @@ public sealed class WordDecisionSentenceTests
         Assert.Null(Of(rows["mutu"], "sentence"));
         Assert.Null(Of(rows["kitu"], "sentence"));
         Assert.Contains("no sentence: 2", response.Notices);
+    }
+
+    [Fact]
+    public void APickedSentenceFieldWorksSplitsDifferentlyIsWrittenWithoutIt()
+    {
+        Dispose("saba");
+        var (rows, _) = Export();
+        Assert.Equal("saba2 kitu mutu.", Of(rows["saba"], "sentence"));
+
+        var outcome = WordDecisionCommands.Import(
+            new(_project, Path.Combine(_root, "export.jsonl"), "NOTES", null), TestActors.Person);
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Equal(1, outcome.Value!.Counts.Written);
+        Assert.Equal(0, outcome.Value.Counts.Refused);
+        Assert.Contains(outcome.Value.Notices, notice => notice.StartsWith("Written without", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AReadingAPersonApprovedInFieldWorksCountsAgainstPickingASentence()
+    {
+        var reading = new ParseAnalysis([new ParseMorph(Guid(_form), Guid(_msa), null, null)]);
+        Parsed(("sita", [reading]), ("mutu", [reading]));
+        var signature = JsonSerializer.Serialize(new ReadingSignature(
+            [new ReadingMorpheme(null, null, [], ReadingSenseStatus.Unresolved, _msa, _form, null, true, null, [])]));
+        using (var database = ProjectMotifDatabase.Open(_project))
+            new CorpusWordOpinionRepository(database).Record(new[] { "sita", "mutu" }.Select(word =>
+                new CorpusWordOpinion(WordTypeKey.Of(word), word, signature, CorpusWordOpinionAgents.Person, "approve",
+                    null, "a-proposal", null)).ToArray(), DateTime.UtcNow);
+        // "mutu" has the decided reading approved; "sita" has another one.
+        Approved(("mutu", true), ("sita", false));
+
+        var (rows, _) = Export();
+
+        Assert.Equal("tatu kitu mutu sita.", Of(rows["mutu"], "sentence"));
+        Assert.Null(Of(rows["sita"], "sentence"));
+    }
+
+    private void Approved(params (string Word, bool Same)[] analyses)
+    {
+        var loader = new FwDataProjectLoader();
+        using var lease = ProjectApplyLease.TryAcquire(_project)!;
+        using var cache = loader.LoadCacheForWrite(_project, lease);
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var services = cache.ServiceLocator;
+            var repository = services.GetInstance<ICmObjectRepository>();
+            foreach (var (word, same) in analyses)
+            {
+                var wordform = services.GetInstance<IWfiWordformFactory>().Create(
+                    TsStringUtils.MakeString(word, cache.DefaultVernWs));
+                var analysis = services.GetInstance<IWfiAnalysisFactory>().Create();
+                wordform.AnalysesOC.Add(analysis);
+                var bundle = services.GetInstance<IWfiMorphBundleFactory>().Create();
+                analysis.MorphBundlesOS.Add(bundle);
+                bundle.MsaRA = (IMoMorphSynAnalysis)repository.GetObject(CanonicalId.Parse(_msa).ToGuid());
+                if (same) bundle.MorphRA = (IMoForm)repository.GetObject(CanonicalId.Parse(_form).ToGuid());
+                cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, Opinions.approves);
+            }
+        });
+        loader.Save(cache);
     }
 
     private static string Guid(string id) => CanonicalId.Parse(id).ToGuid().ToString("D");
