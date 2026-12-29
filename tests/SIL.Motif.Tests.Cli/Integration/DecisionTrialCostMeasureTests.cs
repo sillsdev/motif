@@ -6,7 +6,6 @@ using SIL.Motif.Commands.Decisions;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host;
-using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Tests.Parser;
@@ -25,27 +24,23 @@ public sealed class DecisionTrialCostMeasureTests(PristineProjectFixture pristin
     [RealParserFact]
     public async Task Measure()
     {
-        var path = pristine.CopyProjectFile();
+        string path;
         var workerRoot = MachineScope.UniqueScratch("motif-decision-cost-");
         Directory.CreateDirectory(workerRoot);
         var words = Enumerable.Range(16, 2000)
             .Select(number => Convert.ToString(number, 2)[1..].Replace('0', 't').Replace('1', 'a'))
             .Distinct().Take(1500).ToArray();
-        var loader = new FwDataProjectLoader();
-        using (var cache = loader.LoadScratchCopy(path))
+        using (var cache = pristine.NewScratch())
         {
+            path = cache.ProjectId.Path;
             SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
                 var entries = cache.ServiceLocator.GetInstance<ILexEntryRepository>();
                 foreach (var id in new[] { pristine.Seed.FirstEntryId, pristine.Seed.SecondEntryId })
                     entries.GetObject(id).LexemeFormOA.Form.set_String(cache.DefaultVernWs, "tata");
             });
-            RealParserProject.PrepareForParsing(cache, "t", "a");
-        }
-        using (var cache = loader.LoadScratchCopy(path))
-        {
             SeededSourceList.RegisterWords(cache, path, words[0]);
-            loader.Save(cache);
+            RealParserProject.PrepareForParsing(cache, "t", "a");
         }
         var version = MotifProductVersion.CurrentText;
         var baseline = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), workerRoot);
