@@ -1,5 +1,6 @@
 # Unreleased
 
+- `apply` runs its Dry Run itself, so it is no longer cancelled after 120 s. The job waits and the wait behind another parse of the project now last up to 30 minutes, not 2 (2 minutes inside an MCP call) (#2670). A timed-out wait no longer names an option its command lacks, and two hints no longer give `assess` a `--project` it does not take.
 - `jobs wait --wait-terminal` now needs `--wait-timeout-ms`, since it cancels the job at the limit; it used to cancel after a default of 120 s (#2514).
 - `compose-author-affix-process` and `compose-author-affix-process-allomorph` refuse a `modify` of the remaining stem, which FieldWorks' affix editor cannot make and import already refuses (#2058).
 - `issue list`, `issue show` and the other commands that only read issues now read the saved project file directly instead of loading a copy of the project, so they answer in seconds on a large project. What they report is unchanged (#2660).

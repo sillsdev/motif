@@ -428,14 +428,17 @@ public static class JobWait
             cancellationToken,
             clock);
 
+    internal static string ResumeWaitAdvice(string jobId) =>
+        "Resume the wait with 'jobs wait " + jobId + " --project <fwdata> --wait-timeout-ms <ms>'.";
+
     private static CommandOutcome<JobStatusResponse> StoreBusyTimeout(string jobId, TimeSpan timeout, bool startsJob = false)
     {
         var facts = new Dictionary<string, string>(StringComparer.Ordinal) { ["jobId"] = jobId, ["storeBusy"] = "true" };
         if (startsJob) facts["startsJob"] = "true";
         return CommandOutcome<JobStatusResponse>.Refused(new Refusal(RefusalCodes.JobWaitTimeout, FailureReason.Busy,
             "Timed out after " + timeout + " waiting for job '" + jobId + "': the project store stayed busy. " +
-            "This is a wait timeout, not a failed job, and whether the job is still running is unknown. Resume " +
-            "the wait with 'jobs wait " + jobId + " --project <fwdata> --wait-timeout-ms <ms>'.",
+            "This is a wait timeout, not a failed job, and whether the job is still running is unknown. " +
+            ResumeWaitAdvice(jobId),
             facts));
     }
 
@@ -518,8 +521,7 @@ public static class JobWait
             facts["storeBusy"] = "true";
             if (startsJob) facts["startsJob"] = "true";
             message += "the project store stayed busy, so the job's state now is unknown; it was last seen " +
-                statusText + ". " + checkAgain + " Resume the wait with 'jobs wait " + jobId +
-                " --project <fwdata> --wait-timeout-ms <ms>'.";
+                statusText + ". " + checkAgain + " " + ResumeWaitAdvice(jobId);
         }
         else if (!cancelOnTimeout)
         {
@@ -556,8 +558,8 @@ public static class JobWait
             message += !cancellation.Succeeded
                 ? "cancellation was refused, so the job keeps running. " + checkAgain + " " + resume
                 : cancelledStatus == JobStatus.Cancelled
-                    ? "Motif cancelled the job. Start a new run with a longer --wait-timeout-ms if the work is still wanted."
-                    : "Motif requested cancellation of the job. Start a new run with a longer --wait-timeout-ms if the work is still wanted.";
+                    ? "Motif cancelled the job. Start the work again if it is still wanted."
+                    : "Motif requested cancellation of the job. Start the work again if it is still wanted.";
         }
         QueueBlocker? blocker = null;
         if (unclaimed)
@@ -578,7 +580,7 @@ public static class JobWait
                 (string.IsNullOrWhiteSpace(stage.Detail) ? "." : " (" + stage.Detail + ").");
         if (!cancelOnTimeout && !status.ClaimLost && status.StageProgress?.Stage == "waiting-for-parser-slot")
             message += " It is queued behind other parses on this computer and stays queued; wait again with " +
-                "'jobs wait " + jobId + " --project <fwdata>', or give a longer --wait-timeout-ms.";
+                "'jobs wait " + jobId + " --project <fwdata> --wait-timeout-ms <ms>'.";
         return CommandOutcome<JobStatusResponse>.Refused(new Refusal(
             "job.wait-timeout", FailureReason.Busy, message, facts));
     }

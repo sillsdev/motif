@@ -335,7 +335,7 @@ public sealed class GdrMoveCommandsTests(
         try
         {
             return PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person),
-                dryRunTimeout: TimeSpan.FromMinutes(2), runnerLauncher: runner);
+                runnerLauncher: runner);
         }
         finally
         {

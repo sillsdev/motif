@@ -5,6 +5,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
+using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Timing;
 using SIL.Motif.Tests.TestFixtures;
@@ -124,5 +125,22 @@ public sealed class AssessParseWaitTests(PristineProjectFixture pristine)
         Assert.False(outcome.Succeeded);
         Assert.Equal(FailureReason.Cancelled, outcome.Refusal!.Reason);
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20));
+    }
+
+    [Fact]
+    public void ProjectParseQueuedDefaultTimeoutStaysBoundedAndHonorsExplicitWaitTimeout()
+    {
+        Assert.Equal(PanGlossSlotWait.CommandPatience, Contention.Budgets.ProjectParseQueuedDefaultTimeout);
+
+        using (PanGlossSlotWait.WaitAsMcpCall())
+            Assert.Equal(PanGlossSlotWait.McpPatience, Contention.Budgets.ProjectParseQueuedDefaultTimeout);
+
+        // In-command Trials set WaitAsJob() for parser slots; parse-lease queueing stays at 30 minutes, not 6 hours.
+        using (PanGlossSlotWait.WaitAsJob())
+            Assert.Equal(PanGlossSlotWait.CommandPatience, Contention.Budgets.ProjectParseQueuedDefaultTimeout);
+
+        var explicitTimeout = TimeSpan.FromSeconds(45);
+        using (PanGlossSlotWait.Begin("trial before-assess", "/work/sample.fwdata", explicitTimeout))
+            Assert.Equal(explicitTimeout, Contention.Budgets.ProjectParseQueuedDefaultTimeout);
     }
 }

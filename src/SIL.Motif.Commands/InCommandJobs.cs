@@ -127,6 +127,9 @@ public static class InCommandJobs
         CommandOutcome<T>.Refused(new Refusal(RefusalCodes.TrialUpdateInProgress, FailureReason.Busy,
             "Motif is installing an update. Try the " + what + " again in a moment."));
 
+    // Lets a test inspect or cancel a job after it is created and claimed, before it executes.
+    internal static readonly AsyncLocal<Action<string>?> BeforeExecuteForTests = new();
+
     /// <summary>
     /// Runs one job here: <paramref name="create"/> records it with the claim it is given, and the job's handler
     /// then runs in this process. A job <paramref name="create"/> records as already ended is left as it is.
@@ -154,6 +157,7 @@ public static class InCommandJobs
             BaselineReadScope.ReleaseActiveCache();
             var ran = ProjectStoreCommand.Run(fwDataPath, productVersion, (database, located) =>
             {
+                BeforeExecuteForTests.Value?.Invoke(claim.JobId);
                 Execute(database, located, run, claim, claimed, execution, cancellationToken);
                 return created;
             });

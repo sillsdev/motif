@@ -241,7 +241,7 @@ public sealed class RichTextFinishApplyTests(PristineProjectFixture pristine)
         try
         {
             var applied = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person),
-                dryRunTimeout: TimeSpan.FromMinutes(2), runnerLauncher: runner);
+                runnerLauncher: runner);
             Assert.True(applied.Succeeded, applied.Refusal?.Code + ": " + applied.Refusal?.Message);
             Assert.True(applied.Value!.Applied, applied.Value.Summary);
         }

@@ -2722,7 +2722,7 @@ public static partial class ProposalCommands
                     NotePostApplyFailure("Apply completed, but no restore point was written, and the earlier one was removed, so `motif store restore-point` has nothing to restore.", restorePointFailure);
                 var quotedProject = "\"" + project.FullFwDataPath + "\"";
                 var refreshVerb = $"Finish this stage with `motif baseline capture --project {quotedProject}`.";
-                var promoteNext = "The new Assessment was not made current; `motif assess --project " + quotedProject +
+                var promoteNext = "The new Assessment was not made current; `motif assess " + quotedProject +
                     "` creates a fresh current one.";
                 var bindNext = "The Before Assessment was not bound to the saved project state, so a later Trial of this " +
                     "project may measure its Before state again.";

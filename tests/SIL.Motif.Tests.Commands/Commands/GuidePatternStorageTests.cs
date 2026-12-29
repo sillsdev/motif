@@ -323,7 +323,7 @@ public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatte
         var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(RootFor(path)));
         try
         {
-            var applied = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, draft, null, TestActors.Person, null), dryRunTimeout: TimeSpan.FromMinutes(2), runnerLauncher: runner);
+            var applied = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, draft, null, TestActors.Person, null), runnerLauncher: runner);
             Assert.True(applied.Succeeded, applied.Refusal?.Code + ": " + applied.Refusal?.Message);
             Assert.True(applied.Value!.Applied, applied.Value.Summary);
         }
@@ -340,7 +340,7 @@ public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatte
         var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(RootFor(path)));
         try
         {
-            var outcome = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person, null), dryRunTimeout: TimeSpan.FromMinutes(2), runnerLauncher: runner);
+            var outcome = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person, null), runnerLauncher: runner);
             applied = outcome.Succeeded && outcome.Value!.Applied;
             return outcome.Refusal?.Message + " " + outcome.Value?.Summary;
         }
@@ -907,7 +907,7 @@ public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatte
         var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(RootFor(path)));
         try
         {
-            var outcome = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person, null), dryRunTimeout: TimeSpan.FromMinutes(2), runnerLauncher: runner);
+            var outcome = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person, null), runnerLauncher: runner);
             if (outcome.Succeeded && outcome.Value!.Applied) return null;
             return (outcome.Refusal?.Code ?? "", outcome.Refusal?.Message + " " + outcome.Value?.Summary);
         }

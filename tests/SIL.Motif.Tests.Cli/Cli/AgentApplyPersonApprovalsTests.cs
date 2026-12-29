@@ -459,14 +459,14 @@ public sealed class AgentApplyPersonApprovalsTests : ApplyPromotionGatingFixture
     {
         StagePendingChanges(withPersonApproval: false);
 
-        // No runner starts and the wait is one second: reaching the Dry Run proves the check passed.
+        // With no Trial, the refusal of the Trial gate proves the person-approval check passed.
         var result = PendingChangesWorkflow.Apply(new ApplyPendingRequest(_fwDataPath, null, null, TestActors.Agent,
             new ApplyAttribution("Apply the pending gloss"), NoBackground: true),
-            dryRunTimeout: TimeSpan.FromSeconds(1), runnerLauncher: new IdleRunnerLauncher());
+            runnerLauncher: new IdleRunnerLauncher());
 
         Assert.False(result.Succeeded);
         Assert.NotEqual(RefusalCodes.ApplyPersonApprovalsNeedPerson, result.Refusal?.Code);
-        Assert.Equal(RefusalCodes.JobWaitTimeout, result.Refusal?.Code);
+        Assert.Equal(RefusalCodes.ApplyTrialGate, result.Refusal?.Code);
     }
 
     private sealed class IdleRunnerLauncher : IJobRunnerLauncher

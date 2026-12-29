@@ -101,7 +101,7 @@ public static class GrammarProgressCommand
             return (null, "The project has no Baseline. Run: motif baseline capture --project <fwdata>, then assess.");
         if (evidence.Selection is null) return (null, NoCorpusMessage(project, configurationProblem));
         if (assessment is null)
-            return (null, "No stored parse matches the current Baseline and default Selection. Run: motif assess --project <fwdata>.");
+            return (null, "No stored parse matches the current Baseline and default Selection. Run: motif assess <fwdata>.");
         var limits = ReadLimits(assessment);
         return (new StoredParse(evidence.Selection.Selection.Name, evidence.Selection.Selection.Sha256, evidence.Selection.Selection.Words,
             evidence.Selection.RankCounts.Count == 0 ? null : evidence.Selection.RankCounts, evidence.EffectiveWords.Where(word => word.LowercaseOf is null)

@@ -480,7 +480,7 @@ public sealed class PendingApplyArgvTests(
         }
 
         var applied = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person),
-            dryRunTimeout: TimeSpan.FromMinutes(2), runnerLauncher: runner);
+            runnerLauncher: runner);
 
         Assert.True(applied.Succeeded, applied.Refusal?.Code + ": " + applied.Refusal?.Message);
         Assert.Contains("No gate was judged", applied.Value!.Summary, StringComparison.Ordinal);

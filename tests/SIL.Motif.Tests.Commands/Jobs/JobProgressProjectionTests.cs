@@ -476,7 +476,7 @@ public sealed class JobProgressProjectionTests(PristineProjectFixture pristine)
         Assert.Equal("true", waited.Refusal!.Facts!["unclaimed"]);
         Assert.Equal("cancelled", waited.Refusal.Facts["status"]);
         Assert.Equal("cancelled", waited.Refusal.Facts["jobStatus"]);
-        Assert.Contains("Start a new run with a longer --wait-timeout-ms", waited.Refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("Start the work again if it is still wanted.", waited.Refusal.Message, StringComparison.Ordinal);
         Assert.Equal("job-wait-ended-cancelled", SIL.Motif.Contract.Commands.RefusalCatalog.WaitOutcomeHelp(waited.Refusal));
     }
 

@@ -73,11 +73,16 @@ internal static class Contention
         internal const string ProjectParseQueuedName = "project-parse-queued";
         internal const string ProjectParseHandoverName = "project-parse-handover";
 
-        internal static readonly TimeSpan JobWaitDefaultTimeout = TimeSpan.FromMinutes(2);
+        internal static TimeSpan JobWaitDefaultTimeout => PanGloss.PanGlossSlotWait.Patience;
         internal static readonly TimeSpan JobWaitPollInterval = TimeSpan.FromMilliseconds(200);
         internal static readonly TimeSpan ApplyLockPollInterval = TimeSpan.FromMilliseconds(100);
         internal static readonly TimeSpan ProjectParsePollInterval = TimeSpan.FromMilliseconds(50);
-        internal static readonly TimeSpan ProjectParseQueuedDefaultTimeout = TimeSpan.FromSeconds(120);
+        internal static TimeSpan ProjectParseQueuedDefaultTimeout =>
+            PanGloss.PanGlossSlotWait.Current?.Allowance is { } allowance
+                ? allowance.Left
+                : PanGloss.PanGlossSlotWait.Waiter == PanGloss.PanGlossWaiter.McpCall
+                    ? PanGloss.PanGlossSlotWait.McpPatience
+                    : PanGloss.PanGlossSlotWait.CommandPatience;
         internal static readonly TimeSpan ProjectParseHandoverDefaultTimeout = TimeSpan.FromSeconds(5);
 
         /// <summary>Short bounded backoff for quick store writes and status reads (200, 600, 1800 ms).</summary>
