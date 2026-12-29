@@ -26,6 +26,7 @@ public static class WordsExportFormat
 /// <param name="Sample">The <c>--sample</c> text; null when none.</param>
 /// <param name="Words">How many word lines follow.</param>
 /// <param name="ProjectGuid">The GUID of the FieldWorks project the words were parsed for; null when the query named no project. A comparison with another project's export is refused.</param>
+/// <param name="RecordsRepeats">True when a reading with no <c>occurrences</c> can be taken to repeat nothing.</param>
 public sealed record ExportHeader(string Export, int Version, string Build, string GrammarDigest, string At, string In, string? Where, string? Sample, int Words, string? ProjectGuid = null, bool? RecordsRepeats = null);
 
 /// <summary>One exported reading: the <see cref="WordReading"/> under <c>--signature allomorphs</c>, plus the <c>--signature morphs</c> digest and per-morph entry ids.</summary>
