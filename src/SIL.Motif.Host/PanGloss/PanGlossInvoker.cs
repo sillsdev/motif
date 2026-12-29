@@ -142,11 +142,14 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
         var jobClass = JobClassFor(request);
         if (jobClass == PanGlossJobClass.Small && request is PanGlossRequest.Batch batch)
             return await RunSmallBatchAsync(batch, label, cap, wallClockCap, cancellationToken).ConfigureAwait(false);
-        var outcome = await AdmitAsync(request, label, cap, jobClass, cancellationToken).ConfigureAwait(false);
+        var ran = false;
+        var outcome = await AdmitAsync(request, label, cap, jobClass, cancellationToken, onParserRan: () => ran = true)
+            .ConfigureAwait(false);
         // A big grammar can need more than the small lane allows; these have no finished words to keep.
         if (jobClass == PanGlossJobClass.Small && request is PanGlossRequest.GrammarHealth or PanGlossRequest.ImportDigest
                 or PanGlossRequest.PhonologyExamples or PanGlossRequest.GenerateRequests &&
-            LeftSmallLane(outcome, boundReached: false, dispatched: true) is { } why)
+            // As for a batch, a probe that ran out of memory first is the run's failure, not the lane's.
+            LeftSmallLane(outcome, boundReached: false, dispatched: ran) is { } why)
         {
             Tell($"motif: the parser run {why}, so it runs again in the whole-corpus lane.");
             return await AdmitAsync(request, label, cap, PanGlossJobClass.Batch, cancellationToken).ConfigureAwait(false);
@@ -155,14 +158,15 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
     }
 
     private async Task<PanGlossOutcome> AdmitAsync(PanGlossRequest request, string label, TimeSpan cap,
-        PanGlossJobClass jobClass, CancellationToken cancellationToken, Action? onSmallLane = null)
+        PanGlossJobClass jobClass, CancellationToken cancellationToken, Action? onSmallLane = null,
+        Action? onParserRan = null)
     {
         var cleanup = PanGlossCleanupScope.Current;
         var frame = PanGlossInvocationStore.Capture();
         try
         {
             return await _queue.RunAsync(label,
-                (containment, token) => ExecuteAsync(request, label, cleanup, frame, containment, cap, token),
+                (containment, token) => ExecuteAsync(request, label, cleanup, frame, containment, cap, token, onParserRan),
                 cancellationToken, request.OnAdmissionWait, jobClass,
                 (request as PanGlossRequest.Batch)?.Words.Count ?? 0, onSmallLane).ConfigureAwait(false);
         }
@@ -290,7 +294,8 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
 
     /// <summary>Runs one request and leaves one invocation record, whatever its subcommand.</summary>
     private async Task<PanGlossOutcome> ExecuteAsync(PanGlossRequest request, string label, PanGlossCleanupScope? cleanup,
-        PanGlossInvocationStore.Frame frame, PanGlossContainmentJob containment, TimeSpan cap, CancellationToken token)
+        PanGlossInvocationStore.Frame frame, PanGlossContainmentJob containment, TimeSpan cap, CancellationToken token,
+        Action? onParserRan = null)
     {
         var note = new PanGlossInvocationNote();
         PanGlossOutcome outcome;
@@ -306,6 +311,8 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
             throw;
         }
         frame.Append(note.ToRecord(label, request, outcome));
+        // Only the requested command sets an exit code; the probes before it set none.
+        if (note.ExitCode is not null) onParserRan?.Invoke();
         return outcome;
     }
 
