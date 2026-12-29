@@ -7,6 +7,7 @@ using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Gdr;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Worker.Runtime.Review;
 
 namespace SIL.Motif.Worker.Store;
 
@@ -86,9 +87,12 @@ public sealed class GdrExampleEvidenceRepository : IGdrExampleEvidence
             .Take(AssessmentCap).Select(row => row.Id).ToList();
     }
 
-    /// <summary>What one parsed row says about its word; null when the parser stopped before an answer.</summary>
+    /// <summary>
+    /// What one parsed row says about its word; null when the parser stopped before an answer. A word the grammar
+    /// cannot segment is answered as not parsing, by the rule the Trial's gate counts it by.
+    /// </summary>
     internal static GdrExampleReading? Reading(string assessmentId, AssessedWord row) =>
-        row.Outcome is "analysed" or "no-analysis"
+        row.Outcome is "analysed" or "no-analysis" || ReviewCaseClassifier.InventoryRejected(row.Morphology, row.Word)
             ? new GdrExampleReading(assessmentId, row.Outcome == "analysed", true, ExtractAnalyses(row))
             : null;
 
