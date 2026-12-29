@@ -144,6 +144,7 @@ public sealed class ToolSurfaceTests
         "compose-delete-natural-class",
         "compose-delete-sense",
         "compose-delete-text-segment-note",
+        "compose-delete-text",
         "compose-detach-environment",
         "compose-edit-affix-inflection-classes",
         "compose-edit-affix-part-of-speech",
@@ -220,6 +221,7 @@ public sealed class ToolSurfaceTests
             "compose-delete-natural-class",
             "compose-delete-sense",
             "compose-delete-text-segment-note",
+            "compose-delete-text",
             "compose-detach-environment",
             "compose-edit-affix-inflection-classes",
             "compose-edit-affix-part-of-speech",
@@ -263,7 +265,7 @@ public sealed class ToolSurfaceTests
                 "compose-retire-boundary-marker" or "compose-retire-affix-slot" or "compose-retire-affix-template" or "compose-add-exception-features" or
                 "compose-merge-boundary-markers" or "compose-edit-text-notes" or
                 "compose-delete-environment" or "compose-detach-environment" or "compose-edit-environment" or "compose-delete-exception-feature" or
-                "compose-delete-natural-class" or "compose-delete-text-segment-note" or "compose-delete-inflection-class" or
+                "compose-delete-natural-class" or "compose-delete-text-segment-note" or "compose-delete-text" or "compose-delete-inflection-class" or
                 "compose-tag-stems-by-query" or "compose-remove-exception-feature" or "compose-author-wordform" or
                 "compose-delete-compound-rule" or "compose-edit-affix-part-of-speech" or
                 "compose-edit-part-of-speech-parent" or "compose-set-stem-part-of-speech-by-query").ToArray();

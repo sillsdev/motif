@@ -102,6 +102,40 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
         return id.Value;
     }
 
+    private string ProposalDeletingTheSeededText()
+    {
+        var id = CanonicalId.Mint("proposal/");
+        var draft = new DraftDocument
+        {
+            ProposalId = id.Value,
+            ContractVersions = new Dictionary<string, string>(StringComparer.Ordinal) { ["lexical"] = "1.0" },
+            Operations =
+            [
+                new DraftOperation
+                {
+                    OperationId = CanonicalId.Mint("operation/").Value,
+                    Kind = "texts/text/delete",
+                    Target = CanonicalId.FromGuid(_text.TextId).Value,
+                    After = new Dictionary<string, JsonElement>(StringComparer.Ordinal),
+                },
+            ],
+        };
+        var json = ProposalCommands.BuildProposalJson(draft);
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        new ProposalRepository(database).SaveRevision(new ProposalRevisionRecord(id,
+            IntentDigest.Compute(ProposalJsonParser.Parse(json)), json, "proposed", null, null, null), TestActors.Person.Identity);
+        return id.Value;
+    }
+
+    private string ProposalDeletingTheSelectedText()
+    {
+        var proposalId = ProposalDeletingTheSeededText();
+        var saved = SelectionCommands.SetDefault(new SetDefaultSelectionRequest(_fwDataPath, "evaluation", [_text.TextId], [],
+            new SelectionParsingLimits(ParserWorkLimit.Default, SelectionTimeLimitMode.Estimated, null)));
+        Assert.True(saved.Succeeded, saved.Refusal?.Message);
+        return proposalId;
+    }
+
     private string ProposalFor(string rule, string name) => rule switch
     {
         "pending-changes" => ProposalWithApprovalBesidePendingChanges(name),
@@ -111,6 +145,8 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
                 decision = "disapprove", analysis = CanonicalId.FromGuid(_text.ApprovedAnalysisId).Value,
             })), TestActors.Person).Succeeded)),
         "uncited" => AgentProposalCiting([]),
+        "text-work" => ProposalDeletingTheSeededText(),
+        "text-selected" => ProposalDeletingTheSelectedText(),
         "missing-guide" => AgentProposalCiting([Guid.NewGuid()]),
         _ => throw new ArgumentOutOfRangeException(nameof(rule)),
     };
@@ -120,6 +156,8 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
         "pending-changes" => RefusalCodes.ApplyPendingChanges,
         "person-approvals" => RefusalCodes.ApplyPersonApprovalsNeedPerson,
         "uncited" => RefusalCodes.ApplyAgentChangesUncited,
+        "text-work" => RefusalCodes.ApplyTextWorkNeedsPerson,
+        "text-selected" => RefusalCodes.TextDeleteInSelection,
         "missing-guide" => RefusalCodes.ApplyGuideSectionMissing,
         _ => throw new ArgumentOutOfRangeException(nameof(rule)),
     };
@@ -128,6 +166,8 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
     [InlineData("pending-changes")]
     [InlineData("person-approvals")]
     [InlineData("uncited")]
+    [InlineData("text-work")]
+    [InlineData("text-selected")]
     [InlineData("missing-guide")]
     public void EachRuleRefusesAtBothDoorsWithTheSameCodeAndMessage(string rule)
     {
@@ -148,7 +188,7 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
     [Fact]
     public void EveryRuleTheModuleRunsIsEitherInTheDoorTheoryOrNamedHereAsCoveredElsewhere()
     {
-        string[] throughBothDoors = ["pending-changes", "person-approvals", "uncited", "missing-guide"];
+        string[] throughBothDoors = ["pending-changes", "person-approvals", "text-selected", "text-work", "uncited", "missing-guide"];
         // Each needs a project, a Trial that this fixture does not build; its own test class applies it.
         string[] coveredByTheirOwnTests = ["retire-approved", "answers-held-by-trial", "autonomous-trial-green"];
         Assert.Equal(ApplyAdmission.RuleNames.Order(StringComparer.Ordinal),

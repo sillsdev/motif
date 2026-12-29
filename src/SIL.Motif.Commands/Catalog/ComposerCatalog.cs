@@ -18,8 +18,8 @@ public static class ComposerCatalog
     private static readonly string[] GuideCitingVerbs =
         ["compose", "compose-batch", "add-set-gloss", "add-delete-lexeme-form", "promote-gloss", "import", "forms transduce"];
 
-    // Not grammar, so never cited: compose-author-text writes corpus text.
-    internal static readonly string[] GuideExemptComposers = ["compose-author-text"];
+    // Not grammar, so never cited: these write or delete corpus text.
+    internal static readonly string[] GuideExemptComposers = ["compose-author-text", "compose-delete-text"];
 
     /// <summary>Whether the command named <paramref name="name"/> stages a grammar change that can cite Guide sections.</summary>
     public static bool CitesGuideSections(string name) =>

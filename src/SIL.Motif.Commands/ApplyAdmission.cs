@@ -71,6 +71,8 @@ internal static class ApplyAdmission
     [
         new("pending-changes", ApplyAdmissionPhase.Standing, false, OtherPendingChanges),
         new("person-approvals", ApplyAdmissionPhase.Content, true, PersonApprovals),
+        new("text-selected", ApplyAdmissionPhase.Content, true, TextSelected),
+        new("text-work", ApplyAdmissionPhase.Content, true, TextWork),
         new("uncited", ApplyAdmissionPhase.Content, true, Uncited),
         new("retire-approved", ApplyAdmissionPhase.Content, true, RetireApproved),
         new("missing-guide", ApplyAdmissionPhase.Content, true, MissingGuide),
@@ -169,6 +171,20 @@ internal static class ApplyAdmission
             $"An agent does not apply them. Ask the person to run: " +
             (context.IsPendingChanges ? "motif apply --all-pending --project <fwdata>." : $"motif apply --proposal {id} --project <fwdata>."),
             ProposalCommands.Fact(("proposalId", id), ("operationKinds", string.Join(",", kinds))));
+    }
+
+    private static Refusal? TextSelected(ApplyAdmissionContext context) =>
+        TextDeletionRefusals.Selected(context.Database, context.Operations());
+
+    private static Refusal? TextWork(ApplyAdmissionContext context)
+    {
+        if (!context.Actor.IsAgent) return null;
+        var targets = TextDeletionRefusals.Targets(context.Operations());
+        if (targets.Count == 0) return null;
+        var id = ProposalCommands.NormalizeId(context.ProposalId.Value);
+        var next = context.IsPendingChanges ? "motif apply --all-pending --project <fwdata>."
+            : $"motif apply --proposal {id} --project <fwdata>.";
+        return context.ReadSavedProject(cache => TextDeletionRefusals.PersonWork(cache, targets, next));
     }
 
     // An agent may not apply a grammar change it staged citing no Guide section.

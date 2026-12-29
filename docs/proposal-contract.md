@@ -229,6 +229,10 @@ and the effect shows `tagListCreated`. A Text that is not in the Genre "Motif" i
 a segment or word that is not where the operation says with `text.tag-target-missing`, and an id that already names
 something else with `text.tag-conflict`.
 
+`texts/text/delete` targets a Text, with `{}`. It removes the Text, its charts, the hyperlinks naming it and the
+wordforms that then stand nowhere and carry no person's opinion, no spelling status and no approval by Motif's
+assistant. A Text Motif wrote is refused (`text.delete-motif-written`).
+
 `texts/text/restoreMotifGenre` targets a Text Motif wrote that has lost the Genre "Motif", with `{}`. Motif recognises
 such a Text by its id, which it derives from the Source and number the title names; any other Text is refused with
 `text.not-written-by-motif`, so a retitled Text has to be repaired in FieldWorks.

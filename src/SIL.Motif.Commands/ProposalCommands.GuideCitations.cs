@@ -19,7 +19,7 @@ namespace SIL.Motif.Commands;
 
 public static partial class ProposalCommands
 {
-    // Not grammar, so never cited: compose-author-text writes corpus text.
+    // Not grammar, so never cited: these write or delete corpus text.
     internal static IReadOnlyList<string> GuideExemptComposers => ComposerCatalog.GuideExemptComposers;
 
     /// <summary>Whether the command named <paramref name="name"/> stages a grammar change that can cite Guide sections.</summary>
