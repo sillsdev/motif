@@ -443,8 +443,7 @@ public static class ApplyRestorePoint
             }
             using var transaction = connection.BeginTransaction();
             int rows;
-            // A value the Apply left and something has changed since is later work, and stays.
-            // An anchor belongs to one revision: a later one has none, which reads like the Apply's cleared value.
+            // Later changes stay, and an anchor goes back only to its own revision, though a newer one also reads as none.
             string Undoable(string column) => $"(main.Proposals.\"{column}\" IS a.\"{column}\"" +
                 (column == "AnchorJson" ? " AND main.Proposals.CurrentIntentDigest IS a.CurrentIntentDigest)" : ")");
             using (var update = connection.CreateCommand())
