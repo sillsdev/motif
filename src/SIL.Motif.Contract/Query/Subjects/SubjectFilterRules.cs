@@ -7,7 +7,7 @@ namespace SIL.Motif.Contract.Query.Subjects;
 public static class SubjectFilterRules
 {
     private static readonly string[] Markers = ["", "-", "=", "~"];
-    private static readonly HashSet<string> IdColumns = new(["id", "entry", "msa", "target", "user", "owner"], StringComparer.Ordinal);
+    private static readonly HashSet<string> IdColumns = new(["id", "entry", "msa", "target", "user", "owner", "component"], StringComparer.Ordinal);
 
     /// <summary>The comparison <c>is</c>, <c>not</c>, <c>in</c> and <c>has</c> make: NFD, and lower case with <paramref name="foldCase"/>.</summary>
     internal static Func<string, string> Normalizer(bool foldCase) =>
