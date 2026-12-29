@@ -173,6 +173,7 @@ public static class TrialBaselines
     {
         if (cause.Reason is FailureReason.Busy or FailureReason.Cancelled || cause.Code == RefusalCodes.ChangeRefreshRequired)
             return cause;
+        var outOfTime = cause.Reason == FailureReason.StoppedByBudget;
         var next = cause.Code switch
         {
             "baseline.source-incomplete" => " Next: save the project and close it in FieldWorks, then rerun the Trial.",
@@ -180,7 +181,7 @@ public static class TrialBaselines
             // These name their own repair.
             RefusalCodes.AssessParserUnavailable or "selection.default-missing" or RefusalCodes.BaselineNewerLayout or
                 "config.invalid" or "project.not-found" => "",
-            _ when cause.Reason == FailureReason.StoppedByBudget => "",
+            _ when outOfTime => "",
             _ when capturing => $" Next: run `motif baseline capture --project \"{fwDataPath}\"` to see the full error.",
             _ => " Next: fix that, then rerun the Trial.",
         };

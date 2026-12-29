@@ -421,7 +421,7 @@ public sealed partial class ProposalDifferenceCommandsTests
 
         var refused = TrialWorkflow.Enqueue(request, broken);
 
-        Assert.Equal(RefusalCodes.TrialBaselineUnavailable, refused.Refusal?.Code);
+        Assert.True(refused.Refusal?.Code == RefusalCodes.TrialBaselineUnavailable, refused.Refusal?.Message);
         Assert.Contains("no parser", refused.Refusal!.Message);
         Assert.DoesNotContain(new JobRepository(fixture.Database)
             .ListByProjectAndKind(ProjectWorkspaceKey.Compute(fixture.Project), TrialJobHandler.TrialKind),
