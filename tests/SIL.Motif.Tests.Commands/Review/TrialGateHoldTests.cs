@@ -5,6 +5,7 @@ using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.HandAnalysis;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
@@ -753,6 +754,55 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
             new ProposalTrialRequest("project.fwdata", "proposal/x", RefreshReport: true, ExpectWork: "  "), TestActors.Person);
 
         Assert.Equal("--expect-work needs a reason.", refused?.Message);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AGoldWordThatLosesASenseHolds(bool narrowing)
+    {
+        var before = narrowing ? Sensed(900001, 900002) : Sensed(900001);
+        var after = Sensed(narrowing ? 900002 : 900003);
+
+        var report = ReportOf([Signed("w", [before], [after])], Gold("w"));
+
+        var hold = Assert.Single(report.Report.Gate!.Holds!, item => item.Kind == TrialHoldKind.LostGoldReadings);
+        Assert.Equal(["w"], hold.Words);
+    }
+
+    [Fact]
+    public void AGoldWordWhoseSenseBecomesOneOfSeveralCandidatesHoldsNothing()
+    {
+        var report = ReportOf([Signed("w", [Sensed(900001)], [Sensed(900001, 900002)])], Gold("w"));
+
+        Assert.Equal(TrialGateState.Green, report.Report.Gate!.State);
+    }
+
+    [Fact]
+    public void AParsingNegativeWordThatGainsAReadingHoldsAsADouble()
+    {
+        var report = ReportOf([Word("never", [3], [3, 4])], inputs => inputs with
+        {
+            Cases = [.. inputs.Cases.Select(planned => planned with
+            {
+                Memberships = [new ReviewMembership("never", planned.Word, "negative", 1, null, null, [])],
+            })],
+        });
+
+        Assert.Equal("never", Assert.Single(report.Report.DoubledWords!));
+        Assert.NotEqual(TrialGateState.Green, report.Report.Gate!.State);
+    }
+
+    private static ProposalCompareExports.FormSpec Signed(string form, ReadingSignature[] before, ReadingSignature[] after) =>
+        new(form, [], []) { BeforeSignatures = before, AfterSignatures = after };
+
+    // One morpheme of a fixed entry and analysis, whose sense is one id or one of several candidates.
+    private static ReadingSignature Sensed(params int[] senses)
+    {
+        static string Id(int value) => CanonicalId.FromGuid(new Guid(value, 0, 0, [1, 2, 3, 4, 5, 6, 7, 8])).Value;
+        var one = senses.Length == 1;
+        return new([new ReadingMorpheme(Id(1), one ? Id(senses[0]) : null, one ? [] : [.. senses.Select(Id)],
+            one ? ReadingSenseStatus.Resolved : ReadingSenseStatus.Ambiguous, Id(101), Id(201), null, true, null, [])]);
     }
 
     private static Func<FrozenReviewInputs, FrozenReviewInputs> Gold(params string[] words) => inputs => inputs with
