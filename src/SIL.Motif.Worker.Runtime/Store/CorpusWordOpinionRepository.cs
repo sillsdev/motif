@@ -93,6 +93,31 @@ public sealed class CorpusWordOpinionRepository(MotifDatabase database)
         return result;
     }
 
+    /// <summary>Every standing Answer with when it was recorded, by word.</summary>
+    public IReadOnlyList<(CorpusWordOpinion Opinion, string RecordedUtc)> AllStanding()
+    {
+        var rows = new List<(CorpusWordOpinion, string)>();
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT FormKey, Form, Signature, Agent, Decision, Rationale, ProposalId, ReceiptId, RecordedUtc " +
+            "FROM CorpusWordOpinions WHERE EndedUtc IS NULL ORDER BY FormKey, Signature, Agent, ProposalId;";
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+            rows.Add((new(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4),
+                reader.IsDBNull(5) ? null : reader.GetString(5), reader.GetString(6),
+                reader.IsDBNull(7) ? null : reader.GetString(7)), reader.GetString(8)));
+        return rows;
+    }
+
+    /// <summary>How many Answers no longer stand.</summary>
+    public int EndedCount()
+    {
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM CorpusWordOpinions WHERE EndedUtc IS NOT NULL;";
+        return Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
+    }
+
     /// <summary>Every Answer a Proposal recorded, ended or not.</summary>
     public IReadOnlyList<CorpusWordOpinion> ForProposal(string proposalId)
     {

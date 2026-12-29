@@ -400,6 +400,32 @@ public sealed class MotifDecisionComposerTests : IDisposable
     }
 
     [Fact]
+    public void OfTwoDecisionsAtOneTimeTheLaterRowCountsEverywhere()
+    {
+        var plan = Compose(Right("d1", byAgent: false), Wrong("d2", byAgent: false), Right("d3", byAgent: true));
+
+        Assert.Equal(MotifDecisionState.PersonDecided, plan.Answers[2].State);
+        Apply(plan);
+        Assert.Equal(Opinions.disapproves,
+            Assert.Single(Word("sita").AnalysesOC).GetAgentOpinion(_cache.LangProject.DefaultUserAgent));
+    }
+
+    [Fact]
+    public void AWithdrawalWhoseParagraphAPersonRemovedNoLongerBars()
+    {
+        var withdrawal = Withdrawn("d1") with { When = When.AddDays(2) };
+        var first = Compose(withdrawal);
+        Apply(first);
+        Edit(() => Text(1).ContentsOA.ParagraphsOS.RemoveAt(0));
+
+        var plan = Compose(first.Written,
+            [withdrawal, Right("d2", byAgent: true) with { When = When.AddDays(1) }]);
+
+        Assert.Equal(MotifDecisionState.Gone, plan.Answers[0].State);
+        Assert.Equal(MotifDecisionState.Written, plan.Answers[1].State);
+    }
+
+    [Fact]
     public void UndoingAnAppliedDecisionTakesItsTagNoteAndEvaluationsWithIt()
     {
         Apply(Compose(Right("d1", byAgent: false), Right("d2", byAgent: true)));

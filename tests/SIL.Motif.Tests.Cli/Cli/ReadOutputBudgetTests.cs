@@ -181,6 +181,7 @@ public sealed class ReadOutputBudgetTests(
         ["guide source list"] = "needs a captured Baseline holding a Guide Sources list",
         ["hand-analysis check"] = "needs a hand-analysis file naming real words",
         ["record export"] = "writes a file and prints a receipt",
+        ["word-decision export"] = "writes a file and prints a receipt",
         ["pending-changes"] = "developer verb for the window; reads the window's pending store",
         ["log"] = "developer verb; paged, see LogPagesByLimitAndWritesEveryRowToAFile",
         ["evidence show"] = "needs a stored evidence subject",

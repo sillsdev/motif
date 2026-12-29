@@ -10,6 +10,7 @@ using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands.Answers;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Retirement;
+using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
@@ -526,18 +527,35 @@ public static partial class ProposalCommands
 
     /// <summary>Composes every step from one copy and one cache load; saves all of them or none.</summary>
     internal static CommandOutcome<ComposedOperationsResponse[]> ComposeStepsIntoDraft(
-        MotifDatabase database, ProjectLocator project, string draftName, IReadOnlyList<ComposeStep> steps,
+        MotifDatabase? database, ProjectLocator project, string draftName, IReadOnlyList<ComposeStep> steps,
         Actor actor,
         bool describeBatchFailure = false, IReadOnlyList<string>? remove = null, List<ComposeAdvisory>? advisories = null,
-        bool validateOnly = false, bool autonomous = false, List<ComposeAdvisory>? entryWarnings = null)
+        bool validateOnly = false, bool autonomous = false, List<ComposeAdvisory>? entryWarnings = null,
+        bool unsaved = false)
     {
         ArgumentNullException.ThrowIfNull(actor);
         var isAgent = autonomous || actor.IsAgent;
-        using var composeScope = ComposeProjectScope.Ensure(database, project);
+        // Only an unsaved compose can run without a store: it reads a project that has none yet as an empty one.
+        if (database is null && !unsaved) throw new ArgumentNullException(nameof(database));
+        using var composeScope = database is null ? null : ComposeProjectScope.Ensure(database, project);
         try
         {
-            var repository = new ProposalRepository(database);
-            if (!TryLoadDraft(repository, draftName, out var draft, out var loadedJson))
+            var repository = database is null ? null : new ProposalRepository(database);
+            // An unsaved Draft is an empty one that nothing keeps, so a report passes the checks a Draft would.
+            DraftDocument draft;
+            var loadedJson = "";
+            if (unsaved)
+            {
+                validateOnly = true;
+                draft = new DraftDocument
+                {
+                    ProposalId = CanonicalId.Mint().Value,
+                    ContractVersions = new Dictionary<string, string>(),
+                    Requires = new List<string>(),
+                    Operations = new List<DraftOperation>(),
+                };
+            }
+            else if (!TryLoadDraft(repository!, draftName, out draft, out loadedJson))
                 return CommandOutcome<ComposedOperationsResponse[]>.Refused(DraftNotFound(draftName));
             // A removed operation's ids stay taken, so a step re-added in the same call never gets them back.
             var removedIds = remove is { Count: > 0 }
@@ -603,7 +621,7 @@ public static partial class ProposalCommands
             IReadOnlyList<ComposeAdvisory> entryAdvisories = [];
             var stepGuides = new OperationGuideRefs?[steps.Count];
             string? shadowedUnreadable = null;
-            var shadowedReport = advisories is null ? null : StoredShadowedReport(database, project, out shadowedUnreadable);
+            var shadowedReport = advisories is null ? null : StoredShadowedReport(database!, project, out shadowedUnreadable);
             var checkedAgainstDraft = new bool[steps.Count];
             var deferredVerifySteps = new HashSet<int>();
             static bool ReferencesDeclaredLabel(JsonElement element, IReadOnlyDictionary<string, int> labels, bool textual = false) =>
@@ -703,7 +721,7 @@ public static partial class ProposalCommands
                 retained = retained.Where(operation => !replacedSet.Contains(operation.OperationId.Value)).ToArray();
                 var staged = new StagedDependencyIndex(retained);
                 // Ids applied Proposals created stay taken after deletion; read once, only if a step mints.
-                var appliedEntityIds = new Lazy<IReadOnlySet<string>>(repository.ListAppliedEntityIds);
+                var appliedEntityIds = new Lazy<IReadOnlySet<string>>(() => repository?.ListAppliedEntityIds() ?? new HashSet<string>());
                 // A replaced edit leaves before its replacement arrives, so it cannot conflict with it.
                 var validated = new List<OperationEnvelope>(retained);
                 // Rebuilding this per step is quadratic, so it follows validated and is dropped when validated shrinks.
@@ -720,7 +738,7 @@ public static partial class ProposalCommands
                     IReadOnlyList<ComposedRelatedObject>? Related)>();
                 var expansionFailures = new List<ComposeStepException>();
                 // Entries the project's other open Drafts and Proposals would add, read only when an entry is authored.
-                var otherEntries = new Lazy<IReadOnlyList<PendingEntry>>(() => repository.List(new ProposalListFilter())
+                var otherEntries = new Lazy<IReadOnlyList<PendingEntry>>(() => (repository?.List(new ProposalListFilter()) ?? [])
                     .Where(other => other.ProposalId.Value != draft.ProposalId && other.ProposalJson is not null &&
                         other.Status is not (ManifestStatus.Applied or ManifestStatus.Rejected or ManifestStatus.Superseded or ManifestStatus.Withdrawn))
                     .SelectMany(other => PendingEntriesOf(other)).ToArray());
@@ -1042,7 +1060,7 @@ public static partial class ProposalCommands
                     draft.ContractVersions.Remove(group);
             _ = ProposalJsonParser.Parse(BuildProposalJson(draft));
             // A validate-only run reports what a real run would stage and leaves the stored Draft as it was.
-            if (!validateOnly && !TrySaveLoadedDraft(database, repository, draftName, loadedJson, draft))
+            if (!validateOnly && !TrySaveLoadedDraft(database!, repository!, draftName, loadedJson, draft))
                 return CommandOutcome<ComposedOperationsResponse[]>.Refused(DraftRevisionConflict(draftName));
             return CommandOutcome<ComposedOperationsResponse[]>.Success(steps.Zip(composed, (step, result) => (step, result))
                 .Select((pair, stepIndex) =>

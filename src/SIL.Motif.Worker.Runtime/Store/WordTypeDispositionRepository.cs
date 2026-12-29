@@ -257,6 +257,15 @@ public sealed class WordTypeDispositionRepository
         return (page, total);
     }
 
+    /// <summary>How many dispositions no longer stand.</summary>
+    public int EndedCount()
+    {
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM WordTypeDispositions WHERE EndedUtc IS NOT NULL;";
+        return Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
+    }
+
     /// <summary>How many types stand in each category, every category listed, in the order <see cref="DispositionCategories.All"/> gives.</summary>
     public IReadOnlyList<DispositionCategoryCount> CountsByCategory()
     {

@@ -194,6 +194,8 @@ public sealed class ToolSurfaceTests
         "store restore",
         "store restore-point",
         "word read-state",
+        "word-decision export",
+        "word-decision import",
     ];
 
     [Fact]
@@ -246,6 +248,9 @@ public sealed class ToolSurfaceTests
             "project tag",
             "store restore",
             "store restore-point",
+            // Not tools yet: the decisions file's shape is being tried on the command line first.
+            "word-decision export",
+            "word-decision import",
         }, optedOut);
 
         var numeralEditors = CommandCatalog.All.Where(command =>
@@ -273,7 +278,8 @@ public sealed class ToolSurfaceTests
 
         Assert.All(CommandCatalog.All.Except(numeralEditors).Where(command =>
             command.Name is not ("store backup" or "store restore" or "store restore-point") &&
-            command.Name is not ("project tag" or "project copy" or "project publish" or "project publish-check") && command.Name != "proposal trial" &&
+            command.Name is not ("project tag" or "project copy" or "project publish" or "project publish-check") &&
+            command.Name is not ("word-decision import" or "word-decision export") && command.Name != "proposal trial" &&
             command.Name != "store prune" && command.Name != "store relocate" &&
             command.Name != "worker stop" && command.Name != "check"), command =>
             Assert.True(command.ExposeAsAgentTool));

@@ -28,15 +28,16 @@ namespace SIL.Motif.Commands.Decisions;
 /// <param name="Reason">Why.</param>
 /// <param name="Place">Where in the Source.</param>
 /// <param name="SentencePicked">Whether Motif picked the sentence and the decider did not read it.</param>
+/// <param name="Source">The Source the decision belongs to; the intent's when null.</param>
 public sealed record MotifDecision(string Key, string Word, MotifTagKind? Decision, bool ByAgent, DateTimeOffset When,
     string? Sentence = null, int Occurrence = 0, ParseAnalysis? Reading = null, string? IntendedForm = null,
-    string? Reason = null, string? Place = null, bool SentencePicked = false);
+    string? Reason = null, string? Place = null, bool SentencePicked = false, string? Source = null);
 
 /// <summary>A paragraph Motif wrote, and the Text it wrote it in.</summary>
 public sealed record MotifWritten(CanonicalId Text, CanonicalId Paragraph);
 
-/// <summary>The decisions of one Source.</summary>
-/// <param name="Source">The Source's name.</param>
+/// <summary>Decisions of one or more Sources, composed together.</summary>
+/// <param name="Source">The Source of the decisions that name none.</param>
 /// <param name="WritingSystem">The vernacular writing system of the words.</param>
 /// <param name="Decisions">The decisions.</param>
 /// <param name="AnalysisWritingSystem">The writing system of the Notes; the project default when null.</param>
@@ -105,6 +106,10 @@ public static class MotifDecisionComposer
     public const int ParagraphsPerText = 2000;
 
     private const string Elsewhere = "its paragraph is there, outside its Decisions Text";
+    private const int WordsNamed = 20;
+
+    /// <summary>How the answer for a held decision ends when its tag is not the one written.</summary>
+    internal const string TagDiffers = "its tag differs";
 
     /// <summary>The name of the Source's Decisions Text with that number.</summary>
     public static string Title(string source, int number) => number == 1
@@ -121,22 +126,26 @@ public static class MotifDecisionComposer
         ArgumentNullException.ThrowIfNull(scratch);
         ArgumentNullException.ThrowIfNull(intent);
         var decisions = intent.Decisions;
-        if (decisions.Select(decision => decision.Key).Distinct(StringComparer.Ordinal).Count() != decisions.Count)
-            throw new ArgumentException("Two decisions have the same key.", nameof(intent));
+        string Of(MotifDecision decision) => decision.Source ?? intent.Source;
+        if (decisions.Select(decision => (Of(decision), decision.Key)).Distinct().Count() != decisions.Count)
+            throw new ArgumentException("Two decisions of one Source have the same key.", nameof(intent));
         var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
         var writtenTexts = (intent.WrittenBefore ?? []).Select(item => item.Text).ToHashSet(CanonicalId.ByGuid);
         var writtenBefore = (intent.WrittenBefore ?? []).Select(item => item.Paragraph).ToHashSet(CanonicalId.ByGuid);
-        CanonicalId TextId(int number) => MotifTextComposer.TextIdentity(intent.Source, number);
+        CanonicalId TextId(string source, int number) => MotifTextComposer.TextIdentity(source, number);
         bool Exists(CanonicalId id) => repository.IsValidObjectId(id.ToGuid());
 
         // Every number is looked at, well past any Text a project could hold, so a gap hides nothing after it.
         var most = cache.ServiceLocator.GetInstance<ITextRepository>().Count + writtenTexts.Count + 1000;
-        var numbers = Enumerable.Range(1, most)
-            .Where(number => Exists(TextId(number)) || writtenTexts.Contains(TextId(number))).ToArray();
-        var last = numbers.LastOrDefault();
+        var texts = decisions.Select(Of).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToDictionary(
+            source => source,
+            source => Enumerable.Range(1, most)
+                .Where(number => Exists(TextId(source, number)) || writtenTexts.Contains(TextId(source, number)))
+                .ToArray(),
+            StringComparer.Ordinal);
 
         var answers = new MotifDecisionAnswer[decisions.Count];
-        var present = new SortedDictionary<int, List<int>>();
+        var present = new Dictionary<(string Source, int Number), List<int>>();
         var fresh = new List<int>();
         for (var index = 0; index < decisions.Count; index++)
         {
@@ -151,55 +160,65 @@ public static class MotifDecisionComposer
                 answers[index] = new(decision.Key, MotifDecisionState.Refused, problem);
                 continue;
             }
+            var source = Of(decision);
+            var numbers = texts[source];
             var held = numbers.FirstOrDefault(number =>
-                Exists(MotifTextComposer.ParagraphIdentity(TextId(number), decision.Key)));
-            if (held > 0 && !Exists(TextId(held)))
+                Exists(MotifTextComposer.ParagraphIdentity(TextId(source, number), decision.Key)));
+            if (held > 0 && !Exists(TextId(source, held)))
                 answers[index] = new(decision.Key, MotifDecisionState.Held, Elsewhere);
             else if (held > 0)
             {
-                if (!present.TryGetValue(held, out var list)) present[held] = list = [];
+                if (!present.TryGetValue((source, held), out var list)) present[(source, held)] = list = [];
                 list.Add(index);
             }
             else if (numbers.Any(number =>
-                         writtenBefore.Contains(MotifTextComposer.ParagraphIdentity(TextId(number), decision.Key))))
+                         writtenBefore.Contains(
+                             MotifTextComposer.ParagraphIdentity(TextId(source, number), decision.Key))))
                 answers[index] = new(decision.Key, MotifDecisionState.Gone);
             else fresh.Add(index);
         }
 
-        MotifTextPlan Compose(int number, IReadOnlyList<int> indexes) => MotifTextComposer.Build(cache, scratch,
-            new MotifTextIntent(intent.Source, number, Title(intent.Source, number), intent.WritingSystem,
+        MotifTextPlan Compose(string source, int number, IReadOnlyList<int> indexes) => MotifTextComposer.Build(cache,
+            scratch, new MotifTextIntent(source, number, Title(source, number), intent.WritingSystem,
                 indexes.Select(index => Paragraph(decisions[index])).ToArray(), intent.AnalysisWritingSystem));
 
         var vernacular = cache.WritingSystemFactory.GetWsFromStr(intent.WritingSystem);
         var casing = new CaseFunctions(cache.ServiceLocator.WritingSystemManager.Get(vernacular));
-        foreach (var (number, indexes) in present)
+        foreach (var ((source, number), indexes) in present)
         {
-            var plan = Compose(number, indexes);
-            var tagsByParagraph = ((IText)repository.GetObject(TextId(number).ToGuid())).ContentsOA?.TagsOC
+            var plan = Compose(source, number, indexes);
+            var tagsByParagraph = ((IText)repository.GetObject(TextId(source, number).ToGuid())).ContentsOA?.TagsOC
                 .Where(tag => tag.BeginSegmentRA is not null).ToLookup(tag => tag.BeginSegmentRA.Paragraph.Guid);
             for (var at = 0; at < indexes.Count; at++)
             {
                 var decision = decisions[indexes[at]];
                 var paragraph = plan.Paragraphs[at];
-                var why = paragraph.State != MotifParagraphState.AlreadyThere ? paragraph.Difference
-                    : Tagged(tagsByParagraph![paragraph.Id.ToGuid()], casing, decision) ? null : "its tag differs";
+                var tagged = tagsByParagraph is not null &&
+                    Tagged(tagsByParagraph[paragraph.Id.ToGuid()], casing, decision);
+                var why = paragraph.State == MotifParagraphState.AlreadyThere
+                    ? tagged ? null : TagDiffers
+                    : tagged ? paragraph.Difference : $"{paragraph.Difference} and {TagDiffers}";
                 answers[indexes[at]] = new(decision.Key,
                     why is null ? MotifDecisionState.AlreadyThere : MotifDecisionState.Held, why);
             }
         }
 
         var notices = new List<string>();
-        var missing = Enumerable.Range(1, last).Except(numbers).ToArray();
-        if (writtenBefore.Count == 0 && missing.Length > 0)
-            notices.Add($"The Text \"{Title(intent.Source, missing[0])}\" is missing, so decisions written in it cannot " +
-                "be told from new ones.");
+        foreach (var (source, numbers) in texts)
+        {
+            var missing = Enumerable.Range(1, numbers.LastOrDefault()).Except(numbers).ToArray();
+            if (writtenBefore.Count == 0 && missing.Length > 0)
+                notices.Add($"The Text \"{Title(source, missing[0])}\" is missing, so decisions written in it cannot " +
+                    "be told from new ones.");
+        }
         var standing = DecisionStanding.Read(cache);
+        // A withdrawal whose paragraph a person removed no longer counts.
         foreach (var index in Enumerable.Range(0, decisions.Count)
-                     .Where(at => answers[at]?.State != MotifDecisionState.Refused))
+                     .Where(at => answers[at]?.State is not (MotifDecisionState.Refused or MotifDecisionState.Gone)))
             standing.Bar(decisions[index]);
         // A person's decisions are judged first, so an agent's cannot stand against one in the same batch.
-        foreach (var index in fresh.OrderBy(at => decisions[at].ByAgent).ThenBy(at => decisions[at].When)
-                     .ToArray())
+        foreach (var index in DecisionStanding.OldestFirst(fresh, at => decisions[at])
+                     .OrderBy(at => decisions[at].ByAgent).ToArray())
         {
             var decision = decisions[index];
             var held = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().TryGetObject(
@@ -219,68 +238,82 @@ public static class MotifDecisionComposer
                      (MotifDecisionState.Outdated, "a newer decision stands"),
                  })
             if (Words(state) is { Length: > 0 } words)
-                notices.Add($"Not written, {said}: " +
-                    string.Join(", ", words.Select(word => $"{word.Word} ({word.Count})")) + ".");
+                notices.Add($"Not written, {said}: {Named(words)}.");
         var operations = new List<OperationEnvelope>();
         var seen = new HashSet<CanonicalId>();
         var written = new List<MotifWritten>();
         var added = new List<(int Index, MotifMarkedWord Word)>();
-        var target = Math.Max(last, 1);
-        if (fresh.Count > 0 && last > 0 && !Exists(TextId(last)))
+        foreach (var ofSource in fresh.GroupBy(index => Of(decisions[index]), StringComparer.Ordinal)
+                     .OrderBy(group => group.Key, StringComparer.Ordinal).ToArray())
         {
-            target = last + 1;
-            notices.Add($"The Text \"{Title(intent.Source, last)}\" was deleted; new decisions go into " +
-                $"\"{Title(intent.Source, target)}\".");
-        }
-        for (var next = 0; next < fresh.Count; target++)
-        {
-            var count = repository.TryGetObject(TextId(target).ToGuid(), out var found)
-                ? ((IText)found).ContentsOA?.ParagraphsOS.Count ?? 0 : 0;
-            var room = ParagraphsPerText - count;
-            if (room <= 0) continue;
-            var chunk = fresh.Skip(next).Take(room).ToArray();
-            next += chunk.Length;
-            var plan = Compose(target, chunk);
-            var tags = new List<object>();
-            var paragraphIds = new List<string>();
-            for (var at = 0; at < chunk.Length; at++)
+            var (source, mine) = (ofSource.Key, ofSource.ToArray());
+            var last = texts[source].LastOrDefault();
+            var target = Math.Max(last, 1);
+            if (last > 0 && !Exists(TextId(source, last)))
             {
-                var decision = decisions[chunk[at]];
-                var paragraph = plan.Paragraphs[at];
-                if (paragraph.State != MotifParagraphState.Added)
-                {
-                    answers[chunk[at]] = paragraph.State == MotifParagraphState.NoSuchWord
-                        ? new(decision.Key, MotifDecisionState.Refused, "the word is not a word of its sentence")
-                        : new(decision.Key, MotifDecisionState.Held, Elsewhere);
-                    continue;
-                }
-                var word = paragraph.Word!;
-                answers[chunk[at]] = new(decision.Key, MotifDecisionState.Written);
-                added.Add((chunk[at], word));
-                written.Add(new(plan.TextId, paragraph.Id));
-                paragraphIds.Add(paragraph.Id.Value);
-                tags.Add(new
-                {
-                    id = DerivedIdentity.Derive("motif-text-tag", paragraph.Id.Value, "").Value,
-                    segment = word.Segment.Value, wordform = word.Wordform.Value, occurrence = word.Occurrence,
-                    tag = MotifTags.SlugOf(decision.Decision!.Value),
-                });
+                target = last + 1;
+                notices.Add($"The Text \"{Title(source, last)}\" was deleted; new decisions go into " +
+                    $"\"{Title(source, target)}\".");
             }
-            operations.AddRange(plan.Operations.Where(operation => seen.Add(operation.OperationId)));
-            if (tags.Count == 0) continue;
-            operations.Add(new OperationEnvelope(
-                DerivedIdentity.Derive("motif-text-tag-operation", plan.TextId.Value, string.Join(' ', paragraphIds)),
-                LangProjectTextsTagOperationKinds.Add, target: plan.TextId,
-                after: JsonSerializer.SerializeToElement(new { tags }),
-                dependsOn: [new OperationDependency(plan.Operations[^1].OperationId)]));
+            for (var next = 0; next < mine.Length; target++)
+            {
+                var count = repository.TryGetObject(TextId(source, target).ToGuid(), out var found)
+                    ? ((IText)found).ContentsOA?.ParagraphsOS.Count ?? 0 : 0;
+                var room = ParagraphsPerText - count;
+                if (room <= 0) continue;
+                var chunk = mine.Skip(next).Take(room).ToArray();
+                next += chunk.Length;
+                var plan = Compose(source, target, chunk);
+                var tags = new List<object>();
+                var paragraphIds = new List<string>();
+                for (var at = 0; at < chunk.Length; at++)
+                {
+                    var decision = decisions[chunk[at]];
+                    var paragraph = plan.Paragraphs[at];
+                    if (paragraph.State != MotifParagraphState.Added)
+                    {
+                        answers[chunk[at]] = paragraph.State == MotifParagraphState.NoSuchWord
+                            ? new(decision.Key, MotifDecisionState.Refused, "the word is not a word of its sentence")
+                            : new(decision.Key, MotifDecisionState.Held, Elsewhere);
+                        continue;
+                    }
+                    var word = paragraph.Word!;
+                    answers[chunk[at]] = new(decision.Key, MotifDecisionState.Written);
+                    added.Add((chunk[at], word));
+                    written.Add(new(plan.TextId, paragraph.Id));
+                    paragraphIds.Add(paragraph.Id.Value);
+                    tags.Add(new
+                    {
+                        id = DerivedIdentity.Derive("motif-text-tag", paragraph.Id.Value, "").Value,
+                        segment = word.Segment.Value, wordform = word.Wordform.Value, occurrence = word.Occurrence,
+                        tag = MotifTags.SlugOf(decision.Decision!.Value),
+                    });
+                }
+                operations.AddRange(plan.Operations.Where(operation => seen.Add(operation.OperationId)));
+                if (tags.Count == 0) continue;
+                operations.Add(new OperationEnvelope(
+                    DerivedIdentity.Derive("motif-text-tag-operation", plan.TextId.Value, string.Join(' ', paragraphIds)),
+                    LangProjectTextsTagOperationKinds.Add, target: plan.TextId,
+                    after: JsonSerializer.SerializeToElement(new { tags }),
+                    dependsOn: [new OperationDependency(plan.Operations[^1].OperationId)]));
+            }
+
         }
 
-        var disagreeing = new List<string>();
-        operations.AddRange(Judgements(cache, intent.WritingSystem, standing, decisions, added, seen, disagreeing));
+        var disagreeing = new List<(int Index, string Word)>();
+        var outvoted = new List<int>();
+        operations.AddRange(Judgements(cache, intent.WritingSystem, standing, decisions,
+            [.. added.OrderBy(item => item.Index)], seen, disagreeing, outvoted));
+        foreach (var index in outvoted) answers[index] = answers[index] with { Why = AnotherSourceDiffers };
+        foreach (var (index, _) in disagreeing)
+            answers[index] = answers[index] with
+            {
+                Why = "the Motif assistant disagrees with a person, and Motif did not write that evaluation",
+            };
         if (disagreeing.Count > 0)
             notices.Add("The Motif assistant disagrees with a person, and Motif did not write that evaluation: " +
-                string.Join(", ", disagreeing.GroupBy(word => word, StringComparer.Ordinal)
-                    .Select(words => $"{words.Key} ({words.Count()})")) + ".");
+                Named([.. disagreeing.GroupBy(item => item.Word, StringComparer.Ordinal)
+                    .Select(words => new MotifWordCount(words.Key, words.Count()))]) + ".");
         var counts = Enum.GetValues<MotifDecisionState>()
             .ToDictionary(state => state, state => answers.Count(answer => answer.State == state));
         string[] Keys(MotifDecisionState state) =>
@@ -289,10 +322,17 @@ public static class MotifDecisionComposer
             Words(MotifDecisionState.PersonDecided), notices, answers, written, operations);
     }
 
+    /// <summary>What a written decision says when a newer one of another Source set the evaluation.</summary>
+    internal const string AnotherSourceDiffers = "another Source decided differently";
+
+    private static string Named(IReadOnlyList<MotifWordCount> words) =>
+        string.Join(", ", words.Take(WordsNamed).Select(word => $"{word.Word} ({word.Count})")) +
+        (words.Count > WordsNamed ? $" and {words.Count - WordsNamed:N0} more words; --report lists every row" : "");
+
     // Per word and reading, a person's newest and an agent's newest decision count; agents set no spelling status.
     private static List<OperationEnvelope> Judgements(LcmCache cache, string writingSystem, DecisionStanding standing,
         IReadOnlyList<MotifDecision> decisions, IReadOnlyList<(int Index, MotifMarkedWord Word)> added,
-        HashSet<CanonicalId> seen, List<string> disagreeing)
+        HashSet<CanonicalId> seen, List<(int Index, string Word)> disagreeing, List<int> outvoted)
     {
         var operations = new List<OperationEnvelope>();
         var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
@@ -348,8 +388,13 @@ public static class MotifDecisionComposer
             var analyses = wordform?.AnalysesOC.Where(analysis => AnalysisChangeComposer.Matches(analysis, reading))
                 .ToArray() ?? [];
             var targets = analyses.Select(analysis => CanonicalId.FromGuid(analysis.Guid)).ToArray();
-            var newest = group.OrderBy(item => decisions[item.Index].When).GroupBy(item => decisions[item.Index].ByAgent)
-                .ToDictionary(byDecider => byDecider.Key, byDecider => decisions[byDecider.Last().Index]);
+            var newestAt = DecisionStanding.OldestFirst(group, item => decisions[item.Index])
+                .GroupBy(item => decisions[item.Index].ByAgent)
+                .ToDictionary(byDecider => byDecider.Key, byDecider => byDecider.Last().Index);
+            var newest = newestAt.ToDictionary(pair => pair.Key, pair => decisions[pair.Value]);
+            outvoted.AddRange(group.Select(item => item.Index).Where(index =>
+                newest[decisions[index].ByAgent] is var decided && decided.Decision != decisions[index].Decision &&
+                !string.Equals(decided.Source, decisions[index].Source, StringComparison.Ordinal)));
             OperationDependency[] dependsOn = [];
             if (targets.Length == 0 && newest.Values.Any(item => item.Decision != MotifTagKind.Withdrawn))
             {
@@ -400,7 +445,7 @@ public static class MotifDecisionComposer
                         if (theirs == Opinions.noopinion || theirs == (approves ? Opinions.approves : Opinions.disapproves))
                             continue;
                         if (standing.Unchanged(word, reading, true, assistant, analysis) is null)
-                            disagreeing.Add(DecisionStanding.Clean(word));
+                            disagreeing.Add((newestAt[false], DecisionStanding.Clean(word)));
                         else TakeBackFrom(analysis, byAgent: true);
                     }
                 var member = approves ? HumanEvaluationPayload.Approves : HumanEvaluationPayload.Disapproves;
@@ -453,7 +498,7 @@ public static class MotifDecisionComposer
     }
 
     // The fixed form Motif reads back; it says who decided, so a person sees that in FieldWorks.
-    private static string Note(MotifDecision decision)
+    internal static string Note(MotifDecision decision)
     {
         var lines = new List<string>
         {

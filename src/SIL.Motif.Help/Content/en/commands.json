@@ -3834,6 +3834,16 @@
     "description": "Takes back an open Proposal and keeps its history. A person can reopen it later as a Draft.",
     "source": "Hand-written from command behavior."
   },
+  "word-decision export": {
+    "title": "Export word decisions",
+    "description": "Writes the dispositions and word opinions Motif's store holds as a decisions file, one decision a line, so they can be reviewed before an import. A row is a person's only when the store records a person; no recorded name is written.",
+    "source": "Hand-written from command behavior."
+  },
+  "word-decision import": {
+    "title": "Import word decisions",
+    "description": "Reads decisions about words from a JSONL file and says what each comes to; with --draft it stages them as Texts to finalize, Dry Run and apply. A row must name a Source in the project's list, and loading the same file again writes nothing.",
+    "source": "Hand-written from command behavior."
+  },
   "wordform dispose": {
     "title": "Give word types a disposition",
     "description": "Records that word types are names, loans, other-language words, abbreviations, numerals, non-words or misspellings, with the evidence, so Coverage can count them as accounted for. It writes Motif's store only, never the FieldWorks project.",

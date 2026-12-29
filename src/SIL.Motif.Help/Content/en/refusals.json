@@ -997,5 +997,17 @@
   "worker.stop-failed": {
     "why": "The runner process could not be verified or did not exit within the wait, so its record was kept. Ask the person to check the process id named in the message and stop it from the operating system if it is still running.",
     "source": "Hand-written from Refusals.Worker.cs and WorkerStopCommand."
+  },
+  "word-decision.report-unwritable": {
+    "why": "An import never replaces a file, so its report cannot overwrite its input or another file. Name a new file in a folder that exists and repeat the command.",
+    "source": "Hand-written from Refusals.WordDecision.cs and WordDecisionCommands."
+  },
+  "word-decision.from-unknown": {
+    "why": "An export reads only Motif's store. Repeat the command with --from store.",
+    "source": "Hand-written from Refusals.WordDecision.cs and WordDecisionCommands."
+  },
+  "word-decision.no-store": {
+    "why": "The project has no Motif store, so it holds no dispositions or word opinions to export. Ask the person whether these are the right project files, or whether any decisions were recorded yet.",
+    "source": "Hand-written from Refusals.WordDecision.cs and WordDecisionCommands."
   }
 }

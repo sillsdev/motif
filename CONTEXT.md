@@ -1094,7 +1094,7 @@ A named, reusable question over one or more Sources whose answers a person reads
 _Avoid_: Recipe, corpus group, approval rule, run
 
 **Decisions Text**:
-A Source's permanent Motif Text, `Motif · Decisions · <source>` in the Genre "Motif", and the record of every decision about the Source's words, a person's or an agent's. Each decision is one paragraph: the word, in its sentence where one is known, a Text Markup Tag naming the decision, and a note saying who decided, why, and where the word stands in the Source. Not built yet. No count reads it. Only a person removes a paragraph. It splits into a new Text at 2,000 paragraphs, and it also receives the pinned paragraphs of a retired Exhibit or a dissolved Corrections Text.
+A Source's permanent Motif Text, `Motif · Decisions · <source>` in the Genre "Motif", and the record of every decision about the Source's words, a person's or an agent's. Each decision is one paragraph: the word, in its sentence where one is known, a Text Markup Tag naming the decision, and a note saying who decided, why, and where the word stands in the Source. `motif word-decision import` writes it. No count reads it. Only a person removes a paragraph. It splits into a new Text at 2,000 paragraphs, and it also receives the pinned paragraphs of a retired Exhibit or a dissolved Corrections Text.
 _Avoid_: bucket, decisions harvester, archive, hypothesis ledger (a different thing)
 
 **Exhibit**:
