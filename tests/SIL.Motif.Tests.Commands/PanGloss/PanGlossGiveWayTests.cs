@@ -187,10 +187,11 @@ public sealed class PanGlossGiveWayTests : IDisposable
         {
             Release(3);
             batch.FourWordsFinished.GetAwaiter().GetResult();
-            // The second run of the parser, for the one word, must be free to end.
-            File.WriteAllText(exit, "");
         };
         PassOneTurn();
+        // Freed only once the second run started, so the first cannot end by itself before the stop reaches it.
+        await Wait.UntilAsync(() => ParserRuns() == 2, "the parser ran again for one word", TimeSpan.FromSeconds(30));
+        File.WriteAllText(exit, "");
         var raced = await batch.FinishAsync();
 
         Assert.Equal(["one,two,three,four", "four"], File.ReadAllLines(_words));
@@ -299,6 +300,13 @@ public sealed class PanGlossGiveWayTests : IDisposable
         await first.FinishAsync();
         Assert.Equal(["one,two,three,four", "one,two,three,four", "three,four", "three,four"],
             File.ReadAllLines(_words));
+    }
+
+    private int ParserRuns()
+    {
+        using var stream = new FileStream(_words, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries).Length;
     }
 
     private void Release(params int[] indices)
