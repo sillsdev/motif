@@ -210,7 +210,6 @@ public sealed class RefusalDefaultReasonTests
         ["inflection.unknown-feature-value"] = "reason not determinable statically: InflectionReferenceRefusal carries Refused for each code",
         ["inflection.unknown-stem-name"] = "reason not determinable statically: InflectionReferenceRefusal carries Refused for each code",
         ["assess.unavailable"] = "reason not determinable statically: a Worker records this code on an interrupted review, not a refusal",
-        ["job.parser-unavailable"] = "reason not determinable statically: a failure code a Worker records on a job, not a refusal",
         [RefusalCodes.QueryDraftOperationNeedsTrial] = "reason not determinable statically: the code is set on one operation row of the what-if-draft report, not on a refused command",
     };
 
