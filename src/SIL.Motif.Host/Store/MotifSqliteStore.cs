@@ -195,10 +195,11 @@ internal sealed class MotifSqliteStore : IDisposable
 
             if (schema == 0)
             {
-                if (descriptor.IncrementalVacuum) Execute(connection, "PRAGMA auto_vacuum = INCREMENTAL;");
-                Execute(connection, "BEGIN IMMEDIATE;");
+                // Outside a transaction auto_vacuum commits a page by itself; BEGIN IMMEDIATE would fix the mode at none.
+                Execute(connection, descriptor.IncrementalVacuum ? "BEGIN;" : "BEGIN IMMEDIATE;");
                 try
                 {
+                    if (descriptor.IncrementalVacuum) Execute(connection, "PRAGMA auto_vacuum = INCREMENTAL;");
                     Step("creating");
                     SetApplicationId(connection, descriptor.ApplicationId);
                     descriptor.Create(connection, null);
@@ -417,8 +418,7 @@ internal sealed class MotifSqliteStore : IDisposable
             new IOException("The store's owner lock is held."));
     }
 
-    // A store being created is an empty file until its one transaction commits, and its creator takes the owner lock
-    // before the file appears. A reader that took the empty file for a store would find none of its tables.
+    // A creator takes the owner lock before its file appears, and the file stays empty until the one commit.
     private static void AwaitCreation(string path)
     {
         if (HasContent(path) || !IsHeld(path + ".owner.lock", FileShare.None)) return;
