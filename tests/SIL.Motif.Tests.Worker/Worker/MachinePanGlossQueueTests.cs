@@ -236,7 +236,7 @@ public sealed class MachinePanGlossQueueTests
         for (var look = 0; look < 3; look++)
         {
             var created = lane.Clock.TimersCreated;
-            lane.Clock.Advance(TimeSpan.FromMilliseconds(10));
+            lane.Clock.Advance(LongestPoll);
             await Wait.UntilAsync(() => lane.Clock.TimersCreated >= created + 3 || second.IsCompleted || third.IsCompleted || laterBatch.IsCompleted,
                 "the three waiting jobs looked for their slot again, or one of them ran");
         }
@@ -1033,6 +1033,9 @@ public sealed class MachinePanGlossQueueTests
         public void Dispose() { }
     }
 
+    // A step this long reaches every waiter's next look, first in line or behind it.
+    private static readonly TimeSpan LongestPoll = TimeSpan.FromMilliseconds(250);
+
     // Steps the lane so a waiting job looks again for its slot, stopping early if it ran.
     private static async Task PollAgainAsync(SteppedLane lane, int looks, Func<bool> ran)
     {
@@ -1040,14 +1043,14 @@ public sealed class MachinePanGlossQueueTests
         for (var look = 0; look < looks && !ran(); look++)
         {
             var created = lane.Clock.TimersCreated;
-            lane.Clock.Advance(TimeSpan.FromMilliseconds(10));
+            lane.Clock.Advance(LongestPoll);
             await Wait.UntilAsync(() => lane.Clock.TimersCreated > created || ran(), "the waiting job looked for its slot again");
         }
     }
 
     // A waiting job takes a freed slot on its next poll, which comes when the lane's clock moves.
     private static Task StepUntilAsync(SteppedLane lane, Task done, string why) =>
-        Wait.UntilAsync(() => { lane.Clock.Advance(TimeSpan.FromMilliseconds(10)); return done.IsCompleted; }, why);
+        Wait.UntilAsync(() => { lane.Clock.Advance(LongestPoll); return done.IsCompleted; }, why);
 
     private sealed class InertContainment(Task descendantsGone, TaskCompletionSource? waiting = null)
         : PanGlossContainmentJob(new(null, null, false, "", "", "", []))

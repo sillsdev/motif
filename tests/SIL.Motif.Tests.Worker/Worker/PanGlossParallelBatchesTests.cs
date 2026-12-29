@@ -1,5 +1,6 @@
 using SIL.Motif.Contract.Settings;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Timing;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -139,6 +140,80 @@ public sealed class PanGlossParallelBatchesTests : IDisposable
 
         Assert.Contains($"pid {Environment.ProcessId}", busy.Message);
         await holder.FinishAsync();
+    }
+
+    [Fact]
+    public async Task TwoRunsThatNeedBothSlotsFinishWhenTheTicketFileIsDeletedBetweenThem()
+    {
+        using var blocker = new WorkerMutexOwner(_slots[0], machineWide: true);
+        Assert.True(blocker.TryAcquire());
+        using var first = new Run(_slots, "1");
+        await Wait.Bound(first.Waiting, "the first run waits");
+        await Wait.UntilAsync(() => !SlotIsFree(_slots[1]), "it keeps the slot that was free");
+        File.Delete(TicketFile());
+        using var second = new Run(_slots, "1");
+        await Wait.Bound(second.Waiting, "the second run waits");
+
+        blocker.Release();
+
+        await FinishBothAsync(first, second);
+    }
+
+    [Fact]
+    public async Task TwoRunsThatNeedBothSlotsFinishWhenTheTicketFileCannotBeRead()
+    {
+        using var blocker = new WorkerMutexOwner(_slots[0], machineWide: true);
+        Assert.True(blocker.TryAcquire());
+        using var locked = new FileStream(TicketFile(), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        using var first = new Run(_slots, "1");
+        await Wait.Bound(first.Waiting, "the first run waits");
+        using var second = new Run(_slots, "1");
+        await Wait.Bound(second.Waiting, "the second run waits");
+
+        blocker.Release();
+
+        await FinishBothAsync(first, second);
+    }
+
+    [Fact]
+    public async Task AKilledWaiterGivesUpItsPlaceAtOnce()
+    {
+        var folder = Directory.CreateTempSubdirectory("motif-killed-waiter-").FullName;
+        try
+        {
+            using var blocker = new WorkerMutexOwner(_slots[0], machineWide: true);
+            Assert.True(blocker.TryAcquire());
+            using var killed = LockHolderProcess.StartQueueRun(_slots, "1", Path.Combine(folder, "ready"),
+                Path.Combine(folder, "release"));
+            var line = new PanGlossSlotLine(_slots);
+            await Wait.UntilAsync(() => line.Ahead(null, out _) == 1, "the other process to take its place");
+            killed.Stop();
+            blocker.Release();
+
+            // No time passes on a stepped clock, so a run left behind the dead place would never take the slot.
+            using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+            using var installed = TimingLanes.Use(lane);
+            using var queue = new MachinePanGlossQueue(_slots);
+
+            await Wait.Bound(queue.RunAsync("after", (_, _) => Task.FromResult(0), CancellationToken.None),
+                "the run takes the slots past the dead waiter");
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    private string TicketFile() => PanGlossSlotHolder.PathFor(_slots) + ".line";
+
+    // Whichever takes the slots first is finished first, so that the other can follow.
+    private static async Task FinishBothAsync(Run first, Run second)
+    {
+        await Wait.Bound(Task.WhenAny(first.Started, second.Started), "one of the runs takes both slots");
+        var (leader, follower) = first.Started.IsCompleted ? (first, second) : (second, first);
+        await leader.FinishAsync();
+        await Wait.Bound(follower.Started, "the other run takes them next");
+        await follower.FinishAsync();
     }
 
     private static bool SlotIsFree(string name)

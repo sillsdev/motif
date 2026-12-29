@@ -17,23 +17,23 @@ public sealed class PanGlossSlotLineTests : IDisposable
     public void PlacesAreCountedInTheOrderTheyWereTakenAndGivenUpOnesDropOut()
     {
         var line = new PanGlossSlotLine([_slot]);
-        using var first = line.Join()!;
-        using var second = line.Join()!;
+        using var first = line.Join(out _)!;
+        using var second = line.Join(out _)!;
 
-        Assert.Equal(0, line.Ahead(first));
-        Assert.Equal(1, line.Ahead(second));
-        Assert.Equal(2, line.Ahead(null));
+        Assert.Equal(0, line.Ahead(first, out _));
+        Assert.Equal(1, line.Ahead(second, out _));
+        Assert.Equal(2, line.Ahead(null, out _));
 
         first.Dispose();
 
-        Assert.Equal(0, line.Ahead(second));
-        Assert.Equal(1, line.Ahead(null));
+        Assert.Equal(0, line.Ahead(second, out _));
+        Assert.Equal(1, line.Ahead(null, out _));
     }
 
     [Fact]
     public async Task AWaiterThatDoesNotTakeAFreeSlotIsPassedOverAfterThirtySeconds()
     {
-        using var stuck = new PanGlossSlotLine([_slot]).Join()!;
+        using var stuck = new PanGlossSlotLine([_slot]).Join(out _)!;
         using var installed = TimingLanes.Use(_lane);
         using var queue = new MachinePanGlossQueue([_slot]);
         var waiting = Signal();
@@ -65,15 +65,27 @@ public sealed class PanGlossSlotLineTests : IDisposable
         var earlier = first.RunAsync("first", (_, _) => Note(order, "first"), CancellationToken.None);
         await Wait.Bound(firstWaiting.Task, "the first run to wait");
         var line = new PanGlossSlotLine([_slot]);
-        await Wait.UntilAsync(() => line.Ahead(null) == 1, "the first run to take its place");
+        await Wait.UntilAsync(() => line.Ahead(null, out _) == 1, "the first run to take its place");
         var later = second.RunAsync("second", (_, _) => Note(order, "second"), CancellationToken.None);
         await Wait.Bound(secondWaiting.Task, "the second run to wait");
-        await Wait.UntilAsync(() => line.Ahead(null) == 2, "the second run to take its place");
+        await Wait.UntilAsync(() => line.Ahead(null, out _) == 2, "the second run to take its place");
 
         held.Release();
         var both = Task.WhenAll(earlier, later);
-        await Wait.UntilAsync(() => { _lane.Advance(TimeSpan.FromMilliseconds(10)); return both.IsCompleted; },
-            "both runs to have the slot");
+        // Time moves only once every run still waiting has armed its next look, so none is left behind the clock.
+        int Waiting() => new[] { earlier, later }.Count(run => !run.IsCompleted);
+        while (!both.IsCompleted)
+        {
+            await Wait.UntilAsync(() => both.IsCompleted || _lane.Clock.PendingTimers >= Waiting(),
+                "each waiting run to arm its next look");
+            var armed = _lane.Clock.TimersCreated;
+            var waiting = Waiting();
+            if (waiting == 0) break;
+            _lane.Advance(TimeSpan.FromMilliseconds(250));
+            await Wait.UntilAsync(() => both.IsCompleted || _lane.Clock.TimersCreated > armed || Waiting() < waiting,
+                "a run to look again or to finish");
+        }
+        await Wait.Bound(both, "both runs to have the slot");
 
         Assert.Equal(["first", "second"], order);
     }

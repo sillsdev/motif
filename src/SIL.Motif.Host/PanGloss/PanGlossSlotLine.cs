@@ -9,7 +9,8 @@ namespace SIL.Motif.Host.PanGloss;
 /// </summary>
 /// <remarks>
 /// A file beside the slot locks lists the places. Each place is also a lock its waiter holds, so the operating system
-/// frees a place whose process has died. A build that does not know the line ignores it.
+/// frees a place whose process has died. A build that does not know the line ignores it, and so does a wait
+/// that cannot read or replace the file.
 /// </remarks>
 internal sealed class PanGlossSlotLine
 {
@@ -25,42 +26,47 @@ internal sealed class PanGlossSlotLine
         _path = PanGlossSlotHolder.PathFor(slotNames) + ".line";
     }
 
-    /// <summary>Takes the next place, or null when the line cannot be written now.</summary>
-    internal Place? Join()
+    // Numbers a lost or damaged file could hand out again while their places are still held.
+    private const int NumbersToTry = 100;
+
+    /// <summary>
+    /// Takes the next place, or null when another process has the line at this moment or, with
+    /// <paramref name="failed"/>, when this user cannot use it.
+    /// </summary>
+    internal Place? Join(out bool failed)
     {
         Place? place = null;
-        Locked(() =>
+        var result = Locked(() =>
         {
             var (last, places) = Read();
-            var sequence = last + 1;
-            var held = Lock(PlaceName(sequence));
-            if (!held.TryAcquire())
+            for (var sequence = last + 1; place is null && sequence <= last + NumbersToTry; sequence++)
             {
-                held.Dispose();
-                return;
-            }
-            try
-            {
-                places.Add(sequence);
-                Write(sequence, places);
-                place = new Place(sequence, held);
-            }
-            finally
-            {
-                if (place is null) held.Dispose();
+                var held = Lock(PlaceName(sequence));
+                try
+                {
+                    if (!held.TryAcquire()) continue;
+                    places.Add(sequence);
+                    Write(sequence, places);
+                    place = new Place(sequence, held);
+                }
+                finally
+                {
+                    if (place is null) held.Dispose();
+                }
             }
         });
+        failed = result == LineLock.Failed;
         return place;
     }
 
     /// <summary>
     /// How many live places are ahead of <paramref name="mine"/>, or of a newcomer when it is null; null when another
-    /// process has the line at this moment. A line that cannot be read counts as empty, so it never stops work.
+    /// process has the line at this moment or, with <paramref name="failed"/>, when this user cannot use it.
     /// </summary>
-    internal int? Ahead(Place? mine)
+    internal int? Ahead(Place? mine, out bool failed)
     {
         var ahead = 0;
-        var read = Locked(() =>
+        var result = Locked(() =>
         {
             var (last, places) = Read();
             var dead = places.Where(sequence => mine is null || sequence < mine.Sequence).Where(sequence =>
@@ -72,7 +78,8 @@ internal sealed class PanGlossSlotLine
             }).ToList();
             if (dead.Count > 0) Write(last, places.Except(dead).ToList());
         });
-        return read == LineLock.Busy ? null : ahead;
+        failed = result == LineLock.Failed;
+        return result == LineLock.Done ? ahead : null;
     }
 
     private enum LineLock { Done, Busy, Failed }
@@ -111,9 +118,18 @@ internal sealed class PanGlossSlotLine
     private void Write(long last, IReadOnlyList<long> places)
     {
         var temporary = _path + "." + Environment.ProcessId.ToString(CultureInfo.InvariantCulture) + ".tmp";
-        File.WriteAllLines(temporary,
-            places.Prepend(last).Select(number => number.ToString(CultureInfo.InvariantCulture)));
-        File.Move(temporary, _path, overwrite: true);
+        try
+        {
+            File.WriteAllLines(temporary,
+                places.Prepend(last).Select(number => number.ToString(CultureInfo.InvariantCulture)));
+            File.Move(temporary, _path, overwrite: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            try { File.Delete(temporary); }
+            catch (Exception leftover) when (leftover is IOException or UnauthorizedAccessException) { }
+            throw;
+        }
     }
 
     /// <summary>One waiter's place; disposing it, or the process ending, gives it up.</summary>
