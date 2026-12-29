@@ -289,7 +289,7 @@ public static class TrialReviewEvidence
         return true;
     }
 
-    // A signature names each morph of the analysis once, in order, so a repeat takes the entry of its first mention.
+    // A signature names each morph of the analysis once, in order, so a repeat takes its first mention's entry.
     private static IReadOnlyList<string>? Repeats(ParseAnalysis analysis,
         SIL.Motif.Contract.HandAnalysis.ReadingSignature signature)
     {
