@@ -104,6 +104,8 @@ public static class MotifDecisionComposer
     /// <summary>A Decisions Text holds no more paragraphs than this.</summary>
     public const int ParagraphsPerText = 2000;
 
+    private const string Elsewhere = "its paragraph is there, outside its Decisions Text";
+
     /// <summary>The name of the Source's Decisions Text with that number.</summary>
     public static string Title(string source, int number) => number == 1
         ? $"Motif · Decisions · {source}"
@@ -151,7 +153,9 @@ public static class MotifDecisionComposer
             }
             var held = numbers.FirstOrDefault(number =>
                 Exists(MotifTextComposer.ParagraphIdentity(TextId(number), decision.Key)));
-            if (held > 0)
+            if (held > 0 && !Exists(TextId(held)))
+                answers[index] = new(decision.Key, MotifDecisionState.Held, Elsewhere);
+            else if (held > 0)
             {
                 if (!present.TryGetValue(held, out var list)) present[held] = list = [];
                 list.Add(index);
@@ -190,6 +194,9 @@ public static class MotifDecisionComposer
             notices.Add($"The Text \"{Title(intent.Source, missing[0])}\" is missing, so decisions written in it cannot " +
                 "be told from new ones.");
         var standing = DecisionStanding.Read(cache);
+        foreach (var index in Enumerable.Range(0, decisions.Count)
+                     .Where(at => answers[at]?.State != MotifDecisionState.Refused))
+            standing.Bar(decisions[index]);
         // A person's decisions are judged first, so an agent's cannot stand against one in the same batch.
         foreach (var index in fresh.OrderBy(at => decisions[at].ByAgent).ThenBy(at => decisions[at].When)
                      .ToArray())
@@ -240,9 +247,11 @@ public static class MotifDecisionComposer
             {
                 var decision = decisions[chunk[at]];
                 var paragraph = plan.Paragraphs[at];
-                if (paragraph.State == MotifParagraphState.NoSuchWord)
+                if (paragraph.State != MotifParagraphState.Added)
                 {
-                    answers[chunk[at]] = new(decision.Key, MotifDecisionState.Refused, "the word is not a word of its sentence");
+                    answers[chunk[at]] = paragraph.State == MotifParagraphState.NoSuchWord
+                        ? new(decision.Key, MotifDecisionState.Refused, "the word is not a word of its sentence")
+                        : new(decision.Key, MotifDecisionState.Held, Elsewhere);
                     continue;
                 }
                 var word = paragraph.Word!;
@@ -266,7 +275,12 @@ public static class MotifDecisionComposer
                 dependsOn: [new OperationDependency(plan.Operations[^1].OperationId)]));
         }
 
-        operations.AddRange(Judgements(cache, intent.WritingSystem, standing, decisions, added, seen));
+        var disagreeing = new List<string>();
+        operations.AddRange(Judgements(cache, intent.WritingSystem, standing, decisions, added, seen, disagreeing));
+        if (disagreeing.Count > 0)
+            notices.Add("The Motif assistant disagrees with a person, and Motif did not write that evaluation: " +
+                string.Join(", ", disagreeing.GroupBy(word => word, StringComparer.Ordinal)
+                    .Select(words => $"{words.Key} ({words.Count()})")) + ".");
         var counts = Enum.GetValues<MotifDecisionState>()
             .ToDictionary(state => state, state => answers.Count(answer => answer.State == state));
         string[] Keys(MotifDecisionState state) =>
@@ -278,7 +292,7 @@ public static class MotifDecisionComposer
     // Per word and reading, a person's newest and an agent's newest decision count; agents set no spelling status.
     private static List<OperationEnvelope> Judgements(LcmCache cache, string writingSystem, DecisionStanding standing,
         IReadOnlyList<MotifDecision> decisions, IReadOnlyList<(int Index, MotifMarkedWord Word)> added,
-        HashSet<CanonicalId> seen)
+        HashSet<CanonicalId> seen, List<string> disagreeing)
     {
         var operations = new List<OperationEnvelope>();
         var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
@@ -350,23 +364,23 @@ public static class MotifDecisionComposer
             }
             void TakeBack(bool byAgent)
             {
-                foreach (var analysis in analyses)
-                {
-                    var holder = byAgent ? assistant : cache.LangProject.DefaultUserAgent;
-                    if (standing.Unchanged(word, reading, byAgent, holder, analysis) is not { } opinion) continue;
-                    var target = CanonicalId.FromGuid(analysis.Guid);
-                    var approves = opinion == Opinions.approves;
-                    var id = DerivedIdentity.Derive("motif-decision-withdrawal",
-                        byAgent ? "agent" : "person", target.Value);
-                    operations.Add(byAgent
-                        ? AnswerComposer.AgentEvaluation(cache, id, target, approves, [],
-                            WfiAnalysisAgentEvaluationOperationKinds.Remove)
-                        : new OperationEnvelope(id, WfiAnalysisOperationKinds.RemoveRefEvaluations, target: target,
-                            after: JsonSerializer.SerializeToElement(new
-                            {
-                                member = approves ? HumanEvaluationPayload.Approves : HumanEvaluationPayload.Disapproves,
-                            })));
-                }
+                foreach (var analysis in analyses) TakeBackFrom(analysis, byAgent);
+            }
+            void TakeBackFrom(IWfiAnalysis analysis, bool byAgent)
+            {
+                var holder = byAgent ? assistant : cache.LangProject.DefaultUserAgent;
+                if (standing.Unchanged(word, reading, byAgent, holder, analysis) is not { } opinion) return;
+                var target = CanonicalId.FromGuid(analysis.Guid);
+                var approves = opinion == Opinions.approves;
+                var id = DerivedIdentity.Derive("motif-decision-withdrawal", byAgent ? "agent" : "person", target.Value);
+                operations.Add(byAgent
+                    ? AnswerComposer.AgentEvaluation(cache, id, target, approves, [],
+                        WfiAnalysisAgentEvaluationOperationKinds.Remove)
+                    : new OperationEnvelope(id, WfiAnalysisOperationKinds.RemoveRefEvaluations, target: target,
+                        after: JsonSerializer.SerializeToElement(new
+                        {
+                            member = approves ? HumanEvaluationPayload.Approves : HumanEvaluationPayload.Disapproves,
+                        })));
             }
             foreach (var (byAgent, decision) in newest.OrderBy(pair => pair.Key))
             {
@@ -378,6 +392,17 @@ public static class MotifDecisionComposer
                     continue;
                 }
                 var approves = decision.Decision == MotifTagKind.RightReading;
+                // The gate must not see a person and the assistant disagree; an agent's decision in the batch cannot.
+                if (!byAgent && !newest.ContainsKey(true) && assistant is not null)
+                    foreach (var analysis in analyses)
+                    {
+                        var theirs = analysis.GetAgentOpinion(assistant);
+                        if (theirs == Opinions.noopinion || theirs == (approves ? Opinions.approves : Opinions.disapproves))
+                            continue;
+                        if (standing.Unchanged(word, reading, true, assistant, analysis) is null)
+                            disagreeing.Add(DecisionStanding.Clean(word));
+                        else TakeBackFrom(analysis, byAgent: true);
+                    }
                 var member = approves ? HumanEvaluationPayload.Approves : HumanEvaluationPayload.Disapproves;
                 foreach (var target in targets)
                 {

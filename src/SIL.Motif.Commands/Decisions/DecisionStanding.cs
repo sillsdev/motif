@@ -19,10 +19,20 @@ internal sealed class DecisionStanding
     private const string FirstLine = "Motif decision";
     private const string TimeFormat = "yyyy-MM-dd'T'HH:mm:ss'Z'";
 
-    private sealed record Entry(string Signature, bool ByAgent, long When, MotifTagKind Kind, bool InProject);
+    private readonly record struct Said(long When, MotifTagKind Kind);
+
+    // Only the newest of each is kept, so a word decided thousands of times costs no more to judge.
+    private sealed class Known
+    {
+        public readonly Said?[] Newest = new Said?[2];
+        public readonly Said?[] Written = new Said?[2];
+        public Said? InBatchByPerson;
+        public long? Withdrawn;
+    }
 
     private readonly LcmCache _cache;
-    private readonly Dictionary<string, List<Entry>> _entries = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Known> _readings = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> _spelled = new(StringComparer.Ordinal);
 
     private DecisionStanding(LcmCache cache) => _cache = cache;
 
@@ -60,39 +70,56 @@ internal sealed class DecisionStanding
 
     private static string Signature(ParseAnalysis reading) => Clean(Line(Morphs(reading)));
 
+    /// <summary>A person's withdrawal in the batch, which bars every older decision about its word and reading.</summary>
+    public void Bar(MotifDecision decision)
+    {
+        if (decision is { Decision: MotifTagKind.Withdrawn, ByAgent: false, Reading: { } reading })
+            Bar(At(Clean(Line(decision.Word)), Signature(reading)), decision.When.ToUnixTimeSeconds());
+    }
+
     /// <summary>Why the decision is not written, or null when it is; a written one then counts for those after it.</summary>
     public MotifDecisionState? Judge(MotifDecision decision, IWfiWordform? wordform)
     {
         if (decision.Decision == MotifTagKind.Misspelled)
-            return wordform?.SpellingStatus == (int)SpellingStatusStates.correct ? MotifDecisionState.PersonDecided : null;
+        {
+            var status = wordform?.SpellingStatus;
+            if (status == (int)SpellingStatusStates.correct) return MotifDecisionState.PersonDecided;
+            // Motif set it for a decision no older than this one, so a person has since set it back.
+            return !decision.ByAgent && status != (int)SpellingStatusStates.incorrect &&
+                _spelled.TryGetValue(Clean(Line(decision.Word)), out var set) &&
+                set >= decision.When.ToUnixTimeSeconds() ? MotifDecisionState.PersonDecided : null;
+        }
         if (decision.Decision is not (MotifTagKind.RightReading or MotifTagKind.WrongReading or MotifTagKind.Withdrawn) ||
             decision.Reading is not { } reading) return null;
         var word = Clean(Line(decision.Word));
         var signature = Signature(reading);
         var when = decision.When.ToUnixTimeSeconds();
-        var entries = Entries(word, signature);
-        if (entries.Any(entry => entry.ByAgent == decision.ByAgent && entry.When > when)) return MotifDecisionState.Outdated;
+        var known = At(word, signature);
+        var decider = decision.ByAgent ? 1 : 0;
+        if (known.Withdrawn > when || known.Newest[decider]?.When > when) return MotifDecisionState.Outdated;
         var want = Opinion(decision.Decision.Value);
         var people = People(wordform, reading);
         var conflicting = people.Any(held => held.Opinion != want);
         if (decision.ByAgent)
         {
-            var batch = entries.Where(entry => !entry.ByAgent && !entry.InProject).MaxBy(entry => entry.When);
-            if (want != Opinions.noopinion && (conflicting ||
-                    batch is not null && Opinion(batch.Kind) is var theirs && theirs != Opinions.noopinion && theirs != want))
+            if (want != Opinions.noopinion && (conflicting || known.InBatchByPerson is { } batch &&
+                    Opinion(batch.Kind) is var theirs && theirs != Opinions.noopinion && theirs != want))
                 return MotifDecisionState.PersonDecided;
         }
-        else if (conflicting && !(Written(word, signature, byAgent: false) is { } last && when > last.When &&
+        else if (conflicting && !(known.Written[0] is { } last && when > last.When &&
                      people.All(held => held.DefaultUser && held.Opinion == Opinion(last.Kind))))
             return MotifDecisionState.PersonDecided;
-        entries.Add(new(signature, decision.ByAgent, when, decision.Decision.Value, false));
+        var said = new Said(when, decision.Decision.Value);
+        Keep(ref known.Newest[decider], said);
+        if (!decision.ByAgent) Keep(ref known.InBatchByPerson, said);
         return null;
     }
 
     /// <summary>The opinion of the person or the assistant that Motif wrote and that is unchanged, or null.</summary>
     public Opinions? Unchanged(string word, ParseAnalysis reading, bool byAgent, ICmAgent? agent, IWfiAnalysis analysis)
     {
-        if (agent is null || Written(Clean(Line(word)), Signature(reading), byAgent) is not { } last) return null;
+        if (agent is null || At(Clean(Line(word)), Signature(reading)).Written[byAgent ? 1 : 0] is not { } last)
+            return null;
         var opinion = analysis.GetAgentOpinion(agent);
         return opinion != Opinions.noopinion && opinion == Opinion(last.Kind) ? opinion : null;
     }
@@ -104,14 +131,21 @@ internal sealed class DecisionStanding
         _ => Opinions.noopinion,
     };
 
-    private Entry? Written(string word, string signature, bool byAgent) => Entries(word, signature)
-        .Where(entry => entry.InProject && entry.ByAgent == byAgent).MaxBy(entry => entry.When);
+    private static void Keep(ref Said? newest, Said said)
+    {
+        if (newest is not { } held || said.When > held.When) newest = said;
+    }
 
-    private List<Entry> Entries(string word, string signature)
+    private static void Bar(Known known, long when)
+    {
+        if (!(known.Withdrawn >= when)) known.Withdrawn = when;
+    }
+
+    private Known At(string word, string signature)
     {
         var key = word + "\n" + signature;
-        if (!_entries.TryGetValue(key, out var list)) _entries[key] = list = [];
-        return list;
+        if (!_readings.TryGetValue(key, out var known)) _readings[key] = known = new();
+        return known;
     }
 
     private IReadOnlyList<(bool DefaultUser, Opinions Opinion)> People(IWfiWordform? wordform, ParseAnalysis reading)
@@ -133,11 +167,18 @@ internal sealed class DecisionStanding
             lines.FirstOrDefault(line => line.StartsWith(name + ": ", StringComparison.Ordinal))?[(name.Length + 2)..];
         var kind = Enum.GetValues<MotifTagKind>().Cast<MotifTagKind?>()
             .SingleOrDefault(item => MotifTags.NameOf(item!.Value) == Field("Decision"));
-        if (kind is null || Field("Word") is not { } word || Field("Reading") is not { } reading ||
+        if (kind is null || Field("Word") is not { } word ||
             !DateTimeOffset.TryParseExact(Field("When"), TimeFormat, CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal, out var when)) return;
-        var signature = Clean(reading);
-        Entries(Clean(word), signature).Add(new(signature, Field("Decided by") == "an agent", when.ToUnixTimeSeconds(),
-            kind.Value, true));
+                DateTimeStyles.AssumeUniversal, out var time)) return;
+        var byAgent = Field("Decided by") == "an agent";
+        var when = time.ToUnixTimeSeconds();
+        if (kind == MotifTagKind.Misspelled && !byAgent && !(_spelled.GetValueOrDefault(Clean(word), when) > when))
+            _spelled[Clean(word)] = when;
+        if (Field("Reading") is not { } reading) return;
+        var known = At(Clean(word), Clean(reading));
+        var decider = byAgent ? 1 : 0;
+        Keep(ref known.Newest[decider], new(when, kind.Value));
+        Keep(ref known.Written[decider], new(when, kind.Value));
+        if (kind == MotifTagKind.Withdrawn && !byAgent) Bar(known, when);
     }
 }

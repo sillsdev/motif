@@ -328,6 +328,78 @@ public sealed class MotifDecisionComposerTests : IDisposable
     }
 
     [Fact]
+    public void APersonsWithdrawalBarsEveryOlderDecisionAboutTheReading()
+    {
+        var sameBatch = Compose(Withdrawn("d1") with { When = When.AddDays(2) },
+            Right("d2", byAgent: true) with { When = When.AddDays(1) });
+        Assert.Equal(MotifDecisionState.Outdated, sameBatch.Answers[1].State);
+        Apply(sameBatch);
+
+        var later = Compose(Right("d3", byAgent: true) with { When = When.AddDays(1) });
+        Assert.Equal(MotifDecisionState.Outdated, Assert.Single(later.Answers).State);
+        Assert.Empty(later.Operations);
+        Apply(Compose(Right("d4", byAgent: true) with { When = When.AddDays(3) }));
+        Assert.Equal(Opinions.approves, Assert.Single(Word("sita").AnalysesOC).GetAgentOpinion(Assistant()));
+    }
+
+    [Fact]
+    public void APersonsDecisionTakesBackMotifsContraryAssistantEvaluationAndListsAnyOther()
+    {
+        Apply(Compose(Wrong("d1", byAgent: true)));
+        var analysis = Assert.Single(Word("sita").AnalysesOC);
+        var assistant = Assistant();
+        Apply(Compose(Right("d2", byAgent: false) with { When = When.AddDays(1) }));
+        Assert.Equal(Opinions.noopinion, analysis.GetAgentOpinion(assistant));
+        Assert.Equal(Opinions.approves, analysis.GetAgentOpinion(_cache.LangProject.DefaultUserAgent));
+
+        // The Note says the assistant disapproved, so this approval is not Motif's to take back.
+        Edit(() => assistant.SetEvaluation(analysis, Opinions.approves));
+        var plan = Compose(Wrong("d3", byAgent: false) with { When = When.AddDays(2) });
+        Assert.Contains(plan.Notices, notice => notice.Contains("assistant", StringComparison.Ordinal) &&
+            notice.Contains("sita (1)", StringComparison.Ordinal));
+        Assert.DoesNotContain(plan.Operations,
+            operation => operation.Kind == WfiAnalysisAgentEvaluationOperationKinds.Remove);
+    }
+
+    [Fact]
+    public void ASpellingAPersonSetBackIsNotSetAgainByAnOlderDecision()
+    {
+        Apply(Compose(Decision("d1", "mutu", MotifTagKind.Misspelled, byAgent: false) with { When = When.AddDays(1) }));
+        Edit(() => Word("mutu").SpellingStatus = (int)SpellingStatusStates.undecided);
+
+        var older = Compose(Decision("d2", "mutu", MotifTagKind.Misspelled, byAgent: false));
+
+        Assert.Equal(MotifDecisionState.PersonDecided, Assert.Single(older.Answers).State);
+        Assert.Empty(older.Operations);
+        Apply(Compose(Decision("d3", "mutu", MotifTagKind.Misspelled, byAgent: false) with { When = When.AddDays(2) }));
+        Assert.Equal((int)SpellingStatusStates.incorrect, Word("mutu").SpellingStatus);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AParagraphMovedOutOfASinceDeletedTextIsHeld(bool remembered)
+    {
+        var first = Compose(Decision("d1", "mutu", MotifTagKind.NonWord));
+        Apply(first);
+        var other = MotifDecisionComposer.Build(_cache, _parsing, new MotifDecisionIntent("other", _ws,
+            [Decision("d2", "kitu", MotifTagKind.NonWord)]));
+        Apply(other);
+        var otherText = (IText)_cache.ServiceLocator.ObjectRepository.GetObject(
+            Assert.Single(other.Written).Text.ToGuid());
+        Edit(() =>
+        {
+            otherText.ContentsOA.ParagraphsOS.Add(Text(1).ContentsOA.ParagraphsOS[0]);
+            Text(1).Delete();
+        });
+
+        var plan = Compose(remembered ? first.Written : [], [Decision("d1", "mutu", MotifTagKind.NonWord)]);
+
+        Assert.Equal(MotifDecisionState.Held, Assert.Single(plan.Answers).State);
+        Assert.Empty(plan.Operations);
+    }
+
+    [Fact]
     public void UndoingAnAppliedDecisionTakesItsTagNoteAndEvaluationsWithIt()
     {
         Apply(Compose(Right("d1", byAgent: false), Right("d2", byAgent: true)));
