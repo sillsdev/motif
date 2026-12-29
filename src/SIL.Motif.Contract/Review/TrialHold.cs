@@ -47,7 +47,7 @@ public sealed record TrialHold(
     [property: JsonRequired]
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? Waiver) : IJsonOnDeserialized, IJsonOnSerializing
 {
-    /// <summary>The lost readings by cause, for <see cref="TrialHoldKind.LostGoldReadings"/> alone.</summary>
+    /// <summary>A sample of the causes of the lost readings, for <see cref="TrialHoldKind.LostGoldReadings"/> alone.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<TrialLostCause>? Causes { get; init; }
 

@@ -572,7 +572,7 @@ public static class CheckCommand
             TrialHoldKind.DoubledWords => Named(hold, "outside the approved words have a new double reading", Declare),
             TrialHoldKind.UnidentifiedReading => Named(hold, "may have a new second reading, but a reading has no exact identity",
                 "Approve the added reading to settle it."),
-            TrialHoldKind.LostGoldReadings => TrialGateEvaluation.LostReadingsReason(hold.Causes!, lostReadings.Held),
+            TrialHoldKind.LostGoldReadings => TrialGateEvaluation.LostReadingsReason(lostReadings.Causes, lostReadings.Held),
             TrialHoldKind.ParserWork => TrialGateEvaluation.WorkRise(work) +
                 " A Trial holds on it unless its --expect-work \"<reason>\" declares the rise.",
             _ => throw new InvalidOperationException("A check does not judge the hold " + hold.Kind + "."),

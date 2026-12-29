@@ -157,11 +157,14 @@ public static class TrialGateEvaluation
     /// <summary>The most causes of lost readings the gate reason names; the report lists them all.</summary>
     public const int MaxNamedLostCauses = 10;
 
-    /// <summary>The hold for gold words that keep a reading but lost another that no declaration covers.</summary>
+    /// <summary>
+    /// The hold for gold words that keep a reading but lost another that no declaration covers. It carries the first
+    /// <see cref="MaxNamedLostCauses"/> causes; the report's losses list them all.
+    /// </summary>
     public static TrialHold LostReadingsHold(IReadOnlyList<TrialLostCause> causes, IReadOnlyList<string> words) =>
         new(TrialHoldKind.LostGoldReadings, words.Count, Sample(words),
             "Fix the change, or declare what the lost readings have in common: `" + RefreshReport + " --expect-lost-reading <file>`.",
-            "--expect-lost-reading") { Causes = causes };
+            "--expect-lost-reading") { Causes = [.. causes.Take(MaxNamedLostCauses)] };
 
     /// <summary>The gate reason for lost readings of gold words: each cause with its words and the line that declares it.</summary>
     public static string LostReadingsReason(IReadOnlyList<TrialLostCause> causes, IReadOnlyList<string> words)
