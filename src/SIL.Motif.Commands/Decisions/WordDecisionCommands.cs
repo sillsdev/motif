@@ -161,9 +161,9 @@ public static partial class WordDecisionCommands
         foreach (var group in lines.Where(line => line.Decision is not null).GroupBy(line => line.Decision!.Key,
                      StringComparer.Ordinal))
         {
-            var about = group.GroupBy(line => (DecisionStanding.Clean(line.Decision!.Word), line.Decision.Decision,
+            var about = group.GroupBy(line => (MotifNote.Clean(line.Decision!.Word), line.Decision.Decision,
                 line.Decision.ByAgent, line.Decision.IntendedForm,
-                line.Decision.Reading is { } reading ? DecisionStanding.Morphs(reading) : null)).ToArray();
+                line.Decision.Reading is { } reading ? MotifNote.FormatReading(reading) : null)).ToArray();
             if (about.Length < 2) continue;
             foreach (var one in about)
                 foreach (var line in one)

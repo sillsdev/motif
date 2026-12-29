@@ -51,6 +51,10 @@ public static class MotifTags
     public static MotifTagKind? OfSlug(string slug) =>
         All.Where(tag => tag.Slug == slug).Select(tag => (MotifTagKind?)tag.Kind).SingleOrDefault();
 
+    /// <summary>The kind a Note decision name represents, or null.</summary>
+    public static MotifTagKind? OfName(string? name) =>
+        name is null ? null : All.Where(tag => tag.Name == name).Select(tag => (MotifTagKind?)tag.Kind).SingleOrDefault();
+
     /// <summary>The project's tag for <paramref name="kind"/>, made with its group when the project has neither.</summary>
     internal static ICmPossibility Ensure(LcmCache cache, MotifTagKind kind)
     {

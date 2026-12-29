@@ -207,7 +207,7 @@ public static partial class ProposalCommands
             var markerByWordform = new Dictionary<CanonicalId, JsonElement>(CanonicalId.ByGuid);
             foreach (var item in unique)
             {
-                var form = DecisionStanding.Clean(item.Change.Word);
+                var form = MotifNote.Clean(item.Change.Word);
                 var id = wordforms.TryGetObject(SIL.LCModel.Core.Text.TsStringUtils.MakeString(form, vernacular), out var found)
                     ? CanonicalId.FromGuid(found.Guid)
                     : AuthorWordformComposer.IdentityOf(tag, form);

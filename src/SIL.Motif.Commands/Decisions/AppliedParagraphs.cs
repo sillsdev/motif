@@ -61,8 +61,8 @@ internal sealed class AppliedParagraphs(IReadOnlyDictionary<CanonicalId, Applied
     public (CanonicalId Id, AppliedParagraph Paragraph)? Of(string source, string key)
     {
         if (!_ofSource.TryGetValue(source, out var texts))
-            _ofSource[source] = texts = Enumerable.Range(1, _texts.Count + 1000)
-                .Select(number => MotifTextComposer.TextIdentity(source, number)).Where(_texts.Contains).ToArray();
+            _ofSource[source] = texts = MotifNote.FindDecisionsTexts(source, _texts)
+                .Select(slot => slot.Id).ToArray();
         foreach (var text in texts)
         {
             Looked++;
@@ -78,24 +78,18 @@ internal sealed class AppliedParagraphs(IReadOnlyDictionary<CanonicalId, Applied
     /// </summary>
     public string? OtherOwner(MotifDecision decision, IEnumerable<string> sources)
     {
-        var mine = About(MotifDecisionComposer.Note(decision));
+        var mine = MotifNote.Parse(MotifDecisionComposer.Note(decision))!;
         foreach (var source in sources)
         {
             if (Of(source, decision.Key) is not { } found) continue;
-            foreach (var note in found.Paragraph.Content.Notes.Select(About))
-                if (note.Word is not null && note != mine)
-                    return $"'{note.Word}', {note.Decision}, decided by {note.By}";
+            foreach (var note in found.Paragraph.Content.Notes.Select(MotifNote.Parse))
+            {
+                if (note is null || note.HasSameOwner(mine)) continue;
+                var owner = note.Owner();
+                if (owner.Word is not null)
+                    return $"'{owner.Word}', {owner.Decision}, decided by {owner.DecidedBy}";
+            }
         }
         return null;
-    }
-
-    // What of a Note an id stands for; the time, reason, place and sentence may be added later.
-    private static (string? Word, string? Decision, string? By, string? Reading, string? Intended) About(string note)
-    {
-        var lines = note.Split('\n', '\u2028');
-        string? Field(string name) =>
-            lines.FirstOrDefault(line => line.StartsWith(name + ": ", StringComparison.Ordinal))?[(name.Length + 2)..]
-                is { } value ? DecisionStanding.Clean(value) : null;
-        return (Field("Word"), Field("Decision"), Field("Decided by"), Field("Reading"), Field("Intended form"));
     }
 }
