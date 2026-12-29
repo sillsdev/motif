@@ -162,6 +162,19 @@ public static class SeededGdrs
         });
     });
 
+    /// <summary>Adds the Grammar Guide list with one record whose Examples heading is followed by <paramref name="words"/>, one a paragraph.</summary>
+    public static void SeedExamples(LcmCache cache, params string[] words) => NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+    {
+        var list = cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().CreateUnowned(GdrReader.ListName, cache.DefaultAnalWs);
+        AddRecord(cache, list.PossibilitiesOS, "GDR-1", "title-1", "", stText =>
+        {
+            AddParagraph(cache, stText, TsStringUtils.MakeString("Examples", cache.DefaultAnalWs),
+                new MarkdownStyleNames().Heading2, rightToLeft: false);
+            foreach (var word in words)
+                AddParagraph(cache, stText, TsStringUtils.MakeString(word, cache.DefaultVernWs), "Normal", rightToLeft: false);
+        });
+    });
+
     /// <summary>Adds a second record that repeats GDR-2's abbreviation.</summary>
     public static void SeedDuplicateAbbreviation(LcmCache cache) => NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         AddRecord(cache, Records(cache).PossibilitiesOS, "gdr-2", "title-4", "abstract-4", discussion: null));

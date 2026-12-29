@@ -3388,7 +3388,8 @@ public sealed partial class TrialJobHandlerTests : IDisposable
         Assert.Equal(["motifb"], _assessments.ReadOwnDeltaWords(after.AssessmentId).ChangedWords);
     }
 
-    private string RecordBeforeSide(string assessmentId, string[] words, string? projectStanding = null)
+    private string RecordBeforeSide(string assessmentId, string[] words, string? projectStanding = null,
+        Func<string, string>? outcome = null)
     {
         var scope = ScopeCodec.Write(new StoredScope.Trial(
             "assess", words, [AssessmentKind.Correctness], TimeSpan.FromMilliseconds(500), new ParserWorkLimit(5000)));
@@ -3397,7 +3398,8 @@ public sealed partial class TrialJobHandlerTests : IDisposable
         _assessments.Record(ProposalCompareExports.NewTestAssessment(assessmentId, null,
             JsonSerializer.Serialize(_token, SIL.Motif.Contract.MotifJson.CreateOptions()), scope,
             SIL.Motif.Host.Corpus.Selection.Create("all", words), invocation,
-            words.Select(word => new AssessedWord(word, "no-analysis", []) { ProjectStanding = projectStanding }).ToArray(),
+            words.Select(word => new AssessedWord(word, outcome?.Invoke(word) ?? "no-analysis", [])
+                { ProjectStanding = projectStanding }).ToArray(),
             kind: AssessmentKind.Correctness.ToStoredKind()));
         return assessmentId;
     }
@@ -3579,7 +3581,8 @@ public sealed partial class TrialJobHandlerTests : IDisposable
         Func<BaselineCheckIdentityResult>? baselineCheckIdentity = null,
         string? workerRoot = null,
         Func<string, string, string, Action<bool>?, CancellationToken, Task<GrammarCheckResponse?>>?
-            grammarHealthWithSnapshot = null)
+            grammarHealthWithSnapshot = null,
+        Action<LcmCache>? seedScratch = null)
     {
         var catalog = new AssessorCatalog(new[] { assessor });
         var factory = new ScratchCacheFactory(_loader);
@@ -3588,6 +3591,7 @@ public sealed partial class TrialJobHandlerTests : IDisposable
             (fwDataPath, scratchRoot, _) =>
             {
                 var cache = factory.CreateFromFileCopy(fwDataPath, scratchRoot);
+                seedScratch?.Invoke(cache);
                 var scratch = DryRunScratch.Adopt(cache, $"test file copy under {scratchRoot}");
                 var appliedProposalIds = ProjectAppliedLog.ReadAll(scratch.PeekCache())
                     .Select(entry => entry.ProposalId).ToArray();
