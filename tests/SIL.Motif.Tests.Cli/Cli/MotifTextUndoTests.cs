@@ -9,6 +9,7 @@ using SIL.Motif.Host.Store;
 using SIL.Motif.Runner.Composers;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.LCModel;
+using SIL.LCModel.Infrastructure;
 using Xunit;
 
 namespace SIL.Motif.Tests.Cli;
@@ -22,6 +23,7 @@ public sealed class MotifTextUndoTests(PristineProjectFixture pristine) : ApplyP
     [Fact]
     public void ARestoreAfterAnAppendBringsBackTheTextAsItWas()
     {
+        AddGenresList();
         ApplyParagraph("decisions-first", "q1", "sita.");
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_fwDataPath)).Succeeded);
         var before = SHA256.HashData(File.ReadAllBytes(_fwDataPath));
@@ -33,6 +35,17 @@ public sealed class MotifTextUndoTests(PristineProjectFixture pristine) : ApplyP
         Assert.True(restored.Succeeded, restored.Refusal?.Message);
         Assert.Equal(before, SHA256.HashData(File.ReadAllBytes(_fwDataPath)));
         Assert.Equal(1, Paragraphs());
+    }
+
+    // A project FieldWorks made has a Genres list; the test project has none.
+    private void AddGenresList()
+    {
+        var loader = new FwDataProjectLoader();
+        using var lease = ProjectApplyLease.TryAcquire(_fwDataPath)!;
+        using var cache = loader.LoadCacheForWrite(_fwDataPath, lease);
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => cache.LangProject.GenreListOA ??=
+            cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().Create());
+        loader.Save(cache);
     }
 
     private void ApplyParagraph(string draftName, string key, string text)

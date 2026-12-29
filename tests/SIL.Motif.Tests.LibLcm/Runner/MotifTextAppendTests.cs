@@ -28,6 +28,8 @@ public sealed class MotifTextAppendTests : IDisposable
         _cache = pristine.NewScratch();
         _parsing = pristine.NewScratch();
         _ws = _cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
+        // A project FieldWorks made has a Genres list; the test project has none.
+        Edit(() => _cache.LangProject.GenreListOA ??= _cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().Create());
     }
 
     public void Dispose()
@@ -103,7 +105,6 @@ public sealed class MotifTextAppendTests : IDisposable
         ICmPossibility other = null!;
         Edit(() =>
         {
-            _cache.LangProject.GenreListOA ??= _cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().Create();
             other = _cache.ServiceLocator.GetInstance<ICmPossibilityFactory>().Create(Guid.NewGuid(),
                 _cache.LangProject.GenreListOA);
             other.Name.set_String(_cache.DefaultVernWs, TsStringUtils.MakeString("motif", _cache.DefaultVernWs));
