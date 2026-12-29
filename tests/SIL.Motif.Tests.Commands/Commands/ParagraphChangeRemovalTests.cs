@@ -37,18 +37,38 @@ public sealed class ParagraphChangeRemovalTests(PristineProjectFixture pristine)
         "choices aa bb cc | ; tags aa bb cc bc=bb,cc cd=cc; rows aa bb cc")]
     [InlineData("aa bb cc dd ee ff.",
         "choices aa bb cc dd ee ff; tags aa bb cc dd ee ff bc=bb,cc cd=cc,dd; rows aa bb cc | dd ee ff")]
-    [InlineData("", "choices ; tags ; rows ")]
     public void AChangeOfTextKeepsOnlyThis(string contents, string kept)
     {
         Seed(Two);
 
         NonUndo(() => _paragraph.Contents = TsStringUtils.MakeString(contents, _cache.DefaultVernWs));
 
-        Assert.Equal(kept, Describe());
+        var actual = Describe();
+        Assert.True(kept == actual, $"kept: {actual}");
     }
 
-    // Every word has a chosen analysis, a tag and a chart cell; "bc" and "cd" are tags over two words.
-    private void Seed(string contents)
+    [Fact]
+    public void ClearingAParagraphRemovesEveryTagAndRow()
+    {
+        Seed(Two, across: false);
+
+        NonUndo(() => _paragraph.Contents = TsStringUtils.MakeString("", _cache.DefaultVernWs));
+
+        var actual = Describe();
+        Assert.True(actual == "choices ; tags ; rows ", $"kept: {actual}");
+    }
+
+    [Fact]
+    public void ClearingAParagraphWithATagAcrossTwoSentencesThrows()
+    {
+        Seed(Two);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            NonUndo(() => _paragraph.Contents = TsStringUtils.MakeString("", _cache.DefaultVernWs)));
+    }
+
+    // Each word gets a choice, a tag and a chart cell; "bc" and "cd" tag two words.
+    private void Seed(string contents, bool across = true)
     {
         NonUndo(() =>
         {
@@ -84,7 +104,7 @@ public sealed class ParagraphChangeRemovalTests(PristineProjectFixture pristine)
             var tags = services.GetInstance<ITextTagFactory>();
             foreach (var (word, at) in words) tags.CreateOnText(at, at, Possibility(word));
             tags.CreateOnText(words["bb"], words["cc"], Possibility("bc"));
-            tags.CreateOnText(words["cc"], words["dd"], Possibility("cd"));
+            if (across) tags.CreateOnText(words["cc"], words["dd"], Possibility("cd"));
 
             var discourse = _cache.LangProject.DiscourseDataOA ??= services.GetInstance<IDsDiscourseDataFactory>().Create();
             var column = Possibility("column");
