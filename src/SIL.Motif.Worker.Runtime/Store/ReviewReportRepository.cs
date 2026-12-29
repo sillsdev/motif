@@ -66,6 +66,9 @@ public sealed record ReviewReportPublication(string ProjectKey, string ProposalI
 
     /// <summary>When set, storing is refused unless the Trial's newest report is still this one.</summary>
     public LatestReport? CombinedFrom { get; init; }
+
+    /// <summary>When set, copies retained section rows (<c>evidence</c>, <c>warnings</c>, <c>parsimony</c>) from this report instead of re-streaming them.</summary>
+    public string? CopySectionsFromReportId { get; init; }
 }
 
 /// <summary>The newest report of a Trial as a publication read it; <paramref name="ReportId"/> is null when it had none.</summary>
@@ -134,6 +137,30 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
         command.CommandText = "SELECT 1 FROM ReviewReports WHERE TrialJobId=$job LIMIT 1;";
         command.Parameters.AddWithValue("$job", jobId);
         return command.ExecuteScalar() is not null;
+    }
+
+    internal (HashSet<string> CaseKeys, bool IsDeltaIndexed, bool DetailAvailable) ReadStoredCaseKeys(ReviewReportId id)
+    {
+        using var connection = _database.OpenConnection();
+        using var header = connection.CreateCommand();
+        header.CommandText = "SELECT IsDeltaIndexed, DetailAvailable FROM ReviewReports WHERE ReportId=$id;";
+        header.Parameters.AddWithValue("$id", id.Value);
+        bool isDeltaIndexed;
+        bool detailAvailable;
+        using (var row = header.ExecuteReader())
+        {
+            if (!row.Read()) return (new HashSet<string>(StringComparer.Ordinal), false, false);
+            isDeltaIndexed = row.GetInt64(0) != 0;
+            detailAvailable = row.GetInt64(1) != 0;
+        }
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        if (!detailAvailable) return (keys, isDeltaIndexed, false);
+        using var cases = connection.CreateCommand();
+        cases.CommandText = "SELECT CaseKey FROM ReviewReportCases WHERE ReportId=$id;";
+        cases.Parameters.AddWithValue("$id", id.Value);
+        using var reader = cases.ExecuteReader();
+        while (reader.Read()) keys.Add(reader.GetString(0));
+        return (keys, isDeltaIndexed, true);
     }
 
     internal (string ReportId, string ManifestDigest)? ReadLatestForTrial(string jobId)
@@ -313,34 +340,55 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
             }
             if (available)
             {
-                var sectionOrdinals = new Dictionary<string, int>(StringComparer.Ordinal);
-                foreach (var section in publication.AvailableSections)
+                if (publication.CopySectionsFromReportId is { } sourceReportId)
                 {
-                    if (!ReviewReportPages.IsEventSection(section) || !sectionOrdinals.TryAdd(section, 0))
-                        throw new ArgumentException("Unknown or duplicate retained review section.", nameof(publication));
-                    var key = ReviewReportPages.SectionKey(section);
-                    detailBytes = checked(detailBytes + Cost(key));
-                    Execute(connection, transaction,
-                        "INSERT INTO ReviewReportEvents (ReportId,CaseKey,Ordinal,FactsJson,PayloadHash) VALUES ($id,$case,-1,$facts,NULL);",
-                        ("$id", reportId.Value), ("$case", key), ("$facts", "{}"));
-                }
-                if (available && publication.SectionItems is not null)
-                    await foreach (var item in publication.SectionItems.WithCancellation(cancellationToken))
+                    using (var bytesCommand = Command(connection, transaction, """
+                        SELECT COALESCE(SUM(COALESCE(length(e.FactsJson), 0) + COALESCE(length(p.Payload), 0) + 512), 0)
+                        FROM ReviewReportEvents e
+                        LEFT JOIN AssessmentWordPayloads p ON p.Hash = e.PayloadHash
+                        WHERE e.ReportId = $source AND substr(e.CaseKey, 1, 1) = char(31);
+                        """, ("$source", sourceReportId)))
                     {
-                        if (!sectionOrdinals.TryGetValue(item.Section, out var ordinal) || !ReviewReportPages.IsSectionRow(item.Section, item.Row))
-                            throw new InvalidDataException("A section row does not match its captured section.");
-                        var (hash, digest) = WriteRowPayload(item.Row);
-                        var json = JsonSerializer.Serialize(new { kind = "section-row", caseKey = (item.Row as WordRow)?.CaseKey,
-                            digest, item.Set, item.Outcome,
-                            Flags = item.Flags ?? [], item.Changed, item.Incomplete, item.Group,
-                            Sets = item.Row is WordRow word ? word.SetIds : [] }, ReviewJson.Options);
-                        detailBytes = checked(detailBytes + Cost(json));
-                        Execute(connection, transaction,
-                            "INSERT INTO ReviewReportEvents (ReportId,CaseKey,Ordinal,FactsJson,PayloadHash) VALUES ($id,$case,$ordinal,$facts,$hash);",
-                            ("$id", reportId.Value), ("$case", ReviewReportPages.SectionKey(item.Section)),
-                            ("$ordinal", ordinal), ("$facts", json), ("$hash", hash));
-                        sectionOrdinals[item.Section] = checked(ordinal + 1);
+                        detailBytes = checked(detailBytes + Convert.ToInt64(bytesCommand.ExecuteScalar(), CultureInfo.InvariantCulture));
                     }
+                    Execute(connection, transaction, """
+                        INSERT INTO ReviewReportEvents (ReportId, CaseKey, Ordinal, FactsJson, PayloadHash)
+                        SELECT $id, CaseKey, Ordinal, FactsJson, PayloadHash
+                        FROM ReviewReportEvents
+                        WHERE ReportId = $source AND substr(CaseKey, 1, 1) = char(31);
+                        """, ("$id", reportId.Value), ("$source", sourceReportId));
+                }
+                else
+                {
+                    var sectionOrdinals = new Dictionary<string, int>(StringComparer.Ordinal);
+                    foreach (var section in publication.AvailableSections)
+                    {
+                        if (!ReviewReportPages.IsEventSection(section) || !sectionOrdinals.TryAdd(section, 0))
+                            throw new ArgumentException("Unknown or duplicate retained review section.", nameof(publication));
+                        var key = ReviewReportPages.SectionKey(section);
+                        detailBytes = checked(detailBytes + Cost(key));
+                        Execute(connection, transaction,
+                            "INSERT INTO ReviewReportEvents (ReportId,CaseKey,Ordinal,FactsJson,PayloadHash) VALUES ($id,$case,-1,$facts,NULL);",
+                            ("$id", reportId.Value), ("$case", key), ("$facts", "{}"));
+                    }
+                    if (publication.SectionItems is not null)
+                        await foreach (var item in publication.SectionItems.WithCancellation(cancellationToken))
+                        {
+                            if (!sectionOrdinals.TryGetValue(item.Section, out var ordinal) || !ReviewReportPages.IsSectionRow(item.Section, item.Row))
+                                throw new InvalidDataException("A section row does not match its captured section.");
+                            var (hash, digest) = WriteRowPayload(item.Row);
+                            var json = JsonSerializer.Serialize(new { kind = "section-row", caseKey = (item.Row as WordRow)?.CaseKey,
+                                digest, item.Set, item.Outcome,
+                                Flags = item.Flags ?? [], item.Changed, item.Incomplete, item.Group,
+                                Sets = item.Row is WordRow word ? word.SetIds : [] }, ReviewJson.Options);
+                            detailBytes = checked(detailBytes + Cost(json));
+                            Execute(connection, transaction,
+                                "INSERT INTO ReviewReportEvents (ReportId,CaseKey,Ordinal,FactsJson,PayloadHash) VALUES ($id,$case,$ordinal,$facts,$hash);",
+                                ("$id", reportId.Value), ("$case", ReviewReportPages.SectionKey(item.Section)),
+                                ("$ordinal", ordinal), ("$facts", json), ("$hash", hash));
+                            sectionOrdinals[item.Section] = checked(ordinal + 1);
+                        }
+                }
             }
             if (!available)
             {

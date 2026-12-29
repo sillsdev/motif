@@ -193,7 +193,8 @@ public static class ProposalTrialReads
         // Rows are large, so they are written only when asked for.
         var written = Out(request with { RefreshReport = false, JobId = null, ReportId = refreshedId,
                 Select = request.Select ?? "report" },
-            review with { JobId = null, ReportId = refreshedId }, actor, parserPath);
+            review with { JobId = null, ReportId = refreshedId }, actor, parserPath,
+            knownReport: (produced.Value as AvailableTrialResult)?.Report);
         if (!written.Succeeded) return written;
         phases.Add(TrialPhaseNames.WriteOut, TrialPhaseLog.Since(writing));
         var (raised, changes) = Alerts();
@@ -257,7 +258,8 @@ public static class ProposalTrialReads
         }
     }
 
-    private static CommandOutcome<ProposalTrialAnswer> Out(ProposalTrialRequest request, ReviewReadRequest review, Actor actor, string? parserPath)
+    private static CommandOutcome<ProposalTrialAnswer> Out(ProposalTrialRequest request, ReviewReadRequest review, Actor actor,
+        string? parserPath, ReportView? knownReport = null)
     {
         if (request.Select == OpenSelect) return OutOpen(request, review, actor, parserPath);
         var parts = request.Select?.Split(',') ?? ["report", "rows"];
@@ -271,7 +273,7 @@ public static class ProposalTrialReads
             foreach (var key in RowOnlyKeys) node.Remove(key);
             if (!parts.Contains("stopped")) node.Remove("stoppedRows");
         }
-        node["unresolvedWords"] = UnresolvedWords(request, review, parserPath);
+        node["unresolvedWords"] = UnresolvedWords(request, review, parserPath, knownReport);
         return Answer(node.ToJsonString());
     }
 
@@ -302,8 +304,12 @@ public static class ProposalTrialReads
         }.ToJsonString());
     }
 
-    private static JsonArray UnresolvedWords(ProposalTrialRequest request, ReviewReadRequest review, string? parserPath)
+    private static JsonArray UnresolvedWords(ProposalTrialRequest request, ReviewReadRequest review, string? parserPath,
+        ReportView? knownReport = null)
     {
+        if (knownReport is not null)
+            return new JsonArray([.. (knownReport.Losses?.RetirementAttestation?.UnresolvedWords ?? [])
+                .Select(word => (JsonNode?)JsonValue.Create(word))]);
         var read = TrialReviewReads.ReadStoredWhole(request.ProjectPath, review, parserPath);
         var node = read.Succeeded ? JsonNode.Parse(JsonSerializer.Serialize(read.Value, ReviewJson.Options)) : null;
         return node?["report"]?["losses"]?["retirementAttestation"]?["unresolvedWords"]?.DeepClone() as JsonArray ?? [];
