@@ -506,6 +506,75 @@ public sealed class ApplyPromotionGatingAndSweepTests
         Assert.Contains("\"gamma\"", refused.Refusal!.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("pending-latest", true)]
+    [InlineData("pending-latest", false)]
+    [InlineData("running-latest", true)]
+    [InlineData("running-latest", false)]
+    public void ATrialStillQueuedOrRunningIsWaitedForNotRunAgain(string scenario, bool force)
+    {
+        using var parser = SIL.Motif.Contract.Settings.AmbientEnvironment.Push(new Dictionary<string, string?>
+            { [PanGlossExecutable.PathVariable] = FakeParser.ExecutablePath });
+        var proposalId = UseGatedTrial();
+        RecordGate(proposalId, scenario);
+
+        var refused = PendingChangesWorkflow.Apply(APersonsApply(proposalId) with { NoTrial = false, Force = force });
+
+        var message = refused.Refusal!.Message;
+        Assert.Contains("motif jobs wait ", message, StringComparison.Ordinal);
+        Assert.Contains("--wait-timeout-ms", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("--wait-terminal", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("has not been tried", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Run a complete Trial", message, StringComparison.Ordinal);
+        Assert.Equal("proposed", GetRecord(proposalId).Status);
+    }
+
+    [Theory]
+    [InlineData("timed-out", "timed-out", false)]
+    [InlineData("timed-out", "capped", true)]
+    public void AStopThatNoDeclarationExcusesIsAnnouncedWithWhatDoesHelp(string before, string after, bool declared)
+    {
+        var proposalId = UseGatedTrial();
+        var jobId = RecordCorrectnessTrialWithCappedWord(proposalId, after, cappedBefore: true,
+            startTimeExpectedCapped: declared ? ["gamma"] : null, outsideWord: "gamma", beforeOutcome: before);
+
+        var refused = PendingChangesWorkflow.Apply(AnApply(proposalId, agent: true));
+
+        Assert.Equal("apply.not-ready", refused.Refusal?.Code);
+        var shown = ShownTrial(proposalId, jobId);
+        Assert.Contains("Apply will refuse", shown, StringComparison.Ordinal);
+        Assert.Contains("--expect-capped does not excuse", shown, StringComparison.Ordinal);
+        Assert.Contains("per-word-limit-ms", shown, StringComparison.Ordinal);
+        Assert.DoesNotContain("--refresh-report --expect-capped", shown, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AProposalReadinessExemptsIsNotSaidToBeRefusedForAStoppedWord()
+    {
+        UseGuideBase();
+        WriteGateConfiguration();
+        var proposalId = FinalizeAndTrial("guide-only", draft =>
+        {
+            var added = GdrAddCommands.Add(new GdrAddRequest(_fwDataPath, "Stems",
+                Markdown: "### How it works\n\nStems are listed here.", Draft: draft), TestActors.Person);
+            Assert.True(added.Succeeded, added.Refusal?.Message);
+        });
+        var jobId = RecordCorrectnessTrialWithCappedWord(proposalId, "memory-capped", cappedBefore: true,
+            startTimeExpectedCapped: null, outsideWord: "gamma");
+
+        Assert.DoesNotContain("Apply will refuse", ShownTrial(proposalId, jobId), StringComparison.Ordinal);
+        var applied = PendingChangesWorkflow.Apply(AnApply(proposalId, agent: true));
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+    }
+
+    private string ShownTrial(string proposalId, string jobId)
+    {
+        var shown = CliInProcess.Run(Path.GetDirectoryName(_fwDataPath)!, null, false,
+            "proposal", "trial", "--project", _fwDataPath, proposalId, "--job", jobId);
+        Assert.True(shown.ExitCode == 0, shown.Output + shown.Error);
+        return shown.Output;
+    }
+
     private ApplyProposalRequest AnApply(string proposalId, bool agent) => agent
         ? new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Agent, new ApplyAttribution("Apply"))
         : APersonsApply(proposalId);
@@ -532,7 +601,7 @@ public sealed class ApplyPromotionGatingAndSweepTests
             result = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Agent,
                 new ApplyAttribution("Review confirmed"), NoTrial: true));
         }
-        else if (scenario is "failed-latest" or "cancelled-latest" or "pending-latest")
+        else if (scenario is "failed-latest" or "cancelled-latest" or "pending-latest" or "running-latest")
         {
             Assert.False(result.Succeeded);
             Assert.Equal("apply.trial-missing", result.Refusal!.Code);
@@ -545,7 +614,7 @@ public sealed class ApplyPromotionGatingAndSweepTests
         Assert.Contains("Trial", result.Refusal.Message, StringComparison.Ordinal);
         Assert.Contains("--expect-loss", result.Refusal.Message, StringComparison.Ordinal);
         Assert.Equal("proposed", GetRecord(proposalId).Status);
-        if (scenario is "failed-latest" or "cancelled-latest" or "pending-latest")
+        if (scenario is "failed-latest" or "cancelled-latest" or "pending-latest" or "running-latest")
         {
             var latest = TrialReviewReads.ReadStored(_fwDataPath, new ReviewReadRequest("project", proposalId, Latest: true));
             Assert.Equal(result.Refusal.Facts["jobId"], Assert.IsType<TrialJobResult>(latest.Value).JobId);
@@ -1229,7 +1298,7 @@ public sealed class ApplyPromotionGatingAndSweepTests
 
     private string RecordCorrectnessTrialWithCappedWord(string proposalId, string outcome, bool cappedBefore,
         string[]? startTimeExpectedCapped, bool recordCorrectnessAssessment = true, string? outsideWord = null,
-        bool anotherReadingAfter = false)
+        bool anotherReadingAfter = false, string? beforeOutcome = null)
     {
         using var database = ProjectMotifDatabase.Open(_fwDataPath);
         var project = new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath));
@@ -1262,12 +1331,15 @@ public sealed class ApplyPromotionGatingAndSweepTests
             InvalidShape: false, [], []);
         var another = new ParseMorph("33333333-3333-3333-3333-333333333333",
             "44444444-4444-4444-4444-444444444444", null, null);
+        ParseWordEvidence Stopped(string word, string how) => how == "timed-out"
+            ? Capped(word) with { Capped = false, TimedOut = true }
+            : Capped(word);
         var beforeObservations = words.Select(word => word == stopped && cappedBefore
-            ? new TrialReviewObservation("case-" + word, word, outcome, Capped(word))
+            ? new TrialReviewObservation("case-" + word, word, beforeOutcome ?? outcome, Stopped(word, beforeOutcome ?? outcome))
             : new TrialReviewObservation("case-" + word, word, "analysed", Complete(word))).ToArray();
         var afterObservations = words.Select(word => word == stopped
             ? new TrialReviewObservation("case-" + word, word, outcome,
-                anotherReadingAfter ? Capped(word) with { Analyses = [new ParseAnalysis([another])] } : Capped(word))
+                anotherReadingAfter ? Capped(word) with { Analyses = [new ParseAnalysis([another])] } : Stopped(word, outcome))
             : new TrialReviewObservation("case-" + word, word, "analysed", Complete(word))).ToArray();
         AssessedWord AssessedOf(TrialReviewObservation row) => new(row.Word, row.Outcome, [])
         {

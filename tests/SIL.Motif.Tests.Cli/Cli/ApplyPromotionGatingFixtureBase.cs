@@ -174,6 +174,7 @@ public abstract class ApplyPromotionGatingFixtureBase
             JsonSerializer.Serialize(input, MotifJson.CreateOptions()), JobTimestamp.FormatUtc(DateTimeOffset.UtcNow));
         if (scenario == "pending-latest") return;
         var running = jobs.Transition(job.JobId, JobStatus.Running);
+        if (scenario == "running-latest") return;
         if (scenario is not ("failed-latest" or "cancelled-latest") &&
             StoredTrialJob.LatestDryRunJson(jobs, key, proposalId) is { } dryRunJson)
             running = jobs.PublishDryRun(running.JobId, dryRunJson, running.Version);
