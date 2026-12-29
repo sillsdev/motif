@@ -1197,7 +1197,7 @@ internal sealed class TrialJobHandler
     }
 
     // Read while the candidate project is open; its examples are judged once the candidate is parsed.
-    internal static GdrSyncPlan? ReadGuidePlan(string jobId, MotifDatabase database, LcmCache? cache)
+    private static GdrSyncPlan? ReadGuidePlan(string jobId, MotifDatabase database, LcmCache? cache)
     {
         if (cache is null) return null;
         try
@@ -1274,22 +1274,17 @@ internal sealed class TrialJobHandler
         return records;
     }
 
-    /// <summary>The Baseline Assessments of one writing system's partition of a Trial.</summary>
-    internal static IReadOnlyList<string>? BaselineIdsFor(TrialJobInput input, string? writingSystemId)
-    {
-        if (input.ReviewBaselines is { Count: > 0 } baselines)
-        {
-            var match = baselines.FirstOrDefault(b => string.Equals(b.WritingSystemId, writingSystemId, StringComparison.Ordinal));
-            if (match is not null) return match.AssessmentIds;
-            if (writingSystemId is null && baselines.Count == 1) return baselines[0].AssessmentIds;
-        }
-        return input.BaselineAssessmentIds;
-    }
-
     private IReadOnlyList<AssessmentRecord> BaselineHeadersForPartition(TrialJobInput input, CandidatePartition partition)
     {
         if (_assessments is not AssessmentRepository repo) return [];
-        var ids = BaselineIdsFor(input, partition.WritingSystemId);
+        IReadOnlyList<string>? ids = null;
+        if (input.ReviewBaselines is { Count: > 0 } baselines)
+        {
+            var match = baselines.FirstOrDefault(b => string.Equals(b.WritingSystemId, partition.WritingSystemId, StringComparison.Ordinal));
+            if (match is not null) ids = match.AssessmentIds;
+            else if (partition.WritingSystemId is null && baselines.Count == 1) ids = baselines[0].AssessmentIds;
+        }
+        ids ??= input.BaselineAssessmentIds;
         if (ids is null || ids.Count == 0) return [];
         var headers = new List<AssessmentRecord>(ids.Count);
         foreach (var id in ids)

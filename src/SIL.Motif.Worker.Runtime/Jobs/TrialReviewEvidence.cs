@@ -144,7 +144,7 @@ public static class TrialReviewEvidence
                 AfterWarnings = completion.ReviewAfterWarnings,
                 CandidateFileDigest = completion.ReviewCandidateFileDigest,
                 ShadowedAlternates = completion.ReviewShadowedAlternates,
-                GdrSync = TrialGuideRejudge.Apply(database, jobId, input, artifact, completion),
+                GdrSync = completion.ReviewGdrSync,
                 GdrClaimScopes = completion.ReviewGdrClaimScopes,
                 EntryMerges = completion.ReviewEntryMerges,
             };
