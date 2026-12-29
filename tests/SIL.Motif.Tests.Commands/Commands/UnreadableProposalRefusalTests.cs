@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using System.Text.Json;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Catalog;
@@ -11,6 +12,7 @@ using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
@@ -186,7 +188,7 @@ public sealed class UnreadableProposalRefusalTests : IDisposable
             var jobs = new JobRepository(database);
             var key = ProjectWorkspaceKey.Compute(locator);
             proposals.CreateDraft("tried", bad, JsonSerializer.Serialize(GlossDraft(bad), DraftOptions), SIL.Motif.Tests.TestFixtures.TestActors.Person.Identity);
-            var seedJob = jobs.Create("job/seed", key, TrialJobHandler.TrialKind, TrialInput(bad), "2026-09-24T11:00:00Z");
+            var seedJob = jobs.Create("job/seed", key, TrialJobHandler.TrialKind, TrialInput(database, bad), "2026-09-24T11:00:00Z");
             jobs.Transition(seedJob.JobId, JobStatus.Running);
             var wrongKind = GlossDraft(bad);
             wrongKind.Operations[0].Kind = UnknownKind;
@@ -201,9 +203,9 @@ public sealed class UnreadableProposalRefusalTests : IDisposable
         return (project, bad.Value, unreadableJson, good.Value);
     }
 
-    private static string TrialInput(CanonicalId proposalId) => JsonSerializer.Serialize(new
+    private static string TrialInput(MotifDatabase database, CanonicalId proposalId) => JsonSerializer.Serialize(new
     {
-        proposalJson = ProposalCommands.BuildProposalJson(GlossDraft(proposalId)),
+        proposal = StoredProposalRevision.Content(database, ProposalCommands.BuildProposalJson(GlossDraft(proposalId))),
         scope = (string?)null,
         words = new[] { "cat" },
         allWords = false,

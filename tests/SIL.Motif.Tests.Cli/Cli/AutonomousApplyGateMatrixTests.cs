@@ -442,7 +442,7 @@ public sealed partial class AutonomousApplyGateMatrixTests
                 BeforeExpansionForms = shape?.Where(word => word.Twin is not null)
                     .ToDictionary(word => "case-" + word.Text, word => word.Text.ToLowerInvariant(), StringComparer.Ordinal),
             });
-        var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
+        var input = new TrialJobInput(StoredProposalRevision.Content(database, proposalJson), null, ReviewInputs: reference)
         {
             ExpectedLosses = scenario == "partial-expected" ? ["alpha"] : declared ?? [],
             Build = TrialBuildCheck.Running(null),

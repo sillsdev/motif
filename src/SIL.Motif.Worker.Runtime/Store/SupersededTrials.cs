@@ -29,18 +29,13 @@ internal static class SupersededTrials
         {
             command.Transaction = transaction;
             command.CommandText = """
-                SELECT JobId, CreatedUtc,
-                       CASE WHEN json_valid(InputJson) AND json_type(InputJson, '$.proposalJson') = 'text'
-                                 AND json_valid(json_extract(InputJson, '$.proposalJson'))
-                                 AND json_type(json_extract(InputJson, '$.proposalJson')) = 'object'
-                                 AND json_type(json_extract(InputJson, '$.proposalJson'), '$.proposalId') = 'text'
-                            THEN json_extract(json_extract(InputJson, '$.proposalJson'), '$.proposalId') END,
+                SELECT JobId, CreatedUtc, TrialProposalId,
                        CASE WHEN json_valid(ResultJson) AND json_type(ResultJson) = 'object'
                                  AND json_type(ResultJson, '$.assessmentIds') = 'array'
                             THEN json_extract(ResultJson, '$.assessmentIds') END
-                FROM Jobs JOIN JobPayloads USING (JobId)
+                FROM Jobs
                 WHERE Kind = 'trial' AND Status = 'completed' AND ResultJson IS NOT NULL AND json_valid(ResultJson)
-                  AND json_valid(InputJson) AND json_valid(json_extract(InputJson, '$.proposalJson'));
+                  AND TrialProposalId IS NOT NULL;
                 """;
             using var reader = command.ExecuteReader();
             while (reader.Read())

@@ -101,7 +101,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var artifact = ReviewInputArtifacts.Read(_database, reference);
         var inputs = artifact.Inputs;
         var baseline = artifact.Baseline ?? throw new InvalidDataException("The Trial did not retain its Baseline identity.");
-        var proposal = ProposalJsonParser.Parse(input.ProposalJson);
+        var proposal = input.Load(_database).Proposal.Validate();
         if (inputs.ProjectKey != job.ProjectKey || inputs.ProposalId != proposal.ProposalId.Value)
             throw new InvalidDataException("The captured review scope does not match its Trial.");
         if (ledger is not null && (ledger.JobId != job.JobId || ledger.Inputs != reference))

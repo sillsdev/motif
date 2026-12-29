@@ -100,7 +100,7 @@ public sealed class ProposalTrialDeclarationParityTests(PristineProjectFixture p
             "scope", new AssessmentSubject.Words(Selection.Create("scope", ["beta"]), "none", "1"),
             JsonSerializer.Serialize(baseline, MotifJson.CreateOptions()), null, null, "grammar", null, null, null,
             new AssessmentRecordMaterial.Words([new AssessedWord("beta", "capped", []) { Morphology = after }], null)));
-        var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
+        var input = new TrialJobInput(StoredProposalRevision.Content(database, proposalJson), null, ReviewInputs: reference)
         {
             Build = TrialBuildCheck.Running(null),
             ReviewBeforePartial = TrialReviewEvidence.StoreBefore(database, [new TrialReviewObservation("beta", "beta", "analysed", word)]),

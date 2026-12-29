@@ -81,7 +81,7 @@ public sealed class ProposalParsimonyStatusTests : IDisposable
         TrialParsimony? parsimony = null, string? sample = null)
     {
         var jobs = new JobRepository(database);
-        var input = new TrialJobInput(proposalJson ?? ProposalJson(), null, ["word"], false, []) { Sample = sample };
+        var input = new TrialJobInput(StoredProposalRevision.Content(database, proposalJson ?? ProposalJson()), null, ["word"], false, []) { Sample = sample };
         var created = new DateTimeOffset(2026, 11, 1, 0, 0, 0, TimeSpan.Zero).AddTicks(++_trialSequence);
         var trial = jobs.Create(CanonicalId.Mint("job/").Value, _projectKey, TrialJobHandler.TrialKind,
             JobParserPin.Stamp(JsonSerializer.Serialize(input, Options), _parser), JobTimestamp.FormatUtc(created));

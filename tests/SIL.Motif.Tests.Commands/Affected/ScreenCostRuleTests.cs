@@ -160,7 +160,7 @@ public sealed class ScreenCostRuleTests
             {
                 ScreenCost = parse is null ? null : new TrialScreenCost(TrialScreenCost.Screened, "line", parse, null),
             };
-            var input = JsonSerializer.Serialize(new TrialJobInput("{}", null)
+            var input = JsonSerializer.Serialize(new TrialJobInput(null, null)
             {
                 Affected = affected,
                 Build = TrialBuildIdentity.Describe(null, version),

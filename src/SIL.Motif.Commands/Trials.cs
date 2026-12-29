@@ -140,6 +140,7 @@ public static class Trials
     /// </summary>
     internal static TrialRecord? WithWork(MotifDatabase database, TrialRead standing, SharedAssessmentReads shared)
     {
+        if (standing.Record.Freshness == TrialFreshness.ContentUnreadable) return standing.Record;
         try
         {
             var assessments = new AssessmentRepository(database);
@@ -207,8 +208,7 @@ public static class Trials
         var identified = IdentifyJobs(context.Jobs, id.Value, requireIdentity: true).ToArray();
         // Each Trial is read in full only as its record is built.
         return identified.Select(item => ReadFull(context.Database, item.Listing.JobId)).OfType<JobRecord>()
-            .Select(ReadCandidate).OfType<TrialCandidate>()
-            .Select(candidate => TryBuildRecord(candidate, context, includeWordResults: false, identified[0].Listing))
+            .Select(job => ReadRecord(job, context, includeWordResults: false, identified[0].Listing))
             .Where(read => read is not null)
             .Select(read => read!.Record)
             .ToArray();
@@ -225,16 +225,16 @@ public static class Trials
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(project);
         var byAssessment = new Dictionary<string, DroppedGrammar>(StringComparer.Ordinal);
-        foreach (var candidate in ReadCandidates(database, ProjectWorkspaceKey.Compute(project), proposalId.Value))
+        foreach (var job in ReadJobs(database, ProjectWorkspaceKey.Compute(project), proposalId.Value))
         {
-            if (candidate.Job.Status != JobStatus.Completed) continue;
+            if (job.Status != JobStatus.Completed) continue;
             TrialCompletion? completion;
-            try { completion = ReadCompletion(candidate.Job.ResultJson); }
+            try { completion = ReadCompletion(job.ResultJson); }
             catch (Exception exception) when (exception is JsonException or InvalidDataException) { continue; }
             if (completion is null) continue;
             var dropped = WithTrialJobContext(
                 completion.DroppedGrammar ?? DroppedGrammar.NotChecked("The Trial recorded no dropped-grammar check."),
-                candidate.Job.JobId);
+                job.JobId);
             foreach (var assessmentId in completion.AssessmentIds) byAssessment.TryAdd(assessmentId, dropped);
         }
         return byAssessment;
@@ -253,13 +253,13 @@ public static class Trials
         CanonicalId proposalId)
     {
         var trials = new List<RecordedTrial>();
-        foreach (var candidate in ReadCandidates(database, ProjectWorkspaceKey.Compute(project), proposalId.Value))
+        foreach (var job in ReadJobs(database, ProjectWorkspaceKey.Compute(project), proposalId.Value))
         {
-            if (candidate.Job.Status != JobStatus.Completed) continue;
+            if (job.Status != JobStatus.Completed) continue;
             try
             {
-                if (ReadCompletion(candidate.Job.ResultJson) is { } completion)
-                    trials.Add(new RecordedTrial(completion.AssessmentIds, completion.ReviewAfter, candidate.Job.JobId));
+                if (ReadCompletion(job.ResultJson) is { } completion)
+                    trials.Add(new RecordedTrial(completion.AssessmentIds, completion.ReviewAfter, job.JobId));
             }
             catch (Exception exception) when (exception is JsonException or InvalidDataException) { }
         }
@@ -270,14 +270,14 @@ public static class Trials
     internal static (string JobId, TrialBuild? Build)? TrialBehindAssessment(MotifDatabase database, ProjectLocator project,
         CanonicalId proposalId, string assessmentId)
     {
-        foreach (var candidate in ReadCandidates(database, ProjectWorkspaceKey.Compute(project), proposalId.Value))
+        foreach (var job in ReadJobs(database, ProjectWorkspaceKey.Compute(project), proposalId.Value))
         {
-            if (candidate.Job.Status != JobStatus.Completed) continue;
+            if (job.Status != JobStatus.Completed) continue;
             try
             {
-                if (ReadCompletion(candidate.Job.ResultJson) is { } completion &&
+                if (ReadCompletion(job.ResultJson) is { } completion &&
                     completion.AssessmentIds.Contains(assessmentId, StringComparer.Ordinal))
-                    return (candidate.Job.JobId, completion.Build);
+                    return (job.JobId, completion.Build);
             }
             catch (Exception exception) when (exception is JsonException or InvalidDataException) { }
         }
@@ -310,14 +310,23 @@ public static class Trials
         CanonicalId proposalId)
     {
         var ids = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var candidate in ReadCandidates(database, ProjectWorkspaceKey.Compute(project), proposalId.Value))
+        foreach (var job in ReadJobs(database, ProjectWorkspaceKey.Compute(project), proposalId.Value))
         {
-            if (!TrialSampleKind.IsWorkingSet(candidate.Input.Sample)) continue;
-            try { ids.UnionWith(ReadCompletion(candidate.Job.ResultJson)?.AssessmentIds ?? []); }
+            try
+            {
+                if (!TrialSampleKind.IsWorkingSet(TrialJobInput.Parse(job.InputJson).Sample)) continue;
+                ids.UnionWith(ReadCompletion(job.ResultJson)?.AssessmentIds ?? []);
+            }
             catch (Exception exception) when (exception is JsonException or InvalidDataException) { }
         }
         return ids;
     }
+
+    /// <summary>What Apply and every comparison say of a Trial whose content cannot be read.</summary>
+    internal static Refusal ContentUnreadableRefusal(string projectPath, string proposalId) =>
+        new(RefusalCodes.TrialContentUnreadable, FailureReason.Refused, Queries.TrialAdvice.Missing(
+            "This Proposal's Trial content can't be read, so it can't be compared or applied. Run a new Trial.",
+            projectPath, proposalId));
 
     /// <summary>The working-set refusal for a read Trial, or null when it is an ordinary Trial.</summary>
     internal static Refusal? WorkingSetRefusal(TrialRecord trial, string use) =>
@@ -376,8 +385,7 @@ public static class Trials
         bool includeDryRun = true)
     {
         var job = ReadFull(context.Database, selected.Listing.JobId, includeDryRun);
-        var candidate = job is null ? null : ReadCandidate(job);
-        var read = candidate is null ? null : TryBuildRecord(candidate, context, includeWordResults, selected.Listing);
+        var read = job is null ? null : ReadRecord(job, context, includeWordResults, selected.Listing);
         if (read is null)
             System.Diagnostics.Trace.TraceWarning("The newest Trial '{0}' of a Proposal could not be read; it reads as not tried.",
                 selected.Listing.JobId);
@@ -464,41 +472,82 @@ public static class Trials
     }
 
     // The Proposal a stored Trial input names, read from the one input in hand.
-    private static CanonicalId ReadIdentity(string inputJson)
-    {
-        using var input = JsonDocument.Parse(inputJson);
-        if (input.RootElement.ValueKind != JsonValueKind.Object ||
-            !input.RootElement.TryGetProperty("proposalJson", out var document) ||
-            document.ValueKind != JsonValueKind.String)
-            throw new InvalidDataException("The stored Trial has no Proposal document.");
-        using var proposal = JsonDocument.Parse(document.GetString()!);
-        if (proposal.RootElement.ValueKind != JsonValueKind.Object ||
-            !proposal.RootElement.TryGetProperty("proposalId", out var identity) ||
-            identity.ValueKind != JsonValueKind.String || !CanonicalId.TryParse(identity.GetString(), out var id))
-            throw new InvalidDataException("The stored Trial has no readable Proposal identity.");
-        return id;
-    }
+    private static CanonicalId ReadIdentity(string inputJson) =>
+        CanonicalId.TryParse(ProposalRevisionReference.ProposalIdOf(inputJson), out var id)
+            ? id : throw new InvalidDataException("The stored Trial has no readable Proposal identity.");
 
-    // One Proposal's Trials, read one at a time with input and result but no Dry Run.
-    private static IEnumerable<TrialCandidate> ReadCandidates(MotifDatabase database, string projectKey, string proposalId)
+    // One Proposal's Trial jobs, read one at a time with input and result but no Dry Run and no content.
+    private static IEnumerable<JobRecord> ReadJobs(MotifDatabase database, string projectKey, string proposalId)
     {
         var jobs = new JobRepository(database);
         foreach (var item in IdentifyJobs(OrderedListings(database, projectKey), proposalId))
-            if (jobs.GetWithoutDryRun(item.Listing.JobId) is { } job && ReadCandidate(job) is { } candidate)
-                yield return candidate;
+            if (jobs.GetWithoutDryRun(item.Listing.JobId) is { } job)
+                yield return job;
     }
 
-    private static TrialCandidate? ReadCandidate(JobRecord job)
+    // The job's full record, or what its row alone knows when the Proposal content it names cannot be read.
+    private static TrialRead? ReadRecord(JobRecord job, TrialReadContext context, bool includeWordResults,
+        TrialJobListing newest)
     {
+        TrialCandidate candidate;
         try
         {
             var input = TrialJobInput.Parse(job.InputJson);
-            return new TrialCandidate(job, input, ProposalJsonParser.Parse(input.ProposalJson));
+            candidate = new TrialCandidate(job, input, input.Load(context.Database).Proposal.Validate());
         }
-        catch (Exception exception) when (exception is JsonException or InvalidDataException or ArgumentException or ContractParseException)
+        catch (ProposalContentUnavailableException)
+        {
+            return ReadFromRow(job, context);
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidDataException or ArgumentException
+            or ContractParseException)
         {
             return null;
         }
+        // Outside the catch above: a damaged stored Draft must not read as a Proposal never tried.
+        return TryBuildRecord(candidate, context, includeWordResults, newest);
+    }
+
+    private static TrialRead? ReadFromRow(JobRecord job, TrialReadContext context)
+    {
+        TrialJobInput input;
+        TrialCompletion? completion;
+        CanonicalId proposalId;
+        try
+        {
+            input = TrialJobInput.Parse(job.InputJson);
+            completion = ReadCompletion(job.ResultJson);
+            proposalId = ReadIdentity(job.InputJson);
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidDataException) { return null; }
+        if ((completion?.BaselineToken ?? context.Current?.Baseline.Token) is not { } baseline) return null;
+
+        var assessments = new List<AssessmentRecord>();
+        foreach (var id in completion?.AssessmentIds ?? [])
+        {
+            try { assessments.Add(context.GetSharedAssessmentHeader(id)); }
+            catch (KeyNotFoundException) { }
+        }
+        var completed = job.Status == JobStatus.Completed && completion is not null;
+        var intentDigest = input.Proposal?.IntentDigest
+            ?? assessments.Select(record => record.ProposalIntentDigest).FirstOrDefault() ?? "";
+        var assessmentIds = assessments.GroupBy(record => record.Kind, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.Last().AssessmentId, StringComparer.Ordinal);
+        DateTimeOffset? completedUtc = JobStateMachine.IsTerminal(job.Status)
+            ? DateTimeOffset.Parse(job.UpdatedUtc, CultureInfo.InvariantCulture) : null;
+        var record = new TrialRecord(job.JobId, proposalId.Value, intentDigest, baseline, null, assessmentIds, [],
+            completion?.AllWords ?? input.AllWords, input.Limits, job.Status, completedUtc,
+            completed ? TrialFreshness.ContentUnreadable : TrialFreshness.Incomplete)
+        {
+            Label = context.GetLabel(proposalId),
+            FreshnessReasons = completed ? ["content-unreadable"] : null,
+            Sample = TrialSampleKind.IsWorkingSet(input.Sample) ? TrialSampleKind.WorkingSet
+                : input.Affected is not null ? TrialSampleKind.Affected : TrialSampleKind.Stratified,
+            Affected = input.Affected,
+            Build = completion?.Build,
+            DroppedGrammar = completion?.DroppedGrammar,
+        };
+        return new TrialRead(record, null);
     }
 
     private static TrialRead? TryBuildRecord(TrialCandidate candidate, TrialReadContext context,

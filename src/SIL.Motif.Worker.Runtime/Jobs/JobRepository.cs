@@ -39,7 +39,7 @@ public sealed class JobRepository
 
     private JobRecord Create(JobRecord requested, IReadOnlyList<string>? requiredAssessments,
         CanonicalId? proposalId, string? draftName, ProjectParseLease? admission,
-        string? expectedDraftJson, string? expectedIntentDigest, InCommandClaim? claim)
+        string? expectedDraftJson, string? expectedIntentDigest, InCommandClaim? claim, Action? beforeInsert = null)
     {
         var record = Normalize(requested);
         using var connection = _database.OpenConnection();
@@ -58,6 +58,7 @@ public sealed class JobRepository
             if (proposalId is { } id && !ProposalStillThere(connection, transaction, id, draftName,
                     expectedDraftJson, expectedIntentDigest))
                 throw new TrialProposalGoneException(id.Value, draftName);
+            beforeInsert?.Invoke();
             Insert(connection, transaction, record);
             if (claim is not null) record = ClaimInserted(connection, transaction, record, claim);
             transaction.Commit();
@@ -156,13 +157,15 @@ public sealed class JobRepository
     }
 
     public JobRecord Create(string jobId, string projectKey, string kind, string inputJson, string createdUtc,
-        string? lineageId = null) => Create(new JobRecord(jobId, projectKey, kind, JobStatus.Queued, 1, inputJson,
-            null, createdUtc, createdUtc, null, lineageId));
+        string? lineageId = null, Action? beforeInsert = null) => Create(new JobRecord(jobId, projectKey, kind,
+            JobStatus.Queued, 1, inputJson, null, createdUtc, createdUtc, null, lineageId),
+            null, null, null, null, null, null, null, beforeInsert);
 
     /// <summary>Creates a job already claimed by the command that will run it.</summary>
     internal JobRecord CreateClaimed(string projectKey, string kind, string inputJson, string createdUtc,
-        InCommandClaim claim) => Create(new JobRecord(claim.JobId, projectKey, kind, JobStatus.Queued, 1, inputJson,
-            null, createdUtc, createdUtc, null, null), null, null, null, null, null, null, claim);
+        InCommandClaim claim, Action? beforeInsert = null) => Create(new JobRecord(claim.JobId, projectKey, kind,
+            JobStatus.Queued, 1, inputJson, null, createdUtc, createdUtc, null, null),
+            null, null, null, null, null, null, claim, beforeInsert);
 
     internal JobRecord CreateWithAssessments(string jobId, string projectKey, string kind, string inputJson,
         string createdUtc, IReadOnlyList<string> requiredAssessments) =>
@@ -177,10 +180,10 @@ public sealed class JobRepository
     internal JobRecord CreateTrial(string jobId, string projectKey, string inputJson, string createdUtc,
         IReadOnlyList<string>? requiredAssessments, CanonicalId proposalId, string? draftName,
         ProjectParseLease? admission = null, string? expectedDraftJson = null, string? expectedIntentDigest = null,
-        InCommandClaim? claim = null) => Create(
+        InCommandClaim? claim = null, Action? beforeInsert = null) => Create(
             new JobRecord(jobId, projectKey, TrialJobHandler.TrialKind, JobStatus.Queued, 1, inputJson, null,
                 createdUtc, createdUtc, null, null), requiredAssessments, proposalId, draftName, admission,
-            expectedDraftJson, expectedIntentDigest, claim);
+            expectedDraftJson, expectedIntentDigest, claim, beforeInsert);
 
     private static bool ProposalStillThere(SqliteConnection connection, SqliteTransaction transaction,
         CanonicalId proposalId, string? draftName, string? expectedDraftJson, string? expectedIntentDigest)
@@ -206,7 +209,7 @@ public sealed class JobRepository
     public JobRecord RecordInterrupted(string jobId, string projectKey, string kind, string inputJson,
         string resultJson, string createdUtc, JobStatus status, CanonicalId? proposalId = null,
         string? draftName = null, string? expectedDraftJson = null, string? expectedIntentDigest = null,
-        JobFailureCategory? failureCategory = null)
+        JobFailureCategory? failureCategory = null, Action? beforeInsert = null)
     {
         if (status is not (JobStatus.StoppedByBudget or JobStatus.Cancelled or JobStatus.Failed))
             throw new ArgumentOutOfRangeException(nameof(status));
@@ -223,6 +226,7 @@ public sealed class JobRepository
         if (proposalId is { } id && !ProposalStillThere(connection, transaction, id, draftName,
                 expectedDraftJson, expectedIntentDigest))
             throw new TrialProposalGoneException(id.Value, draftName);
+        beforeInsert?.Invoke();
         Insert(connection, transaction, record);
         transaction.Commit();
         return record;
@@ -985,12 +989,15 @@ public sealed class JobRepository
         }
         BeforeAssessmentBindingRepository.Prune(connection, transaction);
         transaction.Commit();
-        var removed = candidates.Select(candidate => candidate.JobId).ToHashSet(StringComparer.Ordinal);
         foreach (var candidate in candidates)
             SIL.Motif.Host.PanGloss.PanGlossInvocationStore.Remove(candidate.JobId, candidate.ProjectKey);
-        JobWordLists.RemoveUnreferenced(_database,
-            all.Where(record => !removed.Contains(record.JobId)).Select(record => record.InputJson),
-            _clock.GetUtcNow().UtcDateTime);
+        // Under the write lock, so no job can be stored between reading which files are named and deleting the rest.
+        using (var sweep = connection.BeginTransaction())
+        {
+            JobWordLists.RemoveUnreferenced(_database, ReadAll(connection, sweep).Select(record => record.InputJson),
+                _clock.GetUtcNow().UtcDateTime);
+            sweep.Commit();
+        }
         return count;
     }
 
@@ -1137,13 +1144,7 @@ public sealed class JobRepository
             if (input.RootElement.ValueKind != JsonValueKind.Object) return (null, null);
             var sample = input.RootElement.TryGetProperty("sample", out var kind) && kind.ValueKind == JsonValueKind.String
                 ? kind.GetString() : null;
-            if (!input.RootElement.TryGetProperty("proposalJson", out var text) || text.ValueKind != JsonValueKind.String)
-                return (null, sample);
-            using var proposal = JsonDocument.Parse(text.GetString()!);
-            var id = proposal.RootElement.ValueKind == JsonValueKind.Object &&
-                proposal.RootElement.TryGetProperty("proposalId", out var proposalId) && proposalId.ValueKind == JsonValueKind.String
-                    ? proposalId.GetString() : null;
-            return (id, sample);
+            return (ProposalRevisionReference.ProposalIdOf(record.InputJson), sample);
         }
         catch (JsonException) { return (null, null); }
     }

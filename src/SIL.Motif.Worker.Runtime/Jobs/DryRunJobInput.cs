@@ -1,10 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using SIL.Motif.Contract;
-using SIL.Motif.Contract.Model;
-using SIL.Motif.Contract.Parsing;
-using SIL.Motif.Runner.DryRun;
-using SIL.Motif.Worker.Store;
+using SIL.Motif.Host.Store;
 
 namespace SIL.Motif.Worker.Jobs;
 
@@ -79,20 +76,9 @@ public sealed record DryRunJobInput(
         !string.IsNullOrWhiteSpace(reference.ProposalId) && !string.IsNullOrWhiteSpace(reference.IntentDigest) &&
         !string.IsNullOrWhiteSpace(reference.ContentSha256);
 
-    /// <summary>Reads the named Proposal and prerequisites from the store.</summary>
-    /// <exception cref="ProposalRevisionUnavailableException">The store no longer holds that content.</exception>
-    public DryRunContent Load(IProposalRepository proposals) =>
-        new(Proposal.Load(proposals), Prerequisites.Select(item => item.Load(proposals)).ToArray());
-}
-
-/// <summary>The exact Proposal content a Dry Run measures, held in memory only.</summary>
-public sealed record DryRunContent(FrozenProposalRevision Proposal,
-    IReadOnlyList<FrozenProposalRevision> Prerequisites)
-{
-    public PrerequisiteExecutionPlan BuildExecutionPlan(IReadOnlyCollection<Guid> appliedProposalIds)
-    {
-        var requested = Proposal.Validate();
-        var frozen = Prerequisites.Select(item => item.Validate()).ToArray();
-        return PrerequisiteExecutionPlan.CreateFromFrozen(requested, frozen, appliedProposalIds);
-    }
+    /// <summary>Reads the named Proposal and prerequisites.</summary>
+    /// <exception cref="ProposalContentUnavailableException">Their content is missing or damaged.</exception>
+    public JobProposalContent Load(MotifDatabase database) =>
+        new(ProposalContentStore.Read(database, Proposal),
+            Prerequisites.Select(item => ProposalContentStore.Read(database, item)).ToArray());
 }

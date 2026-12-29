@@ -113,7 +113,7 @@ public sealed class SparseTrialDeltaStorageTests : IDisposable
             operations = Array.Empty<object>(),
         });
         var caseKeys = planned.Select(p => p.CaseKey).ToArray();
-        var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
+        var input = new TrialJobInput(StoredProposalRevision.Content(_database, proposalJson), null, ReviewInputs: reference)
         {
             BaselineAssessmentIds = ["before-0"],
             ReviewCounterSemantics = 1,
@@ -270,7 +270,7 @@ public sealed class SparseTrialDeltaStorageTests : IDisposable
         });
 
         var proposalJson = JsonSerializer.Serialize(new { contractVersions = new Dictionary<string, string>(), proposalId = _proposal.Value, operations = Array.Empty<object>() });
-        var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
+        var input = new TrialJobInput(StoredProposalRevision.Content(_database, proposalJson), null, ReviewInputs: reference)
         {
             ReviewCounterSemantics = 1,
             ReviewBaselines =
@@ -410,7 +410,7 @@ public sealed class SparseTrialDeltaStorageTests : IDisposable
         assessments.Record(NewAssessment("a-fr", "b-fr", baselineJson, scope, selection, inv with { InvocationId = "inv/p6" }, frWords));
 
         var proposalJson = JsonSerializer.Serialize(new { contractVersions = new Dictionary<string, string>(), proposalId = _proposal.Value, operations = Array.Empty<object>() });
-        var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
+        var input = new TrialJobInput(StoredProposalRevision.Content(_database, proposalJson), null, ReviewInputs: reference)
         {
             BaselineAssessmentIds = ["b-en-cov", "b-en-corr", "b-fr"],
             ReviewBaselines = [new ReviewBaselinePartition("en", ["en-bank"], ["b-en-cov", "b-en-corr"]), new ReviewBaselinePartition("fr", ["fr-bank"], ["b-fr"])],
@@ -514,7 +514,7 @@ public sealed class SparseTrialDeltaStorageTests : IDisposable
 
         async Task<ReviewReportId> Publish(string jobId, IReadOnlyList<string>? expectedCapped)
         {
-            var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
+            var input = new TrialJobInput(StoredProposalRevision.Content(_database, proposalJson), null, ReviewInputs: reference)
             {
                 BaselineAssessmentIds = ["nows-before"],
                 ReviewCounterSemantics = 1,

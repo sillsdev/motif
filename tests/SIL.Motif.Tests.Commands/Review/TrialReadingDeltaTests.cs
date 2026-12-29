@@ -1489,7 +1489,7 @@ public sealed partial class TrialReadingDeltaTests(
             var reference = ReviewInputArtifacts.Store(database, new ReviewInputArtifact(
                 new FrozenReviewInputs(projectKey, proposalId, "scope", "manifest", null, [], [], planned) { ParserDigest = parserSha },
                 new Dictionary<string, byte[]>()) { Baseline = stored });
-            var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
+            var input = new TrialJobInput(StoredProposalRevision.Content(database, proposalJson), null, ReviewInputs: reference)
             {
                 BaselineAssessmentIds = ["scr-before"],
                 ReviewCounterSemantics = 1,
@@ -1572,7 +1572,7 @@ public sealed partial class TrialReadingDeltaTests(
             var reference = ReviewInputArtifacts.Store(database, new ReviewInputArtifact(
                 new FrozenReviewInputs(projectKey, proposalId, "scope", "manifest", null, [], [], planned) { ParserDigest = parserSha },
                 new Dictionary<string, byte[]>()) { Baseline = stored });
-            var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
+            var input = new TrialJobInput(StoredProposalRevision.Content(database, proposalJson), null, ReviewInputs: reference)
             {
                 BaselineAssessmentIds = ["int-before"],
                 ReviewCounterSemantics = 1,
@@ -1647,7 +1647,7 @@ public sealed partial class TrialReadingDeltaTests(
             var reference = ReviewInputArtifacts.Store(database, new ReviewInputArtifact(
                 new FrozenReviewInputs(projectKey, proposalId, "scope", "manifest", null, [], [], planned) { ParserDigest = parserSha },
                 new Dictionary<string, byte[]>()) { Baseline = stored });
-            var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
+            var input = new TrialJobInput(StoredProposalRevision.Content(database, proposalJson), null, ReviewInputs: reference)
             {
                 BaselineAssessmentIds = ["nar-before"],
                 ReviewCounterSemantics = 1,
@@ -1731,7 +1731,7 @@ public sealed partial class TrialReadingDeltaTests(
             var reference = ReviewInputArtifacts.Store(database, new ReviewInputArtifact(
                 new FrozenReviewInputs(projectKey, proposalId, "scope", "manifest", null, [], [], planned) { ParserDigest = parserSha },
                 new Dictionary<string, byte[]>()) { Baseline = stored });
-            var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
+            var input = new TrialJobInput(StoredProposalRevision.Content(database, proposalJson), null, ReviewInputs: reference)
             {
                 BaselineAssessmentIds = [$"lc-b-{evictDetail}"],
                 ReviewCounterSemantics = 1,
@@ -1830,7 +1830,7 @@ public sealed partial class TrialReadingDeltaTests(
             var reference = ReviewInputArtifacts.Store(database, new ReviewInputArtifact(
                 new FrozenReviewInputs(projectKey, proposalId, "scope", "manifest", null, [], [], planned) { ParserDigest = parserSha },
                 new Dictionary<string, byte[]>()) { Baseline = stored });
-            var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
+            var input = new TrialJobInput(StoredProposalRevision.Content(database, proposalJson), null, ReviewInputs: reference)
             {
                 BaselineAssessmentIds = ["nfc-b"],
                 ReviewCounterSemantics = 1,
@@ -1907,7 +1907,7 @@ public sealed partial class TrialReadingDeltaTests(
             var reference = ReviewInputArtifacts.Store(database, new ReviewInputArtifact(
                 new FrozenReviewInputs(projectKey, proposalId, "scope", "manifest", null, [], [], planned) { ParserDigest = parserSha },
                 new Dictionary<string, byte[]>()) { Baseline = stored });
-            var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
+            var input = new TrialJobInput(StoredProposalRevision.Content(database, proposalJson), null, ReviewInputs: reference)
             {
                 BaselineAssessmentIds = ["inv-b"],
                 ReviewCounterSemantics = 1,
@@ -1996,7 +1996,7 @@ public sealed partial class TrialReadingDeltaTests(
             var reference = ReviewInputArtifacts.Store(database, new ReviewInputArtifact(
                 new FrozenReviewInputs(projectKey, proposalId, "scope", "manifest", null, [], [], planned) { ParserDigest = parserSha },
                 new Dictionary<string, byte[]>()) { Baseline = stored });
-            var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
+            var input = new TrialJobInput(StoredProposalRevision.Content(database, proposalJson), null, ReviewInputs: reference)
             {
                 BaselineAssessmentIds = [$"sme-b-{suffix}"],
                 ReviewCounterSemantics = 1,
@@ -2098,7 +2098,7 @@ public sealed partial class TrialReadingDeltaTests(
             var reference = ReviewInputArtifacts.Store(database, new ReviewInputArtifact(
                 new FrozenReviewInputs(projectKey, proposalId, "scope", "manifest", null, [], [], planned) { ParserDigest = parserSha },
                 new Dictionary<string, byte[]>()) { Baseline = stored });
-            var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
+            var input = new TrialJobInput(StoredProposalRevision.Content(database, proposalJson), null, ReviewInputs: reference)
             {
                 BaselineAssessmentIds = ["sme-orig-b"],
                 ReviewCounterSemantics = 1,
@@ -2191,7 +2191,7 @@ public sealed partial class TrialReadingDeltaTests(
             var reference = ReviewInputArtifacts.Store(database, new ReviewInputArtifact(
                 new FrozenReviewInputs(projectKey, proposalId, "scope", "manifest", null, [], [], planned) { ParserDigest = parserSha },
                 new Dictionary<string, byte[]>()) { Baseline = stored });
-            var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
+            var input = new TrialJobInput(StoredProposalRevision.Content(database, proposalJson), null, ReviewInputs: reference)
             {
                 BaselineAssessmentIds = ["ulc-b"],
                 ReviewCounterSemantics = 1,

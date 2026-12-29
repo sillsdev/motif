@@ -25,8 +25,8 @@ internal static class TrialJobPins
         if (baseline is null) return null;
         if (embedded is null)
         {
-            var proposal = ProposalJsonParser.Parse(input.ProposalJson);
-            embedded = (proposal.ProposalId.Value, IntentDigest.Compute(proposal));
+            if (input.Proposal is not { } tried) return null;
+            embedded = (tried.ProposalId, tried.IntentDigest);
         }
         var digest = "sha256:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(job.InputJson + "\n" + job.ResultJson)));
         var before = (input.BaselineAssessmentIds ?? []).Concat(input.ReviewBaselines?.SelectMany(part => part.AssessmentIds) ?? [])

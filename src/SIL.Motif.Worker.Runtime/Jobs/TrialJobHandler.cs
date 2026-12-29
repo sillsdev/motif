@@ -48,8 +48,9 @@ public sealed record FrozenDefaultSelection(
 /// Trial and read back by <see cref="TrialJobHandler"/> — the two never share the proposal JSON any other
 /// way, since they run in different processes.
 /// </summary>
-/// <param name="ProposalJson">
-/// The frozen canonical semantic content of a finalized revision or mutable Draft.
+/// <param name="Proposal">
+/// The Proposal content to try, named; its content is read through <see cref="Load"/>. Null only in the input of an
+/// older build, which cannot be run or read.
 /// </param>
 /// <param name="Scope">The declared Assessment scope to use, or <c>null</c> for the project's default.</param>
 /// <param name="Limits">Optional per-word limits copied from the earlier Assessment being compared.</param>
@@ -58,11 +59,11 @@ public sealed record FrozenDefaultSelection(
 /// input past its structured JSON bound.
 /// </param>
 public sealed record TrialJobInput(
-    [property: JsonPropertyName("proposalJson")] string ProposalJson,
+    [property: JsonPropertyName("proposal")] ProposalRevisionReference? Proposal,
     [property: JsonPropertyName("scope")] string? Scope,
     [property: JsonPropertyName("words")] IReadOnlyList<string>? Words = null,
     [property: JsonPropertyName("allWords")] bool AllWords = false,
-    [property: JsonPropertyName("prerequisites")] IReadOnlyList<FrozenProposalRevision>? Prerequisites = null,
+    [property: JsonPropertyName("prerequisites")] IReadOnlyList<ProposalRevisionReference>? Prerequisites = null,
     [property: JsonPropertyName("limits")] TrialLimits? Limits = null,
     [property: JsonPropertyName("baselineAssessmentIds")] IReadOnlyList<string>? BaselineAssessmentIds = null,
     [property: JsonPropertyName("negativeWords")] IReadOnlyList<string>? NegativeWords = null,
@@ -160,6 +161,17 @@ public sealed record TrialJobInput(
     public static TrialJobInput Parse(string inputJson) =>
         JsonSerializer.Deserialize<TrialJobInput>(inputJson, MotifJson.CreateOptions())
         ?? throw new InvalidOperationException("A Trial job's input could not be read.");
+
+    /// <summary>The Proposal tried, by its digests, without reading its content.</summary>
+    /// <exception cref="ProposalContentUnavailableException">An older build queued the Trial.</exception>
+    public ProposalRevisionReference RequireProposal() =>
+        Proposal ?? throw ProposalContentUnavailableException.AnotherBuild();
+
+    /// <summary>Reads the Proposal content and prerequisites the Trial was queued with.</summary>
+    /// <exception cref="ProposalContentUnavailableException">Their content is missing or damaged.</exception>
+    public JobProposalContent Load(MotifDatabase database) =>
+        new(ProposalContentStore.Read(database, RequireProposal()),
+            (Prerequisites ?? []).Select(item => ProposalContentStore.Read(database, item)).ToArray());
 }
 
 /// <summary>Identifies the words and parser for one observed Baseline batch dispatch.</summary>
@@ -496,7 +508,17 @@ internal sealed class TrialJobHandler
             throw new InvalidOperationException("The Trial's captured review Baseline is no longer current.");
         if (review is not null) review.BaselinePath = baseline.FwDataPath;
         progress.Total = review?.Inputs.Cases.Count ?? input.Words?.Count ?? 0;
-        var proposal = ProposalJsonParser.Parse(input.ProposalJson);
+        JobProposalContent content;
+        try
+        {
+            content = input.Load(claim.Database);
+        }
+        catch (ProposalContentUnavailableException exception)
+        {
+            return new JobOutcome(JobStatus.Failed, JobFailureCategory.Semantic,
+                JsonSerializer.Serialize(new { code = exception.Code, detail = exception.Message }));
+        }
+        var proposal = content.Proposal.Validate();
         var scopeConfiguration = reviewArtifact?.Scope ?? ResolveScope(_configuration.Read(project), input.Scope);
         var assessor = _assessors.Resolve(scopeConfiguration.Assessor);
         var lane = _lanes.GetOrCreate(workspaceKey);
@@ -513,7 +535,7 @@ internal sealed class TrialJobHandler
         try
         {
             var words = input.WordList is { } list ? JobWordLists.Read(claim.Database, list) : input.Words;
-            candidate = await RunCandidateAsync(claim, lane, proposal, input.Prerequisites ?? [],
+            candidate = await RunCandidateAsync(claim, lane, proposal, content.Prerequisites,
                 scopeConfiguration, words, input.AllWords, input.Limits, baseline.Token, baseline.FwDataPath,
                 input.BaselineAssessmentIds, scratchRoot,
                 reviewArtifact is null ? null : ReviewInputPartitions.Create(reviewArtifact.Inputs),

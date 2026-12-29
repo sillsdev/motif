@@ -136,7 +136,7 @@ public static class JobWordLists
             if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) continue;
             if (nowUtc - File.GetLastWriteTimeUtc(path) < UnreferencedGrace) continue;
             var name = Path.GetFileName(path);
-            if (name.EndsWith(Suffix, StringComparison.Ordinal) || name.EndsWith(".words.json", StringComparison.Ordinal))
+            if (IsNamedByDigest(name))
             {
                 var sha256 = name.Split('.')[0];
                 candidates.Add((path, sha256));
@@ -186,12 +186,16 @@ public static class JobWordLists
             if (nowUtc - File.GetLastWriteTimeUtc(path) < UnreferencedGrace) continue;
             var name = Path.GetFileName(path);
             var sha256 = name.Split('.')[0];
-            if ((name.EndsWith(Suffix, StringComparison.Ordinal) || name.EndsWith(".words.json", StringComparison.Ordinal)) &&
+            if (IsNamedByDigest(name) &&
                 inputs.Any(input => input.Contains(sha256, StringComparison.Ordinal)))
                 continue;
             yield return path;
         }
     }
+
+    // The files a job input names by digest; anything else old in the folder is leftover.
+    private static bool IsNamedByDigest(string name) => name.EndsWith(Suffix, StringComparison.Ordinal) ||
+        name.EndsWith(".words.json", StringComparison.Ordinal) || ProposalContentStore.Owns(name);
 
     // One folder per store, because several projects' stores may share a parent folder.
     private static string DirectoryOf(MotifDatabase database) =>

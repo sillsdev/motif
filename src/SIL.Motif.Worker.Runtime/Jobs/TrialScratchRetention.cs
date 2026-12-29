@@ -53,8 +53,8 @@ internal static class TrialScratchRetention
     {
         try
         {
-            var id = ProposalJsonParser.Parse(TrialJobInput.Parse(job.InputJson).ProposalJson).ProposalId.Value;
-            return proposals.TryGetValue(id, out var status) && status != ProposalLifecycle.ToWire(ProposalStatus.Applied);
+            var id = ProposalRevisionReference.ProposalIdOf(job.InputJson);
+            return id is null || proposals.TryGetValue(id, out var status) && status != ProposalLifecycle.ToWire(ProposalStatus.Applied);
         }
         catch (Exception exception) when (exception is JsonException or InvalidDataException or
             ArgumentException or InvalidOperationException or ContractParseException) { return true; }
@@ -69,15 +69,8 @@ internal static class TrialScratchRetention
         command.Parameters.AddWithValue("$kind", TrialJobHandler.TrialKind);
         using var reader = command.ExecuteReader();
         while (reader.Read())
-        {
-            try
-            {
-                var input = TrialJobInput.Parse(reader.GetString(1));
-                if (ProposalJsonParser.Parse(input.ProposalJson).ProposalId == proposalId) jobs.Add(reader.GetString(0));
-            }
-            catch (Exception exception) when (exception is JsonException or InvalidDataException or
-                ArgumentException or InvalidOperationException or ContractParseException) { }
-        }
+            if (ProposalRevisionReference.ProposalIdOf(reader.GetString(1)) == proposalId.Value)
+                jobs.Add(reader.GetString(0));
         return jobs;
     }
 

@@ -241,6 +241,9 @@ public static class ProposalDifferenceCommands
             if (trial.Status != JobStatus.Completed)
                 return Refuse("difference.trial-incomplete", FailureReason.Refused,
                     "The Trial did not complete. Trial the Proposal again before comparing it.");
+            if (trial.Freshness == TrialFreshness.ContentUnreadable)
+                return CommandOutcome<ProposalDifferenceResponse>.Refused(
+                    Trials.ContentUnreadableRefusal(project.FullFwDataPath, request.ProposalId));
 
             var saved = new ProposalDifferenceRepository(database);
             var existing = saved.FindFor(request.ProposalId, textId.ToString("D"), reference);

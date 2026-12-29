@@ -40,7 +40,7 @@ A finished Trial in the copy keeps its record but not its private project copy o
 
 The copy drops retained invocations, which name the original's Baseline folders. Assessments the original keeps only for them may be pruned by a later save in the copy. Saved assessment run files are shared with the original and belong to it: when the original drops a run, the copy keeps its rows but loses that run's detail.
 
-Folders beside the store (`<store>.trial-exports`, `.review-*`, `.job-inputs`), backups and restore points are not copied, so detail or evidence that lived only there is not available in the copy.
+Of the folders beside the store, only the Proposal content that the copied completed Trials name is copied, from `<store>.job-inputs` into the copy's own; without it those Trials could not be compared or applied in the copy. The other files there, `<store>.trial-exports`, `.review-*`, backups and restore points are not copied, so detail or evidence that lived only there is not available in the copy.
 
 The copy refuses, and writes nothing, when the source has no store (`store.backup-no-store`), a newer Motif wrote it (`store.other-version`), or the disk has too little room (`project.copy-failed`). The project file is placed last, so a copy stopped half way is not a project.
 

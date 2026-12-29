@@ -1104,7 +1104,7 @@ public sealed class ApplyPromotionGatingAndSweepTests
             baselineJson, "sha256:" + new string('b', 64), "sha256:" + new string('c', 64),
             GrammarSha, "model", "pipeline", 0,
             new AssessmentRecordMaterial.Words(afterObservations.Select(AssessedOf).ToArray(), null)));
-        var input = new TrialJobInput(proposal.ProposalJson!, null, ReviewInputs: reference)
+        var input = new TrialJobInput(StoredProposalRevision.Content(database, proposal.ProposalJson!), null, ReviewInputs: reference)
         {
             Build = TrialBuildIdentity.Running(PanGlossExecutable.TryLocate()),
             ExpectedCapped = startTimeExpectedCapped,

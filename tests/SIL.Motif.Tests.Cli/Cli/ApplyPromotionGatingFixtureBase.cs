@@ -140,7 +140,7 @@ public abstract class ApplyPromotionGatingFixtureBase
         var reference = ReviewInputArtifacts.Store(database,
             new ReviewInputArtifact(inputs, new Dictionary<string, byte[]>())
                 { Baseline = baseline, BaselineSidecarDigest = ProgressSourceIdentity.CaptureSidecars(saved.FwDataPath)!.Digest });
-        var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
+        var input = new TrialJobInput(StoredProposalRevision.Content(database, proposalJson), null, ReviewInputs: reference)
         { Build = TrialBuildIdentity.Running(PanGlossExecutable.TryLocate()), Sample = scenario == "working-set" ? TrialSampleKind.WorkingSet : scenario is "affected-green" or "screened-green" ? TrialSampleKind.Affected : null,
           Affected = scenario is "affected-green" or "screened-green"
               ? new TrialAffected("affected", TrialUniverse.Affected, 2, 10, "sha256:x", null, [],

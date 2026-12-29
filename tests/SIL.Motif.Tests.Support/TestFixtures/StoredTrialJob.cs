@@ -35,7 +35,7 @@ internal static class StoredTrialJob
         var proposal = new ProposalRepository(database).Get(CanonicalId.Parse(proposalId));
         var input = JsonSerializer.Serialize(new
         {
-            proposalJson = proposal.ProposalJson,
+            proposal = StoredProposalRevision.Content(database, proposal.ProposalJson!),
             scope = (string?)null,
             words = new[] { "test" },
             allWords,

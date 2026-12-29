@@ -345,7 +345,7 @@ public sealed class PendingChangeOccurrenceTests(
         Assert.True(queued.Succeeded, queued.Refusal?.Message);
         var job = new JobRepository(database).Get(queued.Value!.JobId)!;
         Assert.Equal(expected,
-            DryRunJobInput.Parse(job.InputJson).Load(new ProposalRepository(database)).Proposal.ProposalJson);
+            DryRunJobInput.Parse(job.InputJson).Load(database).Proposal.ProposalJson);
     }
 
     [Fact]
@@ -381,7 +381,7 @@ public sealed class PendingChangeOccurrenceTests(
         using (var database = ProjectMotifDatabase.Open(project.Path))
         {
             var job = new JobRepository(database).Get(queued.Value!.JobId)!;
-            var frozen = DryRunJobInput.Parse(job.InputJson).Load(new ProposalRepository(database));
+            var frozen = DryRunJobInput.Parse(job.InputJson).Load(database);
             frozenProposalJson = frozen.Proposal.ProposalJson;
             using var proposal = JsonDocument.Parse(frozenProposalJson);
             operationId = proposal.RootElement.GetProperty("operations")[0].GetProperty("operationId")
@@ -399,7 +399,7 @@ public sealed class PendingChangeOccurrenceTests(
         {
             var queuedAfterEdit = new JobRepository(database).Get(queued.Value.JobId)!;
             Assert.Equal(frozenProposalJson, DryRunJobInput.Parse(queuedAfterEdit.InputJson)
-                .Load(new ProposalRepository(database)).Proposal.ProposalJson);
+                .Load(database).Proposal.ProposalJson);
         }
         var discarded = ProposalCommands.DiscardDraft(new DiscardDraftRequest(project.Path, ProductVersion,
             "edited-after-enqueue"), TestActors.Person);

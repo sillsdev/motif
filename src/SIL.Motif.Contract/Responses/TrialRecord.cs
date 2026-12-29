@@ -24,6 +24,8 @@ public enum TrialFreshness
     Historical,
     /// <summary>Some of the evidence required to check freshness is unavailable.</summary>
     Unknown,
+    /// <summary>The Proposal content the completed Trial names is missing, damaged or from another build.</summary>
+    ContentUnreadable,
 }
 
 /// <summary>How a Trial's words were chosen, as its receipt records it.</summary>
@@ -225,7 +227,8 @@ public sealed record TrialRecord(
     /// comparable; its <see cref="Standing"/> says it needs another try.
     /// </summary>
     [JsonIgnore]
-    public bool HasComparableNumbers => Status == JobStatus.Completed && Freshness != TrialFreshness.Incomplete &&
+    public bool HasComparableNumbers => Status == JobStatus.Completed &&
+        Freshness is not (TrialFreshness.Incomplete or TrialFreshness.ContentUnreadable) &&
         AssessmentIds.ContainsKey(AssessmentKinds.Coverage);
 }
 

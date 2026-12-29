@@ -7,7 +7,9 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Store;
 using SIL.Motif.Worker.Jobs;
-using SIL.Motif.Contract.Parsing;
+using SIL.Motif.Contract.Model;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Xunit;
 
 namespace SIL.Motif.Tests.Jobs;
@@ -58,39 +60,75 @@ public sealed class TrialDraftRevisionTests : IDisposable
     }
 
     [Fact]
-    public void AnEditedDraftIsRefusedByItsQueuedDryRunWhileItsTrialKeepsTheQueuedContent()
+    public void AnEditedDraftsQueuedDryRunAndTrialBothKeepTheQueuedContent()
     {
         var id = NewDraftWithOneGloss("frozen");
+        var (dryRun, trial) = QueuedInputs(id);
+
+        AddGloss("frozen", "another gloss");
+
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        Assert.Single(DryRunJobInput.Parse(dryRun).Load(database).Proposal.Validate().Operations);
+        Assert.Single(TrialJobInput.Parse(trial).Load(database).Proposal.Validate().Operations);
+    }
+
+    [Fact]
+    public void AnAnswerAddedAfterQueueingIsNotInWhatTheJobRuns()
+    {
+        var id = NewDraftWithOneGloss("answered");
+        string before;
+        using (var database = ProjectMotifDatabase.Open(_fwDataPath))
+            before = DraftDocument.CanonicalProposalJson(new ProposalRepository(database).GetDraft("answered"));
+        var (dryRun, trial) = QueuedInputs(id);
+
+        using var later = ProjectMotifDatabase.Open(_fwDataPath);
+        var proposals = new ProposalRepository(later);
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var draft = JsonSerializer.Deserialize<DraftDocument>(proposals.GetDraft("answered").ProposalJson!, options)!;
+        draft.ContractVersions["analysis"] = "1.0";
+        draft.Operations.Add(new DraftOperation
+        {
+            OperationId = CanonicalId.Mint("operation/").Value,
+            Kind = AnswerOperations.RecordKind,
+            Target = CanonicalId.Mint("lexSense/").Value,
+        });
+        proposals.SaveDraft("answered", JsonSerializer.Serialize(draft, options));
+
+        Assert.Equal(before, DryRunJobInput.Parse(dryRun).Load(later).Proposal.ProposalJson);
+        Assert.Equal(before, TrialJobInput.Parse(trial).Load(later).Proposal.ProposalJson);
+    }
+
+    [Fact]
+    public void AJobInputStaysTheSameSizeAsItsProposalGrows()
+    {
+        var id = NewDraftWithOneGloss("growing");
+        var small = QueuedInputs(id);
+        for (var index = 0; index < 20; index++) AddGloss("growing", "gloss " + index);
+
+        var large = QueuedInputs(id);
+
+        Assert.Equal(small.DryRun.Length, large.DryRun.Length);
+        Assert.Equal(WithoutTimes(small.Trial).Length, WithoutTimes(large.Trial).Length);
+        Assert.DoesNotContain("operations", large.DryRun + large.Trial, StringComparison.Ordinal);
+
+        // The measured seconds take more or fewer digits from one run to the next.
+        static string WithoutTimes(string trialInput)
+        {
+            var input = JsonNode.Parse(trialInput)!.AsObject();
+            input.Remove("cliPhases");
+            return input.ToJsonString();
+        }
+    }
+
+    private (string DryRun, string Trial) QueuedInputs(string id)
+    {
         var dryRun = JobCommands.EnqueueDryRun(new EnqueueDryRunRequest(_fwDataPath, ProductVersion, id));
         var trial = JobCommands.EnqueueTrial(new EnqueueTrialRequest(_fwDataPath, ProductVersion, id, Words: ["word"]));
         Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
         Assert.True(trial.Succeeded, trial.Refusal?.Message);
         using var database = ProjectMotifDatabase.Open(_fwDataPath);
         var jobs = new JobRepository(database);
-        var repository = new ProposalRepository(database);
-        var queued = DryRunJobInput.Parse(jobs.Get(dryRun.Value!.JobId)!.InputJson);
-        Assert.Single(queued.Load(repository).Proposal.Validate().Operations);
-
-        AddGloss("frozen", "another gloss");
-
-        var refused = Assert.Throws<ProposalRevisionUnavailableException>(() => queued.Load(repository));
-        Assert.Equal("draft.revision-conflict", refused.Code);
-        Assert.Contains("Queue it again", refused.Message, StringComparison.Ordinal);
-        var frozenTrial = ProposalJsonParser.Parse(TrialJobInput.Parse(jobs.Get(trial.Value!.JobId)!.InputJson).ProposalJson);
-        Assert.Single(frozenTrial.Operations);
-    }
-
-    [Fact]
-    public void ADryRunJobInputStaysTheSameSizeAsItsProposalGrows()
-    {
-        var id = NewDraftWithOneGloss("growing");
-        var small = QueuedDryRunInput(id);
-        for (var index = 0; index < 20; index++) AddGloss("growing", "gloss " + index);
-
-        var large = QueuedDryRunInput(id);
-
-        Assert.Equal(small.Length, large.Length);
-        Assert.DoesNotContain("operations", large, StringComparison.Ordinal);
+        return (jobs.Get(dryRun.Value!.JobId)!.InputJson, jobs.Get(trial.Value!.JobId)!.InputJson);
     }
 
     [Fact]
@@ -104,14 +142,6 @@ public sealed class TrialDraftRevisionTests : IDisposable
         var refused = Assert.Throws<InvalidDataException>(() => DryRunJobInput.Parse(older));
 
         Assert.Contains("Queue it again", refused.Message, StringComparison.Ordinal);
-    }
-
-    private string QueuedDryRunInput(string id)
-    {
-        var queued = JobCommands.EnqueueDryRun(new EnqueueDryRunRequest(_fwDataPath, ProductVersion, id));
-        Assert.True(queued.Succeeded, queued.Refusal?.Message);
-        using var database = ProjectMotifDatabase.Open(_fwDataPath);
-        return new JobRepository(database).Get(queued.Value!.JobId)!.InputJson;
     }
 
     private void AddGloss(string draftName, string gloss) =>

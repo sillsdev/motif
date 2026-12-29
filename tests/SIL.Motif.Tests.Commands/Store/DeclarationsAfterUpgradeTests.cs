@@ -28,11 +28,17 @@ public sealed class DeclarationsAfterUpgradeTests : IDisposable
 
     private void OpenCurrent() => MotifDatabase.OpenOwned(Store, Project, MotifSchema.CurrentSchema, new Version(1, 0)).Dispose();
 
+    // The shape an older build stored, which named the Proposal by its whole JSON.
     private static string Input(string proposalId, string[]? losses = null, string[]? gold = null, string[]? capped = null,
-        string[]? gain = null, string[]? open = null) => JsonSerializer.Serialize(
-            new TrialJobInput($$"""{"proposalId":"{{proposalId}}"}""", null)
+        string[]? gain = null, string[]? open = null)
+    {
+        var input = JsonSerializer.SerializeToNode(
+            new TrialJobInput(null, null)
             { ExpectedLosses = losses, ExpectedGoldDoubled = gold, ExpectedCapped = capped, ExpectedGain = gain, ExpectedOpen = open },
-            SIL.Motif.Contract.MotifJson.CreateOptions());
+            SIL.Motif.Contract.MotifJson.CreateOptions())!.AsObject();
+        input["proposalJson"] = $$"""{"proposalId":"{{proposalId}}"}""";
+        return input.ToJsonString();
+    }
 
     private static void Trial(SqliteConnection db, string jobId, string proposalId, string created, string input)
     {

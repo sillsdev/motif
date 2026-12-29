@@ -32,6 +32,8 @@ public static partial class RefusalCodes
     public const string TrialDeclaredSetsMismatch = "trial.declared-sets-mismatch";
     /// <summary>The Trial's frozen review inputs could not be captured or read.</summary>
     public const string TrialReviewInputUnavailable = "trial.review-input-unavailable";
+    /// <summary>A completed Trial's Proposal content is missing, damaged or from another build.</summary>
+    public const string TrialContentUnreadable = "trial.content-unreadable";
     /// <summary>A working-set Trial measured only a chosen word list, so it cannot gate, apply or be compared with a full Trial.</summary>
     public const string TrialWorkingSetNotAGate = "trial.working-set-not-a-gate";
     /// <summary>The exact inputs needed for a report-bound diagnostic trace are unavailable.</summary>
@@ -75,6 +77,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.TrialReceiptUnwritable, FailureReason.InvalidArgument),
         Spec(RefusalCodes.TrialReviewInputUnavailable, FailureReason.Refused),
         Spec(RefusalCodes.TrialWorkingSetNotAGate, FailureReason.Refused),
+        Spec(RefusalCodes.TrialContentUnreadable, FailureReason.Refused),
         Spec(RefusalCodes.TrialTraceUnavailable, FailureReason.Refused),
         Spec(RefusalCodes.TrialUpdateInProgress, FailureReason.Busy),
         Spec(RefusalCodes.TrialBaselineUnavailable, FailureReason.Refused),
