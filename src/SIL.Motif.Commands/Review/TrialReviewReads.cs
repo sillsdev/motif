@@ -128,12 +128,7 @@ public static class TrialReviewReads
         string projectPath, string productVersion, string proposal, string job, string? parserPath = null) =>
         ReadJob(projectPath, productVersion, proposal, job, parserPath, withAlerts: false, static step => step());
 
-    /// <summary>
-    /// <see cref="ReadJob(string, string, string, string, string?)"/>, with the Trial's Alerts beside the result when
-    /// <paramref name="withAlerts"/> is set. The Alerts are read first: their evidence is decoded before anything holds a
-    /// loaded project, and the load they open then serves the rest of the answer. <paramref name="storeStep"/> runs each
-    /// part that opens the store, so a caller can retry a busy one without reading the Alerts again.
-    /// </summary>
+    // The Alerts are read first, so their evidence is decoded before a project is held. Only the store steps are retried.
     private static CommandOutcome<TrialReviewResult> ReadJob(
         string projectPath, string productVersion, string proposal, string job, string? parserPath, bool withAlerts,
         Func<Func<CommandOutcome<TrialReviewResult>>, CommandOutcome<TrialReviewResult>> storeStep)
