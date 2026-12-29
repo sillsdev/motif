@@ -67,7 +67,8 @@ public sealed class ReviewMergeGapTests : IDisposable
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
             _cache.ServiceLocator.GetInstance<ILexSenseRepository>().GetObject(sense)
                 .GeneralNote.set_String(_cache.DefaultAnalWs, "someone else wrote this"));
-        var ex = Record.Exception(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "gap", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
+        var ex = Record.Exception(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "gap", "", SIL.Motif.Contract.Requests.ApplyModes.Person,
+            dryRunEffects: dryRun.ExpectedEffects));
         Assert.True(ex is PreconditionRefusal, ex?.ToString() ?? "applied with no refusal");
         Assert.Equal(PreconditionKind.FootprintDrift, ((PreconditionRefusal)ex!).Kind);
     }
@@ -88,7 +89,8 @@ public sealed class ReviewMergeGapTests : IDisposable
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
             _cache.ServiceLocator.GetInstance<ILexSenseRepository>().GetObject(sense)
                 .GrammarNote.set_String(_cache.DefaultAnalWs, "someone else wrote this"));
-        var refusal = Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "gap", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
+        var refusal = Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "gap", "", SIL.Motif.Contract.Requests.ApplyModes.Person,
+            dryRunEffects: dryRun.ExpectedEffects));
         Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
     }
 }

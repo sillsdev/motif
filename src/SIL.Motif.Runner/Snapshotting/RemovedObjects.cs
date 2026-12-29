@@ -13,7 +13,7 @@ namespace SIL.Motif.Runner.Snapshotting;
 
 /// <summary>
 /// The objects the open unit of work has removed from the project, LibLCM's own cleanup included, and which of them a
-/// Dry Run listed (ADR 0051 D7). The Dry Run and Apply both read them here.
+/// Dry Run listed (ADR 0051). The Dry Run and Apply both read them here.
 /// </summary>
 /// <remarks>
 /// LibLCM records every deletion in its open unit of work but has no public way to read them, so this reads that record

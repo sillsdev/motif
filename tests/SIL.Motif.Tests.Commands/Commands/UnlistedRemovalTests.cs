@@ -18,7 +18,7 @@ using DryRunModel = SIL.Motif.Model.DryRun.DryRun;
 
 namespace SIL.Motif.Tests.Commands;
 
-/// <summary>Apply removes nothing its Dry Run did not list or the Proposal did not delete by name (ADR 0051 D7).</summary>
+/// <summary>Apply removes nothing its Dry Run did not list or the Proposal did not delete by name (ADR 0051).</summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class UnlistedRemovalTests(PristineProjectFixture pristine) : IDisposable
 {

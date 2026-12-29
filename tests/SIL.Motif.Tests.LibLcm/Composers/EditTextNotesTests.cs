@@ -82,7 +82,8 @@ public sealed class EditTextNotesTests : IDisposable
         var dry = ScratchDryRun.Of(_cache, proposal);
         Assert.Equal(3, dry.ExpectedEffects.Count);
         Assert.Equal(["deferred: source review pending", "second"], NoteTexts(Segments[0]));
-        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
+        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person,
+            dryRunEffects: dry.ExpectedEffects);
         Assert.Equal(["misspelling of alfa"], NoteTexts(Segments[0]));
         Assert.Equal(firstNoteId, Segments[0].NotesOS[0].Guid);
         Assert.Equal(["proper name"], NoteTexts(Segments[1]));
@@ -164,7 +165,8 @@ public sealed class EditTextNotesTests : IDisposable
         var fresh = Proposal(EditTextNotesComposer.Build(_cache,
             Intent(new { edits = new[] { new { text = "Tracking", segment = 1, note = "x" } } })));
         var dry = ScratchDryRun.Of(_cache, fresh);
-        ProposalApplier.Apply(_cache, fresh, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
+        ProposalApplier.Apply(_cache, fresh, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person,
+            dryRunEffects: dry.ExpectedEffects);
         Assert.Single(Segments[0].NotesOS);
         Assert.Equal(["x"], NoteTexts(Segments[0]));
     }

@@ -688,6 +688,7 @@ public sealed class ApplyProposalTests(
         var (path, pending) = await TriedPendingChange("unlisted-removal");
         Assert.True(DraftRationale.Finalize(new FinalizeRequest(path, ProductVersion,
             PendingChanges.DraftName, pending.Revision)).Succeeded);
+        Assert.True(DryRunJobRunner.Run(path, ProductVersion, pending.DraftId!).Succeeded);
         var bytes = File.ReadAllBytes(path);
         var refusals = new List<Refusal>();
         SIL.Motif.Runner.Apply.ProposalApplier.BeforeRemovalCheckForTest.Value = cache =>

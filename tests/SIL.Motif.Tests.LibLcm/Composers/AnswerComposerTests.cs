@@ -153,7 +153,7 @@ public sealed class AnswerComposerTests : IDisposable
         Apply(Build(Change("sita"), Intent("approve"), assistant: false).Operations);
         var objects = _cache.ServiceLocator.GetInstance<ICmObjectRepository>().Count;
 
-        // Apply refuses any removal by an Answer, so this Apply also shows the Answer removes nothing.
+        // An Answer that removed anything would stop this Apply, so it also shows the Answer removes nothing.
         Apply(Build(Change("sita"), Intent("disapprove", "the gloss is wrong"), assistant: false).Operations);
 
         Assert.True(_cache.ServiceLocator.GetInstance<ICmObjectRepository>().Count >= objects);
