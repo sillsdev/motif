@@ -1,0 +1,1 @@
+- Unified published Dry Run envelope, `ExpectedEffect`, and `BoundDryRunAnchor` encoding, decoding, digest binding verification, and `wordsInNoText` preview extraction into `PublishedDryRunCodec`, dropping the duplicate hand-rolled JSON readers, case-insensitive anchor mapping, and SQLite dual-casing `OR json_extract` clause (Part of #2470).

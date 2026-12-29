@@ -774,7 +774,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         Assert.Equal(dryRunInput.SourceBaseline, completion.SourceBaseline);
         Assert.True(baselineBeforeDryRun.HasSameSemanticIdentity(completion.BaselineToken));
         Assert.Contains(completion.Freshness, new[] { "current", "currentness-not-checked" });
-        var publishedDryRun = JobCommands.ParsePublishedDryRun(job.DryRunJson!);
+        var publishedDryRun = PublishedDryRunCodec.ReadPublished(job.DryRunJson!);
         var boundAnchor = ReadFinalizedAnchor(proposal.ProposalId);
         Assert.Equal(boundAnchor, publishedDryRun.Anchor);
         Assert.Equal(boundAnchor.IntentDigest, publishedDryRun.IntentDigest);
@@ -787,19 +787,16 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         // UnexpectedGrammarEffectInBoundDryRunDisablesJudgmentExemption
         var originalDryRunJson = job.DryRunJson!;
         var originalResultJson = job.ResultJson!;
-        var originalAnchorJson = JsonSerializer.Serialize(boundAnchor);
+        var originalAnchorJson = PublishedDryRunCodec.WriteAnchor(boundAnchor);
         var injectedEffect = new ExpectedEffect(CanonicalId.Parse(_entryGuid), "grammar/moStemMsa/msFeatures",
             new Dictionary<string, string>(), new Dictionary<string, string> { ["ref"] = _msaId });
-        var effects = ReadExpectedEffects(originalDryRunJson).Append(injectedEffect).ToArray();
+        var effects = publishedDryRun.ExpectedEffects.Append(injectedEffect).ToArray();
         var effectDigest = ExpectedEffectSetDigest.Compute(effects);
-        var published = JsonNode.Parse(originalDryRunJson)!;
-        var anchor = JsonSerializer.Deserialize<BoundDryRunAnchor>(
-            published["anchor"]!.ToJsonString(), MotifJson.CreateOptions())!;
-        published["expectedEffects"] = JsonNode.Parse(ExpectedEffectSetJsonWriter.WritePublishedJson(effects));
-        published["effectDigest"] = effectDigest;
-        published["anchor"]!["effectDigest"] = effectDigest;
-        UpdateDryRunPayload(job.JobId, published.ToJsonString(), proposal.ProposalId,
-            JsonSerializer.Serialize(anchor with { EffectDigest = effectDigest }));
+        var updatedAnchor = publishedDryRun.Anchor with { EffectDigest = effectDigest };
+        var updatedDryRunJson = PublishedDryRunCodec.WritePublished(
+            publishedDryRun with { ExpectedEffects = effects, EffectDigest = effectDigest, Anchor = updatedAnchor });
+        UpdateDryRunPayload(job.JobId, updatedDryRunJson, proposal.ProposalId,
+            PublishedDryRunCodec.WriteAnchor(updatedAnchor));
         var unexpectedGrammar = ProposalCommands.Apply(new ApplyRequest(
             _projectPath, ProductVersion, proposal.ProposalId.Value, TestActors.Person));
         Assert.False(unexpectedGrammar.Succeeded);
@@ -971,23 +968,6 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         var (record, _) = new ProposalRepository(database).GetFinalized(proposalId);
         return ProposalRecordMapping.ToManifest(record).Anchor!;
     }
-
-    private static IReadOnlyList<ExpectedEffect> ReadExpectedEffects(string dryRunJson)
-    {
-        using var document = JsonDocument.Parse(dryRunJson);
-        return document.RootElement.GetProperty("expectedEffects").EnumerateArray()
-            .Select(effect => new ExpectedEffect(
-                CanonicalId.Parse(effect.GetProperty("canonicalId").GetString()!),
-                effect.GetProperty("field").GetString()!,
-                ReadAlternatives(effect.GetProperty("before")),
-                ReadAlternatives(effect.GetProperty("after")),
-                effect.TryGetProperty("preview", out var preview) ? preview.Clone() : null))
-            .ToArray();
-    }
-
-    private static IReadOnlyDictionary<string, string> ReadAlternatives(JsonElement values) =>
-        values.EnumerateObject().ToDictionary(property => property.Name,
-            property => property.Value.GetString() ?? "", StringComparer.Ordinal);
 
     private Dictionary<string, RecipeReport> SaveRecipeReports(
         SIL.Motif.Contract.Baselines.BaselineToken baseline, IReadOnlyList<RecipeRoute> recipes)

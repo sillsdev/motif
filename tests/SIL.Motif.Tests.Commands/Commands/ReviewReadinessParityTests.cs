@@ -573,17 +573,17 @@ public sealed class ReviewReadinessParityTests : IDisposable
     private static SIL.Motif.Model.DryRun.DryRun PublishedDryRun(TrialsTests.ProjectFixture fixture, CanonicalId id)
     {
         var job = Trials.SelectJob(fixture.Database, ProjectWorkspaceKey.Compute(fixture.Project), id.Value);
-        return JobCommands.ParsePublishedDryRun(new JobRepository(fixture.Database).Get(job!.JobId)!.DryRunJson!);
+        return SIL.Motif.Model.DryRun.PublishedDryRunCodec.ReadPublished(new JobRepository(fixture.Database).Get(job!.JobId)!.DryRunJson!);
     }
 
     private static string TrialAnchorJson(TrialsTests.ProjectFixture fixture, CanonicalId id) =>
-        JsonSerializer.Serialize(PublishedDryRun(fixture, id).Anchor);
+        SIL.Motif.Model.DryRun.PublishedDryRunCodec.WriteAnchor(PublishedDryRun(fixture, id).Anchor);
 
     private static void Bind(TrialsTests.ProjectFixture fixture, CanonicalId id, bool mismatched = false)
     {
         var anchor = PublishedDryRun(fixture, id).Anchor;
         if (mismatched) anchor = anchor with { EffectDigest = "sha256:" + new string('9', 64) };
-        new ProposalRepository(fixture.Database).SetAnchor(id, JsonSerializer.Serialize(anchor));
+        new ProposalRepository(fixture.Database).SetAnchor(id, SIL.Motif.Model.DryRun.PublishedDryRunCodec.WriteAnchor(anchor));
     }
 
     private static string Record(TrialsTests.ProjectFixture fixture, TrialsTests.SavedProposal? proposal,

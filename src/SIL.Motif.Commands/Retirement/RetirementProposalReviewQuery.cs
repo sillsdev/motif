@@ -10,6 +10,7 @@ using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Retirement;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Model.DryRun;
 using SIL.Motif.Projection;
 using SIL.Motif.Projection.Retirement;
 using SIL.Motif.Runner.Operations;
@@ -100,7 +101,7 @@ public static class RetirementProposalReviewQuery
                     {
                         if (!latest.DryRunPublished || latest.DryRunJson is null)
                             throw new InvalidDataException("The completed Dry Run has no published effects.");
-                        var dryRun = JobCommands.ParsePublishedDryRun(latest.DryRunJson);
+                        var dryRun = PublishedDryRunCodec.ReadPublished(latest.DryRunJson);
                         if (dryRun.IntentDigest != intentDigest)
                             return Refused("retirement-review.stale-dry-run", FailureReason.Refused,
                                 "The published Dry Run describes an earlier Draft revision. Run Dry Run again for the current Draft.");

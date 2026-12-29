@@ -2079,7 +2079,7 @@ public static partial class ProposalCommands
                 if (input.SourceBaseline is { } queuedSource && queuedSource != completion.SourceBaseline)
                     continue;
 
-                var dryRun = JobCommands.ParsePublishedDryRun(dryRunJson);
+                var dryRun = SIL.Motif.Model.DryRun.PublishedDryRunCodec.ReadPublished(dryRunJson);
                 if (!string.Equals(dryRun.IntentDigest, currentIntentDigest, StringComparison.Ordinal) ||
                     !string.Equals(dryRun.Anchor.IntentDigest, currentIntentDigest, StringComparison.Ordinal) ||
                     (boundAnchor is not null && (dryRun.Anchor != boundAnchor ||
@@ -2129,7 +2129,7 @@ public static partial class ProposalCommands
             try
             {
                 if (jobs.Get(header.JobId)?.DryRunJson is not { } json) continue;
-                var dryRun = JobCommands.ParsePublishedDryRun(json);
+                var dryRun = SIL.Motif.Model.DryRun.PublishedDryRunCodec.ReadPublished(json);
                 if (dryRun.Anchor == anchor) return dryRun;
             }
             catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or

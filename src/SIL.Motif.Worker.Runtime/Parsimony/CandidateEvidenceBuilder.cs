@@ -337,28 +337,6 @@ public sealed class ParsimonyCandidateEvidenceBuilder
         return Hash(material);
     }
 
-    internal static BoundDryRunAnchor VerifyReconstructedDryRun(string publishedDryRunJson, DryRunModel reconstructed)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(publishedDryRunJson);
-        ArgumentNullException.ThrowIfNull(reconstructed);
-        using var published = JsonDocument.Parse(publishedDryRunJson);
-        var root = published.RootElement;
-        if (root.ValueKind != JsonValueKind.Object ||
-            !StringComparer.Ordinal.Equals(root.GetProperty("intentDigest").GetString(), reconstructed.IntentDigest) ||
-            !StringComparer.Ordinal.Equals(root.GetProperty("effectDigest").GetString(), reconstructed.EffectDigest))
-            throw new InvalidDataException("The candidate copy did not reproduce the published Dry Run effects.");
-        var publishedAnchor = JsonSerializer.Deserialize<BoundDryRunAnchor>(root.GetProperty("anchor").GetRawText(),
-            MotifJson.CreateOptions()) ?? throw new InvalidDataException("The published Dry Run has no anchor.");
-        if (publishedAnchor.IntentDigest != reconstructed.Anchor.IntentDigest ||
-            publishedAnchor.FootprintDigest != reconstructed.Anchor.FootprintDigest ||
-            publishedAnchor.EffectDigest != reconstructed.Anchor.EffectDigest ||
-            publishedAnchor.RunnerVersion != reconstructed.Anchor.RunnerVersion ||
-            publishedAnchor.LibLcmVersion != reconstructed.Anchor.LibLcmVersion ||
-            publishedAnchor.ProjectionVersion != reconstructed.Anchor.ProjectionVersion)
-            throw new InvalidDataException("The candidate copy did not reproduce the published Dry Run anchor.");
-        return publishedAnchor;
-    }
-
     internal static ParsimonyApprovedAnalysisPreservation CompareApprovedAnalyses(
         IReadOnlyList<ParsimonyApprovedAnalysisTuple> baseline,
         IReadOnlyList<ParsimonyApprovedAnalysisTuple> candidate)
@@ -401,7 +379,7 @@ public sealed class ParsimonyCandidateEvidenceBuilder
                 .Select(entry => entry.ProposalId).ToArray();
             var plan = input.BuildExecutionPlan(applied);
             var dryRun = ProposalDryRunner.Run(scratch, plan);
-            var publishedAnchor = VerifyReconstructedDryRun(publishedDryRunJson, dryRun);
+            var publishedAnchor = PublishedDryRunCodec.VerifyReconstructed(publishedDryRunJson, dryRun);
             var orderedPrerequisites = plan.Prerequisites.Select(item => input.Prerequisites.Single(frozen =>
                 frozen.ProposalId == item.ProposalId.Value)).ToArray();
             var candidate = scratch.PeekCache();
@@ -574,8 +552,7 @@ public sealed class ParsimonyCandidateEvidenceBuilder
         candidateLogicalDigest = candidate.LogicalDigest,
     }, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
 
-    private static string AnchorDigest(BoundDryRunAnchor anchor) => Hash(JsonSerializer.Serialize(anchor,
-        MotifJson.CreateOptions()));
+    private static string AnchorDigest(BoundDryRunAnchor anchor) => Hash(PublishedDryRunCodec.WriteAnchor(anchor));
 
     private static string ProjectionDigest(ParsimonyEvidenceProjection projection) =>
         Hash(CanonicalJson.Canonicalize(JsonSerializer.Serialize(projection, MotifJson.CreateOptions())));

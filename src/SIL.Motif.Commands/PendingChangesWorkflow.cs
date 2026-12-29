@@ -376,7 +376,7 @@ public static class PendingChangesWorkflow
                 proposalJson: null, boundAnchor: null, out _);
             var bound = newer is not null &&
                 string.CompareOrdinal(newer.Anchor.DryRunAtUtc, dryRun.Anchor.DryRunAtUtc) >= 0 ? newer : dryRun;
-            new ProposalRepository(database).SetAnchor(canonical, JsonSerializer.Serialize(bound.Anchor));
+            new ProposalRepository(database).SetAnchor(canonical, SIL.Motif.Model.DryRun.PublishedDryRunCodec.WriteAnchor(bound.Anchor));
             return CommandOutcome<string>.Success("bound");
         });
 

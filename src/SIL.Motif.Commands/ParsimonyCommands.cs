@@ -345,7 +345,7 @@ public static class ParsimonyCommands
 
         using var source = BaselineReadCache.Open(sourceBinding.FwDataPath);
         return RetirementReviewEvidenceCapture.CaptureTranslation(draftJson, proposal, sourceBinding.Token,
-            source.Cache, JobCommands.ParsePublishedDryRun(publishedDryRunJson), scopeBinding);
+            source.Cache, PublishedDryRunCodec.ReadPublished(publishedDryRunJson), scopeBinding);
     }
 
     private static string? ValidateAssessmentReferences(MotifDatabase database,

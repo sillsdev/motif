@@ -1161,7 +1161,7 @@ internal sealed class TrialJobHandler
                 var dryRun = await _runDryRun(scratch, plan, laneToken).ConfigureAwait(false);
                 var rulings = saved is null ? null : saved.With(ReadRulings(scratch?.PeekCache()));
                 if (!claim.Job.DryRunPublished)
-                    claim.PublishDryRun(DryRunJobHandler.BuildPublishedDryRunJson(dryRun));
+                    claim.PublishDryRun(SIL.Motif.Model.DryRun.PublishedDryRunCodec.WritePublished(dryRun));
                 else
                     VerifyReclaimedDryRun(claim, dryRun, baselineToken, baselineAssessmentIds);
 
@@ -1215,7 +1215,7 @@ internal sealed class TrialJobHandler
     {
         if (claim.Job.DryRunJson is not { } publishedJson)
             throw new InvalidDataException("The reclaimed Trial has a published Dry Run flag without Dry Run JSON.");
-        ParsimonyCandidateEvidenceBuilder.VerifyReconstructedDryRun(publishedJson, dryRun);
+        SIL.Motif.Model.DryRun.PublishedDryRunCodec.VerifyReconstructed(publishedJson, dryRun);
         if (baselineAssessmentIds is not { Count: > 0 }) return;
         var assessments = new AssessmentRepository(claim.Database);
         var bindings = new BeforeAssessmentBindingRepository(claim.Database);

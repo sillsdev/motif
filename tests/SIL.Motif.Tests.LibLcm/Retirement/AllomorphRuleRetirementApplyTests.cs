@@ -137,7 +137,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests
         using (var database = ProjectMotifDatabase.Open(projectPath))
         {
             stored = new ProposalRepository(database).GetFinalized(CanonicalId.Parse(proposalId)).Envelope;
-            storedDryRun = JobCommands.ParsePublishedDryRun(new JobRepository(database).Get(dryRunJob.Value.JobId)!.DryRunJson!);
+            storedDryRun = SIL.Motif.Model.DryRun.PublishedDryRunCodec.ReadPublished(new JobRepository(database).Get(dryRunJob.Value.JobId)!.DryRunJson!);
         }
         var ws = "";
         RetirementExpectationTranslation translated;

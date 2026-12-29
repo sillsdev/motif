@@ -175,14 +175,7 @@ public sealed class RetirementReviewQueryTests(PristineProjectFixture pristine) 
             var claims = new JobClaims(database);
             var claim = Assert.IsType<JobRecord>(claims.Claim(projectKey, "retirement-review-query", now,
                 TimeSpan.FromMinutes(2)));
-            var publishedDryRunJson = JsonSerializer.Serialize(new
-            {
-                intentDigest,
-                baselineNote = dryRun.BaselineNote,
-                expectedEffects = Array.Empty<object>(),
-                effectDigest,
-                anchor = dryRun.Anchor,
-            }, MotifJson.CreateOptions());
+            var publishedDryRunJson = SIL.Motif.Model.DryRun.PublishedDryRunCodec.WritePublished(dryRun);
             jobs.PublishDryRun(job.JobId, publishedDryRunJson, claim.Version);
             Assert.True(claims.Finish(job.JobId, claim.ClaimToken!, JobStatus.CompletedDryRunOnly,
                 JobFailureCategory.None, "{}"));

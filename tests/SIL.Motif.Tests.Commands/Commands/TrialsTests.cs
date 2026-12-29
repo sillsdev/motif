@@ -1143,7 +1143,7 @@ public sealed class TrialsTests : IDisposable
             var anchor = new SIL.Motif.Model.DryRun.BoundDryRunAnchor(
                 digest, "sha256:" + new string('3', 64), effectDigest,
                 "1.0.0", "11.0.0", "projection-v1", "2026-09-24T11:00:00Z");
-            return DryRunJobHandler.BuildPublishedDryRunJson(
+            return SIL.Motif.Model.DryRun.PublishedDryRunCodec.WritePublished(
                 new SIL.Motif.Model.DryRun.DryRun(digest, "baseline", effectList, effectDigest, anchor));
         }
 

@@ -117,9 +117,9 @@ public sealed class TwoWritingSystemReadinessTests : IDisposable
     private ReadinessProjection Readiness()
     {
         var job = Trials.SelectJob(_fixture.Database, ProjectWorkspaceKey.Compute(_fixture.Project), _proposal.Id.Value);
-        var dryRun = JobCommands.ParsePublishedDryRun(
+        var dryRun = SIL.Motif.Model.DryRun.PublishedDryRunCodec.ReadPublished(
             new SIL.Motif.Worker.Jobs.JobRepository(_fixture.Database).Get(job!.JobId)!.DryRunJson!);
-        new ProposalRepository(_fixture.Database).SetAnchor(_proposal.Id, JsonSerializer.Serialize(dryRun.Anchor));
+        new ProposalRepository(_fixture.Database).SetAnchor(_proposal.Id, SIL.Motif.Model.DryRun.PublishedDryRunCodec.WriteAnchor(dryRun.Anchor));
         return ProposalReview.Read(_fixture.Database, _fixture.Project, _proposal.Id.Value, TestActors.Person)
             .Value!.Readiness!;
     }
