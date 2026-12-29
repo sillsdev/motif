@@ -189,9 +189,6 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
             return Refused(RefusalCodes.ApplyTrialGate, FailureReason.Refused,
                 "The Trial " + job.JobId + " is a working-set Trial that measured only a chosen word list, so what is declared on it " +
                 "could not authorize Apply. Name the full-sample Trial with --job <id>.");
-        // A declaration on another build's Trial could authorize nothing.
-        if (declares && TrialBuildCheck.RefuseJob(_database, _database.Project.FullFwDataPath, request.ProposalId, job.JobId, parserPath) is { } differs)
-            return CommandOutcome<TrialReviewResult>.Refused(differs);
         var (expectedLosses, expectedGoldDoubled, expectedCapped, expectedOpen) =
             (request.ExpectedLosses, request.ExpectedGoldDoubled, request.ExpectedCapped, request.ExpectedOpen);
         var expectedLostReadings = request.ExpectedLostReadings;
@@ -230,6 +227,9 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
                     "The Trial " + job.JobId + " gated " + (gated is null ? "no declared word sets" : "declared sets " + gated.Summary()) +
                     ", not " + expectedSets + ". Regenerate the lane's word sets or run a Trial on them.");
         }
+        // A declaration on another build's Trial could authorize nothing.
+        if (declares && TrialBuildCheck.RefuseJob(_database, _database.Project.FullFwDataPath, request.ProposalId, job.JobId, parserPath) is { } differs)
+            return CommandOutcome<TrialReviewResult>.Refused(differs);
         try
         {
             var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(job.JobId, expectedLosses,

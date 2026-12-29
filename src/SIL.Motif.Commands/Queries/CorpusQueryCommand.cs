@@ -402,6 +402,10 @@ public static class CorpusQueryCommand
                 var explicitWords = CollectExplicitWords(where, request.ExplicitWords, approvedWords?.Words.Keys, allCorpusWords);
                 var budgetSeed = request.MaxWordsSeed ?? request.Seed ?? 0;
                 var activeCacheRoot = cacheRoot ?? RealizesParseIndexCache.DefaultRoot;
+                // A parsed first page always marks its cursor, so an unmarked one is refused before the parser is looked for.
+                if (laterPage && !request.InnerRead && !string.IsNullOrWhiteSpace(request.GrammarPath) &&
+                    (request.PageMark ?? ResultPaging.StampOf(request.Cursor)) is null)
+                    return CommandOutcome<CorpusFormsResponse>.Refused(PageMark.Changed(null));
                 var activeBuilder = indexBuilder ?? RealizesQuery.BatchBuilder(parserPath, readLimits.Value);
                 HashSet<string>? ambiguousFromCache = null;
                 HashSet<string>? parsedFromCache = null;
