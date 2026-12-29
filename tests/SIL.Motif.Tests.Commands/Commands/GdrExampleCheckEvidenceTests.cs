@@ -81,6 +81,15 @@ public sealed class GdrExampleCheckEvidenceTests(PristineProjectFixture pristine
         Assert.DoesNotContain(findings, finding => finding.Code == GdrSyncCodes.ExampleUnverified);
     }
 
+    [Fact]
+    public void ACapitalisedExampleParsedOnlyInLowercaseParses()
+    {
+        var path = ProjectWithExamples("Zzevcapital");
+        Record(path, "current", null, Current, Row("Zzevcapital", "no-analysis"), Row("zzevcapital", "analysed"));
+
+        Assert.Empty(Check(path));
+    }
+
     private static BaselineToken Current(BaselineToken current) => current;
 
     private static AssessedWord Row(string word, string outcome) => new(word, outcome, []);

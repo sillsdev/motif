@@ -815,14 +815,15 @@ internal sealed class TrialJobHandler
                         candidate.GrammarPath, "trial-after-grammar-digest", cancellationToken).ConfigureAwait(false)
                     : null;
                 var records = new List<NewAssessmentRecord>();
-                var beforeAssessments = new List<string>();
+                var measured = new List<TrialExampleRows>();
+                var beforeAssessments = new List<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)>();
                 var reviewAfter = new List<ReviewAfterPartition>();
                 var frozenAfter = review?.FrozenAfterByWord;
                 foreach (var group in groups)
                 {
                     var baseHeaders = BaselineHeadersForPartition(input, group.Partition);
-                    beforeAssessments.AddRange(baseHeaders.Select(header => header.AssessmentId)
-                        .Except(beforeAssessments, StringComparer.Ordinal).ToArray());
+                    beforeAssessments.Add((group.Partition.WritingSystemId,
+                        baseHeaders.Select(header => header.AssessmentId).ToArray()));
                     var part = group.Records.Select(record =>
                     {
                         var updated = record;
@@ -869,15 +870,18 @@ internal sealed class TrialJobHandler
                             : updated;
                     }).ToArray();
                     records.AddRange(part);
+                    measured.AddRange(part.Select(record =>
+                        new TrialExampleRows(group.Partition.WritingSystemId, record.AssessmentId, record.Words)));
                     reviewAfter.Add(new(group.Partition.WritingSystemId, [],
                         part.Select(record => record.AssessmentId).ToArray()));
                 }
                 groups.Clear();
                 if (review is not null && candidate.GuidePlan is { } guide)
                 {
-                    var before = new GdrExampleEvidenceRepository(claim.Database, beforeAssessments);
+                    var before = new TrialBaselineExampleEvidence(claim.Database, beforeAssessments, guide.DefaultWritingSystem);
                     // Under an Affected Set a word the candidate did not parse again keeps its Baseline answer.
-                    var after = new TrialExampleEvidence(records, input.Affected is null ? null : before);
+                    var after = new TrialExampleEvidence(measured, guide.DefaultWritingSystem,
+                        input.Affected is null ? null : before);
                     review.SetGdrSync(GdrSyncAdvisory(claim.JobId, () => guide.Judge(after, before)),
                         candidate.GdrClaimScopes);
                 }
@@ -1193,7 +1197,7 @@ internal sealed class TrialJobHandler
     }
 
     // Read while the candidate project is open; its examples are judged once the candidate is parsed.
-    private static GdrSyncPlan? ReadGuidePlan(string jobId, MotifDatabase database, LcmCache? cache)
+    internal static GdrSyncPlan? ReadGuidePlan(string jobId, MotifDatabase database, LcmCache? cache)
     {
         if (cache is null) return null;
         try
@@ -1270,17 +1274,22 @@ internal sealed class TrialJobHandler
         return records;
     }
 
+    /// <summary>The Baseline Assessments of one writing system's partition of a Trial.</summary>
+    internal static IReadOnlyList<string>? BaselineIdsFor(TrialJobInput input, string? writingSystemId)
+    {
+        if (input.ReviewBaselines is { Count: > 0 } baselines)
+        {
+            var match = baselines.FirstOrDefault(b => string.Equals(b.WritingSystemId, writingSystemId, StringComparison.Ordinal));
+            if (match is not null) return match.AssessmentIds;
+            if (writingSystemId is null && baselines.Count == 1) return baselines[0].AssessmentIds;
+        }
+        return input.BaselineAssessmentIds;
+    }
+
     private IReadOnlyList<AssessmentRecord> BaselineHeadersForPartition(TrialJobInput input, CandidatePartition partition)
     {
         if (_assessments is not AssessmentRepository repo) return [];
-        IReadOnlyList<string>? ids = null;
-        if (input.ReviewBaselines is { Count: > 0 } baselines)
-        {
-            var match = baselines.FirstOrDefault(b => string.Equals(b.WritingSystemId, partition.WritingSystemId, StringComparison.Ordinal));
-            if (match is not null) ids = match.AssessmentIds;
-            else if (partition.WritingSystemId is null && baselines.Count == 1) ids = baselines[0].AssessmentIds;
-        }
-        ids ??= input.BaselineAssessmentIds;
+        var ids = BaselineIdsFor(input, partition.WritingSystemId);
         if (ids is null || ids.Count == 0) return [];
         var headers = new List<AssessmentRecord>(ids.Count);
         foreach (var id in ids)

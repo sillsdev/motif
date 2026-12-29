@@ -211,9 +211,10 @@ templates do not make claims that morpheme rows can test.
 
 Use each word's newest conclusive `analysed` or `no-analysis` outcome among the newest 25 Coverage
 or Correctness word Assessments that measured the current Baseline's grammar: its own runs and those an
-Apply bound to it, never an unapplied Trial's candidate rows. Timed-out, capped and skipped rows are inconclusive (a skipped word the grammar cannot segment does not
-parse, as the Trial gate counts it), so an
-older conclusive row may answer. With none, report **unverified** and name the command that measures it.
+Apply bound to it, never an unapplied Trial's candidate rows. Timed-out, capped and skipped rows are
+inconclusive (a skipped word the grammar cannot segment does not parse, as the Trial gate counts it), so
+an older conclusive row may answer. With none, report **unverified** and name the command that measures it.
+A Trial reads an example from the parses made in the example's own writing system.
 The saved table of a query block (D2) is computed text, so no example is read from it. The token convention above is for prose examples. An example that needs its morphemes and glosses shown is
 written as the interlinear block of D10, whose word line is read as a positive example here and whose other lines
 are not read as example words.

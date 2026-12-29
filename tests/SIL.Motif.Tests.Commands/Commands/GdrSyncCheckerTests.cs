@@ -22,7 +22,7 @@ public sealed class GdrSyncCheckerTests(PristineProjectFixture pristine)
         public int Reads;
         public IReadOnlyCollection<string> Asked = [];
 
-        public IReadOnlyDictionary<string, GdrExampleReading> Read(IReadOnlyCollection<string> words)
+        public IReadOnlyDictionary<string, GdrExampleReading> Read(IReadOnlyCollection<string> words, string writingSystem)
         {
             Reads++;
             Asked = words;

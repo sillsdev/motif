@@ -42,7 +42,11 @@ public sealed class GdrExampleEvidenceRepository : IGdrExampleEvidence
         _only = only ?? throw new ArgumentNullException(nameof(only));
     }
 
-    /// <inheritdoc />
+    /// <summary>Stored rows do not say their writing system, so every writing system's words are read alike.</summary>
+    public IReadOnlyDictionary<string, GdrExampleReading> Read(IReadOnlyCollection<string> words, string writingSystem) =>
+        Read(words);
+
+    /// <summary>The reading of each of <paramref name="words"/> that has one.</summary>
     public IReadOnlyDictionary<string, GdrExampleReading> Read(IReadOnlyCollection<string> words)
     {
         ArgumentNullException.ThrowIfNull(words);

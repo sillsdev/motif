@@ -22,8 +22,10 @@ public sealed record GdrExampleReading(string AssessmentId, bool Parsed, bool Co
 /// <summary>Parse results for example words that already exist. It never parses.</summary>
 public interface IGdrExampleEvidence
 {
-    /// <summary>The reading of each word that has one, keyed by the word as asked.</summary>
-    IReadOnlyDictionary<string, GdrExampleReading> Read(IReadOnlyCollection<string> words);
+    /// <summary>
+    /// The reading of each word of one writing system that has one, keyed by the word as asked.
+    /// </summary>
+    IReadOnlyDictionary<string, GdrExampleReading> Read(IReadOnlyCollection<string> words, string writingSystem);
 }
 
 /// <summary>A passed hypothesis's link to a Guide section, from the ledger (ADR 0011).</summary>
@@ -68,7 +70,7 @@ public static class GdrSyncChecker
     public static IReadOnlyList<GdrQueryBlockSource> ReadQueryBlocks(LcmCache cache)
     {
         ArgumentNullException.ThrowIfNull(cache);
-        var vernacular = cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Select(ws => ws.Handle).ToHashSet();
+        var vernacular = Vernacular(cache);
         var sources = new List<GdrQueryBlockSource>();
         foreach (var record in GdrReader.ReadStructure(cache))
             foreach (var section in Sections(record, vernacular))
@@ -98,13 +100,14 @@ public static class GdrSyncChecker
     public static IReadOnlyList<GdrClaimSource> ReadClaimBlocks(LcmCache cache)
     {
         ArgumentNullException.ThrowIfNull(cache);
-        var vernacular = cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Select(ws => ws.Handle).ToHashSet();
+        var vernacular = Vernacular(cache);
         var sources = new List<GdrClaimSource>();
         foreach (var record in GdrReader.ReadStructure(cache))
         {
             var sections = Sections(record, vernacular).ToList();
             string[] WordsUnder(string heading) => [.. sections.Where(section => Normal(section.Title).StartsWith(heading, StringComparison.Ordinal))
-                .SelectMany(section => section.Paragraphs).SelectMany(paragraph => paragraph.Words).Distinct(StringComparer.Ordinal)];
+                .SelectMany(section => section.Paragraphs).SelectMany(paragraph => paragraph.Words).Select(word => word.Text)
+                    .Distinct(StringComparer.Ordinal)];
             var examples = WordsUnder("examples");
             var exceptions = WordsUnder("exceptions");
             var parsed = sections.Where(section => section.Texts.Any(text => text.Contains("```", StringComparison.Ordinal)))
@@ -148,7 +151,7 @@ public static class GdrSyncChecker
     public static IReadOnlySet<Guid> LinkedObjects(LcmCache cache)
     {
         ArgumentNullException.ThrowIfNull(cache);
-        var vernacular = cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Select(ws => ws.Handle).ToHashSet();
+        var vernacular = Vernacular(cache);
         return GdrReader.ReadStructure(cache).SelectMany(record => Sections(record, vernacular))
             .SelectMany(section => section.Paragraphs).SelectMany(paragraph => paragraph.Links).ToHashSet();
     }
@@ -184,7 +187,7 @@ public static class GdrSyncChecker
         ArgumentNullException.ThrowIfNull(ledger);
         var findings = new List<GdrSyncFinding>();
         var records = GdrReader.ReadStructure(cache);
-        var vernacular = cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Select(ws => ws.Handle).ToHashSet();
+        var vernacular = Vernacular(cache);
         var repository = cache.ServiceLocator.ObjectRepository;
 
         var sections = new List<Section>();
@@ -251,14 +254,15 @@ public static class GdrSyncChecker
         var casing = LowercasePass.ForCache(cache);
         var spellings = ScriptWordIndex.Read(cache);
         // A word with no default spelling keeps its own, so it reads as not measured.
-        var forms = examples.Select(example => example.word).Distinct(StringComparer.Ordinal).ToDictionary(word => word,
+        var forms = examples.Select(example => example.word.Text).Distinct(StringComparer.Ordinal).ToDictionary(word => word,
             word => (spellings.Apply([word.Normalize(NormalizationForm.FormD)]).Words.FirstOrDefault() ?? word),
             StringComparer.Ordinal);
         var groups = examples.GroupBy(example => (example.section.Gdr, example.section.Title, example.section.Expectation))
             .Select(group => new GdrSyncPlan.ExampleGroup(group.Key.Gdr,
                 group.Key.Title.Length == 0 ? null : group.Key.Title, group.Key.Expectation == Expectation.DoesNotParse,
                 [.. group.DistinctBy(example => (example.word, example.paragraph))
-                    .Select(example => new GdrSyncPlan.Example(example.word, CitedIds(repository, example.paragraph.Links)))]))
+                    .Select(example => new GdrSyncPlan.Example(example.word.Text, example.word.WritingSystem,
+                        CitedIds(repository, example.paragraph.Links)))]))
             .ToArray();
         var beforeExamples = findings.Count;
 
@@ -448,9 +452,14 @@ public static class GdrSyncChecker
     private sealed record Section(string Gdr, string Title, Expectation Expectation, IReadOnlyList<Paragraph> Paragraphs,
         IReadOnlyList<string> Texts);
 
-    private sealed record Paragraph(IReadOnlyList<Guid> Links, IReadOnlyList<string> Words);
+    private sealed record Paragraph(IReadOnlyList<Guid> Links, IReadOnlyList<ExampleWord> Words);
 
-    private static IEnumerable<Section> Sections(GdrStructure record, HashSet<int> vernacular)
+    private sealed record ExampleWord(string Text, string WritingSystem);
+
+    private static Dictionary<int, string> Vernacular(LcmCache cache) =>
+        cache.ServiceLocator.WritingSystems.VernacularWritingSystems.ToDictionary(ws => ws.Handle, ws => ws.Id);
+
+    private static IEnumerable<Section> Sections(GdrStructure record, Dictionary<int, string> vernacular)
     {
         var title = "";
         var expectation = Expectation.None;
@@ -491,10 +500,10 @@ public static class GdrSyncChecker
         style is not null && style.StartsWith("Heading ", StringComparison.OrdinalIgnoreCase) && int.TryParse(style.AsSpan(8), out var level)
             ? level : 0;
 
-    private static Paragraph Read(ITsString contents, HashSet<int> vernacular, bool wantWords)
+    private static Paragraph Read(ITsString contents, Dictionary<int, string> vernacular, bool wantWords)
     {
         var links = new List<Guid>();
-        var words = new List<string>();
+        var words = new List<ExampleWord>();
         for (var run = 0; run < contents.RunCount; run++)
         {
             var props = contents.get_Properties(run);
@@ -503,8 +512,8 @@ public static class GdrSyncChecker
                 link.Kind != MarkdownObjectKind.Picture)
                 links.Add(guid);
             if (!wantWords) continue;
-            if (!vernacular.Contains(props.GetIntPropValues((int)FwTextPropType.ktptWs, out _))) continue;
-            words.AddRange(Tokens(contents.get_RunText(run)));
+            if (!vernacular.TryGetValue(props.GetIntPropValues((int)FwTextPropType.ktptWs, out _), out var system)) continue;
+            words.AddRange(Tokens(contents.get_RunText(run)).Select(word => new ExampleWord(word, system)));
         }
         return new Paragraph(links, words);
     }
