@@ -19,7 +19,7 @@ public sealed class GrammarDataHygieneTests
     private static readonly TimeSpan ChildProcessTimeout = Wait.Scaled(TimeSpan.FromMinutes(30));
     private static readonly TimeSpan IoDrainTimeout = Wait.Scaled(TimeSpan.FromMinutes(1));
     // Elapses in full on a passing run, because the test expects this timeout to kill a child that never exits.
-    private static readonly TimeSpan NonExitingChildTimeout = Wait.Scaled(TimeSpan.FromSeconds(15));
+    private static readonly TimeSpan NonExitingChildTimeout = Wait.Scaled(TimeSpan.FromSeconds(5));
     private const int MaximumChildInputCharacters = 1024 * 1024;
 
     [Fact]

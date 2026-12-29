@@ -1255,8 +1255,9 @@ public sealed class ProposalRepository : IProposalRepository
     private void CommitAppliedReceipt(Receipt receipt)
     {
         using var connection = _database.OpenConnection();
-        // The driver repeats busy waits up to its own command timeout; keep one attempt inside its allowance.
-        connection.DefaultTimeout = Math.Max(1, (int)Math.Ceiling(ReceiptAttemptAllowance.TotalSeconds));
+        // Cap the driver's busy-retry timeout to one attempt without raising a shorter timeout.
+        var attemptTimeout = Math.Max(1, (int)Math.Ceiling(ReceiptAttemptAllowance.TotalSeconds));
+        connection.DefaultTimeout = Math.Min(connection.DefaultTimeout, attemptTimeout);
         using var transaction = connection.BeginTransaction(deferred: false);
         using var current = connection.CreateCommand();
         current.Transaction = transaction;
