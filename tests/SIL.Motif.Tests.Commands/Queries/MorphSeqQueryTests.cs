@@ -3,6 +3,7 @@ using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Query.Readings;
+using SIL.Motif.Contract.Responses;
 using Xunit;
 using SIL.Motif.Tests.TestFixtures;
 
@@ -135,7 +136,49 @@ public sealed class MorphSeqQueryTests : IDisposable
         Assert.Equal("tat/do + da/CAUS", Assert.Single(groups).Key);
     }
 
-    private CommandOutcome<CorpusFormsResponse> RepeatedSuffixRow(string word, string? groupBy)
+    [Theory]
+    [InlineData("datatat", "da/CIRC + tat/do + at/CIRC")]
+    [InlineData("dadatatatat", "00000000/CIRC + 00000000/CIRC + tat/do + 00000000/CIRC + 00000000/CIRC")]
+    public void ACircumfixRepeatsNothingSoItsRowReadsAsItDoesWithoutOccurrences(string word, string expected)
+    {
+        var recorded = JsonNode.Parse(RepeatedSuffixRecording.Of(word))!;
+        recorded["analyses"]![0]!.AsObject().Remove("morphOccurrences");
+        var unrecorded = recorded.ToJsonString() + "\n";
+
+        foreach (var groupBy in new[] { null, "morph-seq", "stem-prev", "stem-next" })
+        {
+            var with = RepeatedSuffixRow(word, groupBy);
+            var without = RepeatedSuffixRow(word, groupBy, unrecorded);
+            if (groupBy is null) Assert.Equal(without.Value!.Rows.Single().MorphSeq!, with.Value!.Rows.Single().MorphSeq!);
+            else Assert.Equal(GroupsOf(without), GroupsOf(with));
+        }
+        Assert.Equal([expected], RepeatedSuffixRow(word, groupBy: null).Value!.Rows.Single().MorphSeq!);
+        var parse = RepeatedSuffixRow(word, groupBy: null, parses: true).Value!.Rows.Single().Parse!;
+        Assert.False(ShownMorphs.Adds(Assert.Single(parse.Readings)));
+    }
+
+    [Fact]
+    public void ACompoundOfOneRootNamesTheRootEveryTime()
+    {
+        var row = RepeatedSuffixRow("tattat", groupBy: null).Value!.Rows.Single();
+
+        Assert.Equal(["tat/do + tat/do"], row.MorphSeq!);
+    }
+
+    // PanGloss 0.57.0 gave no word two guesses, so this reading is built by hand.
+    [Fact]
+    public void ARepeatedGuessedRootShowsTheGuessAndNotThePatternsForm()
+    {
+        var root = new ReadingMorph("pattern", "guessed", "kuku", MorphPlace.NotRecorded, ListedForm: "[S]", GuessedString: "ku");
+        var application = new ShownMorph("pattern", "guessed", Guessed: "ku");
+        var reading = new WordReading([root], Occurrences: [[application, application]]);
+
+        var shown = ReadingColumns.ShownSequences(new WordReadings(ReadingStates.Parsed, [reading]));
+
+        Assert.Equal(["ku + ku"], shown);
+    }
+
+    private CommandOutcome<CorpusFormsResponse> RepeatedSuffixRow(string word, string? groupBy, string? recording = null, bool parses = false)
     {
         var words = Path.Combine(_folder, "words.tsv");
         File.WriteAllText(words, word + "\t1\n");
@@ -145,13 +188,16 @@ public sealed class MorphSeqQueryTests : IDisposable
         {
             (RepeatedSuffixRecording.Root, Entries[0], MorphKinds.Stem, "do"),
             (RepeatedSuffixRecording.Suffix, Entries[1], MorphKinds.Derivational, "CAUS"),
+            (RepeatedSuffixRecording.Circumfix, Entries[2], MorphKinds.Derivational, "CIRC"),
         }).WithListedForms(new Dictionary<string, string?>
         {
             [RepeatedSuffixRecording.RootForm] = "tat", [RepeatedSuffixRecording.Da] = "da", [RepeatedSuffixRecording.T] = "t",
+            [RepeatedSuffixRecording.CircumfixBefore] = "da", [RepeatedSuffixRecording.CircumfixAfter] = "at",
         });
         var outcome = CorpusQueryCommand.Forms(
-            new CorpusFormsRequest(words, "readings > 0", GrammarPath: grammarPath, ProjectPath: "p.fwdata", GroupBy: groupBy) { WithMorphSeq = groupBy is null },
-            TestActors.Person, null, default, new Recorded(RepeatedSuffixRecording.Of(word), true), Path.Combine(_folder, "cache-repeat"), catalog: catalog);
+            new CorpusFormsRequest(words, "readings > 0", GrammarPath: grammarPath, ProjectPath: "p.fwdata", GroupBy: groupBy) { WithMorphSeq = groupBy is null && !parses, WithParse = parses },
+            TestActors.Person, null, default, new Recorded(recording ?? RepeatedSuffixRecording.Of(word), true),
+            Path.Combine(_folder, "cache-repeat-" + (recording is null ? "with" : "without")), catalog: catalog);
         Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
         return outcome;
     }
