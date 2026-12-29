@@ -164,6 +164,7 @@ public sealed class MachinePanGlossQueue : IDisposable
             Words = words,
             OnSmallLane = onSmallLane,
             Log = PanGlossSlotWait.CurrentLog,
+            Status = ParseRunStatus.Current,
             Rejoining = PanGlossSlotWait.IsRejoining,
             Output = InvocationOutput.Capture(),
             // Read here: the lane's own flow began before the caller set anything.
@@ -311,7 +312,7 @@ public sealed class MachinePanGlossQueue : IDisposable
             try
             {
                 lease = await AcquireMachineCapacityAsync(lane, job.JobId, linked.Token, job.OnAdmissionWait,
-                    job.WaitObserver, job.Scope, job.Waiter, job.OneSlot, job.Output)
+                    job.WaitObserver, job.Scope, job.Waiter, job.OneSlot, job.Output, job.Status)
                     .ConfigureAwait(false);
             }
             catch (PanGlossSlotsBusyException exception)
@@ -407,7 +408,7 @@ public sealed class MachinePanGlossQueue : IDisposable
 
     private async Task<MachineSlotLease> AcquireMachineCapacityAsync(Lane lane, string jobId, CancellationToken cancellationToken,
         Action<bool>? onAdmissionWait, Action<bool>? waitObserver, PanGlossSlotWait.Scope? scope, PanGlossWaiter waiter,
-        bool oneSlot, object? output)
+        bool oneSlot, object? output, ParseRunStatus? status = null)
     {
         // One owner per slot per wait: ownership is per-thread, and per-poll owners would churn threads.
         var slotNames = lane.SlotNames;
@@ -509,6 +510,7 @@ public sealed class MachinePanGlossQueue : IDisposable
                         lease.Waited = Waited();
                         NotifyAdmissionWait(onAdmissionWait, waiting: false, output);
                         NotifyAdmissionWait(waitObserver, waiting: false, output);
+                        status?.Admitted();
                     }
                     return lease;
                 }
@@ -551,6 +553,7 @@ public sealed class MachinePanGlossQueue : IDisposable
                     NotifyAdmissionWait(waitObserver, waiting: true, output);
                     SlotWaitStarted?.Invoke(jobId);
                 }
+                status?.Waiting(line is null ? null : ahead);
                 // The notice goes first: a wait whose deadline passed before its first look still names the holder.
                 if (!deferred && Waited() >= nextHolderCheck && Waited() >= NoticeDelay)
                 {
@@ -724,6 +727,7 @@ public sealed class MachinePanGlossQueue : IDisposable
         public Action? OnSmallLane { get; init; }
         public bool Rejoining { get; init; }
         public PanGlossAdmissionLog? Log { get; init; }
+        public ParseRunStatus? Status { get; init; }
         public object? Output { get; init; }
         public bool OneSlot { get; init; }
         public CancellationTokenRegistration Registration { get; set; }

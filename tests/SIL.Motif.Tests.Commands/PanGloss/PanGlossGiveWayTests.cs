@@ -207,6 +207,40 @@ public sealed class PanGlossGiveWayTests : IDisposable
     }
 
     [Fact]
+    public async Task AStoppedLastWordThatIsParsedAgainIsListedOnce()
+    {
+        var exit = Path.Combine(_root, "exit");
+        FakeParser.BehaveBesideExecutable(_parser, new
+        {
+            streamProgress = true, holdEachWordUntil = _release, batchWordsLogPath = _words,
+            holdAfterLastWordUntil = exit,
+            words = new[]
+            {
+                new { word = "one", outcome = "complete" }, new { word = "two", outcome = "complete" },
+                new { word = "three", outcome = "complete" }, new { word = "four", outcome = "capped" },
+            },
+        });
+        Release(0, 1, 2);
+        using var batch = new Batch(this, "raced-capped");
+        await batch.ThreeWordsFinished;
+        using var other = new Other(_slots);
+        await other.Waiting;
+        batch.Invoker.StoppingForAWaiter = () =>
+        {
+            Release(3);
+            batch.FourWordsFinished.GetAwaiter().GetResult();
+        };
+        PassOneTurn();
+        await Wait.UntilAsync(() => ParserRuns() == 2, "the parser ran again for one word", TimeSpan.FromSeconds(30));
+        File.WriteAllText(exit, "");
+        await batch.FinishAsync();
+
+        Assert.Equal(["four"], batch.LastStopped);
+        Assert.All(batch.StoppedListings, listed => Assert.Equal(listed.Distinct(), listed));
+        other.Finish();
+    }
+
+    [Fact]
     public async Task ATrialInsideAnMcpCallGivesWayAsAJobDoes()
     {
         Release(0, 1);
@@ -384,12 +418,17 @@ public sealed class PanGlossGiveWayTests : IDisposable
                     if (progress.Completed >= 2) _twoFinished.TrySetResult();
                     if (progress.Completed >= 3) _threeFinished.TrySetResult();
                     if (progress.Completed >= 4) _fourFinished.TrySetResult();
+                    var stopped = progress.StoppedWords.Select(word => word.Word).ToArray();
+                    lock (_listings) _listings.Add(stopped);
                 },
             };
             Running = Invoker.RunAsync(_request, name, cancel);
         }
 
         internal PanGlossInvoker Invoker { get; }
+        private readonly List<string[]> _listings = [];
+        internal IReadOnlyList<string[]> StoppedListings { get { lock (_listings) return [.. _listings]; } }
+        internal string[] LastStopped => StoppedListings[^1];
         internal Task<PanGlossOutcome> Running { get; }
         internal List<string> Partial { get; } = [];
         internal IEnumerable<string> Notices => _output.Notices.Select(notice => notice.Text);

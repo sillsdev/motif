@@ -162,7 +162,12 @@ public sealed partial class PanGlossInvoker
 
         internal void Clear() => _rows.Clear();
 
-        internal void Remove(int index) => _rows.Remove(index);
+        internal void Remove(int index)
+        {
+            _rows.Remove(index);
+            // A word parsed again is named by its new run alone.
+            Stopped = [.. Stopped.Where(stopped => stopped.Word != batch.Words[index])];
+        }
 
         /// <summary>
         /// Adds the rows a stopped run finished. <paramref name="positions"/> gives each of the run's words its place
