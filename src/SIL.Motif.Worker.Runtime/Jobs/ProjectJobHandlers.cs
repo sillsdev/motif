@@ -1,4 +1,5 @@
 using SIL.Motif.Host;
+using SIL.Motif.Host.Output;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
@@ -161,6 +162,11 @@ public static class ProjectJobHandlers
             if (publishOomJobs.TryRemove(claimed.JobId, out _)) return;
             var job = new JobRepository(database).Get(claimed.JobId);
             if (job is null || !JobStateMachine.IsTerminal(job.Status) || TrialJobInput.Parse(job.InputJson).ReviewInputs is null) return;
+            // A waiting command may be building the report the Trial failed to publish.
+            using var turn = TrialReportTurn.TryTakeOrGoOn(database.FullPath, job.JobId, null,
+                exception => InvocationOutput.Notice(NoticeKinds.Warning,
+                    "warning: Trial '" + job.JobId + "' could not hold the report turn: " + exception.Message),
+                CancellationToken.None);
             if (new ReviewReportRepository(database).HasReportForJob(job.JobId)) return;
             await new TrialReviewPublisher(database).PublishAsync(new ReviewPublishRequest(job.JobId), interruptedLedger, CancellationToken.None).ConfigureAwait(false);
         };

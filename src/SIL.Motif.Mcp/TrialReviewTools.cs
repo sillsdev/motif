@@ -11,7 +11,8 @@ internal static class TrialReviewTools
         CancellationToken cancellation = default)
     {
         var read = TrialReviewReads.ReadJobAfterWait(context.ProjectPath, context.ProductVersion, proposal, job,
-            busyPatience, cancellation, context.JobParserPath);
+            busyPatience, cancellation, context.JobParserPath,
+            reportWait: busyPatience);
         if (!read.Succeeded) return ToolOutcome.Refused(read.Refusal!);
         var answer = ProposalTrialReads.Summarize(context.ProjectPath, read.Value!);
         return answer.Succeeded ? ToolOutcome.Ok(JsonNode.Parse(answer.Value!.Json)!, jobId: job) : ToolOutcome.Refused(answer.Refusal!);

@@ -56,11 +56,27 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         for (var attempt = 1; ; attempt++)
         {
             try { return await BuildAndStoreAsync(request, ledger, ct).ConfigureAwait(false); }
-            catch (ReviewReportMovedException) when (attempt < MaxAttempts) { }
+            catch (ReviewReportMovedException) when (attempt < MaxAttempts)
+            {
+                // With nothing of its own to declare, this publication adds nothing to the one that was stored first.
+                if (StoredBeside(request) is { } stored) return stored;
+            }
         }
     }
 
     private const int MaxAttempts = 3;
+
+    // The report another publication stored under the current counting rule, for a request that declares nothing.
+    private ReviewReportId? StoredBeside(ReviewPublishRequest request)
+    {
+        if (request.ExpectedLosses is { Count: > 0 } || request.ExpectedGoldDoubled is { Count: > 0 } ||
+            request.ExpectedCapped is { Count: > 0 } || request.ExpectedOpen is { Count: > 0 } || request.ExpectedWork is not null)
+            return null;
+        var reports = new ReviewReportRepository(_database);
+        if (reports.ReadLatestForTrial(request.JobId) is not { } latest) return null;
+        var id = new ReviewReportId(latest.ReportId);
+        return reports.ReadPins(id)?.AlgorithmVersion == (AlgorithmForTests.Value ?? Algorithm) ? id : null;
+    }
 
     private async Task<ReviewReportId> BuildAndStoreAsync(ReviewPublishRequest request, TrialReviewLedger? ledger, CancellationToken ct)
     {

@@ -4,6 +4,8 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Worker.Projects;
+using SIL.Motif.Worker.Runtime.Review;
+using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Commands.Review;
 
@@ -144,13 +146,42 @@ public static class TrialReviewReads
     /// <param name="proposal">The proposal id.</param>
     /// <param name="job">The finished Trial job id.</param>
     /// <param name="timeout">How long a busy store is retried.</param>
-    /// <param name="cancellationToken">Ends the retry.</param>
+    /// <param name="cancellationToken">Ends the retry and the wait for the report.</param>
     /// <param name="parserPath">The active parser override, when supplied by the caller.</param>
+    /// <param name="reportWait">How long to wait for a report another process is building, or null to wait it out.</param>
+    /// <param name="onProgress">Told when the read waits for that report.</param>
     public static CommandOutcome<TrialReviewResult> ReadJobAfterWait(
         string projectPath, string productVersion, string proposal, string job, TimeSpan timeout,
-        CancellationToken cancellationToken = default, string? parserPath = null) =>
-        JobWait.RunStoreWithinAsync(() => ReadJob(projectPath, productVersion, proposal, job, parserPath), job, timeout,
-            cancellationToken, startsJob: true).GetAwaiter().GetResult();
+        CancellationToken cancellationToken = default, string? parserPath = null, TimeSpan? reportWait = null,
+        Action<string>? onProgress = null)
+    {
+        var fullPath = SIL.Motif.Host.MachineScope.FullPath(projectPath);
+        var store = ProjectDatabaseCatalog.DatabasePathFor(
+            new SIL.Motif.Contract.Projects.ProjectLocator(fullPath, Path.GetFileNameWithoutExtension(fullPath)));
+        IDisposable? turn;
+        try
+        {
+            turn = TrialReportTurn.TryTakeOrGoOn(store, job, reportWait,
+                exception => onProgress?.Invoke("Could not take turns over the Trial report: " + exception.Message),
+                cancellationToken,
+                () => onProgress?.Invoke("Waiting for the Trial report to be written."));
+        }
+        catch (OperationCanceledException)
+        {
+            return CommandOutcome<TrialReviewResult>.Refused(new Refusal(RefusalCodes.JobWaitCancelled, FailureReason.Cancelled,
+                "Waiting for job '" + job + "' was cancelled while its Trial report was being written.",
+                new Dictionary<string, string>(StringComparer.Ordinal) { ["jobId"] = job }));
+        }
+        if (turn is null)
+            return CommandOutcome<TrialReviewResult>.Refused(new Refusal(RefusalCodes.JobWaitTimeout, FailureReason.Busy,
+                "Timed out after " + reportWait + " waiting for job '" + job + "': its Trial report is still being written. " +
+                "This is a wait timeout, not a failed job. Read the report with 'proposal trial " + proposal +
+                " --project <fwdata>'.",
+                new Dictionary<string, string>(StringComparer.Ordinal) { ["jobId"] = job }));
+        using (turn)
+            return JobWait.RunStoreWithinAsync(() => ReadJob(projectPath, productVersion, proposal, job, parserPath), job,
+                timeout, cancellationToken, startsJob: true).GetAwaiter().GetResult();
+    }
 
     /// <summary>The words a report's rows name, when the report can list them.</summary>
     /// <param name="LostWords">Words that went from analysed to no analysis, or lost a confirmed reading.</param>

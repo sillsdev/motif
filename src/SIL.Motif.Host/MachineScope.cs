@@ -241,7 +241,7 @@ public static class MachineScope
         return kind switch
         {
             LockKind.AssessmentRun or LockKind.ParseLease or LockKind.JobExecution or LockKind.ProjectStartup
-                or LockKind.ProjectStartupOpening or LockKind.ProjectStartupIndexing or LockKind.EntryOwner => WorkerMutexOwner.ForTransientRoot(name),
+                or LockKind.ProjectStartupOpening or LockKind.ProjectStartupIndexing or LockKind.EntryOwner or LockKind.TrialReport => WorkerMutexOwner.ForTransientRoot(name),
             LockKind.ReviewInputs or LockKind.TrialScratch => WorkerMutexOwner.ForRoot(name),
             LockKind.AssessmentSources => new WorkerMutexOwner(name, machineWide: true, access),
             LockKind.WritingSystemRepository => new WorkerMutexOwner(name),
@@ -259,6 +259,7 @@ public static class MachineScope
         LockKind.AssessmentRun => "Global\\Motif.AssessmentRun." + Sha256Upper(FoldCase(Path.GetFullPath(key))),
         LockKind.AssessmentSources => "Global\\Motif.AssessmentSources." + Sha256Upper(FoldCase(Path.GetFullPath(key))),
         LockKind.ParseLease => "Global\\Motif.ParseLease." + Sha256Lower(ParseLeasePath(key)),
+        LockKind.TrialReport => "Global\\Motif.TrialReport." + Sha256Lower(ParseLeasePath(key) + "\n" + detail),
         LockKind.ReviewInputs => "Global\\Motif.ReviewInputs." + Sha256Lower(ParseLeasePath(key)),
         LockKind.JobExecution => "Global\\Motif.JobExecution." + Sha256Lower(FoldCase(key) + "\n" + detail),
         LockKind.TrialScratch => "Global\\Motif.TrialScratch." + Path.GetFileName(Path.GetFullPath(key))[..2],
@@ -347,6 +348,9 @@ internal enum LockKind
 
     /// <summary>The one parse per store, named for the store's real path.</summary>
     ParseLease,
+
+    /// <summary>The building of one Trial's report in a store; the detail is the job id.</summary>
+    TrialReport,
 
     /// <summary>A Trial's review input artifacts in one store.</summary>
     ReviewInputs,
