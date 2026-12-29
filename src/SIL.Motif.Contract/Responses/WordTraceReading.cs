@@ -287,8 +287,8 @@ public sealed record TraceAnalysis(
     string Availability,
     IReadOnlyList<TraceMorph> Morphs) : IShownReading
 {
-    bool IShownReading.WritesOccurrences => ShownMorphs.Adds(Morphs.Count, Occurrences,
-        Morphs.Any(morph => morph.GuessedString is not null));
+    bool IShownReading.WritesOccurrences => ShownMorphs.Adds(Morphs, Occurrences,
+        morph => morph.MsaId, Morphs.Any(morph => morph.GuessedString is not null));
 
     /// <summary>This record’s display rendering; equal renderings do not establish morphology equality.</summary>
     public string? Signature { get; init; }

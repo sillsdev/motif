@@ -23,13 +23,31 @@ public static class ShownMorphs
     public static IReadOnlyList<IReadOnlyList<T>> Of<T>(IReadOnlyList<T> morphs,
         IReadOnlyList<IReadOnlyList<T>>? occurrences) => occurrences is { Count: > 0 } ? occurrences : [morphs];
 
+    /// <summary>
+    /// The analyses some list applies more often than the morphs name them: the one test of whether anything repeats. A
+    /// circumfix is two morphs of one analysis, so one application of it repeats nothing.
+    /// </summary>
+    public static IReadOnlySet<string> Repeated(IEnumerable<string?> morphs, IEnumerable<IEnumerable<string?>>? occurrences)
+    {
+        var named = morphs.GroupBy(msa => msa ?? "", StringComparer.Ordinal)
+            .ToDictionary(same => same.Key, same => same.Count(), StringComparer.Ordinal);
+        return (occurrences ?? [])
+            .SelectMany(list => list.GroupBy(msa => msa ?? "", StringComparer.Ordinal)
+                .Where(applications => applications.Count() > named.GetValueOrDefault(applications.Key))
+                .Select(applications => applications.Key))
+            .ToHashSet(StringComparer.Ordinal);
+    }
+
     /// <summary>Whether a reading's lists say more than its morphs do: a repeat, or a guessed root. An answer writes them only then.</summary>
-    public static bool Adds<T>(int morphs, IReadOnlyList<IReadOnlyList<T>>? occurrences, bool guessed) =>
-        occurrences is { Count: > 0 } && (guessed || occurrences.Count > 1 || occurrences[0].Count != morphs);
+    public static bool Adds<T>(IReadOnlyList<T> morphs, IReadOnlyList<IReadOnlyList<T>>? occurrences, Func<T, string?> msa,
+        bool guessed) =>
+        occurrences is { Count: > 0 } && (guessed || occurrences.Count > 1 ||
+            Repeated(morphs.Select(msa), occurrences.Select(list => list.Select(msa))).Count > 0);
 
     /// <summary>Whether <paramref name="reading"/>'s lists are written in an answer.</summary>
-    public static bool Adds(WordReading reading) => Adds(reading.Morphs.Count, reading.Occurrences,
-        reading.Morphs.Any(morph => morph.GuessedString is not null));
+    public static bool Adds(WordReading reading) => reading.Occurrences is { Count: > 0 } lists &&
+        (lists.Count > 1 || reading.Morphs.Any(morph => morph.GuessedString is not null) ||
+            Repeated(reading.Morphs.Select(morph => morph.Msa), lists.Select(list => list.Select(shown => shown.Msa))).Count > 0);
 
     /// <summary>Leaves <c>occurrences</c> out of the JSON of a reading whose lists add nothing.</summary>
     internal static void OmitPlain(JsonTypeInfo info)

@@ -56,7 +56,8 @@ public sealed record StandaloneTraceProjection(
         operand.ValueKind == JsonValueKind.String ? operand.GetString() : null;
 
     private static IReadOnlyList<IReadOnlyList<StandaloneMorph>>? Lists(TraceAnalysis analysis) =>
-        ShownMorphs.Adds(analysis.Morphs.Count, analysis.Occurrences, analysis.Morphs.Any(morph => morph.GuessedString is not null))
+        ShownMorphs.Adds(analysis.Morphs, analysis.Occurrences, morph => morph.MsaId,
+            analysis.Morphs.Any(morph => morph.GuessedString is not null))
             ? analysis.Occurrences!.Select(list => (IReadOnlyList<StandaloneMorph>)list.Select(Morph).ToArray()).ToArray()
             : null;
 

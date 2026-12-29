@@ -1,4 +1,5 @@
 using SIL.Motif.Contract.Query.Readings;
+using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Contract.Query.Corpus;
 
@@ -86,31 +87,32 @@ public static class ReadingColumns
     }
 
     // PanGloss joins the text of every application into the one morph it names for a morpheme.
-    private static HashSet<string> Repeated(WordReading reading) =>
-    [
-        .. (reading.Occurrences ?? []).SelectMany(list => list.GroupBy(shown => shown.Msa, StringComparer.Ordinal)
-            .Where(applications => applications.Count() > 1).Select(applications => applications.Key)),
-    ];
+    private static IReadOnlySet<string> Repeated(WordReading reading) => ShownMorphs.Repeated(
+        reading.Morphs.Select(morph => morph.Msa), reading.Occurrences?.Select(list => list.Select(shown => shown.Msa)));
 
-    private static string Named(ReadingMorph morph, HashSet<string> repeated) =>
-        repeated.Contains(morph.Msa) ? Listed(morph, morph.ListedForm ?? morph.GuessedString) : Label(morph);
+    private static string Named(ReadingMorph morph, IReadOnlySet<string> repeated) =>
+        repeated.Contains(morph.Msa) ? Listed(morph, morph.GuessedString ?? morph.ListedForm) : Label(morph);
 
-    private static string Applied(WordReading reading, ShownMorph shown, HashSet<string> repeated)
+    private static string Applied(WordReading reading, ShownMorph shown, IReadOnlySet<string> repeated)
     {
         var named = reading.Morphs.FirstOrDefault(morph =>
             morph.Form == shown.Allomorph && morph.Msa == shown.Msa && morph.InflType == shown.InflType);
         if (named is not null && !repeated.Contains(shown.Msa)) return Label(named);
         var morpheme = named ?? reading.Morphs.FirstOrDefault(morph => morph.Msa == shown.Msa)
             ?? new ReadingMorph(shown.Allomorph, shown.Msa, "", MorphPlace.NotRecorded);
-        return Listed(morpheme, named?.ListedForm ?? reading.OccurrenceForms?.GetValueOrDefault(shown.Allomorph) ?? shown.Guessed);
+        return Listed(morpheme, shown.Guessed ?? named?.ListedForm ?? reading.OccurrenceForms?.GetValueOrDefault(shown.Allomorph));
     }
 
-    // With no surface text: the listed form of the allomorph, else the gloss, and an id only for an unknown one.
+    // No surface text: the guess or listed form, else the gloss; an id only for an analysis the lexicon lacks.
     private static string Listed(ReadingMorph morph, string? form)
     {
         var gloss = morph.Lexicon?.GlossLabel;
         if (string.IsNullOrEmpty(form))
-            return string.IsNullOrEmpty(gloss) ? Label(morph with { Text = "" }) : gloss;
+        {
+            if (!string.IsNullOrEmpty(gloss)) return gloss;
+            if (morph.Lexicon is not { Found: true } known) return Label(morph with { Text = "" });
+            return known.Headword is { Length: > 0 } headword ? headword : "(no gloss)";
+        }
         return string.IsNullOrEmpty(gloss) ? form : form + "/" + gloss;
     }
 

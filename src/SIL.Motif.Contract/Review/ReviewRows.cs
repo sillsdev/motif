@@ -363,7 +363,7 @@ public sealed record ReadingRow(
     [property: JsonRequired] IReadOnlyList<string> ExpectationIds,
     [property: JsonRequired] IReadOnlyList<string> SourceRefs) : ReviewRow, IShownReading, IJsonOnDeserialized, IJsonOnSerializing
 {
-    bool IShownReading.WritesOccurrences => ShownMorphs.Adds(Morphs.Count, Occurrences, false);
+    bool IShownReading.WritesOccurrences => ShownMorphs.Adds(Morphs, Occurrences, morph => morph.MsaId, false);
 
     [JsonRequired]
     public string RowKind { get; init; } = "reading";

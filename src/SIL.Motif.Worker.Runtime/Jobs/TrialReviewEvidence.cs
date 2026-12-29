@@ -293,7 +293,9 @@ public static class TrialReviewEvidence
     private static IReadOnlyList<string>? Repeats(ParseAnalysis analysis,
         SIL.Motif.Contract.HandAnalysis.ReadingSignature signature)
     {
-        if (analysis.Occurrences is not { } lists || !lists.Any(list => list.Count > analysis.Morphs.Count)) return null;
+        if (analysis.Occurrences is not { } lists || SIL.Motif.Contract.Responses.ShownMorphs.Repeated(
+                analysis.Morphs.Select(morph => morph.Msa), lists.Select(list => list.Select(morph => morph.Msa))).Count == 0)
+            return null;
         var entries = analysis.Morphs.Zip(signature.Morphemes).DistinctBy(pair => Held(pair.First))
             .ToDictionary(pair => Held(pair.First), pair => pair.Second.EntryId ?? "");
         return [.. lists.Select(list => string.Join(" + ", list.Select(morph => entries.GetValueOrDefault(Held(morph), "?"))))];

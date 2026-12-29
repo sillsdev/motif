@@ -12,8 +12,8 @@ public sealed record ParseMorph(string? Form, string? Msa, string? InflType, str
 /// <summary>The ordered morph bundles of one parser reading.</summary>
 public sealed record ParseAnalysis(IReadOnlyList<ParseMorph> Morphs) : IShownReading
 {
-    bool IShownReading.WritesOccurrences => ShownMorphs.Adds(Morphs.Count, Occurrences,
-        Morphs.Any(morph => morph.GuessedString is not null));
+    bool IShownReading.WritesOccurrences => ShownMorphs.Adds(Morphs, Occurrences,
+        morph => morph.Msa, Morphs.Any(morph => morph.GuessedString is not null));
 
     private readonly ReadingSignature? _signature;
     private readonly Lazy<ReadingSignature>? _onDemand;
@@ -128,8 +128,8 @@ public sealed record WordCorrectness(
 /// </summary>
 public sealed record ParserReading(IReadOnlyList<ParserReadingMorph> Morphs) : IShownReading
 {
-    bool IShownReading.WritesOccurrences => ShownMorphs.Adds(Morphs.Count, Occurrences,
-        Morphs.Any(morph => morph.Guessed));
+    bool IShownReading.WritesOccurrences => ShownMorphs.Adds(Morphs, Occurrences,
+        morph => morph.GrammaticalInfoId, Morphs.Any(morph => morph.Guessed));
 
     /// <summary>
     /// Every morph list of this reading with each repeated ending kept (<see cref="ShownMorphs"/>); omitted when the parse did not
