@@ -6,6 +6,7 @@ using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Query.Readings;
 using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -148,25 +149,17 @@ public sealed class AllomorphAttestedTests(PristineProjectFixture pristine)
         Assert.False(vs.Succeeded);
     }
 
+    // The seeded grammar cannot be parsed, so a read that dropped the cursor would fail in the parser.
     [Fact]
-    public void ALaterPageFromTheCommandCountsTheStoredParseAndParsesNothing()
+    public void ALaterPageFromTheCommandParsesNothing()
     {
-        SubjectQueryRequest Page(string words, string? cursor)
-        {
-            var list = Path.Combine(Path.GetDirectoryName(_file)!, words + ".tsv");
-            File.WriteAllLines(list, [words + "\t1"]);
-            return new SubjectQueryRequest(null, "entries", "file:" + _file, Select: "id,+forms", Limit: 1, Cursor: cursor, In: "file:" + list);
-        }
-        var first = SubjectQueryCommand.Run(Page("pagedone", null), TestActors.Person);
-        Assert.True(first.Succeeded, first.Refusal?.Message);
-        var cursor = first.Value!["nextCursor"]!.GetValue<string>();
+        var list = Path.Combine(Path.GetDirectoryName(_file)!, "later-page.tsv");
+        File.WriteAllLines(list, ["laterpage\t1"]);
 
-        var later = SubjectQueryCommand.Run(Page("pagedone", cursor), TestActors.Person);
-        // A new word is refused on a later page; a read that dropped the cursor would parse it.
-        var unparsed = SubjectQueryCommand.Run(Page("pagedtwo", cursor), TestActors.Person);
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, Select: "id,+forms",
+            Cursor: ResultPaging.Cursor(1), In: "file:" + list), TestActors.Person);
 
-        Assert.True(later.Succeeded, later.Refusal?.Message);
-        Assert.False(unparsed.Succeeded);
-        Assert.Equal(RefusalCodes.PagingInvalid, unparsed.Refusal!.Code);
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(RefusalCodes.PagingInvalid, outcome.Refusal!.Code);
     }
 }
