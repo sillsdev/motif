@@ -524,6 +524,141 @@ public sealed class AffectedMarksUnderMarkingTests(PristineProjectFixture pristi
         return paragraph;
     }
 
+    [Theory]
+    [InlineData("RnGenericRec.Discussion")]
+    [InlineData("RnGenericRec.Hypothesis")]
+    [InlineData("CmPossibility.Discussion")]
+    [InlineData("LexAppendix.Contents")]
+    [InlineData("LexDb.Introduction")]
+    [InlineData("PhPhonContext.Description")]
+    [InlineData("custom:LexEntry.Field notes")]
+    public void ParagraphsNoParserReadsMarkNoWords(string field)
+    {
+        using var cache = pristine.NewScratch();
+        var (owner, paragraph) = ProseOwner(cache, field);
+
+        var marks = Single(AffectedMarks.Compute([Op("text/setParagraphs", owner,
+            after: NewAndKeptParagraphs(field, paragraph))], cache, cache));
+
+        Assert.Equal(OperationDisposition.Inert, marks.Disposition);
+        Assert.Empty(marks.Words);
+    }
+
+    [Theory]
+    [InlineData("LexSense.Definition")]
+    [InlineData("LexSense.GrammarNote")]
+    [InlineData("LexSense.Bibliography")]
+    [InlineData("LexEntry.Comment")]
+    [InlineData("LexEntry.Bibliography")]
+    [InlineData("LexExampleSentence.Example")]
+    public void ARichStringNoParserReadsMarksNoWords(string field)
+    {
+        using var cache = pristine.NewScratch();
+        var owner = field.StartsWith("LexSense", StringComparison.Ordinal) ? pristine.Seed.FirstSenseId : pristine.Seed.FirstEntryId;
+        if (field.StartsWith("LexExampleSentence", StringComparison.Ordinal))
+            Edit(cache, () =>
+            {
+                var example = cache.ServiceLocator.GetInstance<ILexExampleSentenceFactory>().Create();
+                cache.ServiceLocator.GetInstance<ILexSenseRepository>().GetObject(pristine.Seed.FirstSenseId).ExamplesOS.Add(example);
+                owner = example.Guid;
+            });
+
+        var marks = Single(AffectedMarks.Compute([Op("text/setRichString", owner, after: new
+        {
+            field,
+            ws = "en",
+            runs = new[] { new { text = "Notes citing kuku.", ws = "en" } },
+            expected = new { text = "", runs = "" },
+        })], cache, cache));
+
+        Assert.Equal(OperationDisposition.Inert, marks.Disposition);
+        Assert.Empty(marks.Words);
+    }
+
+    [Fact]
+    public void NotebookParagraphsBesideAGrammarChangeLeaveTheGrammarChangesMarks()
+    {
+        using var cache = pristine.NewScratch();
+        var (record, paragraph) = ProseOwner(cache, "RnGenericRec.Discussion");
+        var grammar = Op("grammar/moForm/setForm", pristine.Seed.FirstLexemeFormId, after: new { ws = "x", text = "y" });
+        var notebook = Op("text/setParagraphs", record, after: NewAndKeptParagraphs("RnGenericRec.Discussion", paragraph));
+
+        var alone = AffectedMarks.Compute([grammar], cache, cache);
+        var both = AffectedMarks.Compute([grammar, notebook], cache, cache);
+
+        Assert.Empty(both.Unmarkable);
+        Assert.Empty(both.DirectWords);
+        Assert.Equal(alone.QueriesJson(after: true), both.QueriesJson(after: true));
+    }
+
+    private static object NewAndKeptParagraphs(string field, Guid kept) => new
+    {
+        field,
+        order = new[] { Id(kept), null },
+        changed = new[] { new { index = 1, key = (string?)null, runs = new[] { new { text = "Example kuku.", ws = "en" } } } },
+        removed = Array.Empty<string>(),
+        expected = new { },
+    };
+
+    // The object that owns the field, and one paragraph holding words.
+    private (Guid Owner, Guid Paragraph) ProseOwner(LcmCache cache, string field)
+    {
+        (Guid, Guid) made = default;
+        Edit(cache, () =>
+        {
+            var services = cache.ServiceLocator;
+            ICmObject owner;
+            Action<IStText> attach;
+            switch (field.Split('.')[0])
+            {
+                case "RnGenericRec":
+                    cache.LangProject.ResearchNotebookOA ??= services.GetInstance<IRnResearchNbkFactory>().Create();
+                    var record = services.GetInstance<IRnGenericRecFactory>().Create();
+                    cache.LangProject.ResearchNotebookOA.RecordsOC.Add(record);
+                    owner = record;
+                    attach = field.EndsWith("Hypothesis", StringComparison.Ordinal)
+                        ? text => record.HypothesisOA = text
+                        : text => record.DiscussionOA = text;
+                    break;
+                case "CmPossibility":
+                    var list = services.GetInstance<ICmPossibilityListFactory>().Create();
+                    cache.LangProject.CheckListsOC.Add(list);
+                    var item = services.GetInstance<ICmPossibilityFactory>().Create();
+                    list.PossibilitiesOS.Add(item);
+                    owner = item;
+                    attach = text => item.DiscussionOA = text;
+                    break;
+                case "LexAppendix":
+                    var appendix = services.GetInstance<ILexAppendixFactory>().Create();
+                    cache.LangProject.LexDbOA.AppendixesOC.Add(appendix);
+                    owner = appendix;
+                    attach = text => appendix.ContentsOA = text;
+                    break;
+                case "PhPhonContext":
+                    cache.LangProject.PhonologicalDataOA ??= services.GetInstance<IPhPhonDataFactory>().Create();
+                    var context = services.GetInstance<IPhSequenceContextFactory>().Create();
+                    cache.LangProject.PhonologicalDataOA.ContextsOS.Add(context);
+                    owner = context;
+                    attach = text => context.DescriptionOA = text;
+                    break;
+                default:
+                    // LexDb.Introduction; a custom field's case needs only an owner that exists and words to leave out.
+                    owner = field.StartsWith("custom:", StringComparison.Ordinal)
+                        ? services.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId)
+                        : cache.LangProject.LexDbOA;
+                    attach = text => cache.LangProject.LexDbOA.IntroductionOA = text;
+                    break;
+            }
+            var created = services.GetInstance<IStTextFactory>().Create();
+            attach(created);
+            var paragraph = services.GetInstance<IStTxtParaFactory>().Create();
+            created.ParagraphsOS.Add(paragraph);
+            paragraph.Contents = TsStringUtils.MakeString("sita mbwa", cache.DefaultVernWs);
+            made = (owner.Guid, paragraph.Guid);
+        });
+        return made;
+    }
+
     [Fact]
     public void ANoWordDirectOperationThatWalksAnUnrelatedInertObjectStaysUnmarkable()
     {
@@ -543,7 +678,7 @@ public sealed class AffectedMarksUnderMarkingTests(PristineProjectFixture pristi
     }
 
     [Fact]
-    public void AnOtherwiseOwnedStTextIsNeitherAGuideSectionNorInert()
+    public void AParagraphEditWhoseOwnerNeitherGrammarHoldsKeepsItsWords()
     {
         using var cache = pristine.NewScratch();
         IStTxtPara paragraph = null!;
