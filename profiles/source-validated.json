@@ -1,9 +1,8 @@
 {
   "name": "source-validated",
-  "description": "Read the evidence behind decisions a program staged from cited sources, and compare a Trial with them; opt-in, outside the default surface.",
+  "description": "Read the evidence behind decisions a program staged from cited sources; opt-in, outside the default surface.",
   "tools": [
     { "tool": "motif_overview" },
-    { "tool": "motif_difference_produce" },
     { "tool": "motif_decision_evidence" },
     { "tool": "motif_query" },
     { "tool": "motif_evidence_export" }

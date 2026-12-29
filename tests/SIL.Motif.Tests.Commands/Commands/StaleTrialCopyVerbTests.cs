@@ -693,17 +693,13 @@ public sealed class StaleTrialCopyVerbTests(
 
         var grammar = SubjectQueryCommand.Run(new SubjectQueryRequest(path, "entries", At: proposalId), TestActors.Person);
         var lexicon = SubjectQueryCommand.Run(new SubjectQueryRequest(path, "msas", At: proposalId), TestActors.Person);
-        var group = GroupQueryCommand.Run(new GroupRequest(path, "suffix", Ending: "d", AsOf: proposalId));
 
         Assert.True(grammar.Succeeded, grammar.Refusal?.Message);
         Assert.True(lexicon.Succeeded, lexicon.Refusal?.Message);
-        Assert.True(group.Succeeded, group.Refusal?.Message);
         Assert.Equal("after Proposal " + proposalId, grammar.Value!["at"]!.GetValue<string>());
         AssertScratchBuild(grammar.Value["atLabel"]!.GetValue<string>());
         Assert.Equal("after Proposal " + proposalId, lexicon.Value!["at"]!.GetValue<string>());
         AssertScratchBuild(lexicon.Value["atLabel"]!.GetValue<string>());
-        Assert.StartsWith("after Proposal ", group.Value!.ReadAt, StringComparison.Ordinal);
-        AssertScratchBuild(group.Value.ReadAt);
     }
 
     [Fact]
@@ -722,7 +718,6 @@ public sealed class StaleTrialCopyVerbTests(
         });
 
         Assert.False(outcome.Succeeded);
-        Assert.NotNull(GroupQueryCommand.Run(new GroupRequest(path, "suffix", Ending: "d", AsOf: unknown)).Refusal);
     }
 
     // A Completed Trial whose pins are recorded against the Proposal as it is now.

@@ -2055,44 +2055,6 @@ try
                 overviewParsed.GetValue("project")!, overviewParsed.GetValue("proposal"))));
             break;
 
-        case "group":
-        {
-            var groupParsed = CliOptionParser.Parse(SyntaxFor("group"), rest, enforceGroups: false);
-            if (!groupParsed.Ok || groupParsed.Positionals[0] is not ("suffix" or "prefix"))
-                return Usage(UsageLineFor("group"), asJson);
-            if (groupParsed.TryGetValue("format", out var groupFormat))
-            {
-                if (groupFormat is not ("table" or "json")) return Usage("--format must be table or json.", asJson);
-                if (groupFormat == "json") asJson = true;
-            }
-            int? groupLimit = null;
-            string? groupCursor = null;
-            if (groupParsed.TryGetValue("limit", out var groupLimitText))
-            {
-                if (!int.TryParse(groupLimitText, NumberStyles.None, CultureInfo.InvariantCulture, out var limitNumber) || limitNumber < 1)
-                    return PagingUsage(PagingFlags.LimitMessage);
-                groupLimit = limitNumber;
-            }
-            if (groupParsed.TryGetValue("cursor", out var groupCursorText))
-            {
-                if (groupCursorText == "true" || !ResultPaging.TryOffset(groupCursorText, out _))
-                    return PagingUsage(PagingFlags.CursorMessage);
-                groupCursor = groupCursorText;
-            }
-            int? groupMinStem = null;
-            if (groupParsed.TryGetValue("min-stem", out var groupMinStemText))
-            {
-                if (!int.TryParse(groupMinStemText, NumberStyles.None, CultureInfo.InvariantCulture, out var minStemNumber) || minStemNumber < 1)
-                    return Usage("--min-stem must be a positive integer.", asJson);
-                groupMinStem = minStemNumber;
-            }
-            result = RenderCommand(GroupQueryCommand.Run(new GroupRequest(groupParsed.GetValue("project")!,
-                groupParsed.Positionals[0], groupParsed.GetValue("ending"), groupParsed.GetValue("start"),
-                groupParsed.GetValue("pattern"), groupParsed.GetValue("parse-state"), groupLimit, groupCursor,
-                groupParsed.GetValue("as-of"), groupParsed.GetValue("fold"), groupMinStem)));
-            break;
-        }
-
         case "proposal":
             if (positionals.Count == 1 && positionals[0] == "review")
             {
@@ -3396,26 +3358,6 @@ try
                 (all, offset, rows) => all.Window(offset, rows), all => all.Findings.Count, (page, step) => page.WithNextStep(step),
                 (page, receipt) => page with { Out = receipt })));
             break;
-
-        case "difference":
-            if (positionals is ["produce"])
-            {
-                var diffParsed = CliOptionParser.Parse(SyntaxFor("difference produce"), rest, commandWordCount: 1, enforceGroups: false);
-                if (!diffParsed.Ok)
-                    return Usage(UsageLineFor("difference produce"), asJson);
-                if (!PagingFlags.TryOptionalLimit(diffParsed.GetValue("limit"), out var differenceLimit))
-                    return PagingUsage(PagingFlags.LimitMessage);
-                if (diffParsed.TryGetValue("cursor", out var differenceCursor) &&
-                    (differenceCursor == "true" || !ResultPaging.TryStamped(differenceCursor, out _, out var differenceStamp) || differenceStamp is null))
-                    return PagingUsage(PagingFlags.CursorMessage);
-                result = RenderCommand(ProposalDifferenceCommands.ProduceRead(new ProposalDifferenceProduceRequest(
-                    diffParsed.GetValue("project")!, diffParsed.GetValue("proposal")!, diffParsed.GetValue("text")!,
-                    diffParsed.GetValue("job"), diffParsed.GetValue("cursor"), differenceLimit, diffParsed.GetValue("word"),
-                    diffParsed.GetFlag("saved")),
-                    diffParsed.GetValue("reference") ?? ProposalDifferenceReferences.Human), asJson);
-                break;
-            }
-            return Usage(UsageLineFor("difference"), asJson);
 
         case "grammar":
             if (positionals.Count >= 1 && positionals[0] == "progress")

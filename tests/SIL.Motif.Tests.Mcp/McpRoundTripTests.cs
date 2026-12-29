@@ -1325,7 +1325,6 @@ public sealed class McpRoundTripTests(
     }
 
     [Theory]
-    [InlineData("motif_group", "page", 1)]
     [InlineData("motif_disposition_list", "offset", 0)]
     [InlineData("motif_import_record", "page", 1)]
     public async Task TheOldPagingArgumentsAreRefusedAsUnknown(string tool, string argument, int value)

@@ -250,7 +250,7 @@ public sealed class CorpusWordList
             if (cell is not null)
             {
                 if (LedgerStates.IsLedgerState(cell)) ledgerState = cell;
-                else if (cell.ToLowerInvariant() is WordGrouping.Approved or WordGrouping.Parsed or WordGrouping.Unparsed) state = cell.ToLowerInvariant();
+                else if (cell.ToLowerInvariant() is CorpusParseStates.Approved or CorpusParseStates.Parsed or CorpusParseStates.Unparsed) state = cell.ToLowerInvariant();
                 else throw new CorpusFormatException($"{source} line {lineNumber}: the state '{cell}' is not a known state. Valid: {LedgerStates.ValidList}. " + AcceptedShapes);
             }
             words.Add(new CorpusEntry(form, tokens, state, ledgerState));

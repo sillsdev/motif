@@ -6,7 +6,7 @@ public static class ReadSubjects
     private static readonly IReadOnlyList<string> Booleans = ["true", "false"];
     private static readonly IReadOnlyList<string> WordParseStates = [.. SIL.Motif.Contract.Query.Readings.ReadingStates.All, "absent"];
     private static readonly IReadOnlyList<string> WordListParseStates =
-        [.. WordParseStates, WordGrouping.Approved, WordGrouping.Unparsed];
+        [.. WordParseStates, CorpusParseStates.Approved, CorpusParseStates.Unparsed];
     private static readonly IReadOnlyList<string> MsaKinds =
         ["stem", "inflectional", "derivational", "MoUnclassifiedAffixMsa", "MoDerivStepMsa"];
 

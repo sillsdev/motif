@@ -202,20 +202,6 @@ internal static class CatalogTools
             limit["maximum"] = page.Maximum;
             limit["default"] = page.Default;
         }
-        if (command.RequestType == typeof(GroupRequest))
-        {
-            var properties = schema["properties"]!.AsObject();
-            properties["kind"] = Schema.String("suffix groups words by the stem before an ending; prefix by the stem after a start.",
-                WordGrouping.Suffix, WordGrouping.Prefix);
-            properties["parse_state"] = Schema.String("Which words to list; the default is all.", WordGrouping.Parsed,
-                WordGrouping.Unparsed, WordGrouping.Approved, WordGrouping.All);
-            properties["limit"]!["minimum"] = 1;
-            properties["limit"]!["maximum"] = WordGrouping.MaxLimit;
-            properties["limit"]!["default"] = WordGrouping.DefaultLimit;
-            properties["min_stem"]!["minimum"] = 1;
-            properties["min_stem"]!["default"] = WordGrouping.DefaultMinStem;
-            properties["pattern"]!["maxLength"] = WordGrouping.MaxPatternLength;
-        }
         if (command.RequestType == typeof(SourcePassageRequest) || command.RequestType == typeof(ListActiveJobsRequest))
         {
             var properties = schema["properties"]!.AsObject();

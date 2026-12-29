@@ -109,7 +109,6 @@ public static class CommandTextRenderer
             ProposalParsimonyStatus r => ParsimonyStatusText.Render(r),
             ParsimonyExpectationProjection p => RenderParsimonyExpectations(p),
             FindComposerResponse r => RenderFindComposer(r),
-            GroupResponse r => RenderGroup(r),
             GrammarProgressResponse r => GrammarProgressText.Render(r),
             GrammarDuplicationResponse r => GrammarProgressText.RenderDuplication(r),
             ReadingDelta r => ReadingDeltaText.Render(r),
@@ -144,7 +143,6 @@ public static class CommandTextRenderer
             OverviewResponse r => RenderOverview(r),
             GrammarCheckResponse r => RenderGrammarCheck(r),
             WarningsResponse r => RenderWarnings(r),
-            ProposalDifferenceProduceResponse r => RenderProposalDifference(r),
             ActivitySummary r => RenderActivity(r),
             CheckResponse r => CheckText.Render(r),
             ObjectUsesResponse r => RenderUses(r),
@@ -582,26 +580,6 @@ public static class CommandTextRenderer
                 $"segment {occurrence.SegmentId}, position {occurrence.Index}.");
         AppendTextListOverflow(text, response.SkippedOccurrences.Count, TextListLimit);
         return text.ToString();
-    }
-
-    private static string RenderGroup(GroupResponse group)
-    {
-        var text = new StringBuilder();
-        text.Append($"Group {group.Kind}: {group.Query} (read {group.ReadAt}, parse state {group.ParseState}, min stem {group.MinStem}, fold {group.Fold})\n");
-        text.Append($"{group.MatchingTypes:N0} of {group.CorpusTypes:N0} word types in {group.Groups:N0} stems: " +
-            $"{group.Known:N0} known, {group.Fitting:N0} fitting, {group.NotFitting:N0} not fitting. Showing {group.Rows.Count:N0} stems.\n");
-        foreach (var row in group.Rows)
-        {
-            text.Append($"{row.Stem}  [{row.Status}]  {row.Tokens:N0} tokens  " +
-                string.Join(", ", row.Words.Select(word => $"{word.Word} ({word.ParseState}, {word.Tokens})")));
-            if (row.WordsTotal > row.Words.Count) text.Append($" +{row.WordsTotal - row.Words.Count} more");
-            if (row.SiblingsTotal > 0)
-                text.Append("  | also: " + string.Join(", ", row.Siblings) +
-                    (row.SiblingsTotal > row.Siblings.Count ? $" +{row.SiblingsTotal - row.Siblings.Count} more" : ""));
-            text.Append('\n');
-        }
-        foreach (var note in group.Notes) text.Append(note).Append('\n');
-        return text.ToString().TrimEnd('\n');
     }
 
     private static string RenderProposalComparison(ProposalComparison comparison)
@@ -2212,147 +2190,6 @@ public static class CommandTextRenderer
         return text.ToString();
     }
 
-    private static string RenderProposalDifference(ProposalDifferenceProduceResponse response)
-    {
-        var text = new StringBuilder();
-        if (response.Summary is null && response.Saved is not null) return RenderProposalDifferenceSaved(response);
-        if (response.Summary is not { } summary) return RenderProposalDifferenceWord(response);
-        // Words are listed only while their detail is kept and readable, so the counts say so only then.
-        var listing = response.WordDetailKept && !response.WordDetailUnreadable;
-        text.AppendLine($"Difference {summary.DifferenceId} for Proposal {summary.ProposalId}");
-        text.AppendLine($"  Text: {summary.TextTitle} ({summary.TextId})");
-        text.AppendLine(summary.Reference == ProposalDifferenceReferences.SourceValidated
-            ? "  Source-validated decisions (staged by a named non-human agent from cited sources, not a person's): " +
-              $"{CountLabel(summary.WordsWithApprovedDecisions, "word has", "words have")} an approved analysis"
-            : "  Human decisions: as recorded in FieldWorks for this Text at the current Baseline; " +
-              $"{CountLabel(summary.WordsWithApprovedDecisions, "word has", "words have")} an approved analysis");
-        text.AppendLine($"  {CountLabel(summary.Words, "word", "words")}, {CountLabel(summary.Occurrences, "occurrence", "occurrences")} " +
-            $"compared; {CountLabel(summary.UnboundOccurrences, "occurrence", "occurrences")} could not be matched to one measured word");
-        if (listing && summary.ListedWordCount < summary.Words)
-            text.AppendLine($"  {summary.ListedWordCount:N0} of {summary.Words:N0} words are listed and " +
-                $"{summary.Words - summary.ListedWordCount:N0} {(summary.Words - summary.ListedWordCount == 1 ? "is" : "are")} counted but not listed: only words that changed or fall " +
-                $"in a category are listed, each cell, category and limitation keeping its best {ProposalDifferenceListing.MostWordsPerGroup:N0}, " +
-                $"and at most {ProposalDifferenceListing.MostPlacesPerWord:N0} places for each word");
-        text.AppendLine($"  Could be bad: {summary.CouldBeBadWords}; improved: {summary.ImprovedWords} (advisory only)");
-        foreach (var bucket in summary.Buckets)
-            text.AppendLine($"  {BucketCode(bucket.Bucket)}: {CountLabel(bucket.Words, "word", "words")}, " +
-                $"{CountLabel(bucket.Occurrences, "occurrence", "occurrences")}{NotListed(listing, bucket.Words, bucket.WordsListed)}");
-        foreach (var item in response.UnreadableEvidence ?? [])
-            text.AppendLine($"  Not counted: staged decisions of Applied Proposal {item.ProposalId}" +
-                (item.Label is { Length: > 0 } ? $" '{item.Label}'" : "") + $" could not be read: {item.Reason}");
-        if (response.UnreadableEvidenceNotShown > 0)
-            text.AppendLine($"  Not counted: {CountLabel(response.UnreadableEvidenceNotShown, "more Applied Proposal", "more Applied Proposals")} could not be read and " +
-                (response.UnreadableEvidenceNotShown == 1 ? "is" : "are") + " not named");
-        text.AppendLine("  Before -> after:");
-        foreach (var cell in summary.Matrix)
-            text.AppendLine($"    {cell.BeforeState} -> {cell.AfterState}: {CountLabel(cell.Words, "word", "words")}" +
-                NotListed(listing, cell.Words, cell.WordsListed));
-        foreach (var warning in summary.Warnings) text.AppendLine($"  Warning: {warning}");
-        if (summary.MeasuredWordsOutsideText > 0)
-            text.AppendLine($"  {CountLabel(summary.MeasuredWordsOutsideText, "measured word is", "measured words are")} " +
-                "not in this Text");
-        foreach (var limit in summary.Limitations)
-            text.AppendLine($"  Limit {System.Text.Json.JsonSerializer.Serialize(limit.Limitation).Trim('"')}: " +
-                $"{CountLabel(limit.Words, "word", "words")}, {CountLabel(limit.Occurrences, "occurrence", "occurrences")}" +
-                NotListed(listing, limit.Words, limit.WordsListed));
-        if (response.Saved is { Count: > 0 } saved)
-        {
-            text.AppendLine($"  Saved Differences of this Proposal: {saved.Count:N0}" +
-                (response.SavedTotal > saved.Count ? $" of {response.SavedTotal:N0}" : ""));
-            foreach (var other in saved)
-                text.AppendLine($"    {(other.DifferenceId == summary.DifferenceId ? "*" : "-")} {other.TextTitle} ({other.TextId}), " +
-                    $"{(other.Reference == ProposalDifferenceReferences.SourceValidated ? "source-validated" : "human")} decisions, " +
-                    $"made {other.CreatedUtc}, {other.DifferenceId}{(other.WordDetailKept ? "" : ", summary only")}");
-        }
-        if (response.SavedNext is { } savedNext) text.AppendLine("  " + savedNext);
-        if (response.SavedUnreadable > 0)
-            text.AppendLine($"  {CountLabel(response.SavedUnreadable, "saved Difference", "saved Differences")} of this " +
-                "Proposal could not be read and " + (response.SavedUnreadable == 1 ? "is" : "are") + " not listed");
-        foreach (var damaged in response.SavedDamaged ?? [])
-            text.AppendLine($"    ! Text {damaged.TextId}, " +
-                $"{(damaged.Reference == ProposalDifferenceReferences.SourceValidated ? "source-validated" : "human")} decisions, " +
-                $"made {damaged.CreatedUtc}, {damaged.DifferenceId}: unreadable; produce it again to replace it");
-        if (response.WordDetailUnreadable)
-        {
-            text.AppendLine("  The word detail of this Difference cannot be read, so only this summary is shown");
-            text.AppendLine("  Make the Difference again to replace it: motif difference produce");
-            return text.ToString();
-        }
-        if (!response.WordDetailKept)
-        {
-            text.AppendLine("  Word detail is no longer kept: the Proposal was decided or deferred, only this summary remains");
-            text.AppendLine("  A deferred Proposal can make the Difference again to see its words: motif difference produce");
-            return text.ToString();
-        }
-        text.AppendLine($"  Showing {response.Words.Count} of {response.MatchingWords} matching words");
-        foreach (var word in response.Words)
-            text.AppendLine($"    {word.Word} x{word.Occurrences}: {word.BeforeState} -> {word.AfterState}" +
-                (word.Buckets.Count == 0 ? "" : " [" + string.Join(", ", word.Buckets.Select(BucketCode)) + "]"));
-        foreach (var word in response.Words.Where(word => word.Evidence is not null))
-            foreach (var item in word.Evidence!)
-                text.AppendLine($"    {word.Word}: source-validated {item.Tier} for {item.Level} {item.Subject}" +
-                    (item.Agent is null ? "" : $" ({item.Agent} {item.Opinion}, not a person)"));
-        foreach (var word in response.Words.Where(word => word.EvidenceNotShown > 0))
-            text.AppendLine($"    {word.Word}: {CountLabel(word.EvidenceNotShown, "more evidence item", "more evidence items")} not named; --word {word.Word} names them all");
-        if (response.NextCursor is { } next) text.AppendLine($"  More: --cursor {next}");
-        if (response.Words.Count > 0) text.AppendLine("  One word in full, with its parse facts and places: --word <word>");
-        return text.ToString();
-    }
-
-    private static string RenderProposalDifferenceSaved(ProposalDifferenceProduceResponse response)
-    {
-        var text = new StringBuilder();
-        text.AppendLine($"Saved Differences of this Proposal: showing {response.Saved!.Count:N0} of {response.SavedTotal - response.SavedUnreadable:N0}");
-        foreach (var other in response.Saved)
-            text.AppendLine($"  - {other.TextTitle} ({other.TextId}), " +
-                $"{(other.Reference == ProposalDifferenceReferences.SourceValidated ? "source-validated" : "human")} decisions, " +
-                $"made {other.CreatedUtc}, {other.DifferenceId}{(other.WordDetailKept ? "" : ", summary only")}");
-        if (response.SavedUnreadable > 0)
-            text.AppendLine($"  {CountLabel(response.SavedUnreadable, "saved Difference", "saved Differences")} could not be read and " +
-                (response.SavedUnreadable == 1 ? "is" : "are") + " not listed");
-        if (response.NextCursor is { } next) text.AppendLine($"  More: --saved --cursor {next}");
-        return text.ToString();
-    }
-
-    private static string RenderProposalDifferenceWord(ProposalDifferenceProduceResponse response)
-    {
-        var text = new StringBuilder();
-        if (response.Detail is not { } detail)
-        {
-            text.AppendLine("Word detail is no longer kept: the Proposal was decided or deferred");
-            return text.ToString();
-        }
-        text.AppendLine($"{detail.Word} x{detail.Occurrences}: {detail.BeforeState} -> {detail.AfterState}" +
-            (detail.Buckets.Count == 0 ? "" : " [" + string.Join(", ", detail.Buckets.Select(BucketCode)) + "]"));
-        text.AppendLine("  Changes: " + (detail.Changes.Count == 0 ? "none" : string.Join(", ", detail.Changes.Select(change =>
-            System.Text.Json.JsonSerializer.Serialize(change).Trim('"')))));
-        foreach (var item in detail.Evidence ?? [])
-            text.AppendLine($"  source-validated {item.Tier} for {item.Level} {item.Subject}" +
-                (item.Agent is null ? "" : $" ({item.Agent} {item.Opinion}, not a person)"));
-        text.AppendLine("  The parse facts are in the --json answer's detail.");
-        foreach (var (list, left) in response.DetailNotShown ?? new Dictionary<string, int>())
-            text.AppendLine($"  Left out to keep the answer within its size: {CountLabel(left, "item", "items")} of {list}");
-        if (response.Occurrences is { } places)
-        {
-            text.AppendLine(places.PlacesListed < places.Total
-                ? $"  Places of {places.Word}: showing {places.Places.Count} of {places.PlacesListed:N0} listed; " +
-                  $"{places.Total:N0} in the Text, so {CountedPlaces(places.Total - places.PlacesListed)} counted but not listed " +
-                  $"(at most {ProposalDifferenceListing.MostPlacesPerWord:N0} places are listed for each word; the rest are in the Text)"
-                : $"  Places of {places.Word}: showing {places.Places.Count} of {places.Total:N0}");
-            foreach (var place in places.Places)
-                text.AppendLine($"    line {place.LineNumber}, word {place.OccurrenceIndex + 1} (segment {place.SegmentId})");
-            if (places.NextCursor is { } nextPlace) text.AppendLine($"  More places: --cursor {nextPlace}");
-        }
-        return text.ToString();
-    }
-
-    // Says how many of a count's words the Difference lists, so a count is never read as an empty list.
-    private static string NotListed(bool listing, int words, int listed) => !listing || listed >= words ? ""
-        : $" ({listed:N0} listed, {words - listed:N0} counted but not listed)";
-
-    private static string BucketCode(ProposalDifferenceBucket bucket) =>
-        SIL.Motif.Worker.Store.ProposalDifferenceRepository.BucketName(bucket);
-
     private static string RenderWarnings(WarningsResponse response)
     {
         if (!response.HasBaseline)
@@ -2643,7 +2480,6 @@ public static class CommandTextRenderer
             text.AppendLine($"    Not counting {words.NotCountingDisapproved:N0} disapproved");
     }
 
-    private static string CountedPlaces(int count) => count == 1 ? "1 is" : $"{count:N0} are";
 
     private static string CountLabel(int? count, string singular, string plural) => count is { } value
         ? $"{value:N0} {(value == 1 ? singular : plural)}"

@@ -60,31 +60,17 @@ entry and about 500 bytes per operation, inside the design's estimates (40,000 t
 well under the caps of 10,000 files and 250,000 operations. Allocation is cumulative, not resident: the working set
 is the figure that bounds a runner.
 
-## Not in the run: the Commands Difference measurement
-
-`ProposalDifferenceCommandsTests.ProducingADifferenceOverALargeWordListReportsMemoryAndRows` also skips without
-`MOTIF_SLOW_SCALE=1` and builds a 688,000-word project store. It asserts only that producing the Difference
-succeeds and prints its memory. It is hand-only: the workflow does not run it and nothing proves it.
-
-The one local attempt did not finish. The test host went silent for the 10-minute hang timeout, on a machine at
-load 90, and the largest process in that unfinished run reached 5.4 GB resident. That figure is not settled: it
-comes from one run under heavy load that never completed, and the hang dump may have inflated it. It does show the
-test could come close to the 8 GB of a private-repository runner, and its run time is unknown. Run it by hand with
-the last command below. Add it to `slow.yml` and to `tools/Assert-SlowScaleRan.ps1` once a run on a quiet machine
-finishes with a known peak.
-
 ## Running it on demand
 
 ```
 $env:MOTIF_SLOW_SCALE = '1'
 ./test.ps1 -All -Project SIL.Motif.Tests.Commands -Filter 'FullyQualifiedName~SourcePassageQueryTests.CebSizedIndexReportsWarmPageAndPendingPublicationCosts|FullyQualifiedName~SourceApprovalTests.TenThousandApprovalsInOneApplyDoLinearWork|FullyQualifiedName~LargeLaneScaleTests.ADryRunTrialAndApplyOfALargeLanesDraft'
-./test.ps1 -All -Project SIL.Motif.Tests.Commands -Filter 'FullyQualifiedName~ProposalDifferenceCommandsTests.ProducingADifferenceOverALargeWordListReportsMemoryAndRows'   # the Difference measurement, by hand only
 ```
 
 `tools/Assert-SlowScaleRan.ps1` names the tests the run must prove and fails unless each passed, because a skipped test reports
 success. Add a new slow test to that list as well as marking it with `[SlowScaleFact]` and
 `[Trait("Category", "SlowScale")]`. The list is curated by hand, because the trait also covers tests that skip on
-other switches (`MOTIF_PROGRESS_BENCHMARK_FWDATA`) and the Difference measurement above. The script first checks the
+other switches (`MOTIF_PROGRESS_BENCHMARK_FWDATA`). The script first checks the
 list against the test sources and names any entry whose test no longer exists or no longer carries the trait, so
 deleting or renaming a listed test fails the run with that name rather than a missing result. `./test.ps1` (a full
 run) runs the same check as `tools/Assert-SlowScaleRan.Tests.ps1`, so the deletion fails at landing, not a day later;

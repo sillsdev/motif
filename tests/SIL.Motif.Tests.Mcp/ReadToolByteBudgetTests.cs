@@ -33,7 +33,6 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
         ["motif_grammar_duplication"] = "needs a stored Assessment and a Baseline Guide; the paging is held by DoubledWordStatisticsTests",
         ["motif_coverage"] = "needs ledger, sidecar and frequency files",
         ["motif_findings"] = "the fixture Baseline has no grammar check run",
-        ["motif_group"] = "needs an ending or pattern",
         ["motif_hand_analysis_check"] = "needs a hand-analysis input",
         ["motif_jobs_assessments"] = "the fixture job recorded no Assessments",
         ["motif_jobs_wait"] = "the request needs a typed argument the generic fixture value cannot supply",

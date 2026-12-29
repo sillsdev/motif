@@ -121,17 +121,6 @@ public sealed class UnreadableProposalRefusalTests : IDisposable
     }
 
     [Fact]
-    public void ProducingTheDifferenceOfAnUnreadableProposalIsRefused()
-    {
-        var (project, bad, _, _) = Seed();
-
-        var produced = ProposalDifferenceCommands.Produce(new ProposalDifferenceProduceRequest(
-            project, bad, Guid.NewGuid().ToString("D")), null, CancellationToken.None);
-
-        AssertUnreadable(produced.Refusal);
-    }
-
-    [Fact]
     public void QueueingATrialForADraftThatFailsParseIsRefusedAndQueuesNothing()
     {
         var (project, bad, draftJson, _) = Seed();

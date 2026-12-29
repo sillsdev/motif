@@ -12,22 +12,17 @@ namespace SIL.Motif.Contract.Query;
 /// <param name="Json">Whether <c>--json</c> was given.</param>
 public sealed record QueryArguments(QueryRecord Record, string? Project, bool Json);
 
-/// <summary>The flags of one <c>motif group suffix|prefix</c> command line.</summary>
-public sealed record GroupRunArguments(string Kind, string? Ending, string? Start, string? Pattern, string? ParseState,
-    int? Limit, string? Cursor, string? AsOf, string? Fold, int? MinStem);
-
-/// <summary>One parsed run line: exactly one of <see cref="Query"/>, <see cref="Group"/> and <see cref="Corpus"/> is set.</summary>
-public sealed record RunLine(string Verb, QueryArguments? Query, GroupRunArguments? Group, SIL.Motif.Contract.Query.Corpus.CorpusFormsRequest? Corpus = null)
+/// <summary>One parsed run line: exactly one of <see cref="Query"/> and <see cref="Corpus"/> is set.</summary>
+public sealed record RunLine(string Verb, QueryArguments? Query, SIL.Motif.Contract.Query.Corpus.CorpusFormsRequest? Corpus = null)
 {
-    /// <summary>The grammar state the line reads at, whichever verb it is.</summary>
-    public string? At => Query?.Record.At ?? Group?.AsOf;
+    /// <summary>The grammar state the line reads at, or null when it names none.</summary>
+    public string? At => Query?.Record.At;
 }
 
-/// <summary>Turns one <c>motif query</c> or <c>motif group</c> line into typed arguments; any other verb is a refusal.</summary>
+/// <summary>Turns one <c>motif query</c> line into typed arguments; any other verb is a refusal.</summary>
 public static class QueryRunLine
 {
     public const string QueryVerb = "query";
-    public const string GroupVerb = "group";
 
     private static readonly string[] QueryFlags =
     [
@@ -51,26 +46,23 @@ public static class QueryRunLine
         return moved;
     }
 
-    private static readonly string[] GroupFlags =
-        ["ending", "start", "pattern", "parse-state", "limit", "cursor", "fold", "as-of", "min-stem"];
-
     private static readonly HashSet<string> Switches = new(StringComparer.Ordinal) { "ids", "raw-letters", "json" };
 
-    /// <summary>Parses a run line that is a <c>motif query</c>; a <c>motif group</c> line is refused here, see <see cref="TryParseRun"/>.</summary>
+    /// <summary>Parses a run line that is a <c>motif query</c>; a corpus words line is refused here, see <see cref="TryParseRun"/>.</summary>
     public static bool TryParse(string run, [NotNullWhen(true)] out QueryRecord? record, [NotNullWhen(false)] out Refusal? refusal)
     {
         record = null;
         if (!TryParseRun(run, out var line, out refusal)) return false;
         if (line.Query is null)
         {
-            refusal = Invalid("A group or corpus line does not return a query record; use TryParseRun.", ("verb", line.Verb));
+            refusal = Invalid("A corpus line does not return a query record; use TryParseRun.", ("verb", line.Verb));
             return false;
         }
         record = line.Query.Record;
         return true;
     }
 
-    /// <summary>Parses one run line of a Guide query: the verb must be <c>motif query</c> or <c>motif group</c>, with no <c>--project</c>.</summary>
+    /// <summary>Parses one run line of a Guide query: the verb must be <c>motif query</c>, with no <c>--project</c>.</summary>
     public static bool TryParseRun(string run, [NotNullWhen(true)] out RunLine? line, [NotNullWhen(false)] out Refusal? refusal)
     {
         line = null;
@@ -89,7 +81,7 @@ public static class QueryRunLine
                 return false;
             case QueryVerb when SIL.Motif.Contract.Query.Corpus.CorpusRunLine.IsCorpusLine(args):
                 if (!SIL.Motif.Contract.Query.Corpus.CorpusRunLine.TryParseWords(args.Skip(1).ToArray(), out var corpus, out refusal)) return false;
-                line = new RunLine(verb, null, null, corpus);
+                line = new RunLine(verb, null, corpus);
                 return true;
             case QueryVerb:
                 if (!TryParseQueryArguments(args, out var query, out refusal)) return false;
@@ -99,15 +91,11 @@ public static class QueryRunLine
                         ("flag", "project"));
                     return false;
                 }
-                line = new RunLine(verb, query, null);
-                return true;
-            case GroupVerb:
-                if (!TryParseGroupArguments(args, out var group, out refusal)) return false;
-                line = new RunLine(verb, null, group);
+                line = new RunLine(verb, query);
                 return true;
             default:
                 refusal = new Refusal(RefusalCodes.GuideQueryRunNotReadOnly, FailureReason.Refused,
-                    "Only motif query and motif group may run from a Guide.", Facts(("verb", verb)));
+                    "Only motif query may run from a Guide.", Facts(("verb", verb)));
                 return false;
         }
     }
@@ -288,31 +276,6 @@ public static class QueryRunLine
         if (inWord) list.Add(word.ToString());
         tokens = list;
         refusal = null;
-        return true;
-    }
-
-    private static bool TryParseGroupArguments(IReadOnlyList<string> tokens, [NotNullWhen(true)] out GroupRunArguments? parsed,
-        [NotNullWhen(false)] out Refusal? refusal)
-    {
-        parsed = null;
-        if (!TryReadFlags(tokens, out var flags, out var positionals, out refusal)) return false;
-        if (positionals.Count != 1 || positionals[0] is not ("suffix" or "prefix"))
-        {
-            refusal = Invalid("motif group takes suffix or prefix.", ("positionals", string.Join(" ", positionals)));
-            return false;
-        }
-        foreach (var name in flags.Keys)
-            if (!GroupFlags.Contains(name))
-            {
-                refusal = Invalid("motif group does not take that flag in a run line.", ("flag", name));
-                return false;
-            }
-        if (!TryOptionalCount(flags, "limit", out var limit, out refusal) || !TryOptionalCursor(flags, out var cursor, out refusal) ||
-            !TryOptionalCount(flags, "min-stem", out var minStem, out refusal))
-            return false;
-        parsed = new GroupRunArguments(positionals[0], flags.GetValueOrDefault("ending"), flags.GetValueOrDefault("start"),
-            flags.GetValueOrDefault("pattern"), flags.GetValueOrDefault("parse-state"), limit, cursor, flags.GetValueOrDefault("as-of"),
-            flags.GetValueOrDefault("fold"), minStem);
         return true;
     }
 

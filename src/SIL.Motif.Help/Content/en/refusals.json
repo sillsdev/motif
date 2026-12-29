@@ -649,12 +649,8 @@
     "why": "A Trial of this Draft is still running, so it was not discarded and nothing changed. Wait for the Trial to finish, then discard the Draft.",
     "source": "Hand-written for Proposal Difference retention."
   },
-  "difference.proposal-decided": {
-    "why": "The Proposal has been decided, so its word detail is gone and a new comparison would not be kept. Read the saved summary instead.",
-    "source": "Hand-written for Proposal Difference retention."
-  },
   "difference.unreadable": {
-    "why": "Every saved comparison of the Proposal is damaged, so none can be shown. The refusal names each by Text, reference and time; run difference produce for one of them to make it again.",
+    "why": "Every saved comparison of the Proposal is damaged, so none can be shown. The refusal names each by Text, reference and time.",
     "source": "Hand-written for Proposal Difference retention."
   },
   "source.not-found": {
@@ -809,18 +805,6 @@
   "coverage.parse-unavailable": {
     "why": "The live grammar's parse could not be built or loaded because PanGloss is missing or failing, or the project is unreadable. Ask the person to check the PanGloss installation and project file, then try again.",
     "source": "Hand-written from Refusals.Coverage.cs and CoverageParse."
-  },
-  "difference.invalid-reference": {
-    "why": "The reference for a Difference must be human or source-validated.",
-    "source": "Hand-written from Refusals.Difference.cs and ProposalDifferenceCommands."
-  },
-  "difference.superseded": {
-    "why": "The Difference this cursor came from has since been made again, so the page position no longer names the same words. Read again from the start without the cursor.",
-    "source": "Hand-written from Refusals.Difference.cs and ProposalDifferenceCommands."
-  },
-  "difference.word-not-found": {
-    "why": "That word is not in this Difference. Read the Difference without a word filter to list the words it holds.",
-    "source": "Hand-written from Refusals.Difference.cs and ProposalDifferenceCommands."
   },
   "evidence.unknown-tier": {
     "why": "The named tier is not one of the decision evidence tiers. Use one of the tiers listed in the refusal message.",

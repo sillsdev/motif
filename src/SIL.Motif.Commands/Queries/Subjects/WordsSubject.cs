@@ -657,7 +657,7 @@ internal static class WordsSubject
         {
             var set = QueryTexts.Resolve(cache, projectPath, saved, named);
             if (!set.Succeeded) return CommandOutcome<TextsRead>.Refused(set.Refusal!);
-            var words = GroupQueryCommand.ReadCorpus(cache, out _, set.Value!.Ids);
+            var words = CorpusWordReader.ReadCorpus(cache, out _, set.Value!.Ids);
             Directory.CreateDirectory(made);
             var path = Path.Combine(made, "texts.tsv");
             File.WriteAllText(path, string.Concat(words.GroupBy(word => word.Form, StringComparer.Ordinal).OrderBy(word => word.Key, StringComparer.Ordinal)

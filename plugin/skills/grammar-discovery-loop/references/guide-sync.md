@@ -85,7 +85,7 @@ and stable IDs. Do not turn a working guess into a decision.
 
 **Grouping commands** holds ` ```motif-query ` definitions (`id`, `title`, one read-only `run: motif ...` command
 without `--project`, optional `columns` and `sort`) and ` ```motif-show ` directives (`query: <id>`, optional `show:
-table|counts|list`, `limit` and `columns`). Write a query with an existing read-only verb such as `run: motif query forms ...`; `run: motif group suffix --ending <text>` and `run: motif group prefix --start <text>` also work. A `run:` line is stored text the Guide runs at render, not a call you make. Never paste a result into the section: results are computed at render
+table|counts|list`, `limit` and `columns`). Write a query with an existing read-only verb such as `run: motif query forms ...`. A `run:` line is stored text the Guide runs at render, not a call you make. Never paste a result into the section: results are computed at render
 and are never stored. A directive must name a defined `id`. The Proposal's before and after rerun each query with
 `as_of` set to the base revision and to the result revision (a project revision, not a grammar state). The exact syntax is in ADR 0005 D2.
 

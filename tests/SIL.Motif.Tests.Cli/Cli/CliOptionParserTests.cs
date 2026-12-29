@@ -390,7 +390,7 @@ public sealed class CliOptionParserTests : IDisposable
             "hand-analysis check", "progress", "new", "find-composer", "label", "finalize", "discard-draft",
             "remove-operations", "defer", "undefer", "supersede", "log", "id convert",
             "source list", "source show", "source passage", "source where", "source set-folder", "source clear-folder", "source clear",
-            "difference produce", "group", "warnings",
+            "warnings",
             "delete --proposal", "reject --proposal", "reopen --proposal", "withdraw", "coverage",
         };
         foreach (var name in migrated)
@@ -421,14 +421,6 @@ public sealed class CliOptionParserTests : IDisposable
         Assert.True(CliOptionParser.Parse(progressSyntax, ["--project", "p.fwdata"]).Ok);
         Assert.False(CliOptionParser.Parse(progressSyntax, ["--project", "p.fwdata", "--texts", "t1", "--source", "s1"]).Ok);
 
-        var groupSyntax = CommandCatalog.Find("group")!.Cli!.Syntax!;
-        Assert.False(CliOptionParser.Parse(groupSyntax, ["suffix", "--project", "p.fwdata"]).Ok);
-        Assert.True(CliOptionParser.Parse(groupSyntax, ["suffix", "--project", "p.fwdata"], enforceGroups: false).Ok);
-
-        var diffSyntax = CommandCatalog.Find("difference produce")!.Cli!.Syntax!;
-        Assert.False(CliOptionParser.Parse(diffSyntax, ["produce", "--project", "p.fwdata", "--proposal", "p1", "--text", "t1", "--word", "w", "--saved"], commandWordCount: 1).Ok);
-        Assert.True(CliOptionParser.Parse(diffSyntax, ["produce", "--project", "p.fwdata", "--proposal", "p1", "--text", "t1", "--word", "w", "--saved"], commandWordCount: 1, enforceGroups: false).Ok);
-
         foreach (var name in new[] { "log", "warnings" })
             Assert.True(CliOptionParser.Parse(CommandCatalog.Find(name)!.Cli!.Syntax!, ["--project", "p.fwdata", "--force"], enforceGroups: false).Ok);
         Assert.True(CliOptionParser.Parse(CommandCatalog.Find("coverage")!.Cli!.Syntax!,
@@ -452,14 +444,8 @@ public sealed class CliOptionParserTests : IDisposable
             ["--proposal", "p1", "--project", "p.fwdata"]).GetValue("draft"));
         Assert.Null(CliOptionParser.Parse(CommandCatalog.Find("warnings")!.Cli!.Syntax!,
             ["--project", "p.fwdata"]).GetValue("kind"));
-        Assert.Null(CliOptionParser.Parse(CommandCatalog.Find("difference produce")!.Cli!.Syntax!,
-            ["produce", "--project", "p.fwdata", "--proposal", "p1", "--text", "t1"], commandWordCount: 1).GetValue("cursor"));
 
         // Match ParseArgs: word/morpheme/with/expect/filter values are normalized to NFD (ADR 0037).
-        var diffWord = CliOptionParser.Parse(diffSyntax,
-            ["produce", "--project", "p.fwdata", "--proposal", "p1", "--text", "t1", "--word", "\u00e9"], commandWordCount: 1);
-        Assert.True(diffWord.Ok, diffWord.Error);
-        Assert.Equal("e\u0301", diffWord.GetValue("word"));
         var nfdSyntax = new CliCommandSyntax("nfd-test",
         [
             CliCommandSyntax.Opt("morpheme", "<m>"),

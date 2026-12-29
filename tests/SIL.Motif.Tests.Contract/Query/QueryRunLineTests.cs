@@ -44,13 +44,10 @@ public sealed class QueryRunLineTests
     }
 
     [Fact]
-    public void AtIsReadFromQueryAndGroupLines()
+    public void AtIsReadFromQueryLines()
     {
         Assert.True(QueryRunLine.TryParseRun("motif query forms --at baseline", out var query, out _));
         Assert.Equal("baseline", query.At);
-        Assert.True(QueryRunLine.TryParseRun("motif group suffix --ending an --as-of baseline --parse-state fitting --limit 5 --cursor cDI", out var group, out _));
-        Assert.Equal(("suffix", "an", "fitting", 5, "cDI", "baseline"),
-            (group.Group!.Kind, group.Group.Ending, group.Group.ParseState, group.Group.Limit, group.Group.Cursor, group.At));
     }
 
     [Theory]
@@ -88,7 +85,7 @@ public sealed class QueryRunLineTests
     [InlineData("motif wordform dispose --from-file f")]
     [InlineData("motif proposal save")]
     [InlineData("motif current set a b")]
-    public void AVerbThatIsNotQueryOrGroupIsRefusedAsNotReadOnly(string run)
+    public void AVerbThatIsNotQueryIsRefusedAsNotReadOnly(string run)
     {
         Assert.False(QueryRunLine.TryParse(run, out _, out var refusal));
         Assert.Equal("guide-query.run-not-read-only", refusal.Code);
@@ -125,25 +122,17 @@ public sealed class QueryRunLineTests
         Assert.Equal("guide-query.run-invalid", refusal.Code);
     }
 
-    [Fact]
-    public void AGroupLineIsNotAQueryRecordButParsesAsARun()
-    {
-        Assert.False(QueryRunLine.TryParse("motif group prefix --start ka", out _, out var refusal));
-        Assert.Equal("guide-query.run-invalid", refusal.Code);
-        Assert.True(QueryRunLine.TryParseRun("motif group prefix --start ka", out var line, out _));
-        Assert.Equal("ka", line.Group!.Start);
-    }
-
     [Theory]
+    [InlineData("motif group prefix --start ka")]
     [InlineData("motif group middle --ending an")]
     [InlineData("motif group suffix --project x")]
     [InlineData("motif group suffix --autonomous")]
     [InlineData("motif group suffix --limit 0")]
     [InlineData("motif group")]
-    public void AMalformedGroupLineIsRefused(string run)
+    public void AGroupLineIsRefusedAsNotReadOnly(string run)
     {
         Assert.False(QueryRunLine.TryParseRun(run, out _, out var refusal));
-        Assert.Equal("guide-query.run-invalid", refusal.Code);
+        Assert.Equal("guide-query.run-not-read-only", refusal.Code);
     }
 
     [Theory]

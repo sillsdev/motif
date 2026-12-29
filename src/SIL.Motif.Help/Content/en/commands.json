@@ -2932,11 +2932,6 @@
     "description": "Deletes a declined, superseded or withdrawn Proposal that never applied, with its Trials. An applied Proposal is never deleted.",
     "source": "Hand-written from command behavior."
   },
-  "difference produce": {
-    "title": "Compare a Trial with decisions",
-    "description": "Compares a completed Trial's parses with the approved, disapproved and misspelled decisions FieldWorks records for one Text, and saves the result. It reads stored evidence, runs no parser and never blocks an Apply.",
-    "source": "Authored from the Proposal Difference contract."
-  },
   "discard-draft": {
     "title": "Discard a Draft",
     "description": "Deletes a Draft that was never finalized, with its Rationale, Comments, pictures, Trial jobs and their evidence, and frees its name; a reopened Draft is reverted instead. The pending-changes Draft, a running Trial, pinned or cited evidence and a changed --revision keep the Draft. Over MCP a caller may discard only a Draft it created, and a refusal names the creator.",
@@ -3010,11 +3005,6 @@
     "title": "Show where a grammar stands",
     "description": "Reads one row per progress measure (coverage, per-band coverage, gold and negatives, doubled share, parse cost and structure debt) from the stored parse of the project's corpus Sources or of its default Selection, the review word sets of `[gate] word-sets`, the Receipts of applied Proposals, the Trial records and the lexicon. Each row gives its definition, source and as-of; a missing source is unavailable and names the key to set, never a number. Use only when you want where the grammar stands as measures; otherwise read one thing with `query words`, `trial` or `overview`.",
     "source": "Authored from the typed grammar progress contract."
-  },
-  "group": {
-    "title": "Group words by stem",
-    "description": "Lists the word types of the project's Texts that end or start in a string, or match a pattern, grouped by candidate stem, and marks each stem known, fitting or not fitting. It reads and never writes.",
-    "source": "Authored from the typed command contract."
   },
   "guide add": {
     "title": "Add a Guide section",

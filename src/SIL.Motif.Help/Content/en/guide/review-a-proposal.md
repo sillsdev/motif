@@ -5,7 +5,7 @@ Read the Proposal with [`show`](cmd:show), including its Rationale and Comments.
 Then measure it:
 
 1. [`trial`](cmd:trial) parses with the Proposal on a throwaway copy of the project.
-2. [`difference produce`](cmd:difference%20produce) compares that Trial with the decisions FieldWorks records for one Text.
+2. [`proposal trial`](cmd:proposal%20trial) reads the Trial report, and [`query readings`](cmd:query%20subject) compares Readings.
 3. [`dry-run`](cmd:dry-run) records what would change in FieldWorks.
 
 Evidence names its Text and its limits. Missing detail is unavailable, and an incomplete listing does not establish a total of zero.

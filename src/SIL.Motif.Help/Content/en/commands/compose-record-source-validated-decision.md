@@ -2,7 +2,7 @@
 
 `compose-record-source-validated-decision` stages a decision that a named program, not a person, made from cited sources. It has two forms.
 
-To approve or disapprove an analysis, give the existing analysis as `target`, an `agent` (a `name` and the `version` of the source release it stands for) and a `member` of `approves` or `disapproves`. FieldWorks will show the decision under that non-human agent. A person's approvals and disapprovals are never touched, and a new release of the sources is a new agent. Agents are told apart by name and version, so if release 1 approved an analysis and release 2 disapproves it, `difference produce --reference source-validated` marks the word `conflicting-decisions` and counts neither; stage the later release only after you have decided what to do with the earlier one.
+To approve or disapprove an analysis, give the existing analysis as `target`, an `agent` (a `name` and the `version` of the source release it stands for) and a `member` of `approves` or `disapproves`. FieldWorks will show the decision under that non-human agent. A person's approvals and disapprovals are never touched, and a new release of the sources is a new agent. Agents are told apart by name and version; stage a later release only after you have decided what to do with the earlier one.
 
 To record why a word form is wrong or right without deciding anything in FieldWorks, give the wordform or analysis as `target` and leave `agent` and `member` out. This never changes spelling status, which stays a person's.
 

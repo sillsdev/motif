@@ -198,7 +198,6 @@ public sealed class ReadOutputBudgetTests(
         ["source show"] = "needs a registered source",
         ["source passage"] = "needs a registered source",
         ["source where"] = "needs a registered source",
-        ["group"] = "needs an ending and a parsed word list",
         ["activity"] = "reads a call log, not the project",
         ["jobs wait"] = "needs a job id",
         ["jobs show"] = "needs a job id",
