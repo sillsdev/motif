@@ -320,6 +320,8 @@ public sealed partial class PendingTrialArgvTests
         Assert.False(child.HasExited, child.ReadStdout() + child.ReadStderr());
         File.WriteAllText(release + ".0", string.Empty);
         using var queue = new MachinePanGlossQueue(slots);
+        // This test waits in the line outside any command, so a long wait has nowhere to put its notice.
+        queue.WaitNotice = _ => { };
         var taken = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var done = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         var other = queue.RunAsync("corpus", (_, _) =>
