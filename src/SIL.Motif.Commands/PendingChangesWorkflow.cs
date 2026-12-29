@@ -207,14 +207,14 @@ public static class PendingChangesWorkflow
                         return CommandOutcome<ApplyIdentity>.Success(identity with { AlreadyInAppliedLog = true });
                     if (identity.AlreadyApplied)
                         return CommandOutcome<ApplyIdentity>.Success(identity);
-                    if (identity.PendingTrialRefusal is { } trialRefusal &&
-                        !TrialExempt(() => AutonomousTrialGate.ExemptOperations(project, identity.Content!.Operations, cache)))
-                        return CommandOutcome<ApplyIdentity>.Refused(trialRefusal);
                     if (identity.Content is { } loadedContent &&
                         ApplyAdmission.CheckProjectReads(new ApplyAdmissionContext(database, project, CanonicalId.Parse(identity.ProposalId),
                             () => loadedContent.Operations, target.Actor, identity.IsPendingChanges, identity.AlreadyApplied,
                             Cache: cache)) is { } contentRefusal)
                         return CommandOutcome<ApplyIdentity>.Refused(contentRefusal);
+                    if (identity.PendingTrialRefusal is { } trialRefusal &&
+                        !TrialExempt(() => AutonomousTrialGate.ExemptOperations(project, identity.Content!.Operations, cache)))
+                        return CommandOutcome<ApplyIdentity>.Refused(trialRefusal);
                     if (identity.ContentWithProvenance is { } content &&
                         ProposalCommands.CheckGdrTitleExpectations(content, cache) is { } stale)
                         return CommandOutcome<ApplyIdentity>.Refused(stale);

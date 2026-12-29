@@ -531,11 +531,12 @@ internal sealed class TrialJobHandler
         while (!scratchLease.TryAcquire())
             await Task.Delay(50, cancellationToken).ConfigureAwait(false);
         AllocateScratchRoot(claim.Job.JobId, workspaceKey);
+        CandidateRun? created = null;
         CandidateRun candidate;
         try
         {
             var words = input.WordList is { } list ? JobWordLists.Read(claim.Database, list) : input.Words;
-            candidate = await RunCandidateAsync(claim, lane, proposal, content.Prerequisites,
+            candidate = created = await RunCandidateAsync(claim, lane, proposal, content.Prerequisites,
                 scopeConfiguration, words, input.AllWords, input.Limits, baseline.Token, baseline.FwDataPath,
                 input.BaselineAssessmentIds, scratchRoot,
                 reviewArtifact is null ? null : ReviewInputPartitions.Create(reviewArtifact.Inputs),
@@ -559,6 +560,7 @@ internal sealed class TrialJobHandler
                 review.FreezeReadings();
                 AfterInterrupted?.Invoke(review.Ledger);
             }
+            created?.Scratch?.Release();
             TryDeleteDirectory(scratchRoot);
             var detail = JobFailureDetail.Serialize(exception, trial: true);
             // A successful terminal status may not carry a failure category, so only Failed gets one here.
@@ -570,6 +572,7 @@ internal sealed class TrialJobHandler
         }
         catch (OperationCanceledException)
         {
+            created?.Scratch?.Release();
             TryDeleteDirectory(scratchRoot);
             throw;
         }
@@ -577,13 +580,11 @@ internal sealed class TrialJobHandler
         // The run already happened; cancellation now must still stop it from becoming durable further.
         if (cancellationToken.IsCancellationRequested)
         {
+            candidate.Scratch?.Release();
             TryDeleteDirectory(scratchRoot);
             cancellationToken.ThrowIfCancellationRequested();
         }
 
-        // Parser rows, case variants included: the unit progress counts done words in.
-        progress.Total = candidate.Partitions.SelectMany(partition => partition.Scope.ParsedWords)
-            .Distinct(StringComparer.Ordinal).Count();
         var committed = false;
         long cleanupStarted = 0;
         var cleanupExcluded = 0.0;
@@ -591,6 +592,9 @@ internal sealed class TrialJobHandler
         RamScratch.Snapshot? ramSnapshot = null;
         try
         {
+            // Parser rows, case variants included: the unit progress counts done words in.
+            progress.Total = candidate.Partitions.SelectMany(partition => partition.Scope.ParsedWords)
+                .Distinct(StringComparer.Ordinal).Count();
             string? grammarCheckWarning = null;
             PanGlossImportedSnapshot? importedSnapshot = null;
             string? ephemeralSnapshotPath = null;

@@ -101,7 +101,7 @@ internal static class AffectedRunner
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Token);
         CommandOutcome<ProposalAfterGrammar> resolved;
-        try { resolved = ProposalAfterGrammar.Resolve(database, project, baseline, proposalId, linked.Token); }
+        try { resolved = ProposalAfterGrammar.Resolve(database, project, baseline, proposalId, linked.Token, keepOpen: true); }
         catch (OperationCanceledException) when (budget.Token.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
             return CommandOutcome<AffectedRun>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,

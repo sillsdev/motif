@@ -17,6 +17,7 @@ internal sealed class CostTally : IDisposable
     private readonly List<string> _stageOrder = [];
     private int _projectLoads;
     private int _grammarExports;
+    private int _disposed;
 
     private CostTally(CostTally? previous, bool mergeIntoOuter)
     {
@@ -103,6 +104,7 @@ internal sealed class CostTally : IDisposable
 
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         Ambient.Value = _previous;
         if (_mergeIntoOuter && _previous is not null)
         {

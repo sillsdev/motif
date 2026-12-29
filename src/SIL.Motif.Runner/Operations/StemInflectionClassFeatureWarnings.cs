@@ -93,8 +93,9 @@ public static class StemInflectionClassFeatureWarnings
             if (!_acceptedCache.TryGetValue(cacheKey, out var acceptedByFeature))
             {
                 acceptedByFeature = new Dictionary<string, Dictionary<Guid, string>>(StringComparer.Ordinal);
+                var reach = new HashSet<Guid>();
                 var visitedForms = new HashSet<Guid>();
-                for (ICmObject? current = inflectionClass; current is IMoInflClass cls; current = cls.Owner)
+                for (ICmObject? current = inflectionClass; current is IMoInflClass cls && reach.Add(cls.Guid); current = cls.Owner)
                 {
                     if (_formsByClass.TryGetValue(cls.Guid, out var forms))
                     {
