@@ -35,11 +35,12 @@ public sealed class RecentDocuments
     }
 
     // A document over the limit is left to its caller; otherwise the oldest entries make room.
-    internal void Keep(string text, object value)
+    internal void Keep(string text, object value, bool onlyOfItsType = false)
     {
         if (Size(text) > _byteLimit) return;
         lock (_newestFirst)
         {
+            if (onlyOfItsType) Drop(value.GetType());
             _newestFirst.AddFirst((text, value));
             HeldBytes += Size(text);
             while (HeldBytes > _byteLimit || _newestFirst.Count > _countLimit)
@@ -56,6 +57,20 @@ public sealed class RecentDocuments
         {
             _newestFirst.Clear();
             HeldBytes = 0;
+        }
+    }
+
+    private void Drop(Type type)
+    {
+        for (var node = _newestFirst.First; node is not null;)
+        {
+            var next = node.Next;
+            if (node.Value.Value.GetType() == type)
+            {
+                HeldBytes -= Size(node.Value.Text);
+                _newestFirst.Remove(node);
+            }
+            node = next;
         }
     }
 

@@ -40,12 +40,12 @@ public static class ProposalJsonParser
         if (json is null)
             throw new ArgumentNullException(nameof(json));
 
-        // One command reads a stored revision many times.
+        // One command reads a stored revision many times. A parsed Proposal is large, so only the last is kept.
         if (RecentDocuments.Shared.Find<Proposal>(json) is { } kept) return kept;
 
         var proposal = ParseDocument(json);
         IntentDigest.Remember(proposal);
-        RecentDocuments.Shared.Keep(json, proposal);
+        RecentDocuments.Shared.Keep(json, proposal, onlyOfItsType: true);
         return proposal;
     }
 

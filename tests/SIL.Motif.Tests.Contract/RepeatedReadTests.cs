@@ -34,6 +34,10 @@ public sealed class RepeatedReadTests
         Assert.Equal("2", recent.Find<string>(second));
         foreach (var text in new[] { "e", "f", "g" }) recent.Keep(text, text);
         Assert.Null(recent.Find<string>(second));
+        recent.Keep("h", new object(), onlyOfItsType: true);
+        recent.Keep("i", new object(), onlyOfItsType: true);
+        Assert.Null(recent.Find<object>("h"));
+        Assert.Equal("g", recent.Find<string>("g"));
         recent.Clear();
         Assert.Null(recent.Find<string>("g"));
         Assert.Equal(0, recent.HeldBytes);
