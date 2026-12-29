@@ -214,10 +214,8 @@ internal sealed class TrialGateEvidence
             if (after.Any(now => now.Signature is { } signature && before.All(old => old.Signature?.Id != signature.Id) &&
                     rows.Any(old => SameMorphemesIgnoringFeatures(old, now))))
                 continue;
-            // An unsigned reading with the same morphology may be this one, so the loss is not measured.
-            if (after.Any(now => !HasExactIdentity(now) && rows.Any(old => SameMorphology(old, now))))
-                _undecided.Add(word);
-            else
+            // An unsigned reading with the same morphology may be this one; the report says identity is incomplete.
+            if (!after.Any(now => !HasExactIdentity(now) && rows.Any(old => SameMorphology(old, now))))
             {
                 _lost.Add((word, lost, rows.Any(row => row.ExpectationIds.Any(approved.Contains)), remaining));
                 if (!_lostWordReadings.TryGetValue(word, out var readings))

@@ -150,7 +150,7 @@ public sealed class TrialGateEvidenceTests
 
         Assert.Empty(evidence.HeldWords);
         Assert.Empty(evidence.DoubledWords);
-        Assert.Empty(evidence.BaselineReplacedWords);
+        Assert.Empty(evidence.LostCauses([]).Causes);
         Assert.False(evidence.HoldIdentityUnavailable);
     }
 
