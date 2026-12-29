@@ -9,7 +9,7 @@ motif compose-delete-text --project language.fwdata --draft cleanup \
 
 `text` and `expectedTitle` are required and the intent is closed. `motif texts list` shows ids and titles.
 
-An agent may compose and Dry Run the deletion, but only a person may Apply it, whatever the Text holds. Apply takes a restore point, which undoes it.
+An agent may compose and Dry Run the deletion, but only a person may Apply it, whatever the Text holds (`apply.text-delete-needs-person`). Apply takes a restore point, which undoes it.
 
 The Dry Run shows the title, Source, Description, Genres and the number of paragraphs and words, then counts and the first ten of each: media files, time-aligned segments, speakers, translations, notes, tags, charts, records linking to the Text, and analyses and glosses nobody has judged on the wordforms that go. Its effect lists every id that goes. It also lists the wordforms kept and why, and the words in no Text any more. Links written inside notes and definitions are not searched.
 

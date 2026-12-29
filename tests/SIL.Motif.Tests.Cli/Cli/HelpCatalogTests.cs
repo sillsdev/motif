@@ -780,6 +780,7 @@ public sealed class HelpCatalogTests
                 RefusalCodes.ComposeSpellingPersonOnly,
                 RefusalCodes.AnalysisDecisionPromotePersonOnly,
             ],
+            ["compose-delete-text"] = [RefusalCodes.ApplyTextDeleteNeedsPerson],
             ["guide pattern retire"] = [RefusalCodes.GuidePatternApprovedPersonOnly],
             ["remove-pending-change"] = [RefusalCodes.AgentHumanOnly],
             ["config show"] = [],

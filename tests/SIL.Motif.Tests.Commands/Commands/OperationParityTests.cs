@@ -288,6 +288,20 @@ public sealed class OperationParityTests(
         }),
         (_, textGuid) => [Op(LangProjectTextsGenreOperationKinds.Restore, CanonicalId.FromGuid(textGuid), after: new { })]);
 
+    private static Sample TextDeleteSample() => new(
+        LangProjectTextsDeleteOperationKinds.Delete,
+        cache => InUnitOfWork(cache, () =>
+        {
+            var text = cache.ServiceLocator.GetInstance<ITextFactory>().Create();
+            text.Name.set_String(cache.DefaultAnalWs, "Story");
+            text.ContentsOA = cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
+            var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+            text.ContentsOA.ParagraphsOS.Add(paragraph);
+            paragraph.Contents = TsStringUtils.MakeString("kala.", cache.DefaultVernWs);
+            return text.Guid;
+        }),
+        (_, textGuid) => [Op(LangProjectTextsDeleteOperationKinds.Delete, CanonicalId.FromGuid(textGuid), after: new { })]);
+
     private static Sample TextAppendSample() => new(
         LangProjectTextsAppendOperationKinds.Append,
         cache => InUnitOfWork(cache, () =>
@@ -616,6 +630,7 @@ public sealed class OperationParityTests(
         Add(LangProjectTextsAppendOperationKinds.Append, TextAppendSample());
         Add(LangProjectTextsTagOperationKinds.Add, TextTagSample());
         Add(LangProjectTextsGenreOperationKinds.Restore, TextGenreSample());
+        Add(LangProjectTextsDeleteOperationKinds.Delete, TextDeleteSample());
         Add(StyleCreateOperationKinds.Create, StyleCreateSample());
         Add(AdhocProhibitionCreateOperationKinds.Create + " morpheme", AdhocProhibitionSample(morpheme: true));
         Add(AdhocProhibitionCreateOperationKinds.Create + " allomorph", AdhocProhibitionSample(morpheme: false));

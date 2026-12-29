@@ -2078,6 +2078,7 @@ ComputedFields	LexEntry	head-word	LexEntry.HeadWord	ClearRich	none	ComputedField
 # Handler	texts/segment/setNotes	(no direct field edit)
 # Handler	texts/text/addTags	(no direct field edit)
 # Handler	texts/text/appendParagraphs	(no direct field edit)
+# Handler	texts/text/delete	(no direct field edit)
 # Handler	texts/text/restoreMotifGenre	(no direct field edit)
 # Handler	writingSystems/langProject/addVernacular	(no direct field edit)
 # Handler	writingSystems/langProject/setCharacterClass	(no direct field edit)

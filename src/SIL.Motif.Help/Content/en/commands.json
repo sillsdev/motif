@@ -1243,7 +1243,7 @@
   },
   "compose-delete-text": {
     "title": "Delete a Text",
-    "description": "Deletes one Text and the wordforms only it held, so a copy published afterwards holds neither, and the Dry Run lists a person's work that goes and every word kept with the reason. It refuses a Text Motif wrote or one the saved Selection names, and an agent may not Apply it when a person's work is in the Text. Motif stages a Draft for review and Apply.",
+    "description": "Deletes one Text and the wordforms only it held, so a copy published afterwards holds neither, and the Dry Run lists a person's work that goes and every word kept with the reason. It refuses a Text Motif wrote or one the saved Selection names, and only a person may Apply it (`apply.text-delete-needs-person` refuses an agent). Motif stages a Draft for review and Apply.",
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
       "draft": "Draft name.",

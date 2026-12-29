@@ -103,6 +103,14 @@ public sealed class TrialTextDeletionTests : IDisposable
         Assert.True(read.Succeeded, read.Refusal?.Message);
         var report = Assert.IsType<AvailableTrialResult>(read.Value).Report;
 
+        if (report.Summary.WordsInNoText is null)
+        {
+            using var jobs = ProjectMotifDatabase.Open(path);
+            var stored = new JobRepository(jobs).Get(trial.Value.Job.JobId)!.DryRunJson ?? "(no stored Dry Run)";
+            var at = Math.Max(0, stored.IndexOf("preview", StringComparison.Ordinal));
+            Assert.Fail($"effects {report.Summary.Effects.ChangeCount}; pin {report.Pins.DryRun is not null}; " +
+                stored.Substring(at, Math.Min(1500, stored.Length - at)));
+        }
         Assert.Equal($"1 word stands in no Text any more after this change: {GoldForm}. The Dry Run lists them all.",
             report.Summary.WordsInNoText);
         Assert.Empty(report.Gate!.UnexpectedLosses);
