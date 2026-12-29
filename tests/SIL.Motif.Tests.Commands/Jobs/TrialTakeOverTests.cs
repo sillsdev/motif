@@ -1,4 +1,7 @@
 using System.Text.Json;
+using SIL.LCModel;
+using SIL.LCModel.Core.Text;
+using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Requests;
@@ -8,6 +11,7 @@ using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
+using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker;
@@ -36,11 +40,12 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : IDispo
     public void Dispose() => _project.Dispose();
 
     [Fact]
-    public async Task ASecondTrialParsesNoWordAndAnswersAsTheFirstDid()
+    public async Task ATrialRepeatedAfterASaveThatKeptTheGrammarParsesNoWordAndAnswersTheSame()
     {
         Prepare();
         var first = await TrialAsync(Words);
         var parsed = Batches();
+        SaveAWordformAndCaptureAgain();
 
         var second = await TrialAsync(Words);
 
@@ -130,6 +135,22 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : IDispo
             "en", "measured gloss"), TestActors.Person);
         Assert.True(edited.Succeeded, edited.Refusal?.Message);
         _proposalId = created.Value!.ProposalId;
+    }
+
+    // A wordform is no part of the grammar, so only the Baseline changes.
+    private void SaveAWordformAndCaptureAgain()
+    {
+        var loader = new FwDataProjectLoader();
+        using (var lease = ProjectApplyLease.TryAcquire(_project.FwDataPath)!)
+        using (var cache = loader.LoadCacheForWrite(_project.FwDataPath, lease))
+        {
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create(
+                    TsStringUtils.MakeString("epsilon", cache.DefaultVernWs)));
+            loader.Save(cache);
+        }
+        Assert.True(BaselineCaptureCommand.Capture(
+            new BaselineCaptureRequest(_project.FwDataPath), _project.ManagedRoot).Succeeded);
     }
 
     // Every batch logs its words; the file is written again with the log path whenever a test changes the answers.
