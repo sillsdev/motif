@@ -52,6 +52,7 @@ public sealed class UnlistedRemovalTests(PristineProjectFixture pristine) : IDis
         Assert.Equal(PreconditionKind.UnlistedRemoval, refused.Kind);
         Assert.Contains(CanonicalId.FromGuid(id).Value, refused.Message);
         Assert.Contains("FieldWorks' library removes an entry's grammatical info", refused.Message);
+        Assert.Contains($"grammatical info of entry 'pa' ({CanonicalId.FromGuid(id).Value})", refused.Message);
         Assert.Contains("Run a new Dry Run", refused.Message);
         Assert.True(msa.IsValidObject);
         Assert.Same(msa, sense.MorphoSyntaxAnalysisRA);
@@ -96,7 +97,8 @@ public sealed class UnlistedRemovalTests(PristineProjectFixture pristine) : IDis
         NonUndo(() =>
         {
             component.Delete();
-            Assert.Empty(RemovedObjects.Unlisted(_cache, RemovedObjects.Read(_cache), new HashSet<Guid> { named }));
+            Assert.Empty(RemovedObjects.Unlisted(_cache, RemovedObjects.Read(_cache), new HashSet<Guid> { named },
+                new HashSet<Guid>()));
         });
 
         Assert.True(_cache.ServiceLocator.ObjectRepository.IsValidObjectId(id));
@@ -150,7 +152,7 @@ public sealed class UnlistedRemovalTests(PristineProjectFixture pristine) : IDis
         {
             Sense(other);
             var refused = Assert.Throws<PreconditionRefusal>(() => Apply(proposal, dryRun, dryRun.ExpectedEffects));
-            Assert.Contains("LexSense 1", refused.Message);
+            Assert.Contains("sense (unnamed) of entry 'ku'", refused.Message);
         }
         finally { ProposalApplier.BeforeRemovalCheckForTest.Value = null; }
 
@@ -176,6 +178,48 @@ public sealed class UnlistedRemovalTests(PristineProjectFixture pristine) : IDis
 
         Assert.Contains("Answers, which a Dry Run does not run", refused.Message);
         Assert.True(entry.IsValidObject);
+    }
+
+    [Fact]
+    public void AnObjectRecreatedUnderItsOwnIdStillCountsAsRemoved()
+    {
+        var sense = Sense(Entry("pa"));
+        var example = Example(sense, Guid.NewGuid());
+        var id = example.Guid;
+
+        NonUndo(() =>
+        {
+            example.Delete();
+            sense.ExamplesOS.Add(_cache.ServiceLocator.GetInstance<ILexExampleSentenceFactory>().Create(id));
+            var removed = RemovedObjects.Read(_cache);
+            Assert.Contains(removed, item => item.Id == id);
+        });
+    }
+
+    [Fact]
+    public void AListedObjectThatSurvivesDoesNotCoverWhatIsRemovedBeneathIt()
+    {
+        var sense = Sense(Entry("pa"));
+        var example = Example(sense, Guid.NewGuid());
+        var id = example.Guid;
+
+        NonUndo(() =>
+        {
+            example.Delete();
+            var removed = RemovedObjects.Read(_cache);
+            var listed = new HashSet<Guid> { sense.Guid };
+            var unlisted = RemovedObjects.Unlisted(_cache, removed, new HashSet<Guid>(), listed);
+            Assert.Equal(id, Assert.Single(unlisted).Id);
+            Assert.Empty(RemovedObjects.Unlisted(_cache, removed, listed, new HashSet<Guid>()));
+        });
+    }
+
+    [Fact]
+    public void ALibraryWithoutTheChangeRecordsIsRefused()
+    {
+        var refused = Assert.Throws<PreconditionRefusal>(() => RemovedObjects.RequireChangeClasses([typeof(string)]));
+
+        Assert.Equal(PreconditionKind.RemovalsUnreadable, refused.Kind);
     }
 
     private void Apply(Proposal proposal, DryRunModel dryRun, IReadOnlyList<ExpectedEffect>? effects) =>
@@ -211,6 +255,17 @@ public sealed class UnlistedRemovalTests(PristineProjectFixture pristine) : IDis
             entry.SensesOS.Add(sense);
         });
         return sense;
+    }
+
+    private ILexExampleSentence Example(ILexSense sense, Guid id)
+    {
+        ILexExampleSentence example = null!;
+        NonUndo(() =>
+        {
+            example = _cache.ServiceLocator.GetInstance<ILexExampleSentenceFactory>().Create(id);
+            sense.ExamplesOS.Add(example);
+        });
+        return example;
     }
 
     private static ILexSense Sense(LcmCache cache, ILexEntry entry) =>

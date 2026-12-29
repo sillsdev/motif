@@ -23,7 +23,28 @@ internal static class RemovedObjects
 {
     private const int NamedInRefusal = 10;
 
+    private static readonly string[] ChangeClasses = ["LcmStateChangeObjectCreation", "LcmStateChangeObjectDeletion"];
+
+    private static readonly Lazy<Type[]> LibraryTypes = new(() =>
+    {
+        try { return typeof(LcmCache).Assembly.GetTypes(); }
+        catch (ReflectionTypeLoadException partial) { return partial.Types.OfType<Type>().ToArray(); }
+    });
+
     internal readonly record struct Removed(Guid Id, string ClassName, Guid Owner);
+
+    /// <summary>Thrown to roll the unit of work back, so the objects can be named once they exist again.</summary>
+    internal sealed class Found(IReadOnlyList<Removed> unlisted) : Exception
+    {
+        public IReadOnlyList<Removed> Unlisted { get; } = unlisted;
+    }
+
+    /// <summary>Throws for a library without the two change classes, which would otherwise read as removing nothing.</summary>
+    internal static void RequireChangeClasses(IEnumerable<Type> libraryTypes)
+    {
+        var names = libraryTypes.Select(type => type.Name).ToHashSet(StringComparer.Ordinal);
+        if (!ChangeClasses.All(names.Contains)) throw Unreadable();
+    }
 
     /// <summary>A position in the open unit of work, so a later <see cref="Read"/> can report only what follows.</summary>
     internal static int Mark(LcmCache cache) => Changes(cache).Count;
@@ -31,19 +52,20 @@ internal static class RemovedObjects
     /// <summary>Every object removed since <paramref name="mark"/> that existed before it.</summary>
     internal static IReadOnlyList<Removed> Read(LcmCache cache, int mark = 0)
     {
+        RequireChangeClasses(LibraryTypes.Value);
         var changes = Changes(cache);
-        var repository = cache.ServiceLocator.ObjectRepository;
         var created = new HashSet<Guid>();
         var removed = new Dictionary<Guid, Removed>();
         for (var index = mark; index < changes.Count; index++)
         {
             var change = changes[index] ?? throw Unreadable();
             var kind = change.GetType().Name;
-            if (kind is not ("LcmStateChangeObjectCreation" or "LcmStateChangeObjectDeletion")) continue;
+            if (!ChangeClasses.Contains(kind)) continue;
             var item = Field(change, "m_changedObject") as ICmObject ?? throw Unreadable();
-            if (kind == "LcmStateChangeObjectCreation") created.Add(item.Guid);
-            else if (!created.Contains(item.Guid) && !repository.IsValidObjectId(item.Guid))
-                removed[item.Guid] = Parse(item.Guid, Field(change, "m_beforeStateXML") as string ?? throw Unreadable());
+            if (kind == ChangeClasses[0]) created.Add(item.Guid);
+            // An object recreated under the same id still lost what it held, so its deletion counts.
+            else if (!created.Contains(item.Guid))
+                removed.TryAdd(item.Guid, Parse(item.Guid, Field(change, "m_beforeStateXML") as string ?? throw Unreadable()));
         }
         return removed.Values.ToArray();
     }
@@ -63,21 +85,27 @@ internal static class RemovedObjects
                 .Select(effect => effect.CanonicalId.ToGuid()))
             .ToHashSet();
 
-    /// <summary>The removed objects that neither are in <paramref name="allowed"/> nor belong to something that is.</summary>
-    internal static IReadOnlyList<Removed> Unlisted(LcmCache cache, IReadOnlyList<Removed> removed, IReadOnlySet<Guid> allowed)
+    /// <summary>
+    /// The removed objects that are neither <paramref name="named"/> nor <paramref name="listed"/>, and belong to
+    /// nothing named.
+    /// </summary>
+    internal static IReadOnlyList<Removed> Unlisted(LcmCache cache, IReadOnlyList<Removed> removed,
+        IReadOnlySet<Guid> named, IReadOnlySet<Guid> listed)
     {
         var gone = removed.Select(item => item.Id).ToHashSet();
         var repository = cache.ServiceLocator.ObjectRepository;
+        // A listed object that survives covers nothing: the Dry Run said it would go, not that its parts would.
         bool Covered(Guid owner)
         {
-            if (allowed.Contains(owner)) return true;
+            if (named.Contains(owner)) return true;
             if (!repository.TryGetObject(owner, out var item)) return false;
             for (var above = item.Owner; above is not null; above = above.Owner)
-                if (allowed.Contains(above.Guid)) return true;
+                if (named.Contains(above.Guid)) return true;
             return false;
         }
         // Only the topmost removed object of each owned graph is reported.
-        return removed.Where(item => !gone.Contains(item.Owner) && !allowed.Contains(item.Id) && !Covered(item.Owner))
+        return removed.Where(item => !gone.Contains(item.Owner) && !named.Contains(item.Id) &&
+                !listed.Contains(item.Id) && !Covered(item.Owner))
             .OrderBy(item => item.ClassName, StringComparer.Ordinal).ThenBy(item => item.Id)
             .ToArray();
     }
@@ -86,36 +114,45 @@ internal static class RemovedObjects
     internal static void Append(LcmCache cache, Proposal proposal, int mark, IReadOnlySet<Guid> named,
         List<ExpectedEffect> effects)
     {
-        var allowed = ListedIn(effects);
-        allowed.UnionWith(named);
-        var extras = Unlisted(cache, Read(cache, mark), allowed);
+        var extras = Unlisted(cache, Read(cache, mark), named, ListedIn(effects));
         if (extras.Count == 0) return;
         effects.Add(new ExpectedEffect(proposal.ProposalId, RemovedObjectViews.Field,
             extras.ToDictionary(item => CanonicalId.FromGuid(item.Id).Value, item => item.ClassName),
             new Dictionary<string, string>()));
     }
 
-    /// <summary>Apply's refusal of a removal the Dry Run did not list.</summary>
-    internal static PreconditionRefusal Refusal(IReadOnlyList<Removed> unlisted, IReadOnlySet<Guid> byAnswers)
+    /// <summary>Apply's refusal of a removal the Dry Run did not list, read once the removal is rolled back.</summary>
+    internal static PreconditionRefusal Refusal(LcmCache cache, IReadOnlyList<Removed> unlisted,
+        IReadOnlySet<Guid> byAnswers)
     {
         var classes = unlisted.GroupBy(item => item.ClassName, StringComparer.Ordinal)
-            .Select(group => $"{group.Key} {group.Count()}").ToArray();
-        var ids = string.Join(", ", unlisted.Take(NamedInRefusal).Select(item => CanonicalId.FromGuid(item.Id).Value));
-        var more = unlisted.Count > NamedInRefusal ? $" and {unlisted.Count - NamedInRefusal} more" : "";
+            .Select(group => $"{group.Key} {group.Count()}");
+        var repository = cache.ServiceLocator.ObjectRepository;
+        var named = string.Join(", ", unlisted.Take(NamedInRefusal).Select(item =>
+            (repository.TryGetObject(item.Id, out var found) ? RemovedObjectNames.Of(found) : item.ClassName) +
+            $" ({CanonicalId.FromGuid(item.Id).Value})"));
+        var more = unlisted.Count > NamedInRefusal
+            ? $" and {unlisted.Count - NamedInRefusal} more (every id is in the `ids` fact, shown with --json)" : "";
         var why = string.Join(" ", unlisted.Select(item => Why(item.ClassName)).OfType<string>().Distinct());
-        var answered = unlisted.Count(item => byAnswers.Contains(item.Id));
-        var fromAnswers = answered == 0 ? "" :
-            $" {answered} of them are removed by the Proposal's Answers, which a Dry Run does not run.";
         return new PreconditionRefusal(PreconditionKind.UnlistedRemoval,
-            $"Apply stopped and changed nothing: it would remove {unlisted.Count} object(s) the Dry Run did not list " +
-            $"({string.Join(", ", classes)}): {ids}{more}." + (why.Length == 0 ? "" : " " + why) + fromAnswers +
-            " Run a new Dry Run, which lists them, then apply again.",
+            $"Apply stopped and changed nothing: it would remove {unlisted.Count} object(s) the Dry Run did not list: " +
+            $"{named}{more}." + (why.Length == 0 ? "" : " " + why) + " " +
+            Next(unlisted.Count(item => byAnswers.Contains(item.Id)), unlisted.Count),
             new Dictionary<string, string>
             {
                 ["count"] = unlisted.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ["classes"] = string.Join(", ", classes),
-                ["ids"] = ids,
+                ["ids"] = string.Join(", ", unlisted.Select(item => CanonicalId.FromGuid(item.Id).Value)),
             });
+    }
+
+    private static string Next(int answered, int total)
+    {
+        const string rerun = "then apply again; if it still stops, capture a new Baseline and try the Proposal again.";
+        if (answered == 0) return "Run a new Dry Run, which lists them, " + rerun;
+        var answers = $"{answered} of them are removed by the Proposal's Answers, which a Dry Run does not run, so " +
+            "it cannot list them: take those Answers out of the Proposal with remove-operations";
+        return answered == total ? answers + ", then apply again." : answers + ". Run a new Dry Run for the rest, " + rerun;
     }
 
     private static string? Why(string className) => className switch
