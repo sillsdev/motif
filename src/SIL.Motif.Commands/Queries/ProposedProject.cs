@@ -76,7 +76,7 @@ internal sealed class ProposedProject : IDisposable
 
     /// <summary>Applies the Proposal after whatever prerequisites the copy has not had, and saves the copy.</summary>
     /// <returns>What the run recorded of the change.</returns>
-    internal DryRunModel Apply(Contract.Model.Proposal proposal, IReadOnlyList<Worker.Jobs.FrozenProposalRevision> prerequisites,
+    internal SIL.Motif.Model.DryRun.DryRun Apply(Contract.Model.Proposal proposal, IReadOnlyList<Worker.Jobs.FrozenProposalRevision> prerequisites,
         CancellationToken cancellationToken)
     {
         var applied = ProjectAppliedLog.ReadAll(Cache).Select(entry => entry.ProposalId).ToArray();
