@@ -120,7 +120,7 @@ public static partial class WordDecisionCommands
         IReadOnlyList<WordDecisionFile.Morph>? Reading, string? Intended, string? Reason, bool Sure);
 
     // The words whose one decided reading is also the only one the stored parse gives.
-    private static IReadOnlySet<string> OnlyReadings(MotifDatabase database, ProjectLocator project,
+    internal static IReadOnlySet<string> OnlyReadings(MotifDatabase database, ProjectLocator project,
         IReadOnlyList<CorpusWordOpinion> opinions)
     {
         var only = new HashSet<string>(StringComparer.Ordinal);
