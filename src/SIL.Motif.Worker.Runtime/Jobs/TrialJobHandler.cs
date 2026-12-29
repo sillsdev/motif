@@ -1234,9 +1234,7 @@ internal sealed class TrialJobHandler
         if (cache is null) return null;
         try
         {
-            var ledger = new HypothesisRepository(database).PassedGdrLinks()
-                .Select(link => new GdrLedgerLink(link.HypothesisId, link.GdrId, link.GdrSection)).ToArray();
-            return GdrSyncChecker.Read(cache, ledger);
+            return GdrSyncChecker.Read(cache);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
