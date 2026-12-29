@@ -894,6 +894,8 @@ public static partial class ProposalCommands
                         if (advisories is not null)
                             keptApartAdvisories.AddRange(KeptApartAdvisories(cache, index, added));
                         nearDuplicateAdvisories.AddRange(NearDuplicateAdvisories(index, DuplicateEntryGuard.TakeNearMatches()));
+                        if (step.Verb == "compose-author-lexical-entry")
+                            nearDuplicateAdvisories.AddRange(SameComponentsAdvisories(cache, index, added));
                         if (SimultaneousOverlapAdvisory(cache, index, step.Verb, input) is { } overlapAdvisory)
                             simultaneousOverlapAdvisories.Add(overlapAdvisory);
                         // Later steps read the project as a later single call would, after this step's changes.

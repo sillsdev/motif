@@ -7,7 +7,7 @@ using SIL.Motif.Runner.Composers;
 
 namespace SIL.Motif.Commands;
 
-/// <summary>Authors a lexical entry with its first sense and grammatical info (MSA).</summary>
+/// <summary>Authors a lexical entry with its senses, grammatical info (MSA) and, for a complex form, its components.</summary>
 internal sealed class AuthorLexicalEntryDefinition : ComposerDefinition<AuthorLexicalEntryIntent>
 {
     private static readonly IntentShape InflFeat = IntentShape.Of(
@@ -24,6 +24,10 @@ internal sealed class AuthorLexicalEntryDefinition : ComposerDefinition<AuthorLe
         Field.Ids("fromPartsOfSpeech", IdRole.Reference),
         Field.Nested("inflFeats", InflFeat, many: true).OmitFromSchema());
 
+    private static readonly IntentShape Sense = IntentShape.Of(
+        Field.Text("gloss", required: true),
+        Field.Text("definition"));
+
     /// <inheritdoc />
     public override string Verb => "compose-author-lexical-entry";
 
@@ -39,12 +43,17 @@ internal sealed class AuthorLexicalEntryDefinition : ComposerDefinition<AuthorLe
         Field.Text("form", required: true),
         Field.Text("formWs", required: true),
         Field.Id("morphType", IdRole.Reference, required: true),
-        Field.Text("gloss", required: true),
+        Field.Text("gloss"),
         Field.Text("analysisWs", required: true),
         Field.Text("definition"),
         Field.Ids("inflectionClasses", IdRole.Reference),
         Field.Ids("environments", IdRole.Reference),
-        Field.Nested("msa", Msa, required: true).WithoutSchemaDescription());
+        Field.Nested("msa", Msa, required: true).WithoutSchemaDescription(),
+        Field.Nested("senses", Sense, many: true),
+        Field.Ids("components", IdRole.Reference),
+        Field.Text("complexFormType"),
+        Field.Id("primary", IdRole.Reference),
+        Field.Flag("abstract"));
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =

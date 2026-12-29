@@ -117,7 +117,7 @@ public static class DuplicateEntryGuard
             Ids((msa as IMoInflAffMsa)?.SlotsRC.Select(slot => slot.Guid)),
             (msa as IMoStemMsa)?.InflectionClassRA?.Guid.ToString("D") ?? "",
             Ids((msa as IMoStemMsa)?.ProdRestrictRC.Select(item => item.Guid)),
-            Features((msa as IMoInflAffMsa)?.InflFeatsOA?.FeatureSpecsOC.OfType<IFsClosedValue>()
+            Features(((msa as IMoInflAffMsa)?.InflFeatsOA ?? (msa as IMoStemMsa)?.MsFeaturesOA)?.FeatureSpecsOC.OfType<IFsClosedValue>()
                 .Where(spec => spec.FeatureRA is not null && spec.ValueRA is not null).Select(spec => (spec.FeatureRA.Guid, spec.ValueRA.Guid))),
             Ids((form as IMoAffixAllomorph)?.InflectionClassesRC.Select(item => item.Guid)),
             Ids(form switch
@@ -165,7 +165,8 @@ public static class DuplicateEntryGuard
         {
             var existing = entry.LexemeFormOA;
             if (entry.Guid == creating) continue;
-            if (existing is null || existing.MorphTypeRA?.Guid != morph ||
+            // The parser does not read an abstract form, so it repeats nothing.
+            if (existing is null || existing.IsAbstract || existing.MorphTypeRA?.Guid != morph ||
                 existing.Form.get_String(ws).Text?.Normalize(NormalizationForm.FormC) != form) continue;
             foreach (var sense in entry.SensesOS)
             {
@@ -206,6 +207,7 @@ public static class DuplicateEntryGuard
         var formEnvironments = new Dictionary<string, List<Guid>>(StringComparer.Ordinal);
         var kinds = new Dictionary<string, string>(StringComparer.Ordinal);
         var entries = new HashSet<string>(StringComparer.Ordinal);
+        var abstractForms = new HashSet<string>(StringComparer.Ordinal);
         void Add(Dictionary<string, List<Guid>> into, string key, string? member)
         {
             if (member is null || !CanonicalId.TryParse(member, out var id)) return;
@@ -225,6 +227,9 @@ public static class DuplicateEntryGuard
                 forms[target] = (text.GetString() ?? "", morph.GetString() ?? "");
                 if (operation.EntityId is { } formId) formOf[target] = formId.Value;
             }
+            else if (operation.Kind == MoFormIsAbstractOperationKinds.SetIsAbstract && target is not null && after is { } abstractPayload &&
+                     abstractPayload.TryGetProperty("value", out var isAbstract) && isAbstract.ValueKind == JsonValueKind.True)
+                abstractForms.Add(target);
             else if (operation.Kind == LexicalSenseOperationKinds.SetGloss && target is not null && after is { } glossPayload &&
                      glossPayload.TryGetProperty("text", out var gloss))
                 glosses[target] = gloss.GetString() ?? "";
@@ -247,7 +252,8 @@ public static class DuplicateEntryGuard
                       operation.Kind == MoAffixAllomorphPhoneEnvOperationKinds.AddRefPhoneEnv) && target is not null &&
                      after is { } environmentPayload && environmentPayload.TryGetProperty("member", out var environment))
                 Add(formEnvironments, target, environment.GetString());
-            else if (operation.Kind == MoInflAffMsaInflFeatsOperationKinds.CreateInflFeats && target is not null && operation.EntityId is { } structure)
+            else if ((operation.Kind == MoInflAffMsaInflFeatsOperationKinds.CreateInflFeats ||
+                      operation.Kind == MoStemMsaMsFeaturesOperationKinds.CreateMsFeatures) && target is not null && operation.EntityId is { } structure)
                 structureOf[target] = structure.Value;
             else if (operation.Kind == FsFeatStrucFeatureSpecsOperationKinds.CreateFeatureSpecs && target is not null && operation.EntityId is { } spec)
                 specStructure[spec.Value] = target;
@@ -287,6 +293,7 @@ public static class DuplicateEntryGuard
                 !CanonicalId.TryParse(pair.From, out var fromId)) continue;
             Guid? to = pair.To is not null && CanonicalId.TryParse(pair.To, out var toId) ? toId.ToGuid() : null;
             var formKey = formOf.GetValueOrDefault(owner) ?? "";
+            if (abstractForms.Contains(formKey)) continue;
             var structureKey = structureOf.GetValueOrDefault(msaId);
             var choices = structureKey is null ? [] : specStructure.Where(item => item.Value == structureKey)
                 .Where(item => specFeature.ContainsKey(item.Key) && specValue.ContainsKey(item.Key))
@@ -311,8 +318,11 @@ public static class DuplicateEntryGuard
     internal static void Require(LcmCache cache, AuthorLexicalEntryIntent intent, Guid? creating)
     {
         // Only a caller that opened a scope has chosen to stop duplicates.
-        if (Current.Value is not { } scope) return;
-        var matches = Matches(cache, intent, creating, scope.Pending(), scope.OriginOf);
+        if (Current.Value is not { } scope || intent.Abstract) return;
+        var pending = scope.Pending();
+        var matches = new[] { intent.Gloss }.Concat((intent.MoreSenses ?? []).Select(sense => sense.Gloss))
+            .SelectMany(gloss => Matches(cache, intent with { Gloss = gloss }, creating, pending, scope.OriginOf))
+            .GroupBy(match => match.Entry).Select(group => group.OrderBy(match => match.Differs.Count).First()).ToArray();
         if (matches.Where(match => match.Identical).ToArray() is { Length: > 0 } duplicates) Refuse(duplicates);
         scope.NearMatches.AddRange(matches);
     }

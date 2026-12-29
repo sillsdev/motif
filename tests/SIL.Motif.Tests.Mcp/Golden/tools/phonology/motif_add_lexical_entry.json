@@ -1,6 +1,6 @@
 {
   "name": "motif_add_lexical_entry",
-  "description": "Author a lexical entry. Research first: motif_guide topic suffix-prefix-slots or feature-conditioned-slots; check best practice. Use only if the morpheme is new to the lexicon; otherwise add a form, sense or analysis to its entry. Classify an affix as inflectional or derivational. If you see whole words for a regular derivation, author the affix (guide suffix-prefix-slots). Stages one new dictionary entry with its lexeme form, one sense with gloss and optional definition, and grammatical info: a stem, or an inflectional, derivational or unclassified affix. An inflectional affix can name the inflection classes its form attaches to and carry inflFeats such as case; use compose-edit-derivational-affix-restriction for a derivational affix. Inspect its Dry Run and try words with it before a person Applies the Proposal.\nCommand: compose-author-lexical-entry. Agent class: Draft.\nDraftName: The name of the Draft being authored.\nIntentJson: The closed semantic intent JSON accepted by this composer.",
+  "description": "Author a lexical entry. Research first: motif_guide topic suffix-prefix-slots or feature-conditioned-slots; check best practice. Use only if the morpheme is new to the lexicon; otherwise add a form, sense or analysis to its entry. Classify an affix as inflectional or derivational. If you see whole words for a regular derivation, author the affix (guide suffix-prefix-slots). Stages one new dictionary entry with its lexeme form, one sense or more with gloss and optional definition, and grammatical info: a stem, or an inflectional, derivational or unclassified affix; with components it is a complex form, such as a derived word with a meaning of its own. An inflectional affix can name the inflection classes its form attaches to, and it or a stem can carry inflFeats such as case or noun class (use compose-edit-derivational-affix-restriction for a derivational affix). Inspect its Dry Run and try words with it before a person Applies the Proposal.\nCommand: compose-author-lexical-entry. Agent class: Draft.\nDraftName: The name of the Draft being authored.\nIntentJson: The closed semantic intent JSON accepted by this composer.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -22,7 +22,7 @@
       },
       "gloss": {
         "type": "string",
-        "description": "The sense\u0027s gloss."
+        "description": "The sense\u0027s gloss; give this or senses."
       },
       "analysis_ws": {
         "type": "string",
@@ -31,6 +31,46 @@
       "definition": {
         "type": "string",
         "description": "Optional definition of the sense."
+      },
+      "senses": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "gloss": {
+              "type": "string",
+              "description": "The sense\u0027s gloss."
+            },
+            "definition": {
+              "type": "string",
+              "description": "Optional definition of the sense."
+            }
+          },
+          "required": [
+            "gloss"
+          ],
+          "additionalProperties": false
+        },
+        "description": "Several senses, in place of gloss and definition."
+      },
+      "components": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Makes a complex form: canonical ids of the entries or senses it is made of, in word order; affixes allowed."
+      },
+      "complex_form_type": {
+        "type": "string",
+        "description": "With components: id or name of a complex form type; omit for Derivation."
+      },
+      "primary": {
+        "type": "string",
+        "description": "With components: the one the word is listed under; omit when exactly one is a stem."
+      },
+      "abstract": {
+        "type": "boolean",
+        "description": "Required with components: true when the grammar already builds the word, so the parser must not read this form; false when no rule builds it."
       },
       "inflection_classes": {
         "type": "array",
@@ -113,7 +153,6 @@
       "form",
       "form_ws",
       "morph_type",
-      "gloss",
       "analysis_ws",
       "msa",
       "project"
