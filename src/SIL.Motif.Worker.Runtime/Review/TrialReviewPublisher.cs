@@ -46,13 +46,13 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
     internal static readonly AsyncLocal<string?> AlgorithmForTests = new();
     private readonly MotifDatabase _database = database ?? throw new ArgumentNullException(nameof(database));
 
-    /// <summary>Classifies the retained observations and atomically publishes their summary and detail.</summary>
     /// <summary>Where the publication's time is recorded, when a caller states it.</summary>
     internal TrialPhaseLog? Phases { get; init; }
 
     /// <summary>The caller's own loads of the project, used in place of new ones.</summary>
     internal SharedProjectReads? Reads { get; init; }
 
+    /// <summary>Classifies the retained observations and atomically publishes their summary and detail.</summary>
     public Task<ReviewReportId> PublishAsync(ReviewPublishRequest request, CancellationToken ct = default) =>
         PublishAsync(request, ledger: null, ct);
 
