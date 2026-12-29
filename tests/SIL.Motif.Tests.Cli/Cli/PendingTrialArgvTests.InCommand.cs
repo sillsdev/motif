@@ -197,6 +197,79 @@ public sealed partial class PendingTrialArgvTests
     }
 
     [Fact]
+    public void ATrialCalledOverMcpWaitsForTheParserAsAJobDoesAndADryRunDoesNot()
+    {
+        var (path, root, draftId) = shared.RestorePending(pristine);
+        var run = new InCommandRun(root, shared.PrepareParser());
+        TimeSpan? trial = null;
+        TimeSpan? dryRun = null;
+        using var call = PanGlossSlotWait.WaitAsMcpCall();
+
+        var dried = InCommandJobs.DryRun(new EnqueueDryRunRequest(path, MotifProductVersion.CurrentText, draftId),
+            run, CancellationToken.None, onQueued: _ => dryRun = PanGlossSlotWait.Patience);
+        var tried = InCommandJobs.Trial(new EnqueueTrialRequest(path, MotifProductVersion.CurrentText, draftId),
+            run, BaselineMode.BestEffort, CancellationToken.None,
+            onQueued: _ => trial = PanGlossSlotWait.Patience);
+
+        Assert.True(dried.Succeeded, dried.Refusal?.Message);
+        Assert.True(tried.Succeeded, tried.Refusal?.Message);
+        Assert.Equal(PanGlossSlotWait.McpPatience, dryRun);
+        Assert.Equal(PanGlossSlotWait.JobPatience, trial);
+    }
+
+    [RequiresUnixFact]
+    public async Task AKilledCommandTakesItsParserWithIt()
+    {
+        var (path, root, draftId) = shared.RestorePending(pristine);
+        var parser = shared.PrepareParser();
+        var parserId = Path.Combine(root, "parser.pid");
+        var wordsLog = Path.Combine(root, "orphan-words.log");
+        FakeParser.BehaveInPhasesBesideExecutable(parser, "batch", new { batchWordsLogPath = wordsLog }, new
+        {
+            batchWordsLogPath = wordsLog, processIdPath = parserId, streamProgress = true,
+            holdEachWordUntil = Path.Combine(root, "never-released"),
+        });
+        using var child = InterruptibleCli.Start(CliProcess.CreateStartInfo(root, parser, true,
+            "trial", "--project", path, draftId, "--json"));
+        await Wait.UntilAsync(() => child.HasExited || File.Exists(parserId) && File.ReadAllText(parserId).Length > 0,
+            "the After side's parser to start", TimeSpan.FromMinutes(5));
+        Assert.False(child.HasExited, child.ReadStderr());
+        // The parser replaced the shell that leads its process group, so its id names the group too.
+        var group = int.Parse(File.ReadAllText(parserId), System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(group, UnixNative.GetProcessGroupId(group));
+
+        Assert.True(child.HardKill());
+
+        await Wait.UntilAsync(() => UnixNative.Kill(-group, 0) != 0, "the parser's process group to end",
+            TimeSpan.FromSeconds(10));
+    }
+
+    [RequiresUnixFact]
+    public async Task ATrialStartedWithHangUpIgnoredGoesOnWhenTheTerminalCloses()
+    {
+        var (path, root, draftId) = shared.RestorePending(pristine);
+        var parser = shared.PrepareParser();
+        var release = Path.Combine(root, "release-hung-up");
+        var wordsLog = Path.Combine(root, "hung-up-words.log");
+        FakeParser.BehaveInPhasesBesideExecutable(parser, "batch", new { batchWordsLogPath = wordsLog }, new
+        {
+            batchWordsLogPath = wordsLog, streamProgress = true, holdEachWordUntil = release,
+        });
+        using var child = InterruptibleCli.StartWithHangUpIgnored(CliProcess.CreateStartInfo(root, parser, true,
+            "trial", "--project", path, draftId, "--json"));
+        await Wait.UntilAsync(() => child.HasExited || BatchLines(wordsLog).Length > 1,
+            "the Trial to start parsing", TimeSpan.FromMinutes(5));
+        Assert.False(child.HasExited, child.ReadStderr());
+
+        Assert.True(child.HangUp());
+        File.WriteAllText(release + ".0", string.Empty);
+        await child.WaitForExitAsync();
+
+        Assert.True(child.ExitCode == 0, child.ReadStderr() + child.ReadStdout());
+        Assert.Equal(JobStatus.Completed, StoredJob(path, JobCommands.TrialKind, write: false).Status);
+    }
+
+    [Fact]
     public async Task AHardKilledTrialKeepsItsFinishedWordsAndLeavesNoLock()
     {
         var (path, root, draftId) = shared.RestorePending(pristine);

@@ -260,8 +260,6 @@ internal sealed class TrialJobHandler
         _baselineCheckIdentity = baselineCheckIdentity;
     }
 
-    /// <summary>Called once a Trial has committed, with the Baseline it measured; its failures are only reported.</summary>
-
     /// <summary>The parse admission the caller already holds, which the handler then releases.</summary>
     internal Func<SIL.Motif.Host.Store.ProjectParseLease?>? TakeHeldParseLease { get; set; }
 

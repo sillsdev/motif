@@ -4537,9 +4537,7 @@ static string? AlwaysWaitsRefusal(string verb, IReadOnlyDictionary<string, strin
         : ["wait", "wait-terminal", "wait-timeout-ms", "no-background"];
     var given = removed.Where(flags.ContainsKey).Select(name => "--" + name).ToArray();
     return given.Length == 0 ? null
-        : $"`motif {verb}` always waits for its result and leaves nothing running, so " +
-          string.Join(", ", given) + (given.Length == 1 ? " is not an option." : " are not options.") +
-          " Run it again without " + (given.Length == 1 ? "it." : "them.");
+        : $"Leave out {string.Join(", ", given)}: `motif {verb}` always waits for its result.";
 }
 
 static CommandOutcome<T> CancelledInCommand<T>(string message, string? jobId) where T : class? =>
@@ -4570,7 +4568,9 @@ static T RunWithConsoleCancellation<T>(Func<CancellationToken, T> run)
     Console.CancelKeyPress += handler;
     // SIGTERM and a closed window cancel as Ctrl-C does, so the parser children die with the command.
     using var terminate = RegisterSignal(System.Runtime.InteropServices.PosixSignal.SIGTERM, () => OnSignal(143));
-    using var hangUp = RegisterSignal(System.Runtime.InteropServices.PosixSignal.SIGHUP, () => OnSignal(129));
+    // `nohup` asks to go on after the terminal closes, and a handler would take that away.
+    using var hangUp = SIL.Motif.Host.Platform.HostPlatform.IsHangUpIgnored() ? null
+        : RegisterSignal(System.Runtime.InteropServices.PosixSignal.SIGHUP, () => OnSignal(129));
     try
     {
         return run(cancellation.Token);

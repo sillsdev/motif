@@ -54,8 +54,8 @@ public static class InCommandJobs
         // Held until the job ends: both sides run the installed parser an update replaces.
         using var update = MotifUpdateGate.TryAcquire();
         if (update is null) return UpdateInProgress<TrialEnqueued>("Trial");
-        // Both sides of a command's own Trial wait for the parser as long as a job does.
-        using var patience = PanGlossSlotWait.Waiter == PanGlossWaiter.Command ? PanGlossSlotWait.WaitAsJob() : null;
+        // Both sides wait for the parser as long as a job does, over MCP too: a client that gives up cancels the call.
+        using var patience = PanGlossSlotWait.WaitAsJob();
         return Run<TrialEnqueued>(request.FwDataPath, request.ProductVersion, run,
             claim => TrialWorkflow.Enqueue(request with { Claim = claim, NoBackground = true }, run.Root,
                 run.ParserPath!, mode, cancellationToken, onProgress: onProgress),

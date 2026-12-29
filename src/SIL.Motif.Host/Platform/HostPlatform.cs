@@ -1,4 +1,6 @@
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using SIL.Motif.Host.PanGloss;
 
 namespace SIL.Motif.Host.Platform;
 
@@ -21,4 +23,17 @@ public static class HostPlatform
     [SupportedOSPlatformGuard("linux")]
     [SupportedOSPlatformGuard("macos")]
     public static bool IsUnix => OperatingSystem.IsLinux() || OperatingSystem.IsMacOS();
+
+    /// <summary>Whether this process ignores SIGHUP, as one started by <c>nohup</c> does; false on Windows.</summary>
+    public static bool IsHangUpIgnored()
+    {
+        if (!IsUnix) return false;
+        // Larger than struct sigaction on either system; its first member is the handler, where 1 means ignored.
+        var current = Marshal.AllocHGlobal(512);
+        try
+        {
+            return UnixNative.QuerySignalAction(1, IntPtr.Zero, current) == 0 && Marshal.ReadIntPtr(current) == 1;
+        }
+        finally { Marshal.FreeHGlobal(current); }
+    }
 }
