@@ -724,6 +724,9 @@ internal sealed class TrialJobHandler
                     var ordered = stored is null ? candidate.Partitions : candidate.Partitions
                         .OrderByDescending(partition => stored.CountFromOtherFile(partition.Scope.ParsedWords))
                         .ThenBy(partition => partition.Scope.ParsedWords.All(stored.Offers)).ToArray();
+                    var trialBatchLease = (assessor as PanGlossAssessor)?.BeginBatchLeaseScope();
+                    try
+                    {
                     foreach (var partition in ordered)
                     {
                         var freshWords = partition.Scope.ParsedWords.Count(word => !parsedEarlier.Contains(word));
@@ -815,6 +818,11 @@ internal sealed class TrialJobHandler
                         completedEarlier += freshWords;
                         parsedEarlier.UnionWith(partition.Scope.ParsedWords);
                         phases.Add(TrialPhaseNames.Report, TrialPhaseLog.Since(reportStarted));
+                    }
+                    }
+                    finally
+                    {
+                        if (trialBatchLease is not null) await trialBatchLease.DisposeAsync().ConfigureAwait(false);
                     }
                     if (stored is not null &&
                         (stored.TakenFromBefore > 0 || stored.Compared > 0 || stored.TooFewCompared is not null))
