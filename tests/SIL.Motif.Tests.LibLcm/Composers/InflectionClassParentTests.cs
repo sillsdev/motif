@@ -436,4 +436,120 @@ public sealed class InflectionClassParentTests(InflectionClassParentTests.Shared
         ApplyDirect(cache, EditPartOfSpeechInflectionClassDefaultComposer.Build(cache, new(parentPos, null, cls)));
         Assert.Empty(Warnings(DryRunOf(cache, Proposal(restrict))));
     }
+
+    [Fact]
+    public void DuplicateCategoryTouchesPreserveExactCountsAndWarningOrder()
+    {
+        var cache = shared.AcquireClean();
+        var nounId = shared.NounId;
+        var noun = Get<IPartOfSpeech>(cache, nounId);
+        var wsVern = cache.DefaultVernWs;
+        var wsAnal = cache.DefaultAnalWs;
+        var parentClass = AddClass(cache, nounId, "P");
+        var defaultX = AddClass(cache, nounId, "X");
+        var defaultY = AddClass(cache, nounId, "Y");
+
+        IPartOfSpeech subNoDefault = null!;
+        IPartOfSpeech subX = null!;
+        IPartOfSpeech subY = null!;
+        var stemOps = new List<OperationEnvelope>();
+        var existingNoDefaultEntries = new HashSet<Guid>();
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            noun.Name.set_String(wsAnal, "Noun");
+            var posFactory = cache.ServiceLocator.GetInstance<IPartOfSpeechFactory>();
+            subNoDefault = posFactory.Create();
+            noun.SubPossibilitiesOS.Add(subNoDefault);
+            subNoDefault.Name.set_String(wsAnal, "SubNoDefault");
+            subX = posFactory.Create();
+            noun.SubPossibilitiesOS.Add(subX);
+            subX.Name.set_String(wsAnal, "SubX");
+            subX.DefaultInflectionClassRA = Get<IMoInflClass>(cache, defaultX);
+            subY = posFactory.Create();
+            noun.SubPossibilitiesOS.Add(subY);
+            subY.Name.set_String(wsAnal, "SubY");
+            subY.DefaultInflectionClassRA = Get<IMoInflClass>(cache, defaultY);
+
+            foreach (var stem in cache.ServiceLocator.GetInstance<IMoStemMsaRepository>().AllInstances())
+                if (stem.InflectionClassRA is null && stem.Owner is ILexEntry owner && stem.PartOfSpeechRA is { } pos &&
+                    LexicalFormAuthoring.InCategoryOrAncestor(noun, pos))
+                    existingNoDefaultEntries.Add(owner.Guid);
+
+            var entryFactory = cache.ServiceLocator.GetInstance<ILexEntryFactory>();
+            var stemMsaFactory = cache.ServiceLocator.GetInstance<IMoStemMsaFactory>();
+            var formFactory = cache.ServiceLocator.GetInstance<IMoStemAllomorphFactory>();
+
+            ILexEntry CreateStemEntry(string text, params IPartOfSpeech[] categories)
+            {
+                var entry = entryFactory.Create();
+                var lexeme = formFactory.Create();
+                entry.LexemeFormOA = lexeme;
+                lexeme.Form.set_String(wsVern, text);
+                foreach (var pos in categories)
+                {
+                    var msa = stemMsaFactory.Create();
+                    entry.MorphoSyntaxAnalysesOC.Add(msa);
+                    msa.PartOfSpeechRA = pos;
+                    stemOps.Add(new OperationEnvelope(
+                        CanonicalId.FromGuid(Guid.NewGuid()),
+                        LexEntryMorphoSyntaxAnalysesOperationKinds.Create,
+                        entityId: CanonicalId.FromGuid(msa.Guid)));
+                }
+                return entry;
+            }
+
+            // Duplicate stem MSAs on one entry must count once per distinct default bucket (or no-default bucket).
+            CreateStemEntry("dup-sub", subNoDefault, subNoDefault);
+            CreateStemEntry("dup-parent-and-sub", noun, subNoDefault);
+            CreateStemEntry("dup-two-defaults", subX, subY);
+            for (var i = 0; i < 150; i++)
+                CreateStemEntry($"bulk-{i}", noun);
+        });
+
+        var restrictedEntries = new List<(Guid EntryGuid, string Affix)>();
+        foreach (var label in new[] { "ni", "ku", "ma" })
+        {
+            var (entryId, _, formId) = AddPrefix(cache, label, nounId);
+            ApplyDirect(cache, EditAffixInflectionClassesComposer.Build(cache, new(formId, [], [parentClass])));
+            restrictedEntries.Add((entryId.ToGuid(), Get<ILexEntry>(cache, entryId).HeadWord.Text));
+        }
+
+        // An entry with one restricted and one unrestricted alternate form still serves unclassed stems.
+        var (mixedEntryId, _, mixedFormId) = AddPrefix(cache, "unrestricted", nounId);
+        ApplyDirect(cache, EditAffixInflectionClassesComposer.Build(cache, new(mixedFormId, [], [parentClass])));
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var alt = cache.ServiceLocator.GetInstance<IMoAffixAllomorphFactory>().Create();
+            Get<ILexEntry>(cache, mixedEntryId).AlternateFormsOS.Add(alt);
+            alt.Form.set_String(wsVern, "unrestricted2");
+        });
+
+        var defaultOrder = cache.ServiceLocator.GetInstance<IMoStemMsaRepository>().AllInstances()
+            .Where(stem => stem.PartOfSpeechRA is { } pos && stem.InflectionClassRA is null && stem.Owner is ILexEntry &&
+                LexicalFormAuthoring.InCategoryOrAncestor(noun, pos))
+            .Select(stem => stem.PartOfSpeechRA.DefaultInflectionClassRA?.Name.BestAnalysisAlternative.Text)
+            .Where(name => name is not null)
+            .Distinct()
+            .ToArray();
+        Assert.Equal(2, defaultOrder.Length);
+
+        var effects = new List<SIL.Motif.Model.Effects.ExpectedEffect>();
+        InflectionClassStrandWarnings.Append(cache, stemOps, effects);
+
+        var expectedNoDefault = existingNoDefaultEntries.Count + 152;
+        var orderedAffixes = restrictedEntries.OrderBy(item => item.EntryGuid).ToArray();
+        var warnings = effects.Select(effect => effect.After["warning"]).ToArray();
+        Assert.Equal(orderedAffixes.Length * 3, warnings.Length);
+        for (var i = 0; i < orderedAffixes.Length; i++)
+        {
+            var affix = orderedAffixes[i].Affix;
+            Assert.StartsWith($"{expectedNoDefault} unclassed stems of Noun cannot take {affix}:",
+                warnings[i * 3], StringComparison.Ordinal);
+            Assert.StartsWith($"default class {defaultOrder[0]} of Noun is outside P; 1 unclassed stems cannot take {affix}.",
+                warnings[i * 3 + 1], StringComparison.Ordinal);
+            Assert.StartsWith($"default class {defaultOrder[1]} of Noun is outside P; 1 unclassed stems cannot take {affix}.",
+                warnings[i * 3 + 2], StringComparison.Ordinal);
+        }
+        Assert.All(warnings, warning => Assert.DoesNotContain("unrestricted", warning, StringComparison.Ordinal));
+    }
 }
