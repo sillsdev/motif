@@ -52,17 +52,12 @@ public sealed record QueryExample(string Id, string Text, long? Tokens);
 /// <param name="Text">The question, in plain words.</param>
 public sealed record QueryQuestion(string Id, string Text);
 
-/// <summary>How many members share one shape and what the hypothesis ledger already says about it.</summary>
+/// <summary>How many members share one shape.</summary>
 /// <param name="Key">The shape key.</param>
 /// <param name="Count">The members of the largest group of one shape.</param>
-/// <param name="RuleAttemptRequired">Whether the group is large enough that a rule attempt must be on record.</param>
-/// <param name="Change">The change the ledger is asked about.</param>
-public sealed record QuerySameShape(string Key, long Count, bool RuleAttemptRequired, string Change)
-{
-    /// <summary>What the ledger holds for the shape; null until a front end that holds the ledger fills it in.</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public Responses.HypothesisNeighboursResponse? Ledger { get; init; }
-}
+/// <param name="OneRuleMayCover">Whether the group is large enough that one rule may cover it.</param>
+/// <param name="Change">The change the members share.</param>
+public sealed record QuerySameShape(string Key, long Count, bool OneRuleMayCover, string Change);
 
 /// <summary>The one-screen answer to "what would make me think this grouping is a rule".</summary>
 /// <param name="Source"><c>stems</c> or <c>forms</c>.</param>

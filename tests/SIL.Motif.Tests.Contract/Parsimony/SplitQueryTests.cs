@@ -257,7 +257,7 @@ public sealed class SplitQueryTests
         Assert.Equal(4, evidence.Examples.Count);
         Assert.Equal(4, evidence.Questions.Count);
         Assert.Contains("a word?", evidence.Questions[0].Text);
-        Assert.Equal(("d>r@final", 101L, true), (evidence.SameShape!.Key, evidence.SameShape.Count, evidence.SameShape.RuleAttemptRequired));
+        Assert.Equal(("d>r@final", 101L, true), (evidence.SameShape!.Key, evidence.SameShape.Count, evidence.SameShape.OneRuleMayCover));
         Assert.Contains(evidence.NotMeasured, n => n.Contains("Token frequency is not measured"));
         Assert.Null(result.Items?.FirstOrDefault());
     }
@@ -283,7 +283,7 @@ public sealed class SplitQueryTests
     }
 
     [Fact]
-    public void EvidenceOverFormsCountsTheSameShapeAndFiveMeansARuleAttemptIsRequired()
+    public void EvidenceOverFormsCountsTheSameShapeAndFiveMeansOneRuleMayCoverThem()
     {
         var forms = new List<QueryForm>();
         for (var i = 0; i < 40; i++)
@@ -294,7 +294,7 @@ public sealed class SplitQueryTests
         var evidence = result.Evidence!;
         Assert.Equal((40, 44), (evidence.Members, evidence.Universe));
         Assert.Equal(40, evidence.SameShape!.Count);
-        Assert.True(evidence.SameShape.RuleAttemptRequired);
+        Assert.True(evidence.SameShape.OneRuleMayCover);
         Assert.StartsWith("variant|free|env:/_V|", evidence.SameShape.Key);
         Assert.Equal("v0", evidence.Examples[0].Id);
         Assert.Equal(100, evidence.Examples[0].Tokens);

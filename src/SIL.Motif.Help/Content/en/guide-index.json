@@ -257,7 +257,7 @@
   },
   "parsimony/recipes/p-variant-same-shape": {
     "title": "Variants of one shape",
-    "description": "This check finds five or more added variants that share one variant type, environment, feature and string correspondence. One alternation may cover them. A package adding such a group must carry a recorded rule attempt, or a reviewer holds it."
+    "description": "This check finds five or more added variants that share one variant type, environment, feature and string correspondence. One alternation may cover them."
   },
   "parsimony/recipes/r-allo-unconditioned": {
     "title": "A broad variant competes",

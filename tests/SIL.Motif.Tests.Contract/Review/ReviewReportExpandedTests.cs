@@ -376,17 +376,17 @@ public sealed class ReviewReportExpandedTests
     }
 
     [Fact]
-    public void AReportWrittenWithoutRuleAttemptsReadsWithNullAndOneWithThemRoundTrips()
+    public void AReportWrittenWithoutSameShapesReadsWithNullAndOneWithThemRoundTrips()
     {
         var report = CreateReport();
         var json = JsonSerializer.Serialize(report, ReviewJson.Options);
         JsonAssert.LacksKey(json, "ruleAttempts");
-        Assert.Null(JsonSerializer.Deserialize<ReportView>(json, ReviewJson.Options)!.Summary.RuleAttempts);
-        var summary = new RuleAttemptSummary(5, 7, [new RuleAttemptGroupRow("shape", 6, ["a", "b"], false)], true, true);
-        var with = report with { Summary = report.Summary with { RuleAttempts = summary } };
+        Assert.Null(JsonSerializer.Deserialize<ReportView>(json, ReviewJson.Options)!.Summary.SameShapes);
+        var summary = new SameShapeSummary(5, 7, [new SameShapeGroupRow("shape", 6, ["a", "b"])]);
+        var with = report with { Summary = report.Summary with { SameShapes = summary } };
         var round = JsonSerializer.Deserialize<ReportView>(JsonSerializer.Serialize(with, ReviewJson.Options), ReviewJson.Options)!;
-        Assert.Equal("shape", Assert.Single(round.Summary.RuleAttempts!.Groups).ShapeKey);
-        Assert.True(round.Summary.RuleAttempts.Hold);
+        Assert.Equal("shape", Assert.Single(round.Summary.SameShapes!.Groups).ShapeKey);
+        Assert.Contains("\"ruleAttempts\"", JsonSerializer.Serialize(with, ReviewJson.Options));
     }
 
     [Fact]

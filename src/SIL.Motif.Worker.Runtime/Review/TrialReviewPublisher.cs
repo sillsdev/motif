@@ -8,7 +8,7 @@ using SIL.Motif.Contract;
 using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
-using SIL.Motif.Contract.Parsimony.RuleAttempts;
+using SIL.Motif.Contract.Parsimony.SameShapes;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
@@ -502,7 +502,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             ParserWorkSum.WorkCap(repository, partitionsBefore), ParserWorkSum.WorkCap(repository, partitionsAfter));
         var warningRows = hasWarnings ? WarningRows(ledger.BeforeWarnings!, ledger.AfterWarnings!) : null;
         var summary = BuildSummary(facts, inputs, ledger, overlappingLosses.Count, negativeSets.Order(StringComparer.Ordinal).ToArray(), hasWarnings, warningRows)
-            with { Gains = BuildGains(facts, inputs, proposal.Operations, unmeasuredCases), RuleAttempts = BuildRuleAttempts(inputs, proposal.Operations, new HypothesisRuleAttemptLedger(new HypothesisRepository(_database))), GdrSync = ClaimsTouched(ledger, changedWords, proposal.ProposalId.Value), ShadowedAlternates = ledger.ShadowedAlternates,
+            with { Gains = BuildGains(facts, inputs, proposal.Operations, unmeasuredCases), SameShapes = BuildSameShapes(inputs, proposal.Operations), GdrSync = ClaimsTouched(ledger, changedWords, proposal.ProposalId.Value), ShadowedAlternates = ledger.ShadowedAlternates,
                 ParseCost = parseCost.PairedWords == 0 && parseCost.Rows.Count == 0 ? null : parseCost };
         if (dryRun.Found is { } found)
             summary = summary with
@@ -1040,13 +1040,12 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         GainSummary.Create(facts.AttestedGained, facts.GeneratedGained, GrammarSizeDeltaCounter.Count(operations),
             inputs.GainGate ?? GainGatePolicy.Default, incomplete, inputs.RecordImport);
 
-    internal static RuleAttemptSummary BuildRuleAttempts(FrozenReviewInputs inputs, IEnumerable<OperationEnvelope> operations,
-        IRuleAttemptLedger ledger)
+    internal static SameShapeSummary BuildSameShapes(FrozenReviewInputs inputs, IEnumerable<OperationEnvelope> operations)
     {
         var forms = inputs.VariantForms;
         var shapes = VariantOperationShapes.FromOperations(operations,
             id => forms is not null && forms.TryGetValue(id, out var form) ? form : null);
-        return RuleAttemptSummary.Create(shapes, ledger, inputs.ParsimonyBlockOn ?? []);
+        return SameShapeSummary.Create(shapes);
     }
 
     private static WarningSummary WarningCounts(TrialReviewLedger ledger, ReviewAccumulatedFacts facts,

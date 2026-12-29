@@ -143,13 +143,12 @@ public sealed class CommandTextRendererReviewFindingsTests
     }
 
     [Fact]
-    public void RuleAttemptSummaryTextBoundsGroups()
+    public void SameShapeSummaryTextBoundsGroups()
     {
-        var summary = new RuleAttemptSummary(5, 12,
-            Enumerable.Range(0, 12).Select(index => new RuleAttemptGroupRow($"shape-{index:D2}", 5, [], false)).ToArray(),
-            false, false);
+        var summary = new SameShapeSummary(5, 12,
+            Enumerable.Range(0, 12).Select(index => new SameShapeGroupRow($"shape-{index:D2}", 5, [])).ToArray());
 
-        var text = TrialReviewTextRenderer.RenderRuleAttempts(summary);
+        var text = TrialReviewTextRenderer.RenderSameShapes(summary);
 
         Assert.Contains("shape-00", text, StringComparison.Ordinal);
         Assert.Contains("and 2 more; use --json for all", text, StringComparison.Ordinal);

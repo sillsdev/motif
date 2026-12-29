@@ -35,8 +35,6 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
         ["motif_findings"] = "the fixture Baseline has no grammar check run",
         ["motif_group"] = "needs an ending or pattern",
         ["motif_hand_analysis_check"] = "needs a hand-analysis input",
-        ["motif_hypothesis_neighbours"] = "needs a change or report kind",
-        ["motif_hypothesis_report"] = "needs a change or report kind",
         ["motif_jobs_assessments"] = "the fixture job recorded no Assessments",
         ["motif_jobs_wait"] = "the request needs a typed argument the generic fixture value cannot supply",
         ["motif_parsimony_rule_attempts"] = "needs a rule-attempt plan",
@@ -47,7 +45,6 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
         ["motif_report"] = "needs a registered report kind",
         ["motif_retirement_review"] = "needs a stored Draft Proposal",
         ["motif_source_passage"] = "needs a Source and passage reference",
-        ["motif_workset_build"] = "needs a stored hypothesis",
     };
 
     // Tool to reason; a line must go when limit 1 returns less than limit 100.
@@ -62,7 +59,6 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
         ["motif_decision_evidence"] = "the fixtures hold no evidence rows; EvidenceCommandsTests.ListWithNoLimitFillsTheReadBudgetNamesTheTotalAndPagesToEveryRow proves the bound",
         ["motif_disposition_list"] = "the fixtures hold no dispositions; ListReadsFillTheReadBudgetTests proves the bound",
         ["motif_evidence_export"] = "limit 1 and limit 100 return the same bytes on the fixtures",
-        ["motif_list_hypotheses"] = "limit 1 and limit 100 return the same bytes on the fixtures",
         ["motif_list_requests"] = "limit 1 and limit 100 return the same bytes on the fixtures",
         ["motif_phonology_examples_list"] = "limit 1 and limit 100 return the same bytes on the fixtures",
         ["motif_proposals"] = "limit 1 and limit 100 return the same bytes on the fixtures",
@@ -154,7 +150,7 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
 
             // The catalog's own listing: what a client's tools/list returns, read-only hint set.
             var listed = tools.Where(tool => tool.Describe().Annotations?.ReadOnlyHint == true).OrderBy(tool => tool.Name, StringComparer.Ordinal).ToList();
-            Assert.True(listed.Count > 50, "the full profile lists " + listed.Count + " read tools");
+            Assert.True(listed.Count > 45, "the full profile lists " + listed.Count + " read tools");
 
             var subjects = new[]
             {

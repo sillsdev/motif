@@ -24,11 +24,10 @@ word list), its stems and its token mass. Never open held-out books.
 
 ## 2. Neighbour check
 
-`motif_hypothesis_neighbours(project: "<p>.fwdata", change: "<x>:<y>", environment: "_ an", host_class: "<c>",
-slot: "<s>")` (full; only `change` is required), and query the live rules for the same change, environment, host class or slot.
+Query the live rules for the same change, environment, host class or slot
+(`motif_query(from: "objects", project: "<p>.fwdata", where: "class is natural_class")` shows how to read grammar objects),
+and read the Guide section and the issues that name it.
 
-- `hasPassed`: a passed rule stands. Widen or merge it.
-- `hasFailedAttempt`: a rule attempt is on record, which permits a list.
-- Done when the result is written down: a neighbour exists (the `neighbour` field is the id of the hypothesis
-  widened or merged, `H-3`) or `none-found`. Free text is refused, and `none-found` is refused when the exact
-  shape is already in the ledger: re-run with the neighbour id it names.
+- A rule that stands is widened or merged.
+- A recorded failed attempt permits a list.
+- Done when the result is written down in the record's `neighbour` field, or `none-found`.

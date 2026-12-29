@@ -23,7 +23,6 @@ $slowTests = @(
     'SIL.Motif.Tests.Commands.WordsParseOutScaleTests.PlusParseOutStreamsTwoHundredEightyThousandTypesWellBelowBudget',
     'SIL.Motif.Tests.Commands.Review.TrialWriteBudgetTests.HundredThousandWordTrialWritesUnderTenMegabytesWithFullReaderAndCompactionParity',
     'SIL.Motif.Tests.Commands.StorePruneCommandTests.TwentyApplyCyclesLeaveABoundedWorkerRoot',
-    'SIL.Motif.Tests.Commands.HypothesisCommandsTests.EveryLookupSeeksAnIndexAndStaysFastOnTenThousandHypotheses',
     'SIL.Motif.Tests.Commands.ProposalDifferenceCommandsTests.ListingTwoThousandWordsAgainChoosesTheSameWords',
     'SIL.Motif.Tests.Commands.ProposalDifferenceCommandsTests.EveryCountOnSixThousandWordsSaysHowManyOfItsWordsAreListed',
     'SIL.Motif.Tests.Commands.ProposalDifferenceCommandsTests.TheSummaryOfSixThousandVariedAndLimitedWordsStaysUnderEightKilobytes',

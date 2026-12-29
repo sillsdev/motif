@@ -24,7 +24,6 @@ using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Records;
-using SIL.Motif.Commands.Workset;
 using SIL.Motif.Commands.Screen;
 using SIL.Motif.Commands.Grammar;
 using SIL.Motif.Commands.Review;
@@ -517,11 +516,6 @@ Refusal? GuardInputRead(string? path, string? project, string argument, bool all
 var verb = args[0];
 var rest = args[1..];
 var asJson = Array.IndexOf(args, "--json") >= 0;
-var HypothesisFileOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web)
-{
-    PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
-    PropertyNameCaseInsensitive = true,
-};
 string? namedProject = null;
 
 try
@@ -1174,23 +1168,6 @@ try
             break;
 
         case "list":
-            if (positionals is ["hypotheses"])
-            {
-                var listHypothesesParsed = CliOptionParser.Parse(SyntaxFor("list hypotheses"), rest, commandWordCount: 1, enforceGroups: false);
-                if (!listHypothesesParsed.Ok)
-                    return Usage(UsageLineFor("list hypotheses"), asJson);
-                int? hypothesesLimit = null;
-                if (listHypothesesParsed.HasOption("limit"))
-                {
-                    if (!PagingFlags.TryLimit(listHypothesesParsed.GetValue("limit"), 0, out var hypothesesLimitNumber))
-                        return PagingUsage(PagingFlags.LimitMessage);
-                    hypothesesLimit = hypothesesLimitNumber;
-                }
-                result = RenderCommand(HypothesisCommands.List(new ListHypothesesRequest(
-                    listHypothesesParsed.GetValue("project")!, CliProductVersion(), listHypothesesParsed.GetValue("status"),
-                    listHypothesesParsed.GetValue("id"), listHypothesesParsed.GetValue("cursor"), hypothesesLimit)));
-                break;
-            }
             if (positionals is ["requests"])
             {
                 var listRequestsParsed = CliOptionParser.Parse(SyntaxFor("list requests"), rest, commandWordCount: 1);
@@ -1208,7 +1185,7 @@ try
                     listRequestsParsed.GetValue("cursor"), requestsLimit)));
                 break;
             }
-            return Usage(UsageLineFor("list requests") + " OR " + UsageLineFor("list hypotheses"), asJson);
+            return Usage(UsageLineFor("list requests"), asJson);
 
         case "show":
             var showProposalParsed = CliOptionParser.Parse(SyntaxFor("show"), rest, enforceGroups: false);
@@ -1737,7 +1714,7 @@ try
                 }
                 if (!File.Exists(attemptPlan))
                     return Usage($"The --plan file '{attemptPlan}' does not exist.", asJson);
-                result = RenderCommand(RuleAttemptCommands.Check(
+                result = RenderCommand(SameShapeCommands.Check(
                     new CheckRuleAttemptsRequest(attemptProject, CliProductVersion(), File.ReadAllText(attemptPlan))));
                 break;
             }
@@ -2113,60 +2090,6 @@ try
                 groupParsed.Positionals[0], groupParsed.GetValue("ending"), groupParsed.GetValue("start"),
                 groupParsed.GetValue("pattern"), groupParsed.GetValue("parse-state"), groupLimit, groupCursor,
                 groupParsed.GetValue("as-of"), groupParsed.GetValue("fold"), groupMinStem)));
-            break;
-        }
-
-        case "workset":
-        {
-            if (positionals is not ["build"])
-                return Usage(UsageLineFor("workset build"), asJson);
-            var worksetParsed = CliOptionParser.Parse(SyntaxFor("workset build"), rest, commandWordCount: 1);
-            if (!worksetParsed.Ok)
-                return Usage(UsageLineFor("workset build"), asJson);
-            var worksetProject = worksetParsed.GetValue("project")!;
-            int? WorksetNumber(string name, out bool bad)
-            {
-                bad = false;
-                if (!worksetParsed.TryGetValue(name, out var text)) return null;
-                if (int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number)) return number;
-                bad = true;
-                return null;
-            }
-            var worksetMax = WorksetNumber("max", out var badMax);
-            var worksetSanity = WorksetNumber("sanity", out var badSanity);
-            long? worksetSeed = null;
-            if (worksetParsed.TryGetValue("seed", out var worksetSeedText))
-            {
-                if (!long.TryParse(worksetSeedText, NumberStyles.None, CultureInfo.InvariantCulture, out var seedNumber))
-                    return Usage("--seed must be a whole number.", asJson);
-                worksetSeed = seedNumber;
-            }
-            if (badMax || badSanity)
-                return Usage(UsageLineFor("workset build"), asJson);
-            var worksetOut = worksetParsed.GetValue("out");
-            if (worksetOut is not null && OutFileGuard.Check(worksetOut, true, worksetProject, actor) is { } worksetConfined)
-            {
-                result = RenderCommand(CommandOutcome<WorksetBuildResponse>.Refused(worksetConfined));
-                break;
-            }
-            var worksetOutcome = WorksetBuildCommand.Run(new WorksetBuildRequest(worksetProject,
-                worksetParsed.GetValue("hypothesis")!, worksetMax, worksetSanity, worksetSeed));
-            if (worksetOutcome.Succeeded && worksetOut is not null)
-            {
-                try
-                {
-                    if (OutFileGuard.WriteFile(worksetOut, new UTF8Encoding(false).GetBytes(string.Concat(worksetOutcome.Value!.Words.Select(word => word + "\n"))), true, worksetProject, actor) is { } worksetBlocked)
-                    {
-                        result = RenderCommand(CommandOutcome<WorksetBuildResponse>.Refused(worksetBlocked));
-                        break;
-                    }
-                }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-                {
-                    return Usage($"The --out '{worksetOut}' cannot be written: {exception.Message}", asJson);
-                }
-            }
-            result = RenderCommand(worksetOutcome);
             break;
         }
 
@@ -3295,157 +3218,6 @@ try
                         Given("blocked-by"), Given("found-during"), Given("follow-up-of"), Given("resolved-by"), Given("guide"),
                         Given("needs-decision"), Given("answer"), Given("interpretation"), Given("person")), actor));
                     break;
-            }
-            break;
-        }
-
-        case "hypothesis":
-        {
-            var sub = positionals.Count > 0 ? positionals[0] : "";
-            var hypothesisId = positionals.Count > 1 ? positionals[1] : null;
-            string[]? Split(string? list) => list?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            switch (sub)
-            {
-                case "add":
-                {
-                    var addParsed = CliOptionParser.Parse(SyntaxFor("hypothesis add"), rest, commandWordCount: 1);
-                    if (!addParsed.Ok)
-                        return Usage(UsageLineFor("hypothesis add"), asJson);
-                    var hypAddProject = addParsed.GetValue("project")!;
-                    var addFile = addParsed.GetValue("file")!;
-                    if (GuardInputRead(addFile, hypAddProject, "file") is { } addRefused)
-                    {
-                        result = RenderCommand(CommandOutcome<object>.Refused(addRefused));
-                        break;
-                    }
-                    if (!File.Exists(addFile))
-                        return Usage(UsageLineFor("hypothesis add"), asJson);
-                    try
-                    {
-                        var draft = JsonSerializer.Deserialize<HypothesisDraft>(File.ReadAllText(addFile), HypothesisFileOptions)!;
-                        result = RenderCommand(HypothesisCommands.Add(new AddHypothesisRequest(hypAddProject, CliProductVersion(), draft)));
-                    }
-                    catch (Exception exception) when (exception is JsonException or NullReferenceException)
-                    {
-                        return Usage($"The file '{addFile}' is not a valid hypothesis record. " + UsageLineFor("hypothesis add"), asJson);
-                    }
-                    break;
-                }
-                case "test":
-                {
-                    var hypTestParsed = CliOptionParser.Parse(SyntaxFor("hypothesis test"), rest, commandWordCount: 1, enforceGroups: false);
-                    if (!hypTestParsed.Ok)
-                        return Usage("Usage: motif hypothesis (add | test | decide | link | grade | answer | neighbours | report) ... --project <fwdata>", asJson);
-                    var hypothesisProject = hypTestParsed.GetValue("project")!;
-                    var nonWords = hypTestParsed.GetValue("non-words");
-                    if (hypTestParsed.HasOption("non-words") && string.IsNullOrWhiteSpace(nonWords))
-                        return Usage(UsageLineFor("hypothesis test"), asJson);
-                    var hypothesisFile = hypTestParsed.GetValue("file");
-                    if (GuardInputRead(hypothesisFile, hypothesisProject, "file") is { } hypothesisRefused)
-                    {
-                        result = RenderCommand(CommandOutcome<object>.Refused(hypothesisRefused));
-                        break;
-                    }
-                    if (hypothesisFile is null ? nonWords is null : !File.Exists(hypothesisFile))
-                        return Usage(UsageLineFor("hypothesis test"), asJson);
-                    var fileJson = hypothesisFile is null ? "{}" : File.ReadAllText(hypothesisFile);
-                    try
-                    {
-                        var testRecord = JsonSerializer.Deserialize<HypothesisTestResult>(fileJson, HypothesisFileOptions)!;
-                        result = RenderCommand(HypothesisCommands.RecordTest(new RecordHypothesisTestRequest(hypothesisProject,
-                            CliProductVersion(), hypTestParsed.Positionals[0],
-                            testRecord with { Command = hypTestParsed.GetValue("command") ?? testRecord.Command }, nonWords), actor));
-                    }
-                    catch (Exception exception) when (exception is JsonException or NullReferenceException)
-                    {
-                        return Usage($"The file '{hypothesisFile}' is not a valid test result record. " +
-                            UsageLineFor("hypothesis test"), asJson);
-                    }
-                    break;
-                }
-                case "decide":
-                {
-                    var decideParsed = CliOptionParser.Parse(SyntaxFor("hypothesis decide"), rest, commandWordCount: 1);
-                    if (!decideParsed.Ok)
-                        return Usage(UsageLineFor("hypothesis decide"), asJson);
-                    result = RenderCommand(HypothesisCommands.Decide(new DecideHypothesisRequest(
-                        decideParsed.GetValue("project")!, CliProductVersion(), decideParsed.Positionals[0],
-                        decideParsed.GetValue("status")!, decideParsed.GetValue("decision")!,
-                        decideParsed.GetValue("superseded-by"), Split(decideParsed.GetValue("supersedes")))));
-                    break;
-                }
-                case "link":
-                    var hypLinkParsed = CliOptionParser.Parse(SyntaxFor("hypothesis link"), rest, commandWordCount: 1, enforceGroups: false);
-                    if (!hypLinkParsed.Ok)
-                        return Usage("Usage: motif hypothesis (add | test | decide | link | grade | answer | neighbours | report) ... --project <fwdata>", asJson);
-                    result = RenderCommand(HypothesisCommands.Link(new LinkHypothesisRequest(hypLinkParsed.GetValue("project")!,
-                        CliProductVersion(), hypLinkParsed.Positionals[0], Split(hypLinkParsed.GetValue("proposal")),
-                        hypLinkParsed.GetValue("guide"), hypLinkParsed.GetValue("guide-section"),
-                        hypLinkParsed.GetValue("guide-none"))));
-                    break;
-                case "grade":
-                {
-                    var gradeParsed = CliOptionParser.Parse(SyntaxFor("hypothesis grade"), rest, commandWordCount: 1);
-                    if (!gradeParsed.Ok)
-                        return Usage(UsageLineFor("hypothesis grade"), asJson);
-                    int? Count(string name) => int.TryParse(gradeParsed.GetValue(name), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null;
-                    double? Hours(string name) => double.TryParse(gradeParsed.GetValue(name), NumberStyles.Float, CultureInfo.InvariantCulture, out var h) ? h : null;
-                    foreach (var name in new[] { "word-questions", "objects-before", "types-before", "objects-after", "types-after" })
-                        if (gradeParsed.HasOption(name) && Count(name) is null) return Usage(UsageLineFor("hypothesis grade"), asJson);
-                    foreach (var name in new[] { "agent-hours", "alternative-hours" })
-                        if (gradeParsed.HasOption(name) && Hours(name) is null) return Usage(UsageLineFor("hypothesis grade"), asJson);
-                    result = RenderCommand(HypothesisCommands.Grade(new GradeHypothesisRequest(
-                        gradeParsed.GetValue("project")!, CliProductVersion(), gradeParsed.Positionals[0],
-                        gradeParsed.GetValue("sealed-verdict"), gradeParsed.GetValue("verdict-source"),
-                        Count("word-questions"), Count("objects-before"), Count("types-before"),
-                        Count("objects-after"), Count("types-after"), Hours("agent-hours"), Hours("alternative-hours"))));
-                    break;
-                }
-                case "answer":
-                {
-                    var answerParsed = CliOptionParser.Parse(SyntaxFor("hypothesis answer"), rest, commandWordCount: 1);
-                    if (!answerParsed.Ok || !int.TryParse(answerParsed.GetValue("question"), out var questionNumber))
-                        return Usage(UsageLineFor("hypothesis answer"), asJson);
-                    result = RenderCommand(HypothesisCommands.AnswerQuestion(new AnswerHypothesisQuestionRequest(
-                        answerParsed.GetValue("project")!, CliProductVersion(), answerParsed.Positionals[0],
-                        questionNumber, answerParsed.GetValue("answer")!)));
-                    break;
-                }
-                case "neighbours":
-                {
-                    var neighboursParsed = CliOptionParser.Parse(
-                        SyntaxFor("hypothesis neighbours"), rest, commandWordCount: 1, enforceGroups: false);
-                    if (!neighboursParsed.Ok)
-                        return Usage(UsageLineFor("hypothesis neighbours"), asJson);
-                    int? neighbourLimit = null;
-                    if (neighboursParsed.HasOption("limit"))
-                    {
-                        if (!PagingFlags.TryLimit(neighboursParsed.GetValue("limit"), 0, out var neighbourLimitNumber))
-                            return PagingUsage(PagingFlags.LimitMessage);
-                        neighbourLimit = neighbourLimitNumber;
-                    }
-                    var neighbourNextFlags = flags.Where(flag => flag.Key is not ("out" or "force")).ToDictionary(flag => flag.Key, flag => flag.Value);
-                    result = RenderCommand(HypothesisCommands.Neighbours(new HypothesisNeighboursRequest(
-                        neighboursParsed.GetValue("project")!, CliProductVersion(), neighboursParsed.GetValue("change")!,
-                        neighboursParsed.GetValue("environment"), neighboursParsed.GetValue("host-class"),
-                        neighboursParsed.GetValue("slot"), neighbourLimit, neighboursParsed.GetValue("cursor"),
-                        neighboursParsed.GetValue("out"), neighboursParsed.GetFlag("force"),
-                        next => PagingFlags.NextCommand("hypothesis neighbours", [], neighbourNextFlags, next, neighbourLimit)), actor));
-                    break;
-                }
-                case "report":
-                {
-                    var reportParsed = CliOptionParser.Parse(
-                        SyntaxFor("hypothesis report"), rest, commandWordCount: 1, enforceGroups: false);
-                    if (!reportParsed.Ok)
-                        return Usage(UsageLineFor("hypothesis report"), asJson);
-                    result = RenderCommand(HypothesisCommands.Report(new HypothesisReportRequest(
-                        reportParsed.GetValue("project")!, CliProductVersion(), reportParsed.GetValue("kind")!,
-                        reportParsed.GetValue("out"), reportParsed.GetFlag("force")), actor));
-                    break;
-                }
-                default:
-                    return Usage("Usage: motif hypothesis (add | test | decide | link | grade | answer | neighbours | report) ... --project <fwdata>", asJson);
             }
             break;
         }

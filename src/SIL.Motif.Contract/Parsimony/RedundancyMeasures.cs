@@ -26,7 +26,7 @@ public sealed record LexemeForm(string EntryId, string Form);
 /// The four redundancy measures of the weekly sweep. Each is a pure function over counts or forms that a
 /// load already holds: O(hosts) for polarity and context (one pass over the tag-and-rule facts), O(entries) for
 /// near-duplicate lexemes (one hash bucket per folded form). Variant shape groups are
-/// <see cref="RuleAttempts.SameShapeGroups"/>, O(added objects). None compares entries pairwise or parses a word.
+/// <see cref="SameShapes.SameShapeGroups"/>, O(added objects). None compares entries pairwise or parses a word.
 /// </summary>
 public static class RedundancyMeasures
 {

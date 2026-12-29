@@ -2,7 +2,7 @@ using System.Text.Json;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 
-namespace SIL.Motif.Contract.Parsimony.RuleAttempts;
+namespace SIL.Motif.Contract.Parsimony.SameShapes;
 
 /// <summary>Reads the variants a Proposal's operations add, as shapes, from the operations alone.</summary>
 /// <remarks>Cost is O(ops): one pass to index entries, forms and environments, one pass over the variant links.</remarks>

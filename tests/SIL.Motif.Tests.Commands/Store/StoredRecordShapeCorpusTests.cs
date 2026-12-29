@@ -114,9 +114,6 @@ public sealed class StoredRecordShapeCorpusTests
         new("BacklogItems.WordsJson", J<List<BacklogWord>>(Web)),
         new("BacklogItems.RungTriedJson", J<List<int>>(Web)),
         new("BacklogItems.CitesJson", J<List<string>>(Web)),
-        new("Hypotheses.PredictionsJson", J<List<string>>(Web)),
-        new("Hypotheses.QuestionsJson", J<List<HypothesisQuestion>>(Web)),
-        new("HypothesisTests.ControlHitsJson", J<Dictionary<string, int>>(Web)),
         new("Corpora.ProvenanceJson", J<CorpusProvenance>(Plain)),
         new("CorpusDocuments.CapabilitiesJson", J<LicenceCapabilities>(Plain)),
         new("CorpusDocuments.AttributesJson", J<IReadOnlyDictionary<string, string>>(Plain)),
@@ -192,6 +189,9 @@ public sealed class StoredRecordShapeCorpusTests
     private static readonly Dictionary<string, string> NotReadWhole = new()
     {
         ["ParsimonyFrozenViews.ResultJson"] = "Nothing writes or reads this column any more.",
+        ["Hypotheses.PredictionsJson"] = "Nothing writes or reads this column any more.",
+        ["Hypotheses.QuestionsJson"] = "Nothing writes or reads this column any more.",
+        ["HypothesisTests.ControlHitsJson"] = "Nothing writes or reads this column any more.",
         ["ReviewReportEvents.FactsJson"] = "A mix of row kinds read only through json_extract.",
         ["query_objects.RowJson"] = "Read by the query snapshot's own row parser.",
         ["query_stems.RowJson"] = "Read by the query snapshot's own row parser.",
@@ -205,7 +205,7 @@ public sealed class StoredRecordShapeCorpusTests
     // Columns with a reader above but no stored row in any lane store copy yet; the first sample removes the entry.
     private static readonly HashSet<string> NoSampleYet =
     [
-        "HypothesisTests.ControlHitsJson", "Proposals.BlackJson", "BacklogItems.WordsJson", "BacklogItems.RungTriedJson", "BacklogItems.CitesJson",
+        "Proposals.BlackJson", "BacklogItems.WordsJson", "BacklogItems.RungTriedJson", "BacklogItems.CitesJson",
         "NamedSelections.TextIdsJson", "NamedSelections.AddedWordsJson", "NamedSelections.WordListJson",
         "NamedSelections.ExcludedTextIdsJson",
         "ParserRefusals.RefusalJson",

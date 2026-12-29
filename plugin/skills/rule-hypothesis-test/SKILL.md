@@ -10,7 +10,7 @@ description: >-
 
 A rule earns its place when its predictions beat chance on words nobody built it from. Chance is measured: the
 same prediction is rerun with other letters, and the rule must clear every one of them. This is step 4 of
-`grammar-discovery-loop`. Counts come from `motif_query` with `from: "words"`; the ledger records the result.
+`grammar-discovery-loop`. Counts come from `motif_query` with `from: "words"`; the hypothesis record holds the result.
 Use Motif through the MCP tools; for the command line, see Help page `agents/start-here`.
 
 ## Known-language mode
@@ -19,7 +19,7 @@ With a reference grammar, replace letter-swap controls with three inputs: a **ci
 statement), a **paradigm** the rule must generate, and **wrong-environment negatives** (check each against the
 corpus first; a negative can be a real word). The paradigm plus other predicted forms total at least 20, or the
 verdict is UNDECIDED at best. PASS means every cell is attested or cited, no negative is produced and the Trial
-shows 0 attested losses. Record it as in Completion, with the citation in `command`.
+shows 0 attested losses. Record it as in Completion, with the citation.
 
 ## Inputs
 
@@ -51,8 +51,6 @@ Exactly one verdict, with the numbers that produced it:
 - **UNDECIDED**: under 20 attested hits unless a control clearly beats the rule, or inside the margin. List the
   5-10 word questions that would decide it (`grammar-discovery-loop` step 5).
 
-Record the verdict before encoding anything: build the `result` object as shown in
-[references/count-hits.md](references/count-hits.md), then call
-`motif_hypothesis_test(hypothesis_id: "<H-n>", project: "<p>.fwdata", result: {..., "command": "<the queries you ran>"})`.
-Refused with a PASS verdict: the ledger needs 20 predicted forms and `trial_attested_losses` of 0; record the
-numbers as UNDECIDED or FAIL, or fix the missing field and run it again.
+Record the verdict before encoding anything: put the numbers shown in [references/count-hits.md](references/count-hits.md),
+and the queries you ran, in the hypothesis record. A PASS needs 20 predicted forms and 0 attested losses; otherwise
+record UNDECIDED or FAIL.

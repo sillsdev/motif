@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 
-namespace SIL.Motif.Contract.Parsimony.RuleAttempts;
+namespace SIL.Motif.Contract.Parsimony.SameShapes;
 
 /// <summary>Where in the word a correspondence applies.</summary>
 public enum CorrespondenceAnchor

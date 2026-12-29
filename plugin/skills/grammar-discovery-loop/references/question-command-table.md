@@ -11,7 +11,6 @@ The answer is the tool's JSON. How and whether an agent may use the command line
 | Tool | Profile |
 |---|---|
 | `motif_query`, `motif_explain`, `motif_hand_analysis_check` | default |
-| `motif_hypothesis_neighbours`, `motif_hypothesis_report`, `motif_list_hypotheses` | full |
 | `motif_forms_transduce`, `motif_activity` (`log`), `motif_id_convert` | full |
 | `motif_transduce_forms`, `motif_set_default_vernacular`: the route to a phonemic default writing system for a script project (add the writing system, transduce, merge and retire phonemes, set the default, rewrite environments) | default, full |
 
@@ -60,7 +59,6 @@ index.
 |---|---|---|
 | Can an affix apply twice? Find the doubled words first. | `motif_query(from: "words", in: "corpus:<words.tsv>", where: 'parse.state = none and form ~ ".*(ik)(ik).*"', at: "file:<p>.fwdata", project: "<p>.fwdata")` (the engine has no back-references, so write the doubled string out). A parsed repeat matches `where: "seq(APPL, APPL)"` | `query subject` |
 | Then let the affix apply twice (1 to 3). | `motif_set_affix_max_apps(draft: "<d>", project: "<p>.fwdata", msa: "<msa id>", expected_max_apps: 1, max_apps: 2)` (full); Trial with the repeated forms | `compose-set-affix-max-apps` |
-| Is a neighbouring rule already on record for this change? | `motif_hypothesis_neighbours(project: "<p>.fwdata", change: "d>r", environment: "_ an")` | `hypothesis neighbours` |
 | Retire many entries in one Draft. | `motif_compose_batch(draft: "<d>", project: "<p>.fwdata", intents: [...])`, each intent `{"verb":"compose-delete-lexical-entry","intent":{"entry":"<canonical id>"}}` | `compose-batch` |
 | Tag the stems a query selects with an exception feature. | `motif_compose_batch(draft: "<d>", project: "<p>.fwdata", intents: [{"verb":"compose-tag-stems-by-query","intent":{"query":{...},"exceptionFeature":"<id>","gate":"rule"}}])` (not run) | `compose-tag-stems-by-query` |
 | Confirm a retire estimate or a rule. | `motif_trial(project: "<p>.fwdata", proposal: "<proposalId>")` (not run; the call returns when the Trial has ended) | `trial` |

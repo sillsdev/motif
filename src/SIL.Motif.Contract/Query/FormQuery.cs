@@ -1,5 +1,5 @@
 using System.Globalization;
-using SIL.Motif.Contract.Parsimony.RuleAttempts;
+using SIL.Motif.Contract.Parsimony.SameShapes;
 using SIL.Motif.Contract.Query.Phon;
 
 namespace SIL.Motif.Contract.Query;

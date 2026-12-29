@@ -138,10 +138,7 @@ internal static class CatalogTools
     {
         [typeof(HandAnalysisCheckRequest)] = new Dictionary<string, string?> { ["InputJson"] = "input" },
         [typeof(GenerateBatchRequest)] = new Dictionary<string, string?> { ["BatchPath"] = "batch", ["OutPath"] = "out" },
-        [typeof(ListHypothesesRequest)] = new Dictionary<string, string?> { ["HypothesisId"] = "id" },
         [typeof(FormsTransduceRequest)] = new Dictionary<string, string?>(),
-        [typeof(HypothesisNeighboursRequest)] = new Dictionary<string, string?>(),
-        [typeof(HypothesisReportRequest)] = new Dictionary<string, string?>(),
     };
 
     // JSON documents held as text; the tool takes them inline where the CLI reads a file.

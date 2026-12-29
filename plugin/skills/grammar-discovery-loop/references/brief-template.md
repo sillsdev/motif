@@ -5,7 +5,7 @@ A brief that lists words and gate numbers instead is returned. "Objects disjoint
 apply-time writer lock, not a design constraint; a builder may touch an existing rule to widen it.
 
 1. **Pattern**: the regularity over forms, not a word list.
-2. **Neighbour check**: the ledger query and live-rule query, and the result.
+2. **Neighbour check**: the live-rule query, the Guide section and issues read, and the result.
 3. **Hypothesis and predictions**: the record from [hypothesis-record.md](hypothesis-record.md); 20 or more
    predicted forms beyond the suggesting ones; the falsifier.
 4. **Test with controls**: the `rule-hypothesis-test` verdict, controls and margin, Trial losses and new

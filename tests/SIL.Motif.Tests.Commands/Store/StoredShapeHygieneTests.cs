@@ -107,13 +107,16 @@ public sealed class StoredShapeHygieneTests
     // Values a removed type defined, which samples of older stored rows still hold.
     private static readonly string[] RetiredValues = ["comparable", "not-comparable", "statement-usage"];
 
+    // Members a type no longer has, which samples of older stored rows still hold.
+    private static readonly string[] RetiredKeys = ["AttemptRecorded", "Hold", "OptedIn"];
+
     private static readonly Lazy<HashSet<string>> AllowedValues = new(() =>
         DerivedValues().Split('\n').Where(l => l.Length > 0 && l[0] != '#')
             .Select(l => l.Split((char)9)[0]).Concat(RetiredValues)
             .Select(w => Token.IsMatch(w) ? Normalise(w) : w).ToHashSet(StringComparer.Ordinal));
 
     private static readonly Lazy<HashSet<string>> AllowedKeys = new(() =>
-        DerivedKeys().Split('\n').Where(l => l.Length > 0 && l[0] != '#').ToHashSet(StringComparer.Ordinal));
+        DerivedKeys().Split('\n').Where(l => l.Length > 0 && l[0] != '#').Concat(RetiredKeys).ToHashSet(StringComparer.Ordinal));
 
     private static bool IsAllowedValue(string s) => s.Length >= 2 && (Token.IsMatch(s) ? AllowedValues.Value.Contains(Normalise(s)) : AllowedValues.Value.Contains(s));
 

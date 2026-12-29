@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace SIL.Motif.Contract.Parsimony.RuleAttempts;
+namespace SIL.Motif.Contract.Parsimony.SameShapes;
 
 /// <summary>Reads the variants a package's intents add, as shapes. Other intent verbs add no variant shape.</summary>
 public static class VariantIntentShapes

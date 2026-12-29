@@ -207,12 +207,6 @@ public static class FormsQueryCommand
                         };
                         result = FormQuery.RunRows(query, rows ?? [], snapshot.Snapshot.Graphemes, classes);
                     }
-                    if (result.Evidence?.SameShape is { } shape)
-                    {
-                        var ledger = HypothesisCommands.NeighboursOf(new HypothesisRepository(database), $"change={shape.Change}",
-                            shape.Change, "", "", "");
-                        result = result with { Evidence = result.Evidence with { SameShape = shape with { Ledger = ledger } } };
-                    }
                     var trial = new JobRepository(database).Get(snapshot.TrialId);
                     var stale = trial is null || trial.ProjectKey != ProjectWorkspaceKey.Compute(project) ||
                         trial.Kind != TrialJobHandler.TrialKind ||

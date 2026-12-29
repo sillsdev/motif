@@ -32,10 +32,10 @@ public static class TrialReviewTextRenderer
         _ => throw new ArgumentException("Unknown Trial review result.", nameof(result))
     };
 
-    internal static string RenderRuleAttempts(RuleAttemptSummary attempts)
+    internal static string RenderSameShapes(SameShapeSummary shapes)
     {
         var text = new StringBuilder();
-        AppendRuleAttempts(text, attempts);
+        AppendSameShapes(text, shapes);
         return text.ToString();
     }
 
@@ -173,7 +173,7 @@ public static class TrialReviewTextRenderer
         text.AppendLine("Sampled tokens: " + Coverage(report.Summary.SampledTokens.Before) + " before; " + Coverage(report.Summary.SampledTokens.After) + " after");
         text.AppendLine("Paradigm cells: " + Coverage(report.Summary.ParadigmCells.Before) + " before; " + Coverage(report.Summary.ParadigmCells.After) + " after");
         if (report.Summary.Gains is { } gains) AppendGains(text, gains);
-        if (report.Summary.RuleAttempts is { Groups.Count: > 0 } attempts) AppendRuleAttempts(text, attempts);
+        if (report.Summary.SameShapes is { Groups.Count: > 0 } shapes) AppendSameShapes(text, shapes);
         if (report.Summary.ShadowedAlternates is { } shadowed) AppendShadowedAlternates(text, shadowed);
         if (report.Summary.GdrSync is { } gdr && (!gdr.InSync || gdr.ClaimsTouched is not null)) AppendGdrSync(text, gdr);
         AppendParserWork(text, report.Summary.ParserWork);
@@ -372,17 +372,15 @@ public static class TrialReviewTextRenderer
             text.AppendLine($"Guide claim (advisory): {gdr.ClaimsTouchedMore:N0} more claim(s) touched; run motif guide check --claims --at <proposal-id> for all.");
     }
 
-    private static void AppendRuleAttempts(StringBuilder text, RuleAttemptSummary attempts)
+    private static void AppendSameShapes(StringBuilder text, SameShapeSummary shapes)
     {
-        if (attempts.Groups.Count == 0)
-            text.AppendLine($"No same-shape group met the {attempts.Threshold}-variant threshold " +
-                $"({attempts.ShapesEvaluated:N0} added objects checked).");
-        foreach (var group in attempts.Groups.Take(TextListLimit))
-            text.AppendLine($"Rule attempt: {group.Count} added variants share shape {group.ShapeKey}; " +
-                (group.AttemptRecorded ? "attempt recorded" : "no rule attempt recorded (advisory)"));
-        if (attempts.Groups.Count > TextListLimit)
-            text.AppendLine($"  and {attempts.Groups.Count - TextListLimit:N0} more; use --json for all");
-        if (attempts.Hold) text.AppendLine("HOLD: rule attempt required (opted in; Autonomous Apply reads this through a declared gate)");
+        if (shapes.Groups.Count == 0)
+            text.AppendLine($"No same-shape group met the {shapes.Threshold}-variant threshold " +
+                $"({shapes.ShapesEvaluated:N0} added objects checked).");
+        foreach (var group in shapes.Groups.Take(TextListLimit))
+            text.AppendLine($"Same shape: {group.Count} added variants share shape {group.ShapeKey}; one rule may cover them.");
+        if (shapes.Groups.Count > TextListLimit)
+            text.AppendLine($"  and {shapes.Groups.Count - TextListLimit:N0} more; use --json for all");
     }
 
     private static string Flag(FlagFact flag) => flag.Facts switch

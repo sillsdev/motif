@@ -60,20 +60,20 @@ Tools marked **full** are reached only with `--profile full`; the rest are in th
 1. **Mine** the discovery set: `motif_query(from: "words", in: "file:<words.tsv>", pair: "suffix", examples: 5)`, and cluster the unparsed
    words. Output: a pattern ledger ranked by token mass. No grammar edit. Never open held-out books.
    [references/mine-and-neighbour.md](references/mine-and-neighbour.md)
-2. **Neighbour check:** `motif_hypothesis_neighbours(project: "<p>.fwdata", change: "<x>:<y>")` (full). `hasPassed` means
-   widen or merge. Write down the neighbour (`H-3`) or `none-found`.
+2. **Neighbour check:** read the Guide section and the live rules for the same change, environment, host class and slot,
+   and the issues that name it. A rule that stands is widened or merged. Write down the neighbour or `none-found`.
    [references/mine-and-neighbour.md](references/mine-and-neighbour.md)
-3. **State the hypothesis:** `motif_hypothesis_add(project: "<p>.fwdata", hypothesis: {...})` (full). The broadest statement,
-   the mechanism, at least 20 predicted forms, the falsifier.
+3. **State the hypothesis:** write the record: the broadest statement, the mechanism, at least 20 predicted forms, the falsifier.
+   Keep it as a comment on the issue (`motif_issue_comment`, full) until the Proposal's Rationale holds it.
    [references/hypothesis-record.md](references/hypothesis-record.md), [references/mechanism-ladder.md](references/mechanism-ladder.md)
-4. **Test:** run `rule-hypothesis-test`; it returns PASS, FAIL or UNDECIDED with numbers, then record it with
-   `motif_hypothesis_test(hypothesis_id: "<H-n>", project: "<p>.fwdata", result: {...})` (full).
-5. **Ask speakers** only what the corpus cannot settle, in batches of 5-10 word judgements; record each with
-   `motif_hypothesis_answer` (full). [references/ask-speakers.md](references/ask-speakers.md)
+4. **Test:** run `rule-hypothesis-test`; it returns PASS, FAIL or UNDECIDED with numbers. Add them to the record.
+5. **Ask speakers** only what the corpus cannot settle, in batches of 5-10 word judgements; add each answer to the
+   record. [references/ask-speakers.md](references/ask-speakers.md)
 6. **Encode default-first**: the rule is the default, the minority is tagged by the encoding that tags the
    fewest objects. A list only after a FAIL on record or for a lexical fact.
    [references/encode-and-record.md](references/encode-and-record.md)
-7. **Update the Guide in the same Proposal** (`motif_guide_edit`, full), then `motif_hypothesis_link` and `motif_hypothesis_decide` (full).
+7. **Update the Guide in the same Proposal** (`motif_guide_edit`, full), and put the record and its verdict in the Proposal's
+   Rationale (`motif_set_rationale`, full).
    Read [references/guide-sync.md](references/guide-sync.md) and [references/black-guidance.md](references/black-guidance.md) first.
    Spelling calls (variants, rejected non-standard forms) go in the Guide section "Spelling variants and non-standard forms"; its rejected list is `motif_query(from: "wordforms", where: "spelling-status=incorrect")`.
 8. **Sweep weekly**: disable, Trial, bisect, delete what a rule context already implies.
@@ -81,12 +81,12 @@ Tools marked **full** are reached only with `--profile full`; the rest are in th
 
 ## Hard rules
 
-- A batch of 5 or more same-shape objects needs a recorded rule attempt first; `motif_parsimony_rule_attempts` (full) checks it.
+- Before a batch of 5 or more same-shape objects, try the rule and record the attempt; `motif_parsimony_rule_attempts` (full) lists such groups.
 - Gains are attested held-out types. Generated forms are overgeneration exposure, never gains.
 - Names and loans are lexicon, reported apart. Report the size delta for every package.
 
 ## Completion
 
-Finished means: a ledger verdict (`motif_hypothesis_decide`), an encoding that follows it (rule for PASS; list
+Finished means: a recorded verdict, an encoding that follows it (rule for PASS; list
 after FAIL or for a lexical fact; questions queued for UNDECIDED), and a Guide that matches the rules as Trial
 left them. Briefs use [references/brief-template.md](references/brief-template.md).

@@ -1,5 +1,5 @@
 using System.Globalization;
-using SIL.Motif.Contract.Parsimony.RuleAttempts;
+using SIL.Motif.Contract.Parsimony.SameShapes;
 
 namespace SIL.Motif.Contract.Query;
 
@@ -119,7 +119,7 @@ public static partial class FormQuery
             context.EvidenceMeasured ? v => ((HypothesisRow)v).UndecidedQuestion() : null,
             "needs an evidence word set (--wordset) to know which rows are undecided.",
             members => new QuerySameShape($"{context.Change.Dropped}>{context.Change.Gained}@{context.Change.At}", members.Select(UnitKey).Distinct().LongCount(),
-                members.Select(UnitKey).Distinct().LongCount() >= SameShapeGroups.RuleAttemptThreshold, $"{context.Change.Dropped}>{context.Change.Gained}"),
+                members.Select(UnitKey).Distinct().LongCount() >= SameShapeGroups.Threshold, $"{context.Change.Dropped}>{context.Change.Gained}"),
             name => context.Score(name, scoring, matched, spec)) { Unit = scoring.Unit!, UnitKey = UnitKey };
         var notes = new List<string>();
         QueryResult Finish(QueryResult result)

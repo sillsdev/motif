@@ -12,7 +12,7 @@ One line per ADR, with its status, then the crosswalk from earlier file numbers.
 - [0008](0008-requests-how-a-person-asks-claude-for-a-proposal.md) Requests: how a person asks Claude for a Proposal. Accepted, 2026-11-14.
 - [0009](0009-assistants-reach-motif-through-one-agent-api.md) Assistants reach Motif through one agent API. Accepted, 2026-11-14.
 - [0010](0010-measuring-agents-fairly.md) Measuring agents fairly. Accepted, 2026-11-14.
-- [0011](0011-the-hypothesis-ledger-lives-in-the-motif-store-and-the-cli-writes-it.md) The hypothesis ledger lives in the Motif store; the CLI writes it. To be retired with #1684.
+- [0011](0011-the-hypothesis-ledger-lives-in-the-motif-store-and-the-cli-writes-it.md) The hypothesis ledger lives in the Motif store; the CLI writes it. Superseded by ADR 0046 D11 (#1684).
 - [0012](0012-a-proposal-is-an-ordered-list-of-operations-with-a-canonical-digest.md) A Proposal is an ordered list of operations with a canonical digest. Accepted, 2026-11-14.
 - [0013](0013-the-operation-catalog-is-generated-from-the-liblcm-model.md) The operation catalog is generated from the LibLCM model. Accepted, 2026-11-14.
 - [0014](0014-text-analysis-and-writing-system-changes-are-proposal-operations.md) Text, analysis and writing-system changes are Proposal operations. Accepted, 2026-11-14.

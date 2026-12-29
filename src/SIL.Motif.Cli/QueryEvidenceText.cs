@@ -50,14 +50,7 @@ internal static class QueryEvidenceText
         if (evidence.TooFew > 0) yield return $"  {evidence.TooFew} more contexts matched fewer than 20 rows: too few to tell";
         foreach (var line in Scores(evidence.Scores)) yield return line;
         if (evidence.SameShape is { } shape)
-        {
-            yield return $"same shape\t{shape.Key}\tcount={shape.Count}\trule attempt required={(shape.RuleAttemptRequired ? "yes" : "no")}";
-            if (shape.Ledger is { } ledger)
-            {
-                yield return ledger.Neighbours.Count == 0 ? "  ledger: none-found" : "  ledger: " + string.Join("; ",
-                    ledger.Neighbours.Select(n => $"{n.HypothesisId} {n.Status}{(n.LatestVerdict is null ? "" : " " + n.LatestVerdict)}"));
-            }
-        }
+            yield return $"same shape\t{shape.Key}\tcount={shape.Count}" + (shape.OneRuleMayCover ? "\tone rule may cover them" : "");
         yield return "examples";
         foreach (var example in evidence.Examples)
             yield return "  " + example.Text + (example.Tokens is { } tokens ? $"\t{tokens}" : "");

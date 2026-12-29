@@ -1,4 +1,4 @@
-using SIL.Motif.Contract.Parsimony.RuleAttempts;
+using SIL.Motif.Contract.Parsimony.SameShapes;
 
 namespace SIL.Motif.Contract.Query;
 
@@ -213,7 +213,7 @@ internal static class QueryAnalysis
         if (groups.Count == 0) return null;
         var top = groups[0];
         return new QuerySameShape($"variant|{top.Key.Type}|env:{top.Key.Env}|{top.Key.Change}", top.Count,
-            top.Count >= SameShapeGroups.RuleAttemptThreshold, top.Key.Change);
+            top.Count >= SameShapeGroups.Threshold, top.Key.Change);
     }
 
     private static string Join(IEnumerable<string> values) => string.Join(',', values);

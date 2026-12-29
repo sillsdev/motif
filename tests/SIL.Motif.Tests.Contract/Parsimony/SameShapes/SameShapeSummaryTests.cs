@@ -1,41 +1,34 @@
 using System.Text.Json;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Parsimony;
-using SIL.Motif.Contract.Parsimony.RuleAttempts;
+using SIL.Motif.Contract.Parsimony.SameShapes;
 using SIL.Motif.Contract.Review;
 using Xunit;
 
-namespace SIL.Motif.Tests.Contract.Parsimony.RuleAttempts;
+namespace SIL.Motif.Tests.Contract.Parsimony.SameShapes;
 
-public sealed class RuleAttemptSummaryTests
+public sealed class SameShapeSummaryTests
 {
-    private sealed class FullLedger : IRuleAttemptLedger
-    {
-        public RuleAttempt? Find(string shapeKey) => new(shapeKey, "rule", "tested", "why");
-    }
-
     private static List<AddedObjectShape> Shapes(int n) =>
         [.. Enumerable.Range(0, n).Select(i =>
             new AddedObjectShape($"v{i}", "free", ["e"], [], StringCorrespondence.Of("kata" + i + "a", "kata" + i + "-")))];
 
     [Fact]
-    public void FiveSameShapeVariantsAreReportedAdvisoryByDefault()
+    public void FiveSameShapeVariantsAreOneGroupAndFourAreNone()
     {
-        var summary = RuleAttemptSummary.Create(Shapes(5), NoAttempts.Instance, []);
-        Assert.Equal(5, Assert.Single(summary.Groups).Count);
-        Assert.False(summary.OptedIn);
-        Assert.False(summary.Hold);
+        Assert.Equal(5, Assert.Single(SameShapeSummary.Create(Shapes(5)).Groups).Count);
+        Assert.Empty(SameShapeSummary.Create(Shapes(4)).Groups);
     }
 
     [Fact]
-    public void OptingInHoldsUntilAnAttemptIsRecorded()
+    public void AStoredSummaryWithMembersThisOneDroppedStillReads()
     {
-        string[] optIn = [BlockingPolicy.RuleAttemptMeasureId];
-        Assert.True(RuleAttemptSummary.Create(Shapes(5), NoAttempts.Instance, optIn).Hold);
-        Assert.False(RuleAttemptSummary.Create(Shapes(4), NoAttempts.Instance, optIn).Hold);
-        var answered = RuleAttemptSummary.Create(Shapes(5), new FullLedger(), optIn);
-        Assert.False(answered.Hold);
-        Assert.True(Assert.Single(answered.Groups).AttemptRecorded);
+        const string stored = """
+            {"threshold":5,"shapesEvaluated":5,"optedIn":false,"hold":false,
+             "groups":[{"shapeKey":"s","count":5,"sampleObjectIds":["a"],"attemptRecorded":false}]}
+            """;
+        var summary = JsonSerializer.Deserialize<SameShapeSummary>(stored, ReviewJson.Options)!;
+        Assert.Equal("s", Assert.Single(summary.Groups).ShapeKey);
     }
 
     [Theory]

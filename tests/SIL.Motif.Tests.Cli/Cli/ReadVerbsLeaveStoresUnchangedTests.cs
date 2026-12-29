@@ -37,7 +37,7 @@ public sealed class ReadVerbsLeaveStoresUnchangedTests(
     private static readonly HashSet<string> MustRun =
     [
         "config show", "current get", "disposition list", "evidence export",
-        "evidence list", "grammar progress", "inventory", "lexicon find", "list hypotheses", "list requests", "log",
+        "evidence list", "grammar progress", "inventory", "lexicon find", "list requests", "log",
         "overview", "parsimony expectations", "parsimony measures", "parsimony record-types", "pending-changes",
         "phonology-examples list", "progress", "project tag", "proposal review", "proposals", "report",
         "selection show", "source list", "texts list", "writing-systems",

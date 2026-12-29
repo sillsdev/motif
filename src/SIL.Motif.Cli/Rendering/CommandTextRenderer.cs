@@ -105,12 +105,11 @@ public static class CommandTextRenderer
             ParsimonyCandidateEvidenceResponse r => RenderParsimonyCandidateEvidence(r),
             ParsimonyMeasureCatalogResponse r => RenderParsimonyMeasureCatalog(r),
             NotebookRecordTypesResponse r => RenderNotebookRecordTypes(r),
-            RuleAttemptSummary r => TrialReviewTextRenderer.RenderRuleAttempts(r),
+            SameShapeSummary r => TrialReviewTextRenderer.RenderSameShapes(r),
             ProposalParsimonyStatus r => ParsimonyStatusText.Render(r),
             ParsimonyExpectationProjection p => RenderParsimonyExpectations(p),
             FindComposerResponse r => RenderFindComposer(r),
             GroupResponse r => RenderGroup(r),
-            WorksetBuildResponse r => WorksetText.Render(r),
             GrammarProgressResponse r => GrammarProgressText.Render(r),
             GrammarDuplicationResponse r => GrammarProgressText.RenderDuplication(r),
             ReadingDelta r => ReadingDeltaText.Render(r),
@@ -206,10 +205,6 @@ public static class CommandTextRenderer
             ProposalMetaResponse r => IssueRenderer.RenderProposalMeta(r),
             BlackRecordResponse r => r.Note,
             IssueListResponse r => IssueRenderer.RenderList(r),
-            HypothesisResponse r => HypothesisRenderer.RenderChanged(r),
-            HypothesisNeighboursResponse r => HypothesisRenderer.RenderNeighbours(r),
-            HypothesisListResponse r => HypothesisRenderer.RenderList(r),
-            HypothesisReportResponse r => r.Out is { } written ? $"Wrote {r.Count:N0} entries to {written.Path} ({written.Sha256}).{Environment.NewLine}" : r.Text,
             CoverageResponse r => WithReceipt(CoverageRenderer.Render(r), r.Out),
             DisposeFormsResponse r => DispositionRenderer.RenderDisposed(r),
             DisposeFromFileResponse r => DispositionRenderer.RenderFromFile(r),
@@ -302,8 +297,8 @@ public static class CommandTextRenderer
             text.AppendLine($"  Question {question.Id}: {question.Text}");
         AppendTextListOverflow(text, evidence.Questions.Count, TextListLimit);
         if (evidence.SameShape is { } sameShape)
-            text.AppendLine($"  Same shape {sameShape.Key}: {sameShape.Count:N0} members; " +
-                $"rule attempt {(sameShape.RuleAttemptRequired ? "required" : "not required")} for {sameShape.Change}.");
+            text.AppendLine($"  Same shape {sameShape.Key}: {sameShape.Count:N0} members share {sameShape.Change}" +
+                (sameShape.OneRuleMayCover ? "; one rule may cover them." : "."));
         foreach (var note in evidence.NotMeasured.Take(TextListLimit)) text.AppendLine("  Not measured: " + note);
         AppendTextListOverflow(text, evidence.NotMeasured.Count, TextListLimit);
     }

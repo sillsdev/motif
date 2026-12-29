@@ -858,10 +858,6 @@
     "why": "The text uses wording that the Grammar Guide's wording rules disallow, so nothing was staged. Replace every item listed in the refusal facts with its suggested alternative.",
     "source": "Hand-written from Refusals.Guide.cs and GuideWordingRefusal."
   },
-  "hypothesis.not-found": {
-    "why": "No hypothesis in the project store has that id. List the hypotheses to see the ids.",
-    "source": "Hand-written from HypothesisCommands."
-  },
   "paging.invalid": {
     "why": "The cursor is not the nextCursor of an earlier page of the same read, or the limit is out of range. Fix the limit or start again from the first page without a cursor.",
     "source": "Hand-written from Refusals.Paging.cs."

@@ -20,4 +20,4 @@ Black does not number a ladder. Two ends of the order are his words: ad hoc rule
 
 ## Record the rung
 
-A hypothesis names the rung it used and the rungs it tried, with the result of each (`motif hypothesis add`; see [state a hypothesis](cmd:hypothesis%20add)). Write down the rungs you rejected and why, so the next reader does not retry them.
+A hypothesis names the rung it used and the rungs it tried, with the result of each (in the Proposal's Rationale; see [set a Proposal's Rationale](cmd:proposal%20rationale)). Write down the rungs you rejected and why, so the next reader does not retry them.

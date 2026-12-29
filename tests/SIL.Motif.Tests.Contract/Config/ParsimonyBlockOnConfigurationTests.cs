@@ -15,8 +15,8 @@ public sealed class ParsimonyBlockOnConfigurationTests
     [Fact]
     public void TheTableOptsMeasuresInAndRoundTrips()
     {
-        var parsed = ProjectConfigurationFile.Parse("[parsimony]\nblock-on = [\"P-variant-same-shape\"]\n", "p.motif.toml");
-        Assert.Equal(["P-variant-same-shape"], parsed.ParsimonyBlockOn);
+        var parsed = ProjectConfigurationFile.Parse("[parsimony]\nblock-on = [\"R-word-negative-accepted\"]\n", "p.motif.toml");
+        Assert.Equal(["R-word-negative-accepted"], parsed.ParsimonyBlockOn);
         var again = ProjectConfigurationFile.Parse(ProjectConfigurationFile.Render(parsed), "p.motif.toml");
         Assert.Equal(parsed.ParsimonyBlockOn, again.ParsimonyBlockOn);
     }
@@ -35,6 +35,7 @@ public sealed class ParsimonyBlockOnConfigurationTests
     [Theory]
     [InlineData("[parsimony]\nblock-on = [\"P-allo-duplicate-form\"]\n")]
     [InlineData("[parsimony]\nblock-on = P-variant-same-shape\n")]
+    [InlineData("[parsimony]\nblock-on = [\"P-variant-same-shape\"]\n")]
     [InlineData("[parsimony]\nmode = \"hold\"\n")]
     public void ABadValueOrKeyNamesItsLine(string text)
     {
