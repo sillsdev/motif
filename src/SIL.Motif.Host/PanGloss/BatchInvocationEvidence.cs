@@ -69,6 +69,10 @@ public sealed record BatchInvocationEvidence(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SecondPassScreen? SecondPassScreen { get; init; }
 
+    /// <summary>The words of this list answered by an earlier Trial's parse instead of this invocation; null when none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TakenOverParses? TakenOver { get; init; }
+
     /// <summary>The whole grammar digest PanGloss read from this invocation's source, when recorded.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? GrammarDigest { get; init; }
@@ -83,10 +87,12 @@ public sealed record BatchInvocationEvidence(
 
     /// <summary>
     /// The parser work limit a Trial's second pass ran under on this invocation: the one its re-parse recorded, else the one its
-    /// screen recorded; null when the invocation had no second pass.
+    /// screen recorded, else the one a word taken from an earlier Trial was settled under; null when no word of the list
+    /// had a second pass.
     /// </summary>
     [JsonIgnore]
-    public ParserWorkLimit? SecondPassWorkLimit => StoppedWordRetry?.SecondPassWorkLimit ?? SecondPassScreen?.WorkLimit;
+    public ParserWorkLimit? SecondPassWorkLimit =>
+        StoppedWordRetry?.SecondPassWorkLimit ?? SecondPassScreen?.WorkLimit ?? TakenOver?.SecondPassWorkLimit;
 
     /// <summary>First-pass PanGloss warnings, newline-joined or null when none were retained.</summary>
     /// <remarks>
@@ -417,3 +423,11 @@ public sealed record BatchInputProfile(string WritingSystemId, string LdmlDigest
     /// <summary>The Assessor expands capitalized inputs using the writing system's whole-word lowercase form.</summary>
     public const string WholeWordLowercase = "fieldworks-whole-word-lowercase-1";
 }
+
+/// <summary>Words an earlier Trial parsed and this list took over.</summary>
+/// <param name="SourceTrialJobId">The Trial that parsed them.</param>
+/// <param name="Words">How many distinct words were taken.</param>
+/// <param name="SecondPassWorkLimit">The limit of the second pass that settled any of them; null when none needed one.</param>
+public sealed record TakenOverParses(
+    string SourceTrialJobId, int Words,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ParserWorkLimit? SecondPassWorkLimit);

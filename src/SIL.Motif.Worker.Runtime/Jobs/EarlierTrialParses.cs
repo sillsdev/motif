@@ -1,3 +1,4 @@
+using System.Text.Json;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Assess;
@@ -15,11 +16,14 @@ namespace SIL.Motif.Worker.Jobs;
 /// </summary>
 internal static class EarlierTrialParses
 {
-    internal sealed record Found(string JobId, StoredParses Parses);
+    /// <param name="Parses">Null when the source's words could not be read.</param>
+    internal sealed record Found(string JobId, StoredParses? Parses);
 
     /// <summary>Null when nothing qualifies, which includes a candidate the parser cannot name by digest.</summary>
+    /// <param name="wanted">The words this Trial parses; no other stored row is read.</param>
     internal static async Task<Found?> FindAsync(MotifDatabase database, string jobId, string proposalId,
-        AssessmentScope.Words scope, string grammarPath, string parserPath, Func<Task<string?>> grammarDigest,
+        AssessmentScope.Words scope, IReadOnlySet<string> wanted, string grammarPath, string parserPath,
+        Func<Task<string?>> grammarDigest,
         CancellationToken cancellationToken)
     {
         if (LatestCompleted(database, jobId, proposalId) is not { } earlier) return null;
@@ -30,26 +34,43 @@ internal static class EarlierTrialParses
         var parser = BatchInvocationEvidence.DigestFile(parserPath);
         var limits = new TrialLimits(scope.PerWordLimit, scope.PerWordParserWorkLimit) { SecondPass = scope.SecondPass };
         var assessments = new AssessmentRepository(database);
-        var words = new List<(AssessedWord, BatchInvocationEvidence)>();
-        foreach (var id in earlier.AssessmentIds)
+        var unread = new HashSet<string>(wanted, StringComparer.Ordinal);
+        IEnumerable<(AssessedWord, BatchInvocationEvidence)> Settled()
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (assessments.GetHeader(id)?.Invocation is not { } run ||
-                run.GrammarDigest != digest ||
-                run.GrammarDigestSemantics != PanGlossInterfaceVersions.GrammarDigestSemantics ||
-                StoredParseRules.HeaderRefusal(ReuseInvocationFacts.Of(run), parser, version,
-                    GrammarExportFormats.ForPath(grammarPath), scope.Collect, limits, null) is not null)
-                continue;
-            words.AddRange(assessments.ReadWords(id, null)
-                .Where(word => word.Morphology is { } morphology &&
-                    !ParseEnding.Of(word.Outcome, morphology).Stopped &&
-                    StoredParseRules.WordServes(run, limits, morphology.ElapsedMs, word.ParserWork))
-                .Select(word => (word, run)));
+            foreach (var id in JsonSerializer.Deserialize<string[]>(earlier.AssessmentIds) ?? [])
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (assessments.GetHeader(id)?.Invocation is not { } run ||
+                    run.GrammarDigest != digest ||
+                    run.GrammarDigestSemantics != PanGlossInterfaceVersions.GrammarDigestSemantics ||
+                    StoredParseRules.HeaderRefusal(ReuseInvocationFacts.Of(run), parser, version,
+                        GrammarExportFormats.ForPath(grammarPath), scope.Collect, limits, null) is not null)
+                    continue;
+                // The Coverage and Correctness records hold the same words, so a word is read from one of them.
+                foreach (var word in assessments.StreamMorphology(id, unread))
+                    if (word.Morphology is { } morphology &&
+                        !ParseEnding.Of(word.Outcome, morphology).Stopped &&
+                        StoredParseRules.WordServes(run, limits, morphology.ElapsedMs, word.ParserWork))
+                    {
+                        unread.Remove(word.Word);
+                        yield return (word, run);
+                    }
+            }
         }
-        return words.Count == 0 ? null : new Found(earlier.JobId, new StoredParses(digest, words));
+        try
+        {
+            var stored = new StoredParses(digest, earlier.JobId, Settled());
+            stored.BatchRunsAnyway = !wanted.All(stored.Offers);
+            return stored.Offered == 0 ? null : new Found(earlier.JobId, stored);
+        }
+        // A source that cannot be read gives nothing; the words are parsed, and every rerun does the same.
+        catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException))
+        {
+            return new Found(earlier.JobId, null);
+        }
     }
 
-    private static (string JobId, IReadOnlyList<string> AssessmentIds)? LatestCompleted(MotifDatabase database,
+    private static (string JobId, string AssessmentIds)? LatestCompleted(MotifDatabase database,
         string jobId, string proposalId)
     {
         using var connection = database.OpenConnection();
@@ -68,8 +89,6 @@ internal static class EarlierTrialParses
         command.Parameters.AddWithValue("$job", jobId);
         command.Parameters.AddWithValue("$proposal", proposalId);
         using var reader = command.ExecuteReader();
-        if (!reader.Read()) return null;
-        var ids = System.Text.Json.JsonSerializer.Deserialize<string[]>(reader.GetString(1)) ?? [];
-        return (reader.GetString(0), ids);
+        return reader.Read() ? (reader.GetString(0), reader.GetString(1)) : null;
     }
 }

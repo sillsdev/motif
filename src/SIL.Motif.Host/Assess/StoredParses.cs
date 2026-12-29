@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using SIL.Motif.Contract;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
 
@@ -16,13 +17,20 @@ public sealed class StoredParses
 
     private readonly Dictionary<string, SharedParses.Parsed> _words = new(StringComparer.Ordinal);
     private readonly HashSet<string> _taken = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ParserWorkLimit> _secondPass = new(StringComparer.Ordinal);
     private readonly string _grammarDigest;
 
     /// <param name="grammarDigest">The whole-grammar digest both runs share, which chooses the sample.</param>
-    /// <param name="words">Each settled word with the evidence of the run that parsed it.</param>
-    public StoredParses(string grammarDigest, IEnumerable<(AssessedWord Word, BatchInvocationEvidence Run)> words)
+    /// <param name="sourceTrialJobId">The Trial the words come from.</param>
+    /// <param name="words">
+    /// Each settled word with the evidence of the run that parsed it. They are read once, and only a row and, where one
+    /// applies, a second-pass limit are kept of each.
+    /// </param>
+    public StoredParses(string grammarDigest, string sourceTrialJobId,
+        IEnumerable<(AssessedWord Word, BatchInvocationEvidence Run)> words)
     {
         _grammarDigest = grammarDigest;
+        SourceTrialJobId = sourceTrialJobId;
         foreach (var (word, run) in words)
         {
             if (word.Morphology is not { } morphology || !word.Outcome.TryParseStoredOutcome(out var outcome)) continue;
@@ -32,13 +40,17 @@ public sealed class StoredParses
                 Morphology = morphology,
                 ParserWork = word.ParserWork,
                 Screened = morphology.Screened,
-                // Carries the run's second-pass record, so this word is not later read as settled by a first pass.
-                WasRetried = (run.StoppedWordRetry is not null || run.SecondPassScreen is not null) &&
-                    !SettledFirst(run, morphology.Screened, morphology.ElapsedMs, word.ParserWork),
             };
-            _words.TryAdd(word.Word, new SharedParses.Parsed(row, run));
+            if (_words.TryAdd(word.Word, new SharedParses.Parsed(row, run)) && run.SecondPassWorkLimit is { } second &&
+                !SettledFirst(run, morphology.Screened, morphology.ElapsedMs, word.ParserWork))
+                _secondPass[word.Word] = second;
         }
     }
+
+    public string SourceTrialJobId { get; }
+
+    /// <summary>Whether some word of the run is offered none, so a batch runs that a sample can ride along with.</summary>
+    public bool BatchRunsAnyway { get; set; }
 
     public int Offered => _words.Count;
 
@@ -57,8 +69,18 @@ public sealed class StoredParses
 
     internal SharedParses.Parsed Parsed(string word) => _words[word];
 
-    internal int Take(IEnumerable<string> words) => words.Count(_taken.Add);
+    /// <summary>Takes words, and gives those no earlier list had taken.</summary>
+    internal IReadOnlyList<string> Take(IEnumerable<string> words) => words.Where(_taken.Add).ToArray();
 
+    internal void Return(IEnumerable<string> words) => _taken.ExceptWith(words);
+
+    /// <summary>What an Assessment records of the words it took, or null when it took none.</summary>
+    internal TakenOverParses? Record(IReadOnlyCollection<string> words) => words.Count == 0 ? null
+        : new TakenOverParses(SourceTrialJobId, words.Count,
+            words.Select(word => _secondPass.TryGetValue(word, out var limit) ? (ParserWorkLimit?)limit : null)
+                .FirstOrDefault(limit => limit is not null));
+
+    /// <summary>The offered words to parse anyway; none once a comparison has been made.</summary>
     internal IReadOnlyList<string> Sample(IEnumerable<string> offered) => Compared > 0 ? [] : offered
         .OrderBy(word => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(_grammarDigest + "\n" + word))),
             StringComparer.Ordinal)

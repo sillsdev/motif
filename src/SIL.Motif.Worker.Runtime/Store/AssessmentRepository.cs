@@ -1588,6 +1588,15 @@ public sealed class AssessmentRepository : IAssessmentRepository
         return WordReader.Read(connection, transaction, assessmentId, wordForms);
     }
 
+    /// <inheritdoc cref="WordReader.StreamMorphology"/>
+    internal IEnumerable<AssessedWord> StreamMorphology(string assessmentId, IReadOnlySet<string> wordForms)
+    {
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction(deferred: true);
+        foreach (var word in WordReader.StreamMorphology(connection, transaction, assessmentId, wordForms))
+            yield return word;
+    }
+
     internal Dictionary<(string? WritingSystemId, string Word), bool>? ReadWordParsedMapByPartition(
         IReadOnlyList<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)> partitions)
     {

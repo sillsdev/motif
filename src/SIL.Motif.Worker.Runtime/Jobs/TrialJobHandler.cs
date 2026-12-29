@@ -682,7 +682,10 @@ internal sealed class TrialJobHandler
                     var parsedEarlier = new HashSet<string>(StringComparer.Ordinal);
                     if (assessor is PanGlossAssessor)
                         earlier = await EarlierTrialParses.FindAsync(claim.Database, claim.JobId,
-                            proposal.ProposalId.Value, candidate.Scope, candidate.GrammarPath, _parserPath,
+                            proposal.ProposalId.Value, candidate.Scope,
+                            candidate.Partitions.SelectMany(partition => partition.Scope.ParsedWords)
+                                .ToHashSet(StringComparer.Ordinal),
+                            candidate.GrammarPath, _parserPath,
                             async () => candidateGrammarDigest = await PanGlossGrammarDigest.ReadAsync(_parserPath,
                                 candidate.GrammarPath, "trial-after-grammar-digest", cancellationToken)
                                 .ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
@@ -874,9 +877,13 @@ internal sealed class TrialJobHandler
                         hasReview ? PanGlossInterfaceVersions.StatsCounterSemanticsVersion : null)
                         {
                             Phases = phases.Snapshot(),
-                            TakenOver = earlier is { Parses: { } taken } && (taken.Taken > 0 || taken.Compared > 0)
-                                ? new TrialTakenOver(taken.Taken, earlier.JobId, taken.Compared, taken.Differences)
-                                : null,
+                            TakenOver = earlier switch
+                            {
+                                { Parses: null } => new TrialTakenOver(0, earlier.JobId, 0, 0) { SourceUnreadable = true },
+                                { Parses: { } taken } when taken.Taken > 0 || taken.Compared > 0 =>
+                                    new TrialTakenOver(taken.Taken, earlier.JobId, taken.Compared, taken.Differences),
+                                _ => null,
+                            },
                             Build = runner,
                             ReviewBeforeWarnings = review?.Ledger.BeforeWarnings,
                             ReviewAfterWarnings = review?.Ledger.AfterWarnings,

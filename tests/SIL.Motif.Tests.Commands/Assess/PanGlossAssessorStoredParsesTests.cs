@@ -1,4 +1,5 @@
 using SIL.LCModel.Core.WritingSystems;
+using SIL.Motif.Contract;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
@@ -9,6 +10,7 @@ using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Assess;
 using SIL.Motif.Worker.Store;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace SIL.Motif.Tests.Assess;
 
@@ -26,8 +28,11 @@ public sealed class PanGlossAssessorStoredParsesTests : IDisposable
     private readonly PanGlossInvoker _invoker;
     private readonly LowercasePass _casing = LowercasePass.For(new CoreWritingSystemDefinition("ceb"));
 
-    public PanGlossAssessorStoredParsesTests()
+    private readonly ITestOutputHelper output;
+
+    public PanGlossAssessorStoredParsesTests(ITestOutputHelper output)
     {
+        this.output = output;
         _candidate = Path.Combine(_root, "candidate");
         Directory.CreateDirectory(_candidate);
         File.WriteAllText(Path.Combine(_candidate, "project.fwdata"), "fake grammar bytes");
@@ -65,7 +70,7 @@ public sealed class PanGlossAssessorStoredParsesTests : IDisposable
     private async Task<StoredParses> StoredFromARunAsync()
     {
         var (rows, evidence) = await RunAsync(Stored);
-        return new StoredParses(Digest, rows.Select(row => (new AssessedWord(row.Word, "no-analysis", [], row.ElapsedMs)
+        return new StoredParses(Digest, "job/earlier", rows.Select(row => (new AssessedWord(row.Word, "no-analysis", [], row.ElapsedMs)
             { Morphology = row.Morphology, ParserWork = row.ParserWork }, evidence)));
     }
 
@@ -91,4 +96,81 @@ public sealed class PanGlossAssessorStoredParsesTests : IDisposable
         Assert.All(progress, report => Assert.InRange(report.Completed, 0, All.Length));
         Assert.Equal(All.Length, progress[^1].Completed);
     }
+
+    [Fact]
+    public async Task AListHeldWholeIsSampledWhenAnotherListOfTheRunParses()
+    {
+        var stored = await StoredFromARunAsync();
+        stored.BatchRunsAnyway = true;
+        var batches = Batches;
+
+        var second = await RunAsync(Stored, stored);
+
+        Assert.Equal((Stored.Length - StoredParses.SampleSize, StoredParses.SampleSize, 0),
+            (stored.Taken, stored.Compared, stored.Differences));
+        Assert.Equal(batches + 1, Batches);
+        Assert.Equal(Stored.Length, second.Rows.Length);
+    }
+
+    [Fact]
+    public async Task AListWhoseWholeSampleTimesOutTakesNothing()
+    {
+        var stored = await StoredFromARunAsync();
+        stored.BatchRunsAnyway = true;
+        FakeParser.BehaveBesideExecutable(_parser, new
+        {
+            words = Stored.Select(word => new { word, outcome = "timed-out" }).ToArray(),
+        });
+        var full = await RunAsync(Stored);
+
+        var second = await RunAsync(Stored, stored);
+
+        Assert.Equal((0, 0), (stored.Taken, stored.Compared));
+        Assert.Null(second.Evidence.TakenOver);
+        Assert.Equal(Answered(full.Rows), Answered(second.Rows));
+    }
+
+    [Fact]
+    public async Task TheRecordNamesTheWordsItTookAndReportsNoSecondPassOfItsOwn()
+    {
+        var (rows, evidence) = await RunAsync(Stored);
+        var limit = new ParserWorkLimit(999);
+        var source = evidence with { SecondPassScreen = new SecondPassScreen(1, 1, 0, 0, 1, limit, "") };
+        var stored = new StoredParses(Digest, "job/earlier", rows.Select(row =>
+            (new AssessedWord(row.Word, "no-analysis", [], row.ElapsedMs) { Morphology = row.Morphology }, source)));
+
+        var second = await RunAsync(All, stored);
+
+        Assert.Equal(new TakenOverParses("job/earlier", Stored.Length - StoredParses.SampleSize, limit),
+            second.Evidence.TakenOver);
+        Assert.Null(second.Evidence.SecondPassScreen);
+        Assert.Null(second.Evidence.StoppedWordRetry);
+        // Reuse still sees the limit the taken words were settled under.
+        Assert.Equal(limit, second.Evidence.SecondPassWorkLimit);
+    }
+
+    [Fact]
+    public async Task WhatIsKeptOfAStoredWordIsSmall()
+    {
+        var (_, evidence) = await RunAsync(["motifa"]);
+        const int count = 20_000;
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        var stored = new StoredParses(Digest, "job/earlier", Enumerable.Range(0, count).Select(index =>
+        {
+            var word = $"word{index:000000}";
+            var morphs = Enumerable.Range(0, 3)
+                .Select(morph => new ParseMorph($"m{index}-{morph}", Guid.NewGuid().ToString(), null, null)).ToArray();
+            var morphology = new ParseWordEvidence(ParseMorphEvidence.Schema, index, word, 3, false, false, false,
+                [new ParseAnalysis(morphs)], []);
+            return (new AssessedWord(word, "analysed", [], 3) { Morphology = morphology, ParserWork = 100 }, evidence);
+        }));
+
+        var bytes = (GC.GetAllocatedBytesForCurrentThread() - before) / count;
+        output.WriteLine($"stored word: at most {bytes} bytes ({count} words, one reading of three morphs)");
+        Assert.Equal(count, stored.Offered);
+        // Allocation, so it counts what was read and dropped as well as what is kept.
+        Assert.InRange(bytes, 1, 6_000);
+    }
 }
+

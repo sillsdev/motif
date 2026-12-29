@@ -173,15 +173,16 @@ public sealed class PanGlossAssessor : IAssessor
         Show(requestedWords.Where(held.ContainsKey).ToArray());
         var sharedCount = held.Count;
         var offered = requestedWords.Where(word => !held.ContainsKey(word) && stored?.Offers(word) == true).ToArray();
-        // The sample rides along with a batch that runs anyway; it never causes a grammar load of its own.
-        var sample = offered.Length > 0 && offered.Length + sharedCount < requestedWords.Length
-            ? stored!.Sample(offered) : [];
+        // The sample rides along with a batch that runs anyway and never causes the only grammar load.
+        var sample = offered.Length > 0 && (stored!.BatchRunsAnyway || offered.Length + sharedCount < requestedWords.Length)
+            ? stored.Sample(offered) : [];
         var taken = offered.Except(sample, StringComparer.Ordinal).ToArray();
         foreach (var word in taken) held[word] = stored!.Parsed(word);
         string[] Unheld() => requestedWords.Where(word => !held.ContainsKey(word)).ToArray();
         var toParse = Unheld();
         ParsedBatch? parsed = null;
-        var newlyTaken = stored?.Take(taken) ?? 0;
+        var takenFirst = stored?.Take(taken) ?? [];
+        var newlyTaken = takenFirst.Count;
         Action<TrialWordProgress>? parseProgress = newlyTaken > 0 && onProgress is not null
             ? wp => onProgress(wp with { Completed = newlyTaken + wp.Completed, Total = newlyTaken + wp.Total })
             : onProgress;
@@ -198,9 +199,12 @@ public sealed class PanGlossAssessor : IAssessor
         if (sample.Count > 0)
         {
             var sampled = sample.ToHashSet(StringComparer.Ordinal);
-            stored!.Compare(parsed!.Rows.Where(row => sampled.Contains(row.Word)));
-            if (stored.Rejected)
+            var comparedEarlier = stored!.Compared;
+            stored.Compare(parsed!.Rows.Where(row => sampled.Contains(row.Word)));
+            // A sample stopped to its last word confirms nothing, so this list takes nothing either.
+            if (stored.Rejected || stored.Compared == comparedEarlier)
             {
+                stored.Return(takenFirst);
                 foreach (var word in taken) held.Remove(word);
                 if (parsed.ArtifactLease is { } rejected) rejected.Dispose();
                 else DiscardBestEffort(parsed.PublishedSource, parsed.Directory);
@@ -209,7 +213,8 @@ public sealed class PanGlossAssessor : IAssessor
                     importedSnapshot, onPartial, onDispatched, cancellationToken).ConfigureAwait(false);
             }
         }
-        if (stored is { Rejected: false }) Show(taken);
+        var takenOver = taken.Where(held.ContainsKey).Distinct(StringComparer.Ordinal).ToArray();
+        Show(takenOver);
         var artifactLease = parsed?.ArtifactLease;
         var publishedSource = parsed?.PublishedSource;
         var directory = parsed?.Directory;
@@ -225,7 +230,7 @@ public sealed class PanGlossAssessor : IAssessor
                 var earlier = held.GetValueOrDefault(word);
                 var row = earlier?.Row ?? parsed!.Rows[fresh++];
                 rows[i] = row with { Index = i, LowercaseOf = lowercaseOrigin.GetValueOrDefault(word) };
-                // A word tried again keeps the record of it, which reuse reads to leave retried evidence alone.
+                // A word tried again in this run keeps the record of it, which reuse reads to leave retried evidence alone.
                 if (earlier is { Row.WasRetried: true })
                     evidence = evidence with
                     {
@@ -235,6 +240,7 @@ public sealed class PanGlossAssessor : IAssessor
             }
             if (parsed is not null)
                 shared?.Keep(evidence, wordsScope, parsed.Rows.Select(row => new SharedParses.Parsed(row, evidence)));
+            evidence = evidence with { TakenOver = stored?.Record(takenOver) };
             try
             {
                 if (held.Count > 0) evidence = WithOwnWords(evidence, requestedWords);

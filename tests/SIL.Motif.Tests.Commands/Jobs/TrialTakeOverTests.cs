@@ -102,6 +102,7 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : IDispo
 
         var second = await TrialAsync(Words);
 
+        Assert.Equal(new TrialTakenOver(0, first.JobId, 0, 0) { SourceUnreadable = true }, second.TakenOver);
         Assert.Equal(first.Answers, second.Answers);
         Assert.Contains(Batches().Skip(parsed), batch => Names(batch, Words));
     }
@@ -112,7 +113,7 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : IDispo
         Prepare();
         var stored = Enumerable.Range(0, 25).Select(index => $"word{index:00}").ToArray();
         string[] words = [.. stored, "extra"];
-        var sample = new StoredParses("sha256:" + Digest, []).Sample(stored);
+        var sample = new StoredParses("sha256:" + Digest, "", []).Sample(stored);
         var odd = sample[0];
         var first = await TrialAsync(stored);
         var parsed = Batches().Count;

@@ -417,6 +417,25 @@ public sealed class CatalogTextRenderingTests
 
     }
 
+    [Theory]
+    [InlineData(0, 20, 1, false,
+        "Words from Trial job/0 were not taken over: 1 of 20 sampled words answered differently, so every word was parsed.")]
+    [InlineData(0, 0, 0, true, "The words of Trial job/0 could not be read, so every word was parsed.")]
+    [InlineData(0, 2, 0, false, null)]
+    public void TrialTextSaysWhatWasTakenFromAnEarlierTrial(int words, int sampled, int differences, bool unreadable,
+        string? expected)
+    {
+        var trial = new TrialRecord("job/1", "p/1", "sha256:x", new BaselineToken("project", "sha256:" + new string('a', 64), "1",
+                "2026-10-05T00:00:00Z", "sha256:" + new string('b', 64)),
+            null, new Dictionary<string, string>(), [], false, null, JobStatus.Completed, null, TrialFreshness.Current)
+        { TakenOver = new TrialTakenOver(words, "job/0", sampled, differences) { SourceUnreadable = unreadable } };
+
+        var output = CommandTextRenderer.Render(CommandOutcome<TrialRecord>.Success(trial), asJson: false).Output;
+
+        if (expected is null) Assert.DoesNotContain("job/0", output, StringComparison.Ordinal);
+        else Assert.Contains(expected, output, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void TrialTextNamesTheExpensiveRuleWhenWordsAreStopped()
     {

@@ -237,4 +237,9 @@ public sealed record TrialRecord(
 /// <param name="SourceTrialJobId">The earlier Trial the words came from.</param>
 /// <param name="SampledWords">Words parsed anyway and compared; none when no batch ran for other words.</param>
 /// <param name="SampleDifferences">Sampled words that answered differently; any one drops the take-over.</param>
-public sealed record TrialTakenOver(int Words, string SourceTrialJobId, int SampledWords, int SampleDifferences);
+public sealed record TrialTakenOver(int Words, string SourceTrialJobId, int SampledWords, int SampleDifferences)
+{
+    /// <summary>The source's stored words could not be read, so none were taken.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool SourceUnreadable { get; init; }
+}
