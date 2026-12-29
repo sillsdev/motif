@@ -80,6 +80,7 @@ public static class ProjectConfigurationFile
         var reviewSets = new List<ReviewWordSetConfiguration>();
         var review = new Dictionary<string, string>(StringComparer.Ordinal);
         var reviewLine = 0;
+        var reviewRoleLine = 0;
         string? section = null;
         var inScope = false;
         ScopeBuilder current = new();
@@ -94,7 +95,7 @@ public static class ProjectConfigurationFile
             if (trimmed.StartsWith("[[", StringComparison.Ordinal))
             {
                 FlushScope(scopes, ref current, ref inScope, path, lineNumber);
-                FlushReview(reviewSets, review, ref reviewLine, path);
+                FlushReview(reviewSets, review, ref reviewLine, reviewRoleLine, path);
                 var name = HeaderName(trimmed, "[[", "]]", path, lineNumber);
                 if (name != ScopeTable && name != ReviewTable)
                     throw Malformed(path, lineNumber, $"unknown table '[[{name}]]'");
@@ -107,7 +108,7 @@ public static class ProjectConfigurationFile
             if (trimmed.StartsWith("[", StringComparison.Ordinal))
             {
                 FlushScope(scopes, ref current, ref inScope, path, lineNumber);
-                FlushReview(reviewSets, review, ref reviewLine, path);
+                FlushReview(reviewSets, review, ref reviewLine, reviewRoleLine, path);
                 var name = HeaderName(trimmed, "[", "]", path, lineNumber);
                 if (name == ScopeTable)
                     throw Malformed(path, lineNumber, "'scope' must be declared as '[[scope]]', not '[scope]'");
@@ -203,6 +204,7 @@ public static class ProjectConfigurationFile
                         throw UnknownKey(path, lineNumber, key, "[[review-word-set]]");
                     if (!review.TryAdd(key, ParseString(path, lineNumber, key, rawValue)))
                         throw Malformed(path, lineNumber, $"duplicate key '{key}'");
+                    if (key == "role") reviewRoleLine = lineNumber;
                     break;
                 case ScopeTable:
                     if (key == "engine")
@@ -214,7 +216,7 @@ public static class ProjectConfigurationFile
             }
         }
         FlushScope(scopes, ref current, ref inScope, path, lines.Length + 1);
-        FlushReview(reviewSets, review, ref reviewLine, path);
+        FlushReview(reviewSets, review, ref reviewLine, reviewRoleLine, path);
 
         if (scopes.Count == 0) scopes.Add(AssessmentScopeConfiguration.Default());
         // A scope that names no limit of its own takes the project's, so a single setting reaches every scope.
@@ -341,7 +343,7 @@ public static class ProjectConfigurationFile
     }
 
     private static void FlushReview(List<ReviewWordSetConfiguration> sets,
-        Dictionary<string, string> values, ref int line, string path)
+        Dictionary<string, string> values, ref int line, int roleLine, string path)
     {
         if (line == 0) return;
         try
@@ -354,7 +356,7 @@ public static class ProjectConfigurationFile
             if (sets.Any(s => s.Id == set.Id)) throw new ArgumentException($"duplicate id '{set.Id}'");
             sets.Add(set);
         }
-        catch (ArgumentException e) { throw Malformed(path, line, e.Message); }
+        catch (ArgumentException e) { throw Malformed(path, e.ParamName == "role" ? roleLine : line, e.Message); }
         values.Clear();
         line = 0;
     }

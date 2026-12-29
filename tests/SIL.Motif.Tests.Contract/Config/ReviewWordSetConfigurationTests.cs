@@ -32,8 +32,9 @@ public sealed class ReviewWordSetConfigurationTests
         var message = Assert.Throws<ProjectConfigurationException>(() => ProjectConfigurationFile.Parse(
             "[[review-word-set]]\nid = \"sample\"\nname = \"Sample\"\nrole = \"control\"\nselection = \"Words\"\n", "project.toml")).Message;
 
-        Assert.StartsWith("project.toml, line ", message, StringComparison.Ordinal);
-        Assert.Contains("'control' no longer exists; use 'regression'", message, StringComparison.Ordinal);
+        Assert.StartsWith("project.toml, line 4", message, StringComparison.Ordinal);
+        Assert.Contains("'control' no longer exists; use 'regression' for words that must keep parsing, " +
+            "'negative' for words that must never parse", message, StringComparison.Ordinal);
     }
 
     [Fact]
