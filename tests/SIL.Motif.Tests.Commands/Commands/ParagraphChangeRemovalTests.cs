@@ -2,6 +2,7 @@ using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
+using SIL.Motif.Contract;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Runner.Execution;
@@ -30,6 +31,7 @@ public sealed class ParagraphChangeRemovalTests(PristineProjectFixture pristine)
     private IStTxtPara _paragraph = null!;
     private IDsConstChart _chart = null!;
     private Proposal _proposal = null!;
+    private SIL.Motif.Model.Receipts.Receipt _receipt = null!;
 
     public void Dispose()
     {
@@ -96,7 +98,7 @@ public sealed class ParagraphChangeRemovalTests(PristineProjectFixture pristine)
         var removed = before.Where(id => !_cache.ServiceLocator.ObjectRepository.IsValidObjectId(id))
             .Select(id => CanonicalId.FromGuid(id).Value).Order(StringComparer.Ordinal).ToArray();
         var listed = dryRun.ExpectedEffects
-            .Where(effect => effect.Field is "analysis/stTxtPara/removedTextTags" or "analysis/stTxtPara/removedChartCells")
+            .Where(effect => effect.Field is "analysis/stText/removedTextTags" or "analysis/stText/removedChartCells")
             .SelectMany(effect => effect.Before.Keys).Order(StringComparer.Ordinal).ToArray();
         Assert.Equal(removed, listed);
     }
@@ -110,7 +112,7 @@ public sealed class ParagraphChangeRemovalTests(PristineProjectFixture pristine)
         var dryRun = Change("aa xx cc. dd ee ff.");
 
         var effect = Assert.Single(dryRun.ExpectedEffects,
-            effect => effect.Field == "analysis/stTxtPara/lostWordChoices");
+            effect => effect.Field == "analysis/stText/lostWordChoices");
         Assert.Equal("bb", Assert.Single(effect.Before, item => item.Key == segment).Value);
         Assert.Single(dryRun.ExpectedEffects, item => item.Field == ExpectedEffect.WarningField &&
             item.After["warning"].StartsWith("dry-run.removed-word-work", StringComparison.Ordinal));
@@ -124,8 +126,8 @@ public sealed class ParagraphChangeRemovalTests(PristineProjectFixture pristine)
         var dryRun = Change("aa bb cc dd ee ff.");
 
         Assert.DoesNotContain(dryRun.ExpectedEffects, effect => effect.Field is
-            "analysis/stTxtPara/lostWordChoices" or "analysis/stTxtPara/removedTextTags" or
-            "analysis/stTxtPara/removedChartCells");
+            "analysis/stText/lostWordChoices" or "analysis/stText/removedTextTags" or
+            "analysis/stText/removedChartCells");
     }
 
     [Fact]
@@ -137,10 +139,10 @@ public sealed class ParagraphChangeRemovalTests(PristineProjectFixture pristine)
 
         var dryRun = Change("aa cc. dd ee ff.");
 
-        var changed = Assert.Single(dryRun.ExpectedEffects, effect => effect.Field == "analysis/stTxtPara/changedTextTags");
+        var changed = Assert.Single(dryRun.ExpectedEffects, effect => effect.Field == "analysis/stText/changedTextTags");
         Assert.Equal(("bb cc", "cc"), (changed.Before[id], changed.After[id]));
         Assert.DoesNotContain(dryRun.ExpectedEffects, effect =>
-            effect.Field == "analysis/stTxtPara/removedTextTags" && effect.Before.ContainsKey(id));
+            effect.Field == "analysis/stText/removedTextTags" && effect.Before.ContainsKey(id));
     }
 
     [Fact]
@@ -152,38 +154,155 @@ public sealed class ParagraphChangeRemovalTests(PristineProjectFixture pristine)
 
         var text = CommandTextRenderer.Render(
             DryRunProjectionBuilder.Build("proposal/many", dryRun, _proposal), includeEffects: true);
-        var tags = Assert.Single(dryRun.ExpectedEffects, effect => effect.Field == "analysis/stTxtPara/removedTextTags");
+        var tags = Assert.Single(dryRun.ExpectedEffects, effect => effect.Field == "analysis/stText/removedTextTags");
         Assert.Equal(13, tags.Before.Count);
         Assert.Contains("and 3 more", text);
     }
 
     private SIL.Motif.Model.DryRun.DryRun Change(string contents)
     {
-        var ws = _cache.WritingSystemFactory.GetStrFromWs(_cache.DefaultVernWs);
-        var operation = new OperationEnvelope(CanonicalId.Mint(), StTxtParaContentsOperationKinds.Set, null,
-            CanonicalId.FromGuid(_paragraph.Guid), JsonSerializer.SerializeToElement(new { ws, text = contents }));
-        var proposal = _proposal = new Proposal(new Dictionary<string, string> { ["lexical"] = "1.0" }, CanonicalId.Mint(), null,
-            [operation]);
+        var proposal = _proposal = Draft(contents);
         var dryRun = ScratchDryRun.Of(_cache, proposal);
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person);
+        _receipt = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person);
         return dryRun;
     }
 
     private IEnumerable<ICmObject> Annotations() => ((IStText)_paragraph.Owner).TagsOC.Cast<ICmObject>()
         .Concat(_chart.RowsOS).Concat(_chart.RowsOS.SelectMany(row => row.CellsOS));
 
-    [Fact]
-    public void ClearingThatLibLcmCannotDoIsRefusedByNameAndChangesNothing()
+    [Theory]
+    [InlineData("")]
+    [InlineData("gg hh")]
+    public void AChangeThatLibLcmCannotMakeIsRefusedByName(string contents)
     {
         Seed(Two);
-        var tag = ((IStText)_paragraph.Owner).TagsOC.Single(tag =>
-            tag.BegRef().Segment != tag.EndRef().Segment);
+        var tag = ((IStText)_paragraph.Owner).TagsOC.Single(tag => tag.BegRef().Segment != tag.EndRef().Segment);
+
+        var refused = Assert.ThrowsAny<ProposalRefusalException>(() => Change(contents));
+
+        Assert.Equal(RefusalCodes.TextTagBlocksChange, refused.Code);
+        Assert.Contains(CanonicalId.FromGuid(_paragraph.Guid).Value, refused.Message);
+        Assert.Contains(CanonicalId.FromGuid(tag.Guid).Value, refused.Message);
+    }
+
+    [Fact]
+    public void AnApplyThatLibLcmCannotMakeChangesNothing()
+    {
+        Seed(Two, across: false);
+        var proposal = Draft("");
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        ITextTag tag = null!;
+        NonUndo(() => tag = _cache.ServiceLocator.GetInstance<ITextTagFactory>().CreateOnText(
+            First(0), First(1), ((IStText)_paragraph.Owner).TagsOC.First().TagRA));
+        var annotations = Annotations().Select(item => item.Guid).Order().ToArray();
+
+        var refused = Assert.ThrowsAny<ProposalRefusalException>(() =>
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+
+        Assert.Equal(RefusalCodes.TextTagBlocksChange, refused.Code);
+        Assert.Equal(Two, _paragraph.Contents.Text);
+        Assert.Equal(annotations, Annotations().Select(item => item.Guid).Order().ToArray());
+        Assert.True(tag.IsValidObject);
+    }
+
+    [Fact]
+    public void AChartCellAcrossTwoSentencesIsNamedByTheRefusal()
+    {
+        Seed(Two, across: false);
+        IConstChartWordGroup cell = null!;
+        NonUndo(() => cell = _cache.ServiceLocator.GetInstance<IConstChartWordGroupFactory>().Create(
+            _chart.RowsOS[0], _chart.RowsOS[0].CellsOS.Count, Column(), First(0), First(1)));
 
         var refused = Assert.ThrowsAny<ProposalRefusalException>(() => Change(""));
 
-        Assert.Equal(RefusalCodes.TextTagBlocksClear, refused.Code);
-        Assert.Contains(CanonicalId.FromGuid(_paragraph.Guid).Value, refused.Message);
-        Assert.Contains(CanonicalId.FromGuid(tag.Guid).Value, refused.Message);
+        Assert.Contains(CanonicalId.FromGuid(cell.Guid).Value, refused.Message);
+    }
+
+    [Fact]
+    public void MarkersAndRowsThatLibLcmDeletesBesideTheWordsAreListed()
+    {
+        Seed(Two, across: false);
+        ICmObject moved = null!, clause = null!;
+        var second = _chart.RowsOS[1];
+        NonUndo(() =>
+        {
+            var services = _cache.ServiceLocator;
+            var row = _chart.RowsOS[0];
+            moved = services.GetInstance<IConstChartMovedTextMarkerFactory>().Create(row, row.CellsOS.Count, Column(),
+                true, (IConstChartWordGroup)second.CellsOS[0]);
+            clause = services.GetInstance<IConstChartClauseMarkerFactory>().Create(row, row.CellsOS.Count, Column(), [second]);
+        });
+        var expected = new[] { moved.Guid, clause.Guid, second.Guid };
+        var before = Annotations().Select(item => item.Guid).ToArray();
+
+        var dryRun = Change("aa bb cc.");
+
+        var removed = before.Where(id => !_cache.ServiceLocator.ObjectRepository.IsValidObjectId(id)).ToArray();
+        Assert.All(expected, id => Assert.Contains(id, removed));
+        Assert.Equal(removed.Select(Key).Order(StringComparer.Ordinal), dryRun.ExpectedEffects
+            .Where(effect => effect.Field is "analysis/stText/removedTextTags" or "analysis/stText/removedChartCells")
+            .SelectMany(effect => effect.Before.Keys).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void AChartCellWhoseWordIsReplacedIsListedAsChanged()
+    {
+        Seed(Two);
+        var cell = Key(_chart.RowsOS[0].CellsOS[1].Guid);
+
+        var dryRun = Change("aa xx cc. dd ee ff.");
+
+        var changed = Assert.Single(dryRun.ExpectedEffects, effect => effect.Field == "analysis/stText/changedChartCells");
+        Assert.Equal(("bb", "xx"), (changed.Before[cell], changed.After[cell]));
+    }
+
+    [Fact]
+    public void ApplyListsExactlyWhatTheDryRunListed()
+    {
+        Seed(Two);
+
+        var dryRun = Change("aa bb cc. gg hh ii.");
+
+        static string[] Listed(IEnumerable<ExpectedEffect> effects) => effects
+            .Where(effect => effect.Field.StartsWith("analysis/st", StringComparison.Ordinal) ||
+                effect.Field == ExpectedEffect.WarningField)
+            .Select(effect => effect.Field + " " + string.Join(";", effect.Before.Select(item => item.Key + "=" + item.Value)) +
+                " " + string.Join(";", effect.After.Select(item => item.Key + "=" + item.Value)))
+            .Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(Listed(dryRun.ExpectedEffects), Listed(_receipt.Effects));
+    }
+
+    [Fact]
+    public void TheTextAndJsonOutputCarryTheRemovedTagsAndCells()
+    {
+        Seed(Two);
+
+        var dryRun = Change("aa bb cc.");
+
+        var projection = DryRunProjectionBuilder.Build("proposal/out", dryRun, _proposal);
+        var text = CommandTextRenderer.Render(projection, includeEffects: true);
+        var json = JsonSerializer.Serialize(projection, MotifJson.CreateOptions());
+        Assert.Contains("\"dd\"", text);
+        Assert.Contains("analysis/stText/removedTextTags", json);
+        var removed = dryRun.ExpectedEffects
+            .Where(effect => effect.Field is "analysis/stText/removedTextTags" or "analysis/stText/removedChartCells")
+            .SelectMany(effect => effect.Before.Keys).ToArray();
+        Assert.NotEmpty(removed);
+        Assert.All(removed, id => Assert.Contains(id, json));
+    }
+
+    private static string Key(Guid id) => CanonicalId.FromGuid(id).Value;
+
+    private ICmPossibility Column() => _chart.RowsOS[0].CellsOS[0].ColumnRA;
+
+    private AnalysisOccurrence First(int segment) => new(_paragraph.SegmentsOS[segment], 0);
+
+    private Proposal Draft(string contents)
+    {
+        var ws = _cache.WritingSystemFactory.GetStrFromWs(_cache.DefaultVernWs);
+        var operation = new OperationEnvelope(CanonicalId.Mint(), StTxtParaContentsOperationKinds.Set, null,
+            CanonicalId.FromGuid(_paragraph.Guid), JsonSerializer.SerializeToElement(new { ws, text = contents }));
+        return new Proposal(new Dictionary<string, string> { ["lexical"] = "1.0" }, CanonicalId.Mint(), null, [operation]);
     }
 
     // Each word gets a choice, a tag and a chart cell; "bc" and "cd" tag two words.

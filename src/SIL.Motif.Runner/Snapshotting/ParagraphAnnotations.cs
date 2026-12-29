@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
@@ -9,52 +10,76 @@ using SIL.Motif.Model.Effects;
 
 namespace SIL.Motif.Runner.Snapshotting;
 
-/// <summary>Lists the word choices, text tags and chart cells that a change of a paragraph removes or changes.</summary>
+/// <summary>
+/// Lists the word choices, text tags and chart objects that a change of paragraphs removes or changes. It does not model
+/// what LibLCM removes: every id hanging on the text is read before, and whatever is gone afterwards was removed.
+/// </summary>
 public static class ParagraphAnnotations
 {
     private const int NamedInWarning = 10;
+    private const int Context = 20;
 
-    /// <summary>One tag, chart cell or chart row, with the words it stands on and the sentence or row it is in.</summary>
-    public sealed record Item(Guid Id, bool IsTag, string Name, string Place, string Words, bool SpansSentences);
+    /// <summary>One text tag, chart row or chart cell part of any kind.</summary>
+    public sealed record Item(Guid Id, bool IsTag, bool IsRow, string Name, string Place, string Words,
+        Guid SpanningIn = default);
+
+    /// <summary>Everything that hangs on one StText.</summary>
+    public sealed record Text(Guid Id, IReadOnlyList<Item> Items);
 
     /// <summary>The words of one kept segment whose chosen analysis is gone.</summary>
     public sealed record LostWords(Guid Segment, string Sentence, string Words);
 
-    internal static IReadOnlyList<Item> Read(IStTxtPara paragraph)
+    internal static Text Read(LcmCache cache, IStText text)
     {
-        var tags = paragraph.GetTags().Select(Tag).ToArray();
-        var cells = paragraph.GetChartCellRefs();
-        return tags.Concat(cells.Select(Cell))
-            .Concat(cells.Select(cell => cell.Owner).OfType<IConstChartRow>().Distinct()
-                .Select(row => new Item(row.Guid, false, "row", row.Label?.Text ?? "",
-                    string.Join(" ", row.CellsOS.OfType<IConstChartWordGroup>().Select(Words)), false)))
-            .ToArray();
+        var words = new WordReader();
+        var rows = (cache.LangProject.DiscourseDataOA?.ChartsOC.OfType<IDsConstChart>() ?? [])
+            .Where(chart => chart.BasedOnRA?.Guid == text.Guid)
+            .SelectMany(chart => chart.RowsOS).ToArray();
+        var items = text.TagsOC.Select(words.Tag)
+            .Concat(rows.SelectMany(row => row.CellsOS).Select(words.Cell))
+            .Concat(rows.Select(row => new Item(row.Guid, false, true, "row", row.Label?.Text ?? "",
+                string.Join(" ", row.CellsOS.OfType<IConstChartWordGroup>().Select(words.Of)))))
+            .OrderBy(item => item.Id);
+        return new(text.Guid, items.ToArray());
     }
 
-    internal static void Append(LcmCache cache, Guid paragraph, IReadOnlyList<Item> before,
-        IReadOnlyList<LostWords> choices, List<ExpectedEffect> effects)
+    internal static string Around(string sentence, int at, int length)
+    {
+        var start = Math.Max(0, at - Context);
+        var end = Math.Min(sentence.Length, at + length + Context);
+        if (start >= end) return sentence.Trim();
+        return (start > 0 ? "..." : "") + sentence[start..end].Trim() + (end < sentence.Length ? "..." : "");
+    }
+
+    internal static void Append(LcmCache cache, Text before, IReadOnlyList<LostWords> choices, List<ExpectedEffect> effects)
     {
         var repository = cache.ServiceLocator.ObjectRepository;
+        var words = new WordReader();
         var removed = new List<Item>();
         var changed = new List<(Item Was, string Now)>();
-        foreach (var item in before)
+        foreach (var item in before.Items)
         {
-            if (!repository.TryGetObject(item.Id, out var now))
+            if (!repository.TryGetObject(item.Id, out var found))
                 removed.Add(item);
-            else if (now is IAnalysisReference reference && Words(reference) is var words && words != item.Words)
-                changed.Add((item, words));
+            else if (!item.IsRow && found switch
+                     {
+                         ITextTag tag => words.Tag(tag),
+                         IConstituentChartCellPart cell => words.Cell(cell),
+                         _ => item,
+                     } is var now && (now.Words != item.Words || !item.IsTag && now.Place != item.Place))
+                changed.Add((item, now.Words));
         }
 
-        var id = CanonicalId.FromGuid(paragraph);
+        var id = CanonicalId.FromGuid(before.Id);
         var lost = choices.Select(choice => (choice.Segment, Name: "word choice", Place: choice.Sentence, choice.Words)).ToArray();
         var removedTags = removed.Where(item => item.IsTag).Select(Entry).ToArray();
         var removedCells = removed.Where(item => !item.IsTag).Select(Entry).ToArray();
         Removed(ParagraphAnnotationViews.LostWordChoices, "Lose word choices in {0} kept sentences.", lost);
         Removed(ParagraphAnnotationViews.RemovedTextTags, "Remove {0} text tags.", removedTags);
-        Removed(ParagraphAnnotationViews.RemovedChartCells, "Remove {0} chart cells and rows.", removedCells);
+        Removed(ParagraphAnnotationViews.RemovedChartCells, "Remove {0} chart cells, markers and rows.", removedCells);
         Changed(ParagraphAnnotationViews.ChangedTextTags, "Move {0} text tags to other words.",
             changed.Where(item => item.Was.IsTag).ToArray());
-        Changed(ParagraphAnnotationViews.ChangedChartCells, "Change the words of {0} chart cells and rows.",
+        Changed(ParagraphAnnotationViews.ChangedChartCells, "Change {0} chart cells.",
             changed.Where(item => !item.Was.IsTag).ToArray());
 
         void Removed(string field, string summary, IReadOnlyList<(Guid Id, string Name, string Place, string Words)> items)
@@ -75,25 +100,25 @@ public static class ParagraphAnnotations
         }
     }
 
-    /// <summary>Appends one warning for each paragraph whose listed word choices, tags or chart cells are lost.</summary>
+    /// <summary>Appends one warning for each text whose listed word choices, tags or chart cells are lost.</summary>
     internal static void Warn(List<ExpectedEffect> effects)
     {
-        var paragraphs = effects.Where(effect => effect.Field is ParagraphAnnotationViews.LostWordChoices or
+        var texts = effects.Where(effect => effect.Field is ParagraphAnnotationViews.LostWordChoices or
                 ParagraphAnnotationViews.RemovedTextTags or ParagraphAnnotationViews.RemovedChartCells)
             .GroupBy(effect => effect.CanonicalId).ToArray();
-        foreach (var paragraph in paragraphs)
+        foreach (var text in texts)
         {
-            int Count(string field) => paragraph.Where(effect => effect.Field == field).Sum(effect => effect.Before.Count);
-            var named = paragraph.SelectMany(effect =>
+            int Count(string field) => text.Where(effect => effect.Field == field).Sum(effect => effect.Before.Count);
+            var named = text.SelectMany(effect =>
                 effect.Preview!.Value.GetProperty(ParagraphAnnotationViews.Items).EnumerateArray()).ToArray();
             var list = string.Join("; ", named.Take(NamedInWarning).Select(item =>
                 $"{item.GetProperty("name").GetString()} on \"{item.GetProperty("words").GetString()}\""));
             var more = named.Length > NamedInWarning ? $"; and {named.Length - NamedInWarning} more" : "";
-            var warning = $"{DryRunWarningMarkers.RemovedWordWork}: paragraph {paragraph.Key.Value} loses word choices in " +
+            var warning = $"{DryRunWarningMarkers.RemovedWordWork}: text {text.Key.Value} loses word choices in " +
                 $"{Count(ParagraphAnnotationViews.LostWordChoices)} kept sentences, " +
                 $"{Count(ParagraphAnnotationViews.RemovedTextTags)} text tags and " +
                 $"{Count(ParagraphAnnotationViews.RemovedChartCells)} chart cells and rows: {list}{more}.";
-            effects.Add(new ExpectedEffect(paragraph.Key, ExpectedEffect.WarningField, new Dictionary<string, string>(),
+            effects.Add(new ExpectedEffect(text.Key, ExpectedEffect.WarningField, new Dictionary<string, string>(),
                 new Dictionary<string, string> { ["warning"] = warning },
                 JsonSerializer.SerializeToElement(new { warning, code = DryRunWarningMarkers.RemovedWordWork })));
         }
@@ -111,14 +136,59 @@ public static class ParagraphAnnotations
             [ParagraphAnnotationViews.Items] = items.ToArray(),
         });
 
-    private static Item Tag(ITextTag tag) => new(tag.Guid, true, tag.TagRA?.Name.BestAnalysisAlternative.Text ?? "tag",
-        tag.BegRef().Segment.BaselineText.Text.Trim(), Words(tag), tag.BegRef().Segment != tag.EndRef().Segment);
+    // Reads each segment's word offsets once, however many tags and cells stand on it.
+    private sealed class WordReader
+    {
+        private readonly Dictionary<Guid, IList<Tuple<IAnalysis, int, int>>> _offsets = new();
 
-    private static Item Cell(IConstChartWordGroup cell) => new(cell.Guid, false,
-        cell.ColumnRA?.Name.BestAnalysisAlternative.Text ?? "cell",
-        (cell.Owner as IConstChartRow)?.Label?.Text ?? "", Words(cell), false);
+        public Item Tag(ITextTag tag)
+        {
+            var place = "";
+            if (tag.IsValidRef)
+            {
+                var first = tag.BegRef();
+                var (begin, end) = Span(first.Segment, first.Index);
+                place = Around(first.Segment.BaselineText.Text, begin - first.Segment.BeginOffset, end - begin);
+            }
+            return new(tag.Guid, true, false, tag.TagRA?.Name.BestAnalysisAlternative.Text ?? "tag", place, Of(tag),
+                SpanningIn(tag));
+        }
 
-    private static string Words(IAnalysisReference reference) => reference.IsValidRef
-        ? string.Join(" ", reference.GetOccurrences().Where(at => at.HasWordform).Select(at => at.BaselineText.Text))
-        : "";
+        public Item Cell(IConstituentChartCellPart cell)
+        {
+            var column = cell.ColumnRA?.Name.BestAnalysisAlternative.Text ?? "cell";
+            var (name, words, spanning) = cell switch
+            {
+                IConstChartWordGroup group => (column, Of(group), SpanningIn(group)),
+                IConstChartMovedTextMarker marker => ($"{column} moved text marker",
+                    marker.WordGroupRA is { } moved ? Of(moved) : "", Guid.Empty),
+                IConstChartClauseMarker marker => ($"{column} clause marker",
+                    string.Join(", ", marker.DependentClausesRS.Select(row => row.Label?.Text ?? "")), Guid.Empty),
+                _ => ($"{column} {cell.ClassName}", "", Guid.Empty),
+            };
+            return new(cell.Guid, false, false, name, (cell.Owner as IConstChartRow)?.Label?.Text ?? "", words, spanning);
+        }
+
+        public string Of(IAnalysisReference reference)
+        {
+            if (!reference.IsValidRef) return "";
+            return string.Join(" ", reference.GetOccurrences().Where(at => at.HasWordform).Select(at =>
+            {
+                var (begin, end) = Span(at.Segment, at.Index);
+                return at.Segment.Paragraph.Contents.Text[begin..end];
+            }));
+        }
+
+        private static Guid SpanningIn(IAnalysisReference reference) =>
+            reference.IsValidRef && reference.BegRef().Segment != reference.EndRef().Segment
+                ? reference.BegRef().Segment.Paragraph.Guid
+                : Guid.Empty;
+
+        private (int Begin, int End) Span(ISegment segment, int index)
+        {
+            if (!_offsets.TryGetValue(segment.Guid, out var offsets))
+                _offsets[segment.Guid] = offsets = segment.GetAnalysesAndOffsets();
+            return (offsets[index].Item2, offsets[index].Item3);
+        }
+    }
 }

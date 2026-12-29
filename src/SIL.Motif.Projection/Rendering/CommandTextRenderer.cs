@@ -581,7 +581,7 @@ public static class CommandTextRenderer
 
             if (effect.Preview is { ValueKind: JsonValueKind.Object } annotated &&
                 annotated.TryGetProperty(ParagraphAnnotationViews.Items, out var items) &&
-                effect.Field.StartsWith("analysis/stTxtPara/", StringComparison.Ordinal))
+                effect.Field.StartsWith("analysis/stText/", StringComparison.Ordinal))
             {
                 AppendAnnotations(sb, items);
                 continue;

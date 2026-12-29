@@ -126,7 +126,7 @@ public static class ProposalDryRunner
                     batch.Complete();
                 }
             }
-            catch (ArgumentOutOfRangeException) when (TagBlocksClearException.Find(cache, segmentsBefore) is { } blocked)
+            catch (ArgumentOutOfRangeException failure) when (TagBlocksChangeException.Find(failure, cache, segmentsBefore) is { } blocked)
             {
                 throw blocked;
             }

@@ -23,34 +23,42 @@ public static class RemovedSegmentEffects
 
     /// <summary>One segment's text and work as they were before the operations.</summary>
     public sealed record Segment(Guid Id, string Text, IReadOnlyList<(int Ws, string Text)> FreeTranslation,
-        IReadOnlyList<(int Ws, string Text)> LiteralTranslation, IReadOnlyList<Guid> Notes, IReadOnlyList<(Guid Id, string Word)> Analyses);
+        IReadOnlyList<(int Ws, string Text)> LiteralTranslation, IReadOnlyList<Guid> Notes, IReadOnlyList<(Guid Id, string Word, int At)> Analyses);
 
-    /// <summary>One paragraph's segments, and the tags, chart cells and chart rows on them, before the operations.</summary>
-    public sealed record Paragraph(Guid Id, IReadOnlyList<Segment> Segments, IReadOnlyList<ParagraphAnnotations.Item> Annotations);
+    /// <summary>One paragraph as it was before the operations, with the StText it belongs to.</summary>
+    public sealed record Paragraph(Guid Id, Guid Text, string Contents, IReadOnlyList<Segment> Segments);
 
-    /// <summary>Each existing paragraph that <paramref name="proposal"/> may change.</summary>
-    public static IReadOnlyList<Paragraph> Read(LcmCache cache, Proposal proposal) =>
-        DeletedObjectFootprint.Roots(cache, proposal)
+    /// <summary>The paragraphs a Proposal may change, and everything that hangs on their texts.</summary>
+    public sealed record Snapshot(IReadOnlyList<Paragraph> Paragraphs, IReadOnlyList<ParagraphAnnotations.Text> Texts);
+
+    /// <summary>Reads each existing paragraph that <paramref name="proposal"/> may change, and its text's annotations.</summary>
+    public static Snapshot Read(LcmCache cache, Proposal proposal)
+    {
+        var paragraphs = DeletedObjectFootprint.Roots(cache, proposal)
             .SelectMany(OwnedGraphGuard.Members)
             .OfType<IStTxtPara>()
             .DistinctBy(paragraph => paragraph.Guid)
             .OrderBy(paragraph => paragraph.Guid)
-            .Select(paragraph => new Paragraph(paragraph.Guid, paragraph.SegmentsOS.Select(Capture).ToArray(),
-                ParagraphAnnotations.Read(paragraph)))
             .ToArray();
+        return new(paragraphs.Select(paragraph => new Paragraph(paragraph.Guid, paragraph.Owner.Guid,
+                paragraph.Contents?.Text ?? "", paragraph.SegmentsOS.Select(Capture).ToArray())).ToArray(),
+            paragraphs.Select(paragraph => paragraph.Owner).OfType<IStText>().DistinctBy(text => text.Guid)
+                .OrderBy(text => text.Guid).Select(text => ParagraphAnnotations.Read(cache, text)).ToArray());
+    }
 
-    /// <summary>Appends the effects for what each paragraph lost or changed since <paramref name="before"/>.</summary>
-    public static void Append(IReadOnlyList<Paragraph> before, LcmCache cache,
-        List<ExpectedEffect> effects)
+    /// <summary>Appends the effects for what the paragraphs and their texts lost or changed since <paramref name="before"/>.</summary>
+    public static void Append(Snapshot before, LcmCache cache, List<ExpectedEffect> effects)
     {
         var repository = cache.ServiceLocator.ObjectRepository;
-        foreach (var (paragraphId, segments, annotations) in before)
+        var choices = new Dictionary<Guid, List<ParagraphAnnotations.LostWords>>();
+        foreach (var (paragraphId, textId, _, segments) in before.Paragraphs)
         {
             var remaining = repository.TryGetObject(paragraphId, out var item) && item is IStTxtPara paragraph
                 ? paragraph.SegmentsOS.Select(Capture).ToArray()
                 : [];
             var removed = segments.Where(segment => !repository.IsValidObjectId(segment.Id)).ToArray();
-            ParagraphAnnotations.Append(cache, paragraphId, annotations, LostChoices(segments, remaining), effects);
+            if (!choices.TryGetValue(textId, out var lostWords)) choices[textId] = lostWords = [];
+            lostWords.AddRange(LostChoices(segments, remaining));
             if (removed.Length == 0) continue;
             var lost = Lost(segments, removed, remaining);
             var work = removed.Select((segment, index) => new
@@ -81,15 +89,21 @@ public static class RemovedSegmentEffects
                 new Dictionary<string, string> { ["warning"] = warning },
                 JsonSerializer.SerializeToElement(new { warning, code = DryRunWarningMarkers.RemovedSegmentWork })));
         }
+        foreach (var text in before.Texts)
+            ParagraphAnnotations.Append(cache, text, choices.GetValueOrDefault(text.Id) ?? [], effects);
     }
 
-    private static Segment Capture(ISegment segment) => new(segment.Guid, segment.BaselineText?.Text ?? "",
-        Alternatives(segment.FreeTranslation), Alternatives(segment.LiteralTranslation),
-        segment.NotesOS.Select(note => note.Guid).ToArray(),
-        Enumerable.Range(0, segment.AnalysesRS.Count)
-            .Where(index => segment.AnalysesRS[index] is IWfiAnalysis or IWfiGloss)
-            .Select(index => (segment.AnalysesRS[index].Guid, new AnalysisOccurrence(segment, index).BaselineText.Text))
-            .ToArray());
+    private static Segment Capture(ISegment segment)
+    {
+        var contents = segment.Paragraph.Contents?.Text ?? "";
+        return new(segment.Guid, segment.BaselineText?.Text ?? "",
+            Alternatives(segment.FreeTranslation), Alternatives(segment.LiteralTranslation),
+            segment.NotesOS.Select(note => note.Guid).ToArray(),
+            // One pass over the segment: reading each occurrence's text on its own parses the segment again.
+            segment.GetAnalysesAndOffsets().Where(item => item.Item1 is IWfiAnalysis or IWfiGloss)
+                .Select(item => (item.Item1.Guid, contents[item.Item2..item.Item3], item.Item2 - segment.BeginOffset))
+                .ToArray());
+    }
 
     private static IReadOnlyList<(int Ws, string Text)> Alternatives(IMultiAccessorBase value) =>
         value.AvailableWritingSystemIds.Order()
@@ -100,7 +114,7 @@ public static class RemovedSegmentEffects
     {
         var missing = before.SelectMany(segment => segment.Analyses).GroupBy(item => item.Id)
             .ToDictionary(group => group.Key, group => group.Count());
-        foreach (var (id, _) in remaining.SelectMany(segment => segment.Analyses))
+        foreach (var (id, _, _) in remaining.SelectMany(segment => segment.Analyses))
             if (missing.TryGetValue(id, out var count))
                 missing[id] = count - 1;
         return missing;
@@ -110,11 +124,12 @@ public static class RemovedSegmentEffects
     private static List<ParagraphAnnotations.LostWords> LostChoices(IReadOnlyList<Segment> before,
         IReadOnlyList<Segment> remaining) =>
         KeptLosses(before, remaining).GroupBy(item => item.Segment)
-            .Select(group => new ParagraphAnnotations.LostWords(group.Key.Id, group.Key.Text,
+            .Select(group => new ParagraphAnnotations.LostWords(group.Key.Id,
+                ParagraphAnnotations.Around(group.Key.Text, group.First().At, group.First().Word.Length),
                 string.Join(" ", group.Select(item => item.Word))))
             .ToList();
 
-    private static IEnumerable<(Segment Segment, Guid Id, string Word)> KeptLosses(IReadOnlyList<Segment> before,
+    private static IEnumerable<(Segment Segment, Guid Id, string Word, int At)> KeptLosses(IReadOnlyList<Segment> before,
         IReadOnlyList<Segment> remaining)
     {
         var missing = Missing(before, remaining);
@@ -123,13 +138,13 @@ public static class RemovedSegmentEffects
         {
             if (!after.TryGetValue(segment.Id, out var now)) continue;
             var still = now.Analyses.GroupBy(item => item.Id).ToDictionary(group => group.Key, group => group.Count());
-            foreach (var (id, word) in segment.Analyses)
+            foreach (var (id, word, at) in segment.Analyses)
             {
                 if (still.GetValueOrDefault(id) > 0) still[id]--;
                 else if (missing[id] > 0)
                 {
                     missing[id]--;
-                    yield return (segment, id, word);
+                    yield return (segment, id, word, at);
                 }
             }
         }
@@ -140,7 +155,7 @@ public static class RemovedSegmentEffects
         IReadOnlyList<Segment> remaining)
     {
         var missing = Missing(before, remaining);
-        foreach (var (_, id, _) in KeptLosses(before, remaining))
+        foreach (var (_, id, _, _) in KeptLosses(before, remaining))
             missing[id]--;
         var notes = remaining.SelectMany(segment => segment.Notes).ToHashSet();
         var free = Unmoved(before, removed, remaining, segment => segment.FreeTranslation);

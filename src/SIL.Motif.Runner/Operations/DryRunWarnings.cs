@@ -59,7 +59,7 @@ internal static class DryRunWarnings
         Dictionary<Guid, (Guid Entry, string Name)> formOwnersBefore, Dictionary<Guid, (List<Guid> Chain, List<Guid> Subtree)> reachBefore,
         Dictionary<(Guid Msa, string Side), MsaCategoryChangeWarnings.Before> categoryBefore,
         Dictionary<Guid, CompoundRuleDeleteWarnings.Before> compoundRulesBefore,
-        IReadOnlyList<RemovedSegmentEffects.Paragraph> segmentsBefore,
+        RemovedSegmentEffects.Snapshot segmentsBefore,
         List<ExpectedEffect> effects)
     {
         RemovedSegmentEffects.Append(segmentsBefore, cache, effects);
