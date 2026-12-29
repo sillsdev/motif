@@ -309,11 +309,32 @@ namespace SIL.TextEditing.Project
             {
                 var diff = RecordDiffer.Diff(baseRead.Document, file, Schema);
                 // A file that creates leaves out what FieldWorks assigns, so those omissions are not edits.
-                return diff.Changes.All(c => c.Kind == RecordChangeKind.Clear && c.Field == "homograph-number") && diff.Refusals.All(r => r.Kind == RecordRefusalKind.ComputedField
+                return diff.Changes.All(c => c.Kind == RecordChangeKind.Clear && c.Field == "homograph-number" || LeftToTheDefaultList(c, file)) && diff.Refusals.All(r => r.Kind == RecordRefusalKind.ComputedField
                     && r.Field.IndexOfAny(new[] { '.', '/', '[' }) < 0 && file.Data[r.Field] == null);
             }
             catch (ArgumentException) { return false; }
         }
+
+        /// <summary>True when <paramref name="change"/> only removes an item of a <c>show-complex-forms-in</c> the file leaves out, and the project
+        /// holds the list a new complex form gets without one: its components, or its primary lexemes for a derivation.</summary>
+        bool LeftToTheDefaultList(RecordChange change, RecordDocument file)
+        {
+            const string field = "show-complex-forms-in";
+            if (change.Kind != RecordChangeKind.RemoveReference || change.Field != field || change.ObjectGuid is not Guid guid) return false;
+            if (ObjectIn(file.Data, guid) is not { } written || written[field] != null) return false;
+            if (!_cache.ServiceLocator.ObjectRepository.TryGetObject(guid, out ICmObject found) || found is not ILexEntryRef link) return false;
+            bool derivation = link.ComplexEntryTypesRS.Any(type => type.Guid == LexEntryTypeTags.kguidLexTypDerivation);
+            var byDefault = derivation ? link.PrimaryLexemesRS : link.ComponentLexemesRS;
+            return new HashSet<ICmObject>(link.ShowComplexFormsInRS).SetEquals(byDefault);
+        }
+
+        static RecordObject? ObjectIn(RecordValue value, Guid guid) => value switch
+        {
+            RecordObject found when found.Guid == guid => found,
+            RecordObject other => other.Fields.Select(f => ObjectIn(f.Value, guid)).FirstOrDefault(o => o != null),
+            RecordList list => list.Items.Select(i => ObjectIn(i, guid)).FirstOrDefault(o => o != null),
+            _ => null,
+        };
 
         /// <summary>The objects the file <paramref name="saved"/> was read from would create, by GUID with their classes: for a file that plans a new record, the record and every object it owns; empty for any other file.
         /// A host collects these from every file of a batch before planning any, so one file may refer to another's new objects.</summary>

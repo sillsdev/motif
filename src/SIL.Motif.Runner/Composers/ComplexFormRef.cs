@@ -12,7 +12,7 @@ namespace SIL.Motif.Runner.Composers;
 /// <param name="Components">The entries or senses it is made of, at least one.</param>
 /// <param name="ComplexTypes">Types in the project's complex form types list; none is FieldWorks' "not applicable".</param>
 /// <param name="PrimaryLexemes">The components that are primary; null for none.</param>
-/// <param name="ShowComplexFormsIn">The components that list this complex form; null shows it under all of them (unless the type is a derivation).</param>
+/// <param name="ShowComplexFormsIn">The components that list this complex form; null shows it under all of them, or for a derivation under the primary ones.</param>
 /// <param name="HideMinorEntry">Hides the minor entry in dictionary views; false shows it.</param>
 public sealed record ComplexFormRefIntent(
     CanonicalId Entry,
@@ -25,7 +25,7 @@ public sealed record ComplexFormRefIntent(
 /// <summary>
 /// Stages the complex-form link of an entry as FieldWorks makes it: a LexEntryRef with RefType krtComplexForm and its complex form
 /// types (InsertEntryDlg.CreateNewEntryInternal, its m_fComplexForm branch), then each component added to ComponentLexemes with
-/// the primary lexemes and ShowComplexFormsIn the payload names; ShowComplexFormsIn defaults to the components in their order, and no primary is
+/// the primary lexemes and ShowComplexFormsIn the payload names; ShowComplexFormsIn defaults to the components in their order (for a derivation, to the primary lexemes), and no primary is
 /// chosen unless named, where the lexicon editor's coupling (EntrySequenceReferenceLauncher.AddNewObjectsToProperty) makes the first component primary.
 /// </summary>
 public static class ComplexFormRefComposer
