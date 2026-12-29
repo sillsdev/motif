@@ -66,6 +66,17 @@ public class CanonicalIdTests
     }
 
     [Fact]
+    public void APrefixedGuidWithoutHyphensKeepsItsPrefixAndNamesTheSameObject()
+    {
+        var guid = Guid.Parse(FixedVectorGuidText);
+
+        var id = CanonicalId.Parse("entry/" + guid.ToString("N"));
+
+        Assert.Equal("entry/", id.Prefix);
+        Assert.Equal(guid, id.ToGuid());
+    }
+
+    [Fact]
     public void APrefixedGuidKeepsItsPrefixAndNamesTheSameObject()
     {
         var id = CanonicalId.Parse("env:" + FixedVectorGuidText);
