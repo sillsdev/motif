@@ -663,6 +663,81 @@ public sealed class MarkedScreenSourceRealParserTests(PristineProjectFixture pri
         }
     }
 
+    [RealParserFact]
+    public void EveryWordAnEnvironmentRewriteChangesIsInTheSetAndTheClassesOtherUsersAreNot()
+    {
+        using var cache = pristine.NewScratch();
+        RealParserProject.PrepareForParsing(cache, "t", "a", "o", "i", "u", "n");
+        var ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
+        var vern = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
+        IReadOnlyList<OperationEnvelope> Apply(IReadOnlyList<OperationEnvelope> operations)
+        {
+            var proposal = new Proposal(new Dictionary<string, string> { ["lists"] = "1.0", ["lexical"] = "1.0", ["grammar"] = "1.0" },
+                CanonicalId.Mint(), null, operations);
+            ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "screen", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
+            return operations;
+        }
+        CanonicalId Created(IReadOnlyList<OperationEnvelope> operations, string kind) =>
+            Apply(operations).First(operation => operation.Kind == kind).EntityId!.Value;
+        CanonicalId Phoneme(string letter) => CanonicalId.FromGuid(cache.LangProject.PhonologicalDataOA.PhonemeSetsOS[0].PhonemesOC
+            .First(phoneme => phoneme.Name.get_String(cache.DefaultVernWs).Text == letter).Guid);
+        CanonicalId Class(string abbreviation, string letter) => Created(AuthorNaturalClassComposer.Build(cache,
+            new AuthorNaturalClassIntent(abbreviation, abbreviation, [Phoneme(letter)])), PhPhonDataNaturalClassesOperationKinds.Create);
+        var vowel = Class("V", "a");
+        var nasal = Class("N", "n");
+        CanonicalId Environment(string name, CanonicalId naturalClass) => Created(AuthorEnvironmentComposer.Build(cache,
+            new AuthorEnvironmentIntent(name, [new EnvironmentContext(NaturalClass: naturalClass)], [])), PhPhonDataEnvironmentsOperationKinds.Create);
+        var rewritten = Environment("rewritten", vowel);
+        var untouched = Environment("untouched", vowel);
+        var verb = Created(AuthorPartOfSpeechComposer.Build(cache, new AuthorPartOfSpeechIntent("Verb", ws, "V")),
+            CmPossibilityListPossibilitiesOperationKinds.Create);
+        var slot = Created(AuthorAffixSlotComposer.Build(cache, new AuthorAffixSlotIntent(verb, "PAST", ws, true)),
+            PartOfSpeechAffixSlotsOperationKinds.Create);
+        Apply(AuthorAffixTemplateComposer.Build(cache, new AuthorAffixTemplateIntent(verb, "T", ws, [], [slot], true)));
+        void Entry(string form, Guid morphType, LexicalEntryMsa msa, params CanonicalId[] environments) =>
+            Apply(AuthorLexicalEntryComposer.Build(cache, new AuthorLexicalEntryIntent(form, vern, CanonicalId.FromGuid(morphType), form, ws,
+                msa, Environments: environments.Length == 0 ? null : environments)));
+        var stem = new LexicalEntryMsa(LexicalEntryMsaKind.Stem, verb);
+        var suffix = new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, verb, Slots: [slot]);
+        Entry("ta", MoMorphTypeTags.kguidMorphStem, stem);
+        Entry("tan", MoMorphTypeTags.kguidMorphStem, stem);
+        Entry("i", MoMorphTypeTags.kguidMorphSuffix, suffix, rewritten);
+        // The other user of the vowel class, which no change here touches.
+        Entry("u", MoMorphTypeTags.kguidMorphSuffix, suffix, untouched);
+        new FwDataProjectLoader().SavePrivate(cache);
+
+        var beforeCopy = MachineScope.Scratch("SIL.Motif.MarkedScreen", Guid.NewGuid().ToString("N"));
+        try
+        {
+            CopyDirectory(Path.GetDirectoryName(cache.ProjectId.Path)!, beforeCopy);
+            var baseline = Path.Combine(beforeCopy, Path.GetFileName(cache.ProjectId.Path));
+            var environment = cache.ServiceLocator.GetInstance<IPhEnvironmentRepository>().GetObject(rewritten.ToGuid());
+            var operations = Apply(EditEnvironmentComposer.Build(cache, new EditEnvironmentIntent(rewritten,
+                environment.StringRepresentation.Text, [new EnvironmentContext(NaturalClass: nasal)], [])));
+            new FwDataProjectLoader().SavePrivate(cache);
+            var after = cache.ProjectId.Path;
+            using var before = new FwDataProjectLoader().LoadScratchCopy(baseline);
+            var marks = AffectedMarks.Compute(operations, before, cache);
+
+            using var invoker = new PanGlossInvoker(PanGlossExecutableLocator());
+            string[] words = ["ta", "tan", "tai", "tani", "tau", "tanu"];
+            var answered = new MarkedScreenSource(invoker).Screen(new MarkedScreenInput(baseline, after, marks, words, null), _ => { }, default);
+            var set = AffectedSet.Compute(AffectedSet.Universe(words, []), marks, answered).Rows.Select(row => row.Form).ToHashSet();
+
+            string Readings(string path, string word) =>
+                string.Join("\n", Analyses(invoker, path, word).Select(analysis => JsonSerializer.Serialize(analysis)).Order(StringComparer.Ordinal));
+            var changed = words.Where(word => Readings(baseline, word) != Readings(after, word)).ToArray();
+            Assert.Null(answered.WholeCorpusReason);
+            Assert.Equal(["tai", "tani"], changed);
+            Assert.Subset(set, changed.ToHashSet());
+            Assert.Empty(set.Intersect(["tau", "tanu"]));
+        }
+        finally
+        {
+            if (Directory.Exists(beforeCopy)) Directory.Delete(beforeCopy, recursive: true);
+        }
+    }
+
     public enum SlotChange
     {
         FirstAffix,

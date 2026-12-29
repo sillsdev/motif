@@ -170,6 +170,99 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
         Assert.Equal(Sorted(("environment", environment.Guid.ToString("D"), false)), Flat(marks.Query!.Before));
     }
 
+    // An unchanged object stays in a query when it is the only route to changed words.
+    [Fact]
+    public void AnAddedProhibitionMarksItsUnchangedStems()
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        IMoMorphAdhocProhib prohibition = null!;
+        Edit(after, () =>
+        {
+            prohibition = after.ServiceLocator.GetInstance<IMoMorphAdhocProhibFactory>().Create();
+            after.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC.Add(prohibition);
+            prohibition.FirstMorphemeRA = StemMsa(after, pristine.Seed.FirstEntryId);
+            prohibition.RestOfMorphsRS.Add(StemMsa(after, pristine.Seed.SecondEntryId));
+        });
+
+        var marks = Single(AffectedMarks.Compute([Op("grammar/moMorphData/createAdhocProhibition",
+            after.LangProject.MorphologicalDataOA.Guid, prohibition.Guid)], before, after));
+
+        var (first, second) = (pristine.Seed.FirstEntryId.ToString("D"), pristine.Seed.SecondEntryId.ToString("D"));
+        Assert.Equal(Sorted(("root", first, false), ("root", second, false)), Flat(marks.Query!.After));
+    }
+
+    [Fact]
+    public void AnEnvironmentListEditKeepsTheEnvironmentThatIsTheSameOnBothSides()
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        var (kept, shared) = (Guid.NewGuid(), Guid.NewGuid());
+        foreach (var cache in new[] { before, after })
+            Edit(cache, () =>
+            {
+                FirstLexeme(cache).PhoneEnvRC.Add(NewEnvironment(cache, kept));
+                NewEnvironment(cache, shared);
+            });
+        Edit(after, () => FirstLexeme(after).PhoneEnvRC.Add(
+            after.ServiceLocator.GetInstance<IPhEnvironmentRepository>().GetObject(shared)));
+
+        var marks = EnvironmentListEdit(before, after, "addRefPhoneEnv", shared);
+
+        Assert.Equal(Sorted(("environment", shared.ToString("D"), false)), Flat(marks.Query!.After));
+    }
+
+    private OperationMarks EnvironmentEditNamingAClass(Action<LcmCache, IPhNCSegments> changeAfter)
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        var (classId, environmentId) = (Guid.NewGuid(), Guid.NewGuid());
+        foreach (var cache in new[] { before, after })
+            Edit(cache, () =>
+            {
+                var naturalClass = cache.ServiceLocator.GetInstance<IPhNCSegmentsFactory>().Create(classId);
+                cache.LangProject.PhonologicalDataOA.NaturalClassesOS.Add(naturalClass);
+                naturalClass.Abbreviation.SetAnalysisDefaultWritingSystem("V");
+                FirstLexeme(cache).PhoneEnvRC.Add(NewEnvironment(cache, environmentId));
+            });
+        Edit(after, () => changeAfter(after, after.ServiceLocator.GetInstance<IPhNCSegmentsRepository>().GetObject(classId)));
+
+        return Single(AffectedMarks.Compute([Op("grammar/phEnvironment/setStringRepresentation", environmentId,
+            after: new { text = "/ _ [V]", right = new[] { new { naturalClass = Id(classId) } } })], before, after));
+    }
+
+    [Fact]
+    public void AnEnvironmentEditLeavesOutTheUnchangedNaturalClassItNames()
+    {
+        var marks = EnvironmentEditNamingAClass((_, _) => { });
+
+        Assert.Equal(["environment"], marks.Query!.Before.Concat(marks.Query.After).Select(item => item.Kind).Distinct());
+    }
+
+    [Fact]
+    public void AnEnvironmentEditKeepsTheNaturalClassWhoseLabelChanged()
+    {
+        var marks = EnvironmentEditNamingAClass((_, naturalClass) => naturalClass.Abbreviation.SetAnalysisDefaultWritingSystem("W"));
+
+        Assert.Contains(marks.Query!.After, item => item.Kind == "natural-class");
+    }
+
+    [Fact]
+    public void AnEnvironmentEditKeepsTheNaturalClassWhoseMembersChanged()
+    {
+        var marks = EnvironmentEditNamingAClass((cache, naturalClass) =>
+        {
+            var services = cache.ServiceLocator;
+            var phonemes = services.GetInstance<IPhPhonemeSetFactory>().Create();
+            cache.LangProject.PhonologicalDataOA.PhonemeSetsOS.Add(phonemes);
+            var phoneme = services.GetInstance<IPhPhonemeFactory>().Create();
+            phonemes.PhonemesOC.Add(phoneme);
+            naturalClass.SegmentsRC.Add(phoneme);
+        });
+
+        Assert.Contains(marks.Query!.After, item => item.Kind == "natural-class");
+    }
+
     private IMoStemAllomorph FirstLexeme(LcmCache cache) =>
         (IMoStemAllomorph)cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId).LexemeFormOA;
 
@@ -1045,6 +1138,8 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
 
         var query = marks.Query!;
         Assert.Equal(marksTemplate, query.Before.Concat(query.After).Any(item => item.Kind == "template" && item.Id == templateId.ToString("D")));
+        // The template is the same on both sides, yet it is the only route to the words a slot's first affix adds.
+        if (marksTemplate) Assert.Contains(query.After, item => item.Kind == "template" && item.Id == templateId.ToString("D"));
     }
 
     [Fact]
