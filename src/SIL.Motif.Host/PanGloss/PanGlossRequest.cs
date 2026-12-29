@@ -129,6 +129,9 @@ public abstract record PanGlossRequest
         /// <summary>Called about once a second while the parser runs, with the run's folder, until it answers false.</summary>
         internal Func<string, bool>? WhileRunning { get; init; }
 
+        /// <summary>Where <see cref="WhileRunning"/> is called from, when not on the job's own lane.</summary>
+        internal Timing.ITimingLane? WatchLane { get; init; }
+
         /// <summary>Receives <see cref="ResumeKey"/> once it is known.</summary>
         internal Action<string>? OnResumeKey { get; init; }
 

@@ -61,6 +61,7 @@ public sealed partial class PanGlossInvoker
             var attempt = batch with
             {
                 LaneBound = stop.Token,
+                WatchLane = TurnLane,
                 WordsFor = inputs =>
                 {
                     if (finished is null || inputs is null || inputs != started)
