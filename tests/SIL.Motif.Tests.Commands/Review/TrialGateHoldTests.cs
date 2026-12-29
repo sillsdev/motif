@@ -860,7 +860,7 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
     {
         var report = ReportOf([Word("Alpha", [], []) with { Lowercase = ([1, 2], []) }], Gold("Alpha"));
 
-        Assert.Equal(["Alpha"], report.Report.Losses!.Words);
+        Assert.Equal(["Alpha"], report.Report.Losses!.NewNoParseWords);
     }
 
     [Theory]
@@ -894,7 +894,7 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
 
         var losses = ReadHeld(fixture.Project, proposal).Report.Losses!;
 
-        Assert.Equal(merged ? [] : ["w"], losses.ApprovedWords);
+        Assert.Equal(merged ? [] : ["w"], losses.NewApprovedLossWords);
     }
 
     [Fact]
