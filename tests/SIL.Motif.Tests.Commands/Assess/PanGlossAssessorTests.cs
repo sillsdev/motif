@@ -210,7 +210,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         var assessor = new PanGlossAssessor(_paths, invoker);
 
         var failure = await Assert.ThrowsAsync<AssessorUnavailableException>(() => assessor.ProduceAsync(
-            new AssessmentScope.Words(["slow"], [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(700), 123),
+            new AssessmentScope.Words(["slow"], [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(700), 123) { SecondPass = LongerTime },
             _candidate, CancellationToken.None));
 
         Assert.Equal(memory ? JobFailureCategory.OutOfMemory : JobFailureCategory.ParserKilled,
@@ -239,7 +239,7 @@ public sealed class PanGlossAssessorTests : IDisposable
 
         var produced = await assessor.ProduceAsync(
             new AssessmentScope.Words(["slow", "quick"], [AssessmentKind.Coverage],
-                TimeSpan.FromMilliseconds(700), 123),
+                TimeSpan.FromMilliseconds(700), 123) { SecondPass = LongerTime },
             _candidate, CancellationToken.None);
 
         var timing = Assert.Single(produced, item => item.Kind == AssessmentKind.Coverage);
@@ -268,6 +268,8 @@ public sealed class PanGlossAssessorTests : IDisposable
         Assert.DoesNotContain("TIMEOUT", File.ReadAllText(evidence.TsvPath!));
         Assert.Equal(["batch", "batch"], FakeParser.Invocations(parser).Where(command => command == "batch"));
     }
+
+    private static readonly TrialLimits LongerTime = new(TimeSpan.FromSeconds(7), 123);
 
     private static readonly TrialLimits RaisedLimits = new(null, ParserWorkLimit.Unbounded);
 
@@ -472,7 +474,7 @@ public sealed class PanGlossAssessorTests : IDisposable
 
         var produced = await assessor.ProduceAsync(
             new AssessmentScope.Words(["runaway", "slow", "capped", "memory"], [AssessmentKind.Coverage],
-                TimeSpan.FromMilliseconds(700), 123), _candidate, CancellationToken.None);
+                TimeSpan.FromMilliseconds(700), 123) { SecondPass = LongerTime }, _candidate, CancellationToken.None);
 
         var evidence = Assert.IsType<BatchInvocationEvidence>(produced.Single().Invocation);
         var analysis = Assert.IsType<AssessmentRaw.Batch>(produced.Single().Raw).Analysis;
@@ -485,7 +487,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         Assert.True(analysis.Words[3].Morphology!.Capped);
         Assert.Equal(2, analysis.Capped);
         var retry = Assert.IsType<StoppedWordRetry>(evidence.StoppedWordRetry);
-        Assert.Equal((2, 2, 1, 1), (retry.Stopped, retry.Retried, retry.Recovered, retry.StillStopped));
+        Assert.Equal((3, 3, 1, 2), (retry.Stopped, retry.Retried, retry.Recovered, retry.StillStopped));
         Assert.Contains("0\trunaway\t700\t700\tstill-stopped", retry.Words);
         Assert.Equal(2, FakeParser.Invocations(parser).Count(command => command == "batch"));
     }
@@ -507,7 +509,7 @@ public sealed class PanGlossAssessorTests : IDisposable
 
         var produced = await assessor.ProduceAsync(
             new AssessmentScope.Words(["slow", "quick"], [AssessmentKind.Coverage],
-                TimeSpan.FromMilliseconds(700), 123),
+                TimeSpan.FromMilliseconds(700), 123) { SecondPass = LongerTime },
             _candidate, CancellationToken.None);
 
         var timing = Assert.Single(produced, item => item.Kind == AssessmentKind.Coverage);
@@ -548,7 +550,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         var assessor = new PanGlossAssessor(_paths, new FailingRetryInvoker(invoker, failure));
 
         var produced = await assessor.ProduceAsync(
-            new AssessmentScope.Words(["slow"], [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(700), 123),
+            new AssessmentScope.Words(["slow"], [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(700), 123) { SecondPass = LongerTime },
             _candidate, CancellationToken.None);
 
         var evidence = Assert.IsType<BatchInvocationEvidence>(produced.Single().Invocation);
@@ -575,42 +577,33 @@ public sealed class PanGlossAssessorTests : IDisposable
         var assessor = new PanGlossAssessor(_paths, new FailingRetryInvoker(invoker, "busy"));
 
         var busy = await Assert.ThrowsAsync<AssessorUnavailableException>(() => assessor.ProduceAsync(
-            new AssessmentScope.Words(["slow"], [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(700), 123),
+            new AssessmentScope.Words(["slow"], [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(700), 123) { SecondPass = LongerTime },
             _candidate, CancellationToken.None));
 
         Assert.Equal("The slots stayed busy.", busy.SlotsBusyDetail);
     }
 
     [Fact]
-    public async Task OnlyTheFirstFiftyStoppedWordsAreRetriedSeriallyAndTheRestAreRecorded()
+    public async Task FrozenLimitsWithNoSecondPassMeasureNoStoppedWordAgain()
     {
-        var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "cap-parser"));
-        var words = Enumerable.Range(0, 60).Select(i => "w" + i).ToArray();
+        var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "no-second-pass-parser"));
         FakeParser.BehaveBesideExecutable(parser, new
         {
-            words = words.Select(word => new { word, outcome = "timed-out", recoversAtTimeoutMs = 5000 }).ToArray(),
+            words = new object[] { new { word = "slow", outcome = "timed-out", recoversAtTimeoutMs = 5000 } },
         });
         using var invoker = RealFakeInvoker(parser);
-        var capture = new FailingRetryInvoker(invoker, "none");
-        var assessor = new PanGlossAssessor(_paths, capture);
+        var assessor = new PanGlossAssessor(_paths, invoker);
 
         var produced = await assessor.ProduceAsync(
-            new AssessmentScope.Words(words, [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(700), 123),
+            new AssessmentScope.Words(["slow"], [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(700), 123),
             _candidate, CancellationToken.None);
 
-        var retry = Assert.IsType<StoppedWordRetry>(
-            Assert.IsType<BatchInvocationEvidence>(produced.Single().Invocation).StoppedWordRetry);
-        Assert.Equal((60, 50, 50, 0, 10), (retry.Stopped, retry.Retried, retry.Recovered, retry.StillStopped, retry.NotRetried));
-        Assert.Equal(10, retry.Words.Split('\n').Count(line => line.EndsWith("not-retried", StringComparison.Ordinal)));
-        Assert.Equal(1, capture.RetryThreads);
-        var analysis = Assert.IsType<AssessmentRaw.Batch>(produced.Single().Raw).Analysis;
-        Assert.Equal(10, analysis.TimedOut);
+        Assert.Null(Assert.IsType<BatchInvocationEvidence>(produced.Single().Invocation).StoppedWordRetry);
+        Assert.Equal(["batch"], FakeParser.Invocations(parser).Where(command => command == "batch"));
     }
 
     private sealed class FailingRetryInvoker(IPanGlossInvoker inner, string failure) : IPanGlossInvoker
     {
-        public int? RetryThreads { get; private set; }
-
         public async Task<PanGlossOutcome> RunAsync(PanGlossRequest request, string label,
             CancellationToken cancellationToken, TimeSpan? wallClockCap = null)
         {
@@ -621,7 +614,6 @@ public sealed class PanGlossAssessorTests : IDisposable
             if (failure == "mismatch" && request is PanGlossRequest.Batch batch)
                 request = batch with { Words = ["other"] };
             var outcome = await inner.RunAsync(request, label, cancellationToken, wallClockCap);
-            RetryThreads = (outcome as PanGlossOutcome.Completed)?.BatchEvidence?.Threads;
             if (failure == "empty" && outcome is PanGlossOutcome.Completed done)
             {
                 File.WriteAllText(done.BatchEvidence!.TsvPath!, string.Empty);
@@ -941,7 +933,7 @@ public sealed class PanGlossAssessorTests : IDisposable
 
         var exception = await Assert.ThrowsAsync<AssessorUnavailableException>(() => assessor.ProduceAsync(
             new AssessmentScope.Words(["slow"], [AssessmentKind.Coverage],
-                TimeSpan.FromMilliseconds(500), 123), _candidate, CancellationToken.None));
+                TimeSpan.FromMilliseconds(500), 123) { SecondPass = LongerTime }, _candidate, CancellationToken.None));
 
         Assert.Contains("1 word", exception.Message);
         Assert.Contains("--max-words all", exception.Message);

@@ -1069,14 +1069,24 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
     }
 
     [Fact]
-    public void AnExplicitUnboundedSecondPassLimitHasNoTimeNet()
+    public void AnUnboundedSecondPassLimitStillHasATimeNet()
     {
         File.WriteAllText(Path.ChangeExtension(FwDataPath, ".motif.toml"), "[parser]\nsecond-pass-work-limit = unbounded\n");
 
         var (_, trial) = RunPair(NewRequest());
 
         Assert.True(trial.Limits!.SecondPass!.PerWordParserWorkLimit.IsUnbounded);
-        Assert.Null(trial.Limits.SecondPass.PerWordLimit);
+        Assert.NotNull(trial.Limits.SecondPass.PerWordLimit);
+    }
+
+    [Fact]
+    public void ASavedTimeLimitHoldsInBothPassesOfATrial()
+    {
+        SaveDefault(SelectionLimitPolicy.Explicit(new ParserWorkLimit(5000), 2500));
+
+        var (_, trial) = RunPair(NewRequest());
+
+        Assert.Equal(TimeSpan.FromMilliseconds(2500), trial.Limits!.SecondPass!.PerWordLimit);
     }
 
     [Fact]
