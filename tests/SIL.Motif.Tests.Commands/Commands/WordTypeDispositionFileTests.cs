@@ -247,4 +247,24 @@ public sealed class WordTypeDispositionFileTests
         Assert.Contains("20 MB", big.Refusal.Message, StringComparison.Ordinal);
         Assert.Null(Standing("w0"));
     }
+
+    [Fact]
+    public void AnAgentFileRefusesChangingOrExtendingAPersonsStandingDisposition()
+    {
+        Disposed(Write("seed.tsv", Lines("form\tcategory\tevidence", "okay\tother-language\tquoted")));
+        var draft = NewDraft();
+        var path = Write("agent.tsv", Lines(
+            "form\tcategory\tevidence",
+            "okay\tabbreviation\tshort",
+            "etc\tnumeral\tcount"));
+
+        var outcome = WordTypeDispositionCommands.RecordFromFile(new DisposeFromFileRequest(
+            _project, "1.0", path, Replace: true, AllRows: true, RecordedBy: "Motif assistant", DraftName: draft),
+            TestActors.Mcp);
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Equal((1, 1), (outcome.Value!.Added, outcome.Value.Refused));
+        Assert.Equal("contradicts", outcome.Value.Results.Single(row => row.Form == "okay").Result);
+        Assert.Equal(RefusalCodes.DispositionContradiction, Assert.Single(outcome.Value.Refusals).Code);
+    }
 }

@@ -145,37 +145,93 @@ public static partial class ProposalCommands
                 by = _by, change = intent.Change, group = intent.Group, answer = intent.Decision ?? AnswerRecord.Promote,
             });
             return new ComposeStep(EditAnalysisDecisionVerb, "AnswerChange",
-                (cache, _) => (authored, [.. selected.Value.SelectMany(change => AnswerComposer.Build(cache, change, intent, assistant,
-                    item => StoredOpinion(item, CorpusWordOpinionAgents.Person), item => StoredOpinion(item, CorpusWordOpinionAgents.Assistant), null, PendingCorrection,
-                    item => StandingDisposition(cache, item), PersonApprovesAny,
-                    (item, intended, rationale) => StageMisspelled(cache, item, intended, rationale)).Operations)]),
-                ReplacePrevious: (_, operation) => selected.Value.Any(change => AnswerOperations.ReplacedBy(operation, change.Id, _by)),
+                (cache, _) =>
+                {
+                    var built = selected.Value.Select(change => AnswerComposer.Build(cache, change, intent, assistant,
+                        item => StoredOpinion(item, CorpusWordOpinionAgents.Person),
+                        item => StoredOpinion(item, CorpusWordOpinionAgents.Assistant),
+                        null, PendingCorrection, item => StandingDisposition(cache, item), PersonApprovesAny,
+                        deferSpellingStatus: true)).ToArray();
+                    var operations = built.SelectMany(answer => answer.Operations).ToList();
+                    var misspelled = built.Select(answer => answer.Misspelled).OfType<PendingMisspelled>().ToArray();
+                    if (misspelled.Length > 0) operations.AddRange(StageMisspelled(cache, misspelled));
+                    return (authored, operations);
+                },
+                ReplacePrevious: (_, operation) => ShouldReplace(operation, selected.Value),
                 Authored: authored, Independent: true,
                 // An answer records an opinion on a question and changes no grammar, so it cites no Guide section.
                 CitesGuide: false);
+        }
+
+        // Keeps a shared creation when another unreplaced operation depends on it.
+        private bool ShouldReplace(OperationEnvelope operation, IReadOnlyList<TrialChange> changes)
+        {
+            if (!changes.Any(change => AnswerOperations.ReplacedBy(operation, change.Id, _by))) return false;
+            if (operation.Kind is not (LangProjectTextsOperationKinds.Create or LangProjectWordformsOperationKinds.Create))
+                return true;
+            var id = operation.OperationId;
+            return !DraftOperations().Any(other =>
+                other.OperationId != id &&
+                other.DependsOn.Any(dep => dep.OperationId == id) &&
+                !changes.Any(change => AnswerOperations.ReplacedBy(other, change.Id, _by)));
         }
 
         // The word's standing disposition in the project, read once per cache instance.
         private ProjectDisposition? StandingDisposition(LcmCache cache, TrialChange change) =>
             _dispositions.GetValue(cache, ProjectDispositions.Read).GetValueOrDefault(WordTypeKey.Of(change.Word));
 
-        // Stages a misspelled Answer as a paragraph in Motif · Decisions · project.
-        private IReadOnlyList<OperationEnvelope> StageMisspelled(LcmCache cache, TrialChange change, string? intended,
-            string? rationale)
+        // Batches misspelled Answers into one intent; marks per-Answer ops and leaves shared ones unmarked.
+        private IReadOnlyList<OperationEnvelope> StageMisspelled(LcmCache cache,
+            IReadOnlyList<PendingMisspelled> misspelled)
         {
             using var spare = new ComposingScratch(project.FullFwDataPath);
             var ws = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
-            var reason = rationale ?? $"Answer recorded in Proposal {_trial.Value.ProposalId}.";
-            var decision = new MotifDecision(DerivedIdentity.Derive("answer-decision", change.Id, _by).Value,
-                change.Word, MotifTagKind.Misspelled, assistant, DateTimeOffset.UtcNow,
-                IntendedForm: intended, Reason: reason, Source: "project");
+            var tag = cache.ServiceLocator.WritingSystemManager.Get(cache.WritingSystemFactory.GetWsFromStr(ws)).Id;
+            var vernacular = cache.WritingSystemFactory.GetWsFromStr(ws);
+            var wordforms = cache.ServiceLocator.GetInstance<IWfiWordformRepository>();
+            var unique = misspelled.GroupBy(item => WordTypeKey.Of(item.Change.Word), StringComparer.Ordinal)
+                .Select(group => group.First()).ToArray();
+            var decisions = unique.Select(item =>
+            {
+                var reason = item.Rationale ?? $"Answer recorded in Proposal {_trial.Value.ProposalId}.";
+                return new MotifDecision(DerivedIdentity.Derive("answer-decision", item.Change.Id, _by).Value,
+                    item.Change.Word, MotifTagKind.Misspelled, assistant, DateTimeOffset.UtcNow,
+                    IntendedForm: item.Intended, Reason: reason, Source: "project");
+            }).ToArray();
             var plan = spare.After([], scratch => MotifDecisionComposer.Build(cache, scratch,
-                new MotifDecisionIntent("project", ws, [decision],
+                new MotifDecisionIntent("project", ws, decisions,
                     WrittenBefore: _applied.Value.Written, NotesBefore: _applied.Value.Notes)));
             if (plan.OutsideGenre is { } text)
                 throw new AnswerRefusal(RefusalCodes.TextMotifGenreMissing, FailureReason.Refused,
                     $"Decisions Text {text.Value} is no longer in the Genre \"{MotifGenre.Name}\", so nothing was staged.");
-            return plan.Operations;
+            var markerByWordform = new Dictionary<CanonicalId, JsonElement>(CanonicalId.ByGuid);
+            foreach (var item in unique)
+            {
+                var form = DecisionStanding.Clean(item.Change.Word);
+                var id = wordforms.TryGetObject(SIL.LCModel.Core.Text.TsStringUtils.MakeString(form, vernacular), out var found)
+                    ? CanonicalId.FromGuid(found.Guid)
+                    : AuthorWordformComposer.IdentityOf(tag, form);
+                markerByWordform[id] = item.Marker;
+            }
+            var single = unique.Length == 1 ? unique[0].Marker : (JsonElement?)null;
+            return [.. plan.Operations.Select(operation =>
+            {
+                if (operation.Kind == WfiWordformSpellingStatusOperationKinds.SetSpellingStatus &&
+                    operation.Target is { } target && markerByWordform.TryGetValue(target, out var wordMarker))
+                    return AnswerComposer.Marked(operation, wordMarker);
+                if (single is { } marker && operation.Kind is LangProjectTextsOperationKinds.Create
+                        or LangProjectTextsAppendOperationKinds.Append or LangProjectTextsTagOperationKinds.Add
+                        or LangProjectWordformsOperationKinds.Create)
+                    return AnswerComposer.Marked(operation, marker);
+                return operation;
+            })];
+        }
+
+        private IReadOnlyList<OperationEnvelope> DraftOperations()
+        {
+            var record = new ProposalRepository(database).GetDraft(draftName);
+            if (record.ProposalJson is not { } json) return [];
+            return ProposalJsonParser.Parse(BuildProposalJson(DeserializeDraft(json))).Operations;
         }
 
         // Whether a person approves any Reading of the word: in the Motif store or an unapplied Answer of this Draft.

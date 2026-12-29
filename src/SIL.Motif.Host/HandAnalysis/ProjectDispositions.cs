@@ -112,19 +112,21 @@ public static class ProjectDispositions
             if (winners is not null && winner is not null) winners[key] = winner;
             if (winner?.Disposition is { } standing) result[key] = standing;
         }
-        var clearedBySpelling = Spelling(cache, result, withHistory);
+        var (clearedBySpelling, overriddenBySpelling) = Spelling(cache, result, people, withHistory);
         if (!withHistory) return new(result, new Dictionary<string, IReadOnlyList<EndedWordTypeDisposition>>());
 
         var history = new Dictionary<string, IReadOnlyList<EndedWordTypeDisposition>>(StringComparer.Ordinal);
         foreach (var (key, list) in notes!)
         {
-            var ended = BuildHistory(list, winners![key], clearedBySpelling?.Contains(key) == true);
+            var ended = BuildHistory(list, winners![key], clearedBySpelling?.Contains(key) == true,
+                overriddenBySpelling?.Contains(key) == true);
             if (ended.Count > 0) history[key] = ended;
         }
         return new(result, history);
     }
 
-    private static List<EndedWordTypeDisposition> BuildHistory(List<Said> notes, Said winner, bool clearedBySpelling)
+    private static List<EndedWordTypeDisposition> BuildHistory(List<Said> notes, Said winner,
+        bool clearedBySpelling, bool overriddenBySpelling)
     {
         var ended = new List<(long When, int Order, EndedWordTypeDisposition Item)>();
         var personWinner = notes.Where(note => !note.ByAgent).MaxBy(note => (note.When, note.Order));
@@ -137,6 +139,9 @@ public static class ProjectDispositions
                 if (clearedBySpelling)
                     ended.Add((long.MaxValue, int.MaxValue, new(disposition.ToWire(), "cleared", "", PersonName,
                         "Marked correct in FieldWorks.")));
+                else if (overriddenBySpelling)
+                    ended.Add((long.MaxValue, int.MaxValue, new(disposition.ToWire(), "replaced", "", PersonName,
+                        "Marked incorrect in FieldWorks.")));
                 continue;
             }
             var (kind, by, at, reason) = EndOf(note, winner, personWinner, agentWinner);
@@ -158,11 +163,13 @@ public static class ProjectDispositions
         return ("replaced", winner.ByAgent ? AgentName : PersonName, winner.WhenText, null);
     }
 
-    // A person's mark in FieldWorks: incorrect is a misspelling, and correct takes one back.
-    private static HashSet<string>? Spelling(LcmCache cache, Dictionary<string, ProjectDisposition> result, bool trackCleared)
+    // A person's FieldWorks mark: incorrect outranks an agent's Note; correct clears a misspelling.
+    private static (HashSet<string>? Cleared, HashSet<string>? Overridden) Spelling(LcmCache cache,
+        Dictionary<string, ProjectDisposition> result, Dictionary<string, Said> people, bool trackHistory)
     {
         var misspelling = DispositionCategories.Wire(DispositionCategory.Misspelling);
-        HashSet<string>? cleared = trackCleared ? new HashSet<string>(StringComparer.Ordinal) : null;
+        HashSet<string>? cleared = trackHistory ? new HashSet<string>(StringComparer.Ordinal) : null;
+        HashSet<string>? overridden = trackHistory ? new HashSet<string>(StringComparer.Ordinal) : null;
         foreach (var wordform in cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances())
         {
             var status = wordform.SpellingStatus;
@@ -172,7 +179,14 @@ public static class ProjectDispositions
                 if (wordform.Form.get_String(ws)?.Text is not { Length: > 0 } text) continue;
                 var key = WordTypeKey.Of(text);
                 if (status == (int)SpellingStatusStates.incorrect)
-                    result.TryAdd(key, new(key, text, misspelling, "Marked incorrect in FieldWorks.", null, false));
+                {
+                    if (people.ContainsKey(key)) continue;
+                    if (!result.TryGetValue(key, out var existing) || existing.ByAgent)
+                    {
+                        if (existing is not null) overridden?.Add(key);
+                        result[key] = new(key, text, misspelling, "Marked incorrect in FieldWorks.", null, false);
+                    }
+                }
                 else if (result.GetValueOrDefault(key)?.Category == misspelling)
                 {
                     result.Remove(key);
@@ -180,7 +194,7 @@ public static class ProjectDispositions
                 }
             }
         }
-        return cleared;
+        return (cleared, overridden);
     }
 
     private static DispositionCategory? CategoryOf(string? decision) =>

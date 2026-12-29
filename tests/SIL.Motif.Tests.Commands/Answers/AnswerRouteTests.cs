@@ -582,6 +582,65 @@ public sealed class AnswerRouteTests(
         Assert.Contains("the corpus spells it kitu", note, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ReplacingAMisspelledAnswerInTheSameDraftRemovesItsParagraphTagAndSpellingOps()
+    {
+        var (_, draft) = Setup();
+        var first = Route("compose", draft, Intent("misspelled"), autonomous: false);
+        Assert.True(first.Succeeded, first.Refusal?.Message);
+        Assert.Contains(Envelope(draft).Operations, op => op.Kind == SIL.Motif.Runner.Operations.LangProjectTextsOperationKinds.Create);
+        Assert.Contains(Envelope(draft).Operations, op => op.Kind == SIL.Motif.Runner.Operations.LangProjectTextsTagOperationKinds.Add);
+        Assert.Contains(Envelope(draft).Operations, op => op.Kind == SIL.Motif.Runner.Operations.WfiWordformSpellingStatusOperationKinds.SetSpellingStatus);
+
+        var replaced = Route("compose", draft, Intent("approve"), autonomous: false);
+        Assert.True(replaced.Succeeded, replaced.Refusal?.Message);
+        var operations = Envelope(draft).Operations;
+        Assert.DoesNotContain(operations, op => op.Kind == SIL.Motif.Runner.Operations.LangProjectTextsOperationKinds.Create);
+        Assert.DoesNotContain(operations, op => op.Kind == SIL.Motif.Runner.Operations.LangProjectTextsTagOperationKinds.Add);
+        Assert.DoesNotContain(operations, op => op.Kind == SIL.Motif.Runner.Operations.WfiWordformSpellingStatusOperationKinds.SetSpellingStatus);
+    }
+
+    [Fact]
+    public void AGroupMisspelledAnswerMatchingMultipleChangesBatchesIntoOneTextCreateAndAppliesCleanly()
+    {
+        var (project, _) = shared.RestoreTrial(pristine);
+        _project = project;
+        var proposal = "";
+        var stored = ProjectStoreCommand.Run<string>(project, Version, (database, located) =>
+        {
+            proposal = ProposalCompareExports.AddTrial(database, located,
+            [
+                new ProposalCompareExports.FormSpec("alphaone", [], []) { BeforeSignatures = [], AfterSignatures = [Sig(2)] },
+                new ProposalCompareExports.FormSpec("betatwo", [], []) { BeforeSignatures = [], AfterSignatures = [Sig(2)] },
+            ]);
+            ProposalCompareExports.RecordCurrentBaseline(database, located);
+            return CommandOutcome<string>.Success("");
+        });
+        Assert.True(stored.Succeeded, stored.Refusal?.Message);
+        var draft = "group-misspelled";
+        Assert.True(ProposalCommands.Reopen(new ReopenRequest(project, Version, draft, proposal), TestActors.Person).Succeeded);
+        var group = ReadingChangeIds.GroupOf("added", Sig(2));
+
+        var answered = ProposalCommands.ComposeAnswers(project, Version, draft,
+            [new SIL.Motif.Runner.Composers.AnswerIntent("misspelled", null, group, "group typo", false)], TestActors.Person);
+        Assert.True(answered.Succeeded, answered.Refusal?.Message);
+        var envelope = Envelope(draft);
+        Assert.Single(envelope.Operations, op => op.Kind == SIL.Motif.Runner.Operations.LangProjectTextsOperationKinds.Create);
+        Assert.Equal(2, envelope.Operations.Count(op => op.Kind == SIL.Motif.Runner.Operations.WfiWordformSpellingStatusOperationKinds.SetSpellingStatus));
+
+        Assert.True(ProposalCommands.Label(new LabelRequest(project, Version, draft, "Group misspelled answers")).Succeeded);
+        Assert.True(DraftRationale.Write(project, Version, draft, "Group misspelled answers.").Succeeded);
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(project, Version, draft));
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        var dried = InCommandJobs.DryRun(new EnqueueDryRunRequest(project, Version, finalized.Value!.ProposalId),
+            new InCommandRun(Path.Combine(Path.GetDirectoryName(project)!, "managed"), null), CancellationToken.None);
+        Assert.True(dried.Succeeded, dried.Refusal?.Message);
+        var applied = ProposalCommands.Apply(new ApplyRequest(project, Version, finalized.Value!.ProposalId, TestActors.Person, Force: true));
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+        Assert.Equal("misspelling", WordTypeDispositionCommands.Show(new ShowDispositionRequest(project, Version, "alphaone")).Value!.Current!.Category);
+        Assert.Equal("misspelling", WordTypeDispositionCommands.Show(new ShowDispositionRequest(project, Version, "betatwo")).Value!.Current!.Category);
+    }
+
     [Theory]
     [InlineData("compose")]
     [InlineData("batch")]

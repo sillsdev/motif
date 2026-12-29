@@ -110,16 +110,57 @@ public sealed class WordTypeDispositionCommandsTests
     }
 
     [Fact]
-    public void APersonsDispositionStandsOverAnAgentsLaterOne()
+    public void AnAgentCannotReplaceExtendOrWithdrawAPersonsStandingDisposition()
     {
         Recorded("other-language", "quoted", by: "ana", forms: ["okay"]);
-        Recorded("abbreviation", "short form", replace: true, by: "Motif assistant", forms: ["okay"]);
+
+        var replaceDraft = NewDraft();
+        var replaced = TryDispose("abbreviation", "short form", replace: true, by: "Motif assistant", draft: replaceDraft, forms: ["okay"]);
+        Assert.False(replaced.Succeeded);
+        Assert.Equal(RefusalCodes.DispositionContradiction, replaced.Refusal!.Code);
+        Assert.Contains("person", replaced.Refusal.Message, StringComparison.Ordinal);
+        Assert.Empty(ProposalCommands.Show(new ShowProposalRequest(_project, "1.0", replaceDraft), TestActors.Person).Value!.Operations);
+
+        var extendDraft = NewDraft();
+        var extended = TryDispose("other-language", "new agent note", by: "Motif assistant", draft: extendDraft, forms: ["okay"]);
+        Assert.False(extended.Succeeded);
+        Assert.Equal(RefusalCodes.DispositionContradiction, extended.Refusal!.Code);
+        Assert.Empty(ProposalCommands.Show(new ShowProposalRequest(_project, "1.0", extendDraft), TestActors.Person).Value!.Operations);
+
+        var clearDraft = NewDraft();
+        var cleared = WordTypeDispositionCommands.Clear(new UndisposeWordFormsRequest(_project, "1.0", ["okay"],
+            "agent withdrawal", DraftName: clearDraft), TestActors.Mcp);
+        Assert.False(cleared.Succeeded);
+        Assert.Equal(RefusalCodes.DispositionContradiction, cleared.Refusal!.Code);
+        Assert.Empty(ProposalCommands.Show(new ShowProposalRequest(_project, "1.0", clearDraft), TestActors.Person).Value!.Operations);
+
+        // An identical no-op by an agent is allowed and stages nothing.
+        var same = Recorded("other-language", "quoted", by: "Motif assistant", forms: ["okay"]);
+        Assert.Equal((1, 0), (same.AlreadyRecorded, same.Operations));
+    }
+
+    [Fact]
+    public void DispositionsAndHistoryReadBackFromTheProjectAloneAfterDeletingTheSqliteStore()
+    {
+        Recorded("other-language", "quoted", forms: ["okay"]);
+        Recorded("abbreviation", "short form", replace: true, forms: ["okay"]);
+        Recorded("misspelling", "typo", intended: "receive", forms: ["recieve"]);
+        Recorded("numeral", "digits", forms: ["1998"]);
+
+        foreach (var db in Directory.GetFiles(_root, "*.db*", SearchOption.AllDirectories))
+        {
+            SIL.Motif.Host.Store.StoreFiles.Quiesce(db);
+            File.Delete(db);
+        }
 
         var shown = Show("okay");
-        Assert.Equal(("other-language", "person"), (shown.Current!.Category, shown.Current.RecordedBy));
-        var ended = Assert.Single(shown.History);
-        Assert.Equal(("abbreviation", "replaced", "person"),
-            (ended.Disposition.Category, ended.EndedKind, ended.EndedBy));
+        Assert.Equal(("abbreviation", "short form", "person"),
+            (shown.Current!.Category, shown.Current.Evidence, shown.Current.RecordedBy));
+        Assert.Equal("other-language", Assert.Single(shown.History).Disposition.Category);
+        Assert.Equal("receive", Show("recieve").Current!.Intended);
+        var listed = WordTypeDispositionCommands.List(new ListDispositionsRequest(_project, "1.0")).Value!;
+        Assert.Equal(3, listed.Total);
+        Assert.Equal(["1998", "okay", "recieve"], listed.Items.Select(item => item.Form));
     }
 
     [Fact]

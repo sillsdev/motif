@@ -630,6 +630,45 @@ public sealed class WordDecisionCommandTests
             (ended.Disposition.Category, ended.EndedKind, ended.EndedBy, ended.EndedNote));
     }
 
+    [Fact]
+    public void APersonsIncorrectSpellingMarkInFieldWorksOutranksAnAgentsNote()
+    {
+        Apply(FileOf(Row("non-word", "kitu", "agent", "01"), Row("foreign-word", "okay", "person", "01")), "decisions");
+        var loader = new FwDataProjectLoader();
+        using (var lease = ProjectApplyLease.TryAcquire(_project)!)
+        using (var cache = loader.LoadCacheForWrite(_project, lease))
+        {
+            var wordforms = cache.ServiceLocator.GetInstance<IWfiWordformRepository>();
+            var factory = cache.ServiceLocator.GetInstance<IWfiWordformFactory>();
+            var kitu = TsStringUtils.MakeString("kitu", cache.DefaultVernWs);
+            var okay = TsStringUtils.MakeString("okay", cache.DefaultVernWs);
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                if (!wordforms.TryGetObject(kitu, out var kituForm))
+                {
+                    kituForm = factory.Create();
+                    kituForm.Form.set_String(cache.DefaultVernWs, kitu);
+                }
+                kituForm.SpellingStatus = (int)SpellingStatusStates.incorrect;
+                if (!wordforms.TryGetObject(okay, out var okayForm))
+                {
+                    okayForm = factory.Create();
+                    okayForm.Form.set_String(cache.DefaultVernWs, okay);
+                }
+                okayForm.SpellingStatus = (int)SpellingStatusStates.incorrect;
+            });
+            loader.Save(cache);
+        }
+
+        var withHistory = DispositionsWithHistory();
+        Assert.Equal(("misspelling", false), (withHistory.Standing["kitu"].Category, withHistory.Standing["kitu"].ByAgent));
+        var replaced = Assert.Single(withHistory.History["kitu"]);
+        Assert.Equal(("non-word", "replaced", "person", "Marked incorrect in FieldWorks."),
+            (replaced.Disposition.Category, replaced.EndedKind, replaced.EndedBy, replaced.EndedNote));
+        // A person's own Note still stands over a bare FieldWorks spelling status.
+        Assert.Equal(("other-language", false), (withHistory.Standing["okay"].Category, withHistory.Standing["okay"].ByAgent));
+    }
+
     private IReadOnlyDictionary<string, ProjectDisposition> Dispositions()
     {
         var loader = new FwDataProjectLoader();

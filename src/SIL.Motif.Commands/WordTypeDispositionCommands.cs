@@ -105,6 +105,7 @@ public static class WordTypeDispositionCommands
                     }
                     var standing = ProjectDispositions.Read(cache);
                     var contradictions = new List<(string Form, ProjectDisposition Standing)>();
+                    var personHeld = new List<(string Form, ProjectDisposition Standing)>();
                     var decisions = new List<MotifDecision>();
                     var pending = new List<DisposeFormResult>();
                     foreach (var entry in entries)
@@ -113,10 +114,20 @@ public static class WordTypeDispositionCommands
                         if (held is not null && held.Category == entry.Wire && SameIntended(held.Intended, entry.Intended))
                         {
                             var merged = MergeEvidence(held.Evidence, entry.Evidence, out var added);
+                            if (added && byAgent && !held.ByAgent)
+                            {
+                                personHeld.Add((entry.Form, held));
+                                continue;
+                            }
                             var shown = held.ToWire() with { Evidence = merged };
                             pending.Add(new(entry.Form, entry.Key, added ? "evidence-added" : "already-recorded", shown));
                             if (added)
                                 decisions.Add(Decision(entry.Category, entry.Form, entry.Intended, merged, byAgent, when, source));
+                            continue;
+                        }
+                        if (held is not null && byAgent && !held.ByAgent)
+                        {
+                            personHeld.Add((entry.Form, held));
                             continue;
                         }
                         if (held is not null && !request.Replace)
@@ -130,6 +141,11 @@ public static class WordTypeDispositionCommands
                             DecisionStanding.Time(when));
                         pending.Add(new(entry.Form, entry.Key, status, shownNew));
                         decisions.Add(Decision(entry.Category, entry.Form, entry.Intended, entry.Evidence, byAgent, when, source));
+                    }
+                    if (personHeld.Count > 0)
+                    {
+                        refusal = PersonDecidedRefusal(personHeld, "change");
+                        return [];
                     }
                     if (contradictions.Count > 0)
                     {
@@ -238,6 +254,13 @@ public static class WordTypeDispositionCommands
                         if (held is not null && held.Category == entry.Wire && SameIntended(held.Intended, intended))
                         {
                             var merged = MergeEvidence(held.Evidence, entry.Evidence, out var grew);
+                            if (grew && byAgent && !held.ByAgent)
+                            {
+                                var message = $"{entry.Form} was decided by a person as {held.Category}; only a person may change it.";
+                                refusals.Add(new(entry.Row, entry.Form, RefusalCodes.DispositionContradiction, message));
+                                results.Add(new(entry.Row, entry.Form, entry.Key, entry.Wire, intended, "contradicts", message));
+                                continue;
+                            }
                             unchanged++;
                             if (grew)
                             {
@@ -249,6 +272,13 @@ public static class WordTypeDispositionCommands
                             else
                                 results.Add(new(entry.Row, entry.Form, entry.Key, entry.Wire, intended, "unchanged",
                                     "already recorded"));
+                            continue;
+                        }
+                        if (held is not null && byAgent && !held.ByAgent)
+                        {
+                            var message = $"{entry.Form} was decided by a person as {held.Category}; only a person may change it.";
+                            refusals.Add(new(entry.Row, entry.Form, RefusalCodes.DispositionContradiction, message));
+                            results.Add(new(entry.Row, entry.Form, entry.Key, entry.Wire, intended, "contradicts", message));
                             continue;
                         }
                         if (held is not null && !request.Replace)
@@ -339,12 +369,18 @@ public static class WordTypeDispositionCommands
                     var standing = ProjectDispositions.Read(cache);
                     var seen = new HashSet<string>(StringComparer.Ordinal);
                     var decisions = new List<MotifDecision>();
+                    var personHeld = new List<(string Form, ProjectDisposition Standing)>();
                     foreach (var form in forms)
                     {
                         var key = WordTypeKey.Of(form);
                         if (!seen.Add(key)) continue;
                         if (standing.TryGetValue(key, out var held))
                         {
+                            if (byAgent && !held.ByAgent)
+                            {
+                                personHeld.Add((form, held));
+                                continue;
+                            }
                             decisions.Add(new MotifDecision(DecisionKey(MotifTags.SlugOf(MotifTagKind.Withdrawn), form,
                                 null, byAgent, when, cleanReason),
                                 form, MotifTagKind.Withdrawn, byAgent, when, Reason: cleanReason, Source: source));
@@ -352,6 +388,11 @@ public static class WordTypeDispositionCommands
                         }
                         else
                             results.Add(new(form, key, "not-recorded", null));
+                    }
+                    if (personHeld.Count > 0)
+                    {
+                        refusal = PersonDecidedRefusal(personHeld, "withdraw");
+                        return [];
                     }
                     if (decisions.Count == 0) return [];
                     var plan = MotifDecisionComposer.Build(cache, scratch, new MotifDecisionIntent(source,
@@ -571,6 +612,21 @@ public static class WordTypeDispositionCommands
         : intended.Contains(';') ? $"An intended form is one reading, not a list ('{intended}'): pick one candidate."
         : intended.Any(char.IsControl) ? $"An intended form has no tabs or line breaks: '{intended}'."
         : null;
+
+    private static Refusal PersonDecidedRefusal(IReadOnlyList<(string Form, ProjectDisposition Standing)> held,
+        string action)
+    {
+        var named = string.Join("; ", held.Take(ContradictionsNamed).Select(c =>
+            $"{c.Form} is {c.Standing.Category}" + (c.Standing.Intended is null ? "" : $" (intended {c.Standing.Intended})")));
+        var more = held.Count > ContradictionsNamed ? $"; and {held.Count - ContradictionsNamed} more" : "";
+        return new Refusal(RefusalCodes.DispositionContradiction, FailureReason.Refused,
+            $"{held.Count} word type(s) were decided by a person, so an agent cannot {action} them and nothing was staged: {named}{more}. " +
+            "Ask a person to run this command without --autonomous.",
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["contradictions"] = held.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            });
+    }
 
     private static Refusal Contradicted(IReadOnlyList<(string Form, ProjectDisposition Standing)> contradictions)
     {
