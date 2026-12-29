@@ -53,6 +53,7 @@ public static partial class RefusalCodes
     public const string ApplyTrialBuildDiffers = "apply.trial-build-differs";
     /// <summary>An agent asked to apply a Proposal that holds approvals a person staged and has not applied; the person applies it.</summary>
     public const string ApplyPersonApprovalsNeedPerson = "apply.person-approvals-need-person";
+    public const string ApplyTextDeleteNeedsPerson = "apply.text-delete-needs-person";
     /// <summary>An agent asked to apply a Proposal that holds an agent's grammar change citing no Grammar Guide section.</summary>
     public const string ApplyAgentChangesUncited = "apply.agent-changes-uncited";
 
@@ -78,6 +79,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.ApplyNoteUnavailable, FailureReason.Refused),
         Spec(RefusalCodes.ApplyPendingChanges, FailureReason.Refused),
         Spec(RefusalCodes.ApplyPersonApprovalsNeedPerson, FailureReason.Refused, NextStep.PersonStep()),
+        Spec(RefusalCodes.ApplyTextDeleteNeedsPerson, FailureReason.Refused, NextStep.PersonStep()),
         Spec(RefusalCodes.ApplyAgentChangesUncited, FailureReason.Refused, Command("guide list", Caller("project"))),
         Spec(RefusalCodes.ApplyGuideSectionMissing, FailureReason.Refused, Command("guide list", Caller("project"))),
         Spec(RefusalCodes.ApplyPendingCorrections, FailureReason.Refused),

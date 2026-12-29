@@ -27,5 +27,6 @@ internal static class ProposalReadinessExemption
             ParagraphAnnotationViews.ChangedTextTags or ParagraphAnnotationViews.ChangedChartCells ||
         effect.Field == ExpectedEffect.WarningField && effect.After.TryGetValue("warning", out var warning) &&
         (warning.StartsWith(DryRunWarningMarkers.RemovedSegmentWork, System.StringComparison.Ordinal) ||
-            warning.StartsWith(DryRunWarningMarkers.RemovedWordWork, System.StringComparison.Ordinal));
+            warning.StartsWith(DryRunWarningMarkers.RemovedWordWork, System.StringComparison.Ordinal) ||
+            warning.StartsWith(DryRunWarningMarkers.TextDeletion, System.StringComparison.Ordinal));
 }

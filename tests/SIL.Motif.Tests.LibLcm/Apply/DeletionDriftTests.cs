@@ -34,7 +34,7 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
     };
 
     private sealed record Probe(ILexEntry Entry, ILexEntry Other, IMoMorphSynAnalysis Msa, IFsFeatStruc Features,
-        ILexEntryInflType InflType, IFsFeatStruc InflFeats);
+        ILexEntryInflType InflType, IFsFeatStruc InflFeats, IText Text);
 
     private sealed record Case(Func<Probe, ICmObject> Target, Func<Probe, object> After, Func<Probe, ICmObject> Deleted);
 
@@ -87,6 +87,7 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
         [UnusedObjectDeleteOperationKinds.DeleteNaturalClass] = Named(),
         [UnusedObjectDeleteOperationKinds.DeleteTextSegmentNote] = Named(),
         [WfiAnalysisOperationKinds.DeleteAnalysis] = Named(),
+        [LangProjectTextsDeleteOperationKinds.Delete] = new(p => p.Text, _ => new { }, p => p.Text),
     };
 
     public static TheoryData<string> DeletingKinds()
@@ -863,7 +864,7 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
             _cache.LangProject.LexDbOA.VariantEntryTypesOA.PossibilitiesOS.Add(inflType);
             inflType.InflFeatsOA = services.GetInstance<IFsFeatStrucFactory>().Create();
             probe = new Probe(entry, services.GetInstance<ILexEntryFactory>().Create(), msa, msa.MsFeaturesOA,
-                inflType, inflType.InflFeatsOA);
+                inflType, inflType.InflFeatsOA, services.GetInstance<ITextFactory>().Create());
         });
         return probe;
     }
@@ -876,6 +877,7 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
         {
             case ILexEntry entry: entry.CitationForm.set_String(ws, text); break;
             case IMoForm form: form.Form.set_String(ws, text); break;
+            case IText edited: edited.Name.set_String(ws, text); break;
             case IPhSimpleContextNC context: context.FeatureStructureRA = NaturalClass(); break;
             case IPhFeatureConstraint constraint:
                 var feature = _cache.ServiceLocator.GetInstance<IFsClosedFeatureFactory>().Create();

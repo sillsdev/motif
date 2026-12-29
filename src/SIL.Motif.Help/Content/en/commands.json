@@ -1241,6 +1241,21 @@
     ],
     "redirect": "Use only if no stem allomorph, derivational affix or stem name uses it; otherwise clear those first with compose-edit-stem-allomorph-stem-name. To change where it applies, use compose-edit-stem-name (guide stem-names)."
   },
+  "compose-delete-text": {
+    "title": "Delete a Text",
+    "description": "Deletes one Text and the wordforms only it held, so a copy published afterwards holds neither, and the Dry Run lists a person's work that goes and every word kept with the reason. It refuses a Text Motif wrote or one the saved Selection names, and only a person may Apply it (`apply.text-delete-needs-person` refuses an agent). Motif stages a Draft for review and Apply.",
+    "source": "Hand-written from the closed intent and composer contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "text": "Id of the Text to delete.",
+      "expectedTitle": "The Text's current title, in any writing system."
+    },
+    "goals": [
+      "Delete an evaluation word list before publishing a project",
+      "Remove a Text and the words only it held"
+    ],
+    "redirect": "Use only if the whole Text should go; otherwise edit its paragraphs, or keep it and leave it out of the evidence with selection set-default --exclude-texts."
+  },
   "compose-delete-text-segment-note": {
     "title": "Delete a text segment Note",
     "description": "Deletes one Note of a Text Segment, the objects compose-edit-text-notes sets. Motif stages a Draft for a person to review and Apply.",

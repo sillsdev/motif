@@ -844,6 +844,48 @@ public sealed class ProjectPublishCommandTests : IDisposable
 
     private string SourceHash() => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Project)));
 
+    [Fact]
+    public void ADeletedTextsOwnWordIsNowhereInThePublishedCopy()
+    {
+        var textId = Guid.Empty;
+        var loader = new FwDataProjectLoader();
+        using (var cache = FwDataProjectLoader.AdoptPrivateProject(loader.LoadCache(Project)))
+        {
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var services = cache.ServiceLocator;
+                var text = services.GetInstance<ITextFactory>().Create();
+                text.ContentsOA = services.GetInstance<IStTextFactory>().Create();
+                var paragraph = services.GetInstance<IStTxtParaFactory>().Create();
+                text.ContentsOA.ParagraphsOS.Add(paragraph);
+                paragraph.Contents = TsStringUtils.MakeString("zzheldoutword", cache.DefaultVernWs);
+                var segment = paragraph.SegmentsOS.Count > 0 ? paragraph.SegmentsOS[0]
+                    : services.GetInstance<ISegmentFactory>().Create(paragraph, 0, cache, Guid.NewGuid());
+                segment.AnalysesRS.Add(services.GetInstance<IWfiWordformFactory>()
+                    .Create(TsStringUtils.MakeString("zzheldoutword", cache.DefaultVernWs)));
+                textId = text.Guid;
+            });
+            loader.Save(cache, Project);
+            SIL.Motif.Tests.Composers.AffixTestSupport.ApplyOps(cache,
+            [
+                new OperationEnvelope(CanonicalId.Mint(), "texts/text/delete", null, CanonicalId.FromGuid(textId),
+                    JsonSerializer.SerializeToElement(new { })),
+            ]);
+            loader.Save(cache, Project);
+        }
+
+        Publish();
+
+        var published = Encoding.UTF8.GetString(File.ReadAllBytes(Copy));
+        Assert.DoesNotContain("zzheldoutword", published, StringComparison.Ordinal);
+        Assert.DoesNotContain(textId.ToString(), published, StringComparison.OrdinalIgnoreCase);
+        Check(Copy);
+        var records = Regex.Matches(published, "<rt [^>]*?guid=\"([^\"]+)\"").Select(match => match.Groups[1].Value)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Assert.All(Regex.Matches(published, "<objsur [^>]*?guid=\"([^\"]+)\""),
+            match => Assert.Contains(match.Groups[1].Value, records));
+    }
+
     // BI-1 is the parent; BI-2 carries the label, is closed and names BI-1. A person's record points at BI-1.
     private List<string> SeedTwoIssues(out List<Guid> removedGuids)
     {

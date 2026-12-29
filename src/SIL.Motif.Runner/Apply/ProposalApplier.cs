@@ -231,6 +231,7 @@ public static class ProposalApplier
             var answerEffectIndexes = new HashSet<int>();
             try
             {
+                using (DeleteTextHandler.DeletedTogether(cache, proposal.Operations))
                 using (var batch = DeferredWrites.Begin(cache))
                 {
                     foreach (var operation in operationOrder)

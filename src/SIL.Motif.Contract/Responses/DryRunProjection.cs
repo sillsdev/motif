@@ -61,6 +61,9 @@ public static class DryRunWarningMarkers
     /// <summary>Appears in the warning for a phonological rule whose alpha variables range over many feature values.</summary>
     public const string AlphaRuleExpansion = "alpha variable(s) over";
 
+    /// <summary>Opens the warning for a Text deletion: only a person may Apply it, and what goes with the Text.</summary>
+    public const string TextDeletion = "dry-run.text-delete";
+
     /// <summary>
     /// Opens the warning for an entry merge that keeps equal-text forms apart. It is the first coded Dry Run warning: the
     /// <c>dry-run.*</c> codes mirror the <c>compose.*</c> advisory codes, so a later coded warning follows this family.

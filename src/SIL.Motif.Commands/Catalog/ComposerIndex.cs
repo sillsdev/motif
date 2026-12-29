@@ -152,6 +152,7 @@ internal static class ComposerIndex
         new("compose-delete-inflection-class", AgentTool: false),
         new("compose-author-wordform", AgentTool: false),
         new("compose-delete-text-segment-note", AgentTool: false),
+        new("compose-delete-text", AgentTool: false),
         new("compose-record-source-validated-decision", AgentTool: false),
         new("compose-add-source"),
         new("compose-set-source-name"),

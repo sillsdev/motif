@@ -189,6 +189,7 @@ public static class MarkRules
         [LangProjectTextsAppendOperationKinds.Append] = new(MarkFamily.AppendedText),
         [LangProjectTextsTagOperationKinds.Add] = new(MarkFamily.Inert, "a Text tag is read by no parse"),
         [LangProjectTextsGenreOperationKinds.Restore] = new(MarkFamily.Inert, "a Text's Genre is read by no parse"),
+        [LangProjectTextsDeleteOperationKinds.Delete] = new(MarkFamily.Inert, "a Text is no grammar"),
         ["scripture/source/approveOccurrence"] = new(MarkFamily.SourceApproval),
         ["scripture/source/clearOccurrence"] = new(MarkFamily.Unmarkable, "a cleared Source approval names no word"),
         ["scripture/source/create"] = new(MarkFamily.Inert, "a Source's metadata is read by no parse"),

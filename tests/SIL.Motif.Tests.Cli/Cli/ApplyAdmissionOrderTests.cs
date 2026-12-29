@@ -1,5 +1,6 @@
 using System.Text.Json;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Canonicalization;
@@ -8,6 +9,7 @@ using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Projects;
+using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
@@ -102,6 +104,42 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
         return id.Value;
     }
 
+    private string ProposalDeletingTheSeededText() => ProposalDeletingText(_text.TextId);
+
+    private string ProposalDeletingText(Guid textId)
+    {
+        var id = CanonicalId.Mint("proposal/");
+        var draft = new DraftDocument
+        {
+            ProposalId = id.Value,
+            ContractVersions = new Dictionary<string, string>(StringComparer.Ordinal) { ["texts"] = "1.0" },
+            Operations =
+            [
+                new DraftOperation
+                {
+                    OperationId = CanonicalId.Mint("operation/").Value,
+                    Kind = "texts/text/delete",
+                    Target = CanonicalId.FromGuid(textId).Value,
+                    After = new Dictionary<string, JsonElement>(StringComparer.Ordinal),
+                },
+            ],
+        };
+        var json = ProposalCommands.BuildProposalJson(draft);
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        new ProposalRepository(database).SaveRevision(new ProposalRevisionRecord(id,
+            IntentDigest.Compute(ProposalJsonParser.Parse(json)), json, "proposed", null, null, null), TestActors.Person.Identity);
+        return id.Value;
+    }
+
+    private string ProposalDeletingTheSelectedText()
+    {
+        var proposalId = ProposalDeletingTheSeededText();
+        var saved = SelectionCommands.SetDefault(new SetDefaultSelectionRequest(_fwDataPath, "evaluation", [_text.TextId], [],
+            new SelectionParsingLimits(ParserWorkLimit.Default, SelectionTimeLimitMode.Estimated, null)));
+        Assert.True(saved.Succeeded, saved.Refusal?.Message);
+        return proposalId;
+    }
+
     private string ProposalFor(string rule, string name) => rule switch
     {
         "pending-changes" => ProposalWithApprovalBesidePendingChanges(name),
@@ -111,6 +149,8 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
                 decision = "disapprove", analysis = CanonicalId.FromGuid(_text.ApprovedAnalysisId).Value,
             })), TestActors.Person).Succeeded)),
         "uncited" => AgentProposalCiting([]),
+        "text-delete-person" => ProposalDeletingTheSeededText(),
+        "text-selected" => ProposalDeletingTheSelectedText(),
         "missing-guide" => AgentProposalCiting([Guid.NewGuid()]),
         _ => throw new ArgumentOutOfRangeException(nameof(rule)),
     };
@@ -120,6 +160,8 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
         "pending-changes" => RefusalCodes.ApplyPendingChanges,
         "person-approvals" => RefusalCodes.ApplyPersonApprovalsNeedPerson,
         "uncited" => RefusalCodes.ApplyAgentChangesUncited,
+        "text-delete-person" => RefusalCodes.ApplyTextDeleteNeedsPerson,
+        "text-selected" => RefusalCodes.TextDeleteInSelection,
         "missing-guide" => RefusalCodes.ApplyGuideSectionMissing,
         _ => throw new ArgumentOutOfRangeException(nameof(rule)),
     };
@@ -128,6 +170,8 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
     [InlineData("pending-changes")]
     [InlineData("person-approvals")]
     [InlineData("uncited")]
+    [InlineData("text-delete-person")]
+    [InlineData("text-selected")]
     [InlineData("missing-guide")]
     public void EachRuleRefusesAtBothDoorsWithTheSameCodeAndMessage(string rule)
     {
@@ -146,9 +190,82 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
     }
 
     [Fact]
+    public void AnAgentDoesNotApplyTheDeletionOfATextThatHoldsNothingOfAPersons()
+    {
+        Guid bare;
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_fwDataPath)!)
+        {
+            using var cache = new FwDataProjectLoader().LoadCacheForWrite(_fwDataPath, cacheLease);
+            bare = SeededProject.SeedExtraText(cache, "Bare Text", "mobilesandy");
+            new FwDataProjectLoader().Save(cache);
+        }
+        var proposalId = ProposalDeletingText(bare);
+
+        var result = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Mcp, new ApplyAttribution("Apply")));
+
+        Assert.Equal(RefusalCodes.ApplyTextDeleteNeedsPerson, result.Refusal?.Code);
+    }
+
+    [Fact]
+    public async Task APlainDryRunSaysOnlyAPersonMayApplyTheDeletionAndWhatGoes()
+    {
+        var proposalId = ProposalDeletingTheSeededText();
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_fwDataPath)).Succeeded);
+        var root = Directory.CreateTempSubdirectory("motif-plain-dry-run-").FullName;
+        var runner = IsolatedRunner.Options(root);
+
+        foreach (var format in new string[][] { [], ["--json"] })
+        {
+            var run = await CliProcess.RunAsync(CliProcess.Start(runner,
+                ["dry-run", "--project", _fwDataPath, proposalId, .. format]));
+
+            Assert.True(run.ExitCode == 0, run.Error + Environment.NewLine + run.Output);
+            Assert.Contains("dry-run.text-delete: only a person may Apply", run.Output, StringComparison.Ordinal);
+            Assert.Contains("With it go 1 approved word choice.", run.Output, StringComparison.Ordinal);
+        }
+        IsolatedRunner.WaitUntilExited(root);
+        Directory.Delete(root, recursive: true);
+    }
+
+    private void SaveDefault(string name, params Guid[] texts)
+    {
+        var saved = SelectionCommands.SetDefault(new SetDefaultSelectionRequest(_fwDataPath, name, texts, ["alpha"],
+            new SelectionParsingLimits(ParserWorkLimit.Default, SelectionTimeLimitMode.Estimated, null)));
+        Assert.True(saved.Succeeded, saved.Refusal?.Message);
+    }
+
+    private Refusal DryRunRefusalOfTheSeededTextsDeletion()
+    {
+        var proposalId = ProposalDeletingTheSeededText();
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_fwDataPath)).Succeeded);
+        var dryRun = DryRunJobRunner.Run(_fwDataPath, ProductVersion, proposalId);
+        Assert.False(dryRun.Succeeded);
+        Assert.Equal(RefusalCodes.TextDeleteInSelection, dryRun.Refusal!.Code);
+        return dryRun.Refusal;
+    }
+
+    [Fact]
+    public void TheDryRunRefusesATextTheParsimonySelectionHoldsAndNamesItsCommand()
+    {
+        var saved = SelectionCommands.SetParsimony(new SetParsimonySelectionRequest(_fwDataPath, "tidy", [_text.TextId]));
+        Assert.True(saved.Succeeded, saved.Refusal?.Message);
+
+        Assert.Contains("selection set-parsimony", DryRunRefusalOfTheSeededTextsDeletion().Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheDryRunRefusesATextAnEarlierNamedSelectionStillHolds()
+    {
+        SaveDefault("earlier", _text.TextId);
+        SaveDefault("current");
+
+        Assert.Contains("'earlier'", DryRunRefusalOfTheSeededTextsDeletion().Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void EveryRuleTheModuleRunsIsEitherInTheDoorTheoryOrNamedHereAsCoveredElsewhere()
     {
-        string[] throughBothDoors = ["pending-changes", "person-approvals", "uncited", "missing-guide"];
+        string[] throughBothDoors = ["pending-changes", "person-approvals", "text-selected", "text-delete-person", "uncited", "missing-guide"];
         // Each needs a project, a Trial that this fixture does not build; its own test class applies it.
         string[] coveredByTheirOwnTests = ["retire-approved", "answers-held-by-trial", "autonomous-trial-green"];
         Assert.Equal(ApplyAdmission.RuleNames.Order(StringComparer.Ordinal),

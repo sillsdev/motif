@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -124,6 +125,8 @@ internal sealed class DryRunJobHandler
         var token = source.Token;
         var fwDataPath = source.FwDataPath;
         var proposal = content.Proposal.Validate();
+        if (TextDeletionSelections.Refusal(_proposals.Database, proposal.Operations) is { } selected)
+            return Refused(selected.Code, selected.Reason, selected.Message, selected.Facts);
         var lane = _lanes.GetOrCreate(workspaceKey);
 
         // Reported while queued behind the lane; the lane's own dispatch resumes this directly into Running.
@@ -169,9 +172,11 @@ internal sealed class DryRunJobHandler
     }
 
     private static JobOutcome Refused(ProposalRefusalException exception) =>
+        Refused(exception.Code, exception.Reason, exception.Message, exception.Facts);
+
+    private static JobOutcome Refused(string code, FailureReason reason, string message, object? facts) =>
         new(JobStatus.Failed, JobFailureCategory.Semantic,
-            JsonSerializer.Serialize(new { code = exception.Code, reason = exception.Reason.ToString(),
-                message = exception.Message, facts = exception.Facts }));
+            JsonSerializer.Serialize(new { code, reason = reason.ToString(), message, facts }));
 
     // Bind the anchor on completion so apply skips the Dry Run; leave edited, closed, or stale Proposals alone.
     private void BindAnchorIfCurrent(string jobId, string workspaceKey, SIL.Motif.Contract.Ids.CanonicalId proposalId,

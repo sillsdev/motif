@@ -489,7 +489,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var summary = BuildSummary(facts, inputs, ledger, overlappingLosses.Count, negativeSets.Order(StringComparer.Ordinal).ToArray(), hasWarnings, warningRows)
             with { Gains = BuildGains(facts, inputs, proposal.Operations, unmeasuredCases), RuleAttempts = BuildRuleAttempts(inputs, proposal.Operations, new HypothesisRuleAttemptLedger(new HypothesisRepository(_database))), GdrSync = ClaimsTouched(ledger, changedWords, proposal.ProposalId.Value), ShadowedAlternates = ledger.ShadowedAlternates,
                 ParseCost = parseCost.PairedWords == 0 && parseCost.Rows.Count == 0 ? null : parseCost };
-        if (dryRun is not null) summary = summary with { Effects = new EffectsSummary(dryRun.Value.Count, true) };
+        if (dryRun is not null)
+            summary = summary with { Effects = new EffectsSummary(dryRun.Value.Count, true) };
+        summary = summary with { WordsInNoText = InNoTextLine(job.DryRunJson, IntentDigest.Compute(proposal)) };
         var (parsedWaivers, waiverError) = CompetingParse.ParseWaivers(
             [.. input.ExpectedGoldDoubled ?? [], .. LaterDeclarations.Lines(later, TrialDeclarationKinds.GoldDoubled)]);
         if (waiverError is not null) throw new TrialGoldDoubledWaiversUnreadableException("The Trial's gold-doubled waivers are unreadable: " + waiverError);
@@ -757,9 +759,25 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             var footprint = anchor.GetProperty("footprintDigest").GetString();
             if (root.GetProperty("intentDigest").GetString() != intent || anchor.GetProperty("intentDigest").GetString() != intent ||
                 effect is null || effect != anchor.GetProperty("effectDigest").GetString() || footprint is null) return null;
-            return (new DryRunPin(job, effect, footprint), root.GetProperty("expectedEffects").GetArrayLength());
+            var effects = root.GetProperty("expectedEffects");
+            return (new DryRunPin(job, effect, footprint), effects.GetArrayLength());
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException or KeyNotFoundException) { return null; }
+    }
+
+    // Reads the effects alone: the line needs no Dry Run pin.
+    private static string? InNoTextLine(string? json, string intent)
+    {
+        if (json is null) return null;
+        using var document = JsonDocument.Parse(json);
+        if (document.RootElement.GetProperty("intentDigest").GetString() != intent) return null;
+        var words = document.RootElement.GetProperty("expectedEffects").EnumerateArray()
+            .SelectMany(effect => effect.TryGetProperty("preview", out var preview) && preview.ValueKind == JsonValueKind.Object &&
+                preview.TryGetProperty("wordsInNoText", out var named) ? named.EnumerateArray() : Enumerable.Empty<JsonElement>())
+            .Select(word => word.GetString()!).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        return words.Length == 0 ? null
+            : $"{words.Length} {(words.Length == 1 ? "word stands" : "words stand")} in no Text any more after this change: {string.Join(", ", words.Take(10))}" +
+                (words.Length > 10 ? ", and more" : "") + ". The Dry Run lists them all.";
     }
 
     internal static CheckpointPin Checkpoint(AssessmentRepository repository, Side side, IReadOnlyList<string> ids,

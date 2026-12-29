@@ -56,6 +56,7 @@ public static class TrialReviewTextRenderer
             foreach (var flag in report.Summary.Flags)
                 text.AppendLine(flag.Text + ": " + Flag(flag));
         text.AppendLine(report.Summary.Notice);
+        if (report.Summary.WordsInNoText is { } inNoText) text.AppendLine(inNoText);
         if (report.Gate is { } gate)
         {
             text.AppendLine("Gate: " + gate.State.Name() + (gate.Reason is null ? "" : "; " + gate.Reason));

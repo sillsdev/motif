@@ -135,6 +135,7 @@ internal static class ComposerDefinitions
         new DeleteInflectionClassDefinition(),
         new AuthorWordformDefinition(),
         new DeleteTextSegmentNoteDefinition(),
+        new DeleteTextDefinition(),
         new RecordSourceValidatedDecisionDefinition(),
         new AddSourceDefinition(),
         new SetSourceNameDefinition(),

@@ -22,6 +22,8 @@ public static partial class RefusalCodes
     public const string TextTagTargetMissing = "text.tag-target-missing";
     /// <summary>An id a tag operation needs already names something else.</summary>
     public const string TextTagConflict = "text.tag-conflict";
+    public const string TextDeleteMotifWritten = "text.delete-motif-written";
+    public const string TextDeleteInSelection = "text.delete-in-selection";
     /// <summary>A paragraph to append is already there with other content.</summary>
     public const string TextParagraphConflict = "text.paragraph-conflict";
 }
@@ -38,6 +40,8 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.TextNotWrittenByMotif, FailureReason.Refused),
         Spec(RefusalCodes.TextTagTargetMissing, FailureReason.Refused),
         Spec(RefusalCodes.TextTagConflict, FailureReason.Refused),
+        Spec(RefusalCodes.TextDeleteMotifWritten, FailureReason.Refused),
+        Spec(RefusalCodes.TextDeleteInSelection, FailureReason.Refused),
         Spec(RefusalCodes.TextParagraphConflict, FailureReason.Refused),
     ];
 }
