@@ -82,7 +82,7 @@ public sealed class ApplyRestorePointTests(PristineProjectFixture pristine) : Ap
         Assert.All(parts, id => Assert.Contains(id.ToString("D"), back, StringComparison.OrdinalIgnoreCase));
     }
 
-    // The seeded Text with a free translation, a paragraph translation, a note and a tag beside its approved analysis.
+    // The seeded Text and its approved analysis, plus translations, a note and a tag.
     private (Guid Text, Guid[] Parts) SeedWorkedText()
     {
         var loader = new FwDataProjectLoader();

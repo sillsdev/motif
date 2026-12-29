@@ -136,7 +136,7 @@ public sealed class DeleteTextTests(PristineProjectFixture pristine)
             Assert.Null(linking.Contents.get_Properties(run).GetStrPropValue((int)FwTextPropType.ktptObjData));
     }
 
-    // A Text as people write them: each paragraph spells its tokens, which may repeat, be analyses, glosses or punctuation.
+    // A Text as people write them: tokens repeat, and are words, analyses, glosses or punctuation.
     private static IText RunningText(LcmCache cache, string title, params IAnalysis[][] paragraphs)
     {
         var services = cache.ServiceLocator;
