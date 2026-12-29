@@ -298,8 +298,7 @@ public static class MarkRules
         return Done(OperationDisposition.Marked, null, Query(operation, Primary(operation), Objects(before, after), Objects(after, before)));
     }
 
-    // Neither kind can write a Text's body (the texts/langProject kinds do), and no parser reads any other text field.
-    // An owner neither grammar holds, or a field neither kind names, is left to the walk.
+    // No parser reads these fields, nor can they be a Text's body; an unknown owner or field goes to the walk.
     private static bool EditsProse(OperationEnvelope operation, MarkContext context)
     {
         var paragraphs = operation.Kind == TextParagraphsOperationKinds.Set;
