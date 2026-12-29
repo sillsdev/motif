@@ -1,13 +1,13 @@
 using SIL.Motif.Host;
 using SIL.Motif.Host.Output;
 using SIL.Motif.Host.PanGloss;
-using SIL.Motif.Host.Timing;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
 namespace SIL.Motif.Tests.PanGloss;
 
 /// <summary>A long whole-corpus batch gives its slot to a waiting run and parses its unfinished words later.</summary>
+/// <remarks>Only turns are stepped: the queues and the parser processes keep real time.</remarks>
 public sealed class PanGlossGiveWayTests : IDisposable
 {
     private static readonly string[] FourWords = ["one", "two", "three", "four"];
@@ -17,8 +17,7 @@ public sealed class PanGlossGiveWayTests : IDisposable
     private readonly string _project;
     private readonly string _parser;
     private readonly string _release;
-    private readonly SteppedLane _lane = new(DateTimeOffset.UnixEpoch);
-    private readonly IDisposable _installed;
+    private readonly SteppedLane _turns = new(DateTimeOffset.UnixEpoch);
 
     public PanGlossGiveWayTests()
     {
@@ -32,13 +31,11 @@ public sealed class PanGlossGiveWayTests : IDisposable
         _parser = FakeParser.Copy(Path.Combine(_root, "parser"));
         FakeParser.BehaveBesideExecutable(_parser,
             new { streamProgress = true, holdEachWordUntil = _release, batchWordsLogPath = _words });
-        _installed = TimingLanes.Use(_lane);
     }
 
     public void Dispose()
     {
-        _installed.Dispose();
-        _lane.Dispose();
+        _turns.Dispose();
         try { Directory.Delete(_root, recursive: true); }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
@@ -54,9 +51,9 @@ public sealed class PanGlossGiveWayTests : IDisposable
         File.Delete(_release + ".2");
         File.Delete(_release + ".3");
 
-        // The caller's own limit is far shorter than the turn and the time away, and neither counts against it.
+        // The caller allows no waiting at all, which the free slot needs none of and the wait after giving way ignores.
         Batch limited;
-        using (PanGlossSlotWait.Begin("trial before-assess", _project, TimeSpan.FromMinutes(1)))
+        using (PanGlossSlotWait.Begin("trial before-assess", _project, TimeSpan.Zero))
             limited = new Batch(this, "shared");
         using var batch = limited;
         await batch.TwoWordsFinished;
@@ -66,9 +63,8 @@ public sealed class PanGlossGiveWayTests : IDisposable
         batch.Invoker.GivingWay = () => savedBeforeTheSlotWasFreed = batch.Saved();
 
         PassOneTurn();
-        await DriveAsync(other.Started, "the waiting run got the slot");
+        await Wait.Bound(other.Started, "the waiting run got the slot");
         Release(2, 3);
-        Advance(TimeSpan.FromHours(2));
         other.Finish();
         var shared = await batch.FinishAsync();
 
@@ -101,7 +97,7 @@ public sealed class PanGlossGiveWayTests : IDisposable
         using var other = new Other(_slots);
         await other.Waiting;
         PassOneTurn();
-        await DriveAsync(other.Started, "the waiting run got the slot");
+        await Wait.Bound(other.Started, "the waiting run got the slot");
         Release(3);
         other.Finish();
         var shared = await batch.FinishAsync();
@@ -125,19 +121,19 @@ public sealed class PanGlossGiveWayTests : IDisposable
         await first.Waiting;
         File.Delete(_release + ".1");
         PassOneTurn();
-        await DriveAsync(first.Started, "the waiting run got the slot");
+        await Wait.Bound(first.Started, "the waiting run got the slot");
         first.Finish();
-        await DriveAsync(batch.ThreeWordsFinished, "the run parsed again");
+        await Wait.Bound(batch.ThreeWordsFinished, "the run parsed again");
 
         using var second = new Other(_slots);
         await second.Waiting;
-        Advance(TimeSpan.FromSeconds(1));
-        Advance(PanGlossInvoker.MinimumTurn - TimeSpan.FromMinutes(1));
+        _turns.Advance(TimeSpan.FromSeconds(1));
+        _turns.Advance(PanGlossInvoker.MinimumTurn - TimeSpan.FromMinutes(1));
         Release(1);
         await batch.FinishAsync();
 
         Assert.Equal(["one,two,three,four", "three,four"], File.ReadAllLines(_words));
-        await DriveAsync(second.Started, "the second waiter got the slot once the run ended");
+        await Wait.Bound(second.Started, "the second waiter got the slot once the run ended");
         second.Finish();
     }
 
@@ -170,7 +166,7 @@ public sealed class PanGlossGiveWayTests : IDisposable
         await other.Waiting;
 
         PassOneTurn();
-        await DriveAsync(other.Started, "the waiting run got the slot");
+        await Wait.Bound(other.Started, "the waiting run got the slot");
         cancel.Cancel();
 
         Assert.IsType<PanGlossOutcome.Cancelled>(await Wait.Bound(batch.Running, "the cancelled run ended"));
@@ -196,7 +192,7 @@ public sealed class PanGlossGiveWayTests : IDisposable
         await batch.FinishAsync();
 
         Assert.Single(File.ReadAllLines(_words));
-        await DriveAsync(other.Started, "the waiting run got the slot once the first ended");
+        await Wait.Bound(other.Started, "the waiting run got the slot once the first ended");
         other.Finish();
     }
 
@@ -210,9 +206,9 @@ public sealed class PanGlossGiveWayTests : IDisposable
         await second.Waiting;
 
         PassOneTurn();
-        await DriveAsync(second.TwoWordsFinished, "the second run parsed while the first stood aside");
+        await Wait.Bound(second.TwoWordsFinished, "the second run parsed while the first stood aside");
         PassOneTurn();
-        await DriveAsync(first.Running, "the first run parsed again and ended");
+        await Wait.Bound(first.Running, "the first run parsed again and ended");
         Release(2, 3);
         await second.FinishAsync();
 
@@ -226,30 +222,11 @@ public sealed class PanGlossGiveWayTests : IDisposable
         foreach (var index in indices) File.WriteAllText(_release + "." + index, "");
     }
 
-    // A waiting run looks every few milliseconds: run inline, its looks would take the whole advance in real time.
-    private void Advance(TimeSpan elapsed)
-    {
-        var before = SynchronizationContext.Current;
-        SynchronizationContext.SetSynchronizationContext(new QueuesContinuations());
-        try { _lane.Advance(elapsed); }
-        finally { SynchronizationContext.SetSynchronizationContext(before); }
-    }
-
-    // A context of its own type keeps a continuation from running on the thread that advances the clock.
-    private sealed class QueuesContinuations : SynchronizationContext;
-
     // The first look after the first words measures the grammar's load; the second is past the turn.
     private void PassOneTurn()
     {
-        Advance(TimeSpan.FromSeconds(1));
-        Advance(2 * PanGlossInvoker.MinimumTurn);
-    }
-
-    // Waiting runs look for a slot on the test's clock.
-    private async Task DriveAsync(Task done, string why)
-    {
-        await Wait.UntilAsync(() => done.IsCompleted, why, between: () => Advance(TimeSpan.FromMilliseconds(100)));
-        await done;
+        _turns.Advance(TimeSpan.FromSeconds(1));
+        _turns.Advance(2 * PanGlossInvoker.MinimumTurn);
     }
 
     private static string[] Rows(PanGlossOutcome.Completed completed) =>
@@ -272,7 +249,7 @@ public sealed class PanGlossGiveWayTests : IDisposable
             _test = test;
             _resume = Path.Combine(test._root, name + "-resume");
             _queue = new MachinePanGlossQueue(test._slots);
-            Invoker = new PanGlossInvoker(test._parser, _queue);
+            Invoker = new PanGlossInvoker(test._parser, _queue) { TurnLane = test._turns };
             _request = new PanGlossRequest.Batch(test._project, FourWords, TimeSpan.FromSeconds(1),
                 ArtifactDirectory: Path.Combine(test._root, name))
             {
@@ -307,7 +284,7 @@ public sealed class PanGlossGiveWayTests : IDisposable
 
         internal async Task<PanGlossOutcome.Completed> FinishAsync()
         {
-            await _test.DriveAsync(Running, "the batch finished");
+            await Wait.Bound(Running, "the batch finished");
             var outcome = await Running;
             Assert.True(outcome is PanGlossOutcome.Completed, outcome.Message);
             return (PanGlossOutcome.Completed)outcome;

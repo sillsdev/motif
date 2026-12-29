@@ -625,7 +625,7 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
                     if (request is PanGlossRequest.Batch dispatched)
                         dispatched.OnDispatched?.Invoke(dispatched.Words, executableDigest);
                     if (request is PanGlossRequest.Batch { WhileRunning: { } running })
-                        turnTask = containment.Lane.Watch("batchturn", TurnCheck, () => running(scratch), progressStop.Token);
+                        turnTask = (TurnLane ?? containment.Lane).Watch("batchturn", TurnCheck, () => running(scratch), progressStop.Token);
                     if (request is PanGlossRequest.Batch { OnProgress: not null } progressing)
                         progressTask = MonitorBatchProgressAsync(progressing, Path.Combine(scratch, "out.tsv"), progressStop.Token);
                 },

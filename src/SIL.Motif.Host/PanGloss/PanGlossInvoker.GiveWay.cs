@@ -26,6 +26,9 @@ public sealed partial class PanGlossInvoker
     /// <summary>Runs while the slot is still held, just before it is given up.</summary>
     internal Action? GivingWay { get; set; }
 
+    /// <summary>Where turns are timed when not on the ambient lane, so a test steps them and nothing else.</summary>
+    internal ITimingLane? TurnLane { get; set; }
+
     private async Task<PanGlossOutcome> AdmitBatchAsync(PanGlossRequest.Batch batch, string label, TimeSpan cap,
         CancellationToken cancellationToken)
     {
@@ -35,7 +38,7 @@ public sealed partial class PanGlossInvoker
 
         // The slot stays held between parser runs, until the finished words are known to be on disk.
         await using var lease = _queue.BeginBatchLeaseScope();
-        var clock = TimingLanes.Current.Clock;
+        var clock = (TurnLane ?? TimingLanes.Current).Clock;
         var told = PanGlossSlotWait.GiveWayObserver();
         var output = InvocationOutput.Capture();
         var whole = batch;
