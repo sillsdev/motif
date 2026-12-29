@@ -2521,7 +2521,8 @@ public static class CommandCatalog
             Cli = CliCommandMetadata.FromSyntax("Commands", "apply", new CliCommandSyntax(
                 "apply",
                 [
-                    CliCommandSyntax.Opt("proposal", "<id>", required: true),
+                    CliCommandSyntax.Opt("proposal", "<id>"),
+                    CliCommandSyntax.Pos("<proposalId>", required: false),
                     CliCommandSyntax.Opt("project", "<fwdata>", required: true),
                     CliCommandSyntax.Opt("revision", "<r>"),
                     CliCommandSyntax.OneOf(required: false,
