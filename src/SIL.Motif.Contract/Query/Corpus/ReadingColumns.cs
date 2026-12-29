@@ -75,8 +75,9 @@ public static class ReadingColumns
 
     private static IEnumerable<string> Sequences(WordReading reading)
     {
-        if (reading.Occurrences is not { Count: > 0 } lists) return [Once(reading)];
         var repeated = Repeated(reading);
+        if (reading.Occurrences is not { Count: > 0 } lists)
+            return [string.Join(MorphSeparator, reading.Morphs.Select(InRow))];
         return lists.Select(list => string.Join(MorphSeparator, list.Select(shown => Applied(reading, shown, repeated))));
     }
 
@@ -97,10 +98,19 @@ public static class ReadingColumns
     {
         var named = reading.Morphs.FirstOrDefault(morph =>
             morph.Form == shown.Allomorph && morph.Msa == shown.Msa && morph.InflType == shown.InflType);
-        if (named is not null && !repeated.Contains(shown.Msa)) return Label(named);
+        if (named is not null && !repeated.Contains(shown.Msa)) return InRow(named);
         var morpheme = named ?? reading.Morphs.FirstOrDefault(morph => morph.Msa == shown.Msa)
             ?? new ReadingMorph(shown.Allomorph, shown.Msa, "", MorphPlace.NotRecorded);
-        return Listed(morpheme, shown.Guessed ?? named?.ListedForm ?? reading.OccurrenceForms?.GetValueOrDefault(shown.Allomorph));
+        var form = shown.Guessed ?? named?.ListedForm ?? reading.OccurrenceForms?.GetValueOrDefault(shown.Allomorph);
+        return Listed(morpheme, string.IsNullOrEmpty(form) ? morpheme.Lexicon?.Headword : form);
+    }
+
+    // Only a row reads this: groups and --where keep Label, so their values stay as they are.
+    private static string InRow(ReadingMorph morph)
+    {
+        if (morph.Text.Length > 0) return Label(morph);
+        var form = morph.GuessedString ?? morph.ListedForm;
+        return Listed(morph, string.IsNullOrEmpty(form) ? morph.Lexicon?.Headword : form);
     }
 
     // No surface text: the guess or listed form, else the gloss; an id only for an analysis the lexicon lacks.
