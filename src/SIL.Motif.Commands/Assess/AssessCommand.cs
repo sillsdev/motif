@@ -176,6 +176,7 @@ public static class AssessCommand
         var started = clock.GetTimestamp();
         long? waitedMs = null;
 
+        string? noSecondPass = null;
         var outcome = ProjectStoreCommand.Run(request.ProjectPath, ResolveProductVersion(), (database, project) =>
         {
             if (cancellationToken.IsCancellationRequested)
@@ -439,11 +440,15 @@ public static class AssessCommand
                 }
                 // Frozen limits are a Trial's own, and are measured exactly as it froze them.
                 if (frozenLimits is null)
+                {
+                    noSecondPass = ParseRunLimits.NoSecondPassReason(limitPlan.Limits,
+                        projectConfiguration.SecondPassWorkLimit, limitPlan.ExplicitTime);
                     limitPlan = limitPlan with
                     {
                         Limits = ParseRunLimits.WithSecondPass(limitPlan.Limits, ParseRunLimits.ReadRate(assessments),
                             projectConfiguration.SecondPassWorkLimit, limitPlan.ExplicitTime),
                     };
+                }
                 var limits = limitPlan.Limits;
                 hasSecondPass = limits.SecondPass is not null;
                 var casing = LowercasePass.ForCache(baselineReader.Cache, writingSystemId, baseline.FwDataPath);
@@ -702,7 +707,9 @@ public static class AssessCommand
                             : wordProgress.CurrentWord is { } word ? $"Parsing {word}" : "Reading word results...")
                     {
                         CurrentWord = wordProgress.CurrentWord,
-                        PerWordLimitMs = scope.PerWordLimit is { } limit ? (int)limit.TotalMilliseconds : null,
+                        PerWordLimitMs = wordProgress.SecondPass ? wordProgress.PerWordLimitMs
+                            : scope.PerWordLimit is { } limit ? (int)limit.TotalMilliseconds : null,
+                        PerWordParserWorkLimit = wordProgress.PerWordParserWorkLimit,
                         StoppedWords = wordProgress.StoppedWords,
                         SlowestWord = wordProgress.SlowestWord,
                     });
@@ -1074,6 +1081,12 @@ public static class AssessCommand
                 foreach (var lease in artifactLeases) lease.Dispose();
             }
         });
+        if (noSecondPass is not null)
+            outcome = outcome.Map(response => response with
+            {
+                NoSecondPassReason = noSecondPass,
+                CompletionSummary = $"{response.CompletionSummary} {noSecondPass}".TrimStart(),
+            });
         return waitedMs is { } waited ? outcome.Map(response => response with
         {
             WaitedMs = waited,

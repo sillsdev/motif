@@ -382,8 +382,10 @@ public sealed class PanGlossGiveWayTests : IDisposable
         Release(0, 1, 2, 3);
         using var queue = new MachinePanGlossQueue(_slots);
         using var invoker = new PanGlossInvoker(_parser, queue) { TurnLane = _turns };
-        var assessor = new PanGlossAssessor(
-            new AssessmentRunStore(WorkspaceOwnership.Bootstrap(Path.Combine(_root, "worker"))), invoker);
+        // The store path gives the run somewhere to keep finished words, which giving way needs.
+        var store = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(Path.Combine(_root, "worker")),
+            Path.Combine(_root, "project.motif.db"));
+        var assessor = new PanGlossAssessor(store, invoker);
         // Long enough that the run queues as whole-corpus work.
         var scope = new AssessmentScope.Words(FourWords, [AssessmentKind.Coverage], TimeSpan.FromHours(1), 500)
         { SecondPass = new TrialLimits(TimeSpan.FromHours(1), new ParserWorkLimit(5000)) };

@@ -27,7 +27,6 @@ public static class ParseRunLimits
     {
         ArgumentNullException.ThrowIfNull(limits);
         ArgumentNullException.ThrowIfNull(rate);
-        if (limits.PerWordParserWorkLimit.IsUnbounded) return new TrialLimits(null, limits.PerWordParserWorkLimit);
         var time = limits.TimeMode == SelectionTimeLimitMode.Explicit && limits.ExplicitPerWordLimitMs is { } explicitMs
             ? TimeSpan.FromMilliseconds(explicitMs)
             : SafetyNetTime(limits.PerWordParserWorkLimit, rate);
@@ -70,8 +69,21 @@ public static class ParseRunLimits
     {
         // With the user's time limit and no work limit, a second pass would have nothing more to give.
         if (explicitTime && first.PerWordParserWorkLimit.IsUnbounded) return first;
+        if (NoSecondPassReason(first, declared, explicitTime) is not null) return first;
         var second = SecondPass(rate, declared, first.PerWordParserWorkLimit, first.PerWordLimit);
         return first with { SecondPass = explicitTime ? second with { PerWordLimit = first.PerWordLimit } : second };
+    }
+
+    /// <summary>
+    /// The sentence that says the project's second-pass work limit runs no second pass because it is not higher than the
+    /// first pass's, or null when it does not stop one.
+    /// </summary>
+    internal static string? NoSecondPassReason(TrialLimits first, ParserWorkLimit? declared, bool explicitTime)
+    {
+        if (declared is not { } second || explicitTime && first.PerWordParserWorkLimit.IsUnbounded) return null;
+        var higher = first.PerWordParserWorkLimit.Work is { } firstWork && (second.Work is not { } work || work > firstWork);
+        return higher ? null :
+            $"No second pass: second-pass-work-limit ({second.ToArgument()}) is not higher than the first pass's work limit ({first.PerWordParserWorkLimit.ToArgument()}).";
     }
 
     /// <summary>

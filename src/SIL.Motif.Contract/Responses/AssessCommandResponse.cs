@@ -27,6 +27,9 @@ public sealed record AssessCommandResponse(
     /// <summary>The second pass's limits and counts; null when no second pass runs under these limits.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SecondPassReport? SecondPass { get; init; }
+    /// <summary>Why the project's settings give this run no second pass; <see cref="CompletionSummary"/> ends with it too.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? NoSecondPassReason { get; init; }
     public IReadOnlyList<AssessmentWordResult> Words { get; init; } = new AssessmentWordResult[0];
     /// <summary>The words the caller gave: every row except the lowercase forms the second pass added.</summary>
     public int InputWords => Words.Count(word => word.LowercaseOf is null);

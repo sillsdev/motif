@@ -474,10 +474,12 @@ public static class JobCommands
             ? ParseRunLimits.ForRun(database, rate, baseline?.Token, policy, parserPath)
             : ParseRunLimits.ForRun(database, rate, baseline?.Token, policy, parserPath,
                 Assess.BeforeAssessmentReuse.PrimaryKind(collect), collect);
+        var explicitTime = policy.TimeMode == SelectionTimeLimitMode.Explicit;
+        var reason = ParseRunLimits.NoSecondPassReason(adopted.Limits, configuration.SecondPassWorkLimit, explicitTime);
         return adopted with
         {
-            Limits = ParseRunLimits.WithSecondPass(adopted.Limits, rate, configuration.SecondPassWorkLimit,
-                policy.TimeMode == SelectionTimeLimitMode.Explicit),
+            Limits = ParseRunLimits.WithSecondPass(adopted.Limits, rate, configuration.SecondPassWorkLimit, explicitTime),
+            Detail = reason is null ? adopted.Detail : adopted.Detail is null ? reason : $"{adopted.Detail} {reason}",
         };
     }
 
@@ -861,7 +863,7 @@ public static class JobCommands
             var stageFields = new HashSet<string>(StringComparer.Ordinal)
                 { "Stage", "Step", "Steps", "Detail" };
             var wordFields = new HashSet<string>(StringComparer.Ordinal)
-                { "Completed", "Total", "CurrentWord", "StoppedWords", "SlowestWord", "PerWordLimitMs", "SecondPass" };
+                { "Completed", "Total", "CurrentWord", "StoppedWords", "SlowestWord", "PerWordLimitMs", "SecondPass", "PerWordParserWorkLimit" };
             var hasStageFields = properties.Keys.Any(stageFields.Contains);
             var hasWordFields = properties.Keys.Any(wordFields.Contains);
             if (hasStageFields == hasWordFields)

@@ -54,7 +54,7 @@ Assess and Trial use the Default Selection's per-word parser work limit and time
 
 The words a limit stopped are then parsed a second time, as in a Trial, under the project's `[parser] second-pass-work-limit`, or ten times the work limit when it sets none. A word that completes there counts as measured; a word the second pass also stops stays `capped` or `timedOut`. The second pass can make a run take longer.
 
-A time limit you set, with `--time-limit-ms` or in the Selection, holds in both passes: the second pass only raises the work limit, so a word that limit stopped is not parsed again, and with no work limit there is no second pass. Otherwise the second pass has an estimated time limit, also under `second-pass-work-limit = "unbounded"`.
+A time limit you set, with `--time-limit-ms` or in the Selection, holds in both passes: the second pass only raises the work limit, so a word that limit stopped is not parsed again, and with no work limit there is no second pass. Otherwise the second pass has an estimated time limit, also under `second-pass-work-limit = "unbounded"`. A `second-pass-work-limit` that is not higher than the first pass's work limit runs no second pass, and the summary says so.
 
 The result names the second pass as `secondPass`: its limits, and how many words it took, completed and stopped. A second pass that is stopped keeps the words it finished, and the next run goes on from there.
 

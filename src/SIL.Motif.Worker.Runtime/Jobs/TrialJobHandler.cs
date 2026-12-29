@@ -690,7 +690,7 @@ internal sealed class TrialJobHandler
                                 Interlocked.Exchange(ref progress.Done,
                                     completedEarlier + freshWords - (wordProgress.Total - wordProgress.Completed));
                                 Volatile.Write(ref progress.PastFirstPass, true);
-                                claim.PublishTrialProgress(wordProgress with { PerWordLimitMs = limitMs });
+                                claim.PublishTrialProgress(wordProgress);
                                 return;
                             }
                             var completed = completedEarlier + wordProgress.Completed;

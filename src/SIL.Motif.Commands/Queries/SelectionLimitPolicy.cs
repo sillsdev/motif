@@ -30,18 +30,13 @@ public static class SelectionLimitPolicy
             estimate?.EstimatedMilliseconds, rate.IsTypicalMachine);
     }
 
-    /// <summary>Returns estimated policy, clearing any explicit cap for an unbounded Selection.</summary>
+    /// <summary>Returns estimated policy at a parser work limit.</summary>
     public static SelectionParsingLimits Estimated(ParserWorkLimit parserWorkLimit) =>
         new(parserWorkLimit, SelectionTimeLimitMode.Estimated, null);
 
-    /// <summary>
-    /// Returns <paramref name="limits"/> with another parser work limit. Having no limit allows no explicit time cap, so
-    /// that case goes back to the estimated time cap.
-    /// </summary>
+    /// <summary>Returns <paramref name="limits"/> with another parser work limit, keeping any time the user set.</summary>
     public static SelectionParsingLimits WithWorkLimit(SelectionParsingLimits limits, ParserWorkLimit parserWorkLimit) =>
-        parserWorkLimit.IsUnbounded && limits.TimeMode != SelectionTimeLimitMode.Estimated
-            ? new SelectionParsingLimits(parserWorkLimit, SelectionTimeLimitMode.Estimated, null, limits.AssessBudgetSeconds)
-            : limits with { PerWordParserWorkLimit = parserWorkLimit };
+        limits with { PerWordParserWorkLimit = parserWorkLimit };
 
     /// <summary>
     /// The policy a run uses given the project's limit. No Selection gives estimated policy at the project limit. A
