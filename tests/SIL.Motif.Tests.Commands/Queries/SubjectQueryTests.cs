@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using SIL.LCModel;
 using SIL.Motif.Commands.Queries.Subjects;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
@@ -63,6 +64,43 @@ public sealed class SubjectQueryTests(PristineProjectFixture pristine) : IDispos
         var sense = Assert.Single(Rows("senses", "source ~ \"sense source\"", "id,bibliography,source"))!.AsObject();
         Assert.Equal(BibliographySeed.SenseBibliography, sense["bibliography"]!.GetValue<string>());
         Assert.Equal(BibliographySeed.SenseSource, sense["source"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void SensesShowTheirDefinitionInTheSameWritingSystemAsTheGloss()
+    {
+        string file;
+        Guid both, otherOnly;
+        using (var cache = pristine.NewScratch())
+        {
+            SIL.LCModel.Core.WritingSystems.CoreWritingSystemDefinition german = null!;
+            SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                cache.ServiceLocator.WritingSystemManager.GetOrSet("de", out german);
+                cache.ServiceLocator.WritingSystems.AddToCurrentAnalysisWritingSystems(german);
+                var senses = cache.ServiceLocator.GetInstance<SIL.LCModel.ILexSenseRepository>().AllInstances().OrderBy(sense => sense.Guid).ToArray();
+                senses[0].Definition.set_String(cache.DefaultAnalWs, "first definition");
+                senses[0].Definition.set_String(german.Handle, "erste Bedeutung");
+                senses[1].Definition.set_String(german.Handle, "nur deutsch");
+            });
+            var all = cache.ServiceLocator.GetInstance<SIL.LCModel.ILexSenseRepository>().AllInstances().OrderBy(sense => sense.Guid).ToArray();
+            (both, otherOnly) = (all[0].Guid, all[1].Guid);
+            new FwDataProjectLoader().SavePrivate(cache);
+            file = cache.ProjectId.Path;
+        }
+
+        JsonArray Rows(string where)
+        {
+            var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "senses", "file:" + file, where, "id,definition", null, null, Limit: 25), TestActors.Person);
+            Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+            return outcome.Value!["rows"]!.AsArray();
+        }
+
+        var first = Assert.Single(Rows("definition ~ \"first definition\""))!.AsObject();
+        Assert.Equal(CanonicalId.FromGuid(both).Value, first["id"]!.GetValue<string>());
+        Assert.Equal("first definition", first["definition"]!.GetValue<string>());
+        var second = Assert.Single(Rows("id is " + CanonicalId.FromGuid(otherOnly).Value))!.AsObject();
+        Assert.Equal("nur deutsch", second["definition"]!.GetValue<string>());
     }
 
     [Fact]

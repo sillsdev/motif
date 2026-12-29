@@ -219,6 +219,7 @@ public sealed class LexiconSubjectReaders(LcmCache cache, AllomorphAttestation? 
                 values["id"] = Id(sense);
                 if (needed.Contains("headword")) values["headword"] = entry.HeadWord?.Text;
                 if (needed.Contains("search")) values["search"] = Search([entry.HeadWord?.Text, Gloss(sense)]);
+                if (needed.Contains("definition")) values["definition"] = Best(sense.Definition);
                 if (needed.Contains("bibliography")) values["bibliography"] = Best(sense.Bibliography);
                 if (needed.Contains("source")) values["source"] = sense.Source?.Text is { Length: > 0 } source ? source : null;
                 if (needed.Contains("category"))

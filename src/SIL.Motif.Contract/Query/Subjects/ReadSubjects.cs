@@ -106,6 +106,7 @@ public static class ReadSubjects
         Text("entry", "The id of the entry that owns it."),
         Text("msa", "The id of the analysis the sense names."),
         Text("gloss", "The best analysis-language gloss."),
+        Text("definition", "ILexSense.Definition in the best analysis writing system, as gloss is, whole; test with ~. Not a default column."),
         Text("outline", "ILexSense.LexSenseOutline, such as 1.2."),
         Text("headword", "The owning entry's headword."),
         Text("category", "The category of the sense's analysis."),
