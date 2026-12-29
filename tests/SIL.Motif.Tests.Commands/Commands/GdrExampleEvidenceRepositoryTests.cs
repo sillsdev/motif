@@ -1,6 +1,9 @@
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
+using SIL.Motif.Contract;
+using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
@@ -18,6 +21,8 @@ public sealed class GdrExampleEvidenceRepositoryTests : IDisposable
 {
     private readonly string _root = MachineScope.Scratch("motif-gdr-evidence", Guid.NewGuid().ToString("N"));
     private readonly MotifDatabase _database;
+    private static readonly BaselineToken Measured =
+        new("project", "sha256:" + new string('a', 64), "1", "2026-08-29T00:00:00Z", "sha256:" + new string('b', 64));
 
     public GdrExampleEvidenceRepositoryTests()
     {
@@ -39,7 +44,8 @@ public sealed class GdrExampleEvidenceRepositoryTests : IDisposable
         new AssessmentRepository(_database).Record(new NewAssessmentRecord(
             id, null, null, "test", kind, "{}", "d",
             new AssessmentSubject.Words(Selection.Create("sel", [.. words.Select(word => word.Word)]), "t", "1"),
-            "b", "o", "s", "g", "f", "p", 0, new AssessmentRecordMaterial.Words(words))
+            JsonSerializer.Serialize(Measured, MotifJson.CreateOptions()), "o", "s", "g", "f", "p", 0,
+            new AssessmentRecordMaterial.Words(words))
         { BaseAssessmentId = baseId });
         Saved(id, saved);
     }
@@ -62,7 +68,7 @@ public sealed class GdrExampleEvidenceRepositoryTests : IDisposable
         Assessment("old", "2026-11-01T00:00:00Z", [Word("palit", "analysed"), Word("isda", "analysed")]);
         Assessment("new", "2026-11-02T00:00:00Z", [Word("palit", "no-analysis"), Word("isda", "timed-out")]);
 
-        var found = new GdrExampleEvidenceRepository(_database).Read(["palit", "isda", "lupad"]);
+        var found = new GdrExampleEvidenceRepository(_database, Measured).Read(["palit", "isda", "lupad"]);
 
         Assert.False(found["palit"].Parsed);
         Assert.Equal("new", found["palit"].AssessmentId);
@@ -85,7 +91,7 @@ public sealed class GdrExampleEvidenceRepositoryTests : IDisposable
         }
         Assessment("diff", "2026-11-04T00:00:00Z", [Word("palit", "no-analysis")], kind: "Difference");
 
-        var found = new GdrExampleEvidenceRepository(_database).Read(["palit"]);
+        var found = new GdrExampleEvidenceRepository(_database, Measured).Read(["palit"]);
 
         Assert.True(found["palit"].Parsed);
         Assert.Equal("bound", found["palit"].AssessmentId);
@@ -94,7 +100,7 @@ public sealed class GdrExampleEvidenceRepositoryTests : IDisposable
     [Fact]
     public void AnEmptyStoreAnswersNothing()
     {
-        Assert.Empty(new GdrExampleEvidenceRepository(_database).Read(["palit"]));
+        Assert.Empty(new GdrExampleEvidenceRepository(_database, Measured).Read(["palit"]));
     }
 
     [Fact]
@@ -135,7 +141,7 @@ public sealed class GdrExampleEvidenceRepositoryTests : IDisposable
             [Word("palit", "analysed"), Word("isda", "analysed"), Word("removed", "no-analysis")], baseId: "base");
         Assessment("partial", "2026-11-04T00:00:00Z", [Word("isda", "no-analysis")], baseId: "base");
 
-        var found = new GdrExampleEvidenceRepository(_database).Read(["palit", "isda", "removed"]);
+        var found = new GdrExampleEvidenceRepository(_database, Measured).Read(["palit", "isda", "removed"]);
 
         Assert.True(found["palit"].Parsed);
         Assert.Equal("full", found["palit"].AssessmentId);
@@ -188,7 +194,7 @@ public sealed class GdrExampleEvidenceRepositoryTests : IDisposable
 
         Assessment("sig", "2026-11-05T00:00:00Z", [analysedWithSig, analysedRaw]);
 
-        var found = new GdrExampleEvidenceRepository(_database).Read(["mamalit", "palit"]);
+        var found = new GdrExampleEvidenceRepository(_database, Measured).Read(["mamalit", "palit"]);
 
         Assert.True(found["mamalit"].Parsed);
         var sigIds = Assert.Single(found["mamalit"].Analyses);

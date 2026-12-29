@@ -363,7 +363,7 @@ public sealed class Blocker1And2RegressionTests : IDisposable
         var parsedMap = repo.ReadWordParsedMapByPartition([(null, ["r-t1"])])!;
         Assert.False(parsedMap.ContainsKey((null, "leak")));
         Assert.True(parsedMap.ContainsKey((null, "extra")));
-        var gdr = new GdrExampleEvidenceRepository(_database).Read(["leak", "keep1", "extra"]);
+        var gdr = new GdrExampleEvidenceRepository(_database, ["r-t1", "r-base"]).Read(["leak", "keep1", "extra"]);
         Assert.True(gdr["keep1"].Parsed);
         Assert.True(gdr["extra"].Parsed);
         // "leak" is absent from r-t1, so GDR falls through to r-base rather than misreading r-t1.

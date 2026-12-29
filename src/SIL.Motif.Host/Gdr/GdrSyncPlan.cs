@@ -96,7 +96,8 @@ public sealed class GdrSyncPlan
             Add(GdrSyncCodes.ExampleNowParses, nowParses,
                 "word(s) listed as not parsing now parse. Update the section or the rule that lets them through.");
             Add(GdrSyncCodes.ExampleUnverified, unverified, before is null
-                ? "example word(s) have no conclusive Trial or Assessment row. Include them in the next Trial's words; nothing was parsed."
+                ? "example word(s) were not measured: no parse of them by this Baseline's grammar. Run " +
+                  "'assess <project> --words <file>' on them; nothing was parsed."
                 : "example word(s) were not measured by this Trial: not among its words, or the parser stopped before an answer.");
         }
         var findings = _findings.ToList();
