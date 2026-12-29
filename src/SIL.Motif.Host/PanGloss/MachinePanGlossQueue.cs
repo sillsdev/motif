@@ -33,12 +33,22 @@ public enum PanGlossJobClass
 /// every name also coordinates with workers that lease one name per job (pinned by
 /// `RunAsync_AcrossTwoQueuesNeverExceedsOneAdmittedJob` and
 /// `RunAsync_AcrossProcessesWaitsUntilEveryMachineSlotIsReleased`).
+/// <para>
+/// Lock order: every lock is only tried, never blocked on. A waiter keeps a slot between looks only while it holds the
+/// reservation lock, so no two runs each hold a slot the other waits for, whatever the line of waiters says. The line's
+/// own lock covers its file and its place locks, and the order in the line is advice only (pinned by
+/// `TwoRunsThatNeedBothSlotsFinishWhenTheTicketFileIsDeletedBetweenThem`).
+/// </para>
 /// </remarks>
 public sealed class MachinePanGlossQueue : IDisposable
 {
 
-    // Machine leases are locks, not events, so polling is how a freed slot is noticed.
+    // Locks raise no events. Older builds look this often; only a waiter shown behind another looks less often.
     private static readonly TimeSpan SlotPollInterval = TimeSpan.FromMilliseconds(10);
+    private const int QueuedPollSteps = 25;
+
+    // One or two missed looks are another waiter's probe; this many in a row are a holder.
+    private const int MissesThatMeanHeld = 5;
 
     private static readonly AsyncLocal<HeldBatchLease?> AmbientBatchLease = new();
 
@@ -65,7 +75,8 @@ public sealed class MachinePanGlossQueue : IDisposable
         if (slotNames.Distinct(StringComparer.Ordinal).Count() != slotNames.Count)
             throw new ArgumentException("Machine slot names must be unique.", nameof(slotNames));
         _batchHolderPaths = PanGlossSlotHolder.PathsFor(slotNames);
-        _batchLane = new Lane(slotNames, PanGlossJobClass.Batch, _batchHolderPaths);
+        _batchLane = new Lane(slotNames, PanGlossJobClass.Batch, _batchHolderPaths)
+            { Line = new PanGlossSlotLine(slotNames) };
         IReadOnlyList<string> small = [MachineScope.PanGlossSmallLane(slotNames)];
         _smallLane = new Lane(small, PanGlossJobClass.Small, PanGlossSlotHolder.PathsFor(small));
         _batchLane.Runner = RunLaneAsync(_batchLane);
@@ -397,6 +408,43 @@ public sealed class MachinePanGlossQueue : IDisposable
         var waitStart = clock.GetTimestamp();
         TimeSpan Waited() => clock.GetElapsedTime(waitStart);
         var nextHolderCheck = TimeSpan.Zero;
+        var line = lane.Line;
+        PanGlossSlotLine.Place? place = null;
+        WorkerMutexOwner? reservation = null;
+        var reserved = false;
+        // The slot whose holder record names this waiter while it keeps one of two.
+        int? recorded = null;
+        TimeSpan? freeSince = null;
+        var misses = 0;
+        var needed = oneSlot ? 1 : slotNames.Count;
+        var acquired = new List<int>(needed);
+        IReadOnlyList<string> OtherHolderPaths() =>
+            lane.HolderPaths.Where((_, index) => index != recorded).ToArray();
+        void GiveUpPlace()
+        {
+            try { place?.Dispose(); }
+            catch (InvalidOperationException exception)
+            {
+                NotifyWarning("PanGloss slot line place not released cleanly: " + exception.Message, output);
+            }
+            place = null;
+        }
+        // An unusable line is left alone for the rest of the wait, and its place given up, or others would defer.
+        void LeaveLine()
+        {
+            line = null;
+            GiveUpPlace();
+        }
+        void ReleaseAcquired()
+        {
+            if (recorded is { } slot)
+            {
+                PanGlossSlotHolder.Delete(lane.HolderPaths[slot], Environment.ProcessId, text => NotifyWarning(text, output));
+                recorded = null;
+            }
+            foreach (var index in acquired) owners[index].Release();
+            acquired.Clear();
+        }
         try
         {
             foreach (var slotName in slotNames)
@@ -405,17 +453,34 @@ public sealed class MachinePanGlossQueue : IDisposable
             while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var acquired = new List<int>(slotNames.Count);
-                for (var i = 0; i < owners.Count; i++)
+                // The scope's deadline is a Stopwatch timestamp made where no lane is known, so it stays on the real clock.
+                var given = scope?.DeadlineTimestamp;
+                var expired = given is { } deadline ? System.Diagnostics.Stopwatch.GetTimestamp() >= deadline
+                    : Waited() >= PanGlossSlotWait.PatienceOf(waiter);
+                for (var i = 0; i < owners.Count && acquired.Count < needed; i++)
+                    if (!acquired.Contains(i) && owners[i].TryAcquire()) acquired.Add(i);
+                var free = acquired.Count == needed;
+                int? ahead = null;
+                if (line is not null && (free || place is not null))
                 {
-                    if (owners[i].TryAcquire())
-                    {
-                        acquired.Add(i);
-                        if (oneSlot) break;
-                    }
-                    else if (!oneSlot) break;
+                    ahead = line.Ahead(place, out var failed);
+                    if (failed) LeaveLine();
                 }
-                if (acquired.Count == (oneSlot ? 1 : owners.Count))
+                var deferred = false;
+                if (free)
+                {
+                    misses = 0;
+                    // A line another process has at this moment counts as one place ahead, so a stuck one delays only.
+                    var before = line is null ? 0 : ahead ?? 1;
+                    // A wait that is over takes a free slot rather than refusing while one is there.
+                    deferred = !expired && before > 0 &&
+                        Waited() - (freeSince ??= Waited()) < before * PanGlossSlotLine.TurnPatience;
+                }
+                else if (++misses >= MissesThatMeanHeld)
+                {
+                    freeSince = null;
+                }
+                if (free && !deferred)
                 {
                     var taken = acquired.Select(index => owners[index]).ToArray();
                     foreach (var unused in owners.Except(taken)) unused.Dispose();
@@ -425,6 +490,7 @@ public sealed class MachinePanGlossQueue : IDisposable
                     if (lane.JobClass == PanGlossJobClass.Batch)
                         foreach (var index in acquired) _slotOwnership[index] = jobId;
                     PanGlossSlotHolder.Record(lease.HolderPath, scope?.Purpose ?? jobId, scope?.ProjectPath ?? "");
+                    recorded = null;
                     transferred = true;
                     if (waitReported)
                     {
@@ -435,7 +501,38 @@ public sealed class MachinePanGlossQueue : IDisposable
                     }
                     return lease;
                 }
-                foreach (var index in acquired) owners[index].Release();
+                if (line is not null && place is null)
+                {
+                    place = line.Join(out var failed);
+                    if (failed) LeaveLine();
+                    if (line is not null && place is not null)
+                    {
+                        ahead = line.Ahead(place, out failed);
+                        if (failed) LeaveLine();
+                    }
+                }
+                // Only a line that was read and shows nobody ahead makes a waiter first; an unread one never does.
+                var head = line is not null && place is not null && ahead == 0;
+                if (reserved && ahead > 0)
+                {
+                    reservation!.Release();
+                    reserved = false;
+                }
+                if (needed > 1 && head && !reserved && acquired.Count > 0 && !expired)
+                {
+                    reservation ??= new WorkerMutexOwner(slotNames[0] + ".reserve", machineWide: true);
+                    reserved = reservation.TryAcquire();
+                }
+                if (reserved && acquired.Count > 0)
+                {
+                    if (recorded is null)
+                    {
+                        recorded = acquired[0];
+                        PanGlossSlotHolder.Record(lane.HolderPaths[acquired[0]],
+                            (scope?.Purpose ?? jobId) + " (waits for the second slot)", scope?.ProjectPath ?? "");
+                    }
+                }
+                else ReleaseAcquired();
                 if (!waitReported)
                 {
                     waitReported = true;
@@ -444,32 +541,36 @@ public sealed class MachinePanGlossQueue : IDisposable
                     SlotWaitStarted?.Invoke(jobId);
                 }
                 // The notice goes first: a wait whose deadline passed before its first look still names the holder.
-                if (Waited() >= nextHolderCheck && Waited() >= NoticeDelay)
+                if (!deferred && Waited() >= nextHolderCheck && Waited() >= NoticeDelay)
                 {
                     nextHolderCheck = Waited() + TimeSpan.FromMilliseconds(500);
-                    var holder = PanGlossSlotHolder.ReadAny(lane.HolderPaths);
+                    var holder = PanGlossSlotHolder.ReadAny(OtherHolderPaths());
                     if (reporter.Observe(Waited(), holder, DateTime.UtcNow, lane.JobClass) is { } notice)
                         NotifyNotice(notice, output);
                 }
-                // The scope's deadline is a Stopwatch timestamp made where no lane is known, so it stays on the real clock.
-                var given = scope?.DeadlineTimestamp;
-                if (given is { } deadline ? System.Diagnostics.Stopwatch.GetTimestamp() >= deadline
-                        : Waited() >= PanGlossSlotWait.PatienceOf(waiter))
+                if (expired)
                     throw new PanGlossSlotsBusyException(PanGlossSlotsBusyException.MessageFor(
-                        Waited(), PanGlossSlotHolder.ReadAny(lane.HolderPaths), DateTime.UtcNow, callerSetTheWait: given is not null,
-                        waiter));
-                await Task.Delay(SlotPollInterval, clock, cancellationToken).ConfigureAwait(false);
+                        Waited(), PanGlossSlotHolder.ReadAny(OtherHolderPaths()), DateTime.UtcNow,
+                        callerSetTheWait: given is not null, waiter));
+                var furtherBack = line is not null && ahead > 0;
+                await Task.Delay(SlotPollInterval * (furtherBack ? QueuedPollSteps : 1), clock, cancellationToken)
+                    .ConfigureAwait(false);
             }
         }
         finally
         {
+            GiveUpPlace();
             if (waitReported)
             {
                 NotifyAdmissionWait(onAdmissionWait, waiting: false, output);
                 NotifyAdmissionWait(waitObserver, waiting: false, output);
             }
             if (!transferred)
+            {
+                ReleaseAcquired();
                 foreach (var owner in owners) owner.Dispose();
+            }
+            reservation?.Dispose();
         }
     }
 
@@ -580,6 +681,9 @@ public sealed class MachinePanGlossQueue : IDisposable
         public IReadOnlyList<string> SlotNames { get; } = slotNames;
         public PanGlossJobClass JobClass { get; } = jobClass;
         public IReadOnlyList<string> HolderPaths { get; } = holderPaths;
+
+        /// <summary>Who waits for these slots, in order; null for the small lane, whose turns are short.</summary>
+        public PanGlossSlotLine? Line { get; init; }
         public LinkedList<QueuedJob> Queue { get; } = new();
         public SemaphoreSlim Signal { get; } = new(0);
         public Task? Runner { get; set; }
