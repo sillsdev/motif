@@ -54,6 +54,7 @@ public sealed partial class PanGlossInvoker
         var mayGiveWay = true;
         var away = false;
         var parsed = TimeSpan.Zero;
+        var artifactDirectory = batch.ArtifactDirectory;
         while (true)
         {
             using var stop = new CancellationTokenSource();
@@ -63,9 +64,12 @@ public sealed partial class PanGlossInvoker
             var passedOn = false;
             IReadOnlyList<StoppedParseWord> stoppedNow = [];
             IReadOnlyList<StoppedParseWord> stoppedBefore = finished?.Stopped ?? [];
+            artifactDirectory = finished is null
+                ? batch.ArtifactDirectory
+                : NextArtifactDirectory(batch with { ArtifactDirectory = artifactDirectory });
             var attempt = batch with
             {
-                ArtifactDirectory = finished is null ? batch.ArtifactDirectory : NextArtifactDirectory(batch),
+                ArtifactDirectory = artifactDirectory,
                 LaneBound = stop.Token,
                 WatchLane = TurnLane,
                 WordsFor = inputs =>
