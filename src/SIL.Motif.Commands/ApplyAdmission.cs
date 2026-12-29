@@ -72,7 +72,7 @@ internal static class ApplyAdmission
         new("pending-changes", ApplyAdmissionPhase.Standing, false, OtherPendingChanges),
         new("person-approvals", ApplyAdmissionPhase.Content, true, PersonApprovals),
         new("text-selected", ApplyAdmissionPhase.Content, true, TextSelected),
-        new("text-work", ApplyAdmissionPhase.Content, true, TextWork),
+        new("text-delete-person", ApplyAdmissionPhase.Content, true, TextDeletePerson),
         new("uncited", ApplyAdmissionPhase.Content, true, Uncited),
         new("retire-approved", ApplyAdmissionPhase.Content, true, RetireApproved),
         new("missing-guide", ApplyAdmissionPhase.Content, true, MissingGuide),
@@ -174,17 +174,21 @@ internal static class ApplyAdmission
     }
 
     private static Refusal? TextSelected(ApplyAdmissionContext context) =>
-        TextDeletionRefusals.Selected(context.Database, context.Operations());
+        TextDeletionSelections.Refusal(context.Database, context.Operations());
 
-    private static Refusal? TextWork(ApplyAdmissionContext context)
+    // Motif cannot tell whether a person typed a Text, so whatever it holds only a person deletes it.
+    private static Refusal? TextDeletePerson(ApplyAdmissionContext context)
     {
         if (!context.Actor.IsAgent) return null;
-        var targets = TextDeletionRefusals.Targets(context.Operations());
+        var targets = TextDeletionSelections.Targets(context.Operations());
         if (targets.Count == 0) return null;
         var id = ProposalCommands.NormalizeId(context.ProposalId.Value);
-        var next = context.IsPendingChanges ? "motif apply --all-pending --project <fwdata>."
-            : $"motif apply --proposal {id} --project <fwdata>.";
-        return context.ReadSavedProject(cache => TextDeletionRefusals.PersonWork(cache, targets, next));
+        var texts = string.Join(",", targets.Select(text => text.ToString("D")));
+        return new Refusal(RefusalCodes.ApplyTextDeleteNeedsPerson, FailureReason.Refused,
+            $"Proposal {id} deletes Text {texts}, which only a person applies. Ask the person to run: " +
+            (context.IsPendingChanges ? "motif apply --all-pending --project <fwdata>."
+                : $"motif apply --proposal {id} --project <fwdata>."),
+            ProposalCommands.Fact(("proposalId", id), ("textIds", texts)));
     }
 
     // An agent may not apply a grammar change it staged citing no Guide section.

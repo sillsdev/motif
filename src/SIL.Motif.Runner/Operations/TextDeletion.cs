@@ -19,6 +19,9 @@ public sealed class TextDeletion
     private const string Tag = "tag";
     private const string Chart = "chart";
 
+    /// <summary>How many of each kind the Dry Run's summary shows; the effect lists them all.</summary>
+    internal const int Shown = 10;
+
     private static readonly Regex GuidText = new(
         "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", RegexOptions.CultureInvariant);
 
@@ -45,7 +48,7 @@ public sealed class TextDeletion
         .OrderBy(group => group.Key, StringComparer.Ordinal).Select(group => $"{group.Count()} {group.Key}"));
 
     /// <summary>Plans the deletion of <paramref name="text"/>.</summary>
-    public static TextDeletion Of(LcmCache cache, IText text)
+    public static TextDeletion Of(LcmCache cache, IText text, IReadOnlySet<Guid>? alsoGoing = null)
     {
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(text);
@@ -56,7 +59,7 @@ public sealed class TextDeletion
         var going = graph.Select(item => item.Guid).ToHashSet();
         var paragraphs = text.ContentsOA?.ParagraphsOS.OfType<IStTxtPara>().ToArray() ?? [];
 
-        var (removed, kept) = Words(cache, paragraphs, going);
+        var (removed, kept) = Words(cache, paragraphs, going, alsoGoing ?? new HashSet<Guid>());
         var links = graph.SelectMany(item => item.ReferringObjects)
             .Where(from => !going.Contains(from.Guid) && !Within(from, going))
             .GroupBy(from => from.Guid).Select(group => group.First()).OrderBy(from => from.Guid)
@@ -117,18 +120,20 @@ public sealed class TextDeletion
     }
 
     private static (IReadOnlyList<IWfiWordform> Removed, IReadOnlyList<KeptWord> Kept) Words(
-        LcmCache cache, IReadOnlyList<IStTxtPara> paragraphs, IReadOnlySet<Guid> going)
+        LcmCache cache, IReadOnlyList<IStTxtPara> paragraphs, IReadOnlySet<Guid> going, IReadOnlySet<Guid> alsoGoing)
     {
         var held = paragraphs.SelectMany(paragraph => paragraph.SegmentsOS)
             .SelectMany(segment => segment.AnalysesRS).Select(analysis => analysis.Wordform)
-            .OfType<IWfiWordform>().ToDictionary(word => word.Guid);
+            .OfType<IWfiWordform>().DistinctBy(word => word.Guid).ToDictionary(word => word.Guid);
         // A wordform nothing refers to any more can still spell a word only this Text holds.
-        var spelled = paragraphs.SelectMany(paragraph => WordText.Matches(paragraph.Contents?.Text ?? ""))
-            .Select(match => match.Value.Normalize(System.Text.NormalizationForm.FormD))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var spelled = Spellings(paragraphs);
+        // A paragraph nobody has segmented refers to no wordform, so only its letters show that it holds one.
+        var spelledElsewhere = Spellings(cache.ServiceLocator.GetInstance<IStTxtParaRepository>().AllInstances()
+            .Where(paragraph => paragraph.Owner?.Owner is IText other && !going.Contains(other.Guid) &&
+                !alsoGoing.Contains(other.Guid) && !MotifGenre.Holds(other) && !MotifGenre.Lost(other)));
         foreach (var word in cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances())
             if (!held.ContainsKey(word.Guid) && !Graph(word).Any(item => item.ReferringObjects.Any()) &&
-                spelled.Contains(Form(word).Normalize(System.Text.NormalizationForm.FormD)))
+                spelled.Contains(Spelling(word)))
                 held[word.Guid] = word;
 
         var assistantId = MotifAssistantAgent.IdentityOf(cache.LangProject.Guid, MotifAssistantAgent.Name,
@@ -145,7 +150,13 @@ public sealed class TextDeletion
             var outside = graph.SelectMany(item => item.ReferringObjects)
                 .Where(from => !going.Contains(from.Guid) && !Within(from, going) && !own.Contains(from.Guid))
                 .ToArray();
-            var elsewhere = outside.OfType<ISegment>().Any(segment => Counted(segment));
+            // A later operation of the same Proposal deletes the only other holders, so it decides.
+            if (outside.Length > 0 && outside.All(from => from is ISegment segment &&
+                    segment.Owner?.Owner?.Owner is IText other && alsoGoing.Contains(other.Guid)))
+                continue;
+            var elsewhere = outside.OfType<ISegment>().Any(segment => Counted(segment) &&
+                !(segment.Owner?.Owner?.Owner is IText other && alsoGoing.Contains(other.Guid)));
+            var spelledThere = spelledElsewhere.Contains(Spelling(word));
             string? why = null;
             if (outside.OfType<ISegment>().Any()) why = elsewhere ? "it stands in another Text" : "a Text Motif wrote holds it";
             else if (outside.Length > 0) why = "the project refers to it: " + RemovedObjectNames.Of(outside[0]);
@@ -153,13 +164,21 @@ public sealed class TextDeletion
                 why = "a person approves or disapproves an analysis of it";
             else if (word.SpellingStatus != 0) why = "a person set its spelling status";
             else if (assistant is not null &&
-                word.AnalysesOC.Any(analysis => analysis.GetAgentOpinion(assistant) == Opinions.approves))
-                why = "Motif's assistant approves an analysis of it";
+                word.AnalysesOC.Any(analysis => analysis.GetAgentOpinion(assistant) != Opinions.noopinion))
+                why = "Motif's assistant approves or disapproves an analysis of it";
+            else if (spelledThere) why = "another Text spells it";
             if (why is null) removed.Add(word);
-            else kept.Add(new KeptWord(word, why, !elsewhere));
+            else kept.Add(new KeptWord(word, why, !elsewhere && !spelledThere));
         }
         return (removed, kept);
     }
+
+    private static HashSet<string> Spellings(IEnumerable<IStTxtPara> paragraphs) => paragraphs
+        .SelectMany(paragraph => WordText.Matches(paragraph.Contents?.Text ?? ""))
+        .Select(match => match.Value.Normalize(System.Text.NormalizationForm.FormD))
+        .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    private static string Spelling(IWfiWordform word) => Form(word).Normalize(System.Text.NormalizationForm.FormD);
 
     private static IEnumerable<ICmObject> Graph(IWfiWordform word) => word.AllOwnedObjects.Prepend(word);
 
@@ -191,10 +210,67 @@ public sealed class TextDeletion
         return work.Distinct().OrderBy(item => item.Item1).ThenBy(item => item.Item2, StringComparer.Ordinal).ToArray();
     }
 
-    private static bool Written(ITsMultiString value)
+    private static bool Written(ITsMultiString value) => Said(value) is not null;
+
+    private static string? Said(ITsMultiString value)
     {
         for (var index = 0; index < value.StringCount; index++)
-            if (!string.IsNullOrEmpty(value.GetStringFromIndex(index, out _).Text)) return true;
-        return false;
+            if (value.GetStringFromIndex(index, out _).Text is { Length: > 0 } said) return said;
+        return null;
     }
+
+    private IEnumerable<ISegment> Segments => (Text.ContentsOA?.ParagraphsOS.OfType<IStTxtPara>() ?? [])
+        .SelectMany(paragraph => paragraph.SegmentsOS);
+
+    /// <summary>The media, time alignment and unjudged analyses that go, one row per object.</summary>
+    internal IEnumerable<(Guid Id, string What)> Carried() =>
+        (Text.MediaFilesOA?.MediaURIsOC.Select(media => (media.Guid, "media file " + media.MediaURI)) ?? [])
+        .Concat(Segments.Where(Aligned).Select(segment => (segment.Guid, "time-aligned segment")))
+        .Concat(Removed.SelectMany(word => word.AnalysesOC).SelectMany(analysis => analysis.MeaningsOC
+            .Select(gloss => (gloss.Guid, "unjudged gloss"))
+            .Prepend((analysis.Guid, "unjudged analysis"))));
+
+    /// <summary>What a person should read before applying: the Text's own record, then each kind that goes with it.</summary>
+    internal string Describe()
+    {
+        var said = new List<string> { $"Text \"{Said(Text.Name)}\"." };
+        if (Said(Text.Source) is { } source) said.Add($"Source: {source}.");
+        if (Said(Text.Description) is { } description) said.Add($"Description: {description}.");
+        if (Text.GenresRC.Count > 0) said.Add($"Genres: {string.Join(", ", Text.GenresRC.Select(genre => Said(genre.Name)))}.");
+        var segments = Segments.ToArray();
+        var paragraphs = Text.ContentsOA?.ParagraphsOS.Count ?? 0;
+        var words = segments.Sum(segment => segment.AnalysesRS.Count(item => item.Wordform is not null));
+        said.Add($"{paragraphs} paragraphs, {words} words.");
+        void Kind(string one, string many, IEnumerable<string?> items)
+        {
+            var all = items.ToArray();
+            if (all.Length == 0) return;
+            said.Add($"{all.Length} {(all.Length == 1 ? one : many)}: {string.Join("; ", all.Take(Shown))}" +
+                (all.Length > Shown ? "; and more." : "."));
+        }
+        Kind("media file", "media files", Text.MediaFilesOA?.MediaURIsOC.Select(media => media.MediaURI) ?? []);
+        Kind("time-aligned segment", "time-aligned segments",
+            segments.Where(Aligned).Select(segment => $"{segment.BeginTimeOffset}-{segment.EndTimeOffset}"));
+        Kind("speaker", "speakers", segments.Select(segment => segment.SpeakerRA).OfType<ICmPerson>()
+            .DistinctBy(speaker => speaker.Guid).Select(speaker => Said(speaker.Name)));
+        Kind("translation", "translations", segments
+            .SelectMany(segment => new[] { Said(segment.FreeTranslation), Said(segment.LiteralTranslation) })
+            .Concat((Text.ContentsOA?.ParagraphsOS.OfType<IStTxtPara>() ?? [])
+                .SelectMany(paragraph => paragraph.TranslationsOC).Select(item => Said(item.Translation)))
+            .Where(item => item is not null));
+        Kind("note", "notes", segments.SelectMany(segment => segment.NotesOS).Select(note => Said(note.Content)));
+        Kind("tag", "tags", (Text.ContentsOA?.TagsOC ?? Enumerable.Empty<ITextTag>())
+            .Where(tag => tag.TagRA?.Owner?.Guid != MotifTags.GroupId)
+            .Select(tag => tag.TagRA is { } named ? Said(named.Name) : null));
+        Kind("chart", "charts", Charts.Select(chart => Said(chart.Name)));
+        Kind("record linking to it", "records linking to it", Links.Select(link => link.Name));
+        var analyses = Removed.SelectMany(word => word.AnalysesOC.Select(analysis => (Word: word, Analysis: analysis))).ToArray();
+        Kind("unjudged analysis", "unjudged analyses", analyses.Select(item => Form(item.Word)));
+        Kind("unjudged gloss", "unjudged glosses", analyses.SelectMany(item => item.Analysis.MeaningsOC)
+            .Select(gloss => Said(gloss.Form)));
+        return string.Join(" ", said);
+    }
+
+    private static bool Aligned(ISegment segment) =>
+        !string.IsNullOrEmpty(segment.BeginTimeOffset) || !string.IsNullOrEmpty(segment.EndTimeOffset);
 }

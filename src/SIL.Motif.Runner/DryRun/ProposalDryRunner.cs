@@ -117,6 +117,7 @@ public static class ProposalDryRunner
             var compoundRulesBefore = DryRunWarnings.CompoundRulesBefore(cache, proposal.Operations);
             try
             {
+                using (DeleteTextHandler.DeletedTogether(cache, proposal.Operations))
                 using (var batch = DeferredWrites.Begin(cache))
                 {
                     foreach (var operation in operationOrder)

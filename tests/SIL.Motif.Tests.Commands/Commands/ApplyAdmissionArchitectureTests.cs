@@ -76,7 +76,7 @@ public sealed class ApplyAdmissionArchitectureTests
     [Fact]
     public void TheRulesRunInTheOrderAnAgentSees()
     {
-        Assert.Equal(["pending-changes", "person-approvals", "text-selected", "text-work", "uncited", "retire-approved", "missing-guide",
+        Assert.Equal(["pending-changes", "person-approvals", "text-selected", "text-delete-person", "uncited", "retire-approved", "missing-guide",
             "answers-held-by-trial", "autonomous-trial-green"], ApplyAdmission.RuleNames);
     }
 }

@@ -149,7 +149,7 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
                 decision = "disapprove", analysis = CanonicalId.FromGuid(_text.ApprovedAnalysisId).Value,
             })), TestActors.Person).Succeeded)),
         "uncited" => AgentProposalCiting([]),
-        "text-work" => ProposalDeletingTheSeededText(),
+        "text-delete-person" => ProposalDeletingTheSeededText(),
         "text-selected" => ProposalDeletingTheSelectedText(),
         "missing-guide" => AgentProposalCiting([Guid.NewGuid()]),
         _ => throw new ArgumentOutOfRangeException(nameof(rule)),
@@ -160,7 +160,7 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
         "pending-changes" => RefusalCodes.ApplyPendingChanges,
         "person-approvals" => RefusalCodes.ApplyPersonApprovalsNeedPerson,
         "uncited" => RefusalCodes.ApplyAgentChangesUncited,
-        "text-work" => RefusalCodes.ApplyTextWorkNeedsPerson,
+        "text-delete-person" => RefusalCodes.ApplyTextDeleteNeedsPerson,
         "text-selected" => RefusalCodes.TextDeleteInSelection,
         "missing-guide" => RefusalCodes.ApplyGuideSectionMissing,
         _ => throw new ArgumentOutOfRangeException(nameof(rule)),
@@ -170,7 +170,7 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
     [InlineData("pending-changes")]
     [InlineData("person-approvals")]
     [InlineData("uncited")]
-    [InlineData("text-work")]
+    [InlineData("text-delete-person")]
     [InlineData("text-selected")]
     [InlineData("missing-guide")]
     public void EachRuleRefusesAtBothDoorsWithTheSameCodeAndMessage(string rule)
@@ -203,7 +203,7 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
 
         var result = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Mcp, new ApplyAttribution("Apply")));
 
-        Assert.Equal("apply.text-delete-needs-person", result.Refusal?.Code);
+        Assert.Equal(RefusalCodes.ApplyTextDeleteNeedsPerson, result.Refusal?.Code);
     }
 
     private void SaveDefault(string name, params Guid[] texts)
@@ -244,7 +244,7 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
     [Fact]
     public void EveryRuleTheModuleRunsIsEitherInTheDoorTheoryOrNamedHereAsCoveredElsewhere()
     {
-        string[] throughBothDoors = ["pending-changes", "person-approvals", "text-selected", "text-work", "uncited", "missing-guide"];
+        string[] throughBothDoors = ["pending-changes", "person-approvals", "text-selected", "text-delete-person", "uncited", "missing-guide"];
         // Each needs a project, a Trial that this fixture does not build; its own test class applies it.
         string[] coveredByTheirOwnTests = ["retire-approved", "answers-held-by-trial", "autonomous-trial-green"];
         Assert.Equal(ApplyAdmission.RuleNames.Order(StringComparer.Ordinal),

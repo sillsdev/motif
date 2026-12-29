@@ -45,7 +45,21 @@ internal sealed class DeleteTextHandler : IOperationHandler
 {
     internal static readonly DeleteTextHandler Instance = new();
     private const string Kind = LangProjectTextsDeleteOperationKinds.Delete;
-    private const int NamedWords = 50;
+
+    // The Texts the running Proposal deletes, so a word two of them share is judged by the last.
+    private static readonly ConditionalWeakTable<LcmCache, IReadOnlySet<Guid>> Together = new();
+
+    internal static IDisposable DeletedTogether(LcmCache cache, IEnumerable<OperationEnvelope> operations)
+    {
+        Together.AddOrUpdate(cache, operations.Where(operation => operation.Kind == Kind && operation.Target is not null)
+            .Select(operation => operation.Target!.Value.ToGuid()).ToHashSet());
+        return new Forget(cache);
+    }
+
+    private sealed class Forget(LcmCache cache) : IDisposable
+    {
+        public void Dispose() => Together.Remove(cache);
+    }
 
     public ExpectedEffect ApplyAndCaptureEffect(LcmCache cache, OperationEnvelope operation, List<CanonicalId> touchedTargets)
     {
@@ -70,7 +84,9 @@ internal sealed class DeleteTextHandler : IOperationHandler
     {
         var (id, text) = TargetResolution.Resolve<IText>(cache, operation, Kind);
         if (MotifGenre.Holds(text) || MotifGenre.Lost(text)) throw new TextDeleteMotifWrittenException(id);
-        return (id, TextDeletion.Of(cache, text));
+        var others = Together.TryGetValue(cache, out var all)
+            ? all.Where(other => other != text.Guid).ToHashSet() : null;
+        return (id, TextDeletion.Of(cache, text, others));
     }
 
     private static ExpectedEffect Effect(CanonicalId id, TextDeletion deletion)
@@ -83,6 +99,7 @@ internal sealed class DeleteTextHandler : IOperationHandler
             to[key] = to.TryGetValue(key, out var held) ? held + "; " + what : what;
         }
         Add(goes, id.ToGuid(), $"Text \"{deletion.Text.Name.BestVernacularAnalysisAlternative?.Text}\"");
+        foreach (var (item, what) in deletion.Carried()) Add(goes, item, what);
         foreach (var (item, kind) in deletion.Work) Add(goes, item, "a person's " + kind);
         foreach (var word in deletion.Removed) Add(goes, word.Guid, $"wordform \"{TextDeletion.Form(word)}\"");
         foreach (var (from, name) in deletion.Links) Add(goes, from.Guid, "link from " + name);
@@ -94,12 +111,14 @@ internal sealed class DeleteTextHandler : IOperationHandler
         var gone = deletion.Removed.Select(TextDeletion.Form)
             .Concat(deletion.Kept.Where(word => word.InNoText).Select(word => TextDeletion.Form(word.Word)))
             .OrderBy(form => form, StringComparer.Ordinal).ToArray();
-        var summary = $"Delete the Text: {(deletion.Work.Count == 0 ? "no work of a person" : deletion.WorkCounts)}; " +
+        var summary = $"Only a person may Apply this deletion. {deletion.Describe()} " +
+            $"Delete the Text: {(deletion.Work.Count == 0 ? "no work of a person" : deletion.WorkCounts)}; " +
             $"{deletion.Removed.Count} wordforms removed, {deletion.Kept.Count} kept; " +
             $"{deletion.Links.Count + deletion.Hyperlinks.Count} links cleared. " +
+            "Links in notes and definitions were not searched. " +
             (gone.Length == 0 ? "No word leaves the Texts."
-                : $"{gone.Length} words in no Text any more: {string.Join(", ", gone.Take(NamedWords))}" +
-                    (gone.Length > NamedWords ? ", and more." : "."));
+                : $"{gone.Length} words in no Text any more: {string.Join(", ", gone.Take(TextDeletion.Shown))}" +
+                    (gone.Length > TextDeletion.Shown ? ", and more." : "."));
         return new ExpectedEffect(id, LangProjectTextsDeleteOperationKinds.Field, goes, stays,
             JsonSerializer.SerializeToElement(new { summary, wordsInNoText = gone }));
     }

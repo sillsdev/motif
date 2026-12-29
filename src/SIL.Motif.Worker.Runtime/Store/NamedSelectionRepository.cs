@@ -49,6 +49,18 @@ public sealed class NamedSelectionRepository(MotifDatabase database)
         return GetDefault(connection, null);
     }
 
+    /// <summary>Every saved Selection's name, in ordinal order, whether or not anything points at it.</summary>
+    public IReadOnlyList<string> Names()
+    {
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT SelectionName FROM NamedSelections ORDER BY SelectionName;";
+        using var reader = command.ExecuteReader();
+        var names = new List<string>();
+        while (reader.Read()) names.Add(reader.GetString(0));
+        return names;
+    }
+
     /// <summary>Reads the Selection chosen for Parsimony's Text group, or null when none has been chosen.</summary>
     public NamedSelectionRecord? GetParsimony()
     {

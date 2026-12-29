@@ -828,7 +828,7 @@ public static partial class ProposalCommands
                             }
                         }
                         if (isAgent) RefuseAgentApprovals(operations);
-                        if (database is not null && TextDeletionRefusals.Selected(database, operations) is { } selected)
+                        if (database is not null && TextDeletionSelections.Refusal(database, operations) is { } selected)
                             throw new AnswerRefusal(selected.Code, selected.Reason, selected.Message, selected.Facts);
                         if (step.CitesGuide) stepGuides[index] = ResolveGuideCitation(cache, step.Guides, isAgent);
                         CanonicalId? labeledEntity = null;
