@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Query.Readings;
+using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Contract.Query.Corpus;
 

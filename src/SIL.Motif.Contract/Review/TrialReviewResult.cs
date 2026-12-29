@@ -3,7 +3,6 @@ using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Baselines;
-using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Contract.Review;
 
