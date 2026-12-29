@@ -11,6 +11,11 @@ using SIL.Motif.Model.Effects;
 using SIL.Motif.Model.Receipts;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Store;
+using SIL.Motif.Contract;
+using SIL.Motif.Contract.Jobs;
+using SIL.Motif.Contract.Projects;
+using SIL.Motif.Worker.Jobs;
+using SIL.Motif.Worker.Projects;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
@@ -130,6 +135,42 @@ public sealed class ProposalShowAppliedTests(PristineProjectFixture pristine)
         {
             if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
         }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void ATrialJobLeftAfterApplyDoesNotAnswerForAnAppliedProposal(bool latest, bool released)
+    {
+        var (path, id, sense) = Finalized($"applied-left-job-{latest}-{released}");
+        using (var database = ProjectMotifDatabase.Open(path))
+        {
+            var key = ProjectWorkspaceKey.Compute(new ProjectLocator(path, Path.GetFileNameWithoutExtension(path)));
+            var input = new TrialJobInput(new ProposalRepository(database).Get(CanonicalId.Parse(id)).ProposalJson!, null)
+            {
+                Affected = new TrialAffected("auto", TrialUniverse.Affected, 1, 2, "sha256:d", null, [],
+                    new TrialAffectedMarks(1, 1, 0), new TrialAffectedScreen(ScreenRecords.Backend, 1)),
+            };
+            var jobs = new JobRepository(database);
+            var job = jobs.Create("job/left", key, "trial", System.Text.Json.JsonSerializer.Serialize(input,
+                MotifJson.CreateOptions()), JobTimestamp.FormatUtc(DateTimeOffset.UtcNow));
+            jobs.Transition(jobs.Transition(job.JobId, JobStatus.Running).JobId, JobStatus.Completed, "{}");
+        }
+        RecordApply(path, id, sense, "person");
+        if (released)
+        {
+            using var database = ProjectMotifDatabase.Open(path);
+            using var lease = ProjectParseLease.TryAcquire(database)!;
+            SupersededTrialRetention.Run(database, lease, MachineScope.UniqueScratch("motif-applied-release-"));
+            Assert.NotNull(new JobRepository(database).Get("job/left"));
+        }
+
+        var answer = ReadTrial(new ProposalTrialRequest(path, id, Latest: latest));
+        var named = ReadTrial(new ProposalTrialRequest(path, id, JobId: "job/left"));
+
+        Assert.Equal("proposal-applied", answer["state"]!.GetValue<string>());
+        Assert.Equal("job", named["state"]!.GetValue<string>());
     }
 
     [Fact]

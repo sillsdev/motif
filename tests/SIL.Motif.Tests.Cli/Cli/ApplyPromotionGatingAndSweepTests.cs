@@ -742,6 +742,24 @@ public sealed class ApplyPromotionGatingAndSweepTests
     }
 
     [Fact]
+    public void ProposalTrialStraightAfterApplySaysAppliedAndNamesTheReportThatIsStillThere()
+    {
+        using var parser = SIL.Motif.Contract.Settings.AmbientEnvironment.Push(new Dictionary<string, string?>
+            { [PanGlossExecutable.PathVariable] = FakeParser.ExecutablePath });
+        var proposalId = UseGatedGreen();
+        var applied = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person));
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+
+        var answer = SIL.Motif.Commands.Review.ProposalTrialReads.Run(
+            new ProposalTrialRequest(_fwDataPath, proposalId), TestActors.Person);
+
+        Assert.True(answer.Succeeded, answer.Refusal?.Message);
+        var json = answer.Value!.Json;
+        Assert.Contains("proposal-applied", json);
+        Assert.Contains("can still be read by naming job gate-", json);
+    }
+
+    [Fact]
     public void IssueShowStillSaysHowAnAppliedProposalWasTriedAndWhoAppliedIt()
     {
         using var parser = SIL.Motif.Contract.Settings.AmbientEnvironment.Push(new Dictionary<string, string?>
