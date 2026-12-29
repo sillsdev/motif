@@ -23,36 +23,97 @@ internal static class InflectionClassStrandWarnings
     {
         var forms = TouchedRestrictedForms(cache, operations);
         if (forms.Count == 0) return;
-        var stems = cache.ServiceLocator.GetInstance<IMoStemMsaRepository>().AllInstances()
-            .Where(stem => stem.PartOfSpeechRA is not null && stem.InflectionClassRA is null && stem.Owner is ILexEntry)
-            .ToArray();
+        var neededCategories = new HashSet<Guid>();
+        foreach (var (_, categories) in forms)
+            foreach (var category in categories)
+                neededCategories.Add(category.Guid);
+        var defaultByPos = new Dictionary<Guid, IMoInflClass?>();
+        IMoInflClass? GetDefault(IPartOfSpeech category)
+        {
+            if (defaultByPos.TryGetValue(category.Guid, out var cached)) return cached;
+            var found = DefaultOf(category);
+            defaultByPos[category.Guid] = found;
+            return found;
+        }
+        var stemsByCategory = new Dictionary<Guid, CategoryStems>();
+        var visited = new HashSet<Guid>();
+        foreach (var stem in cache.ServiceLocator.GetInstance<IMoStemMsaRepository>().AllInstances())
+        {
+            if (stem.PartOfSpeechRA is not { } pos || stem.InflectionClassRA is not null || stem.Owner is not ILexEntry owner)
+                continue;
+            var defaultClass = GetDefault(pos);
+            visited.Clear();
+            for (IPartOfSpeech? current = pos; current is not null && visited.Add(current.Guid);
+                 current = current.Owner as IPartOfSpeech)
+            {
+                if (!neededCategories.Contains(current.Guid)) continue;
+                if (!stemsByCategory.TryGetValue(current.Guid, out var stats))
+                    stemsByCategory[current.Guid] = stats = new CategoryStems();
+                stats.Add(owner.Guid, defaultClass);
+            }
+        }
+        var categoryNames = new Dictionary<Guid, string>();
+        string CategoryName(IPartOfSpeech category)
+        {
+            if (categoryNames.TryGetValue(category.Guid, out var cached)) return cached;
+            var text = Name(category);
+            categoryNames[category.Guid] = text;
+            return text;
+        }
         foreach (var (form, categories) in forms)
         {
+            var allowed = Allowed(form);
+            var affix = form.Owner is ILexEntry entry ? entry.HeadWord?.Text ?? CanonicalId.FromGuid(entry.Guid).Value
+                : CanonicalId.FromGuid(form.Guid).Value;
+            string? restrictedNames = null;
             foreach (var category in categories)
             {
-                var allowed = Allowed(form);
-                var affix = form.Owner is ILexEntry entry ? entry.HeadWord?.Text ?? CanonicalId.FromGuid(entry.Guid).Value
-                    : CanonicalId.FromGuid(form.Guid).Value;
-                var name = Name(category);
-                var inCategory = stems.Where(stem => LexicalFormAuthoring.InCategoryOrAncestor(category, stem.PartOfSpeechRA)).ToArray();
-                var noDefault = inCategory.Where(stem => DefaultOf(stem.PartOfSpeechRA) is null)
-                    .Select(stem => stem.Owner.Guid).Distinct().Count();
-                if (noDefault > 0)
-                    Add(effects, form, $"{noDefault} unclassed stems of {name} cannot take {affix}: the affix is restricted to " +
+                if (!stemsByCategory.TryGetValue(category.Guid, out var stats)) continue;
+                var name = CategoryName(category);
+                if (stats.NoDefaultEntries.Count > 0)
+                    Add(effects, form, $"{stats.NoDefaultEntries.Count} unclassed stems of {name} cannot take {affix}: the affix is restricted to " +
                         "inflection classes and these stems have none and no default. Set a default inflection class " +
                         "(compose-edit-part-of-speech-inflection-class-default) under the class the affix requires, or " +
                         $"give the stems a class. See {InflectionClassRecipe.HelpPage}.");
-                foreach (var group in inCategory.Where(stem => DefaultOf(stem.PartOfSpeechRA) is { } d && !allowed.Contains(d.Guid))
-                             .GroupBy(stem => DefaultOf(stem.PartOfSpeechRA)!.Guid))
+                foreach (var bucket in stats.Defaults)
                 {
-                    var outside = group.Select(stem => stem.Owner.Guid).Distinct().Count();
-                    var defaultClass = group.First().PartOfSpeechRA is { } pos ? DefaultOf(pos)! : null!;
-                    Add(effects, form, $"default class {ClassName(defaultClass)} of {name} is outside " +
-                        $"{string.Join(", ", form.InflectionClassesRC.Select(ClassName))}; {outside} unclassed stems cannot take " +
+                    if (allowed.Contains(bucket.DefaultClass.Guid)) continue;
+                    restrictedNames ??= string.Join(", ", form.InflectionClassesRC.Select(ClassName));
+                    Add(effects, form, $"default class {ClassName(bucket.DefaultClass)} of {name} is outside " +
+                        $"{restrictedNames}; {bucket.Entries.Count} unclassed stems cannot take " +
                         $"{affix}. Set the default under the class the affix requires. See {InflectionClassRecipe.HelpPage}.");
                 }
             }
         }
+    }
+
+    private sealed class CategoryStems
+    {
+        public HashSet<Guid> NoDefaultEntries { get; } = [];
+        public List<DefaultBucket> Defaults { get; } = [];
+        private readonly Dictionary<Guid, DefaultBucket> _defaultsById = [];
+
+        public void Add(Guid entryGuid, IMoInflClass? defaultClass)
+        {
+            if (defaultClass is null)
+            {
+                NoDefaultEntries.Add(entryGuid);
+                return;
+            }
+            if (!_defaultsById.TryGetValue(defaultClass.Guid, out var bucket))
+            {
+                bucket = new DefaultBucket(defaultClass);
+                _defaultsById[defaultClass.Guid] = bucket;
+                Defaults.Add(bucket);
+            }
+            bucket.Entries.Add(entryGuid);
+        }
+    }
+
+    private sealed class DefaultBucket(IMoInflClass defaultClass)
+    {
+        public IMoInflClass DefaultClass { get; } = defaultClass;
+        public HashSet<Guid> Entries { get; } = [];
     }
 
     private static void Add(List<ExpectedEffect> effects, IMoAffixForm form, string warning) =>
@@ -91,7 +152,7 @@ internal static class InflectionClassStrandWarnings
     {
         var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
         var entries = new Dictionary<Guid, ILexEntry>();
-        var categories = new List<IPartOfSpeech>();
+        var categories = new Dictionary<Guid, IPartOfSpeech>();
         foreach (var operation in operations)
             foreach (var id in new[] { operation.Target, operation.EntityId })
             {
@@ -100,15 +161,43 @@ internal static class InflectionClassStrandWarnings
                 {
                     case IMoAffixForm { Owner: ILexEntry owner }: entries[owner.Guid] = owner; break;
                     case ILexEntry entry: entries[entry.Guid] = entry; break;
-                    case IPartOfSpeech category: categories.Add(category); break;
-                    case IMoStemMsa { PartOfSpeechRA: { } stemCategory }: categories.Add(stemCategory); break;
-                    case IMoInflClass cls when InflectionAuthoring.OwningCategory(cls) is { } owning: categories.Add(owning); break;
+                    case IPartOfSpeech category: categories.TryAdd(category.Guid, category); break;
+                    case IMoStemMsa { PartOfSpeechRA: { } stemCategory }: categories.TryAdd(stemCategory.Guid, stemCategory); break;
+                    case IMoInflClass cls when InflectionAuthoring.OwningCategory(cls) is { } owning: categories.TryAdd(owning.Guid, owning); break;
                 }
             }
-        foreach (var entry in cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances())
-            if (!entries.ContainsKey(entry.Guid) && entry.MorphoSyntaxAnalysesOC.OfType<IMoInflAffMsa>()
-                    .Any(msa => msa.PartOfSpeechRA is { } pos && categories.Any(touched => LexicalFormAuthoring.SlotServesCategory(pos, touched))))
-                entries[entry.Guid] = entry;
+        if (categories.Count > 0)
+        {
+            var touchedSet = new HashSet<Guid>(categories.Keys);
+            var touchedAndAncestors = new HashSet<Guid>();
+            foreach (var touched in categories.Values)
+                for (IPartOfSpeech? current = touched; current is not null && touchedAndAncestors.Add(current.Guid);
+                     current = current.Owner as IPartOfSpeech) { }
+            var servesTouchedCache = new Dictionary<Guid, bool>();
+            var visited = new HashSet<Guid>();
+            bool ServesTouched(IPartOfSpeech pos)
+            {
+                if (servesTouchedCache.TryGetValue(pos.Guid, out var cached)) return cached;
+                var serves = touchedAndAncestors.Contains(pos.Guid);
+                if (!serves)
+                {
+                    visited.Clear();
+                    for (IPartOfSpeech? current = pos; current is not null && visited.Add(current.Guid);
+                         current = current.Owner as IPartOfSpeech)
+                    {
+                        if (!touchedSet.Contains(current.Guid)) continue;
+                        serves = true;
+                        break;
+                    }
+                }
+                servesTouchedCache[pos.Guid] = serves;
+                return serves;
+            }
+            foreach (var entry in cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances())
+                if (!entries.ContainsKey(entry.Guid) && entry.MorphoSyntaxAnalysesOC.OfType<IMoInflAffMsa>()
+                        .Any(msa => msa.PartOfSpeechRA is { } pos && ServesTouched(pos)))
+                    entries[entry.Guid] = entry;
+        }
         var result = new List<(IMoAffixForm, IPartOfSpeech[])>();
         foreach (var entry in entries.Values.OrderBy(item => item.Guid))
         {

@@ -186,4 +186,24 @@ public sealed class TrialDeclaredWordsTests : IDisposable
         Assert.Contains("3 more words only this Trial's declarations name, 3 before, 2 after parsed.",
             TrialReviewTextRenderer.Render(new AvailableTrialResult(second)));
     }
+
+    [Fact]
+    public async Task ANonProjectWordInBothAGateSetAndADeclarationFileIsNotDeclaredOnly()
+    {
+        const string sharedWord = "gateanddeclared";
+        const string onlyDeclared = "onlydeclared";
+        var gateSet = new ReviewCaptureSet("gate", "Gate", "held-out", "sha256:gate",
+        [
+            new SIL.Motif.Host.Config.ReviewWordSetMember("case-1", sharedWord, "en", null,
+                new SIL.Motif.Host.Config.ReviewWordSetSource("gate.tsv", "1"), [], null, null),
+        ]);
+        var inputs = await ReviewInputCapture.CaptureAsync("proj", "proposal/x", null,
+            [gateSet], ["gate"], [], [], [], [],
+            explicitWords: [],
+            declaredOnlyWords: new HashSet<string>(StringComparer.Ordinal) { sharedWord, onlyDeclared });
+
+        Assert.All(inputs.Cases.Where(item => item.Word == sharedWord), item => Assert.False(item.DeclaredOnly));
+        Assert.Contains(inputs.Cases, item => item.Word == sharedWord && item.Memberships.Count > 0);
+        Assert.True(Assert.Single(inputs.Cases, item => item.Word == onlyDeclared).DeclaredOnly);
+    }
 }
