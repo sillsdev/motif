@@ -141,6 +141,87 @@ public sealed class PanGlossGiveWayTests : IDisposable
     }
 
     [Fact]
+    public async Task ARunWithEveryRowWrittenFinishesInsteadOfGivingWay()
+    {
+        var exit = Path.Combine(_root, "exit");
+        FakeParser.BehaveBesideExecutable(_parser, new
+        {
+            streamProgress = true, holdEachWordUntil = _release, batchWordsLogPath = _words,
+            holdAfterLastWordUntil = exit,
+        });
+        Release(0, 1, 2, 3);
+        using var batch = new Batch(this, "ending");
+        await batch.FourWordsFinished;
+        using var other = new Other(_slots);
+        await other.Waiting;
+
+        PassOneTurn();
+        File.WriteAllText(exit, "");
+        await batch.FinishAsync();
+
+        Assert.Equal(["one,two,three,four"], File.ReadAllLines(_words));
+        await Wait.Bound(other.Started, "the waiting run got the slot once the run ended");
+        other.Finish();
+    }
+
+    [Fact]
+    public async Task LastRowsArrivingWhileItStopsCostOneWordNotTheWholeList()
+    {
+        Release(0, 1, 2, 3);
+        using var alone = new Batch(this, "alone");
+        var whole = await alone.FinishAsync();
+        File.Delete(_words);
+        File.Delete(_release + ".3");
+        var exit = Path.Combine(_root, "exit");
+        FakeParser.BehaveBesideExecutable(_parser, new
+        {
+            streamProgress = true, holdEachWordUntil = _release, batchWordsLogPath = _words,
+            holdAfterLastWordUntil = exit,
+        });
+
+        using var batch = new Batch(this, "raced");
+        await batch.ThreeWordsFinished;
+        using var other = new Other(_slots);
+        await other.Waiting;
+        batch.Invoker.StoppingForAWaiter = () =>
+        {
+            Release(3);
+            batch.FourWordsFinished.GetAwaiter().GetResult();
+            // The second run of the parser, for the one word, must be free to end.
+            File.WriteAllText(exit, "");
+        };
+        PassOneTurn();
+        var raced = await batch.FinishAsync();
+
+        Assert.Equal(["one,two,three,four", "four"], File.ReadAllLines(_words));
+        Assert.Equal(Rows(whole), Rows(raced));
+        await Wait.Bound(other.Started, "the waiting run got the slot once the run ended");
+        other.Finish();
+    }
+
+    [Fact]
+    public async Task ATrialInsideAnMcpCallGivesWayAsAJobDoes()
+    {
+        Release(0, 1);
+        Batch trial;
+        using (PanGlossSlotWait.WaitAsMcpCall())
+        using (PanGlossSlotWait.WaitAsJob())
+            trial = new Batch(this, "mcp-trial");
+        using var batch = trial;
+        await batch.TwoWordsFinished;
+        using var other = new Other(_slots);
+        await other.Waiting;
+
+        PassOneTurn();
+        await Wait.Bound(other.Started, "the waiting run got the slot");
+        Release(2, 3);
+        other.Finish();
+        await batch.FinishAsync();
+
+        Assert.Equal(["one,two,three,four", "three,four"], File.ReadAllLines(_words));
+    }
+
+    [Fact]
     public void ARowAKilledParserHadHalfWrittenIsNotKept()
     {
         var run = Directory.CreateDirectory(Path.Combine(_root, "killed")).FullName;
@@ -245,6 +326,7 @@ public sealed class PanGlossGiveWayTests : IDisposable
         private readonly PanGlossRequest.Batch _request;
         private readonly TaskCompletionSource _twoFinished = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource _threeFinished = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _fourFinished = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource _waiting = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         internal Batch(PanGlossGiveWayTests test, string name, CancellationToken cancel = default)
@@ -265,6 +347,7 @@ public sealed class PanGlossGiveWayTests : IDisposable
                 {
                     if (progress.Completed >= 2) _twoFinished.TrySetResult();
                     if (progress.Completed >= 3) _threeFinished.TrySetResult();
+                    if (progress.Completed >= 4) _fourFinished.TrySetResult();
                 },
             };
             Running = Invoker.RunAsync(_request, name, cancel);
@@ -276,6 +359,7 @@ public sealed class PanGlossGiveWayTests : IDisposable
         internal IEnumerable<string> Notices => _output.Notices.Select(notice => notice.Text);
         internal Task TwoWordsFinished => Wait.Bound(_twoFinished.Task, "two words finished");
         internal Task ThreeWordsFinished => Wait.Bound(_threeFinished.Task, "three words finished");
+        internal Task FourWordsFinished => Wait.Bound(_fourFinished.Task, "four words finished");
         internal Task Waiting => Wait.Bound(_waiting.Task, "the run waits for the slot");
 
         internal string[] Saved()

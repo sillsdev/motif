@@ -162,6 +162,8 @@ public sealed partial class PanGlossInvoker
 
         internal void Clear() => _rows.Clear();
 
+        internal void Remove(int index) => _rows.Remove(index);
+
         /// <summary>
         /// Adds the rows a stopped run finished. <paramref name="positions"/> gives each of the run's words its place
         /// in this batch, when it ran only some of them.

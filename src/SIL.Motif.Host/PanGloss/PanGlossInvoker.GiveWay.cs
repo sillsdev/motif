@@ -26,6 +26,9 @@ public sealed partial class PanGlossInvoker
     /// <summary>Runs while the slot is still held, just before it is given up.</summary>
     internal Action? GivingWay { get; set; }
 
+    /// <summary>Runs once a turn check has decided to stop the parser, before it does.</summary>
+    internal Action? StoppingForAWaiter { get; set; }
+
     /// <summary>Where turns are timed when not on the ambient lane, so a test steps them and nothing else.</summary>
     internal ITimingLane? TurnLane { get; set; }
 
@@ -122,8 +125,11 @@ public sealed partial class PanGlossInvoker
                     if (parsingSince is not { } since || !HasText(Path.Combine(folder, "out.tsv"))) return true;
                     var elapsed = clock.GetElapsedTime(since);
                     load ??= elapsed;
-                    if (elapsed < TurnAfter(load.Value) || !_queue.AnotherRunWaits() ||
-                        !HasFinishedWord(folder)) return true;
+                    if (elapsed < TurnAfter(load.Value) || !_queue.AnotherRunWaits()) return true;
+                    // With every word's row written the run is about to end, so it is left to.
+                    var done = FinishedWords(folder);
+                    if (done == 0 || done >= remaining.Length) return true;
+                    StoppingForAWaiter?.Invoke();
                     stop.Cancel();
                     return false;
                 },
@@ -151,8 +157,10 @@ public sealed partial class PanGlossInvoker
             remaining = [.. Enumerable.Range(0, whole.Words.Count).Where(index => !finished.Has(index))];
             if (remaining.Length == 0)
             {
-                finished.Clear();
-                remaining = [.. Enumerable.Range(0, whole.Words.Count)];
+                // The last rows arrived while it was stopping. A result needs a parser run, so one word is parsed again.
+                var last = whole.Words.Count - 1;
+                finished.Remove(last);
+                remaining = [last];
                 mayGiveWay = false;
                 continue;
             }
@@ -189,17 +197,18 @@ public sealed partial class PanGlossInvoker
     private static bool HasText(string path) => File.Exists(path) && new FileInfo(path).Length > 0;
 
     // A finished word has a whole result row of five columns; a STARTED line has three.
-    private static bool HasFinishedWord(string folder)
+    private static int FinishedWords(string folder)
     {
         try
         {
             using var stream = new FileStream(Path.Combine(folder, "out.tsv"), FileMode.Open, FileAccess.Read,
                 FileShare.ReadWrite | FileShare.Delete);
             using var reader = new StreamReader(stream);
+            var rows = 0;
             while (reader.ReadLine() is { } line)
-                if (line.Split('\t').Length >= 5) return true;
-            return false;
+                if (line.Split('\t').Length >= 5) rows++;
+            return rows;
         }
-        catch (IOException) { return false; }
+        catch (IOException) { return 0; }
     }
 }
