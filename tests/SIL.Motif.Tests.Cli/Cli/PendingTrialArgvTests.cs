@@ -187,8 +187,7 @@ public sealed partial class PendingTrialArgvTests(
 
         private static void WaitAndQuiesceWorkDir(string workDir, string workerRoot)
         {
-            if (Directory.Exists(workerRoot))
-                IsolatedRunner.TryWaitUntilExited(workerRoot);
+            IsolatedRunner.WaitUntilEveryLaunchExited(workerRoot);
             QuiesceAllDatabases(workDir);
         }
 
