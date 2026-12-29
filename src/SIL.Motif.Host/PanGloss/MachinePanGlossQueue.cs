@@ -33,12 +33,17 @@ public enum PanGlossJobClass
 /// every name also coordinates with workers that lease one name per job (pinned by
 /// `RunAsync_AcrossTwoQueuesNeverExceedsOneAdmittedJob` and
 /// `RunAsync_AcrossProcessesWaitsUntilEveryMachineSlotIsReleased`).
+/// <para>
+/// Lock order: every lock is only tried, never blocked on. A waiter keeps a slot between looks only while it holds the
+/// reservation lock, so no two runs each hold a slot the other waits for, whatever the line of waiters says. The line's
+/// own lock covers its file and its place locks, and the order in the line is advice only (pinned by
+/// `TwoRunsThatNeedBothSlotsFinishWhenTheTicketFileIsDeletedBetweenThem`).
+/// </para>
 /// </remarks>
 public sealed class MachinePanGlossQueue : IDisposable
 {
 
-    // Machine leases are locks, not events, so polling is how a freed slot is noticed. A waiter that is first in
-    // line looks this often, and one behind it looks QueuedPollSteps times less often.
+    // Locks raise no events, so a freed slot is found by looking; a waiter behind another looks less often.
     private static readonly TimeSpan SlotPollInterval = TimeSpan.FromMilliseconds(50);
     private const int QueuedPollSteps = 5;
 
@@ -403,9 +408,6 @@ public sealed class MachinePanGlossQueue : IDisposable
         var waitStart = clock.GetTimestamp();
         TimeSpan Waited() => clock.GetElapsedTime(waitStart);
         var nextHolderCheck = TimeSpan.Zero;
-        // Lock order. Every lock here is only tried, never blocked on. A waiter keeps a slot between looks only
-        // while it holds the reservation, so no two runs can each hold a slot the other waits for, whatever the
-        // line says. The line's own lock covers its file and the place locks; the order in the line is advice only.
         var line = lane.Line;
         PanGlossSlotLine.Place? place = null;
         WorkerMutexOwner? reservation = null;
