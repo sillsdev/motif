@@ -2057,6 +2057,32 @@ public static partial class ProposalCommands
         return newest;
     }
 
+    /// <summary>The stored Dry Run the bound anchor names, whether or not it is still current.</summary>
+    private static SIL.Motif.Model.DryRun.DryRun? FindAnchoredDryRun(
+        MotifDatabase database, ProjectLocator project, ManifestDocument manifest)
+    {
+        if (manifest.Anchor is not { } anchor) return null;
+        var jobs = new JobRepository(database);
+        foreach (var header in jobs.ListHeadersByProjectAndKind(
+                     ProjectWorkspaceKey.Compute(project), JobCommands.DryRunKind))
+        {
+            if (!header.DryRunPublished || !header.HasDryRun) continue;
+            try
+            {
+                if (jobs.Get(header.JobId)?.DryRunJson is not { } json) continue;
+                var dryRun = JobCommands.ParsePublishedDryRun(json);
+                if (dryRun.Anchor == anchor) return dryRun;
+            }
+            catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or
+                                               KeyNotFoundException or JsonException or ContractParseException or
+                                               InvalidDataException or IOException)
+            {
+                // Another stored Dry Run may still hold it; without one, only removals by name are allowed.
+            }
+        }
+        return null;
+    }
+
     /// <summary>The Dry Run of the Proposal's current Trial, when it is the one the bound anchor names.</summary>
     internal static SIL.Motif.Model.DryRun.DryRun? FindTrialBoundDryRun(
         MotifDatabase database, ProjectLocator project, CanonicalId proposalId, ManifestDocument manifest,
@@ -2551,8 +2577,10 @@ public static partial class ProposalCommands
                 var patternsBefore = ApplyStaleLinks.Snapshot(cache);
                 // Read before the project changes, or the Trial that admitted this Apply would read as stale.
                 var trialAtApply = record.Status == ManifestStatus.Applied ? null : TrialAtApply(database, project, canonicalId, checkedTrial);
+                // The anchored Dry Run's list stays what was reviewed after the Baseline moves.
+                var reviewed = authorization.BoundDryRun ?? FindAnchoredDryRun(database, project, manifest);
                 var receipt = ProposalApplier.Apply(cache, envelope, manifest.Anchor, string.Empty, description,
-                    ApplyModes.Of(actor), note, authorization.BoundDryRun?.ExpectedEffects,
+                    ApplyModes.Of(actor), note, reviewed?.ExpectedEffects,
                     checkAfterState: after => ApplyStaleLinks.Verify(id, patternsBefore, after));
                 if (receipt.AlreadyApplied) { restorePoint?.Discard(); restorePoint = null; }
 

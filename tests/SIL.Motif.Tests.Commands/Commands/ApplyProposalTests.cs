@@ -670,6 +670,41 @@ public sealed class ApplyProposalTests(
                 .Single(command => command.Name == name).ResponseType));
 
     [Fact]
+    public async Task ANewDryRunKeepsTheTrialCurrent()
+    {
+        var (path, pending) = await TriedPendingChange("dry-run-again");
+        Assert.True(DryRunJobRunner.Run(path, ProductVersion, pending.DraftId!).Succeeded);
+
+        var applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
+            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person),
+            parserPath: template.ParserPath)), "Apply to finish", StepBound);
+
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+    }
+
+    [Fact]
+    public async Task AnUnlistedRemovalLeavesTheFileAsItWasEvenWhenForced()
+    {
+        var (path, pending) = await TriedPendingChange("unlisted-removal");
+        Assert.True(DraftRationale.Finalize(new FinalizeRequest(path, ProductVersion,
+            PendingChanges.DraftName, pending.Revision)).Succeeded);
+        var bytes = File.ReadAllBytes(path);
+        var refusals = new List<Refusal>();
+        SIL.Motif.Runner.Apply.ProposalApplier.BeforeRemovalCheckForTest.Value = cache =>
+            cache.ServiceLocator.GetInstance<ILexSenseRepository>().GetObject(pristine.Seed.SecondSenseId).Delete();
+        try
+        {
+            foreach (var force in new[] { false, true })
+                refusals.Add(ProposalCommands.Apply(new ApplyRequest(
+                    path, ProductVersion, pending.DraftId!, TestActors.Person, Force: force)).Refusal!);
+        }
+        finally { SIL.Motif.Runner.Apply.ProposalApplier.BeforeRemovalCheckForTest.Value = null; }
+
+        Assert.All(refusals, refusal => Assert.Equal("unlisted-removal", refusal.Facts["precondition"]));
+        Assert.Equal(bytes, File.ReadAllBytes(path));
+    }
+
+    [Fact]
     public async Task RefusesWhenTheTrialIsNotCurrent()
     {
         var (path, pending) = await TriedPendingChange("stale-trial");

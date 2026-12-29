@@ -292,7 +292,8 @@ public sealed class RemovedSegmentListingTests(PristineProjectFixture pristine) 
         var proposal = new Proposal(new Dictionary<string, string> { ["lexical"] = "1.0" }, CanonicalId.Mint(), null, [operation]);
         var dryRun = ScratchDryRun.Of(_cache, proposal);
 
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person);
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person,
+            dryRunEffects: dryRun.ExpectedEffects);
 
         var vanished = Enumerable.Range(0, before.Length)
             .Where(index => !_cache.ServiceLocator.ObjectRepository.IsValidObjectId(before[index])).ToArray();

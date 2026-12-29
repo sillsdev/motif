@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Model.AppliedLog;
 using SIL.Motif.Model.DryRun;
 using SIL.Motif.Model.Effects;
@@ -36,6 +37,9 @@ namespace SIL.Motif.Runner.Apply;
 /// </remarks>
 public static class ProposalApplier
 {
+    /// <summary>Lets a test remove something inside Apply's unit of work that its Dry Run did not list.</summary>
+    internal static readonly AsyncLocal<Action<LcmCache>?> BeforeRemovalCheckForTest = new();
+
     /// <param name="cache">The already-loaded, already-exclusively-writable project (ADR 0017 decision 5).</param>
     /// <param name="proposal">The Proposal to apply.</param>
     /// <param name="anchor">
@@ -71,7 +75,8 @@ public static class ProposalApplier
     /// <c>person</c> or <c>autonomous</c>, recorded in the applied-log entry and so in the Receipt.
     /// </param>
     /// <param name="dryRunEffects">
-    /// The bound Dry Run's effects, used only to name the first differing effect in an effect-drift message.
+    /// The bound Dry Run's effects: what they list as removed may be removed, and an effect-drift message names the
+    /// first differing one. Ignored unless they are the effects <paramref name="anchor"/> names.
     /// </param>
     /// <param name="note">
     /// When not <see langword="null"/>, one Notebook record is written in the same unit of work, so it commits
@@ -206,6 +211,9 @@ public static class ProposalApplier
             mode);
         _ = AppliedLogFormat.Format(logEntry); // throws on invalid input; result discarded here
 
+        var reviewed = dryRunEffects is not null &&
+            ExpectedEffectSetDigest.Compute(dryRunEffects) == anchor.EffectDigest ? dryRunEffects : null;
+        string removalNote = "";
         var effects = new List<ExpectedEffect>();
         var touchedTargets = new List<CanonicalId>();
         var actionHandler = cache.ServiceLocator.GetInstance<IActionHandler>();
@@ -213,6 +221,8 @@ public static class ProposalApplier
         // One outer unit of work for the whole Proposal; see the remarks above for the failure-recovery contract.
         using (var undoHelper = new UndoableUnitOfWorkHelper(actionHandler, "Motif apply", "Motif apply"))
         {
+            var removedByName = RemovedObjects.NamedBy(cache, proposal);
+            var removedByAnswers = new HashSet<Guid>();
             var processBefore = AffixProcessSnapshots.Read(cache);
             var segmentsBefore = RemovedSegmentEffects.Read(cache, proposal);
             var ruleTextBefore = PhonologicalRuleTextEffects.Read(cache);
@@ -226,9 +236,14 @@ public static class ProposalApplier
                     {
                         var handler = OperationHandlerRegistry.Resolve(operation.Kind, "Stage D apply");
                         var before = effects.Count;
+                        var answer = AnswerOperations.IsAnswer(operation);
+                        var mark = answer ? RemovedObjects.Mark(cache) : 0;
                         effects.AddRange(OperationEffectCapture.Apply(handler, cache, operation, touchedTargets));
-                        if (AnswerOperations.IsAnswer(operation))
+                        if (answer)
+                        {
                             for (var at = before; at < effects.Count; at++) answerEffectIndexes.Add(at);
+                            removedByAnswers.UnionWith(RemovedObjects.Read(cache, mark).Select(item => item.Id));
+                        }
                         afterOperation?.Invoke(++operationIndex, operation);
                     }
                     batch.Complete();
@@ -253,8 +268,20 @@ public static class ProposalApplier
             // The host's last look at the after-state; a refusal thrown here rolls the unit of work back.
             checkAfterState?.Invoke(cache);
 
+            BeforeRemovalCheckForTest.Value?.Invoke(cache);
+            var removed = RemovedObjects.Read(cache);
+            var listed = RemovedObjects.ListedIn(reviewed ?? []);
+            var allowed = new HashSet<Guid>(listed);
+            allowed.UnionWith(removedByName);
+            var unlisted = RemovedObjects.Unlisted(cache, removed, allowed);
+            if (unlisted.Count > 0) throw RemovedObjects.Refusal(unlisted, removedByAnswers);
+            var kept = listed.Count(cache.ServiceLocator.ObjectRepository.IsValidObjectId);
+            if (kept > 0) removalNote = $" {kept} object(s) the Dry Run listed as removed were kept.";
+
             // The Dry Run leaves Answers out, so their effects are left out of the comparison with it.
-            var reviewedEffects = answerEffectIndexes.Count == 0 ? effects : effects.Where((_, at) => !answerEffectIndexes.Contains(at)).ToList();
+            // Removals are judged above, by inclusion, so the Dry Run's list stands in this comparison.
+            var reviewedEffects = effects.Where((_, at) => !answerEffectIndexes.Contains(at))
+                .Concat((reviewed ?? []).Where(effect => effect.Field == RemovedObjectViews.Field)).ToList();
             if (proposal.Operations.Any(operation => operation.Kind is AdhocReferenceOperationKinds.Edit or AdhocReferenceOperationKinds.Delete) &&
                 !string.Equals(ExpectedEffectSetDigest.Compute(reviewedEffects), anchor.EffectDigest, StringComparison.Ordinal))
             {
@@ -282,7 +309,7 @@ public static class ProposalApplier
               $"({touchedTargets.Count} target object(s)).";
         var resultNote =
             $"Applied {proposal.Operations.Count} operation(s) and committed; wrote one applied-log " +
-            $"entry ({logEntry.TimestampUtc}, {mode}, user '{applierIdentity}').";
+            $"entry ({logEntry.TimestampUtc}, {mode}, user '{applierIdentity}')." + removalNote;
 
         return new Receipt(
             proposal.ProposalId,
