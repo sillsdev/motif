@@ -1,10 +1,14 @@
+using System.Xml.Linq;
 using SIL.LCModel;
 using SIL.Motif.Commands;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Platform;
+using SIL.Motif.Runner.Operations;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -44,8 +48,8 @@ public sealed class ProjectCreateCommandTests : IDisposable
         var vernacular = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem;
         Assert.Equal("swh", vernacular.LanguageTag);
         Assert.Equal("swh", cache.LangProject.HomographWs);
-        Assert.Equal("<ParserParameters><ActiveParser>HC</ActiveParser></ParserParameters>",
-            cache.LangProject.MorphologicalDataOA.ParserParameters);
+        Assert.Equal(ActiveParserParameters.HermitCrab,
+            ActiveParserParameters.Read(cache.LangProject.MorphologicalDataOA.ParserParameters));
         Assert.Equal("en", cache.ServiceLocator.WritingSystems.DefaultAnalysisWritingSystem.LanguageTag);
         Assert.Single(cache.ServiceLocator.WritingSystems.CurrentVernacularWritingSystems);
         Assert.Equal(["kwa'heri", "rafiki"], new WritingSystemWordTokeniser(vernacular).Tokenise("kwa'heri, rafiki."));
@@ -59,6 +63,207 @@ public sealed class ProjectCreateCommandTests : IDisposable
             .Select(marker => marker.CodesOS.Single().Representation.get_String(cache.DefaultVernWs).Text).Order());
         Assert.Empty(cache.LangProject.LexDbOA.Entries);
         Assert.Empty(cache.LangProject.Texts);
+    }
+
+    /// <summary>Every list of FieldWorks' template is there, with its entries' ids, and none of its grammar.</summary>
+    [Fact]
+    public void ACreatedProjectHasEveryListOfTheTemplateAndNoneOfItsGrammar()
+    {
+        var outcome = ProjectCreateCommand.Create(new ProjectCreateRequest(_root, "Lists", "qaa"));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(outcome.Value!.FwDataPath);
+        AssertHasTemplateLists(cache);
+        Assert.Empty(Assert.Single(cache.LangProject.PhonologicalDataOA.PhonemeSetsOS).PhonemesOC);
+        Assert.Empty(cache.LangProject.PhonologicalDataOA.NaturalClassesOS);
+        Assert.Empty(cache.LangProject.PartsOfSpeechOA.PossibilitiesOS);
+        Assert.Empty(cache.LangProject.SemanticDomainListOA.PossibilitiesOS);
+        Assert.Equal("The semantic domain list is empty: Motif does not ship FieldWorks' semantic domains.",
+            outcome.Value.SemanticDomainsNote);
+        Assert.NotEmpty(cache.LangProject.StylesOC);
+    }
+
+    [Fact]
+    public void InitializingAddsOnlyTheListsAProjectLacksAltogether()
+    {
+        var outcome = ProjectCreateCommand.Create(new ProjectCreateRequest(_root, "Lacking", "qaa"));
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var path = outcome.Value!.FwDataPath;
+        var loader = new FwDataProjectLoader();
+        using (var lease = ProjectApplyLease.TryAcquire(path)!)
+        using (var cache = loader.LoadCacheForWrite(path, lease))
+        {
+            SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                cache.LangProject.GenreListOA = null;
+                cache.LangProject.DiscourseDataOA.ChartMarkersOA = null;
+                cache.LangProject.LexDbOA.ReferencesOA = null;
+                cache.LangProject.PeopleOA = null;
+                cache.LangProject.RolesOA.PossibilitiesOS.Clear();
+            });
+            loader.Save(cache, path);
+        }
+
+        var initialized = ProjectInitializationCommand.Initialize(
+            new ProjectInitializationRequest(path, ProjectInitializationCommand.ConfirmationPhrase),
+            Path.Combine(_root, "worker"));
+
+        Assert.True(initialized.Succeeded, initialized.Refusal?.Message);
+        Assert.Equal(["GenreList", "People", "References", "ChartMarkers"], initialized.Value!.ListsAdded);
+        using var reopened = loader.LoadScratchCopy(path);
+        Assert.Empty(reopened.LangProject.RolesOA.PossibilitiesOS);
+        AssertHasTemplateLists(reopened, except: "Roles");
+    }
+
+    /// <summary>A name LibLCM would rewrite is kept as given, and nothing of the plain-named creation stays.</summary>
+    [Theory]
+    [InlineData("My Project's words")]
+    [InlineData("Kiswahîli ŋ (draft) #2 [a;b]")]
+    public void KeepsAProjectNameAsGiven(string name)
+    {
+        var outcome = ProjectCreateCommand.Create(new ProjectCreateRequest(_root, name, "qaa"));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var folder = Path.Combine(_root, name);
+        Assert.Equal(Path.Combine(folder, name + ".fwdata"), outcome.Value!.FwDataPath);
+        Assert.False(Directory.Exists(Path.Combine(folder, ".creating")));
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(outcome.Value.FwDataPath);
+        AssertHasTemplateLists(cache);
+    }
+
+    [Fact]
+    public void AFailureInsideLibLcmCreationRemovesTheFolderSoTheNameCanBeRetried()
+    {
+        var request = new ProjectCreateRequest(_root, "Broken", "swh");
+
+        var failed = ProjectCreateCommand.Create(request, new BrokenTemplateLoader());
+
+        Assert.False(failed.Succeeded);
+        Assert.Equal("project-create.failed", failed.Refusal!.Code);
+        Assert.False(Directory.Exists(Path.Combine(_root, "Broken")));
+        var retry = ProjectCreateCommand.Create(request);
+        Assert.True(retry.Succeeded, retry.Refusal?.Message);
+    }
+
+    private sealed class BrokenTemplateLoader : FwDataProjectLoader
+    {
+        internal override void PrepareTemplates(string folder)
+        {
+            base.PrepareTemplates(folder);
+            File.WriteAllText(Path.Combine(folder, "POS.xml"), "<LangProject><broken");
+        }
+    }
+
+    /// <summary>A project made from a blank LibLCM project, as Motif made it before, gets every list it lacks.</summary>
+    [Theory]
+    [InlineData("en")]
+    [InlineData("fr")]
+    public void InitializingAnOlderMotifProjectAddsItsListsUnderTheTemplatesEnglishNames(string analysis)
+    {
+        var path = CreateAsMotifDidBefore("Older", analysis);
+
+        var initialized = Initialize(path);
+
+        Assert.True(initialized.Succeeded, initialized.Refusal?.Message);
+        var added = initialized.Value!.ListsAdded!;
+        Assert.Equal(13, added.Count);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
+        Assert.Empty(FieldWorksTemplate.MissingLists(cache));
+        var english = cache.WritingSystemFactory.GetWsFromStr("en");
+        Assert.Equal("Genres", cache.LangProject.GenreListOA.Name.get_String(english).Text);
+        var lists = cache.ServiceLocator.GetInstance<ICmPossibilityListRepository>().AllInstances();
+        foreach (var list in lists)
+            foreach (var ws in list.Name.AvailableWritingSystemIds)
+                Assert.DoesNotContain(list.Name.get_String(ws).Text,
+                    new[] { "GenreList", "AffixCategories", "ChartMarkers", "ConstChartTempl", "TextMarkupTags", "TimeOfDay" });
+        Assert.Contains("Added the FieldWorks lists it lacked: ", SIL.Motif.Cli.Rendering.CommandTextRenderer.Render(
+            initialized, asJson: false).Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFailureWhileAddingTheListsSavesNothing() =>
+        AssertNotSaved(new ListFailureLoader());
+
+    [Fact]
+    public void AFailureSavingTheListsSavesNothing() =>
+        AssertNotSaved(new SaveFailureLoader(saveFirst: false));
+
+    [Fact]
+    public void AFailureAfterTheSaveIsNotASuccessAndKeepsTheRecoveryCopy()
+    {
+        var path = CreateAsMotifDidBefore("Unsure", "en");
+
+        var outcome = Initialize(path, new SaveFailureLoader(saveFirst: true));
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal("initialization.outcome-unknown", outcome.Refusal!.Code);
+        Assert.True(File.Exists(outcome.Refusal.Facts!["recoveryCopyPath"]));
+    }
+
+    private void AssertNotSaved(FwDataProjectLoader loader)
+    {
+        var path = CreateAsMotifDidBefore("Unsaved", "en");
+        var original = File.ReadAllBytes(path);
+
+        var outcome = Initialize(path, loader);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal("initialization.not-saved", outcome.Refusal!.Code);
+        Assert.Equal(original, File.ReadAllBytes(path));
+    }
+
+    private CommandOutcome<ProjectInitializationResponse> Initialize(string path, FwDataProjectLoader? loader = null) =>
+        ProjectInitializationCommand.Initialize(
+            new ProjectInitializationRequest(path, ProjectInitializationCommand.ConfirmationPhrase),
+            Path.Combine(_root, "worker"), loader);
+
+    private string CreateAsMotifDidBefore(string name, string analysis)
+    {
+        var path = Path.Combine(_root, name, name + ".fwdata");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var loader = new FwDataProjectLoader();
+        using var lease = ProjectApplyLease.TryAcquire(path)!;
+        using var cache = loader.CreateBlankProject(path, "qaa", analysis, lease);
+        cache.ServiceLocator.WritingSystemManager.Save();
+        loader.Save(cache, path);
+        return path;
+    }
+
+    private sealed class ListFailureLoader : FwDataProjectLoader
+    {
+        internal override void AddMissingLists(LcmCache cache)
+        {
+            base.AddMissingLists(cache);
+            throw new InvalidOperationException("Injected failure while adding the lists.");
+        }
+    }
+
+    private sealed class SaveFailureLoader(bool saveFirst) : FwDataProjectLoader
+    {
+        public override void Save(LcmCache cache)
+        {
+            if (saveFirst) base.Save(cache);
+            throw new IOException("Injected save failure.");
+        }
+    }
+
+    // Reads the template file itself, so the comparison does not go through the code that copies it.
+    private static void AssertHasTemplateLists(LcmCache cache, string? except = null)
+    {
+        var records = XDocument.Load(Path.Combine(FieldWorksTemplate.Folder, "NewLangProj.fwdata"))
+            .Root!.Elements("rt").ToDictionary(record => (string)record.Attribute("guid")!);
+        var objects = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
+        var lists = records.Values.Where(record => (string)record.Attribute("class")! == "CmPossibilityList").ToArray();
+        Assert.Equal(31, lists.Length);
+        foreach (var list in lists)
+        {
+            var field = records[(string)list.Attribute("ownerguid")!].Elements().Single(element =>
+                element.Elements("objsur").Any(item => (string)item.Attribute("guid")! == (string)list.Attribute("guid")!));
+            if (field.Name.LocalName == except) continue;
+            Assert.True(objects.IsValidObjectId(Guid.Parse((string)list.Attribute("guid")!)), field.Name.LocalName);
+            foreach (var item in list.Elements("Possibilities").Elements("objsur"))
+                Assert.True(objects.IsValidObjectId(Guid.Parse((string)item.Attribute("guid")!)), field.Name.LocalName);
+        }
     }
 
     [Fact]
@@ -93,6 +298,19 @@ public sealed class ProjectCreateCommandTests : IDisposable
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal("en", outcome.Value!.Analysis);
         Assert.Empty(outcome.Value.WordFormingCharacters);
+    }
+
+    [Fact]
+    public void ACreatedProjectHasTheListsOfAFieldWorksProject()
+    {
+        var outcome = ProjectCreateCommand.Create(new ProjectCreateRequest(_root, "Listed", "swh"));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(outcome.Value!.FwDataPath);
+        Assert.NotNull(cache.LangProject.GenreListOA);
+        Assert.NotNull(cache.LangProject.TextMarkupTagsOA);
+        Assert.NotNull(cache.LangProject.RolesOA);
+        Assert.NotNull(cache.LangProject.LexDbOA.ReferencesOA);
     }
 
     [Fact]

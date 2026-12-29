@@ -10,6 +10,10 @@ public sealed record ProjectInitializationResponse(string Status, string FieldNa
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? ActiveParserSet { get; init; }
 
+    /// <summary>The FieldWorks lists this run added; null when the project lacked none.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? ListsAdded { get; init; }
+
     /// <summary>Why FieldWorks will not parse this project with HermitCrab and how to switch; null when it will.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? ParserWarning { get; init; }

@@ -1,6 +1,6 @@
-# Create a blank project
+# Create a project with an empty grammar
 
-Creates a new blank FieldWorks project with one vernacular writing system and one analysis writing system so a grammar can be built from scratch through Proposals. It is an Autonomous-mode command: pass `--autonomous` or set `MOTIF_AUTONOMOUS=1`. It is never exposed as an MCP tool.
+Creates a new FieldWorks project with an empty grammar, with one vernacular writing system and one analysis writing system so a grammar can be built from scratch through Proposals. It is an Autonomous-mode command: pass `--autonomous` or set `MOTIF_AUTONOMOUS=1`. It is never exposed as an MCP tool.
 
 ## Example
 
@@ -16,7 +16,9 @@ motif project create --into ./projects --name Sample --vernacular qaa --vernacul
 
 ## What the new project contains
 
-The new project is intentionally empty: it has no phonemes, parts of speech, features, lexicon entries, or texts yet. It does include an empty phoneme set with FieldWorks' reserved word (`#`) and morpheme (`+`) boundary markers, because the parser cannot compile a grammar without `+`.
+The project has an empty grammar; FieldWorks' own new project has 23 phonemes. There are no phonemes, natural classes, parts of speech, features, lexicon entries or texts. The phoneme set holds only the word (`#`) and morpheme (`+`) boundary markers, because the parser cannot compile a grammar without `+`.
+
+Everything else comes from FieldWorks' new-project template, as in FieldWorks: possibility lists, styles, filters, agents and the linked-files folder. The semantic domain list is there but empty: Motif does not ship FieldWorks' semantic domains. English stays an analysis writing system when `--analysis` names another.
 
 The project's active parser is `HC` (HermitCrab), so FieldWorks parses the grammar you build with the same engine Motif uses.
 
@@ -28,6 +30,6 @@ Ordinary Unicode letters remain word-forming without listing them, so you do not
 
 ## Next steps
 
-1. Run [Initialize a project](cmd:project%20initialize) if you want Motif's reserved judgment and issue fields in the project.
+1. Run [Initialize a project](cmd:project%20initialize) if you want Motif's reserved judgment and issue fields in the project. It also adds any FieldWorks list the project lacks altogether, and never changes a list the project has.
 2. Run [Capture a Baseline](cmd:baseline%20capture) on the new `.fwdata` file so Baseline-backed commands can read it.
 3. Run [Add a Source](cmd:source%20add) (or stage your first grammar Proposals) to begin building the lexicon and grammar.

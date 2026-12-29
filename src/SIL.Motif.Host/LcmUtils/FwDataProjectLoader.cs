@@ -514,6 +514,86 @@ public class FwDataProjectLoader
         }
     }
 
+    /// <summary>
+    /// Creates a project as FieldWorks' New Project does, then removes the template's grammar, and returns it open; the
+    /// caller saves and disposes it.
+    /// </summary>
+    /// <remarks>
+    /// Phonemes, natural classes and parts of speech are removed, so only what a person writes is in the grammar; the
+    /// boundary markers stay. The project's <c>.fwdata</c> must not exist yet.
+    /// </remarks>
+    internal virtual LcmCache CreateProject(string fwDataFilePath, string vernacularTag, string analysisTag,
+        ProjectApplyLease lease)
+    {
+        ArgumentNullException.ThrowIfNull(lease);
+        RequireLease(lease, fwDataFilePath);
+        Init();
+        var fullPath = MachineScope.FullPath(fwDataFilePath);
+        var projectFolder = Path.GetDirectoryName(fullPath)
+            ?? throw new ArgumentException($"Could not determine project folder from '{fwDataFilePath}'.", nameof(fwDataFilePath));
+        var projectsPath = Path.GetDirectoryName(projectFolder)
+            ?? throw new ArgumentException($"Could not determine projects folder from '{fwDataFilePath}'.", nameof(fwDataFilePath));
+
+        CreateFromTemplate(fullPath, vernacularTag, analysisTag);
+        var cache = LoadCacheForWrite(fullPath, lease);
+        try
+        {
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                cache.LangProject.LinkedFilesRootDir = Path.Combine(projectFolder, LcmFileHelper.ksLinkedFilesDir);
+                var phonology = cache.LangProject.PhonologicalDataOA;
+                foreach (var set in phonology.PhonemeSetsOS) set.PhonemesOC.Clear();
+                phonology.NaturalClassesOS.Clear();
+                cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Clear();
+            });
+            return cache;
+        }
+        catch
+        {
+            cache.Dispose();
+            throw;
+        }
+    }
+
+    // LibLCM rewrites brackets and non-ASCII letters in a project name, so it creates one under a plain name.
+    private void CreateFromTemplate(string fwDataPath, string vernacularTag, string analysisTag)
+    {
+        const string PlainName = "project";
+        var projectFolder = Path.GetDirectoryName(fwDataPath)!;
+        var staging = Path.Combine(projectFolder, ".creating");
+        var templates = MachineScope.UniqueScratch("motif-new-project-");
+        Directory.CreateDirectory(templates);
+        try
+        {
+            PrepareTemplates(templates);
+            Directory.CreateDirectory(staging);
+            var progress = new LcmThreadedProgress();
+            var requested = new WritingSystemManager();
+            Serialized(() => LcmCache.CreateNewLangProj(null, PlainName, new LcmDirectories(staging, templates),
+                progress.SynchronizeInvoke, requested.Set(analysisTag), requested.Set(vernacularTag)));
+            var created = Path.Combine(staging, PlainName);
+            foreach (var directory in Directory.GetDirectories(created))
+                Directory.Move(directory, Path.Combine(projectFolder, Path.GetFileName(directory)));
+            foreach (var file in Directory.GetFiles(created))
+            {
+                var name = Path.GetFileName(file);
+                if (name == PlainName + ".fwdata") File.Move(file, fwDataPath);
+                else if (!name.StartsWith(PlainName + ".", StringComparison.Ordinal))
+                    File.Move(file, Path.Combine(projectFolder, name));
+            }
+            Directory.Delete(staging, recursive: true);
+        }
+        finally
+        {
+            try { Directory.Delete(templates, recursive: true); }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    internal virtual void PrepareTemplates(string folder) => FieldWorksTemplate.PrepareForNewProject(folder);
+
+    internal virtual void AddMissingLists(LcmCache cache) => FieldWorksTemplate.AddMissingLists(cache);
+
     // LibLCM creates a project only with a writing system it already knows; the requested ones replace it.
     private const string BootstrapTag = "en";
 
