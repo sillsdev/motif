@@ -150,7 +150,8 @@ public static class CheckCommand
             var after = Parse(invoker, proposed, forms.Union(casing.Expand(never).Words, StringComparer.Ordinal).ToArray(),
                 limits, new ReadingNames(proposed.Cache, project), cancellationToken);
             var declaredSets = (configuration.GateWordSets ?? []).ToHashSet(StringComparer.Ordinal);
-            var compared = Compare(words, never, casing, before, after, cases, declaredSets, retargets, merges);
+            var compared = Compare(words, never, casing, before, after, cases, declaredSets, retargets, merges,
+                new PatternExcuses(database, ProjectWorkspaceKey.Compute(project)));
             var response = compared with
             {
                 Draft = draft,
@@ -382,7 +383,7 @@ public static class CheckCommand
     internal static CheckResponse Compare(IReadOnlyList<string> words, IReadOnlyList<string> never, LowercasePass casing,
         IReadOnlyDictionary<string, Answer> before, IReadOnlyDictionary<string, Answer> after,
         IReadOnlyList<ReviewPlannedCase>? cases = null, IReadOnlySet<string>? declaredSets = null,
-        DeclaredRetargets? retargets = null, EntryMergeMap? merges = null)
+        DeclaredRetargets? retargets = null, EntryMergeMap? merges = null, PatternExcuses? excuses = null)
     {
         merges ??= EntryMergeMap.Empty;
         // A word FieldWorks cannot parse as written is tried lowercased, and takes that row's answer.
@@ -435,7 +436,8 @@ public static class CheckCommand
                     lower is null ? Array.Empty<TrialReviewObservation?>() : new[] { Observed(lower) }, side);
             }
             gate.Add(delta, declaredSets, TrialGateEvidence.MeantToParse(delta)
-                ? (Sides(before, Side.Before), Sides(after, Side.After)) : null);
+                ? (Sides(before, Side.Before), Sides(after, Side.After)) : null,
+                () => excuses?.For(item.Word, item.CaseKey, now.Evidence is { } shown ? shown with { Word = item.Word } : null));
             if (TrialGateEvidence.MeantToParse(delta) && delta.Before.Parsed == false && delta.After.Parsed == false)
                 unread.Add(item.Word);
             var ids = delta.ReadingLosses.SelectMany(loss => loss.AssertionIds).ToHashSet(StringComparer.Ordinal);

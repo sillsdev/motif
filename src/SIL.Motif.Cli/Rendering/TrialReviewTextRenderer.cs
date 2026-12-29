@@ -108,6 +108,9 @@ public static class TrialReviewTextRenderer
             text.AppendLine("New second readings held for review: " + string.Join(", ", held));
         if (report.DoubledWords is { Count: > 0 } doubled)
             text.AppendLine("New double readings outside the approved words (holding): " + Capped(doubled));
+        foreach (var excused in report.PatternExcused ?? [])
+            text.AppendLine($"Double readings accepted by {excused.Name} [{excused.PatternId}] (not holding): {excused.WordCount} word(s): " +
+                string.Join(", ", excused.Words));
         if (report.HeldWaivedWords is { Count: > 0 } waivedHeld)
             text.AppendLine("Double or second readings waived by --expect-gold-doubled: " + string.Join(", ", waivedHeld.Select(row => row.Replace('\t', ' '))));
         if (report.OpenWords is { Count: > 0 } open)

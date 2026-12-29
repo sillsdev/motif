@@ -266,6 +266,9 @@ public sealed record ReportView(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? DoubledWords { get; init; }
 
+    /// <summary>The doubled words no hold names because an approved ambiguity pattern accepts them.</summary>
+    public IReadOnlyList<TrialPatternExcused>? PatternExcused { get; init; }
+
     /// <summary>Words that gained a competing reading and were declared with <c>--expect-gold-doubled</c>, as word, TAB, reason; they do not hold the report.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? HeldWaivedWords { get; init; }
@@ -330,7 +333,7 @@ public sealed record ReportView(
 
     private void Validate()
     {
-        if (HeldWords?.Any(item => item is null) == true || DoubledWords?.Any(item => item is null) == true || ExpectedCappedWords?.Any(item => item is null) == true ||
+        if (HeldWords?.Any(item => item is null) == true || DoubledWords?.Any(item => item is null) == true || PatternExcused?.Any(item => item?.Words is null) == true || ExpectedCappedWords?.Any(item => item is null) == true ||
             DeclaredCappedButParsed?.Any(item => item is null) == true || OpenWords?.Any(item => item is null) == true ||
             OpenWaivedWords?.Any(item => item is null) == true || DeclaredOpenButRead?.Any(item => item is null) == true || GainTargets?.Any(item => item is null) == true || StoppedWords?.Any(item => item is null) == true ||
             Schema is null ||
@@ -1777,3 +1780,10 @@ public sealed record TrialLaterDeclaration(
     [property: JsonRequired] string DeclaredUtc,
     [property: JsonRequired] IReadOnlyList<string> Lines,
     [property: JsonRequired] IReadOnlyList<string> NotMeasured);
+
+/// <summary>The words one ambiguity pattern excused from a doubled-word hold.</summary>
+/// <param name="PatternId">The pattern item's id.</param>
+/// <param name="Name">The pattern's name.</param>
+/// <param name="WordCount">How many words it excused.</param>
+/// <param name="Words">The first <see cref="TrialGateEvaluation.MaxNamedHeldWords"/> of them in ordinal order.</param>
+public sealed record TrialPatternExcused(string PatternId, string Name, int WordCount, IReadOnlyList<string> Words);

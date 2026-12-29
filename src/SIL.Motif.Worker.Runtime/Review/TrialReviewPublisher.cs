@@ -135,6 +135,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var named = new TrialGateEvidence(cappedWords,
             (input.ExpectedGain ?? []).Select(line => line.Split('\t', 2)[0].Trim()))
         { Merges = merges };
+        var excuses = new PatternExcuses(_database, job.ProjectKey);
         // Later lines excuse a word only when the evidence shows a planned removal.
         var startLosses = (input.ExpectedLosses ?? []).Distinct(StringComparer.Ordinal).ToArray();
         // Only what the Trial was queued with names a lost lowercase form by the other spelling.
@@ -360,7 +361,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                     item.Memberships.Any(m => required is null ? m.Role == "regression" : required.Contains(m.SetId)))
                     goldParsedBeforeCount++;
             }
-            named.Add(item, required, LostSides(item));
+            named.Add(item, required, LostSides(item),
+                () => excuses.For(item.Word, item.CaseKey, after.GetValueOrDefault(item.CaseKey)?.Morphology));
             // A word meant to parse that has no reading in either spelling; a lost reading is judged as a loss.
             var meantToParse = TrialGateEvidence.MeantToParse(item);
             var declaredAsOpen = declaredOpen.ContainsKey(item.Word.Normalize(System.Text.NormalizationForm.FormC));
@@ -446,6 +448,10 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             foreach (var item in later.OrderBy(item => item.Kind, StringComparer.Ordinal))
                 hashing.Write(System.Text.Encoding.UTF8.GetBytes("\n" + item.Kind + ":" + item.DeclaredBy + "\t" + item.DeclaredUtc +
                     "\n" + string.Join('\n', item.Lines)));
+            // A refresh under other patterns is another report.
+            foreach (var excused in named.PatternExcused)
+                hashing.Write(System.Text.Encoding.UTF8.GetBytes("\npattern:" + excused.PatternId + "\t" + excused.WordCount +
+                    "\n" + string.Join('\n', excused.Words)));
             digest = "sha256:" + Convert.ToHexStringLower(hashing.GetHashAndReset());
         }
         var checkpoints = new[]
@@ -485,6 +491,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         if (undecided.Count > 0)
             limitations.Add(new Limitation(TrialGateEvaluation.HoldIdentityUnavailable, ["wordforms"],
                 TrialGateEvaluation.IdentityUnavailableReason(undecided), undecided));
+        if (excuses.Unavailable)
+            limitations.Add(new Limitation(AmbiguityPatternRule.PatternsUnavailable, ["wordforms"],
+                "The Baseline's ambiguity patterns or the project's opinions could not be read, so every double stays held.", []));
         foreach (var code in facts.Findings?.Limitations.Where(code => code is not ("warnings-unavailable" or "parsimony-unavailable")) ?? [])
             limitations.Add(new Limitation(code, ["warnings", "parsimony"], code, []));
         if (inputs.OmittedSetIds.Count > 0)
@@ -564,6 +573,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         { Losses = losses, StoppedWords = named.StoppedWords, StoppedWordsTotal = named.StoppedTotal, HeldWords = unwaivedHeld,
             HeldWaivedWords = heldWaived.Length == 0 ? null : heldWaived,
             DoubledWords = unwaivedDoubled.Length == 0 ? null : unwaivedDoubled,
+            PatternExcused = named.PatternExcused is { Count: > 0 } patterned ? patterned : null,
             // Empty says there is none; only a report from a build that recorded none leaves it out.
             OpenWords = openWords,
             OpenWaivedWords = openWaived.Length == 0 ? null : openWaived,
