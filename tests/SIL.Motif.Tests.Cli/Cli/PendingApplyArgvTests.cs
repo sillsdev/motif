@@ -1016,4 +1016,20 @@ public sealed class PendingApplyArgvTests(
             Assert.True(drawn.ContainsKey(field), field);
     }
 
+    [Fact]
+    public async Task RenderProposalPreservesJsonAndEffectsFlags()
+    {
+        var (path, root, _, proposalId, _) = await shared.RestoreApplyReopenAsync(pristine);
+
+        var shown = await CliInProcess.RunAsync(root, null, false, "show", "--project", path, proposalId, "--json");
+        Assert.True(shown.ExitCode == 0, shown.Error + shown.Output);
+        using (var document = JsonDocument.Parse(shown.Output))
+            Assert.Equal(proposalId, document.RootElement.GetProperty("proposalId").GetString());
+
+        var applied = await CliInProcess.RunAsync(root, null, false,
+            "apply", "--proposal", proposalId, "--project", path, "--no-background", "--force", "--effects");
+        Assert.True(applied.ExitCode == 0, applied.Error + applied.Output);
+        Assert.Contains("  effects (", applied.Output, StringComparison.Ordinal);
+    }
+
 }

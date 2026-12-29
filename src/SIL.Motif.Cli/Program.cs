@@ -639,7 +639,7 @@ try
     {
         alreadyRendered = true;
         CliCallNote.Current?.Refused(outcome.Refusal);
-        return CommandTextRenderer.Render(outcome, asJson, includeEffects);
+        return CommandTextRenderer.Render(outcome, asJson, includeEffects: includeEffects);
     }
 
     int PagingUsage(string message)

@@ -19,14 +19,17 @@ public sealed class CommandResponseTextRenderingCoverageTests
     public void OnlyCommandTextRendererExposesAGenericCommandOutcomeRenderer()
     {
         var genericRenderers = typeof(CommandTextRenderer).Assembly.GetTypes()
-            .Where(type => type.Namespace == typeof(CommandTextRenderer).Namespace && type.IsPublic)
-            .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Static)
-                .Where(method => method.Name == nameof(CommandTextRenderer.Render) && method.IsGenericMethodDefinition)
-                .Select(_ => type))
-            .Distinct()
+            .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
+                .Where(method => method.IsGenericMethodDefinition &&
+                    method.GetParameters().Any(parameter =>
+                        parameter.ParameterType.IsGenericType &&
+                        parameter.ParameterType.GetGenericTypeDefinition() == typeof(CommandOutcome<>)))
+                .Select(method => $"{type.FullName}.{method.Name}"))
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
             .ToArray();
 
-        Assert.Equal([typeof(CommandTextRenderer)], genericRenderers);
+        Assert.Equal([$"{typeof(CommandTextRenderer).FullName}.{nameof(CommandTextRenderer.Render)}"], genericRenderers);
     }
 
     [Fact]

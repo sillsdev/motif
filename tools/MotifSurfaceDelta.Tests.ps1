@@ -79,6 +79,16 @@ try {
     Fx add -A; Fx commit -q -m 'legacy layout'
     $d = Get-SurfaceDelta -Repo $repo -Base HEAD -Head HEAD~2
     Assert-True ($d.Comparable -and $d.Net -eq 0 -and $d.Added.Count -eq 0 -and $d.Removed.Count -eq 0) "Legacy commands.txt must match per-family commands/: $($d.Added -join ' | ') / $($d.Removed -join ' | ')"
+
+    # A Golden/commands/ directory with no *.txt files is ignored (falls back to legacy or not comparable).
+    Put 'tests/SIL.Motif.Tests.Cli/Golden/commands/README.md' 'no txt files here'
+    Fx add -A; Fx commit -q -m 'non-txt in commands dir'
+    $d = Get-SurfaceDelta -Repo $repo -Base HEAD -Head HEAD~3
+    Assert-True ($d.Comparable -and $d.Net -eq 0 -and $d.Added.Count -eq 0 -and $d.Removed.Count -eq 0) "Non-txt file in Golden/commands/ must not hide legacy commands.txt."
+    Fx rm -q 'tests/SIL.Motif.Tests.Cli/Golden/commands.txt'
+    Fx commit -q -m 'only non-txt in commands dir'
+    $d = Get-SurfaceDelta -Repo $repo -Base HEAD -Head HEAD~4
+    Assert-True (-not $d.Comparable) 'A Golden/commands/ directory with no *.txt files must not be comparable.'
 }
 finally {
     Remove-Item -LiteralPath $repo -Recurse -Force -ErrorAction SilentlyContinue

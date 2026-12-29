@@ -80,9 +80,9 @@ function Get-Surface {
         $commandLines = @()
         $commandListDir = Join-Path $root $script:CommandListDir
         $legacyCommandList = Join-Path $root $script:LegacyCommandList
-        if (Test-Path $commandListDir) {
-            $commandLines = @(Get-ChildItem -LiteralPath $commandListDir -Filter '*.txt' | Sort-Object Name |
-                ForEach-Object { Get-Content -LiteralPath $_.FullName -Encoding UTF8 })
+        $familyFiles = @(if (Test-Path $commandListDir) { Get-ChildItem -LiteralPath $commandListDir -Filter '*.txt' | Sort-Object Name })
+        if ($familyFiles.Count -gt 0) {
+            $commandLines = @($familyFiles | ForEach-Object { Get-Content -LiteralPath $_.FullName -Encoding UTF8 })
         } elseif (Test-Path $legacyCommandList) {
             $commandLines = @(Get-Content -LiteralPath $legacyCommandList -Encoding UTF8)
         }
@@ -149,7 +149,7 @@ function Get-SurfaceDelta {
 
     # A ref without either the per-family folder or the legacy command list has no readable verbs.
     foreach ($ref in $Base, $Head) {
-        $hasDir = @(Invoke-SurfaceGit $Repo @('ls-tree', '--name-only', $ref, '--', "$($script:CommandListDir)/")).Count -gt 0
+        $hasDir = @(Invoke-SurfaceGit $Repo @('ls-tree', '--name-only', $ref, '--', "$($script:CommandListDir)/") | Where-Object { $_ -like '*.txt' }).Count -gt 0
         $hasLegacy = @(Invoke-SurfaceGit $Repo @('ls-tree', '--name-only', $ref, '--', $script:LegacyCommandList)).Count -gt 0
         if (-not $hasDir -and -not $hasLegacy) {
             return [pscustomobject]@{ Base = $Base; Head = $Head; Comparable = $false; Added = @(); Removed = @(); Net = 0 }
