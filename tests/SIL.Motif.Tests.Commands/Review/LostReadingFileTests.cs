@@ -31,7 +31,34 @@ public sealed class LostReadingFileTests : IDisposable
         Assert.StartsWith("--expect-lost-reading line 3:", Read("walked\tmeant\n\ntalked\n").Problem, StringComparison.Ordinal);
 
     [Theory]
-    [InlineData("")]
-    [InlineData("\n\n")]
-    public void AnEmptyFileIsRefused(string text) => Assert.Contains("empty file", Read(text).Problem, StringComparison.Ordinal);
+    [InlineData("expect-loss", "")]
+    [InlineData("expect-loss", "\n \n")]
+    [InlineData("expect-changed", "")]
+    [InlineData("expect-changed", "\n \n")]
+    [InlineData("expect-capped", "")]
+    [InlineData("expect-capped", "\n \n")]
+    [InlineData("expect-gain", "")]
+    [InlineData("expect-gain", "\n \n")]
+    [InlineData("expect-gold-doubled", "")]
+    [InlineData("expect-gold-doubled", "\n \n")]
+    [InlineData("expect-open", "")]
+    [InlineData("expect-open", "\n \n")]
+    [InlineData("expect-lost-reading", "")]
+    [InlineData("expect-lost-reading", "\n \n")]
+    public void AFileWithNothingInItDeclaresNothing(string flag, string text)
+    {
+        var path = Path.Combine(_folder, "declared.txt");
+        File.WriteAllText(path, text);
+
+        var (lines, problem) = flag switch
+        {
+            "expect-gold-doubled" => DeclaredReadingChanges.ReadGoldDoubled(path),
+            "expect-open" => DeclaredReadingChanges.ReadOpen(path),
+            "expect-lost-reading" => DeclaredReadingChanges.ReadLostReadings(path),
+            _ => (DeclaredReadingChanges.ReadWordList(path).Value, DeclaredReadingChanges.ReadWordList(path).Refusal?.Message),
+        };
+
+        Assert.Null(problem);
+        Assert.DoesNotContain(lines!, line => !string.IsNullOrWhiteSpace(line));
+    }
 }
