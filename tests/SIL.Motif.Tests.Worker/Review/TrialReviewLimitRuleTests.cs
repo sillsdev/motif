@@ -76,7 +76,7 @@ public sealed class TrialReviewLimitRuleTests : IDisposable
         new("s", 0, "cat", 1, capped, timedOut, false, [], []);
 
     [Fact]
-    public void SelectionParsingLimitsRejectsAnExplicitTimeLimitWithUnboundedWork()
+    public void SelectionParsingLimitsKeepAnExplicitTimeLimitWithUnboundedWork()
     {
         var unboundedExplicit = new SIL.Motif.Contract.Requests.SelectionParsingLimits(
             ParserWorkLimit.Unbounded, SIL.Motif.Contract.Requests.SelectionTimeLimitMode.Explicit, 2500);
@@ -85,7 +85,7 @@ public sealed class TrialReviewLimitRuleTests : IDisposable
         var finiteExplicit = new SIL.Motif.Contract.Requests.SelectionParsingLimits(
             new ParserWorkLimit(5000), SIL.Motif.Contract.Requests.SelectionTimeLimitMode.Explicit, 2500);
 
-        Assert.NotNull(unboundedExplicit.ValidationError());
+        Assert.Null(unboundedExplicit.ValidationError());
         Assert.Null(unboundedEstimated.ValidationError());
         Assert.Null(finiteExplicit.ValidationError());
     }

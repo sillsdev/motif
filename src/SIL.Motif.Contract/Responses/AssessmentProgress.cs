@@ -39,6 +39,8 @@ public sealed record AssessmentProgress(AssessmentStage Stage, int Completed, in
 {
     public string? CurrentWord { get; init; }
     public int? PerWordLimitMs { get; init; }
+    /// <summary>The second pass's per-word parser work limit; null for the first pass.</summary>
+    public SIL.Motif.Contract.Assess.ParserWorkLimit? PerWordParserWorkLimit { get; init; }
     public SIL.Motif.Contract.Jobs.ParseWordTiming? SlowestWord { get; init; }
     public IReadOnlyList<SIL.Motif.Contract.Jobs.StoppedParseWord> StoppedWords { get; init; } = [];
 }

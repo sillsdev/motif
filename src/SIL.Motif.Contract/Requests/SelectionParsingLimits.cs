@@ -26,10 +26,6 @@ public sealed record SelectionParsingLimits(
         if (AssessBudgetSeconds is < 60 or > 4294967) return "The Assessment time limit must be between 60 and 4294967 seconds.";
         if (PerWordParserWorkLimit is null) return "A per-word parser work limit is required.";
         if (!Enum.IsDefined(TimeMode)) return "The Selection time-limit mode is unknown.";
-        if (PerWordParserWorkLimit.IsUnbounded)
-            return TimeMode == SelectionTimeLimitMode.Estimated && ExplicitPerWordLimitMs is null
-                ? null
-                : "An unbounded parser work limit has no per-word time limit or explicit override.";
         return TimeMode switch
         {
             SelectionTimeLimitMode.Estimated when ExplicitPerWordLimitMs is null => null,

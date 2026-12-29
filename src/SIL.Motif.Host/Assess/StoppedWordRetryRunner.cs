@@ -58,8 +58,14 @@ internal static class StoppedWordRetryRunner
         var firstPassAnalysesSha256 = evidence.AnalysesSha256;
         var screenedIndices = new HashSet<int>();
         var retryLimitMs = retryTime is { } time ? (int)Math.Min(time.TotalMilliseconds, int.MaxValue - 1) : 0;
+        var secondWork = secondPass.PerWordParserWorkLimit;
         void Tell(int completed) => onProgress?.Invoke(
-            new TrialWordProgress(completed, stopped.Length, null) { SecondPass = true });
+            new TrialWordProgress(completed, stopped.Length, null)
+            {
+                SecondPass = true,
+                PerWordLimitMs = retryTime is null ? null : retryLimitMs,
+                PerWordParserWorkLimit = secondWork,
+            });
         try
         {
         Tell(0);
@@ -118,9 +124,7 @@ internal static class StoppedWordRetryRunner
             {
                 resumeKey = ParseResumeStore.Key(first.ImportedSnapshot?.SnapshotSha256 ?? evidence.SourceBytesSha256,
                     evidence.ExecutableBytesSha256, request);
-                resumed = ParseResumeStore.TryLoad(keptIn, resumeKey, retryWords).Rows
-                    .Where(kept => kept.Value.Row.Outcome != WordOutcome.TimedOut)
-                    .ToDictionary(kept => kept.Key, kept => kept.Value, StringComparer.Ordinal);
+                resumed = ParseResumeStore.TryLoad(keptIn, resumeKey, retryWords).Rows;
             }
             var remaining = retryWords.Where(word => !resumed.ContainsKey(word)).ToArray();
             var doneBefore = stopped.Length - remaining.Length;

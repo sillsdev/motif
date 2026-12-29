@@ -4453,7 +4453,6 @@ static bool TryReadSelectionLimits(CliParseResult parsed, out SelectionParsingLi
         }
     }
 
-    if (parserWorkLimit.IsUnbounded && timeMode != SelectionTimeLimitMode.Estimated) return false;
     limits = new SelectionParsingLimits(parserWorkLimit, timeMode, explicitTime);
     return limits.ValidationError() is null;
 }

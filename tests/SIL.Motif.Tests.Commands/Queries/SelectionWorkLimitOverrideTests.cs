@@ -22,15 +22,17 @@ public sealed class SelectionWorkLimitOverrideTests
     }
 
     [Fact]
-    public void NoWorkLimitOnAnExplicitTimeSelectionFallsBackToTheEstimatedTimeCap()
+    public void NoWorkLimitOnAnExplicitTimeSelectionKeepsTheTime()
     {
         var saved = SelectionLimitPolicy.Explicit(ParserWorkLimit.Default, 2500);
 
         var changed = SelectionLimitPolicy.WithWorkLimit(saved, ParserWorkLimit.Unbounded);
 
         Assert.True(changed.PerWordParserWorkLimit.IsUnbounded);
-        Assert.Equal(SelectionTimeLimitMode.Estimated, changed.TimeMode);
-        Assert.Null(changed.ExplicitPerWordLimitMs);
+        Assert.Equal(SelectionTimeLimitMode.Explicit, changed.TimeMode);
+        Assert.Equal(2500, changed.ExplicitPerWordLimitMs);
         Assert.Null(changed.ValidationError());
+        var resolved = ParseRunLimits.Resolve(changed, ParserWorkLimitEstimator.TypicalMachineRate);
+        Assert.Equal(TimeSpan.FromMilliseconds(2500), resolved.PerWordLimit);
     }
 }

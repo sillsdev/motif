@@ -1599,6 +1599,7 @@ public static class CommandTextRenderer
         text.AppendLine("  Assessments: " + (response.AssessmentIds.Count == 0 ? "(none — limited run not saved)" : string.Join(", ", response.AssessmentIds)));
         text.AppendLine(LimitsLine(response.PerWordTimeLimitMs, response.PerWordParserWorkLimit.ToArgument()));
         if (response.SecondPass is { } secondPass) text.AppendLine(SecondPassLine(secondPass));
+        if (response.NoSecondPassReason is { } noSecondPass) text.AppendLine("  " + noSecondPass);
         if (response.ParseLimit is { Limited: true } parseLimit)
             text.AppendLine(MaxWordsLine(parseLimit.Limit, parseLimit.Seed, parseLimit.Parsed, parseLimit.NotParsed));
         text.AppendLine(CountsLine(response.Counts));
