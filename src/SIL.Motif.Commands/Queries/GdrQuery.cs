@@ -389,26 +389,32 @@ public static class GdrQuery
         });
     }
 
+    internal sealed record BatchSections(
+        IReadOnlyDictionary<string, GdrEditCommands.ResolvedSection> Found,
+        IReadOnlyDictionary<string, Refusal> Refusals);
+
     /// <summary>
     /// Loads many Grammar Guide sections in a single project open and draft-operations read.
-    /// Missing sections are omitted from the returned map; a missing Baseline or missing named Draft fails.
+    /// Missing sections are omitted from both maps; per-id refusals are returned in <see cref="BatchSections.Refusals"/>;
+    /// a missing Baseline or missing named Draft fails.
     /// </summary>
-    internal static CommandOutcome<IReadOnlyDictionary<string, GdrEditCommands.ResolvedSection>> ResolveBatchSections(
+    internal static CommandOutcome<BatchSections> ResolveBatchSections(
         string projectPath, IReadOnlyCollection<string> ids, string? draft, Action? onProjectOpen = null)
     {
         var named = string.IsNullOrWhiteSpace(draft) ? null : draft.Trim();
         var asOf = named ?? PendingChanges.DraftName;
         var distinct = ids.Where(id => !string.IsNullOrWhiteSpace(id)).Select(id => id.Trim()).Distinct(StringComparer.Ordinal).ToArray();
         return ProjectStoreCommand.ReadExisting(projectPath,
-            CommandOutcome<IReadOnlyDictionary<string, GdrEditCommands.ResolvedSection>>.Refused(NoBaseline<GdrShowResponse>(projectPath).Refusal!),
+            CommandOutcome<BatchSections>.Refused(NoBaseline<GdrShowResponse>(projectPath).Refusal!),
             (database, project) =>
         {
             var operationsRead = ProposalCommands.OperationsOf(database, asOf);
             if (!operationsRead.Succeeded && (named is not null || operationsRead.Refusal!.Code != "draft.not-found"))
-                return CommandOutcome<IReadOnlyDictionary<string, GdrEditCommands.ResolvedSection>>.Refused(operationsRead.Refusal!);
+                return CommandOutcome<BatchSections>.Refused(operationsRead.Refusal!);
             IReadOnlyList<OperationEnvelope> operations = operationsRead.Succeeded ? operationsRead.Value! : [];
 
             var resolved = new Dictionary<string, GdrEditCommands.ResolvedSection>(StringComparer.Ordinal);
+            var refusals = new Dictionary<string, Refusal>(StringComparer.Ordinal);
             var remaining = new List<string>(distinct.Length);
             var projectName = Path.GetFileNameWithoutExtension(projectPath);
 
@@ -428,13 +434,13 @@ public static class GdrQuery
             }
 
             if (remaining.Count == 0)
-                return CommandOutcome<IReadOnlyDictionary<string, GdrEditCommands.ResolvedSection>>.Success(resolved);
+                return CommandOutcome<BatchSections>.Success(new BatchSections(resolved, refusals));
 
             var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project));
             if (baseline is null)
-                return CommandOutcome<IReadOnlyDictionary<string, GdrEditCommands.ResolvedSection>>.Refused(NoBaseline<GdrShowResponse>(projectPath).Refusal!);
+                return CommandOutcome<BatchSections>.Refused(NoBaseline<GdrShowResponse>(projectPath).Refusal!);
             if (!File.Exists(baseline.FwDataPath))
-                return CommandOutcome<IReadOnlyDictionary<string, GdrEditCommands.ResolvedSection>>.Refused(BaselineUnavailable<GdrShowResponse>().Refusal!);
+                return CommandOutcome<BatchSections>.Refused(BaselineUnavailable<GdrShowResponse>().Refusal!);
 
             onProjectOpen?.Invoke();
             using var reader = BaselineReadCache.Open(baseline.FwDataPath);
@@ -449,11 +455,12 @@ public static class GdrQuery
                     var current = operations.Count > 0 ? GdrAsOf.Apply(withBaseline, operations) : null;
                     resolved[id] = new GdrEditCommands.ResolvedSection(withBaseline, current, operations);
                 }
-                catch (GdrRefusalException)
+                catch (GdrRefusalException refused)
                 {
+                    refusals[id] = refused.Refusal;
                 }
             }
-            return CommandOutcome<IReadOnlyDictionary<string, GdrEditCommands.ResolvedSection>>.Success(resolved);
+            return CommandOutcome<BatchSections>.Success(new BatchSections(resolved, refusals));
         });
     }
 

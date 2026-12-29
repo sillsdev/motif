@@ -2574,7 +2574,7 @@ try
                         ? InvocationInput.ReadAllStdin()
                         : File.ReadAllText(gdrEditBatchPath);
                 }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
                 {
                     return Usage($"The --batch '{gdrEditBatchPath}' cannot be read: {exception.Message}", asJson);
                 }
@@ -2586,7 +2586,7 @@ try
                     if (GuardInputRead(resolvedPath, gdrEditBatchProject, "file") is { } fileRefused)
                         return (null, fileRefused.Message);
                     try { return (File.ReadAllText(resolvedPath), null); }
-                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
                     {
                         return (null, $"The file '{path}' cannot be read: {exception.Message}");
                     }
@@ -2604,7 +2604,7 @@ try
                     !gdrEditParsed.TryGetValue("from-file", out var gdrFile) ||
                     gdrEditParsed.HasOption("batch") ||
                     gdrFile == "true" || gdrEditParsed.GetValue("draft") == "true")
-                    return Usage(UsageLineFor("guide edit"), asJson);
+                    return Usage(string.Join(" OR ", CommandCatalog.Find("guide edit")!.Cli!.UsageLines), asJson);
                 var gdrEditProject = gdrEditParsed.GetValue("project")!;
                 if (GuardInputRead(gdrFile, gdrEditProject, "from-file", allowStdin: true) is { } gdrFileRefused)
                 {

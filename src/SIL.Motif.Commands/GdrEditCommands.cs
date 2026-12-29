@@ -51,7 +51,7 @@ public static class GdrEditCommands
         var lines = jsonl.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         for (var i = 0; i < lines.Length; i++)
         {
-            var line = lines[i].Trim().TrimStart('\uFEFF');
+            var line = lines[i].TrimStart('\uFEFF').Trim();
             if (line.Length == 0) continue;
             var row = i + 1;
             string? problem = null;
@@ -85,6 +85,8 @@ public static class GdrEditCommands
                     if (problem is null && string.IsNullOrWhiteSpace(section)) problem = "lacks a non-empty \"section\"";
                     if (problem is null && (text is not null) == (file is not null))
                         problem = "must give exactly one of \"text\" or \"file\"";
+                    if (problem is null && file is not null && string.IsNullOrWhiteSpace(file))
+                        problem = "has a blank \"file\" path";
                 }
             }
             catch (JsonException exception) { problem = "is not valid JSON: " + exception.Message; }
@@ -101,7 +103,7 @@ public static class GdrEditCommands
                 else
                 {
                     try { loaded = File.ReadAllText(file); }
-                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
                     {
                         error = $"The file '{file}' cannot be read: {exception.Message}";
                     }
@@ -142,7 +144,8 @@ public static class GdrEditCommands
         var idsToLoad = request.Rows.Where(row => row.ReadError is null).Select(row => row.Section).ToArray();
         var loaded = idsToLoad.Length > 0
             ? GdrQuery.ResolveBatchSections(request.ProjectPath, idsToLoad, named, onProjectOpen)
-            : CommandOutcome<IReadOnlyDictionary<string, ResolvedSection>>.Success(new Dictionary<string, ResolvedSection>());
+            : CommandOutcome<GdrQuery.BatchSections>.Success(new GdrQuery.BatchSections(
+                new Dictionary<string, ResolvedSection>(), new Dictionary<string, Refusal>()));
         if (!loaded.Succeeded) return CommandOutcome<GdrEditBatchResponse>.Refused(loaded.Refusal!);
 
         var allowlist = GuideWording.GlossaryAllowlist(request.ProjectPath);
@@ -160,7 +163,14 @@ public static class GdrEditCommands
                 refusedCount++;
                 continue;
             }
-            if (!loaded.Value!.TryGetValue(row.Section, out var resolved))
+            var lookupKey = row.Section.Trim();
+            if (loaded.Value!.Refusals.TryGetValue(lookupKey, out var sectionRefusal))
+            {
+                results.Add(new GdrEditBatchRow(row.Row, row.Section, null, "refused", [], sectionRefusal.Message));
+                refusedCount++;
+                continue;
+            }
+            if (!loaded.Value.Found.TryGetValue(lookupKey, out var resolved))
             {
                 results.Add(new GdrEditBatchRow(row.Row, row.Section, null, "refused", [],
                     $"Section '{row.Section}' was not found in the Baseline or this Draft."));
@@ -285,7 +295,7 @@ public static class GdrEditCommands
         var lines = jsonl.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         for (var i = 0; i < lines.Length; i++)
         {
-            var line = lines[i].Trim().TrimStart('\uFEFF');
+            var line = lines[i].TrimStart('\uFEFF').Trim();
             if (line.Length == 0) continue;
             var row = i + 1;
             string? problem = null;

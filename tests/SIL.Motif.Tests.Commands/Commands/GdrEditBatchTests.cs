@@ -148,12 +148,97 @@ public sealed class GdrEditBatchTests(PristineProjectFixture pristine) : IDispos
     }
 
     [Fact]
+    public void ReportsAmbiguousSectionRefusalInsteadOfNotFound()
+    {
+        var root = MachineScope.UniqueScratch("motif-gdr-edit-batch-ambig-");
+        _roots.Add(root);
+        using var cache = pristine.NewScratch();
+        SeededGdrs.Seed(cache);
+        SeededGdrs.SeedDuplicateAbbreviation(cache);
+        new FwDataProjectLoader().Save(cache);
+        var path = cache.ProjectId.Path;
+        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root);
+        Assert.True(captured.Succeeded, captured.Refusal?.Message);
+
+        var rows = new GdrEditBatchRowInput[]
+        {
+            new(1, "GDR-1", "Valid edit that must not stage."),
+            new(2, "GDR-2", "Ambiguous section edit."),
+        };
+        var result = GdrEditCommands.EditBatch(new GdrEditBatchRequest(path, rows), TestActors.Person);
+
+        Assert.False(result.Succeeded);
+        using var rowsDoc = JsonDocument.Parse(result.Refusal!.Facts["rows"]);
+        var parsedRows = rowsDoc.RootElement.EnumerateArray().ToArray();
+        Assert.Equal("changed", parsedRows[0].GetProperty("status").GetString());
+        Assert.Equal("refused", parsedRows[1].GetProperty("status").GetString());
+        var reason = parsedRows[1].GetProperty("reason").GetString()!;
+        Assert.DoesNotContain("was not found", reason, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("more than one", reason, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void RollsBackWholeBatchWhenSectionMovedAfterBaselineCapture()
+    {
+        var path = CreateSeededProject(out _);
+        // Move GDR-1 by renaming its abbreviation in the saved project after Baseline capture.
+        var loader = new FwDataProjectLoader();
+        using (var lease = ProjectApplyLease.TryAcquire(path)!)
+        using (var live = loader.LoadCacheForWrite(path, lease))
+        {
+            NonUndoableUnitOfWorkHelper.Do(live.ActionHandlerAccessor, () =>
+            {
+                var gdr1 = SeededGdrs.Records(live).PossibilitiesOS
+                    .First(item => item.Abbreviation.get_String(live.DefaultAnalWs).Text == "GDR-1");
+                gdr1.Abbreviation.set_String(live.DefaultAnalWs, "GDR-1-MOVED");
+            });
+            loader.Save(live);
+        }
+
+        var rows = new GdrEditBatchRowInput[]
+        {
+            new(1, "GDR-3", "Valid edit that must not stage."),
+            new(2, "GDR-1", "Moved section edit."),
+        };
+        var result = GdrEditCommands.EditBatch(new GdrEditBatchRequest(path, rows), TestActors.Person);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("nothing was staged", result.Refusal!.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(RefusalCodes.GdrRecordMoved, result.Refusal.Code);
+        Assert.True(result.Refusal.Facts.ContainsKey("rows"));
+        var asOf3 = GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-3", AsOf: PendingChanges.DraftName));
+        if (asOf3.Succeeded)
+            Assert.DoesNotContain("Valid edit that must not stage.",
+                new GdrMarkdownView(asOf3.Value!, Path.GetFileNameWithoutExtension(path)).Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DirectApiCallerWithWhitespaceAroundSectionIdMatchesBaseline()
+    {
+        var path = CreateSeededProject(out _);
+        var result = GdrEditCommands.EditBatch(
+            new GdrEditBatchRequest(path, [new GdrEditBatchRowInput(1, "  GDR-1  ", "Trimmed edit.")]),
+            TestActors.Person);
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        Assert.Equal("changed", Assert.Single(result.Value!.Rows).Status);
+    }
+
+    [Fact]
     public void ParseEditBatchRejectsInvalidLinesAndMissingOrBothPayloadKeys()
     {
         Assert.False(GdrEditCommands.ParseEditBatch("").Succeeded);
         Assert.False(GdrEditCommands.ParseEditBatch("{\"section\":\"GDR-1\"}").Succeeded);
         Assert.False(GdrEditCommands.ParseEditBatch("{\"section\":\"GDR-1\",\"text\":\"a\",\"file\":\"b.md\"}").Succeeded);
+        Assert.False(GdrEditCommands.ParseEditBatch("{\"section\":\"GDR-1\",\"file\":\"   \"}").Succeeded);
         Assert.False(GdrEditCommands.ParseEditBatch("{\"section\":\"GDR-1\",\"text\":\"a\",\"extra\":1}").Succeeded);
         Assert.False(GdrEditCommands.ParseEditBatch("{not-json}").Succeeded);
+
+        var bomSpaced = GdrEditCommands.ParseEditBatch("\uFEFF   {\"section\":\"GDR-1\",\"text\":\"ok\"}");
+        Assert.True(bomSpaced.Succeeded, bomSpaced.Refusal?.Message);
+        Assert.Equal("GDR-1", Assert.Single(bomSpaced.Value!).Section);
+
+        var badPath = GdrEditCommands.ParseEditBatch("{\"section\":\"GDR-1\",\"file\":\"\\u0000bad.md\"}");
+        Assert.True(badPath.Succeeded, badPath.Refusal?.Message);
+        Assert.NotNull(Assert.Single(badPath.Value!).ReadError);
     }
 }
