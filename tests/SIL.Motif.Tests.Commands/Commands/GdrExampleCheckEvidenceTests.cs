@@ -9,6 +9,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.Gdr;
@@ -17,6 +18,7 @@ using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
 using Xunit;
@@ -51,8 +53,8 @@ public sealed class GdrExampleCheckEvidenceTests(PristineProjectFixture pristine
     public void RowsOfAnotherBaselineAnswerNothingUnlessAnApplyBoundThemToThisOne()
     {
         var path = ProjectWithExamples(Kept, Elsewhere);
-        BaselineToken Other(BaselineToken current) =>
-            current with { SemanticSnapshotDigest = "sha256:" + new string('e', 64) };
+        BaselineToken Other(BaselineToken current) => new(current.ProjectIdentity, "sha256:" + new string('e', 64),
+            current.ProjectionVersion, current.CapturedUtc, current.BundleDigest);
         Record(path, "stale", null, Other, Row(Elsewhere, "no-analysis"));
         Record(path, "bound", CanonicalId.Mint("proposal/"), Other, Row(Kept, "no-analysis"));
         InDatabase(path, (database, baseline) =>
@@ -97,10 +99,10 @@ public sealed class GdrExampleCheckEvidenceTests(PristineProjectFixture pristine
 
     private static void InDatabase(string path, Action<MotifDatabase, BaselineToken> work)
     {
-        var done = ProjectStoreCommand.Run<bool>(path, MotifProductVersion.CurrentText, (database, project) =>
+        var done = ProjectStoreCommand.Run<string>(path, MotifProductVersion.CurrentText, (database, project) =>
         {
             work(database, new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project))!.Token);
-            return CommandOutcome<bool>.Success(true);
+            return CommandOutcome<string>.Success("");
         });
         Assert.True(done.Succeeded, done.Refusal?.Message);
     }
