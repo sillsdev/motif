@@ -64,6 +64,7 @@ public static class ProposalContentStore
     {
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(reference);
+        TestPoints.ProposalContentRead.Value?.Invoke();
         var path = PathOf(database, reference);
         if (!File.Exists(path)) throw ProposalContentUnavailableException.Missing(reference.ProposalId);
         return ReadIntact(path, reference) ?? throw ProposalContentUnavailableException.Damaged(reference.ProposalId);

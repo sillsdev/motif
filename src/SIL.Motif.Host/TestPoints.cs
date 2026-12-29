@@ -12,6 +12,9 @@ internal static class TestPoints
     /// <summary>Runs before each status read of a job wait, so a test can fail one as SQLite would.</summary>
     internal static readonly TestHook<Action> JobWaitRead = new();
 
+    /// <summary>Runs at each read of stored Proposal content, so a test can count who opens it.</summary>
+    internal static readonly TestHook<Action> ProposalContentRead = new();
+
     /// <summary>The store whose metadata read fails as a storage outage does.</summary>
     internal static readonly TestHook<string> StorageUnavailable = new();
 
