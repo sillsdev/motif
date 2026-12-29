@@ -72,6 +72,19 @@ public static class DeletedObjectFootprint
         }).ToArray();
     }
 
+    /// <summary>The existing objects whose owned graphs <paramref name="proposal"/> deletes or rewrites.</summary>
+    public static IReadOnlyList<ICmObject> Roots(LcmCache cache, Proposal proposal)
+    {
+        var minted = FootprintPlan.TargetsMintedWithinProposal(proposal);
+        var repository = cache.ServiceLocator.ObjectRepository;
+        var roots = new SortedDictionary<Guid, ICmObject>();
+        foreach (var operation in proposal.Operations)
+        foreach (var id in Deletes(cache, operation).Concat(BoundGraphs(cache, operation)))
+            if (!minted.Contains(id) && repository.TryGetObject(id.ToGuid(), out var item))
+                roots[item.Guid] = item;
+        return roots.Values.ToArray();
+    }
+
     private static int[]? MergeSurvivorHvos(LcmCache cache, OperationEnvelope operation, IReadOnlySet<CanonicalId> minted)
     {
         try

@@ -526,6 +526,27 @@ public static class CommandTextRenderer
     private static string CategoryList(JsonElement names) =>
         names.GetArrayLength() == 0 ? "(any)" : string.Join(", ", names.EnumerateArray().Select(name => name.GetString()));
 
+    // Every segment holding work is printed; the others are cut.
+    private static void AppendRemovedSegments(StringBuilder sb, EffectView effect)
+    {
+        const int limit = 10;
+        var held = new HashSet<string>(StringComparer.Ordinal);
+        if (effect.Preview is { ValueKind: JsonValueKind.Object } preview &&
+            preview.TryGetProperty(RemovedSegmentViews.Work, out var work))
+            foreach (var segment in work.EnumerateArray())
+            {
+                var id = segment.GetProperty("segmentId").GetString()!;
+                held.Add(id);
+                var holds = string.Join(", ", segment.GetProperty("holds").EnumerateArray().Select(item => item.GetString()));
+                sb.AppendLine($"      {id} \"{segment.GetProperty("text").GetString()}\" loses: {holds}");
+            }
+        var others = effect.Changes.Where(change => !held.Contains(change.Ws)).ToArray();
+        foreach (var change in others.Take(limit))
+            sb.AppendLine($"      {change.Ws} \"{change.Before}\"");
+        if (others.Length > limit)
+            sb.AppendLine($"      and {others.Length - limit} more with no work to lose");
+    }
+
     private static void AppendEffects(StringBuilder sb, IReadOnlyList<EffectView> effects)
     {
         foreach (var effect in effects)
@@ -539,6 +560,12 @@ public static class CommandTextRenderer
             if (effect.Preview is { ValueKind: JsonValueKind.Object } details &&
                 details.TryGetProperty("summary", out var summary) && summary.ValueKind == JsonValueKind.String)
                 sb.AppendLine($"      {summary.GetString()}");
+            if (effect.Field == RemovedSegmentViews.Field)
+            {
+                AppendRemovedSegments(sb, effect);
+                continue;
+            }
+
             if (effect.Changes.Count == 0)
             {
                 sb.AppendLine("      (no observable before/after change)");
