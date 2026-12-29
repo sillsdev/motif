@@ -180,6 +180,7 @@ public static class TrialBaselines
             // These name their own repair.
             RefusalCodes.AssessParserUnavailable or "selection.default-missing" or RefusalCodes.BaselineNewerLayout or
                 "config.invalid" or "project.not-found" => "",
+            _ when cause.Reason == FailureReason.StoppedByBudget => "",
             _ when capturing => $" Next: run `motif baseline capture --project \"{fwDataPath}\"` to see the full error.",
             _ => " Next: fix that, then rerun the Trial.",
         };
@@ -287,8 +288,8 @@ public static class TrialBaselines
                 var cause = before.Refusal!;
                 if (cause.Code is RefusalCodes.ChangeRefreshRequired or RefusalCodes.PanGlossSlotsBusy)
                     return CommandOutcome<JobEnqueuedResponse>.Refused(cause);
-                var stopped = cause.Code is RefusalCodes.AssessParserKilled or RefusalCodes.AssessOutOfMemory ||
-                    cause.Reason == FailureReason.StoppedByBudget || request.ReviewSnapshot is not null &&
+                var killed = cause.Code is RefusalCodes.AssessParserKilled or RefusalCodes.AssessOutOfMemory;
+                var stopped = killed || cause.Reason == FailureReason.StoppedByBudget || request.ReviewSnapshot is not null &&
                     (cause.Reason == FailureReason.Cancelled || cause.Code == RefusalCodes.AssessParserMemoryLimit);
                 // A stop is recorded as a Trial only once some word has a result to compare with.
                 measuredAny |= assessmentIds.Count > 0 ||

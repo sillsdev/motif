@@ -89,7 +89,8 @@ public static class TrialWorkflow
                         FailureReason.Cancelled, "The Trial was cancelled while it captured a Baseline. Run it again."));
                 }
                 if (!baseline.Succeeded)
-                    return CommandOutcome<TrialEnqueued>.Refused(
+                    // What the caller can put right in the request is refused first.
+                    return CommandOutcome<TrialEnqueued>.Refused(JobCommands.TrialRequestProblem(request) ??
                         TrialBaselines.NotStarted(baseline.Refusal!, request.FwDataPath, capturing: true));
             }
             // The Baseline and the queue for this project's parse do not use up the wait for a parser slot.

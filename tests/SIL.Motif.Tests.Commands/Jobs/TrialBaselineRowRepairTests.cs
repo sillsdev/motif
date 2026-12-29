@@ -409,15 +409,17 @@ public sealed partial class TrialBaselineRowRepairTests : IDisposable
         try
         {
             var firstProposal = NewProposal("repair-stopped");
-            var firstRun = Task.Run(() => Enqueue(firstProposal));
+            var firstRun = Task.Run(() => TrialWorkflow.Enqueue(
+                new EnqueueTrialRequest(_fwDataPath, MotifProductVersion.CurrentText, firstProposal),
+                _managedRoot, _parser, CancellationToken.None));
             // Let word 0 finish and wait for its row in out.tsv, then trigger the time-limit stop.
             File.WriteAllText(release + ".0", string.Empty);
             await Wait.ForAsync(() => firstRun.IsCompleted || HasRepairRow(missing[0]), TimeSpan.FromSeconds(60));
             stop.Cancel();
-            var firstAffected = await Wait.Bound(firstRun, "the first Trial with a budget-stopped repair to return", TimeSpan.FromSeconds(60));
+            var first = await Wait.Bound(firstRun, "the first Trial with a budget-stopped repair to be refused", TimeSpan.FromSeconds(60));
 
-            Assert.Equal(missing.Length, firstAffected.NoBaselineRow);
-            Assert.Equal(0, firstAffected.RepairedBaselineRows);
+            // The stop leaves the Baseline side with no result, so no Trial starts; the finished word is kept.
+            Assert.StartsWith("Trial not started: no usable Baseline.", first.Refusal?.Message);
             Assert.Equal(savedBefore, StandaloneAssessments());
             Assert.True(Directory.Exists(resumeFolder));
             Assert.Single(Directory.GetFiles(resumeFolder, "*.jsonl.gz"));

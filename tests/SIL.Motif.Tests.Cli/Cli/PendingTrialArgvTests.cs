@@ -237,19 +237,16 @@ public sealed partial class PendingTrialArgvTests(
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task AWaitedTrialWithAKilledParserReportsFailedAndKeepsJsonOnStdout(bool beforeOnly)
+    public async Task AWaitedTrialWithAKilledParserReportsFailedAndKeepsJsonOnStdout(bool inProcess)
     {
         var (path, root, draftId) = shared.RestorePending(pristine);
         var parser = shared.PrepareParser();
         var killed = new { mode = "killed" };
-        if (beforeOnly)
-            FakeParser.BehaveInPhasesBesideExecutable(parser, "batch", killed, new { mode = "success" });
-        else
-            FakeParser.BehaveBesideExecutable(parser, killed);
+        FakeParser.BehaveInPhasesBesideExecutable(parser, "batch", new { mode = "success" }, killed);
         var words = Path.Combine(root, "signal-words.txt");
         File.WriteAllText(words, "trial-word\n");
 
-        var result = beforeOnly
+        var result = inProcess
             ? await RunInProcessWithParserAsync(root, parser, "trial", "--project", path, draftId,
                 "--json")
             // Subprocess smoke test: verifies real CLI exit code, stdout JSON, and detached worker handling.
@@ -266,12 +263,35 @@ public sealed partial class PendingTrialArgvTests(
             notice.GetProperty("kind").GetString() == "error" && !notice.GetProperty("text").GetString()!.StartsWith("error:"));
     }
 
+    [Fact]
+    public async Task ATrialWhoseParserIsKilledBeforeAnyWordOfTheBaselineSideDoesNotStart()
+    {
+        var (path, root, draftId) = shared.RestorePending(pristine);
+        var parser = shared.PrepareParser();
+        FakeParser.BehaveBesideExecutable(parser, new { mode = "killed" });
+        var words = Path.Combine(root, "signal-words.txt");
+        File.WriteAllText(words, "trial-word\n");
+
+        var result = await RunInProcessWithParserAsync(root, parser, "trial", "--project", path, draftId, "--json");
+
+        AssertNotStarted(result, "assess.parser-killed", path);
+    }
+
+    private static void AssertNotStarted(CliProcessResult result, string code, string path)
+    {
+        var refused = ProjectionJson.Deserialize<FailureEnvelope>(result.Error)!;
+        Assert.Equal(code, refused.Code);
+        Assert.StartsWith("Trial not started: no usable Baseline.", refused.Message);
+        Assert.Equal(FailureEnvelope.ExitCodeFor(refused.Reason), result.ExitCode);
+        Assert.Null(JobProgress.LatestJobId(path, JobCommands.TrialKind));
+    }
+
     [Theory]
     [InlineData("describe", false)]
     [InlineData("version", false)]
     [InlineData("describe", true)]
     [InlineData("version", true)]
-    public async Task AWaitedTrialFailsWhenOnlyAnInitialParserProbeIsTerminated(string probe, bool memory)
+    public async Task ATrialWhoseInitialParserProbeIsTerminatedDoesNotStart(string probe, bool memory)
     {
         var (path, root, draftId) = shared.RestorePending(pristine);
         var parser = shared.PrepareParser();
@@ -287,14 +307,7 @@ public sealed partial class PendingTrialArgvTests(
         var result = await RunInProcessWithParserAsync(root, parser, "trial", "--project", path, draftId,
             "--json");
 
-        Assert.True(result.ExitCode == 2, result.Error + result.Output);
-        using var json = JsonDocument.Parse(result.Output);
-        Assert.True(json.RootElement.TryGetProperty("status", out var status), result.Error + result.Output);
-        Assert.Equal("failed", status.GetString());
-        Assert.Equal(memory ? "out-of-memory" : "parser-killed",
-            json.RootElement.GetProperty("failureCategory").GetString());
-        Assert.Equal(memory ? "assess.out-of-memory" : "assess.parser-killed",
-            json.RootElement.GetProperty("failureCode").GetString());
+        AssertNotStarted(result, memory ? "assess.out-of-memory" : "assess.parser-killed", path);
     }
 
     [Theory]
