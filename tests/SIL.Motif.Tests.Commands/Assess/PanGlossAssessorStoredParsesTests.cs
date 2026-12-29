@@ -144,7 +144,8 @@ public sealed class PanGlossAssessorStoredParsesTests : IDisposable
 
         var second = await RunAsync(All, stored);
 
-        Assert.Equal(new TakenOverParses("job/earlier", Stored.Length - StoredParses.SampleSize, limit),
+        Assert.Equal(new TakenOverParses("job/earlier", Stored.Length - StoredParses.SampleSize)
+            { SecondPassWorkLimit = limit },
             second.Evidence.TakenOver);
         Assert.Null(second.Evidence.SecondPassScreen);
         Assert.Null(second.Evidence.StoppedWordRetry);

@@ -427,7 +427,9 @@ public sealed record BatchInputProfile(string WritingSystemId, string LdmlDigest
 /// <summary>Words an earlier Trial parsed and this list took over.</summary>
 /// <param name="SourceTrialJobId">The Trial that parsed them.</param>
 /// <param name="Words">How many distinct words were taken.</param>
-/// <param name="SecondPassWorkLimit">The limit of the second pass that settled any of them; null when none needed one.</param>
-public sealed record TakenOverParses(
-    string SourceTrialJobId, int Words,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ParserWorkLimit? SecondPassWorkLimit);
+public sealed record TakenOverParses(string SourceTrialJobId, int Words)
+{
+    /// <summary>The limit of the second pass that settled any of the words; null when none needed one.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ParserWorkLimit? SecondPassWorkLimit { get; init; }
+}

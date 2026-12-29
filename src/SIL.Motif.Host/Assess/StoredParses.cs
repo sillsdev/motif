@@ -76,9 +76,11 @@ public sealed class StoredParses
 
     /// <summary>What an Assessment records of the words it took, or null when it took none.</summary>
     internal TakenOverParses? Record(IReadOnlyCollection<string> words) => words.Count == 0 ? null
-        : new TakenOverParses(SourceTrialJobId, words.Count,
-            words.Select(word => _secondPass.TryGetValue(word, out var limit) ? (ParserWorkLimit?)limit : null)
-                .FirstOrDefault(limit => limit is not null));
+        : new TakenOverParses(SourceTrialJobId, words.Count)
+        {
+            SecondPassWorkLimit = words.Select(word => _secondPass.GetValueOrDefault(word))
+                .FirstOrDefault(limit => limit is not null),
+        };
 
     /// <summary>The offered words to parse anyway; none once a comparison has been made.</summary>
     internal IReadOnlyList<string> Sample(IEnumerable<string> offered) => Compared > 0 ? [] : offered
