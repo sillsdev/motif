@@ -101,7 +101,7 @@ public static class AuthorCompoundRuleComposer
             rationale: "The new compound rule may apply up to " + maxApps + " times in one word.")];
     }
 
-    // The count is written into these settings, so a broken document refuses here and not at the Dry Run.
+    // The count is written into these settings, so a broken document is refused here and not at the Dry Run.
     private static void RequireReadableSettings(LcmCache cache)
     {
         try
