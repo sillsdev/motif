@@ -7,6 +7,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
+using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
@@ -27,7 +28,12 @@ public static partial class WordDecisionCommands
         IReadOnlyList<string> Notices, IReadOnlyList<OperationEnvelope> Operations);
 
     /// <summary>Reads the file, says what each row comes to, and with a Draft stages what is new.</summary>
-    public static CommandOutcome<ImportWordDecisionsResponse> Import(ImportWordDecisionsRequest request, Actor actor)
+    public static CommandOutcome<ImportWordDecisionsResponse> Import(ImportWordDecisionsRequest request, Actor actor) =>
+        Import(request, actor, null);
+
+    // The observer lets a test bound the work of an import's paragraph lookups.
+    internal static CommandOutcome<ImportWordDecisionsResponse> Import(ImportWordDecisionsRequest request, Actor actor,
+        Action<AppliedParagraphs>? observe)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(actor);
@@ -49,9 +55,11 @@ public static partial class WordDecisionCommands
 
         using var main = new ComposingScratch(request.FwDataPath);
         using var spare = new ComposingScratch(request.FwDataPath);
-        var sources = main.After([], cache => SourceList.Read(cache)
-            .Where(source => source.Status != SourceStatus.Removed && source.Id.Length > 0)
-            .Select(source => source.Id).ToArray());
+        var listed = main.After([], cache => SourceList.Read(cache).Where(source => source.Id.Length > 0).ToArray());
+        var sources = listed.Where(source => source.Status != SourceStatus.Removed).Select(source => source.Id).ToArray();
+        // An id applied under a Source since removed is still taken.
+        var everySource = listed.Select(source => source.Id).ToArray();
+        var applied = new AppliedParagraphs(written.Value!);
         if (request.Source is { } named && !sources.Contains(named, StringComparer.Ordinal))
             return CommandOutcome<ImportWordDecisionsResponse>.Refused(new Refusal(RefusalCodes.SourceNotFound,
                 FailureReason.NotFound, NotListed(named)));
@@ -70,6 +78,9 @@ public static partial class WordDecisionCommands
             else if ((line.Source ?? request.Source) is not { } source)
                 refused.Add((line, "refused", "it names no Source; add \"source\" or pass --source"));
             else if (!sources.Contains(source, StringComparer.Ordinal)) refused.Add((line, "refused", NotListed(source)));
+            else if (applied.OtherOwner(decision, everySource) is { } owner)
+                refused.Add((line, "refused",
+                    $"its id '{decision.Key}' already belongs to {owner}; give this decision a new id"));
             else if (!decision.ByAgent && actor.IsAgent)
                 refused.Add((line, "held", "a person's decision; a person imports it"));
             else if (first.TryGetValue((source, decision.Key), out var earlier)) repeats.Add((line, earlier));
@@ -80,7 +91,6 @@ public static partial class WordDecisionCommands
             }
         }
 
-        var applied = new AppliedParagraphs(written.Value!);
         var (composed, unknown) = main.After([], cache =>
             (spare.After([], scratch => Compose(cache, scratch, taken, applied)), Unrecorded(cache, applied)));
         var operations = composed.Operations.Count;
@@ -91,6 +101,7 @@ public static partial class WordDecisionCommands
                     "--draft to list them."));
 
         // Without a Draft the same composition is checked against an empty one, so it promises only what --draft takes.
+        // That check opens the store read-only, so a report neither creates nor upgrades one.
         if (operations > 0)
         {
             var outcome = Stage(request.FwDataPath, request.Draft, taken, applied, actor);
@@ -99,6 +110,7 @@ public static partial class WordDecisionCommands
             operations = composed.Operations.Count;
             rows = Rows(composed, refused, repeats);
         }
+        observe?.Invoke(applied);
         var staged = operations > 0 ? request.Draft : null;
         // Counted on the saved project: a Draft's own paragraphs are in no applied Proposal either.
         IReadOnlyList<string> notices = unknown == 0 ? composed.Notices :
@@ -235,10 +247,20 @@ public static partial class WordDecisionCommands
         _ => "refused",
     };
 
-    // The Draft named, or an unsaved empty one that is only checked.
+    // Into the Draft named; without one, into an unsaved empty Draft that is only checked, writing nothing.
     private static CommandOutcome<Composed> Stage(string projectPath, string? draft,
-        IReadOnlyList<WordDecisionLine> lines, AppliedParagraphs applied, Actor actor) =>
-        ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, project) =>
+        IReadOnlyList<WordDecisionLine> lines, AppliedParagraphs applied, Actor actor)
+    {
+        if (draft is not null)
+            return ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, Into);
+        var noStore = new Composed([], [], []);
+        var read = ProjectStoreCommand.ReadExisting(projectPath, CommandOutcome<Composed>.Success(noStore), Into);
+        return read.Succeeded && ReferenceEquals(read.Value, noStore)
+            ? ProjectStoreCommand.RunOperation(projectPath,
+                () => Into(null, ProjectStoreCommand.Locate(projectPath)))
+            : read;
+
+        CommandOutcome<Composed> Into(MotifDatabase? database, ProjectLocator project)
         {
             using var spare = new ComposingScratch(projectPath);
             Composed? composed = null;
@@ -258,7 +280,8 @@ public static partial class WordDecisionCommands
             return outcome.Succeeded
                 ? CommandOutcome<Composed>.Success(composed!)
                 : CommandOutcome<Composed>.Refused(outcome.Refusal!);
-        });
+        }
+    }
 
     // The paragraphs applied Proposals added, so one a person has since removed is not added again.
     private static Dictionary<CanonicalId, AppliedParagraph> WrittenBy(MotifDatabase database)

@@ -330,6 +330,22 @@ public sealed class WordDecisionCommandTests
         .Order(StringComparer.Ordinal).ToArray();
 
     [Fact]
+    public void AHeldRowsParagraphIsFoundInTheTextsOfItsSourceAlone()
+    {
+        var words = Enumerable.Range(0, 40).Select(number => $"neno{(char)('a' + number / 5)}{(char)('a' + number % 5)}")
+            .ToArray();
+        Apply(FileOf(words.Select(word => Row("numeral", word)).ToArray()), "many");
+        var file = FileOf(words.Select(word => Row("numeral", word, extra: "\"reason\":\"a count\"")).ToArray());
+        AppliedParagraphs? applied = null;
+
+        var outcome = WordDecisionCommands.Import(new(_project, file, "LST"), TestActors.Person, seen => applied = seen);
+
+        Assert.Equal(words.Length, outcome.Value?.Counts.AlreadyThere);
+        // One lookup to see whose the id is and one for the held row, however many paragraphs there are.
+        Assert.InRange(applied!.Looked, words.Length, words.Length * 3);
+    }
+
+    [Fact]
     public void AReportNeverReplacesAFileAndNothingIsStaged()
     {
         var file = FileOf(Row("numeral", "tatu"));

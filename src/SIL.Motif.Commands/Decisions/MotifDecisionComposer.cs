@@ -498,7 +498,7 @@ public static class MotifDecisionComposer
     }
 
     // The fixed form Motif reads back; it says who decided, so a person sees that in FieldWorks.
-    private static string Note(MotifDecision decision)
+    internal static string Note(MotifDecision decision)
     {
         var lines = new List<string>
         {
