@@ -33,8 +33,9 @@ public static class ComplexFormRefCreateOperationKinds
 /// Builds the complex-form reference the way FieldWorks does. InsertEntryDlg.CreateNewEntryInternal (its m_fComplexForm branch)
 /// makes a LexEntryRef with RefType krtComplexForm and ComplexEntryTypes; the lexicon editor then adds each component to
 /// ComponentLexemes (EntrySequenceReferenceLauncher.AddNewObjectsToProperty, mirrored by DetailComposer.ApplyComponentLexemesAddCoupling),
-/// which also lists the component in ShowComplexFormsIn unless the type is a derivation. This payload names the components, the
-/// optional primary lexemes (a subset of the components) and the optional ShowComplexFormsIn, which defaults to the components.
+/// which also lists the component in ShowComplexFormsIn unless the type is a derivation; LibLCM lists every new primary lexeme there
+/// whatever the type. This payload names the components, the optional primary lexemes (a subset of the components) and the optional
+/// ShowComplexFormsIn, which defaults to the components, or for a derivation to the primary lexemes.
 /// </summary>
 internal sealed class ComplexFormRefCreateHandler : IOperationHandler
 {
@@ -70,7 +71,7 @@ internal sealed class ComplexFormRefCreateHandler : IOperationHandler
         {
             var derivation = cache.ServiceLocator.GetInstance<ILexEntryTypeRepository>()
                 .TryGetObject(LexEntryTypeTags.kguidLexTypDerivation, out var found) ? found : null;
-            shows = derivation is not null && types.Any(type => type.Guid == derivation.Guid) ? [] : components.ToList();
+            shows = derivation is not null && types.Any(type => type.Guid == derivation.Guid) ? primaries : components;
         }
 
         if (entry.EntryRefsOS.Where(item => item.RefType == LexEntryRefTags.krtComplexForm)
