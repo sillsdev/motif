@@ -46,7 +46,7 @@ public sealed record UnlinkProposalRequest(
 /// <param name="Rung">Mechanism record: the rung of Black's mechanism ladder the Proposal uses, 1 to 6.</param>
 /// <param name="Section">Mechanism record: the section of Black's text that supports the rung, such as <c>3.1</c>.</param>
 /// <param name="Tried">Mechanism record: each lower rung tried and why it failed, one <c>rung:why</c> text per rung.</param>
-/// <param name="NotApplicable">Exemption record: <c>bug-fix</c>, <c>cleanup</c>, <c>lexicon</c>, <c>senses</c>, <c>glosses</c> or <c>guide</c>.</param>
+/// <param name="NotApplicable">Exemption record: <c>bug-fix</c>, <c>cleanup</c>, <c>lexicon</c>, <c>senses</c>, <c>glosses</c>, <c>guide</c> or <c>word-decision</c>.</param>
 /// <param name="Reason">Exemption record: one line saying why the ladder does not apply.</param>
 /// <param name="Corrects">Exemption record for a bug-fix: the applied Proposal it corrects, by id.</param>
 public sealed record SetBlackRecordRequest(

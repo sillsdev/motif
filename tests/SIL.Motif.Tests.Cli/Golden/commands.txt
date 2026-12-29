@@ -243,7 +243,7 @@ project publish: motif project publish --project <fwdata> --to <new-fwdata> [--k
 project publish-check: motif project publish-check --project <fwdata> [--json]
 project tag: motif project tag --project <fwdata> [--json] OR motif project tag --set <new-tag> --project <fwdata> [--json]
 project tag --set: motif project tag --set <new-tag> --project <fwdata> [--json]
-proposal black: motif proposal black <proposalId|draftName> --project <fwdata> (--rung <1-6> --section <Black section> [--tried <rung>:<why it failed>]... | --not-applicable <bug-fix|cleanup|lexicon|senses|glosses|guide> --reason <line> [--corrects <appliedProposalId>]) [--json]
+proposal black: motif proposal black <proposalId|draftName> --project <fwdata> (--rung <1-6> --section <Black section> [--tried <rung>:<why it failed>]... | --not-applicable <bug-fix|cleanup|lexicon|senses|glosses|guide|word-decision> --reason <line> [--corrects <appliedProposalId>]) [--json]
 proposal comment add: motif proposal comment add <proposalId> --project <fwdata> (--text <markdown> | --file <path>) [--author <label>] [--person <name>] [--json]
 proposal comment delete: motif proposal comment delete <proposalId> <commentId> --project <fwdata> [--json]
 proposal comment edit: motif proposal comment edit <proposalId> <commentId> --project <fwdata> (--text <markdown> | --file <path>) [--json]

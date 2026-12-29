@@ -9,7 +9,7 @@ motif word-decision import decisions.jsonl --project <fwdata> --source GEN
 motif word-decision import decisions.jsonl --project <fwdata> --source GEN --draft decisions
 ```
 
-Without `--draft` it only says what each row comes to, and writes nothing to the project or Motif's store. With `--draft` it adds the operations to that Draft. Then it is a change like any other: give it a Rationale and a Black record, finalize it, Dry Run it and apply it.
+Without `--draft` it only says what each row comes to, and writes nothing to the project or Motif's store. With `--draft` it adds the operations to that Draft. Then it is a change like any other: give it a Rationale and a Black record (`proposal black <draft> --not-applicable word-decision`), finalize it, Dry Run it and apply it.
 
 ## The file
 

@@ -28,7 +28,7 @@ internal static class ComposerVerbNames
         [AddSetGlossComposer] = "add-set-gloss",
         [AddDeleteLexemeFormComposer] = "add-delete-lexeme-form",
         [PromoteGlossComposer] = "promote-gloss",
-        ["word-decisions"] = "word-decision import",
+        [WordDecisionComposer] = "word-decision import",
         ["AnalysisChange"] = "pending-changes",
         ["AnswerChange"] = "compose-edit-analysis-decision",
         ["ImportLexiconDocument"] = "import lexicon-document",
@@ -61,6 +61,7 @@ internal static class ComposerVerbNames
 
     /// <summary>The composer recorded for an operation staged by <c>promote-gloss</c>.</summary>
     internal const string PromoteGlossComposer = "PromoteGloss";
+    internal const string WordDecisionComposer = "word-decisions";
 
     /// <summary>The catalog verb the record import runs under.</summary>
     internal const string RecordImportVerb = "import";

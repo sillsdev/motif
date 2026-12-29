@@ -22,7 +22,6 @@ namespace SIL.Motif.Commands.Decisions;
 public static partial class WordDecisionCommands
 {
     private const int RowsShown = 50;
-    private const string ComposerName = "word-decisions";
 
     private sealed record Composed(IReadOnlyList<(WordDecisionLine Line, MotifDecisionAnswer Answer)> Answers,
         IReadOnlyList<string> Notices, IReadOnlyList<OperationEnvelope> Operations);
@@ -266,7 +265,7 @@ public static partial class WordDecisionCommands
             var authored = JsonSerializer.SerializeToElement(new { rows = lines.Count });
             ProposalCommands.ComposeStep[] steps =
             [
-                new(null, ComposerName, (cache, _) =>
+                new(null, ComposerVerbNames.WordDecisionComposer, (cache, _) =>
                 {
                     composed = spare.After([], scratch => Compose(cache, scratch, lines, applied));
                     return (authored, composed.Operations);
