@@ -47,8 +47,9 @@ public static class ProjectPublishCommand
         var folder = Path.GetDirectoryName(destination)!;
         if (OutFileGuard.CheckDirectory(folder, actor, motifOnly: true) is { } confined)
             return CommandOutcome<ProjectPublishedResponse>.Refused(confined);
-        var projectFolder = Path.TrimEndingDirectorySeparator(Path.GetDirectoryName(source)!) + Path.DirectorySeparatorChar;
-        if ((Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar).StartsWith(projectFolder, HostPaths.Comparison))
+        var projectFolder = Path.TrimEndingDirectorySeparator(Resolved(Path.GetDirectoryName(source)!)) + Path.DirectorySeparatorChar;
+        var resolved = Path.TrimEndingDirectorySeparator(Resolved(folder)) + Path.DirectorySeparatorChar;
+        if (resolved.StartsWith(projectFolder, HostPaths.Comparison))
             return Refused(RefusalCodes.ProjectCopySameProject, FailureReason.InvalidArgument,
                 "The copy must go outside the working project's folder; nothing was written.",
                 ("projectPath", source), ("to", destination));
@@ -66,12 +67,14 @@ public static class ProjectPublishCommand
         var made = false;
         var finished = false;
         var written = new List<string>();
+        IDisposable? claim = null;
         var held = File.Exists(source + ".lock");
         // This copy holds the issues until they are removed, so it stays in private temp, not beside the project.
         using var scratch = ScratchCopies.Lend("publish");
         try
         {
             var copy = new SavedProjectFileCopier().CopyAsync(source, scratch.Path, CancellationToken.None).GetAwaiter().GetResult();
+            var before = MotifPublicationCheck.Read(copy.FwDataPath);
             var loader = new FwDataProjectLoader();
             MotifIssuePublication publication;
             using (var cache = new ScratchCacheFactory(loader).OpenPrivateCopy(copy.Copy, source))
@@ -79,10 +82,21 @@ public static class ProjectPublishCommand
                 publication = MotifIssuePublisher.LeaveOut(cache, keepLabel);
                 loader.Save(cache);
             }
+            // Read before the links are taken out, which would hide one that a kept issue still held.
+            Require(MotifPublicationCheck.LeftOutWords(before, MotifPublicationCheck.Read(copy.FwDataPath)));
+            var saved = MotifPublicationScan.Read(
+                [(Path.GetFileName(destination), copy.FwDataPath)], publication.RemovedGuids);
+            Require(saved.Refusals);
             var removedLinks = MotifIssuePublisher.RemoveLinks(copy.FwDataPath, publication.RemovedGuids);
 
-            made = !Directory.Exists(folder);
+            var absent = !Directory.Exists(folder);
             Directory.CreateDirectory(folder);
+            claim = PublishFolderClaim.TryTake(folder);
+            if (claim is null)
+                return Refused(RefusalCodes.ProjectCopyDestinationExists, FailureReason.Refused,
+                    $"'{folder}' is in use by another publish or holds files. Nothing was written.",
+                    ("to", destination), ("inTheWay", folder));
+            made = absent;
             var placed = new List<(string Relative, string Path)>();
             foreach (var (relative, path) in SavedProjectFileCopier.CapturedFiles(copy.FwDataPath).Skip(1).Where(IsPublished))
             {
@@ -95,7 +109,9 @@ public static class ProjectPublishCommand
             var partial = destination + ".partial";
             Place(copy.FwDataPath, partial, written);
             placed.Insert(0, (Path.GetFileName(destination), partial));
-            Verify(placed, publication.Kept.Count);
+            var shipped = saved.Shipped.Concat(Verify(placed, publication, before))
+                .Distinct().GroupBy(item => item.Kind, StringComparer.Ordinal).OrderBy(group => group.Key, StringComparer.Ordinal)
+                .Select(group => new PublishWarning(group.Key, group.Count(), group.Select(item => item.Place).ToList())).ToList();
             File.Move(partial, destination);
             finished = true;
 
@@ -105,7 +121,7 @@ public static class ProjectPublishCommand
                 publication.Mentions.Take(ListLimit).Select(mention => new PublishedMention(mention.Issue, mention.Names)).ToList(),
                 publication.Links.Take(ListLimit)
                     .Select(links => new PublishedLinks(links.Issue, links.Targets.Take(ListLimit).ToList())).ToList(),
-                held, removedLinks, placed.Select(file => file.Relative).ToList(), NotCopied));
+                held, shipped, removedLinks, placed.Select(file => file.Relative).ToList(), NotCopied));
         }
         catch (MotifPublishUnsafeException exception)
         {
@@ -133,6 +149,7 @@ public static class ProjectPublishCommand
                 foreach (var side in new[] { "WritingSystemStore", "SharedSettings" })
                     RemoveIfEmpty(Path.Combine(folder, side));
             }
+            claim?.Dispose();
             if (!finished && made) RemoveIfEmpty(folder);
         }
     }
@@ -152,15 +169,39 @@ public static class ProjectPublishCommand
         input.CopyTo(output);
     }
 
-    private static void Verify(IReadOnlyList<(string Relative, string Path)> placed, int kept)
+    private static IReadOnlyList<MotifShippedName> Verify(IReadOnlyList<(string Relative, string Path)> placed,
+        MotifIssuePublication publication, IReadOnlyList<MotifPublishedIssue> before)
     {
         var issues = MotifPublicationCheck.Read(placed[0].Path);
-        var wrong = MotifPublicationNames.Find(placed).ToList();
+        var scan = MotifPublicationScan.Read(placed, publication.RemovedGuids);
+        var wrong = scan.Refusals.Concat(MotifPublicationCheck.LeftOutWords(before, issues)).ToList();
         wrong.AddRange(issues.Where(issue => issue.OtherFields.Count > 0)
             .Select(issue => $"{issue.Id} still holds {string.Join(", ", issue.OtherFields)}"));
-        if (issues.Count != kept) wrong.Add($"the copy holds {issues.Count} issues where {kept} were to be kept");
+        if (issues.Count != publication.Kept.Count)
+            wrong.Add($"the copy holds {issues.Count} issues where {publication.Kept.Count} were to be kept");
+        Require(wrong);
+        return scan.Shipped;
+    }
+
+    private static void Require(IReadOnlyList<string> wrong)
+    {
         if (wrong.Count > 0)
-            throw new MotifPublishUnsafeException("The finished copy failed its check: " + string.Join("; ", wrong.Take(10)) + ".");
+            throw new MotifPublishUnsafeException("The copy failed its check: " + string.Join("; ", wrong.Take(10)) + ".");
+    }
+
+    // The folder a path leads to when every link on the way is followed.
+    private static string Resolved(string path, int depth = 0)
+    {
+        var full = MachineScope.FullPath(path);
+        var current = Path.GetPathRoot(full)!;
+        foreach (var part in full[current.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        {
+            current = Path.Combine(current, part);
+            var entry = new DirectoryInfo(current);
+            if (entry.LinkTarget is not null && depth < 40 && entry.ResolveLinkTarget(returnFinalTarget: true) is { } target)
+                current = Resolved(target.FullName, depth + 1);
+        }
+        return current;
     }
 
     private static void RemoveIfEmpty(string folder)

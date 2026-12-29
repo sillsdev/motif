@@ -14,10 +14,14 @@ The result counts the issues left out and kept, names the kept issues whose pare
 
 The result lists the file, web and FieldWorks links in the kept issues; read them before publishing. When FieldWorks has the project open it says so, since the copy holds the last saved state.
 
-Before the copy gets its name, it is checked from its XML as `project publish-check` does, and for home folder paths, this machine's name and, in file names and settings files, the user name. A failure deletes the copy. The name of a person written in the project is not searched for.
+Before the copy gets its name it is checked from its XML as `project publish-check` does, against the issues the project held. A home folder path anywhere, or this machine's name, refuses; so does the user name in a file name or a settings file.
 
-`project.publish-unsafe` means nothing was published because the copy could hold an issue's text or lose a person's: issue fields that are incompatible or ambiguous; an issue with records below it or itself below a record; a record with issue fields and no number; a kept closed issue with no paragraph beginning `Closure (`; a kept issue that links to a left-out one; a removed record still named other than by a hyperlink; or a finished copy that failed the check. A record typed `Motif issue` without issue fields is left out and counted.
+The result also lists what ships and may name a person or a machine, to read before publishing: people, the linked files folder, media and picture paths, other absolute paths, Motif's judgement records with their actor names, the user name in the project's words, and links of a person's to left-out issues, whose words stay. The text output gives each kind's count and first three places; `--json` gives all.
 
-The copy is made in a private folder under the temp folder (`SIL.Motif.Scratch`, with the user id on Linux and macOS), which holds the issues until they are removed. It is deleted when the command ends. If the process is killed, it stays until a later Motif command that borrows a temp folder deletes it, and the destination may hold a `.partial` file and settings files that were not checked.
+`project.publish-unsafe` means nothing was published because the copy could hold an issue's text or lose a person's: issue fields that are incompatible or ambiguous; an issue with records below it or itself below a record; a record with issue fields and no number; a kept closed issue with no paragraph beginning `Closure (`; a kept issue that links to a left-out one or quotes its title exactly (titles of 12 characters or more); a removed record still named other than by a hyperlink; or a finished copy that failed the check. The message names the record and field. A record typed `Motif issue` without issue fields is left out and counted.
+
+A former issue whose Motif fields and type were both cleared cannot be told from any other Notebook record, so it ships; the definitions of the Motif fields and the gaps in issue numbers also show that issues existed.
+
+The copy is made in a private folder under the temp folder (`SIL.Motif.Scratch`, with the user id on Linux and macOS), which holds the issues until they are removed. It is deleted when the command ends. If the process is killed, it stays until a later Motif command that borrows a temp folder deletes it, and the destination may hold `.motif-publish.lock`, a `.partial` file and settings files that were not checked; delete that folder before publishing into it again.
 
 The command is not an MCP tool.

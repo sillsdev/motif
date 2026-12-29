@@ -1204,6 +1204,12 @@ public static class CommandTextRenderer
             sb.AppendLine($"  Check before publishing: {mention.Issue} names {string.Join(", ", mention.Names)}, left out.");
         foreach (var links in r.Links)
             sb.AppendLine($"  Check before publishing: {links.Issue} links to {string.Join(", ", links.Targets)}");
+        if (r.Warnings.Count > 0) sb.AppendLine("  May name a person or machine; read before publishing (all with --json):");
+        foreach (var warning in r.Warnings)
+        {
+            sb.AppendLine($"    {warning.Kind}: {warning.Count}");
+            foreach (var place in warning.Places.Take(3)) sb.AppendLine($"      {place}");
+        }
         if (r.LinksRemoved > 0) sb.AppendLine($"  Links to left-out issues removed: {r.LinksRemoved}");
         sb.AppendLine($"  Files: {string.Join(", ", r.CopiedFiles)}");
         sb.AppendLine("  " + r.NotCopied);

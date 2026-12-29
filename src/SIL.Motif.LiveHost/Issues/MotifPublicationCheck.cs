@@ -1,10 +1,20 @@
+using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 
 namespace SIL.Motif.LiveHost.Issues;
 
 /// <summary>One issue a project file holds, and what it holds besides what a published copy may keep.</summary>
-public sealed record MotifPublishedIssue(string Id, string Title, IReadOnlyList<string> OtherFields, bool Numbered);
+public sealed record MotifPublishedIssue(string Id, string Title, IReadOnlyList<string> OtherFields, bool Numbered)
+{
+    public Guid Record { get; init; }
+
+    /// <summary>The text of each description paragraph.</summary>
+    public IReadOnlyList<string> Description { get; init; } = [];
+
+    /// <summary>The addresses the title and description link to.</summary>
+    public IReadOnlyList<string> Links { get; init; } = [];
+}
 
 /// <summary>
 /// Reads the XML of a saved project file and reports every issue record in it. It shares no rule with the publisher,
@@ -16,6 +26,15 @@ public static class MotifPublicationCheck
     private const string IssueTypeGuid = "5d0c6f1e-3b7a-4c52-9a11-0c1f2e3d4b5a";
     private const string IssueTypeName = "Motif issue";
     private const string FieldPrefix = "MotifIssue";
+
+    /// <summary>The shortest left-out title whose exact words in a kept issue stop a publish.</summary>
+    public const int QuotedTitleLength = 12;
+
+    private static readonly Regex ClosingNote = new(
+        @"^\s*(?:closure\s*\(|closing note\b)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
+    private static readonly Regex GuidText = new(
+        "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
     private static readonly string[] RecordKept = ["Title", "Description", "Type", "DateCreated", "DateModified"];
     private static readonly string[] CustomKept = ["MotifIssueNumber", "MotifIssueStatus"];
@@ -74,9 +93,38 @@ public static class MotifPublicationCheck
             .ThenBy(issue => issue.Id, StringComparer.Ordinal).ToList();
     }
 
+    /// <summary>What the kept issues say about the ones a copy leaves out.</summary>
+    /// <param name="before">The issues of the project being published.</param>
+    /// <param name="after">The issues of the copy.</param>
+    public static IReadOnlyList<string> LeftOutWords(
+        IReadOnlyList<MotifPublishedIssue> before, IReadOnlyList<MotifPublishedIssue> after)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+        ArgumentNullException.ThrowIfNull(after);
+        var kept = after.Select(issue => issue.Record).ToHashSet();
+        var left = before.Where(issue => !kept.Contains(issue.Record)).ToList();
+        var faults = new List<string>();
+        foreach (var issue in after)
+        {
+            var words = OneSpaced(string.Join("\n", issue.Description.Prepend(issue.Title)));
+            foreach (var other in left)
+            {
+                if (issue.Links.Any(link => link.Contains(other.Record.ToString(), StringComparison.OrdinalIgnoreCase)))
+                    faults.Add($"the title or description of {issue.Id} links to {other.Id}, which is left out");
+                var title = OneSpaced(other.Title);
+                if (title.Length >= QuotedTitleLength && words.Contains(title, StringComparison.OrdinalIgnoreCase))
+                    faults.Add($"the title or description of {issue.Id} quotes the title of {other.Id}, which is left out");
+            }
+        }
+        return faults;
+    }
+
+    private static string OneSpaced(string text) =>
+        string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
     private static string Guid(XElement element) => (string?)element.Attribute("guid") ?? "";
 
-    private static IEnumerable<XElement> Elements(string fwDataPath)
+    internal static IEnumerable<XElement> Elements(string fwDataPath)
     {
         var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
         using var stream = new FileStream(fwDataPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
@@ -112,6 +160,8 @@ public static class MotifPublicationCheck
     {
         var other = new List<string>();
         var mine = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Guid(record) };
+        var description = new List<string>();
+        var links = Addresses(record.Element("Title")).ToList();
         foreach (var property in record.Elements())
         {
             var custom = property.Name.LocalName == "Custom";
@@ -126,6 +176,10 @@ public static class MotifPublicationCheck
             foreach (var paragraph in Owned(text.Element("Paragraphs"), owned))
             {
                 mine.Add(Guid(paragraph));
+                var words = paragraph.Element("Contents")?.Value ?? "";
+                description.Add(words);
+                links.AddRange(Addresses(paragraph.Element("Contents")));
+                if (ClosingNote.IsMatch(words)) other.Add("Description: a closing note");
                 if ((string?)paragraph.Attribute("class") != "StTxtPara") other.Add("Description: a paragraph that is not text");
                 other.AddRange(Extra(paragraph, ParagraphKept, owned).Select(name => "Description: " + name));
                 foreach (var segment in Owned(paragraph.Element("Segments"), owned))
@@ -135,6 +189,9 @@ public static class MotifPublicationCheck
                 }
             }
         }
+        if (links.Any(link => link.StartsWith("silfw:", StringComparison.OrdinalIgnoreCase) &&
+                GuidText.Matches(link).Any(match => !classes.ContainsKey(match.Value))))
+            other.Add("a link to a record the file does not hold");
         if (notes.Any(note => note.Descendants("objsur").Any(target => mine.Contains(Guid(target))))) other.Add("a note on it");
         if ((string?)record.Attribute("ownerguid") is { } owner && classes.GetValueOrDefault(owner) == "RnGenericRec")
             other.Add("a record above it");
@@ -142,8 +199,16 @@ public static class MotifPublicationCheck
         var number = record.Elements("Custom").FirstOrDefault(custom => (string?)custom.Attribute("name") == "MotifIssueNumber")
             ?.Value.Trim() ?? "";
         return new MotifPublishedIssue(number.Length > 0 ? "BI-" + number : Guid(record),
-            record.Element("Title")?.Value ?? "", other.Distinct(StringComparer.Ordinal).ToList(), number.Length > 0);
+            record.Element("Title")?.Value ?? "", other.Distinct(StringComparer.Ordinal).ToList(), number.Length > 0)
+        {
+            Record = System.Guid.Parse(Guid(record)),
+            Description = description,
+            Links = links,
+        };
     }
+
+    private static IEnumerable<string> Addresses(XElement? text) =>
+        text?.Descendants("Run").Attributes("externalLink").Select(link => Uri.UnescapeDataString(link.Value)) ?? [];
 
     private static IEnumerable<string> Extra(XElement item, string[] kept, IReadOnlyDictionary<string, XElement> owned) =>
         item.Elements().Where(property => !kept.Contains(property.Name.LocalName, StringComparer.Ordinal) && HoldsSomething(property, owned))

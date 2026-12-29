@@ -6,6 +6,9 @@ public sealed record PublishedMention(string Issue, IReadOnlyList<string> Names)
 /// <summary>The links a kept issue holds, for a person to check before publishing.</summary>
 public sealed record PublishedLinks(string Issue, IReadOnlyList<string> Targets);
 
+/// <summary>One kind of thing in the copy that may name a person or a machine, with every place it is.</summary>
+public sealed record PublishWarning(string Kind, int Count, IReadOnlyList<string> Places);
+
 /// <summary>A copy of a project that may be published. Each list holds at most 100 items.</summary>
 /// <param name="SourcePath">The full path of the working project.</param>
 /// <param name="FwDataPath">The full path of the copy's <c>.fwdata</c>.</param>
@@ -16,6 +19,7 @@ public sealed record PublishedLinks(string Issue, IReadOnlyList<string> Targets)
 /// <param name="Mentions">The kept issues that name a left-out issue, to be checked by a person.</param>
 /// <param name="Links">The file, web and FieldWorks links in the kept issues.</param>
 /// <param name="FieldWorksOpen">Whether FieldWorks had the project open, so that only its last saved state is in the copy.</param>
+/// <param name="Warnings">What to read before publishing, by kind.</param>
 /// <param name="LinksRemoved">How many hyperlinks to left-out issues were taken out of the copy; their text stays.</param>
 /// <param name="CopiedFiles">Every file in the copy's folder, as paths relative to it.</param>
 /// <param name="NotCopied">What lies beside a project that the copy does not take.</param>
@@ -29,6 +33,7 @@ public sealed record ProjectPublishedResponse(
     IReadOnlyList<PublishedMention> Mentions,
     IReadOnlyList<PublishedLinks> Links,
     bool FieldWorksOpen,
+    IReadOnlyList<PublishWarning> Warnings,
     int LinksRemoved,
     IReadOnlyList<string> CopiedFiles,
     string NotCopied);

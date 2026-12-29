@@ -168,7 +168,7 @@ public static class MotifIssuePublisher
         }
         if (left > 0)
             throw new MotifPublishUnsafeException(
-                $"{left} line(s) of the project still name a removed issue record in something other than a hyperlink.");
+                "The copy still names a removed issue record in something other than a hyperlink.");
         File.Move(cut, fwDataPath, overwrite: true);
         return links;
     }

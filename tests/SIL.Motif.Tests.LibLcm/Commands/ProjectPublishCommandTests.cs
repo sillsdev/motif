@@ -13,6 +13,7 @@ using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.LiveHost.HumanJudgments;
 using SIL.Motif.LiveHost.Issues;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -176,7 +177,7 @@ public sealed class ProjectPublishCommandTests : IDisposable
     [InlineData(false)]
     public void AHomeFolderPathOrThisMachinesNameStopsThePublishAndLeavesNoCopy(bool path)
     {
-        var secret = path ? "/home/someone/notes.txt" : "seen on " + Environment.MachineName;
+        var secret = path ? "/home/zzme/notes.txt" : "seen on " + Environment.MachineName;
         Edit((cache, _) =>
         {
             var person = cache.ServiceLocator.GetInstance<IRnGenericRecFactory>().Create(Guid.NewGuid());
@@ -189,6 +190,144 @@ public sealed class ProjectPublishCommandTests : IDisposable
         Assert.Contains(path ? "a home folder path" : "this machine's name", refusal.Message, StringComparison.Ordinal);
         Assert.False(Directory.Exists(Path.GetDirectoryName(Copy)!));
     }
+
+    [Theory]
+    [InlineData(@"c:\users\zzme\a.wav")]
+    [InlineData("/mnt/c/Users/zzme/a.wav")]
+    [InlineData(@"D:\Users\zzme\a.wav")]
+    [InlineData(@"\\zzserver\Users\zzme\a.wav")]
+    [InlineData("/HOME/zzme/a.wav")]
+    public void AHomeFolderPathInAnySpellingIsRefused(string path)
+    {
+        AddPersonRecord(path);
+
+        Assert.Contains("field Title of RnGenericRec record", Refused().Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(@"D:\zzaudio\a.wav")]
+    [InlineData(@"\\zzserver\share\a.wav")]
+    [InlineData("/mnt/d/zzaudio/a.wav")]
+    public void AnotherAbsolutePathShipsAndIsListedWithItsRecord(string path)
+    {
+        AddPersonRecord(path);
+
+        var paths = Assert.Single(Publish().Warnings, warning => warning.Kind == "absolute-path");
+
+        Assert.Contains(paths.Places, place => place.StartsWith("field Title of RnGenericRec record", StringComparison.Ordinal) &&
+            place.EndsWith(path, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void PeopleAndAPersonsLinkToALeftOutIssueAreListedBeforePublishing()
+    {
+        SeedTwoIssues(out _);
+        Edit((cache, _) =>
+        {
+            var person = cache.ServiceLocator.GetInstance<ICmPersonFactory>().Create();
+            (cache.LangProject.PeopleOA ??= cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().Create())
+                .PossibilitiesOS.Add(person);
+            person.Name.set_String(cache.DefaultAnalWs, Ts(cache, "zzresearcher"));
+            cache.LangProject.LinkedFilesRootDir = @"D:\zzlinked";
+        });
+
+        var warnings = Publish().Warnings.ToDictionary(warning => warning.Kind);
+
+        Assert.Contains(warnings["person"].Places, place => place.EndsWith("zzresearcher", StringComparison.Ordinal));
+        Assert.Equal(1, warnings["link-to-left-out-issue"].Count);
+        Assert.Contains(warnings["linked-files-folder"].Places, place => place.EndsWith("zzlinked", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void MediaPathsAndJudgmentActorsAreListed()
+    {
+        using (var cache = FwDataProjectLoader.AdoptPrivateProject(new FwDataProjectLoader().LoadCache(Project)))
+        {
+            HumanJudgmentFieldDefinition.CreateDefinition(cache);
+            new FwDataProjectLoader().Save(cache, Project);
+        }
+        Edit((cache, _) =>
+        {
+            var folder = cache.ServiceLocator.GetInstance<ICmFolderFactory>().Create();
+            cache.LangProject.PicturesOC.Add(folder);
+            var file = cache.ServiceLocator.GetInstance<ICmFileFactory>().Create();
+            folder.FilesOC.Add(file);
+            file.InternalPath = "Pictures/zzpicture.png";
+            var record = cache.ServiceLocator.GetInstance<IRnGenericRecFactory>().Create(Guid.NewGuid());
+            cache.LangProject.ResearchNotebookOA.RecordsOC.Add(record);
+            var field = cache.MetaDataCacheAccessor.GetFieldId(
+                "RnGenericRec", HumanJudgmentFieldDefinition.InternalName, false);
+            cache.DomainDataByFlid.SetString(record.Hvo, field, Ts(cache, """{"actor":{"name":"zzactor"}}"""));
+        });
+
+        var warnings = Publish().Warnings.ToDictionary(warning => warning.Kind);
+
+        Assert.Contains(warnings["media-path"].Places, place => place.EndsWith("zzpicture.png", StringComparison.Ordinal));
+        Assert.Contains(warnings["motif-record"].Places, place => place.EndsWith("zzactor", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AKeptDescriptionThatQuotesALeftOutTitleIsRefused()
+    {
+        SeedTwoIssues(out _);
+        Edit((cache, issues) => issues["BI-2"].DescriptionOA.ParagraphsOS.OfType<IStTxtPara>().First().Contents =
+            Ts(cache, "See ZZParentTitle first."));
+
+        Assert.Contains("BI-2 quotes the title of BI-1", Refused(Label).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheCheckFindsAClosingNoteAndADeadLinkInAKeptIssueByItself()
+    {
+        SeedTwoIssues(out _);
+        Publish(Label);
+        Edit(Copy, (cache, issues) =>
+        {
+            var paragraphs = issues["BI-2"].DescriptionOA.ParagraphsOS;
+            var note = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+            paragraphs.Add(note);
+            note.Contents = Ts(cache, "Closure (done): zz");
+            LinkFirstWords(cache, issues["BI-2"], "silfw://localhost/link?guid%3d" + Guid.NewGuid());
+        });
+
+        var issue = Assert.Single(Check(Copy).Issues);
+
+        Assert.Contains("Description: a closing note", issue.OtherFields);
+        Assert.Contains("a link to a record the file does not hold", issue.OtherFields);
+    }
+
+    [RequiresSymbolicLinkFact]
+    public void ALinkIntoTheProjectFolderIsRefused()
+    {
+        var link = Path.Combine(_root, "zzlink");
+        Directory.CreateSymbolicLink(link, Path.GetDirectoryName(Project)!);
+
+        var outcome = ProjectPublishCommand.Publish(
+            new ProjectPublishRequest(Project, Path.Combine(link, "public", "copy.fwdata")), TestActors.Person);
+
+        Assert.Equal("project.copy-same-project", outcome.Refusal?.Code);
+    }
+
+    [Fact]
+    public void OnlyOnePublishHoldsAFolderAndNoneTakesOneThatHoldsWritingSystems()
+    {
+        var folder = Path.Combine(_root, "claimed");
+        Directory.CreateDirectory(folder);
+        using (var first = PublishFolderClaim.TryTake(folder))
+        {
+            Assert.NotNull(first);
+            Assert.Null(PublishFolderClaim.TryTake(folder));
+        }
+        Directory.CreateDirectory(Path.Combine(folder, "WritingSystemStore"));
+        Assert.Null(PublishFolderClaim.TryTake(folder));
+    }
+
+    private void AddPersonRecord(string title) => Edit((cache, _) =>
+    {
+        var person = cache.ServiceLocator.GetInstance<IRnGenericRecFactory>().Create(Guid.NewGuid());
+        cache.LangProject.ResearchNotebookOA.RecordsOC.Add(person);
+        person.Title = Ts(cache, title);
+    });
 
     [Fact]
     public void AClosedIssueWithoutARecognisableClosingNoteIsRefused()
@@ -364,14 +503,16 @@ public sealed class ProjectPublishCommandTests : IDisposable
         ];
     }
 
-    private void Edit(Action<LcmCache, Dictionary<string, IRnGenericRec>> edit)
+    private void Edit(Action<LcmCache, Dictionary<string, IRnGenericRec>> edit) => Edit(Project, edit);
+
+    private void Edit(string project, Action<LcmCache, Dictionary<string, IRnGenericRec>> edit)
     {
         var loader = new FwDataProjectLoader();
-        using var cache = FwDataProjectLoader.AdoptPrivateProject(loader.LoadCache(Project));
+        using var cache = FwDataProjectLoader.AdoptPrivateProject(loader.LoadCache(project));
         var records = cache.ServiceLocator.GetInstance<IRnGenericRecRepository>();
         var issues = MotifIssueReader.Read(cache).All.ToDictionary(node => node.DisplayId, node => records.GetObject(node.Guid));
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => edit(cache, issues));
-        loader.Save(cache, Project);
+        loader.Save(cache, project);
     }
 
     private static ITsString Ts(LcmCache cache, string text) => TsStringUtils.MakeString(text, cache.DefaultAnalWs);
