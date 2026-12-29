@@ -6,7 +6,7 @@ using SIL.Motif.Contract.Settings;
 namespace SIL.Motif.Commands;
 
 /// <summary>
-/// Who an issue write is recorded as. The project file is published with the project, so this never holds the account or
+/// Who a write into the project is recorded as: an issue, a Guide pattern or a Guide source. The project file is published with the project, so this never holds the account or
 /// git identity: only a name the caller gave, the agent or lane name, or that a person or agent wrote at the CLI.
 /// </summary>
 internal sealed record IssueAuthor(string By, bool IsAgent, string? Session)

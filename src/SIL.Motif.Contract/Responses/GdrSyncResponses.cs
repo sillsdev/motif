@@ -72,7 +72,7 @@ public static class GdrSyncCodes
     /// <summary>The Frame lists the slots of an affix template in a different order than the template has them.</summary>
     public const string FrameSlotOrder = "guide.frame-slot-order";
 
-    /// <summary>Two affix templates order the same two slots differently, so no Frame can match both. It is advisory: it is reported but does not make the check out of sync.</summary>
+    /// <summary>Affix templates order shared slots in a cycle, so no Frame can match them all. It is advisory: it is reported but does not make the check out of sync.</summary>
     public const string FrameSlotConflict = "guide.frame-slot-conflict";
 
     /// <summary>A section links one or more phonological rules without citing a typed source or stating "our own analysis". Advisory: it does not make the check out of sync.</summary>

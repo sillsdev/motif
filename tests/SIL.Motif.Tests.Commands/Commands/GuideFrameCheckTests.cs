@@ -115,7 +115,44 @@ public sealed class GuideFrameCheckTests(PristineProjectFixture pristine)
         var conflict = Assert.Single(findings);
         Assert.Equal(GdrSyncCodes.FrameSlotConflict, conflict.Code);
         Assert.Equal(["X", "Y", "A", "B"], conflict.Subjects);
-        Assert.Contains("order slots 'A' and 'B' differently", conflict.Message);
+        Assert.Contains("no flat order", conflict.Message);
+        Assert.Contains("A > B > A", conflict.Message);
+    }
+
+    [Fact]
+    public void ThreeTemplatesWhoseOrdersFormACycleGiveOneNoteAndAskForNoReordering()
+    {
+        var findings = Order(["- K (slot)", "- Copular (slot)", "- Plural (slot)"],
+            T("T1", "K", "Copular"), T("T2", "Plural", "K"), T("T3", "Copular", "Plural"));
+
+        var cycle = Assert.Single(findings);
+        Assert.Equal(GdrSyncCodes.FrameSlotConflict, cycle.Code);
+        Assert.Equal(["T1", "T3", "T2", "K", "Copular", "Plural"], cycle.Subjects);
+        Assert.Contains("K > Copular > Plural > K", cycle.Message);
+        Assert.Contains("not the order of your bullets", cycle.Message);
+    }
+
+    [Fact]
+    public void TheShortestCycleOfATangleIsTheOneNamed()
+    {
+        var finding = Assert.Single(Order(["- A (slot)", "- B (slot)", "- C (slot)"],
+            T("Long1", "A", "B"), T("Long2", "B", "C"), T("Long3", "C", "A"), T("Short", "B", "A")));
+
+        Assert.Equal(["Long1", "Short", "A", "B"], finding.Subjects);
+    }
+
+    [Fact]
+    public void TheProposedOrderOfAReorderableFrameSatisfiesEveryTemplate()
+    {
+        // Following template X alone would leave C after A, which template Y does not allow.
+        var findings = Order(["- B (slot)", "- A (slot)", "- C (slot)"], T("X", "A", "B"), T("Y", "C", "A"));
+
+        Assert.Equal(2, findings.Count);
+        Assert.All(findings, item =>
+        {
+            Assert.Equal(GdrSyncCodes.FrameSlotOrder, item.Code);
+            Assert.Contains("C > A > B", item.Message);
+        });
     }
 
     [Fact]

@@ -357,7 +357,7 @@ public sealed class GuideSourceCommandsTests(
         Assert.Equal("A Grammar of Koro", source.Title);
         Assert.Equal(("Smith 1998", "https://example.org/koro", "Smith", "2", "CC-BY"),
             (source.Citation, source.Url, source.Author, source.Edition, source.License));
-        Assert.Equal(TestActors.Person.Identity, source.By);
+        Assert.Matches("^cli(:|$)", source.By!);
         Assert.Equal(GuidePatternBlock.PersonClass, source.Class);
         Assert.Null(source.Problem);
 
