@@ -48,8 +48,8 @@ internal static class TextDeleteWarnings
     {
         foreach (var effect in effects.ToArray())
         {
-            if (effect.Field != LangProjectTextsDeleteOperationKinds.Field) continue;
-            var warning = effect.Preview!.Value.GetProperty("warning").GetString()!;
+            if (effect.Field != LangProjectTextsDeleteOperationKinds.Field || effect.Preview is not { } preview) continue;
+            var warning = preview.GetProperty("warning").GetString()!;
             effects.Add(new(effect.CanonicalId, ExpectedEffect.WarningField, new Dictionary<string, string>(),
                 new Dictionary<string, string> { ["warning"] = warning },
                 JsonSerializer.SerializeToElement(new { warning })));

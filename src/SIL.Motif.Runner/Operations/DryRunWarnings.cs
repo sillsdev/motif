@@ -37,6 +37,7 @@ internal static class DryRunWarnings
         typeof(CompoundRuleDeleteWarnings),
         typeof(StemInflectionClassFeatureWarnings),
         typeof(MaxRootsCostWarnings),
+        typeof(TextDeleteWarnings),
     ];
 
     /// <summary>Reads what the merge-disjunctive warning needs before any operation runs.</summary>

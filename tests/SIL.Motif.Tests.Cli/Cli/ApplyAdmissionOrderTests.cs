@@ -211,7 +211,8 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
     {
         var proposalId = ProposalDeletingTheSeededText();
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_fwDataPath)).Succeeded);
-        var runner = IsolatedRunner.Options(Path.GetDirectoryName(_fwDataPath)!);
+        var root = Directory.CreateTempSubdirectory("motif-plain-dry-run-").FullName;
+        var runner = IsolatedRunner.Options(root);
 
         foreach (var format in new string[][] { [], ["--json"] })
         {
@@ -222,6 +223,8 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
             Assert.Contains("dry-run.text-delete: only a person may Apply", run.Output, StringComparison.Ordinal);
             Assert.Contains("With it go 1 approved word choice.", run.Output, StringComparison.Ordinal);
         }
+        IsolatedRunner.WaitUntilExited(root);
+        Directory.Delete(root, recursive: true);
     }
 
     private void SaveDefault(string name, params Guid[] texts)
