@@ -160,12 +160,12 @@ public static class TrialReviewReads
     /// <param name="parserPath">The active parser override, when supplied by the caller.</param>
     public static CommandOutcome<TrialReviewResult> ReadJob(
         string projectPath, string productVersion, string proposal, string job, string? parserPath = null) =>
-        ReadJob(projectPath, productVersion, proposal, job, parserPath, withAlerts: false, asker: null, static step => step());
+        ReadJob(projectPath, productVersion, proposal, job, parserPath, withAlerts: false, static step => step());
 
     // Alerts first, so evidence is decoded before a project is held; only store steps retry.
     private static CommandOutcome<TrialReviewResult> ReadJob(
         string projectPath, string productVersion, string proposal, string job, string? parserPath, bool withAlerts,
-        Actor? asker, Func<Func<CommandOutcome<TrialReviewResult>>, CommandOutcome<TrialReviewResult>> storeStep)
+        Func<Func<CommandOutcome<TrialReviewResult>>, CommandOutcome<TrialReviewResult>> storeStep)
     {
         using var reads = TrialProjectRead.Begin();
         AlertRead? alerts = null;
@@ -193,12 +193,10 @@ public static class TrialReviewReads
             var key = ProjectWorkspaceKey.Compute(project);
             var read = Stored(commands, key, proposal, job);
             if (!read.Succeeded || read.Value is not AvailableTrialResult available) return read;
-            var shown = WithDroppedGrammar(CommandOutcome<TrialReviewResult>.Success(available with
+            return TrialRetirementPaging.Apply(WithGuideSections(WithDroppedGrammar(CommandOutcome<TrialReviewResult>.Success(available with
             {
                 Gate = available.Report.Gate ?? GateOf(available, [], ReadGateWords(commands, key, proposal, available)),
-            }), database);
-            return TrialRetirementPaging.Apply(WithGuideSections(Refused(shown, database, parserPath, asker),
-                database, project, shared: withAlerts ? reads : null));
+            }), database), database, project, shared: withAlerts ? reads : null));
         }));
         return alerts is null ? answer : ProposalTrialReads.WithAlertsRead(alerts, answer);
     }
@@ -227,11 +225,10 @@ public static class TrialReviewReads
     /// <param name="reportWait">How long to wait for a report another process is building, or null to wait it out.</param>
     /// <param name="onProgress">Told when the read waits for that report.</param>
     /// <param name="withAlerts">Whether the Trial's Alerts are read with the result.</param>
-    /// <param name="asker">Who reads the answer, so it can say what Apply would still refuse; null leaves that out.</param>
     public static CommandOutcome<TrialReviewResult> ReadJobAfterWait(
         string projectPath, string productVersion, string proposal, string job, TimeSpan timeout,
         CancellationToken cancellationToken = default, string? parserPath = null, TimeSpan? reportWait = null,
-        Action<string>? onProgress = null, bool withAlerts = false, Actor? asker = null)
+        Action<string>? onProgress = null, bool withAlerts = false)
     {
         var fullPath = SIL.Motif.Host.MachineScope.FullPath(projectPath);
         var store = ProjectDatabaseCatalog.DatabasePathFor(
@@ -257,7 +254,7 @@ public static class TrialReviewReads
                 " --project <fwdata>'.",
                 new Dictionary<string, string>(StringComparer.Ordinal) { ["jobId"] = job }));
         using (turn)
-            return ReadJob(projectPath, productVersion, proposal, job, parserPath, withAlerts, asker,
+            return ReadJob(projectPath, productVersion, proposal, job, parserPath, withAlerts,
                 step => JobWait.RunStoreWithinAsync(step, job, timeout, cancellationToken, startsJob: true)
                     .GetAwaiter().GetResult());
     }

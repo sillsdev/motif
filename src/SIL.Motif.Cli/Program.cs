@@ -1522,7 +1522,7 @@ try
                     var reportStarted = System.Diagnostics.Stopwatch.GetTimestamp();
                     var trialReview = TrialReviewReads.ReadJobAfterWait(
                         trialProject, CliProductVersion(), trialProposalId, trialJobId, trialWaitTimeout,
-                        CancellationToken.None, onProgress: Progress, withAlerts: asJson, asker: actor);
+                        CancellationToken.None, onProgress: Progress, withAlerts: asJson);
                     var shownReview = TrialCostCli.Apply(TrialReviewReads.WithCommandTime(trialReview,
                         System.Diagnostics.Stopwatch.GetElapsedTime(commandStarted)), trialCostTop);
                     var rendered = RenderCommand(shownReview);
