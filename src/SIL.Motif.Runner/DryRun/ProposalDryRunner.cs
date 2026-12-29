@@ -131,8 +131,7 @@ public static class ProposalDryRunner
             InflFeatsSemanticValidator.ValidateProposal(cache, proposal.Operations);
             AffixProcessSnapshots.AppendGraphEffects(processBefore, cache, effects);
             PhonologicalRuleTextEffects.Append(ruleTextBefore, cache, effects);
-            RemovedSegmentEffects.Append(segmentsBefore, cache, effects);
-            DryRunWarnings.Append(cache, proposal.Operations, baselineParse, formOwnersBefore, reachBefore, categoryBefore, compoundRulesBefore, effects);
+            DryRunWarnings.Append(cache, proposal.Operations, baselineParse, formOwnersBefore, reachBefore, categoryBefore, compoundRulesBefore, segmentsBefore, effects);
             ProhibitionMsaCleanup.ValidateSlots(proposal, effects);
         }
 
