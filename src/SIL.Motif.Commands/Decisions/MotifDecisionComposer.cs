@@ -194,12 +194,13 @@ public static class MotifDecisionComposer
             notices.Add($"The Text \"{Title(intent.Source, missing[0])}\" is missing, so decisions written in it cannot " +
                 "be told from new ones.");
         var standing = DecisionStanding.Read(cache);
+        // A withdrawal whose paragraph a person removed no longer counts.
         foreach (var index in Enumerable.Range(0, decisions.Count)
-                     .Where(at => answers[at]?.State != MotifDecisionState.Refused))
+                     .Where(at => answers[at]?.State is not (MotifDecisionState.Refused or MotifDecisionState.Gone)))
             standing.Bar(decisions[index]);
         // A person's decisions are judged first, so an agent's cannot stand against one in the same batch.
-        foreach (var index in fresh.OrderBy(at => decisions[at].ByAgent).ThenBy(at => decisions[at].When)
-                     .ToArray())
+        foreach (var index in DecisionStanding.OldestFirst(fresh, at => decisions[at])
+                     .OrderBy(at => decisions[at].ByAgent).ToArray())
         {
             var decision = decisions[index];
             var held = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().TryGetObject(
@@ -348,7 +349,8 @@ public static class MotifDecisionComposer
             var analyses = wordform?.AnalysesOC.Where(analysis => AnalysisChangeComposer.Matches(analysis, reading))
                 .ToArray() ?? [];
             var targets = analyses.Select(analysis => CanonicalId.FromGuid(analysis.Guid)).ToArray();
-            var newest = group.OrderBy(item => decisions[item.Index].When).GroupBy(item => decisions[item.Index].ByAgent)
+            var newest = DecisionStanding.OldestFirst(group, item => decisions[item.Index])
+                .GroupBy(item => decisions[item.Index].ByAgent)
                 .ToDictionary(byDecider => byDecider.Key, byDecider => decisions[byDecider.Last().Index]);
             OperationDependency[] dependsOn = [];
             if (targets.Length == 0 && newest.Values.Any(item => item.Decision != MotifTagKind.Withdrawn))

@@ -131,9 +131,13 @@ internal sealed class DecisionStanding
         _ => Opinions.noopinion,
     };
 
+    /// <summary>Oldest first, so the last counts: by the time it was made, and at one time the later row.</summary>
+    public static IEnumerable<T> OldestFirst<T>(IEnumerable<T> items, Func<T, MotifDecision> decision) =>
+        items.OrderBy(item => decision(item).When);
+
     private static void Keep(ref Said? newest, Said said)
     {
-        if (newest is not { } held || said.When > held.When) newest = said;
+        if (newest is not { } held || said.When >= held.When) newest = said;
     }
 
     private static void Bar(Known known, long when)
