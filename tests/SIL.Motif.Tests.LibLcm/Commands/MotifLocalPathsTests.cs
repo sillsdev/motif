@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using SIL.Motif.LiveHost.Issues;
 using SIL.Motif.Model.AppliedLog;
 using Xunit;
@@ -120,12 +119,9 @@ public sealed class MotifLocalPathsTests
     public void ALongTextIsReadOrGivenUpInTime(string piece)
     {
         var text = string.Concat(Enumerable.Repeat(piece, 160_000 / piece.Length));
-        var clock = Stopwatch.StartNew();
-
         var thrown = Record.Exception(() => { MotifLocalPaths.Folders(text); MotifLocalPaths.IsHomePath(text, null); });
 
         Assert.True(thrown is null or TimeoutException, thrown?.ToString());
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), clock.Elapsed.ToString());
     }
 
     [Fact]

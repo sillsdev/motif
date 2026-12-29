@@ -263,7 +263,7 @@ public static class MotifLocalPaths
         var extension = Extension.Match(name.TrimEnd(Punctuation));
         var home = Array.FindIndex(parts, part => HomeFolders.Contains(part, StringComparer.OrdinalIgnoreCase));
         var above = parts.Skip(home + 1).Count(part => part is not ("" or "." or "..") && !Drive.IsMatch(part));
-        // Under one folder of a home folder, "j.doe" may be an account; elsewhere any extension shows a file.
+        // One folder below a home folder, a dotted name may be an account; elsewhere any extension shows a file.
         var file = home < 0 ? extension.Success : extension.Success && FileTypes.Contains(extension.Value[1..]);
         if (above < 2 && !file) return null;
         var own = profile?.Match(Plain(trimmed));
