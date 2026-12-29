@@ -68,12 +68,12 @@ public static class AuthorCompoundRuleComposer
     {
         var payload = new CompoundRulePayload(intent.Kind, intent.Name, intent.Left, intent.Right, intent.HeadLast, intent.Result,
             intent.LeftExceptionFeatures, intent.RightExceptionFeatures, intent.ResultInflectionClass);
-        var categories = CompoundRule.Check(cache, payload);
         if (intent.MaxApps is { } count)
         {
             if (intent.Kind == CompoundRulePayload.Exocentric) throw CompoundRuleMaxApps.Exocentric();
             CompoundRuleMaxApps.RequireCount(count);
         }
+        var categories = CompoundRule.Check(cache, payload);
         var morphData = cache.LangProject.MorphologicalDataOA;
         var mint = mintId ?? (() => CanonicalId.Mint());
         var after = new Dictionary<string, object?>

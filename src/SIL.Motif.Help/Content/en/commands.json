@@ -2635,7 +2635,7 @@
     "guides": [
       "workflow"
     ],
-    "redirect": "Use only if words with more stems than the project allows go unread; for a rule that must apply twice, also set maxApps with compose-edit-compound-rule. Trial long compounds and ask the linguist (guide workflow)."
+    "redirect": "Use only if words with more stems than the project allows go unread; otherwise leave the setting alone. A rule that must apply twice also needs maxApps from compose-edit-compound-rule. Trial long compounds first (guide workflow)."
   },
   "compose-set-no-default-compounding": {
     "title": "Set default compounding",
