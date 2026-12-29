@@ -75,11 +75,17 @@ public sealed class DecisionTrialCostMeasureTests(PristineProjectFixture pristin
             command.CommandText = "SELECT ResultJson FROM Jobs WHERE JobId = $id";
             command.Parameters.AddWithValue("$id", job);
             var result = (string)command.ExecuteScalar()!;
-            report.Append($"== {label}\nSHOW {Cut(shown.Output)}\nRESULT {Cut(result)}\n");
+            var parsed = System.Text.Json.JsonDocument.Parse(result).RootElement;
+            var phases = parsed.GetProperty("phases").EnumerateArray().Where(phase =>
+                    phase.GetProperty("name").GetString()!.StartsWith("parse-", StringComparison.Ordinal))
+                .Select(phase => Cut(phase.GetRawText()));
+            var total = System.Text.Json.JsonDocument.Parse(shown.Output).RootElement;
+            report.Append($"== {label}: {(total.TryGetProperty("totalSeconds", out var t) ? t.ToString() : "?")} s\n" +
+                string.Join('\n', phases) + "\n");
         }
         Assert.Fail(report.ToString());
     }
 
-    private static string Cut(string text) => text.Replace("\n", "").Replace("\r", "") is var line && line.Length > 2500
-        ? line[..2500] : line;
+    private static string Cut(string text) => text.Replace("\n", "").Replace("\r", "") is var line && line.Length > 400
+        ? line[..400] : line;
 }
