@@ -8,8 +8,9 @@ using SIL.Motif.Model.AppliedLog;
 using SIL.Motif.Model.DryRun;
 using SIL.Motif.Model.Effects;
 using SIL.Motif.Model.Snapshot;
-using SIL.Motif.Runner.Operations;
 using SIL.Motif.Runner.Apply;
+using SIL.Motif.Runner.Execution;
+using SIL.Motif.Runner.Operations;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Infrastructure;
@@ -72,14 +73,13 @@ public static class ProposalDryRunner
 
         // A Dry Run measures the grammar operations; an Answer is checked when Apply runs.
         var proposal = AnswerOperations.WithoutAnswers(plan.Requested);
-        ProposalOperationSlotValidator.Validate(proposal);
-        var operationOrder = OperationExecutionOrder.Sort(proposal.Operations);
+        var operationOrder = ProposalExecutionPass.Prepare(proposal);
 
         var cache = scratch.ConsumeForOneRun();
 
         var intentDigest = ContractIntentDigest.Compute(proposal);
-        var effects = new List<ExpectedEffect>();
-        var touchedTargets = new List<CanonicalId>();
+        List<ExpectedEffect> effects;
+        List<CanonicalId> touchedTargets;
 
         var actionHandler = cache.ServiceLocator.GetInstance<IActionHandler>();
         string footprintDigest;
@@ -106,44 +106,11 @@ public static class ProposalDryRunner
 
             footprintDigest = FootprintProbe.ComputeCurrentFootprintDigest(cache, proposal);
 
-            var removalMark = RemovedObjects.Mark(cache);
-            var removedByName = RemovedObjects.NamedBy(cache, proposal);
-            var processBefore = AffixProcessSnapshots.Read(cache);
-            var segmentsBefore = RemovedSegmentEffects.Read(cache, proposal);
-            var ruleTextBefore = PhonologicalRuleTextEffects.Read(cache);
-            var formOwnersBefore = DryRunWarnings.OwnersBefore(cache, proposal.Operations);
-            var reachBefore = DryRunWarnings.ReachBefore(cache, proposal.Operations);
-            var categoryBefore = DryRunWarnings.CategoryBefore(cache, proposal.Operations);
-            var compoundRulesBefore = DryRunWarnings.CompoundRulesBefore(cache, proposal.Operations);
-            try
-            {
-                using (DeleteTextHandler.DeletedTogether(cache, proposal.Operations))
-                using (var batch = DeferredWrites.Begin(cache))
-                {
-                    foreach (var operation in operationOrder)
-                    {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        var handler = OperationHandlerRegistry.Resolve(operation.Kind, "Stage C dryRun");
-                        effects.AddRange(OperationEffectCapture.Apply(handler, cache, operation, touchedTargets));
-                    }
-                    batch.Complete();
-                }
-            }
-            catch (ArgumentOutOfRangeException failure) when (TagBlocksChangeException.Find(failure, cache, segmentsBefore) is { } blocked)
-            {
-                throw blocked;
-            }
-
-            AffixProcessSemanticValidator.ValidateProposal(cache, proposal.Operations);
-            RuleContextSemanticValidator.ValidateProposal(cache, proposal.Operations);
-            InflectionRegionSemanticValidator.ValidateProposal(cache, proposal.Operations);
-            LexicalFormSemanticValidator.ValidateProposal(cache, proposal.Operations);
-            InflFeatsSemanticValidator.ValidateProposal(cache, proposal.Operations);
-            AffixProcessSnapshots.AppendGraphEffects(processBefore, cache, effects);
-            PhonologicalRuleTextEffects.Append(ruleTextBefore, cache, effects);
-            DryRunWarnings.Append(cache, proposal.Operations, baselineParse, formOwnersBefore, reachBefore, categoryBefore, compoundRulesBefore, segmentsBefore, effects);
-            RemovedObjects.Append(cache, proposal, removalMark, removedByName, effects);
-            ProhibitionMsaCleanup.ValidateSlots(proposal, effects);
+            var result = ProposalExecutionPass.Execute(
+                cache, proposal, operationOrder, "Stage C dryRun", baselineParse,
+                appendUnlistedRemovals: true, trackAnswers: false, cancellationToken: cancellationToken);
+            effects = result.Effects;
+            touchedTargets = result.TouchedTargets;
         }
 
         var effectDigest = ExpectedEffectSetDigest.Compute(effects);

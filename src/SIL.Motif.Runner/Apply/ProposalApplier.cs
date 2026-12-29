@@ -126,8 +126,7 @@ public static class ProposalApplier
         if (applierIdentity is null) throw new ArgumentNullException(nameof(applierIdentity));
         if (description is null) throw new ArgumentNullException(nameof(description));
         if (mode is null) throw new ArgumentNullException(nameof(mode));
-        ProposalOperationSlotValidator.Validate(proposal);
-        var operationOrder = OperationExecutionOrder.Sort(proposal.Operations);
+        var operationOrder = ProposalExecutionPass.Prepare(proposal);
 
         if (anchor is null)
         {
@@ -214,58 +213,21 @@ public static class ProposalApplier
         var reviewed = dryRunEffects is not null &&
             ExpectedEffectSetDigest.Compute(dryRunEffects) == anchor.EffectDigest ? dryRunEffects : null;
         string removalNote = "";
-        var effects = new List<ExpectedEffect>();
-        var touchedTargets = new List<CanonicalId>();
+        List<ExpectedEffect> effects;
+        List<CanonicalId> touchedTargets;
         var actionHandler = cache.ServiceLocator.GetInstance<IActionHandler>();
 
         // One outer unit of work for the whole Proposal; see the remarks above for the failure-recovery contract.
-        var removedByAnswers = new HashSet<Guid>();
+        HashSet<Guid> removedByAnswers = new();
         try
         {
             using var undoHelper = new UndoableUnitOfWorkHelper(actionHandler, "Motif apply", "Motif apply");
-            var removedByName = RemovedObjects.NamedBy(cache, proposal);
-            var processBefore = AffixProcessSnapshots.Read(cache);
-            var segmentsBefore = RemovedSegmentEffects.Read(cache, proposal);
-            var ruleTextBefore = PhonologicalRuleTextEffects.Read(cache);
-            var operationIndex = 0;
-            var answerEffectIndexes = new HashSet<int>();
-            try
-            {
-                using (DeleteTextHandler.DeletedTogether(cache, proposal.Operations))
-                using (var batch = DeferredWrites.Begin(cache))
-                {
-                    foreach (var operation in operationOrder)
-                    {
-                        var handler = OperationHandlerRegistry.Resolve(operation.Kind, "Stage D apply");
-                        var before = effects.Count;
-                        var answer = AnswerOperations.IsAnswer(operation);
-                        var mark = answer ? RemovedObjects.Mark(cache) : 0;
-                        effects.AddRange(OperationEffectCapture.Apply(handler, cache, operation, touchedTargets));
-                        if (answer)
-                        {
-                            for (var at = before; at < effects.Count; at++) answerEffectIndexes.Add(at);
-                            removedByAnswers.UnionWith(RemovedObjects.Read(cache, mark).Select(item => item.Id));
-                        }
-                        afterOperation?.Invoke(++operationIndex, operation);
-                    }
-                    batch.Complete();
-                }
-            }
-            catch (ArgumentOutOfRangeException failure) when (TagBlocksChangeException.Find(failure, cache, segmentsBefore) is { } blocked)
-            {
-                throw blocked;
-            }
-
-            AffixProcessSemanticValidator.ValidateProposal(cache, proposal.Operations);
-            RuleContextSemanticValidator.ValidateProposal(cache, proposal.Operations);
-            InflectionRegionSemanticValidator.ValidateProposal(cache, proposal.Operations);
-            LexicalFormSemanticValidator.ValidateProposal(cache, proposal.Operations);
-            InflFeatsSemanticValidator.ValidateProposal(cache, proposal.Operations);
-            AffixProcessSnapshots.AppendGraphEffects(processBefore, cache, effects);
-            PhonologicalRuleTextEffects.Append(ruleTextBefore, cache, effects);
-            RemovedSegmentEffects.Append(segmentsBefore, cache, effects);
-            ParagraphAnnotations.Warn(effects);
-            ProhibitionMsaCleanup.ValidateSlots(proposal, effects);
+            var result = ProposalExecutionPass.Execute(
+                cache, proposal, operationOrder, "Stage D apply",
+                appendUnlistedRemovals: false, trackAnswers: true, afterOperation: afterOperation);
+            effects = result.Effects;
+            touchedTargets = result.TouchedTargets;
+            removedByAnswers = result.RemovedByAnswers;
 
             // The host's last look at the after-state; a refusal thrown here rolls the unit of work back.
             checkAfterState?.Invoke(cache);
@@ -273,7 +235,7 @@ public static class ProposalApplier
             BeforeRemovalCheckForTest.Value?.Invoke(cache);
             var removed = RemovedObjects.Read(cache);
             var listed = RemovedObjects.ListedIn(reviewed ?? []);
-            var unlisted = RemovedObjects.Unlisted(cache, removed, removedByName, listed);
+            var unlisted = RemovedObjects.Unlisted(cache, removed, result.RemovedByName, listed);
             if (unlisted.Count > 0) throw new RemovedObjects.Found(unlisted);
             // An object recreated under its own id was removed, so it was not kept.
             var gone = removed.Select(item => item.Id).ToHashSet();
@@ -281,7 +243,7 @@ public static class ProposalApplier
             if (kept > 0) removalNote = $" {kept} object(s) the Dry Run listed as removed were kept.";
 
             // Compared without Answers, which a Dry Run leaves out; removals were judged above, by inclusion.
-            var reviewedEffects = effects.Where((_, at) => !answerEffectIndexes.Contains(at))
+            var reviewedEffects = effects.Where((_, at) => !result.AnswerEffectIndexes.Contains(at))
                 .Concat((reviewed ?? []).Where(effect => effect.Field == RemovedObjectViews.Field)).ToList();
             if (proposal.Operations.Any(operation => operation.Kind is AdhocReferenceOperationKinds.Edit or AdhocReferenceOperationKinds.Delete) &&
                 !string.Equals(ExpectedEffectSetDigest.Compute(reviewedEffects), anchor.EffectDigest, StringComparison.Ordinal))

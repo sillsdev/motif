@@ -1,0 +1,1 @@
+- Unified Dry Run and Apply execution, pre-snapshot, semantic-validator, warning, and post-effect steps into `ProposalExecutionPass`, removing the parallel `DryRunWarnings.Producers` table so Apply emits the exact same warnings and runs the same validation pass as Dry Run (Part of #2710, Part of #2470).
