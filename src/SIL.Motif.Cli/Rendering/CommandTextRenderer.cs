@@ -1244,7 +1244,8 @@ public static class CommandTextRenderer
         foreach (var warning in r.Warnings)
         {
             sb.AppendLine($"    {warning.Kind}: {warning.Count}");
-            foreach (var place in warning.Places.Take(3)) sb.AppendLine($"      {place}");
+            var shown = warning.Kind == "look-before-publishing" ? TextListLimit : 3;
+            foreach (var place in warning.Places.Take(shown)) sb.AppendLine($"      {place}");
         }
         sb.AppendLine("  The copy's linked files folder is its own LinkedFiles folder; " +
             $"{r.UnresolvedMediaLinks} media link(s) will not resolve, since linked files are not copied.");

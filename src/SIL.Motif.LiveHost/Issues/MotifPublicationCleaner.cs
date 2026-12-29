@@ -19,14 +19,14 @@ public static class MotifPublicationCleaner
     private const int PlaceLimit = 10;
 
     // Each cleaner gives one place for every thing it cuts.
-    private static readonly (string Kind, Func<LcmCache, IEnumerable<string>> Clean)[] Cleaners =
+    private static readonly (string Kind, Func<LcmCache, List<MotifShippedName>, IEnumerable<string>> Clean)[] Cleaners =
     [
         ("source-path", SourcePaths),
         ("note-path", NotePaths),
-        ("apply-record-unreadable", UnreadableApplyRecords),
-        ("apply-note", ApplyNoteMessages),
-        ("apply-message", cache => ApplyRecords(cache, description: true)),
-        ("apply-user", cache => ApplyRecords(cache, description: false)),
+        ("apply-record-unreadable", (cache, _) => UnreadableApplyRecords(cache)),
+        ("apply-note", (cache, _) => ApplyNoteMessages(cache)),
+        ("apply-message", (cache, _) => ApplyRecords(cache, description: true)),
+        ("apply-user", (cache, _) => ApplyRecords(cache, description: false)),
     ];
 
     /// <summary>Cleans the copy and counts what was cut, by kind.</summary>
@@ -41,7 +41,7 @@ public static class MotifPublicationCleaner
         {
             foreach (var (kind, clean) in Cleaners)
             {
-                var places = clean(cache).ToList();
+                var places = clean(cache, unsure).ToList();
                 if (places.Count > 0)
                     cleaned.Add(new PublishCleaned(kind, places.Count, places.Distinct().Take(PlaceLimit).ToList()));
             }
@@ -94,7 +94,7 @@ public static class MotifPublicationCleaner
         }
     }
 
-    private static IEnumerable<string> SourcePaths(LcmCache cache)
+    private static IEnumerable<string> SourcePaths(LcmCache cache, List<MotifShippedName> unsure)
     {
         var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
         var data = cache.DomainDataByFlid;
@@ -109,7 +109,7 @@ public static class MotifPublicationCleaner
                 var place = $"field {ScriptureSourceFields.PathField} of {item.ClassName} record {item.Guid}";
                 if (type == CellarPropertyType.String)
                 {
-                    var (cut, count) = Cut(data.get_StringProp(item.Hvo, flid), wholeValue: true);
+                    var (cut, count) = Cut(data.get_StringProp(item.Hvo, flid), wholeValue: true, place, unsure);
                     if (count == 0) continue;
                     data.SetString(item.Hvo, flid, cut);
                     for (var index = 0; index < count; index++) yield return place;
@@ -118,7 +118,7 @@ public static class MotifPublicationCleaner
                 {
                     foreach (var (ws, value) in Alternatives(data.get_MultiStringProp(item.Hvo, flid)))
                     {
-                        var (cut, count) = Cut(value, wholeValue: true);
+                        var (cut, count) = Cut(value, wholeValue: true, place, unsure);
                         if (count == 0) continue;
                         data.SetMultiStringAlt(item.Hvo, flid, ws, cut);
                         for (var index = 0; index < count; index++) yield return place;
@@ -128,15 +128,16 @@ public static class MotifPublicationCleaner
         }
     }
 
-    private static IEnumerable<string> NotePaths(LcmCache cache)
+    private static IEnumerable<string> NotePaths(LcmCache cache, List<MotifShippedName> unsure)
     {
         foreach (var note in cache.ServiceLocator.GetInstance<INoteRepository>().AllInstances())
             foreach (var (ws, value) in Alternatives(note.Content))
             {
-                var (cut, count) = Cut(value, wholeValue: false);
+                var place = $"field Content of Note record {note.Guid}";
+                var (cut, count) = Cut(value, wholeValue: false, place, unsure);
                 if (count == 0) continue;
                 note.Content.set_String(ws, cut);
-                for (var index = 0; index < count; index++) yield return $"field Content of Note record {note.Guid}";
+                for (var index = 0; index < count; index++) yield return place;
             }
     }
 
@@ -164,11 +165,33 @@ public static class MotifPublicationCleaner
             return (ws, value);
         }).ToList();
 
+    // Whether a slash still follows a kept name before the line, the quotes or the next cut path ends.
+    private static bool LeavesASeparator(string cut, IReadOnlyList<(int Start, int Length)> folders)
+    {
+        var removed = 0;
+        for (var index = 0; index < folders.Count; index++)
+        {
+            var from = folders[index].Start - removed;
+            removed += folders[index].Length;
+            var to = index + 1 < folders.Count ? folders[index + 1].Start - removed : cut.Length;
+            var end = cut.AsSpan(from, to - from).IndexOfAny("\r\n\u2028\u2029\"");
+            if (cut.AsSpan(from, end < 0 ? to - from : end).IndexOfAny('/', '\\') >= 0) return true;
+        }
+        return false;
+    }
+
     // Built from the kept ranges in one pass, so each run keeps its writing system and properties.
-    private static (ITsString Value, int Count) Cut(ITsString value, bool wholeValue)
+    private static (ITsString Value, int Count) Cut(ITsString value, bool wholeValue, string place,
+        List<MotifShippedName> unsure)
     {
         if (value?.Text is not { Length: > 0 } text) return (value!, 0);
-        var folders = MotifLocalPaths.Folders(text, wholeValue);
+        IReadOnlyList<(int Start, int Length)> folders;
+        try { folders = MotifLocalPaths.Folders(text, wholeValue); }
+        catch (TimeoutException)
+        {
+            unsure.Add(new MotifShippedName(MotifPublicationScan.LookKind, place));
+            return (value, 0);
+        }
         if (folders.Count == 0) return (value, 0);
         var builder = value.GetIncBldr();
         builder.Clear();
@@ -179,6 +202,8 @@ public static class MotifPublicationCleaner
             kept = start + length;
         }
         if (value.Length > kept) builder.AppendTsString(value.GetSubstring(kept, value.Length));
-        return (builder.GetString(), folders.Count);
+        var cut = builder.GetString();
+        if (LeavesASeparator(cut.Text, folders)) unsure.Add(new MotifShippedName(MotifPublicationScan.LookKind, place));
+        return (cut, folders.Count);
     }
 }

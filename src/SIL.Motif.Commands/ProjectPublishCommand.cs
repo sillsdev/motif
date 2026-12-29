@@ -20,6 +20,7 @@ public static class ProjectPublishCommand
     private const int ListLimit = 100;
     private const int CheckLimit = 50;
     private const int TitleLimit = 80;
+    private const int ListedLooks = 10;
 
     private const string NotCopied =
         "The Motif store, settings file (.motif.toml), corpora, backups and linked files are not copied.";
@@ -118,7 +119,8 @@ public static class ProjectPublishCommand
             var shipped = saved.Shipped.Concat(Verify(placed, publication, before))
                 .Concat(cleaning.Unsure)
                 .Distinct().GroupBy(item => item.Kind, StringComparer.Ordinal).OrderBy(group => group.Key, StringComparer.Ordinal)
-                .Select(group => new PublishWarning(group.Key, group.Count(), group.Select(item => item.Place).ToList())).ToList();
+                .Select(group => new PublishWarning(group.Key, group.Count(), group.Select(item => item.Place)
+                    .Take(group.Key == MotifPublicationScan.LookKind ? ListedLooks : int.MaxValue).ToList())).ToList();
             var media = MotifPublicationCheck.MediaLinks(partial);
             File.Move(partial, destination);
             finished = true;

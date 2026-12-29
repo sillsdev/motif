@@ -43,6 +43,9 @@ public static class MotifPublicationScan
 {
     private const RegexOptions Options = RegexOptions.CultureInvariant | RegexOptions.IgnoreCase;
 
+    /// <summary>The kind of a text that may still hold a path, which the other patterns did not settle.</summary>
+    public const string LookKind = "look-before-publishing";
+
     private static readonly Regex GuidText = new(
         "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", Options);
 
@@ -86,12 +89,20 @@ public static class MotifPublicationScan
         {
             var text = Words(element, deep: false);
             var place = $"file '{relative}', element {element.Name.LocalName}";
-            if (MotifLocalPaths.IsHomePath(text, profile)) refusals.Add(new(place, null, "holds a home folder path"));
-            else if (machine?.IsMatch(text) == true) refusals.Add(new(place, null, machineFault));
-            else if (user?.IsMatch(text) == true) refusals.Add(new(place, null, "holds the user name"));
-            else
-                foreach (Match match in MotifLocalPaths.OtherPath.Matches(text))
-                    shipped.Add(new MotifShippedName("absolute-path", $"{place}: {match.Value}"));
+            try
+            {
+                if (MotifLocalPaths.IsHomePath(text, profile))
+                    refusals.Add(new(place, null, "holds a home folder path"));
+                else if (machine?.IsMatch(text) == true) refusals.Add(new(place, null, machineFault));
+                else if (user?.IsMatch(text) == true) refusals.Add(new(place, null, "holds the user name"));
+                else
+                {
+                    if (MotifLocalPaths.StillHoldsAHomeFolder(text)) shipped.Add(new MotifShippedName(LookKind, place));
+                    foreach (Match match in MotifLocalPaths.OtherPath.Matches(text))
+                        shipped.Add(new MotifShippedName("absolute-path", $"{place}: {match.Value}"));
+                }
+            }
+            catch (TimeoutException) { shipped.Add(new MotifShippedName(LookKind, place)); }
         }
     }
 
@@ -114,15 +125,21 @@ public static class MotifPublicationScan
                 MotifScanRefusal Fault(string fault) => new($"field {name} of {kind}", id, fault);
                 var text = Words(property, deep: true);
                 var media = kind == "CmFile" && name == "InternalPath";
-                if (MotifLocalPaths.IsHomePath(text, profile))
-                    refusals.Add(Fault("holds a home folder path" + (media
-                        ? ": in FieldWorks, link that file from inside the project's LinkedFiles folder, or remove the link"
-                        : "")));
                 if (machine?.IsMatch(text) == true) refusals.Add(Fault(machineFault));
                 if (user?.IsMatch(text) == true) shipped.Add(new MotifShippedName("user-name", place));
-                foreach (Match match in MotifLocalPaths.OtherPath.Matches(text))
-                    if (!MotifLocalPaths.IsHomePath(match.Value, profile))
-                        shipped.Add(new MotifShippedName("absolute-path", $"{place}: {match.Value.Trim()}"));
+                try
+                {
+                    if (MotifLocalPaths.IsHomePath(text, profile))
+                        refusals.Add(Fault("holds a home folder path" + (media
+                            ? ": in FieldWorks, link that file from inside the project's LinkedFiles folder, or remove the link"
+                            : "")));
+                    else if (MotifLocalPaths.StillHoldsAHomeFolder(text))
+                        shipped.Add(new MotifShippedName(LookKind, place));
+                    foreach (Match match in MotifLocalPaths.OtherPath.Matches(text))
+                        if (!MotifLocalPaths.IsHomePath(match.Value, profile))
+                            shipped.Add(new MotifShippedName("absolute-path", $"{place}: {match.Value.Trim()}"));
+                }
+                catch (TimeoutException) { shipped.Add(new MotifShippedName(LookKind, place)); }
                 if (media)
                     shipped.Add(new MotifShippedName("media-path", $"{place}: {property.Value.Trim()}"));
                 if (name is "MotifJudgmentData" or "MotifHumanJudgment")

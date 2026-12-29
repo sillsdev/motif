@@ -12,9 +12,22 @@ public static class MotifLocalPaths
 
     private static readonly string[] HomeFolders = ["home", "Users", "Documents and Settings"];
 
+    // The most one text may take; a text that needs longer is left as it is and listed for a person.
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(1);
+
+    // The extensions that show a name right under one folder of a home folder to be a file's, not an account's.
+    private static readonly HashSet<string> FileTypes = new(("txt doc docx odt rtf pdf md tex ppt pptx csv tsv xls xlsx " +
+        "ods json xml yaml toml ini cfg log dat db sqlite html htm wav mp3 mp4 m4a ogg flac aif aiff wma avi mov mkv " +
+        "png jpg jpeg gif tif tiff bmp svg zip 7z tar gz bak fwdata fwbackup lift ldml sfm db typ lex itx eaf " +
+        "flextext usfm usx ptx dic aff py sh cs").Split(' '), StringComparer.OrdinalIgnoreCase);
+
+    // A folder of home folders between separators with a name after it, whatever stands before it.
+    private static readonly Regex StandingHomeFolder = new(
+        $@"[\\/](?:{string.Join("|", HomeFolders)})[\\/]+[^\s\\/<>""'|]", Options, Patience);
+
     // A folder of home folders followed at once by a name, however its separators are written.
     private static readonly Regex HomeFolder = new(
-        $@"(?<![\\/])[\\/]+(?:{string.Join("|", HomeFolders)})(?=[\\/]+[^\s\\/<>""'`|?*\u201c\u201d\u2018\u2019])", Options);
+        $@"(?<![\\/])[\\/]+(?:{string.Join("|", HomeFolders)})(?=[\\/]+[^\s\\/<>""'`|?*\u201c\u201d\u2018\u2019])", Options, Patience);
 
     // A break written as an escape inside a JSON string.
     private const string Escape = @"(?<=\\[nrtfb])";
@@ -26,12 +39,12 @@ public static class MotifLocalPaths
     internal static readonly Regex OtherPath = new(
         $@"(?:(?<!\w)|{Escape})[a-z]:\\[^<>""|?*\r\n]*|(?:{Open}|{Escape}|(?<=file:/{{1,3}}))[a-z]:/[^<>""|?*\r\n]*|" +
         @"(?<![\w:\\])(?:\\\\)+[\w.$-]+\\+[^<>""|?*\r\n]*|" +
-        @"(?<![\w.<])/(?:mnt|media|srv|opt|var|tmp|data|root|Volumes|private)/[^<>""\s]*", Options);
+        @"(?<![\w.<])/(?:mnt|media|srv|opt|var|tmp|data|root|Volumes|private)/[^<>""\s]*", Options, Patience);
 
     // Where a path may begin: a file address, a drive, or a slash that no word, web address or relative path holds.
     private static readonly Regex Start = new(
         $@"(?:(?<![\p{{L}}\p{{N}}_])|{Escape})(?:file:(?=[\\/])|[a-z]:(?=\\))[\\/]+|(?:{Open}|{Escape})[a-z]:/+|" +
-        $@"(?:{Open}(?<!:(?=\\?/\\?/))|{Escape}(?=/|\\\\))[\\/]+(?=[^\\/\s""'<>|])", Options);
+        $@"(?:{Open}(?<!:(?=\\?/\\?/))|{Escape}(?=/|\\\\))[\\/]+(?=[^\\/\s""'<>|])", Options, Patience);
 
     private static readonly Regex Separators = new(@"[\\/]+", Options);
 
@@ -42,7 +55,7 @@ public static class MotifLocalPaths
     private static readonly Regex Drive = new("^(?:[a-z]|file):$", Options);
 
     // An escaped line break or tab.
-    private static readonly Regex EscapedBreak = new(@"(?<!\\)\\[nrt]", RegexOptions.CultureInvariant);
+    private static readonly Regex EscapedBreak = new(@"(?<!\\)\\[nrt]", RegexOptions.CultureInvariant, Patience);
 
     private static readonly char[] UnquotedEnds =
         [' ', '\t', '\r', '\n', '\u2028', '\u2029', '<', '>', '"', '|', '`', '\u201d', '\u00bb'];
@@ -61,19 +74,24 @@ public static class MotifLocalPaths
     /// </summary>
     /// <param name="text">Prose, JSON or a bare path.</param>
     /// <param name="wholeValue">Whether a path at the start of the text is all of it, so that it may hold spaces.</param>
+    /// <exception cref="TimeoutException">The text takes too long to read; nothing of it should be cut.</exception>
     public static IReadOnlyList<(int Start, int Length)> Folders(string text, bool wholeValue = false)
     {
         ArgumentNullException.ThrowIfNull(text);
+        var deadline = Deadline();
         var starts = Start.Matches(text);
         var ranges = new List<(int, int)>();
         var profile = Own.Value;
         var consumed = 0;
         for (var index = 0; index < starts.Count; index++)
         {
+            Check(deadline);
             var start = starts[index].Index;
             if (start < consumed) continue;
             var next = index + 1;
-            while (next < starts.Count && starts[next].Index < start + starts[index].Length) next++;
+            while (next < starts.Count && (starts[next].Index < start + starts[index].Length ||
+                       !Separates(text, starts[next].Index)))
+                next++;
             var limit = next < starts.Count ? starts[next].Index : text.Length;
             var whole = wholeValue && text.AsSpan(0, start).IsWhiteSpace() && text.IndexOfAny(LineEnds) < 0;
             if (End(text, start, limit, whole) is not { } end) continue;
@@ -88,19 +106,22 @@ public static class MotifLocalPaths
     /// <summary>
     /// Whether the text holds anyone's home folder, or the last two parts of <paramref name="profile"/> after any prefix.
     /// </summary>
+    /// <exception cref="TimeoutException">The text takes too long to read.</exception>
     public static bool IsHomePath(string text, Regex? profile)
     {
         ArgumentNullException.ThrowIfNull(text);
+        var deadline = Deadline();
         if (profile?.IsMatch(Plain(text)) == true) return true;
         var read = Uri.UnescapeDataString(text);
-        return HomeFolder.Matches(read).Any(match => Counts(read, match.Index));
+        return HomeFolder.Matches(read).Any(match => Counts(read, match.Index, deadline));
     }
 
     // Read with and without a JSON escape as the word's start, since a Windows path holds the same two characters.
-    private static bool Counts(string text, int at)
+    private static bool Counts(string text, int at, long deadline)
     {
         for (var start = at; start > 0; start--)
         {
+            Check(deadline);
             var before = text[start - 1];
             if (IsBreak(before)) return IsRooted(text.AsSpan(start, at - start));
             if (start > 1 && text[start - 2] == '\\' && before is 'n' or 'r' or 't' or 'f' or 'b' &&
@@ -109,6 +130,29 @@ public static class MotifLocalPaths
         }
         return IsRooted(text.AsSpan(0, at));
     }
+
+    /// <summary>
+    /// Whether a folder of home folders still stands in the text with a name after it, a web address or not: a person
+    /// should look, since the other patterns can miss a path.
+    /// </summary>
+    /// <exception cref="TimeoutException">The text takes too long to read.</exception>
+    public static bool StillHoldsAHomeFolder(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return StandingHomeFolder.IsMatch(Uri.UnescapeDataString(text));
+    }
+
+    private static long Deadline() => Environment.TickCount64 + (long)Patience.TotalMilliseconds;
+
+    private static void Check(long deadline)
+    {
+        if (Environment.TickCount64 > deadline) throw new TimeoutException("The text takes too long to read for paths.");
+    }
+
+    // Whether a second path may begin here; "+" or ")" before a slash is more likely part of a folder's name.
+    private static bool Separates(string text, int at) => at == 0 || char.IsWhiteSpace(text[at - 1]) ||
+        ",;:|=<>\"'`([{\u2013\u2014".Contains(text[at - 1]) || char.GetUnicodeCategory(text[at - 1]) is
+            UnicodeCategory.InitialQuotePunctuation or UnicodeCategory.OpenPunctuation;
 
     private static bool IsBreak(char value) => char.IsWhiteSpace(value) || "\"'`()[]{}<>=,;|".Contains(value) ||
         char.GetUnicodeCategory(value) is UnicodeCategory.InitialQuotePunctuation or
@@ -135,7 +179,7 @@ public static class MotifLocalPaths
             .Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries).TakeLast(2).ToList();
         if (parts.Count == 0) return null;
         var start = parts.Count == 1 ? "/" : @"(?<![\p{L}\p{N}])";
-        return new Regex(start + string.Join("/", parts.Select(Regex.Escape)) + @"(?![\p{L}\p{N}_-])", Options);
+        return new Regex(start + string.Join("/", parts.Select(Regex.Escape)) + @"(?![\p{L}\p{N}_-])", Options, Patience);
     }
 
     private static string Plain(string text) => Slashes.Replace(Uri.UnescapeDataString(text).Replace('\\', '/'), "/");
@@ -177,7 +221,8 @@ public static class MotifLocalPaths
     {
         foreach (Match match in EscapedBreak.Matches(text[start..end]))
         {
-            var held = text.AsSpan(start, match.Index);
+            // The two backslashes that begin a network path say nothing about how the rest is written.
+            var held = text.AsSpan(start, match.Index).TrimStart('\\');
             if (held.Contains('/') || held.Contains(@"\\", StringComparison.Ordinal)) return start + match.Index;
         }
         return end;
@@ -215,13 +260,12 @@ public static class MotifLocalPaths
         if (HomeFolders.Contains(parts[^1], StringComparer.OrdinalIgnoreCase) ||
             HomeFolders.Contains(name, StringComparer.OrdinalIgnoreCase))
             return null;
-        if (!Extension.IsMatch(name.TrimEnd(Punctuation)))
-        {
-            // A name without an extension needs two folders above it: below the home folder, where there is one.
-            var home = Array.FindIndex(parts, part => HomeFolders.Contains(part, StringComparer.OrdinalIgnoreCase));
-            if (parts.Skip(home + 1).Count(part => part is not ("" or "." or "..") && !Drive.IsMatch(part)) < 2)
-                return null;
-        }
+        var extension = Extension.Match(name.TrimEnd(Punctuation));
+        var home = Array.FindIndex(parts, part => HomeFolders.Contains(part, StringComparer.OrdinalIgnoreCase));
+        var above = parts.Skip(home + 1).Count(part => part is not ("" or "." or "..") && !Drive.IsMatch(part));
+        // Under one folder of a home folder, "j.doe" may be an account; elsewhere any extension shows a file.
+        var file = home < 0 ? extension.Success : extension.Success && FileTypes.Contains(extension.Value[1..]);
+        if (above < 2 && !file) return null;
         var own = profile?.Match(Plain(trimmed));
         return own is { Success: true } && own.Index + own.Length == Plain(trimmed).Length ? null : at;
     }

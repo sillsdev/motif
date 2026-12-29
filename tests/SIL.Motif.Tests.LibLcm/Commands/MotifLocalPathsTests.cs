@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using SIL.Motif.LiveHost.Issues;
 using SIL.Motif.Model.AppliedLog;
 using Xunit;
@@ -55,6 +56,9 @@ public sealed class MotifLocalPathsTests
     [InlineData(@"see\nC:\\Users\\zzme\\x.txt")]
     [InlineData("/mnt/c/Users/zzme")]
     [InlineData("file:///home/zzme")]
+    [InlineData(@"C:\Users\zzme\Work\c++\Zz Person\f.txt")]
+    [InlineData("/home/zzme/zzdir/x(1)/Zz Person/f.txt")]
+    [InlineData("/home/staff/j.doe")]
     public void AHomeFolderIsFoundWhereverItStands(string text) => Assert.True(MotifLocalPaths.IsHomePath(text, null));
 
     [Theory]
@@ -84,6 +88,8 @@ public sealed class MotifLocalPathsTests
     [InlineData("/var/zz.log", "zz.log")]
     [InlineData("D:/zzaudio/zz.wav", "zz.wav")]
     [InlineData("/home/zzme/zzdir/zz", "zz")]
+    [InlineData(@"\\zzsrv\staff\data\nina.smith\x.txt", "x.txt")]
+    [InlineData("/home/me/notes.txt", "notes.txt")]
     public void WhatIsFoundIsCutAtTheSameBreaks(string text, string cut) => Assert.Equal(cut, Cut(text));
 
     [Theory]
@@ -103,7 +109,24 @@ public sealed class MotifLocalPathsTests
     [InlineData("/home/./zzperson")]
     [InlineData("/home/zzme/zz")]
     [InlineData("/export/home/zzme/zz")]
+    [InlineData(@"C:\Users\zzme\Work\c++\Zz Person\f.txt")]
+    [InlineData("/home/zzme/zzdir/x(1)/Zz Person/f.txt")]
+    [InlineData("/home/staff/j.doe")]
     public void ProseAndAPathThatCannotBeCutSafelyStay(string text) => Assert.Equal(text, Cut(text));
+
+    [Theory]
+    [InlineData("\u2018/data/zz ")]
+    [InlineData("zz/home/zz")]
+    public void ALongTextIsReadOrGivenUpInTime(string piece)
+    {
+        var text = string.Concat(Enumerable.Repeat(piece, 160_000 / piece.Length));
+        var clock = Stopwatch.StartNew();
+
+        var thrown = Record.Exception(() => { MotifLocalPaths.Folders(text); MotifLocalPaths.IsHomePath(text, null); });
+
+        Assert.True(thrown is null or TimeoutException, thrown?.ToString());
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), clock.Elapsed.ToString());
+    }
 
     [Fact]
     public void AWholeValueMayHoldSpaces() =>

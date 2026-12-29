@@ -761,6 +761,66 @@ public sealed class ProjectPublishCommandTests : IDisposable
         Assert.DoesNotContain(Publish().Warnings, warning => warning.Kind == "absolute-path");
     }
 
+    [Theory]
+    [InlineData("/Volumes/Macintosh HD/Users/zzme/x.txt")]
+    [InlineData("/run/media/My Disk/Users/zzme/x.txt")]
+    [InlineData(@"{""c"": ""see\u2028/home/zzme/zz.txt""}")]
+    [InlineData("zz/home/hom/")]
+    [InlineData("/home/zzme/zz.txt,/zzdir/zzother")]
+    public void ATextThePatternsDoNotSettleIsPublishedAndListed(string text)
+    {
+        var note = AddNotes(text, 1)[0];
+
+        var looked = Assert.Single(Publish().Warnings, warning => warning.Kind == "look-before-publishing");
+
+        Assert.Equal((1, $"field Content of Note record {note}"), (looked.Count, Assert.Single(looked.Places)));
+    }
+
+    [Fact]
+    public void TheTextsToLookAtAreCountedAndTenArePrinted()
+    {
+        AddNotes("zz/home/hom/", 12);
+
+        var published = Publish();
+
+        var looked = Assert.Single(published.Warnings, warning => warning.Kind == "look-before-publishing");
+        Assert.Equal((12, 10), (looked.Count, looked.Places.Count));
+        var text = CommandTextRenderer.Render(CommandOutcome<ProjectPublishedResponse>.Success(published), asJson: false).Output;
+        Assert.Contains("look-before-publishing: 12", text, StringComparison.Ordinal);
+        Assert.All(looked.Places, place => Assert.Contains(place, text, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("\u2018/data/zz ", 32_000)]
+    [InlineData("zz/home/zz", 16_000)]
+    public void ATextThatTakesTooLongToReadIsLeftAsItIsAndListed(string piece, int times)
+    {
+        var content = string.Concat(Enumerable.Repeat(piece, times));
+        var note = AddNotes(content, 1)[0];
+
+        var looked = Assert.Single(Publish().Warnings, warning => warning.Kind == "look-before-publishing");
+
+        Assert.Equal($"field Content of Note record {note}", Assert.Single(looked.Places));
+        using var copy = new FwDataProjectLoader().LoadCache(Copy);
+        Assert.Equal(content, copy.ServiceLocator.GetInstance<INoteRepository>().GetObject(note).Content
+            .get_String(copy.DefaultAnalWs).Text);
+    }
+
+    private List<Guid> AddNotes(string content, int count)
+    {
+        var notes = new List<Guid>();
+        Edit((cache, _) =>
+        {
+            for (var index = 0; index < count; index++)
+            {
+                var note = AddNote(cache);
+                notes.Add(note.Guid);
+                note.Content.set_String(cache.DefaultAnalWs, Ts(cache, content));
+            }
+        });
+        return notes;
+    }
+
     private static INote AddNote(LcmCache cache)
     {
         var services = cache.ServiceLocator;
