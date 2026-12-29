@@ -160,7 +160,7 @@ internal sealed record WordsStore(
     // Where Texts use the stored analysis, as <segment guid>:<index>, in order.
     private static List<string> Positions(SIL.LCModel.ICmObjectRepository objects, ParserReading reading) =>
         SIL.Motif.Contract.Ids.CanonicalId.TryParse(reading.StoredAnalysisId, out var id) && objects.TryGetObject(id.ToGuid(), out var found) && found is SIL.LCModel.IWfiAnalysis analysis
-            ? [.. analysis.OccurrencesInTexts
+            ? [.. analysis.OccurrencesInTexts.Where(SIL.Motif.Host.Texts.CountedTexts.Counts)
                 .SelectMany(segment => segment.GetOccurrencesOfAnalysis(analysis, int.MaxValue, includeChildren: true))
                 .Select(occurrence => $"{occurrence.Segment.Guid:D}:{occurrence.Index.ToString(System.Globalization.CultureInfo.InvariantCulture)}")
                 .Order(StringComparer.Ordinal)]

@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using SIL.Motif.Host.Texts;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.Motif.Contract.Baselines;
@@ -206,7 +207,7 @@ public static class FrozenExpectationCapture
             return null;
         }
 
-        var textUses = analysis.OccurrencesInTexts.SelectMany(segment =>
+        var textUses = analysis.OccurrencesInTexts.Where(CountedTexts.Counts).SelectMany(segment =>
                 segment.GetOccurrencesOfAnalysis(analysis, int.MaxValue, includeChildren: true)
                     .Select(occurrence => new { segment = GuidText(segment.Guid), occurrence.Index }))
             .OrderBy(item => item.segment, StringComparer.Ordinal).ThenBy(item => item.Index).ToArray();

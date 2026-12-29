@@ -31,6 +31,15 @@ public sealed record TextChoiceSummary(
     public double OccurrenceCoveragePercent => OccurrenceCount == 0 ? 0 : 100d * InterlinearizedOccurrenceCount / OccurrenceCount;
 }
 
+/// <summary>A Text Motif wrote itself: it can be named by its id and read, and no count includes it.</summary>
+public sealed record UncountedText(Guid Id, string Title);
+
+/// <summary>The Texts that are not evidence.</summary>
+/// <param name="Total">How many the Baseline holds.</param>
+/// <param name="Texts">The first of them by title.</param>
+/// <param name="Reason">Why they are not counted.</param>
+public sealed record UncountedTexts(int Total, IReadOnlyList<UncountedText> Texts, string Reason);
+
 /// <summary>The current Baseline's Texts.</summary>
 /// <param name="Texts">The Texts available for Selection.</param>
 /// <param name="HasBaseline">True for every response; a project with no Baseline gets a refusal instead.</param>
@@ -38,6 +47,10 @@ public sealed record TextInventoryResponse(IReadOnlyList<TextChoiceSummary> Text
 {
     /// <summary>How many Texts the Baseline holds, so a page that stops at the budget says how many it leaves.</summary>
     public int Total { get; init; }
+
+    /// <summary>The Texts of the Genre "Motif", which are in no count and not among the Texts above; null when none.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public UncountedTexts? NotCounted { get; init; }
 
     /// <summary>The cursor for the next page, or null at the end.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -47,6 +60,8 @@ public sealed record TextInventoryResponse(IReadOnlyList<TextChoiceSummary> Text
 /// <summary>Lists captured Text identities, titles and counts for the Selection editor.</summary>
 public static class TextInventoryQuery
 {
+    private const int NamedUncountedTexts = 20;
+
     private const string NoBaselineReason = "The project has no Baseline yet, so it has no Texts to list.";
 
     public static CommandOutcome<TextInventoryResponse> Query(TextInventoryRequest request) =>
@@ -64,11 +79,15 @@ public static class TextInventoryQuery
             }).OrderByDescending(choice => choice.WordCoveragePercent)
                 .ThenBy(choice => choice.Title, StringComparer.CurrentCultureIgnoreCase)
                 .ThenBy(choice => choice.Id).ToArray();
+            var uncounted = current.Summary.UncountedTexts is not { Count: > 0 } apart ? null : new UncountedTexts(
+                apart.Count, [.. apart.OrderBy(text => text.Title, StringComparer.Ordinal).ThenBy(text => text.TextId)
+                    .Take(NamedUncountedTexts).Select(text => new UncountedText(text.TextId, text.Title))],
+                "Motif wrote these Texts (Genre \"Motif\"), so no count includes them.");
             return ReadPaging.Fit(request.Limit, request.Cursor, (offset, rows) =>
             {
                 var page = texts.Skip(offset).Take(rows).ToArray();
                 return new TextInventoryResponse(page, HasBaseline: true)
-                    { Total = texts.Length, NextCursor = ResultPaging.NextCursor(offset, page.Length, texts.Length) };
+                    { Total = texts.Length, NotCounted = uncounted, NextCursor = ResultPaging.NextCursor(offset, page.Length, texts.Length) };
             });
         });
 }

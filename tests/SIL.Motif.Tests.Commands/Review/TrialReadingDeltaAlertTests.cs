@@ -212,8 +212,8 @@ public sealed partial class TrialReadingDeltaTests
         var inputs = Enumerable.Range(0, 3).Select(item => Input("w" + item, [1], [1, 2])).ToArray();
         WordOpinions Answered(string word) => word switch
         {
-            "w0" => Opinions(humanDisapproved: [2]),
-            "w1" => Opinions(assistantApproved: [1]),
+            "w0" => Opinions(assistantApproved: [1, 2]),
+            "w1" => Opinions(humanApproved: [1]),
             "w2" => Opinions(spelling: true),
             _ => WordOpinions.None,
         };
@@ -224,6 +224,27 @@ public sealed partial class TrialReadingDeltaTests
         Assert.Equal(100, result.Alerts.Summary.ParsedBefore);
         Assert.Equal(0, result.Alerts.Summary.Kinds[ReadingAlertKinds.NewlyDoubled]);
         Assert.Equal(3, Alerts(inputs, 100).Alerts.Summary.DoubledWords);
+    }
+
+    [Theory]
+    [InlineData("assistant-approved-old")]
+    [InlineData("assistant-approved-new")]
+    [InlineData("assistant-disapproved")]
+    [InlineData("person-disapproved")]
+    public void AnOpinionOnOneReadingDoesNotSilenceTheDoubledWord(string opinion)
+    {
+        var word = opinion switch
+        {
+            "assistant-approved-old" => Opinions(assistantApproved: [1]),
+            "assistant-approved-new" => Opinions(assistantApproved: [2]),
+            "assistant-disapproved" => Opinions(assistantDisapproved: [1]),
+            _ => Opinions(humanDisapproved: [1]),
+        };
+
+        var result = Alerts([Input("w", [1], [1, 2])], 1, opinions: _ => word);
+
+        Assert.Equal(1, result.Alerts.Summary.DoubledWords);
+        Assert.Equal(ReadingAlertKinds.NewlyDoubled, KindOf(result, "w"));
     }
 
     [Fact]

@@ -23,6 +23,10 @@ public sealed record TextWordsProjectedText(
     /// <summary>The actual writing-system tag; null for composed, non-language or unresolved text.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.Never)]
     public string? TitleWritingSystem { get; init; }
+
+    /// <summary>True for a Text that is not evidence (<see cref="CountedTexts"/>): it is read only when named.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool NotCounted { get; init; }
 }
 
 /// <summary>One line in a Text, retaining its source sentence and ordered token evidence.</summary>

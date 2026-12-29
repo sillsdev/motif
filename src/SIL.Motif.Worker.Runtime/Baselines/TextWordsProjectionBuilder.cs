@@ -74,7 +74,7 @@ public static class TextWordsProjectionBuilder
         var title = WritingSystemTextReader.First(cache, text.Name);
         if (title.Text.Length == 0) title = new WritingSystemText("(Untitled Text)", null);
         return new TextWordsProjectedText(text.Guid, title.Text, lines, analyses.Values.ToArray())
-        { TitleWritingSystem = title.WritingSystem };
+        { NotCounted = !CountedTexts.Counts(text), TitleWritingSystem = title.WritingSystem };
     }
 
     private static TextWordsProjectedToken ReadToken(

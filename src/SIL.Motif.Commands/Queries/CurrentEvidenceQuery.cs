@@ -227,10 +227,10 @@ public static class CurrentEvidenceQuery
     {
         ArgumentNullException.ThrowIfNull(summary);
         ArgumentNullException.ThrowIfNull(saved);
-        var texts = summary.Texts.ToDictionary(text => text.TextId);
+        var texts = summary.EveryText().ToDictionary(text => text.TextId);
         var forms = new List<string>();
         var occurrences = new Dictionary<string, int>(StringComparer.Ordinal);
-        var chosenTextIds = saved.EffectiveTextIds(() => texts.Keys);
+        var chosenTextIds = saved.EffectiveTextIds(() => summary.Texts.Select(text => text.TextId));
         foreach (var textId in chosenTextIds)
         {
             if (!texts.TryGetValue(textId, out var text))

@@ -1,4 +1,5 @@
 using System.Text;
+using SIL.Motif.Host.Texts;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel;
 using SIL.Motif.Contract.Query;
@@ -42,7 +43,7 @@ internal static class RealizesAttested
         var anyAnalysis = false;
         var unwritten = 0;
         var byForm = new Dictionary<(string Form, string Source), SortedSet<string>>();
-        foreach (var wordform in cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances())
+        foreach (var wordform in CountedTexts.Wordforms(cache))
         {
             var disapproved = wordform.HumanDisapprovedParses.ToHashSet();
             var word = WritingSystemTextReader.First(cache, wordform.Form).Text.Normalize(NormalizationForm.FormC);

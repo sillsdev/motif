@@ -288,7 +288,7 @@ public static class ProposalDifferenceCommands
             if (!evidence.Baseline.Token.HasSameSemanticIdentity(trial.Baseline))
                 return Refuse("difference.baseline-changed", FailureReason.Refused,
                     "The project changed after this Trial ran, so its recorded decisions may differ. Trial the Proposal again.");
-            var summaryText = evidence.Summary.Texts.FirstOrDefault(text => text.TextId == textId);
+            var summaryText = evidence.Summary.EveryText().FirstOrDefault(text => text.TextId == textId);
             if (summaryText is null)
                 return Refuse("difference.text-not-found", FailureReason.NotFound,
                     "The current Baseline has no Text with that id. Use an id that `motif texts list` shows.");

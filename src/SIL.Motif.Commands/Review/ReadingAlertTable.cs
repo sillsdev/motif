@@ -50,8 +50,7 @@ internal static class ReadingAlertTable
             if (changes.Length == 0) continue;
             var word = opinions(nfd);
             var gone = misspelled(nfd) || word.SpellingIncorrect;
-            var answered = gone || answeredWords?.Contains(nfd) == true || !word.HumanApproved.IsDefaultOrEmpty || !word.HumanDisapproved.IsDefaultOrEmpty ||
-                !word.AssistantApproved.IsDefaultOrEmpty || !word.AssistantDisapproved.IsDefaultOrEmpty;
+            var answered = gone || answeredWords?.Contains(nfd) == true || !word.HumanApproved.IsDefaultOrEmpty || EveryReadingApproved(form, word);
             // Not slop: a word with an Answer (someone looked) or one an approved pattern accepts.
             if (!answered && form.Classes.Contains(ReadingDeltaClasses.Doubled) && form.Pattern is not { Accepts: true }) doubledWords.Add(form.Word);
             var mechanisms = Mechanisms(form);
@@ -138,6 +137,11 @@ internal static class ReadingAlertTable
         if (form.Classes.Contains(ReadingDeltaClasses.Doubled) && form.Pattern is not { Accepts: true }) return ReadingAlertKinds.NewlyDoubled;
         return replacing && form.BeforeCount > 0 ? ReadingAlertKinds.Changed : null;
     }
+
+    // An approval speaks only for its own Reading, so every Reading the word now has needs one.
+    private static bool EveryReadingApproved(ReadingDeltaForm form, WordOpinions word) =>
+        form.AfterReadings.Any() && form.AfterReadings.All(reading =>
+            word.HumanApproved.Concat(word.AssistantApproved).Any(approval => ReadingSignature.ApprovalKept(approval, reading)));
 
     // An approval the change's Reading kept before the Trial and no Reading keeps after it.
     private static bool Lost(ReadingSignature approval, Change change, ReadingDeltaForm form) =>

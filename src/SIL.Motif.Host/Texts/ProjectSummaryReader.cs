@@ -13,12 +13,13 @@ public static class ProjectSummaryReader
     {
         ArgumentNullException.ThrowIfNull(cache);
         var elsewhere = new Dictionary<string, int>(StringComparer.Ordinal);
-        var texts = cache.ServiceLocator.GetInstance<ITextRepository>().AllInstances()
+        var every = cache.ServiceLocator.GetInstance<ITextRepository>().AllInstances()
             .Select(text =>
             {
                 var occurrences = TextOccurrenceReader.Read(cache, [text.Guid]);
-                foreach (var (tag, count) in occurrences.OtherWritingSystemOccurrencesByTag)
-                    elsewhere[tag] = elsewhere.GetValueOrDefault(tag) + count;
+                if (CountedTexts.Counts(text))
+                    foreach (var (tag, count) in occurrences.OtherWritingSystemOccurrencesByTag)
+                        elsewhere[tag] = elsewhere.GetValueOrDefault(tag) + count;
                 var byWord = occurrences.OccurrencesByWord.OrderBy(entry => entry.Key, StringComparer.Ordinal)
                     .ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
                 return new ProjectTextSummary(text.Guid, ReadTitle(text), byWord.Count,
@@ -32,18 +33,23 @@ public static class ProjectSummaryReader
             })
             .OrderBy(text => text.TextId.ToString("D"), StringComparer.Ordinal)
             .ToArray();
+        var uncountedIds = cache.ServiceLocator.GetInstance<ITextRepository>().AllInstances()
+            .Where(text => !CountedTexts.Counts(text)).Select(text => text.Guid).ToHashSet();
+        var texts = every.Where(text => !uncountedIds.Contains(text.TextId)).ToArray();
+        var uncounted = every.Where(text => uncountedIds.Contains(text.TextId)).ToArray();
         var words = texts.SelectMany(text => text.OccurrencesByWord.Keys)
             .Distinct(StringComparer.Ordinal).Count();
         var inventory = ProjectGrammarInventoryReader.Read(cache);
-        var wordformCount = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().Count;
-        var wordforms = LcmWordformCorpus.ExtractForms(cache)
+        var counted = CountedTexts.Wordforms(cache).ToArray();
+        var wordforms = LcmWordformCorpus.FormsOf(counted)
             .Distinct(StringComparer.Ordinal).OrderBy(word => word, StringComparer.Ordinal).ToArray();
         var writingSystems = WritingSystemDisplayReader.Read(cache);
         var hasOtherVernacular = cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Count > 1;
         var scriptWords = hasOtherVernacular ? ScriptWordIndex.Read(cache) : ScriptWordIndex.Empty;
-        return new ProjectSummarySnapshot(words, texts.Sum(text => text.OccurrenceCount), wordformCount,
+        return new ProjectSummarySnapshot(words, texts.Sum(text => text.OccurrenceCount), counted.Length,
             inventory.LexemeCount, wordforms, texts)
-        { WritingSystems = writingSystems, WordWritingSystems = ReadWordWritingSystems(cache),
+        { UncountedTexts = uncounted.Length == 0 ? null : uncounted,
+            WritingSystems = writingSystems, WordWritingSystems = ReadWordWritingSystems(cache),
             StemsWithoutInflectionClass = UntaggedStemReader.Read(cache),
             ScriptWords = scriptWords is { IsEmpty: false } ? scriptWords : null,
             ScriptWordsScanned = hasOtherVernacular,

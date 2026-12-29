@@ -110,7 +110,7 @@ public sealed class ParsimonyJobHandler
         Enter("copy");
         EnsureBaselinePath(root, baseline.FwDataPath);
         var textWords = _baselines.GetCurrentTextWords(_projectKey,
-            current.Summary.Texts.Select(text => text.TextId).ToArray(), cancellationToken);
+            current.Summary.EveryText().Select(text => text.TextId).ToArray(), cancellationToken);
         if (textWords is null || textWords.Baseline.Token != baseline.Token)
             return Failure(JobFailureCategory.Semantic,
                 "The Baseline changed while the Parsimony evidence was being prepared; retry against the current Baseline.");

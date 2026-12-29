@@ -17,7 +17,7 @@ internal static class ProgressProjectionBuilder
     {
         var wordforms = projection.Wordforms.ToDictionary(word => word.WordformId);
         var texts = new List<ProgressText>();
-        foreach (var text in projection.Texts)
+        foreach (var text in projection.Texts.Where(text => !text.NotCounted))
         {
             var counts = new Dictionary<(Guid Wordform, Guid? Analysis, string Ws, string Form, string Bucket, string? Reason), int>();
             var excluded = new Dictionary<string, int>(StringComparer.Ordinal);

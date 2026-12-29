@@ -22,7 +22,14 @@ public static class EvidenceProjectionBuilder
         ArgumentNullException.ThrowIfNull(scopeBinding);
         cancellationToken.ThrowIfCancellationRequested();
         var wordforms = new Dictionary<Guid, EvidenceWordform>();
-        foreach (var wordform in cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances()
+        var named = scopeBinding.Selection?.TextIds.ToHashSet() ?? [];
+        var readTexts = textProjection.Texts.Where(text => !text.NotCounted || named.Contains(text.TextId)).ToArray();
+        var repository = cache.ServiceLocator.GetInstance<IWfiWordformRepository>();
+        // A named Text's occurrences need their wordforms, counted elsewhere or not.
+        var inNamedTexts = readTexts.Where(text => text.NotCounted).SelectMany(text => text.Lines)
+            .SelectMany(line => line.Tokens).Select(token => token.WordformId).OfType<Guid>()
+            .Select(id => repository.GetObject(id));
+        foreach (var wordform in CountedTexts.Wordforms(cache).Union(inNamedTexts)
                      .OrderBy(item => item.Guid.ToString("D"), StringComparer.Ordinal))
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -55,7 +62,7 @@ public static class EvidenceProjectionBuilder
 
         var texts = new List<EvidenceText>();
         var occurrences = new List<EvidenceOccurrence>();
-        foreach (var text in textProjection.Texts)
+        foreach (var text in readTexts)
         {
             texts.Add(new EvidenceText(text.TextId, text.Title, text.TitleWritingSystem));
             foreach (var line in text.Lines)
@@ -70,7 +77,7 @@ public static class EvidenceProjectionBuilder
                 }
             }
         }
-        var segments = textProjection.Texts.SelectMany(text => text.Lines.Select(line => new EvidenceSegment(
+        var segments = readTexts.SelectMany(text => text.Lines.Select(line => new EvidenceSegment(
             text.TextId, line.ParagraphId, line.SegmentId, line.Number, line.Sentence,
             line.SentenceWritingSystem, line.ParseIsCurrent))).ToArray();
         var orderedWordforms = wordforms.Values.OrderBy(item => item.Guid.ToString("D"), StringComparer.Ordinal).ToArray();

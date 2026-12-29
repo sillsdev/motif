@@ -18,7 +18,7 @@ namespace SIL.Motif.Host.Corpus;
 /// <b>Streamed and cappable on purpose.</b> A mid-size project has about 7,000 word forms;
 /// a larger project must not force every form
 /// into memory before a caller can decide it only wants a bounded sample. <see cref="ExtractForms"/> yields
-/// lazily from <c>IWfiWordformRepository.AllInstances()</c>, and <see cref="ExtractSelection"/> applies an
+/// lazily from <see cref="Texts.CountedTexts.Wordforms"/>, and <see cref="ExtractSelection"/> applies an
 /// optional cap before anything is sorted or hashed.
 /// </para>
 /// </remarks>
@@ -33,8 +33,13 @@ public static class LcmWordformCorpus
     {
         if (cache is null) throw new ArgumentNullException(nameof(cache));
 
-        var repository = cache.ServiceLocator.GetInstance<IWfiWordformRepository>();
-        foreach (var wordform in repository.AllInstances())
+        return FormsOf(Texts.CountedTexts.Wordforms(cache));
+    }
+
+    /// <summary>The non-empty default vernacular surface form of each of <paramref name="wordforms"/>.</summary>
+    public static IEnumerable<string> FormsOf(IEnumerable<IWfiWordform> wordforms)
+    {
+        foreach (var wordform in wordforms)
         {
             var form = wordform.Form.VernacularDefaultWritingSystem?.Text;
             if (!string.IsNullOrEmpty(form))
