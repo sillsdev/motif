@@ -2,7 +2,11 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+Import-Module (Join-Path $PSScriptRoot 'MotifGateStamp.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'MotifPrePush.psm1') -Force
+if (-not (Get-Command Get-MotifSolutionBuildProblem -CommandType Function -ErrorAction SilentlyContinue)) {
+    throw 'MotifGateStamp.psm1 must export Get-MotifSolutionBuildProblem for Invoke-MotifPrePush.'
+}
 
 function Assert-Equal {
     param($Expected, $Actual, [string] $Message)
