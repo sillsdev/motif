@@ -71,12 +71,14 @@ internal sealed class TrialGateEvidence
 
     /// <param name="item">The judged case.</param>
     /// <param name="declaredSets">The word sets the gate names.</param>
-    /// <param name="lowercase">The readings of the word's lowercase form, which stand in for a side the word as written has none on.</param>
-    internal void Add(ReviewCaseDelta item, IReadOnlySet<string>? declaredSets, IReadOnlyList<ReadingRow>? lowercase = null)
+    /// <param name="lost">What each side gives to judge lost readings by (<see cref="LostReadingSides"/>); null judges none.</param>
+    internal void Add(ReviewCaseDelta item, IReadOnlySet<string>? declaredSets,
+        (IReadOnlyList<ReadingRow>? Before, IReadOnlyList<ReadingRow>? After)? lost = null)
     {
         if (item.Before.Completion == Completion.Complete && item.After.Completion == Completion.Complete &&
             item.Readings is { } readings)
-            AddSecondReadingEvidence(item, readings, declaredSets, lowercase);
+            AddSecondReadingEvidence(item, readings, declaredSets);
+        if (lost is ({ Count: > 0 } before, { } after)) NoteLostSides(item, before, after);
         if (item.NewNoParse) _noParse.Add(item.Word);
         if (item.NewApprovedLoss) _approved.Add(item.Word);
         foreach (var reading in item.ReadingLosses)
@@ -158,23 +160,30 @@ internal sealed class TrialGateEvidence
     internal const string ParsedBefore = "parsed before";
     internal const string NoParseBefore = "no parse before";
 
-    private void AddSecondReadingEvidence(ReviewCaseDelta item, IReadOnlyList<ReadingRow> readings, IReadOnlySet<string>? declaredSets,
-        IReadOnlyList<ReadingRow>? lowercase)
-    {
-        var approved = item.Assertions.Where(assertion => assertion.Eligible && assertion.Approved && !assertion.WholeWordNegative)
+    private static HashSet<string> ApprovedIds(ReviewCaseDelta item) =>
+        item.Assertions.Where(assertion => assertion.Eligible && assertion.Approved && !assertion.WholeWordNegative)
             .Select(assertion => assertion.Id).ToHashSet(StringComparer.Ordinal);
-        // A lost reading holds for every approved or gold word, whether or not the gate names its set.
-        var gold = approved.Count > 0 || item.Memberships.Any(member => CompetingParse.IsGoldRole(member.Role));
+
+    // A lost reading holds for every approved or gold word, whether or not the gate names its set.
+    private void NoteLostSides(ReviewCaseDelta item, IReadOnlyList<ReadingRow> before, IReadOnlyList<ReadingRow> after)
+    {
+        var approved = ApprovedIds(item);
+        if (approved.Count == 0 && !item.Memberships.Any(member => CompetingParse.IsGoldRole(member.Role))) return;
+        // A word left with no reading is a lost word, which --expect-loss alone declares. A word rejected as written
+        // is named by its lowercase form instead.
+        if (after.Count > 0) NoteLostReadings(item.Word, [.. before], [.. after], approved);
+        else if (item.Before.Completion == Completion.Complete) _noParse.Add(item.Word);
+    }
+
+    private void AddSecondReadingEvidence(ReviewCaseDelta item, IReadOnlyList<ReadingRow> readings, IReadOnlySet<string>? declaredSets)
+    {
+        var approved = ApprovedIds(item);
         // An approved word, or one of a declared gold set, is judged as approved; any other only for a doubled reading.
         var outside = approved.Count == 0 &&
             !item.Memberships.Any(member => declaredSets?.Contains(member.SetId) == true && CompetingParse.IsGoldRole(member.Role));
         bool Unapproved(ReadingRow reading) => !reading.ExpectationIds.Any(approved.Contains);
         var before = readings.Where(reading => reading.Side == Side.Before).ToArray();
         var after = readings.Where(reading => reading.Side == Side.After).ToArray();
-        // A word left with no reading is a lost word, which --expect-loss alone declares.
-        var lostBefore = before.Length > 0 || lowercase is null ? before : [.. lowercase.Where(row => row.Side == Side.Before)];
-        var lostAfter = after.Length > 0 || lowercase is null ? after : [.. lowercase.Where(row => row.Side == Side.After)];
-        if (gold && lostAfter.Length > 0) NoteLostReadings(item.Word, lostBefore, lostAfter, approved);
 
         var exactBefore = before.Where(HasExactIdentity).DistinctBy(reading => reading.IdentityDigest).ToArray();
         var exactAfter = after.Where(HasExactIdentity).DistinctBy(reading => reading.IdentityDigest).ToArray();

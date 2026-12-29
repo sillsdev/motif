@@ -75,16 +75,18 @@ internal sealed class ProposedProject : IDisposable
     }
 
     /// <summary>Applies the Proposal after whatever prerequisites the copy has not had, and saves the copy.</summary>
-    internal void Apply(Contract.Model.Proposal proposal, IReadOnlyList<Worker.Jobs.FrozenProposalRevision> prerequisites,
+    /// <returns>What the run recorded of the change.</returns>
+    internal DryRunModel Apply(Contract.Model.Proposal proposal, IReadOnlyList<Worker.Jobs.FrozenProposalRevision> prerequisites,
         CancellationToken cancellationToken)
     {
         var applied = ProjectAppliedLog.ReadAll(Cache).Select(entry => entry.ProposalId).ToArray();
         var plan = PrerequisiteExecutionPlan.CreateFromFrozen(proposal,
             prerequisites.Select(item => item.Validate()).ToArray(), applied);
-        ProposalDryRunner.Run(_scratch, plan, cancellationToken: cancellationToken);
+        var run = ProposalDryRunner.Run(_scratch, plan, cancellationToken: cancellationToken);
         _loader.Save(Cache);
         // The save's backup doubles what the copy holds in memory and nothing reads it.
         File.Delete(Path.ChangeExtension(FwDataPath, ".bak"));
+        return run;
     }
 
     /// <summary>Releases the opened copy and keeps its files, for a caller that only reads them from here on.</summary>

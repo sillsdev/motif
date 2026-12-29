@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Canonicalization;
+using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsimony.RuleAttempts;
 using SIL.Motif.Contract.Parsing;
@@ -129,12 +130,11 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var unread = new SortedSet<string>(StringComparer.Ordinal);
         var unjudgedOpen = new SortedSet<string>(StringComparer.Ordinal);
         var openButRead = new SortedSet<string>(StringComparer.Ordinal);
+        var merges = EntryMergeMap.From((string.IsNullOrWhiteSpace(job.ResultJson) ? null
+            : TrialJobHandler.TryParseCompletionReview(job.ResultJson)?.ReviewEntryMerges) ?? ledger.EntryMerges ?? []);
         var named = new TrialGateEvidence(cappedWords,
             (input.ExpectedGain ?? []).Select(line => line.Split('\t', 2)[0].Trim()))
-        {
-            Merges = EntryMergeMap.From((string.IsNullOrWhiteSpace(job.ResultJson) ? null
-                : TrialJobHandler.TryParseCompletionReview(job.ResultJson)?.ReviewEntryMerges) ?? ledger.EntryMerges ?? []),
-        };
+        { Merges = merges };
         // Later lines excuse a word only when the evidence shows a planned removal.
         var startLosses = (input.ExpectedLosses ?? []).Distinct(StringComparer.Ordinal).ToArray();
         // Only what the Trial was queued with names a lost lowercase form by the other spelling.
@@ -224,30 +224,21 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 TrialReviewEvidence.Best(extraAfterWords.GetValueOrDefault((writingSystem, form)), newRow, form))).ToArray();
         }
         // A word that parses through its lowercase form has that form's readings to lose.
-        IReadOnlyList<ReadingRow>? LowercaseReadings(ReviewCaseDelta item)
+        (IReadOnlyList<ReadingRow>?, IReadOnlyList<ReadingRow>?)? LostSides(ReviewCaseDelta item)
         {
-            if (item.Readings is not { } own || own.Any(row => row.Side == Side.Before) && own.Any(row => row.Side == Side.After) ||
-                !TrialGateEvidence.MeantToParse(item))
-                return null;
-            var rows = new List<ReadingRow>();
+            if (!TrialGateEvidence.MeantToParse(item)) return null;
             var forms = LowercaseForms(item.CaseKey, item.WritingSystemId, item.Word).Order(StringComparer.Ordinal).ToArray();
-            foreach (var (side, extra, observations) in new[]
-                     { (Side.Before, extraBeforeWords, before), (Side.After, extraAfterWords, after) })
-                foreach (var form in forms)
-                {
-                    var found = TrialReviewEvidence.Best(extra.GetValueOrDefault((item.WritingSystemId, form)),
-                        observations.GetValueOrDefault(item.CaseKey), form);
-                    // Only a finished search shows that a reading is gone.
-                    if (!TrialReviewEvidence.IsWordComplete(found) || found!.Morphology is not { } morphology) continue;
-                    var observation = new TrialReviewObservation(item.CaseKey, item.Word, found.Outcome,
-                        morphology with { Word = item.Word });
-                    if (!ReadingsCaptured(observation)) continue;
-                    var read = Readings(item.Assertions, observation, side).ToArray();
-                    if (read.Length == 0) continue;
-                    rows.AddRange(read);
-                    break;
-                }
-            return rows;
+            var unparsed = forms.Length == 0 && HasLowercaseForm(item.WritingSystemId, item.Word);
+            IReadOnlyList<ReadingRow>? Of(Dictionary<(string? WritingSystemId, string Word), AssessedWord> extra,
+                IReadOnlyDictionary<string, TrialReviewObservation> observations, Side side)
+            {
+                var own = observations.GetValueOrDefault(item.CaseKey);
+                TrialReviewObservation? Lower(string form) => TrialReviewEvidence.Best(
+                    extra.GetValueOrDefault((item.WritingSystemId, form)), own, form) is { } found
+                    ? new TrialReviewObservation(item.CaseKey, form, found.Outcome, found.Morphology) : null;
+                return LostReadingSides.Of(item.Assertions, own, unparsed ? new TrialReviewObservation?[] { null } : forms.Select(Lower).ToArray(), side);
+            }
+            return (Of(extraBeforeWords, before, Side.Before), Of(extraAfterWords, after, Side.After));
         }
         // A word's lowercase twin counts like the word itself.
         ReviewCaseDelta WithTwins(ReviewCaseDelta item)
@@ -316,7 +307,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var measuredCount = 0;
         var parsedBeforeCount = 0;
         var goldParsedBeforeCount = 0;
-        foreach (var item in Classify(inputs, before, after, retargets).Select(WithTwins))
+        foreach (var item in Classify(inputs, before, after, retargets, merges).Select(WithTwins))
         {
             ct.ThrowIfCancellationRequested();
             accumulator.Add(item);
@@ -346,7 +337,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                     item.Memberships.Any(m => required is null ? m.Role == "regression" : required.Contains(m.SetId)))
                     goldParsedBeforeCount++;
             }
-            named.Add(item, required, LowercaseReadings(item));
+            named.Add(item, required, LostSides(item));
             // A word meant to parse that has no reading in either spelling; a lost reading is judged as a loss.
             var meantToParse = TrialGateEvidence.MeantToParse(item);
             var declaredAsOpen = declaredOpen.ContainsKey(item.Word.Normalize(System.Text.NormalizationForm.FormC));
@@ -513,7 +504,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             [.. LaterDeclarations.Lines(later, TrialDeclarationKinds.LostReading)]);
         if ((causeError ?? laterCauseError) is { } unreadable)
             throw new TrialGoldDoubledWaiversUnreadableException("The Trial's lost-reading declarations are unreadable: " + unreadable);
-        var lostReadings = named.LostCauses([.. declaredCauses, .. laterCauses]);
+        // A later reason for the same word or cause takes the earlier one's place.
+        var lostReadings = named.LostCauses([.. declaredCauses
+            .Where(start => !laterCauses.Any(given => given.What == start.What)), .. laterCauses]);
         var expectedLosses = startLosses.Concat(excusedAfter).ToArray();
         var losses = named.Losses with
         {
@@ -688,7 +681,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             SectionItems = Sections(SetRows(inputs).Concat(warningRows ?? []).Concat(parsimony?.Rows ?? []), ct) };
         BeforeStoringForTests.Value?.Invoke();
         var id = await new ReviewReportRepository(_database).PublishAsync(publication,
-            Cases(inputs, before, after, retargets, WithTwins, ct), ct).ConfigureAwait(false);
+            Cases(inputs, before, after, retargets, merges, WithTwins, ct), ct).ConfigureAwait(false);
         TrialScratchRetention.TrySweepReviewInputs(_database);
         return id;
     }
@@ -755,7 +748,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
 
     private static IEnumerable<ReviewCaseDelta> Classify(FrozenReviewInputs inputs,
         IReadOnlyDictionary<string, TrialReviewObservation> before, IReadOnlyDictionary<string, TrialReviewObservation> after,
-        DeclaredRetargets? retargets)
+        DeclaredRetargets? retargets, EntryMergeMap merges)
     {
         foreach (var item in inputs.Cases)
         {
@@ -764,7 +757,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             var facts = new ReviewCaseFacts(item.CaseKey, item.WordKey, item.Word, item.WritingSystemId,
                 Evidence(b), Evidence(a), item.Assertions, item.Memberships)
             { IdentityAvailable = !string.IsNullOrWhiteSpace(item.CaseKey) && !string.IsNullOrWhiteSpace(item.WordKey) &&
-                !string.IsNullOrWhiteSpace(item.WritingSystemId), Retargeted = Retargeted(retargets, item.Assertions) };
+                !string.IsNullOrWhiteSpace(item.WritingSystemId), Retargeted = Retargeted(retargets, merges, item.Assertions) };
             var delta = ReviewCaseClassifier.Compare(facts, b?.Outcome, a?.Outcome);
             var readings = Readings(item.Assertions, b, Side.Before).Concat(Readings(item.Assertions, a, Side.After)).ToArray();
             yield return delta with { Attested = item.Attested, Before = SideState(delta.Before, b), After = SideState(delta.After, a),
@@ -773,13 +766,30 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         }
     }
 
+    // Where each approval may be found after the change: under its declared retarget, and under the ids a merge left.
     // A project assertion's id is its analysis's id, which is what a declared retarget names.
-    internal static Dictionary<string, ApprovedMorphology>? Retargeted(DeclaredRetargets? retargets,
-        IReadOnlyList<ReviewAssertion> assertions) => retargets is null ? null
-        : assertions.Where(item => item.Approved && item.Morphology is not null)
-            .Select(item => (item.Id, Morphology: retargets.Retargeted(item.Id, item.Morphology!)))
-            .Where(item => item.Morphology is not null)
-            .ToDictionary(item => item.Id, item => item.Morphology!, StringComparer.Ordinal);
+    internal static Dictionary<string, ApprovedMorphology>? Retargeted(DeclaredRetargets? retargets, EntryMergeMap merges,
+        IReadOnlyList<ReviewAssertion> assertions)
+    {
+        if (retargets is null && merges.IsEmpty) return null;
+        static string Carried(IReadOnlyDictionary<string, string> survivors, string id) =>
+            Guid.TryParse(id, out var guid) && survivors.TryGetValue(CanonicalId.FromGuid(guid).Value, out var survivor) &&
+            CanonicalId.TryParse(survivor, out var kept, out _) ? kept.ToGuid().ToString("D") : id;
+        var found = new Dictionary<string, ApprovedMorphology>(StringComparer.Ordinal);
+        foreach (var item in assertions.Where(item => item.Approved && item.Morphology is not null))
+        {
+            var retargeted = retargets?.Retargeted(item.Id, item.Morphology!);
+            var now = retargeted ?? item.Morphology!;
+            var carried = now.Morphs.Select(morph => morph with
+            {
+                Form = morph.Form is null ? null : Carried(merges.Allomorphs, morph.Form),
+                Msa = morph.Msa is null ? null : Carried(merges.Msas, morph.Msa),
+            }).ToArray();
+            if (!carried.SequenceEqual(now.Morphs)) found[item.Id] = now with { Morphs = carried };
+            else if (retargeted is not null) found[item.Id] = retargeted;
+        }
+        return found;
+    }
 
     private static bool Rejected(TrialReviewObservation? observation) =>
         observation is not null && ReviewCaseClassifier.InventoryRejected(observation.Judged, observation.Word);
@@ -901,11 +911,11 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
 
     private static async IAsyncEnumerable<ReviewCaseDelta> Cases(FrozenReviewInputs inputs,
         IReadOnlyDictionary<string, TrialReviewObservation> before, IReadOnlyDictionary<string, TrialReviewObservation> after,
-        DeclaredRetargets? retargets, Func<ReviewCaseDelta, ReviewCaseDelta> amend,
+        DeclaredRetargets? retargets, EntryMergeMap merges, Func<ReviewCaseDelta, ReviewCaseDelta> amend,
         [EnumeratorCancellation] CancellationToken ct)
     {
         var emitted = 0;
-        foreach (var item in Classify(inputs, before, after, retargets).Select(amend))
+        foreach (var item in Classify(inputs, before, after, retargets, merges).Select(amend))
         {
             ct.ThrowIfCancellationRequested();
             yield return item;

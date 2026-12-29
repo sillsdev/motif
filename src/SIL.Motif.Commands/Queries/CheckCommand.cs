@@ -135,7 +135,12 @@ public static class CheckCommand
                 baseline is not null);
             var retargets = ProposalRetargets.Read(proposed.Cache, proposal);
 
-            try { proposed.Apply(proposal, prerequisites, cancellationToken); }
+            EntryMergeMap merges;
+            try
+            {
+                merges = EntryMergeMap.From(TrialReviewEvidence.EntryMergesIn(
+                    proposed.Apply(proposal, prerequisites, cancellationToken).ExpectedEffects));
+            }
             catch (ProposalRefusalException exception)
             {
                 return Refused(RefusalCodes.CheckDraftNotApplicable, FailureReason.Refused,
@@ -145,7 +150,7 @@ public static class CheckCommand
             var after = Parse(invoker, proposed, forms.Union(casing.Expand(never).Words, StringComparer.Ordinal).ToArray(),
                 limits, new ReadingNames(proposed.Cache, project), cancellationToken);
             var declaredSets = (configuration.GateWordSets ?? []).ToHashSet(StringComparer.Ordinal);
-            var compared = Compare(words, never, casing, before, after, cases, declaredSets, retargets);
+            var compared = Compare(words, never, casing, before, after, cases, declaredSets, retargets, merges);
             var response = compared with
             {
                 Draft = draft,
@@ -372,8 +377,9 @@ public static class CheckCommand
     internal static CheckResponse Compare(IReadOnlyList<string> words, IReadOnlyList<string> never, LowercasePass casing,
         IReadOnlyDictionary<string, Answer> before, IReadOnlyDictionary<string, Answer> after,
         IReadOnlyList<ReviewPlannedCase>? cases = null, IReadOnlySet<string>? declaredSets = null,
-        DeclaredRetargets? retargets = null)
+        DeclaredRetargets? retargets = null, EntryMergeMap? merges = null)
     {
+        merges ??= EntryMergeMap.Empty;
         // A word FieldWorks cannot parse as written is tried lowercased, and takes that row's answer.
         Answer Of(IReadOnlyDictionary<string, Answer> side, string word)
         {
@@ -389,7 +395,7 @@ public static class CheckCommand
         }
 
         // The Trial's own classifier and gate facts decide what was lost and what holds.
-        var gate = new TrialGateEvidence();
+        var gate = new TrialGateEvidence { Merges = merges };
         var unread = new SortedSet<string>(StringComparer.Ordinal);
         var lostExpected = new Dictionary<string, List<ApprovedMorphology>>(StringComparer.Ordinal);
         foreach (var item in cases ?? [])
@@ -403,14 +409,24 @@ public static class CheckCommand
                 item.WritingSystemId, first.Morphology, second.Morphology, item.Assertions, item.Memberships)
             {
                 IdentityAvailable = !string.IsNullOrWhiteSpace(item.WritingSystemId),
-                Retargeted = TrialReviewPublisher.Retargeted(retargets, item.Assertions),
+                Retargeted = TrialReviewPublisher.Retargeted(retargets, merges, item.Assertions),
             });
             delta = delta with
             {
                 Readings = TrialReviewPublisher.Readings(item.Assertions, first, Side.Before)
                     .Concat(TrialReviewPublisher.Readings(item.Assertions, second, Side.After)).ToArray(),
             };
-            gate.Add(delta, declaredSets);
+            // Lost readings are judged from each side's own answers, as a Trial judges them.
+            IReadOnlyList<ReadingRow>? Sides(IReadOnlyDictionary<string, Answer> answers, Side side)
+            {
+                TrialReviewObservation? Observed(string form) => answers.GetValueOrDefault(form)?.Evidence is { } evidence
+                    ? new TrialReviewObservation(item.CaseKey, form, "", evidence) : null;
+                var lower = casing.Expand([item.Word]).Words.ElementAtOrDefault(1);
+                return LostReadingSides.Of(item.Assertions, Observed(item.Word),
+                    lower is null ? Array.Empty<TrialReviewObservation?>() : new[] { Observed(lower) }, side);
+            }
+            gate.Add(delta, declaredSets, TrialGateEvidence.MeantToParse(delta)
+                ? (Sides(before, Side.Before), Sides(after, Side.After)) : null);
             if (TrialGateEvidence.MeantToParse(delta) && delta.Before.Parsed == false && delta.After.Parsed == false)
                 unread.Add(item.Word);
             var ids = delta.ReadingLosses.SelectMany(loss => loss.AssertionIds).ToHashSet(StringComparer.Ordinal);
@@ -572,7 +588,7 @@ public static class CheckCommand
             TrialHoldKind.DoubledWords => Named(hold, "outside the approved words have a new double reading", Declare),
             TrialHoldKind.UnidentifiedReading => Named(hold, "may have a new second reading, but a reading has no exact identity",
                 "Approve the added reading to settle it."),
-            TrialHoldKind.LostGoldReadings => TrialGateEvaluation.LostReadingsReason(lostReadings.Causes, lostReadings.Held),
+            TrialHoldKind.LostGoldReadings => TrialGateEvaluation.LostReadingsReason(lostReadings.Causes, lostReadings.Held, int.MaxValue),
             TrialHoldKind.ParserWork => TrialGateEvaluation.WorkRise(work) +
                 " A Trial holds on it unless its --expect-work \"<reason>\" declares the rise.",
             _ => throw new InvalidOperationException("A check does not judge the hold " + hold.Kind + "."),
