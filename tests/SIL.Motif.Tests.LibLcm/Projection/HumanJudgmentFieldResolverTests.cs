@@ -4,6 +4,7 @@ using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Projection.HumanJudgments;
+using SIL.Motif.Runner.Operations;
 using SIL.Motif.Host;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -39,7 +40,7 @@ public sealed class HumanJudgmentFieldResolverTests : IDisposable
 
         Assert.Equal(HumanJudgmentFieldCapability.Available, resolution.Capability);
         var signature = Assert.IsType<HumanJudgmentFieldSignature>(resolution.Signature);
-        Assert.Equal(HumanJudgmentFieldResolver.DeclaringClass, signature.DeclaringClass);
+        Assert.Equal(HumanJudgmentFieldSchema.DeclaringClass, signature.DeclaringClass);
         Assert.Equal(CellarPropertyType.String.ToString(), signature.Type);
         Assert.True(signature.IsCustom);
         Assert.Equal(WritingSystemServices.kwsAnal, signature.WritingSystemSelector);
@@ -92,7 +93,7 @@ public sealed class HumanJudgmentFieldResolverTests : IDisposable
     {
         var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-            metadata.AddCustomField(ownerClass, HumanJudgmentFieldResolver.InternalName, type, 0, "Judgment",
+            metadata.AddCustomField(ownerClass, HumanJudgmentFieldSchema.DataFieldName, type, 0, "Judgment",
                 selector, Guid.Empty));
     }
 

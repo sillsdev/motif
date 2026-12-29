@@ -6,7 +6,7 @@ using SIL.Motif.Commands.Records;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
-using SIL.Motif.LiveHost.HumanJudgments;
+using SIL.Motif.Runner.Operations;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.TextEditing.Markdown.Records;
 using SIL.TextEditing.Project;
@@ -67,7 +67,7 @@ public sealed class RecordCreateNotebookTests(PristineProjectFixture pristine) :
         });
         if (withoutObservation && cache.ServiceLocator.ObjectRepository.TryGetObject(RnResearchNbkTags.kguidRecObservation, out var observation))
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => cache.DomainDataByFlid.DeleteObj(observation.Hvo));
-        if (withJudgmentField) HumanJudgmentFieldDefinition.CreateDefinition(cache);
+        if (withJudgmentField) HumanJudgmentFieldSchema.CreateMissing(cache);
         new FwDataProjectLoader().SavePrivate(cache);
         return new(cache.ProjectId.Path, record, parent, other);
     }

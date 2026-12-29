@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
+using SIL.Motif.Runner.Operations;
 
 namespace SIL.Motif.LiveHost.Issues;
 
@@ -142,7 +143,7 @@ public static class MotifPublicationScan
                 catch (TimeoutException) { shipped.Add(new MotifShippedName(LookKind, place)); }
                 if (media)
                     shipped.Add(new MotifShippedName("media-path", $"{place}: {property.Value.Trim()}"));
-                if (name is "MotifJudgmentData" or "MotifHumanJudgment")
+                if (HumanJudgmentFieldSchema.IsPublicationTrackedField(name))
                     shipped.Add(new MotifShippedName("motif-record", $"{place}: {Actor(property.Value) ?? "no actor name"}"));
                 var named = GuidText.Matches(text).Select(match => Guid.Parse(match.Value)).Where(leftOut.Contains).Distinct();
                 foreach (var guid in named)

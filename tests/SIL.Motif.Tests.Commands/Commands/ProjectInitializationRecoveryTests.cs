@@ -16,6 +16,7 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.LiveHost.HumanJudgments;
 using SIL.Motif.LiveHost.Issues;
+using SIL.Motif.Runner.Operations;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -181,7 +182,7 @@ public sealed class ProjectInitializationRecoveryTests : IClassFixture<ProjectIn
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal("MotifJudgmentData, MotifJudgmentId, MotifIssueNumber, MotifIssueStatus, MotifIssueParent, MotifIssuePos, MotifIssueData", outcome.Value!.FieldName);
         using var cache = new FwDataProjectLoader().LoadScratchCopy(project);
-        Assert.Equal(HumanJudgmentFieldState.Compatible, HumanJudgmentFieldDefinition.Inspect(cache).State);
+        Assert.Equal(HumanJudgmentFieldState.Compatible, HumanJudgmentFieldSchema.Inspect(cache).State);
         var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
         var idField = Assert.Single(metadata.GetFieldIds(), flid => metadata.GetFieldName(flid) == "MotifJudgmentId");
         Assert.Equal((int)CellarPropertyType.String, metadata.GetFieldType(idField));
@@ -235,7 +236,7 @@ public sealed class ProjectInitializationRecoveryTests : IClassFixture<ProjectIn
         using (var cacheLease = ProjectApplyLease.TryAcquire(project)!)
         using (var cache = new FwDataProjectLoader().LoadCacheForWrite(project, cacheLease))
         {
-            HumanJudgmentFieldDefinition.CreateDefinition(cache);
+            HumanJudgmentFieldSchema.CreateMissing(cache);
             new FwDataProjectLoader().Save(cache);
         }
 
@@ -245,7 +246,7 @@ public sealed class ProjectInitializationRecoveryTests : IClassFixture<ProjectIn
         Assert.Equal("initialized", outcome.Value!.Status);
         using var verified = new FwDataProjectLoader().LoadScratchCopy(project);
         Assert.Equal(MotifIssueSchemaState.Compatible, MotifIssueSchema.Inspect(verified));
-        Assert.Equal(HumanJudgmentFieldState.Compatible, HumanJudgmentFieldDefinition.Inspect(verified).State);
+        Assert.Equal(HumanJudgmentFieldState.Compatible, HumanJudgmentFieldSchema.Inspect(verified).State);
     }
 
     [Fact]
