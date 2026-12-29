@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Settings;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Output;
 using SIL.Motif.Host.PanGloss;
@@ -300,6 +301,28 @@ public sealed class PanGlossGiveWayTests : IDisposable
         await first.FinishAsync();
         Assert.Equal(["one,two,three,four", "one,two,three,four", "three,four", "three,four"],
             File.ReadAllLines(_words));
+    }
+
+    [Fact]
+    public async Task WithTwoSlotsNoSlotStaysEmptyAfterRunsGiveWayToOneWaiter()
+    {
+        using var two = MotifSettings.Push((MotifSettings.ParserBatches, "2"));
+        Release(0, 1);
+        using var first = new Batch(this, "first");
+        using var second = new Batch(this, "second");
+        await first.TwoWordsFinished;
+        await second.TwoWordsFinished;
+        using var other = new Other(_slots);
+        await other.Waiting;
+
+        PassOneTurn();
+        await Wait.Bound(other.Started, "the waiting run got a slot");
+        Release(2, 3);
+
+        // The other run keeps its slot, so both runs end only if the second slot is taken up in turn.
+        await first.FinishAsync();
+        await second.FinishAsync();
+        other.Finish();
     }
 
     private int ParserRuns()
