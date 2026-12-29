@@ -894,6 +894,8 @@ public static partial class ProposalCommands
                         if (advisories is not null)
                             keptApartAdvisories.AddRange(KeptApartAdvisories(cache, index, added));
                         nearDuplicateAdvisories.AddRange(NearDuplicateAdvisories(index, DuplicateEntryGuard.TakeNearMatches()));
+                        if (step.Verb == "compose-author-lexical-entry")
+                            nearDuplicateAdvisories.AddRange(SameComponentsAdvisories(cache, index, added));
                         if (SimultaneousOverlapAdvisory(cache, index, step.Verb, input) is { } overlapAdvisory)
                             simultaneousOverlapAdvisories.Add(overlapAdvisory);
                         // Later steps read the project as a later single call would, after this step's changes.
@@ -1375,7 +1377,7 @@ public static partial class ProposalCommands
                 CollectIds(property.Value, ids, property.Name is "msa" or "featStruc" or "feature" or "value" or
                     "entry" or "form" or "inflType" or "morphType" or "sense" or "recordTypeId" or "wordformId" or
                     "analysisId" or "words" or "environments" or "members" or "phoneme" or
-                    "naturalClass" or "ref" or "member" or "variant" or "component" or "variantType" or "first" or "rest" or "replacement" or "allomorphs" or "left" or "right" or "result" or "rule");
+                    "naturalClass" or "ref" or "member" or "variant" or "component" or "components" or "primaryLexemes" or "variantType" or "first" or "rest" or "replacement" or "allomorphs" or "left" or "right" or "result" or "rule");
         else if (value.ValueKind == JsonValueKind.Array)
             foreach (var item in value.EnumerateArray()) CollectIds(item, ids, reference);
     }

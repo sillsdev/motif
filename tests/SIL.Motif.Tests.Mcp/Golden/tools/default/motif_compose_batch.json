@@ -2355,7 +2355,7 @@
                     },
                     "gloss": {
                       "type": "string",
-                      "description": "The sense\u0027s gloss."
+                      "description": "The sense\u0027s gloss; give this or senses."
                     },
                     "analysisWs": {
                       "type": "string",
@@ -2431,6 +2431,46 @@
                         "category"
                       ],
                       "additionalProperties": false
+                    },
+                    "senses": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "gloss": {
+                            "type": "string",
+                            "description": "The sense\u0027s gloss."
+                          },
+                          "definition": {
+                            "type": "string",
+                            "description": "Optional definition of the sense."
+                          }
+                        },
+                        "required": [
+                          "gloss"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Several senses, in place of gloss and definition."
+                    },
+                    "components": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Makes a complex form: canonical ids of the entries or senses it is made of, in word order; affixes allowed."
+                    },
+                    "complexFormType": {
+                      "type": "string",
+                      "description": "With components: id or name of a complex form type; omit for Derivation."
+                    },
+                    "primary": {
+                      "type": "string",
+                      "description": "With components: the one the word is listed under; omit when exactly one is a stem."
+                    },
+                    "abstract": {
+                      "type": "boolean",
+                      "description": "Required with components: true when the grammar already builds the word, so the parser must not read this form; false when no rule builds it."
                     }
                   },
                   "additionalProperties": false,
@@ -2438,7 +2478,6 @@
                     "form",
                     "formWs",
                     "morphType",
-                    "gloss",
                     "analysisWs",
                     "msa"
                   ]

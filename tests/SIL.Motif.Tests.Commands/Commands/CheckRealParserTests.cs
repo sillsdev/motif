@@ -252,7 +252,7 @@ public sealed class CheckRealParserTests : IDisposable
                 .Select(analysis => JsonSerializer.Serialize(analysis.Morphs)).Order(StringComparer.Ordinal)));
     }
 
-    private static (string Path, IReadOnlyList<string> Words) Sample(string id)
+    internal static (string Path, IReadOnlyList<string> Words) Sample(string id)
     {
         var repository = Path.GetFullPath(Path.Combine(BuildOutput.ProductDirectory, "..", ".."));
         var output = Path.Combine(TestTempDirectory.RunRoot, "CheckSamples", Guid.NewGuid().ToString("N"));

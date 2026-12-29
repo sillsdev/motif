@@ -35,7 +35,7 @@ public enum LexicalEntryMsaKind
 /// are distinct, as LibLCM holds them, so each can be the one a rule requires or excludes.
 /// </param>
 /// <param name="InflFeats">
-/// For an inflectional affix only, the closed feature values it adds to the word (its Inflection Features), each
+/// For a stem or an inflectional affix, closed feature values (a stem's MsFeatures, an affix's Inflection Features), each
 /// naming an existing feature and one of that feature's own values; a feature may occur once.
 /// </param>
 /// <param name="FromPartsOfSpeech">
@@ -52,7 +52,19 @@ public sealed record LexicalEntryMsa(
     IReadOnlyList<InflectionFeatureChoice>? InflFeats = null,
     IReadOnlyList<CanonicalId>? FromPartsOfSpeech = null);
 
-/// <summary>One new dictionary entry with one sense and typed grammatical info.</summary>
+/// <summary>The gloss and optional definition of a new entry's sense.</summary>
+/// <param name="Gloss">The sense's gloss.</param>
+/// <param name="Definition">The sense's optional definition.</param>
+public sealed record LexicalSenseText(string Gloss, string? Definition = null);
+
+/// <summary>What makes a new entry a complex form, such as a derived word with a meaning of its own.</summary>
+/// <param name="Components">The entries or senses it is made of, in word order; any may be an affix.</param>
+/// <param name="ComplexFormType">The id, name or abbreviation of a complex form type; null for FieldWorks' Derivation.</param>
+/// <param name="Primary">The component it is listed under; null for the only stem among them.</param>
+public sealed record LexicalComplexForm(
+    IReadOnlyList<CanonicalId> Components, string? ComplexFormType = null, CanonicalId? Primary = null);
+
+/// <summary>One new dictionary entry with its senses and typed grammatical info.</summary>
 /// <param name="Form">The lexeme form, without affix hyphens; an affix may leave it empty for a null allomorph, stored as ∅.</param>
 /// <param name="FormWritingSystem">The vernacular writing system tag of <paramref name="Form"/>.</param>
 /// <param name="MorphType">The existing morph type, such as stem, root, prefix or suffix.</param>
@@ -64,6 +76,9 @@ public sealed record LexicalEntryMsa(
 /// For an inflectional affix form only, the classes it may attach to; a derivational affix uses its MSA restriction.
 /// </param>
 /// <param name="Environments">The phonological environments the lexeme form occurs in; absent means any.</param>
+/// <param name="MoreSenses">The senses after the first, on the same grammatical info.</param>
+/// <param name="ComplexForm">The entry's components; null for an entry that is not a complex form.</param>
+/// <param name="Abstract">The lexeme form is abstract, so the parser does not read it.</param>
 public sealed record AuthorLexicalEntryIntent(
     string Form,
     string FormWritingSystem,
@@ -73,30 +88,80 @@ public sealed record AuthorLexicalEntryIntent(
     LexicalEntryMsa Msa,
     string? Definition = null,
     IReadOnlyList<CanonicalId>? InflectionClasses = null,
-    IReadOnlyList<CanonicalId>? Environments = null);
+    IReadOnlyList<CanonicalId>? Environments = null,
+    IReadOnlyList<LexicalSenseText>? MoreSenses = null,
+    LexicalComplexForm? ComplexForm = null,
+    bool Abstract = false);
 
 /// <summary>Parses the closed JSON intent for creating one dictionary entry.</summary>
 public static class AuthorLexicalEntryIntentParser
 {
     private const string ConstructName = "AuthorLexicalEntry";
 
-    /// <summary>Reads the form, morph type, gloss, optional definition and grammatical info.</summary>
+    private const string AbstractChoice = "'abstract' is required with 'components': true when the entry only records " +
+        "a meaning of a word the grammar already builds from these components (the parser then does not read it, so the " +
+        "word is not analysed twice); false when no rule builds the word, so the parser must read this form.";
+
+    /// <summary>Reads the form, morph type, senses, grammatical info and, for a complex form, its components.</summary>
     public static AuthorLexicalEntryIntent Parse(JsonElement authored)
     {
         SoundSystemIntentParsing.Object(authored, ConstructName,
             "form", "formWs", "morphType", "gloss", "analysisWs", "definition", "msa", "inflectionClasses",
-            "environments");
+            "environments", "senses", "components", "complexFormType", "primary", "abstract");
         var parsedMsa = ParseMsa(authored, ConstructName, allowExceptionFeatures: true, allowInflFeats: true,
             allowFromPartsOfSpeech: true);
+        var senses = ParseSenses(authored);
+        var complexForm = ParseComplexForm(authored);
         return new AuthorLexicalEntryIntent(
             SoundSystemIntentParsing.Text(authored, "form"),
             SoundSystemIntentParsing.Text(authored, "formWs"),
             SoundSystemIntentParsing.Id(authored, "morphType"),
-            SoundSystemIntentParsing.Text(authored, "gloss"),
+            senses[0].Gloss,
             SoundSystemIntentParsing.Text(authored, "analysisWs"),
             parsedMsa,
-            authored.TryGetProperty("definition", out _) ? SoundSystemIntentParsing.Text(authored, "definition") : null,
-            NonEmptyIds(authored, "inflectionClasses"), NonEmptyIds(authored, "environments"));
+            senses[0].Definition,
+            NonEmptyIds(authored, "inflectionClasses"), NonEmptyIds(authored, "environments"),
+            senses.Length > 1 ? senses[1..] : null,
+            complexForm,
+            complexForm is not null && authored.GetProperty("abstract").GetBoolean());
+    }
+
+    // Either 'gloss' with its optional 'definition', or 'senses'.
+    private static LexicalSenseText[] ParseSenses(JsonElement authored)
+    {
+        static LexicalSenseText One(JsonElement sense) => new(SoundSystemIntentParsing.Text(sense, "gloss"),
+            sense.TryGetProperty("definition", out _) ? SoundSystemIntentParsing.Text(sense, "definition") : null);
+        if (!authored.TryGetProperty("senses", out _)) return [One(authored)];
+        if (authored.TryGetProperty("gloss", out _) || authored.TryGetProperty("definition", out _))
+            throw new ContractParseException(
+                $"'{ConstructName}': give 'senses', or 'gloss' with its optional 'definition', not both.");
+        var senses = SoundSystemIntentParsing.Array(authored, "senses").Select(sense =>
+        {
+            SoundSystemIntentParsing.Object(sense, ConstructName + ".senses", "gloss", "definition");
+            return One(sense);
+        }).ToArray();
+        return senses.Length > 0 ? senses
+            : throw new ContractParseException($"'{ConstructName}': 'senses' must hold at least one sense.");
+    }
+
+    private static LexicalComplexForm? ParseComplexForm(JsonElement authored)
+    {
+        if (!authored.TryGetProperty("components", out _))
+        {
+            foreach (var name in new[] { "complexFormType", "primary", "abstract" })
+                if (authored.TryGetProperty(name, out _))
+                    throw new ContractParseException($"'{ConstructName}': '{name}' needs 'components'.");
+            return null;
+        }
+        var components = SoundSystemIntentParsing.Ids(authored, "components", ordered: true);
+        if (components.Length == 0)
+            throw new ContractParseException($"'{ConstructName}': 'components' must name at least one entry or sense.");
+        if (!authored.TryGetProperty("abstract", out var isAbstract) ||
+            isAbstract.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            throw new ContractParseException($"'{ConstructName}': {AbstractChoice}");
+        return new LexicalComplexForm(components,
+            authored.TryGetProperty("complexFormType", out _) ? SoundSystemIntentParsing.Text(authored, "complexFormType") : null,
+            Optional(authored, "primary"));
     }
 
     internal static LexicalEntryMsa ParseMsa(JsonElement authored, string constructName,
@@ -128,8 +193,8 @@ public static class AuthorLexicalEntryIntentParser
             ? NonEmptyIds(msa, "fromPartsOfSpeech") : null;
         if (fromPartsOfSpeech is not null && kind != LexicalEntryMsaKind.Stem)
             throw new ContractParseException($"'{constructName}': only a stem msa takes 'fromPartsOfSpeech'.");
-        if (inflFeats is not null && kind != LexicalEntryMsaKind.Inflectional)
-            throw new ContractParseException($"'{constructName}': only an inflectional msa takes 'inflFeats'.");
+        if (inflFeats is not null && kind is not (LexicalEntryMsaKind.Inflectional or LexicalEntryMsaKind.Stem))
+            throw new ContractParseException($"'{constructName}': only a stem or inflectional msa takes 'inflFeats'.");
         if (exceptionFeatures is not null && kind != LexicalEntryMsaKind.Stem)
             throw new ContractParseException($"'{constructName}': only a stem msa takes 'exceptionFeatures'.");
         if (toCategory is not null && kind != LexicalEntryMsaKind.Derivational)
@@ -189,8 +254,9 @@ public sealed record NewEntryIds(
 
 /// <summary>
 /// Lowers one <see cref="AuthorLexicalEntryIntent"/> into the Layer-0 operations that make a complete entry:
-/// the entry, its lexeme form, its grammatical info with category and slots or class, and one sense with gloss,
-/// optional definition, and a link to that grammatical info. Every write after a create declares its dependency.
+/// the entry, its lexeme form, its grammatical info with category and slots or class, its senses with gloss,
+/// optional definition and a link to that grammatical info, and for a complex form the link to its components.
+/// Every write after a create declares its dependency.
 /// </summary>
 public static class AuthorLexicalEntryComposer
 {
@@ -253,9 +319,12 @@ public static class AuthorLexicalEntryComposer
             },
         };
         if (withMsa) RequireMsaShape(intent.Msa, ConstructName);
-        var gloss = withSense ? LexicalFormAuthoring.RequireText(intent.Gloss, "gloss", ConstructName) : "";
-        var definition = intent.Definition is null || !withSense
-            ? null : LexicalFormAuthoring.RequireText(intent.Definition, "definition", ConstructName);
+        LexicalSenseText[] senses = !withSense ? [] : new[] { new LexicalSenseText(intent.Gloss, intent.Definition) }
+            .Concat(intent.MoreSenses ?? [])
+            .Select(sense => new LexicalSenseText(
+                LexicalFormAuthoring.RequireText(sense.Gloss, "gloss", ConstructName),
+                sense.Definition is null ? null : LexicalFormAuthoring.RequireText(sense.Definition, "definition", ConstructName)))
+            .ToArray();
         if (formPayload is null)
             LexicalFormAuthoring.RequireWritingSystem(cache, intent.FormWritingSystem, vernacular: true, ConstructName);
         if (withSense)
@@ -278,6 +347,8 @@ public static class AuthorLexicalEntryComposer
                 $"'{ConstructName}': 'fromPartsOfSpeech' applies only to a proclitic, enclitic or clitic entry, not morph type '{morphType.Name.BestAnalysisAlternative.Text}'.",
                 ("morphType", CanonicalId.FromGuid(morphType.Guid).Value));
         var category = withMsa ? RequireMsaReferences(cache, msa, ConstructName) : null!;
+        (IReadOnlyList<CanonicalId> Components, CanonicalId Type, CanonicalId Primary)? link =
+            intent.ComplexForm is { } complexForm ? ResolveLink(cache, complexForm, morphType) : null;
         if (withMsa && withSense && formPayload is null) DuplicateEntryGuard.Require(cache, intent, ids?.Entry.ToGuid());
         var slots = msa.Slots ?? [];
         IReadOnlyList<CanonicalId> environments = intent.Environments is null ? []
@@ -311,7 +382,10 @@ public static class AuthorLexicalEntryComposer
             if (msa.InflFeats is { Count: > 0 } choices)
             {
                 var structure = Mint();
-                var createStructure = Add(MoInflAffMsaInflFeatsOperationKinds.CreateInflFeats, msaId, new { },
+                var createKind = msa.Kind == LexicalEntryMsaKind.Stem
+                    ? MoStemMsaMsFeaturesOperationKinds.CreateMsFeatures
+                    : MoInflAffMsaInflFeatsOperationKinds.CreateInflFeats;
+                var createStructure = Add(createKind, msaId, new { },
                     entityId: structure, dependsOn: afterMsa);
                 foreach (var choice in choices.OrderBy(item => item.Feature.Value, StringComparer.Ordinal))
                 {
@@ -326,30 +400,94 @@ public static class AuthorLexicalEntryComposer
             }
         }
 
+        if (intent.Abstract)
+            Add(MoFormIsAbstractOperationKinds.SetIsAbstract, formId, new { value = true },
+                dependsOn: [new OperationDependency(createForm)]);
+
         if (!withSense) return operations;
-        var senseId = ids?.Sense is { } givenSense ? LexicalFormAuthoring.Normalize(givenSense) : Mint();
-        var createSense = Add(LexEntrySensesOperationKinds.Create, entryId, new { }, entityId: senseId,
-            dependsOn: afterEntry);
-        var afterSense = new[] { new OperationDependency(createSense) };
-        Add(LexicalSenseOperationKinds.SetGloss, senseId, new { ws = intent.AnalysisWritingSystem, text = gloss },
-            dependsOn: afterSense);
-        if (definition is not null)
-            Add(LexSenseDefinitionOperationKinds.SetDefinition, senseId,
-                new { ws = intent.AnalysisWritingSystem, text = definition }, dependsOn: afterSense);
-        Add(LexSenseMorphoSyntaxAnalysisOperationKinds.SetMorphoSyntaxAnalysis, senseId, new { @ref = msaId.Value },
-            dependsOn: [new OperationDependency(createSense), new OperationDependency(createMsa)]);
+        CanonicalId? previous = null;
+        foreach (var sense in senses)
+        {
+            var senseId = previous is null && ids?.Sense is { } givenSense ? LexicalFormAuthoring.Normalize(givenSense) : Mint();
+            var createSense = Add(LexEntrySensesOperationKinds.Create, entryId, new { }, entityId: senseId,
+                dependsOn: afterEntry, placement: previous is { } before ? new Placement(before, null) : null);
+            previous = senseId;
+            var afterSense = new[] { new OperationDependency(createSense) };
+            Add(LexicalSenseOperationKinds.SetGloss, senseId, new { ws = intent.AnalysisWritingSystem, text = sense.Gloss },
+                dependsOn: afterSense);
+            if (sense.Definition is not null)
+                Add(LexSenseDefinitionOperationKinds.SetDefinition, senseId,
+                    new { ws = intent.AnalysisWritingSystem, text = sense.Definition }, dependsOn: afterSense);
+            Add(LexSenseMorphoSyntaxAnalysisOperationKinds.SetMorphoSyntaxAnalysis, senseId, new { @ref = msaId.Value },
+                dependsOn: [new OperationDependency(createSense), new OperationDependency(createMsa)]);
+        }
+        if (link is { } complex)
+            operations.Add(ComplexFormRefComposer.Build(cache,
+                new ComplexFormRefIntent(entryId, complex.Components, [complex.Type], [complex.Primary]),
+                Mint(), Mint(), createEntry));
         return operations;
 
         CanonicalId Add(string kind, CanonicalId target, object after, CanonicalId? entityId = null,
-            IReadOnlyList<OperationDependency>? dependsOn = null)
+            IReadOnlyList<OperationDependency>? dependsOn = null, Placement? placement = null)
         {
             var operationId = Mint();
-            operations.Add(new OperationEnvelope(operationId, kind, entityId: entityId, target: target,
+            operations.Add(new OperationEnvelope(operationId, kind, entityId: entityId, target: target, placement: placement,
                 after: JsonSerializer.SerializeToElement(after), dependsOn: dependsOn, rationale: Rationale));
             return operationId;
         }
     }
 
+
+    // The components, type and primary of a complex form, each checked against the project.
+    private static (IReadOnlyList<CanonicalId> Components, CanonicalId Type, CanonicalId Primary) ResolveLink(
+        LcmCache cache, LexicalComplexForm complexForm, IMoMorphType morphType)
+    {
+        if (morphType.Guid == MoMorphTypeTags.kguidMorphRoot || morphType.Guid == MoMorphTypeTags.kguidMorphBoundRoot)
+            throw new InvalidOperationException(
+                $"'{ConstructName}': a complex form is not a root; use the morph type stem, or bound stem.");
+        var components = complexForm.Components.Select(LexicalFormAuthoring.Normalize).ToArray();
+        var objects = cache.ServiceLocator.ObjectRepository;
+        var entries = components.Select(id =>
+        {
+            objects.TryGetObject(id.ToGuid(), out ICmObject? found);
+            var owner = found is ILexSense sense ? sense.Entry : found as ILexEntry;
+            return owner ?? throw VariantLinkSafety.Refuse(RefusalCodes.VariantInvalidComponent,
+                $"'{ConstructName}': component '{id.Value}' must be an entry or sense.");
+        }).ToArray();
+        CanonicalId primary;
+        if (complexForm.Primary is { } named)
+        {
+            primary = LexicalFormAuthoring.Normalize(named);
+            if (!components.Any(item => item.ToGuid() == primary.ToGuid()))
+                throw VariantLinkSafety.Refuse(RefusalCodes.VariantInvalidComponent,
+                    $"'{ConstructName}': 'primary' must be one of the components.");
+        }
+        else
+        {
+            var stems = components.Where((_, at) => entries[at].LexemeFormOA?.MorphTypeRA is { IsAffixType: false }).ToArray();
+            primary = stems.Length == 1 ? stems[0] : throw VariantLinkSafety.Refuse(RefusalCodes.VariantInvalidComponent,
+                $"'{ConstructName}': {stems.Length} of the components are stems, so name the one the word is listed " +
+                "under in 'primary'.");
+        }
+        return (components, ComplexFormType(cache, complexForm.ComplexFormType), primary);
+    }
+
+    private static CanonicalId ComplexFormType(LcmCache cache, string? named)
+    {
+        var types = cache.LangProject.LexDbOA.ComplexEntryTypesOA?.ReallyReallyAllPossibilities.OfType<ILexEntryType>()
+            .ToArray() ?? [];
+        var id = default(CanonicalId);
+        var byId = named is not null && CanonicalId.TryParse(named, out id);
+        var found = types.Where(type => named is null ? type.Guid == LexEntryTypeTags.kguidLexTypDerivation
+            : byId ? type.Guid == id.ToGuid()
+            : new[] { type.Name.BestAnalysisAlternative.Text, type.Abbreviation.BestAnalysisAlternative.Text }
+                .Contains(named, StringComparer.OrdinalIgnoreCase)).ToArray();
+        if (found.Length == 1) return CanonicalId.FromGuid(found[0].Guid);
+        throw VariantLinkSafety.Refuse(RefusalCodes.VariantInvalidType,
+            $"'{ConstructName}': {found.Length} complex form types match '{named ?? "Derivation"}'; give 'complexFormType' " +
+            "as one of " + string.Join(", ", types.Select(type =>
+                $"'{type.Name.BestAnalysisAlternative.Text}' ({CanonicalId.FromGuid(type.Guid).Value})")) + ".");
+    }
 
     /// <summary>
     /// Checks the categories, slots and stem class a grammatical info names exist and fit each other, and returns the
@@ -465,8 +603,8 @@ public static class AuthorLexicalEntryComposer
             throw new InvalidOperationException($"'{construct}': only a stem msa takes 'exceptionFeatures'.");
         if (msa.FromPartsOfSpeech is not null && msa.Kind != LexicalEntryMsaKind.Stem)
             throw new InvalidOperationException($"'{construct}': only a stem msa takes 'fromPartsOfSpeech'.");
-        if (msa.InflFeats is not null && msa.Kind != LexicalEntryMsaKind.Inflectional)
-            throw new InvalidOperationException($"'{construct}': only an inflectional msa takes 'inflFeats'.");
+        if (msa.InflFeats is not null && msa.Kind is not (LexicalEntryMsaKind.Inflectional or LexicalEntryMsaKind.Stem))
+            throw new InvalidOperationException($"'{construct}': only a stem or inflectional msa takes 'inflFeats'.");
     }
 
     internal static string MsaClass(LexicalEntryMsaKind kind) => kind switch
