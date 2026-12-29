@@ -104,33 +104,6 @@ public sealed class GdrExampleEvidenceRepositoryTests : IDisposable
     }
 
     [Fact]
-    public void OnlyPassedHypothesesWithAGdrLinkAreListed()
-    {
-        var project = Path.Combine(_root, "evidence.fwdata");
-        string Add(string change)
-        {
-            var outcome = HypothesisCommands.Add(new AddHypothesisRequest(project, "1.0", new HypothesisDraft(
-                "Final vowel drops.", "environment", change, "none-found", Environment: "_ an",
-                Predictions: [.. Enumerable.Range(0, 25).Select(i => $"form{i}")],
-                Questions: [new HypothesisQuestionDraft("Is kata a word?", "yes")])));
-            Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
-            return outcome.Value!.Hypothesis.HypothesisId;
-        }
-
-        var passed = Add("a>0");
-        var proposed = Add("e>0");
-        foreach (var id in new[] { passed, proposed })
-            Assert.True(HypothesisCommands.Link(new LinkHypothesisRequest(project, "1.0", id, [], "GDR-8", "Analysis", null)).Succeeded);
-        Assert.True(HypothesisCommands.RecordTest(new RecordHypothesisTestRequest(project, "1.0", passed,
-            new HypothesisTestResult("PASS", 25, 60, new Dictionary<string, int> { ["l"] = 20 }, TrialAttestedLosses: 0)), TestActors.Person).Succeeded);
-        Assert.True(HypothesisCommands.Decide(new DecideHypothesisRequest(project, "1.0", passed, "passed", "Held.", null, null)).Succeeded);
-
-        var links = new HypothesisRepository(_database).PassedGdrLinks();
-
-        Assert.Equal([(passed, "GDR-8", (string?)"Analysis")], links);
-    }
-
-    [Fact]
     public void AnAssessmentOnABaseAnswersItsChangedAndItsInheritedWords()
     {
         Assessment("base", "2026-11-01T00:00:00Z",

@@ -29,24 +29,17 @@ public static class QuerySchema
         ["trial"] = "The Trial id the rows must come from; only the latest Trial has query rows.",
         ["fold"] = "Fold set of the fold column: comma-separated nfc, case, iy~y, o~u, e~i, c~k, from>to or project.",
         ["distinct"] = "A column of which a group needs two different values.",
-        ["score"] = "Scorers run over the whole selected universe: tolerance, reliability, control, split, size.",
-        ["unit"] = "The unit stem scorers count.",
-        ["evidence"] = "Return the one-screen evidence composite for the grouping where or members names.",
-        ["members"] = "Row ids that are the deviants of split and size, or the grouping of evidence.",
-        ["exceptions"] = "Predicates that mark a universe row an exception for tolerance; all must hold.",
-        ["context"] = "Predicates naming the context size weighs; all must hold.",
-        ["change"] = "A hypothesised boundary change over the stems source.",
         ["segmentTest"] = "How phon and env test a segment: engine (the default) is rule application's own test, so a literal matches every segment with its feature bundle and a [class] matches the union of its members' features, and the spans are a superset of what a rule rewrites (positions it leaves unchanged and overlapping spans included); identity is exact, a literal naming one segment and a [class] its members. Environment sides are exact under both. Every phon and env result reports the mode it used.",
     };
 
     private static readonly Dictionary<string, (int Min, int Max)> Ranges = new(StringComparer.Ordinal)
     {
-        ["limit"] = (1, int.MaxValue), ["minCount"] = (1, int.MaxValue), ["examples"] = (0, 1000), ["controls"] = (1, 9),
+        ["limit"] = (1, int.MaxValue), ["minCount"] = (1, int.MaxValue), ["examples"] = (0, 1000),
     };
 
     private static readonly Dictionary<string, string[]> Enums = new(StringComparer.Ordinal)
     {
-        ["from"] = [.. QuerySources.All], ["sides"] = ["both"], ["unit"] = ["msa", "stem"], ["at"] = ["final", "initial"],
+        ["from"] = [.. QuerySources.All], ["sides"] = ["both"],
         ["dir"] = ["asc", "desc"], ["segmentTest"] = [.. PhonSegmentTest.All],
     };
 
@@ -118,7 +111,6 @@ public static class QuerySchema
         if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IReadOnlyList<>))
         {
             var item = type.GetGenericArguments()[0];
-            if (item == typeof(QueryField)) return new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["$ref"] = "#/$defs/field" } };
             return new JsonObject { ["type"] = "array", ["items"] = Shape(item, name) };
         }
         if (type == typeof(QuerySortKey))
@@ -133,25 +125,7 @@ public static class QuerySchema
                     ["dir"] = new JsonObject { ["enum"] = new JsonArray("asc", "desc"), ["default"] = "asc" },
                 },
             };
-        return Record(type);
-    }
-
-    // The change object's parameters are its properties; a gained, at or controls left out take their defaults.
-    private static JsonObject Record(Type type)
-    {
-        var properties = new JsonObject();
-        foreach (var parameter in type.GetConstructors().Single().GetParameters())
-        {
-            var name = CamelCase(parameter.Name!);
-            properties[name] = Describe(parameter.ParameterType, name);
-        }
-        return new JsonObject
-        {
-            ["type"] = "object",
-            ["additionalProperties"] = false,
-            ["required"] = new JsonArray("dropped", "affixes", "wordSets"),
-            ["properties"] = properties,
-        };
+        throw new ArgumentException($"The query schema has no shape for {type}.");
     }
 
     private static JsonObject Definitions()

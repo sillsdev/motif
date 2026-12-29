@@ -16,8 +16,6 @@ public static partial class RefusalCodes
     public const string QueryTooManyGroups = "query.too-many-groups";
     /// <summary>The query asks about a value the Trial facts did not measure.</summary>
     public const string QueryNotMeasured = "query.not-measured";
-    /// <summary>A scorer was asked to count in a unit its hits or exceptions are not in.</summary>
-    public const string QueryMixedUnits = "query.mixed-units";
     /// <summary>A query's op does not fit the type of the column it names, such as a numeric comparison on text.</summary>
     public const string QueryOpTypeMismatch = "query.op-type-mismatch";
     /// <summary>A query uses a kind the schema reserves for a later release, or a realizes tier that is not built yet.</summary>
@@ -131,7 +129,6 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.QueryRealizesGrammarUnavailable, FailureReason.Refused),
         Spec(RefusalCodes.QueryRealizesNeedsIdentity, FailureReason.InvalidArgument),
         Spec(RefusalCodes.QueryDocumentInvalid, FailureReason.InvalidArgument),
-        Spec(RefusalCodes.QueryMixedUnits, FailureReason.InvalidArgument),
         Spec(RefusalCodes.QueryNoTrialRows, FailureReason.NotFound),
         Spec(RefusalCodes.QueryTrialBaselineMoved, FailureReason.Refused),
         Spec(RefusalCodes.QueryStateUnavailable, FailureReason.Refused),

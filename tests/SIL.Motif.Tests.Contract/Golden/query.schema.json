@@ -30,11 +30,7 @@
       "description": "The row filter; omit to select every row."
     },
     "at": {
-      "type": "string",
-      "enum": [
-        "final",
-        "initial"
-      ]
+      "type": "string"
     },
     "vs": {
       "type": "string"
@@ -101,106 +97,6 @@
     "distinct": {
       "type": "string",
       "description": "A column of which a group needs two different values."
-    },
-    "score": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      },
-      "description": "Scorers run over the whole selected universe: tolerance, reliability, control, split, size."
-    },
-    "unit": {
-      "type": "string",
-      "enum": [
-        "msa",
-        "stem"
-      ],
-      "description": "The unit stem scorers count."
-    },
-    "evidence": {
-      "type": "boolean",
-      "description": "Return the one-screen evidence composite for the grouping where or members names."
-    },
-    "members": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      },
-      "description": "Row ids that are the deviants of split and size, or the grouping of evidence."
-    },
-    "exceptions": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/field"
-      },
-      "description": "Predicates that mark a universe row an exception for tolerance; all must hold."
-    },
-    "context": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/field"
-      },
-      "description": "Predicates naming the context size weighs; all must hold."
-    },
-    "change": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "dropped",
-        "affixes",
-        "wordSets"
-      ],
-      "properties": {
-        "dropped": {
-          "type": "string"
-        },
-        "gained": {
-          "type": "string"
-        },
-        "at": {
-          "type": "string",
-          "enum": [
-            "final",
-            "initial"
-          ]
-        },
-        "affixes": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "wordSets": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "discovery": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "heldOut": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "controls": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 9
-        },
-        "controlLetters": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        }
-      },
-      "description": "A hypothesised boundary change over the stems source."
     },
     "segmentTest": {
       "type": "string",

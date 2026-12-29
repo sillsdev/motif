@@ -1,18 +1,11 @@
 using System.Text.Json;
-using SIL.Motif.Contract.Parsimony.RuleAttempts;
+using SIL.Motif.Contract.Parsimony.SameShapes;
 using Xunit;
 
-namespace SIL.Motif.Tests.Contract.Parsimony.RuleAttempts;
+namespace SIL.Motif.Tests.Contract.Parsimony.SameShapes;
 
-public sealed class RuleAttemptCheckTests
+public sealed class SameShapeGroupTests
 {
-    private sealed class MemoryLedger : IRuleAttemptLedger
-    {
-        private readonly Dictionary<string, RuleAttempt> _byShape = [];
-        public void Record(RuleAttempt attempt) => _byShape[attempt.ShapeKey] = attempt;
-        public RuleAttempt? Find(string shapeKey) => _byShape.GetValueOrDefault(shapeKey);
-    }
-
     private static AddedObjectShape Variant(string id, string main, string variant, string type = "free",
         string[]? env = null, string[]? feat = null) =>
         new(id, type, env ?? ["env1"], feat ?? [], StringCorrespondence.Of(main, variant));
@@ -30,12 +23,10 @@ public sealed class RuleAttemptCheckTests
         Assert.Equal(key, StringCorrespondence.Of(main, variant).Key);
 
     [Fact]
-    public void FourOfOneShapeNeedNoAttemptAndFiveDo()
+    public void FourOfOneShapeAreNoGroupAndFiveAre()
     {
-        Assert.Empty(RuleAttemptCheck.Evaluate(FinalVowelLoss(4), new MemoryLedger()));
-        var finding = Assert.Single(RuleAttemptCheck.Evaluate(FinalVowelLoss(5), new MemoryLedger()));
-        Assert.True(finding.Hold);
-        Assert.Equal(5, finding.Group.Count);
+        Assert.Empty(SameShapeGroups.Find(FinalVowelLoss(4)));
+        Assert.Equal(5, Assert.Single(SameShapeGroups.Find(FinalVowelLoss(5))).Count);
     }
 
     [Fact]
@@ -45,30 +36,7 @@ public sealed class RuleAttemptCheckTests
         mixed.AddRange(Enumerable.Range(0, 3).Select(i => Variant($"e{i}", "bata", "bat-", env: ["env2"])));
         mixed.AddRange(Enumerable.Range(0, 3).Select(i => Variant($"f{i}", "bata", "bat-", feat: ["f1"])));
         mixed.AddRange(Enumerable.Range(0, 3).Select(i => Variant($"t{i}", "bata", "bat-", type: "spelling")));
-        Assert.Empty(RuleAttemptCheck.Evaluate(mixed, new MemoryLedger()));
-    }
-
-    [Fact]
-    public void ACompleteRecordedAttemptReleasesTheHold()
-    {
-        var ledger = new MemoryLedger();
-        var key = FinalVowelLoss(5)[0].Key;
-        ledger.Record(new RuleAttempt(key, "a drops word-finally", "64 last-reading losses", "attested losses"));
-        Assert.False(Assert.Single(RuleAttemptCheck.Evaluate(FinalVowelLoss(5), ledger)).Hold);
-    }
-
-    [Fact]
-    public void AnIncompleteAttemptStillHolds()
-    {
-        var ledger = new MemoryLedger();
-        ledger.Record(new RuleAttempt(FinalVowelLoss(5)[0].Key, "a drops", " ", "attested losses"));
-        Assert.True(Assert.Single(RuleAttemptCheck.Evaluate(FinalVowelLoss(5), ledger)).Hold);
-    }
-
-    [Fact]
-    public void WithNoRecordedAttemptEveryLargeGroupHolds()
-    {
-        Assert.True(Assert.Single(RuleAttemptCheck.Evaluate(FinalVowelLoss(6), NoAttempts.Instance)).Hold);
+        Assert.Empty(SameShapeGroups.Find(mixed));
     }
 
     [Fact]

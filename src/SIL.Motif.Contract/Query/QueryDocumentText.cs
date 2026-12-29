@@ -11,9 +11,6 @@ public static class QueryDocumentText
     /// <summary>Writes the canonical run line of a document; <see cref="TryParse"/> reads it back to the same document.</summary>
     public static string Print(QueryDocument document)
     {
-        if (document.Members is not null || document.Score is not null || document.Unit is not null || document.Evidence ||
-            document.Exceptions is not null || document.Context is not null || document.Change is not null)
-            throw QueryRefusalException.DocumentInvalid("A document with scorer fields belongs to hypothesis test --file and has no query text form.", "change");
         QueryDocumentJson.RejectReserved(document.Where);
         var parts = new List<string> { "motif", "query" };
         parts.Add(document.From);

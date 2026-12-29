@@ -104,19 +104,8 @@ public sealed class FormsQueryArgvTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
-    [Theory]
-    [InlineData("query", "evidence", "forms", "--project", "unused.fwdata")]
-    [InlineData("query", "saved", "P-msa-no-category", "--project", "unused.fwdata")]
-    public async Task ScorerFlagsEvidenceAndSavedAreRefusedNamingTheHypothesisTestDocument(params string[] args)
-    {
-        var result = await CliInProcess.RunAsync(MachineScope.UniqueScratch(""), null, false, args);
-        var text = result.Output + result.Error;
-        Assert.NotEqual(0, result.ExitCode);
-        Assert.Contains("hypothesis test", text, StringComparison.Ordinal);
-    }
-
     [Fact]
-    public async Task ScorerFlagsAreUnknownFlagsOfQueryForms()
+    public async Task AnUnknownFlagOfQueryFormsIsRefused()
     {
         var result = await CliInProcess.RunAsync(MachineScope.UniqueScratch(""), null, false,
             "query", "forms", "--project", "unused.fwdata", "--score", "size", "--json");

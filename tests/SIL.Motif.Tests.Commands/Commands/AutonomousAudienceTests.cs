@@ -64,31 +64,6 @@ public sealed class AutonomousAudienceTests
     }
 
     [Theory]
-    [InlineData("hypothesis add")]
-    [InlineData("hypothesis test")]
-    [InlineData("hypothesis decide")]
-    [InlineData("hypothesis link")]
-    [InlineData("hypothesis grade")]
-    [InlineData("hypothesis answer")]
-    public void TheHypothesisLedgerWritersAreReleasedAgentTools(string name)
-    {
-        var command = Command(name);
-        Assert.Equal(CommandSurface.Released, command.Surface);
-        Assert.True(command.IsAgentTool);
-    }
-
-    [Theory]
-    [InlineData("hypothesis neighbours")]
-    [InlineData("hypothesis report")]
-    [InlineData("list hypotheses")]
-    public void TheHypothesisLedgerReadsAreReleasedAgentTools(string name)
-    {
-        var command = Command(name);
-        Assert.Equal(CommandSurface.Released, command.Surface);
-        Assert.True(command.IsAgentTool);
-    }
-
-    [Theory]
     [InlineData("reopen --proposal")]
     [InlineData("project create")]
     [InlineData("promote-gloss")]

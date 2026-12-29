@@ -616,9 +616,10 @@ public sealed record ReviewSummary(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ParseCostSummary? ParseCost { get; init; }
 
-    /// <summary>The same-shape rule-attempt check over the variants the Proposal adds; absent from older reports.</summary>
+    /// <summary>The same-shape groups among the variants the Proposal adds; absent from older reports.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public RuleAttemptSummary? RuleAttempts { get; init; }
+    [JsonPropertyName("ruleAttempts")]
+    public SameShapeSummary? SameShapes { get; init; }
 
     /// <summary>
     /// PanGloss's shadowed alternates in the post-Proposal grammar, definite and maybe; absent when the grammar check did not

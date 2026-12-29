@@ -42,18 +42,12 @@ public static class QueryRunLine
 
     private static Dictionary<string, string> BuildMoved()
     {
-        const string scorer = "is no longer a flag of query: the scorer is a member of the document hypothesis test --file reads.";
         var moved = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["as-of"] = "is now --at: the grammar state to read (baseline, a Proposal id, trial:<jobId>).",
             ["sides"] = "is now --vs baseline, with a Proposal as --at.",
             ["trial"] = "is now --at trial:<jobId>.",
-            ["test-result"] = scorer,
-            ["members"] = scorer,
         };
-        foreach (var name in new[] { "change", "affixes", "wordset", "discovery", "heldout", "score", "exception", "unit", "controls",
-                     "control-letters", "context" })
-            moved[name] = scorer;
         return moved;
     }
 
@@ -142,12 +136,6 @@ public static class QueryRunLine
         parsed = null;
         if (!TryRepeated(tokens, "where", out var wheres, out refusal)) return false;
         var source = positionals.FirstOrDefault();
-        if (positionals.FirstOrDefault() is "saved" or "evidence")
-        {
-            refusal = Retired($"query {positionals[0]} is no longer a form of query: it is a member of the document hypothesis test --file reads.",
-                DocumentNext, ("positionals", string.Join(" ", positionals)));
-            return false;
-        }
         if (!(positionals.Count == 1 && positionals[0] is QuerySources.Forms or QuerySources.Wordforms))
         {
             refusal = Invalid("A query names a source: forms or wordforms; entries, msas, senses, objects and uses are read by motif query <subject>.",
@@ -158,7 +146,7 @@ public static class QueryRunLine
             if (!QueryFlags.Contains(name))
             {
                 refusal = Moved.TryGetValue(name, out var moved)
-                    ? Retired($"--{name} {moved}", name is "as-of" or "sides" or "trial" ? "motif query forms --at <state> [--vs baseline]" : DocumentNext, ("flag", name))
+                    ? Retired($"--{name} {moved}", "motif query forms --at <state> [--vs baseline]", ("flag", name))
                     : Invalid("This query does not take that flag.", ("flag", name));
                 return false;
             }
@@ -199,8 +187,8 @@ public static class QueryRunLine
         if (!TryState(flags, "at", FormsAtKinds, out refusal) || !TryState(flags, "vs", FormsVsKinds, out refusal))
             return false;
         var record = new QueryRecord(source!, selectors, List(flags, "group"), minCount, examples, flags.ContainsKey("ids"),
-            flags.ContainsKey("raw-letters"), flags.GetValueOrDefault("fold"), flags.GetValueOrDefault("distinct"), null, null, null, null,
-            null, null, false, flags.GetValueOrDefault("at"), flags.GetValueOrDefault("vs"), flags.GetValueOrDefault("sort"), filter, limit,
+            flags.ContainsKey("raw-letters"), flags.GetValueOrDefault("fold"), flags.GetValueOrDefault("distinct"),
+            flags.GetValueOrDefault("at"), flags.GetValueOrDefault("vs"), flags.GetValueOrDefault("sort"), filter, limit,
             segmentTest);
         parsed = new QueryArguments(record, flags.GetValueOrDefault("project"), flags.ContainsKey("json"));
         return true;
@@ -431,8 +419,6 @@ public static class QueryRunLine
         return !flags.TryGetValue(name, out var text) ||
                QueryState.TryParse(name, text, allowed, "motif query forms --at baseline", out _, out refusal);
     }
-
-    private const string DocumentNext = "motif hypothesis test <id> --file <document.json>";
 
     private static Refusal Retired(string message, string next, params (string Key, string Value)[] facts) =>
         new(RefusalCodes.QueryInvalid, FailureReason.InvalidArgument, message, Facts([.. facts, ("next", next)]));

@@ -74,7 +74,6 @@ public sealed class QueryAsOfArgvTests(PristineProjectFixture pristine) : IDispo
     [InlineData("--as-of", "baseline")]
     [InlineData("--sides", "both")]
     [InlineData("--trial", "J1")]
-    [InlineData("--change", "d>r")]
     public async Task ARemovedFlagIsRefusedNamingWhatItBecame(string flag, string value)
     {
         var result = await Run(flag, value, "--json");

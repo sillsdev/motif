@@ -12,14 +12,12 @@ restrict on speaker-rejected forms. A list is allowed only when a FAIL is on rec
 is lexical (TAKESMU case in [hypothesis-record.md](hypothesis-record.md)). Done when the encoding follows the
 verdict, the count of tagged objects is stated against the alternatives, and any limitation is recorded.
 
-## 7. Guide and ledger
+## 7. Guide and record
 
 Follow [guide-sync.md](guide-sync.md): every rule or affix process the Proposal touches has its Guide section changed
 in the same Proposal (`motif_guide_edit(project: "<p>.fwdata", id: "<section-id>", markdown: "<section>", draft: "<d>")`), with live examples. Read
-[black-guidance.md](black-guidance.md) first. Then `motif_hypothesis_link(hypothesis_id: "<H-n>", project: "<p>.fwdata", proposal_ids: ["<id>"], guide_id: "<section-id>",
-guide_section: "<text>")` and `motif_hypothesis_decide(hypothesis_id: "<H-n>", project: "<p>.fwdata", status: "passed" or "failed",
-decision: "<text>")`. The Guide
-and the decision name the rung chosen, the rungs tried and why a lower rung did not do.
+[black-guidance.md](black-guidance.md) first. Put the record and its verdict in the Proposal's Rationale
+(`motif_set_rationale`, full). The Guide and the Rationale name the rung chosen, the rungs tried and why a lower rung did not do.
 
 **Spelling calls.** A form the grammar should parse in more than one spelling: a variant entry with a Variant
 Type (*corona*/*korona*: Spelling Variant), an allomorph or a phonological rule when the variation is regular

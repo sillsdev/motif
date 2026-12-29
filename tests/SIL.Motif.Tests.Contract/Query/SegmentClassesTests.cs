@@ -93,67 +93,6 @@ public sealed class SegmentClassesTests
         Assert.Equal(["1"], second.Get("syllables"));
     }
 
-    [Fact]
-    public void PickControlsPrefersSmallestDeclaredNaturalClassAndHandlesNonBmpRunes()
-    {
-        var cyrillic = new SegmentClasses(
-            vowels: ["а", "е", "и", "о", "у"],
-            consonants: ["б", "в", "г", "д", "к", "л", "м", "н", "п", "р", "с", "т"],
-            groups:
-            [
-                ["д", "т"],
-                ["б", "п", "д", "т", "г", "к"],
-                ["б", "в", "г", "д", "к", "л", "м", "н", "п", "р", "с", "т"],
-            ]);
-        var picks = cyrillic.PickControls("т", "д", 4, ["бака", "бака", "бака", "пата", "сала", "дара", "гама"]);
-        // {д, т} excludes dropped т and gained д, so {б, п, д, т, г, к} wins; frequency then ordinal order.
-        Assert.Equal(["б", "к", "г", "п"], picks);
-
-        // Greek vowel control picks Greek vowels, never Latin letters.
-        var greek = new SegmentClasses(vowels: ["α", "ε", "ι", "ο"]);
-        var vowelPicks = greek.PickControls("α", "ε", 3, ["αλα", "ιλι", "ολο", "ολο", "σπτ"]);
-        Assert.All(vowelPicks, pick => Assert.Contains(pick, greek.Vowels));
-        Assert.DoesNotContain("α", vowelPicks);
-        Assert.DoesNotContain("ε", vowelPicks);
-
-        // Non-BMP Deseret letters are counted as whole scalar values.
-        const string v1 = "\U00010400";
-        const string v2 = "\U00010401";
-        const string c1 = "\U00010412";
-        const string c2 = "\U00010413";
-        const string c3 = "\U00010414";
-        var deseret = new SegmentClasses(vowels: [v1, v2], consonants: [c1, c2, c3]);
-        var nonBmpPicks = deseret.PickControls(c1, c2, 2, [c3 + v1 + c3, c2 + v2]);
-        Assert.Equal([c3], nonBmpPicks);
-    }
-
-    [Fact]
-    public void RunHypothesisUsesProjectSegmentClassesForControlsAndShape()
-    {
-        var greek = new SegmentClasses(
-            vowels: ["α", "ε", "η", "ι", "ο", "υ", "ω"],
-            consonants: ["δ", "θ", "λ", "μ", "ν", "π", "ρ", "σ", "τ"],
-            groups: [["δ", "ρ", "λ"]]);
-        QueryRow[] stems =
-        [
-            new("m1", [["σαδ"], ["e1"], ["V"], [], ["go"], ["1"], ["0"]]),
-            new("m2", [["παδ"], ["e2"], ["V"], [], ["go"], ["1"], ["0"]]),
-        ];
-        var change = new QueryHypothesis("δ", "ρ", "final", ["αν"], [], ["disc"], ["held"], Controls: 2);
-        var inputs = new QueryHypothesisInputs([], ["παδαν"], ["σαραν", "παραν", "σαλαν", "σαναν", "σαναν"], [], null, Classes: greek);
-        var result = FormQuery.RunHypothesis(
-            new QueryRecord(QuerySources.Stems, [new("shape", "is", "CVC")], [], Change: change, Score: ["control"], Examples: 0),
-            stems, [], inputs);
-
-        var score = Assert.Single(result.Scores!);
-        Assert.Equal(2, score.Counts["stems"]);
-        Assert.Equal(2, score.Counts["rule_hits"]);
-        // λ shares the smallest class {δ, ρ, λ}; ν is the most frequent other consonant.
-        Assert.Equal(["λ", "ν"], score.Controls!.Keys.Order(StringComparer.Ordinal).ToArray());
-        Assert.Equal(1, score.Controls["λ"]);
-        Assert.Equal(1, score.Controls["ν"]);
-    }
-
     [Theory]
     [InlineData("a", true)]
     [InlineData("ɑ", true)]

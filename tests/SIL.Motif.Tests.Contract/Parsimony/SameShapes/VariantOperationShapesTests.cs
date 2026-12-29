@@ -1,10 +1,10 @@
 using System.Text.Json;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
-using SIL.Motif.Contract.Parsimony.RuleAttempts;
+using SIL.Motif.Contract.Parsimony.SameShapes;
 using Xunit;
 
-namespace SIL.Motif.Tests.Contract.Parsimony.RuleAttempts;
+namespace SIL.Motif.Tests.Contract.Parsimony.SameShapes;
 
 public sealed class VariantOperationShapesTests
 {
@@ -35,8 +35,7 @@ public sealed class VariantOperationShapesTests
         var shapes = VariantOperationShapes.FromOperations(ops, id => mains.GetValueOrDefault(id));
         Assert.Equal(5, shapes.Count);
         Assert.All(shapes, s => Assert.Equal([env.CanonicalSuffix], s.EnvironmentIds));
-        var finding = Assert.Single(RuleAttemptCheck.Evaluate(shapes, NoAttempts.Instance));
-        Assert.Equal(5, finding.Group.Count);
+        Assert.Equal(5, Assert.Single(SameShapeGroups.Find(shapes)).Count);
     }
 
     [Fact]

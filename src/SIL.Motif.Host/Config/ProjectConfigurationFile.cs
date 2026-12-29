@@ -197,7 +197,8 @@ public static class ProjectConfigurationFile
                     blockOn = ParseStringArray(path, lineNumber, key, rawValue);
                     foreach (var id in blockOn.Where(id => !BlockingPolicy.BlockCapable.Contains(id)))
                         throw Malformed(path, lineNumber,
-                            $"'{id}' cannot block; block-on accepts {string.Join(", ", BlockingPolicy.BlockCapable)}");
+                            $"'{id}' cannot block; remove it from block-on under [parsimony]. " +
+                            $"block-on accepts {string.Join(", ", BlockingPolicy.BlockCapable)}");
                     break;
                 case ReviewTable:
                     if (key is not ("id" or "name" or "role" or "selection" or "manifest"))

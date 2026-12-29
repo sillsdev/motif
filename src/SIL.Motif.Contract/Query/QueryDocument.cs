@@ -12,20 +12,6 @@ namespace SIL.Motif.Contract.Query;
 /// <param name="Descending">Whether the key sorts high to low.</param>
 public sealed record QuerySortKey(string Field, bool Descending);
 
-/// <summary>A hypothesised change, as a document carries it.</summary>
-/// <param name="Dropped">The letters the stem edge has today.</param>
-/// <param name="Gained">The letters the hypothesis puts there; may be empty.</param>
-/// <param name="At"><c>final</c> or <c>initial</c>.</param>
-/// <param name="Affixes">Affixes the change fires before or after, without hyphens.</param>
-/// <param name="WordSets">Attested word set ids the evidence looks forms up in.</param>
-/// <param name="Discovery">Word sets the hypothesis was mined from.</param>
-/// <param name="HeldOut">Held-out word sets.</param>
-/// <param name="Controls">Control letters tried, 1 to 9.</param>
-/// <param name="ControlLetters">Control letters to use instead of the chosen ones.</param>
-public sealed record QueryChangeDocument(string Dropped, string Gained, string At, IReadOnlyList<string> Affixes,
-    IReadOnlyList<string> WordSets, IReadOnlyList<string>? Discovery, IReadOnlyList<string>? HeldOut, int Controls,
-    IReadOnlyList<string>? ControlLetters);
-
 /// <summary>A <c>motif.query.v2</c> query: the canonical form every text and builder view is a rendering of.</summary>
 public sealed record QueryDocument
 {
@@ -58,20 +44,6 @@ public sealed record QueryDocument
     public string? Fold { get; init; }
     /// <summary>A column of which a group needs two different values.</summary>
     public string? Distinct { get; init; }
-    /// <summary>The scorers run over the whole selected universe.</summary>
-    public IReadOnlyList<string>? Score { get; init; }
-    /// <summary>The unit stem scorers count: <c>msa</c> or <c>stem</c>.</summary>
-    public string? Unit { get; init; }
-    /// <summary>Whether to return the one-screen evidence composite.</summary>
-    public bool Evidence { get; init; }
-    /// <summary>Row ids that are the deviants of split and size, or the grouping of evidence.</summary>
-    public IReadOnlyList<string>? Members { get; init; }
-    /// <summary>Predicates that mark a universe row an exception for tolerance; all must hold.</summary>
-    public IReadOnlyList<QueryField>? Exceptions { get; init; }
-    /// <summary>Predicates naming the context size weighs; all must hold.</summary>
-    public IReadOnlyList<QueryField>? Context { get; init; }
-    /// <summary>A hypothesised change over the stems source.</summary>
-    public QueryChangeDocument? Change { get; init; }
     /// <summary>How <c>phon</c> and <c>env</c> test a segment: <c>engine</c> (the default) or <c>identity</c>; null is the default.</summary>
     public string? SegmentTest { get; init; }
 
@@ -93,15 +65,11 @@ public sealed record QueryDocument
     }
 
     /// <summary>Reads a document from a JSON object a caller already parsed, with the same refusals as <see cref="TryParse(string, out QueryDocument?, out Refusal?)"/>.</summary>
-    public static bool TryParse(JsonObject node, [NotNullWhen(true)] out QueryDocument? document, [NotNullWhen(false)] out Refusal? refusal) =>
-        TryParse(node, false, out document, out refusal);
-
-    /// <summary>Reads a document that may carry the hypothesis scorers; only a hypothesis test document does.</summary>
-    public static bool TryParse(JsonObject node, bool scorers, [NotNullWhen(true)] out QueryDocument? document, [NotNullWhen(false)] out Refusal? refusal)
+    public static bool TryParse(JsonObject node, [NotNullWhen(true)] out QueryDocument? document, [NotNullWhen(false)] out Refusal? refusal)
     {
         try
         {
-            document = QueryDocumentJson.ReadObject(node, scorers);
+            document = QueryDocumentJson.ReadObject(node);
             refusal = null;
             return true;
         }
@@ -131,15 +99,7 @@ public sealed record QueryDocument
         if (Sort is { Count: > 1 })
             throw QueryRefusalException.DocumentInvalid("The engine sorts by one key; give one entry in sort.", "sort");
         var sort = Sort is { Count: 1 } ? Sort[0].Field + (Sort[0].Descending ? ":desc" : "") : null;
-        static List<QueryCondition> Conditions(IReadOnlyList<QueryField>? fields, string path) => [.. (fields ?? []).Select(field =>
-            QueryExprTools.ToCondition(field) ?? throw QueryRefusalException.DocumentInvalid(
-                "This list takes only eq, ne, in, has, lt, gt and contains predicates.", path))];
-        var exceptions = Conditions(Exceptions, "exceptions");
-        var context = Conditions(Context, "context");
-        QueryHypothesis? hypothesis = Change is null ? null : new QueryHypothesis(Change.Dropped, Change.Gained, Change.At, Change.Affixes,
-            Change.WordSets, Change.Discovery, Change.HeldOut, Change.Controls, Change.ControlLetters);
-        return new QueryRecord(From, where, Group, MinCount ?? 1, Examples ?? 5, Ids, RawLetters, Fold, Distinct, hypothesis,
-            Score, exceptions.Count == 0 ? null : exceptions, Unit, Members, context.Count == 0 ? null : context, Evidence, asOf,
+        return new QueryRecord(From, where, Group, MinCount ?? 1, Examples ?? 5, Ids, RawLetters, Fold, Distinct, asOf,
             Vs, sort, filter, Limit, SegmentTest);
     }
 }
@@ -152,26 +112,20 @@ internal static class QueryDocumentJson
         "fold", "distinct", "segmentTest",
     ];
 
-    private static readonly string[] ScorerNames =
-        ["score", "unit", "evidence", "members", "exceptions", "context", "change"];
-
     private static readonly string[] RetiredNames = ["side", "sides", "trial", "as_of", "asOf", "as-of"];
 
-    private static readonly string[] ChangeNames =
-        ["dropped", "gained", "at", "affixes", "wordSets", "discovery", "heldOut", "controls", "controlLetters"];
-
-    public static QueryDocument Read(string json, bool scorers = false)
+    public static QueryDocument Read(string json)
     {
         JsonObject root;
         try { root = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { AllowTrailingCommas = false }) as JsonObject
             ?? throw QueryRefusalException.DocumentInvalid("A query is one JSON object."); }
         catch (JsonException error) { throw QueryRefusalException.DocumentInvalid("The query is not valid JSON: " + error.Message); }
-        return ReadObject(root, scorers);
+        return ReadObject(root);
     }
 
-    public static QueryDocument ReadObject(JsonObject root, bool scorers = false)
+    public static QueryDocument ReadObject(JsonObject root)
     {
-        Known(root, scorers ? [.. Names, .. ScorerNames] : Names, "");
+        Known(root, Names, "");
         if (!root.TryGetPropertyValue("version", out var version) || version?.GetValueKind() != JsonValueKind.String ||
             version.GetValue<string>() != QueryDocument.Version)
             throw QueryRefusalException.DocumentInvalid($"A query's version is \"{QueryDocument.Version}\".", "version");
@@ -195,18 +149,6 @@ internal static class QueryDocumentJson
                 sort.Add(new QuerySortKey(Text(key, "field", path) ?? throw QueryRefusalException.DocumentInvalid("A sort key needs a field.", path), dir == "desc"));
             }
         }
-        QueryChangeDocument? change = null;
-        if (root.TryGetPropertyValue("change", out var changeNode) && changeNode is not null)
-        {
-            if (changeNode is not JsonObject changeObject) throw QueryRefusalException.DocumentInvalid("change is an object.", "change");
-            Known(changeObject, ChangeNames, "change");
-            change = new QueryChangeDocument(Text(changeObject, "dropped", "change") ?? throw Missing("change", "dropped"),
-                Text(changeObject, "gained", "change") ?? "", Text(changeObject, "at", "change") ?? "final",
-                Strings(changeObject, "affixes", "change") ?? throw Missing("change", "affixes"),
-                Strings(changeObject, "wordSets", "change") ?? throw Missing("change", "wordSets"),
-                Strings(changeObject, "discovery", "change"), Strings(changeObject, "heldOut", "change"),
-                Integer(changeObject, "controls", "change", 1, 9) ?? 5, Strings(changeObject, "controlLetters", "change"));
-        }
         return new QueryDocument
         {
             From = from,
@@ -222,13 +164,6 @@ internal static class QueryDocumentJson
             RawLetters = Bool(root, "rawLetters"),
             Fold = Text(root, "fold"),
             Distinct = Text(root, "distinct"),
-            Score = Strings(root, "score", ""),
-            Unit = Text(root, "unit"),
-            Evidence = Bool(root, "evidence"),
-            Members = Strings(root, "members", ""),
-            Exceptions = Fields(root, "exceptions"),
-            Context = Fields(root, "context"),
-            Change = change,
             SegmentTest = SegmentTestOf(root),
         };
     }
@@ -251,18 +186,13 @@ internal static class QueryDocumentJson
         }
     }
 
-    private static QueryRefusalException Missing(string parent, string name) =>
-        QueryRefusalException.DocumentInvalid("This property is required.", parent + "." + name);
-
     private static void Known(JsonObject node, string[] names, string path)
     {
         foreach (var (name, _) in node)
             if (!names.Contains(name))
                 throw path.Length == 0 && RetiredNames.Contains(name)
                     ? QueryRefusalException.AsOfInDocument(name, names)
-                    : path.Length == 0 && ScorerNames.Contains(name)
-                        ? QueryRefusalException.ScorerInDocument(name)
-                        : QueryRefusalException.DocumentInvalid($"Unknown property '{name}'.", path.Length == 0 ? name : path + "." + name);
+                    : QueryRefusalException.DocumentInvalid($"Unknown property '{name}'.", path.Length == 0 ? name : path + "." + name);
     }
 
     private static string? Text(JsonObject node, string name, string path = "")
@@ -295,17 +225,6 @@ internal static class QueryDocumentJson
         if (value is not JsonArray array || array.Any(item => item is null || item.GetValueKind() != JsonValueKind.String))
             throw QueryRefusalException.DocumentInvalid("This property is a list of strings.", Path(path, name));
         return [.. array.Select(item => item!.GetValue<string>())];
-    }
-
-    private static List<QueryField>? Fields(JsonObject node, string name)
-    {
-        if (!node.TryGetPropertyValue(name, out var value) || value is null) return null;
-        if (value is not JsonArray array) throw QueryRefusalException.DocumentInvalid("This property is a list of field predicates.", name);
-        var result = new List<QueryField>();
-        for (var i = 0; i < array.Count; i++)
-            result.Add(ReadExpr(array[i], $"{name}[{i}]") as QueryField ??
-                throw QueryRefusalException.DocumentInvalid("Only field predicates are allowed here.", $"{name}[{i}]"));
-        return result;
     }
 
     public static QueryExpr ReadExpr(JsonNode? node, string path)
@@ -490,23 +409,7 @@ internal static class QueryDocumentJson
         if (document.RawLetters) root["rawLetters"] = true;
         if (document.Fold is not null) root["fold"] = document.Fold;
         if (document.Distinct is not null) root["distinct"] = document.Distinct;
-        if (document.Score is not null) root["score"] = StringArray(document.Score);
-        if (document.Unit is not null) root["unit"] = document.Unit;
-        if (document.Evidence) root["evidence"] = true;
-        if (document.Members is not null) root["members"] = StringArray(document.Members);
-        if (document.Exceptions is not null) root["exceptions"] = new JsonArray([.. document.Exceptions.Select(WriteExpr)]);
-        if (document.Context is not null) root["context"] = new JsonArray([.. document.Context.Select(WriteExpr)]);
         if (document.SegmentTest is not null) root["segmentTest"] = document.SegmentTest;
-        if (document.Change is { } change)
-        {
-            var obj = new JsonObject { ["dropped"] = change.Dropped, ["gained"] = change.Gained, ["at"] = change.At,
-                ["affixes"] = StringArray(change.Affixes), ["wordSets"] = StringArray(change.WordSets) };
-            if (change.Discovery is not null) obj["discovery"] = StringArray(change.Discovery);
-            if (change.HeldOut is not null) obj["heldOut"] = StringArray(change.HeldOut);
-            obj["controls"] = change.Controls;
-            if (change.ControlLetters is not null) obj["controlLetters"] = StringArray(change.ControlLetters);
-            root["change"] = obj;
-        }
         return root.ToJsonString(new JsonSerializerOptions { WriteIndented = false, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
     }
 

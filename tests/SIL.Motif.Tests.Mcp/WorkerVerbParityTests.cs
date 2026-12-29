@@ -114,26 +114,6 @@ public sealed class WorkerVerbParityTests : IDisposable
     }
 
     [Fact]
-    public async Task HypothesisReadsAnswerAsTheCliDoes()
-    {
-        var added = HypothesisCommands.Add(new AddHypothesisRequest(_project, MotifProductVersion.CurrentText,
-            new HypothesisDraft("Stem-final d becomes r before -an.", "environment", "d>r", "none-found", Environment: "_ an",
-                Predictions: Enumerable.Range(0, 25).Select(i => $"form{i}").ToList(),
-                Questions: [new HypothesisQuestionDraft("Is kadan a word?", "yes")])));
-        Assert.True(added.Succeeded, added.Refusal?.Message);
-        var id = added.Value!.Hypothesis.HypothesisId;
-
-        SameAnswer(Cli("list", "hypotheses", "--project", _project),
-            await Mcp(_root, _project, "motif_list_hypotheses", new JsonObject()));
-        SameAnswer(Cli("list", "hypotheses", "--project", _project, "--id", id),
-            await Mcp(_root, _project, "motif_list_hypotheses", new JsonObject { ["id"] = id }));
-        SameAnswer(Cli("hypothesis", "neighbours", "--project", _project, "--change", "d>r", "--environment", "_ an"),
-            await Mcp(_root, _project, "motif_hypothesis_neighbours", new JsonObject { ["change"] = "d>r", ["environment"] = "_ an" }));
-        SameAnswer(Cli("hypothesis", "report", "--project", _project, "--kind", "decisions"),
-            await Mcp(_root, _project, "motif_hypothesis_report", new JsonObject { ["kind"] = "decisions" }));
-    }
-
-    [Fact]
     public async Task ActivityAnswersAsTheCliDoesForALogFile()
     {
         var log = Write("calls-2026-12-02.jsonl",

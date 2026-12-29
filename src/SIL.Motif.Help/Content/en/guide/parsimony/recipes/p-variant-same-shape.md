@@ -1,10 +1,10 @@
 # Variants of one shape
 
-This check finds five or more added variants that share one variant type, environment, feature and string correspondence. One alternation may cover them. A package adding such a group must carry a recorded rule attempt, or a reviewer holds it.
+This check finds five or more added variants that share one variant type, environment, feature and string correspondence. One alternation may cover them.
 
 ## Analyse
 
-Group the variants by shape and read the correspondence, such as final-vowel loss, then read whether a rule attempt is recorded for the shape.
+Group the variants by shape and read the correspondence, such as final-vowel loss.
 
 ## Ruling
 
@@ -14,11 +14,11 @@ No ruling mapping exists for this finding yet, so it cannot be recorded with a N
 
 ## Ask the linguist
 
-Ask whether a rule was tried, what its prediction test showed, and why it failed.
+Ask whether one rule makes these forms from their main forms.
 
 ## Update
 
-No typed action is available for this finding yet. Author the rule and retire the variants it covers, or record the failed rule attempt.
+No typed action is available for this finding yet. Author the rule and retire the variants it covers, or keep the variants.
 
 ## Verify
 

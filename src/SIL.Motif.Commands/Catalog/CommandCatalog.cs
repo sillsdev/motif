@@ -691,7 +691,7 @@ public static class CommandCatalog
                 ]),
             },
         },
-        new CommandDescriptor("parsimony --rule-attempts", typeof(CheckRuleAttemptsRequest), typeof(SIL.Motif.Contract.Review.RuleAttemptSummary), CommandSurface.Released, AgentClass.Read)
+        new CommandDescriptor("parsimony --rule-attempts", typeof(CheckRuleAttemptsRequest), typeof(SIL.Motif.Contract.Review.SameShapeSummary), CommandSurface.Released, AgentClass.Read)
         {
             Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony --project <fwdata> --rule-attempts --plan <intents.json> [--json]" })
             {
@@ -1661,19 +1661,6 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("format", "table|json"),
                 ])),
         },
-        new CommandDescriptor("workset build", typeof(WorksetBuildRequest), typeof(WorksetBuildResponse), CommandSurface.Released, AgentClass.Read)
-        {
-            Cli = CliCommandMetadata.FromSyntax("Commands", "workset", new CliCommandSyntax(
-                "workset build",
-                [
-                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
-                    CliCommandSyntax.Opt("hypothesis", "<H-n>", required: true),
-                    CliCommandSyntax.Opt("max", "<1-5000>"),
-                    CliCommandSyntax.Opt("sanity", "<0-1000>"),
-                    CliCommandSyntax.Opt("seed", "<n>"),
-                    CliCommandSyntax.Opt("out", "<words.tsv>"),
-                ])),
-        },
         new CommandDescriptor("proposal trial", typeof(ProposalTrialRequest), typeof(ProposalTrialAnswer), CommandSurface.Released, AgentClass.Evaluate)
         {
             Cli = new CliCommandMetadata("Commands", "proposal trial", new[] { "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] [--limit <1-200>] [--json]",
@@ -2266,145 +2253,6 @@ public static class CommandCatalog
         {
             Cli = CliCommandMetadata.FromSyntax("Commands", "request", new CliCommandSyntax(
                 "request ask-again", [CliCommandSyntax.Pos("<proposalId>", required: true), CliCommandSyntax.Opt("project", "<fwdata>", required: true)])),
-        },
-        // HypothesisCommands: the ledger is CLI-only (ADR 0011); nothing here is an MCP tool.
-        new CommandDescriptor("hypothesis add", typeof(AddHypothesisRequest), typeof(HypothesisResponse),
-            CommandSurface.Released, AgentClass.Draft)
-        {
-            Cli = CliCommandMetadata.FromSyntax("Commands", "hypothesis", new CliCommandSyntax(
-                "hypothesis add",
-                [
-                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
-                    CliCommandSyntax.Opt("file", "<hypothesis.json>", required: true),
-                ])),
-        },
-        new CommandDescriptor("hypothesis test", typeof(RecordHypothesisTestRequest), typeof(HypothesisResponse),
-            CommandSurface.Released, AgentClass.Draft)
-        {
-            Cli = new CliCommandMetadata("Commands", "hypothesis", new[]
-            {
-                "hypothesis test <H-n> --project <fwdata> --file <control.json|scorer.json> [--command <text>] [--json]",
-                "hypothesis test <H-n> --project <fwdata> --non-words letter-swap[:N] [--file <trial.json>] [--command <text>] [--json]",
-            })
-            {
-                Syntax = new CliCommandSyntax("hypothesis test",
-                [
-                    CliCommandSyntax.Pos("<H-n>", required: true),
-                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
-                    CliCommandSyntax.Opt("file", "<control.json|scorer.json>"),
-                    CliCommandSyntax.Opt("non-words", "letter-swap[:N]"),
-                    CliCommandSyntax.Opt("command", "<text>"),
-                ]),
-            },
-        },
-        new CommandDescriptor("hypothesis decide", typeof(DecideHypothesisRequest), typeof(HypothesisResponse),
-            CommandSurface.Released, AgentClass.Draft)
-        {
-            Cli = CliCommandMetadata.FromSyntax("Commands", "hypothesis", new CliCommandSyntax(
-                "hypothesis decide",
-                [
-                    CliCommandSyntax.Pos("<H-n>", required: true),
-                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
-                    CliCommandSyntax.Opt("status", "passed|failed|superseded", required: true),
-                    CliCommandSyntax.Opt("decision", "<text>", required: true),
-                    CliCommandSyntax.Opt("superseded-by", "<H-n>"),
-                    CliCommandSyntax.Opt("supersedes", "<H-n,...>"),
-                ])),
-        },
-        new CommandDescriptor("hypothesis link", typeof(LinkHypothesisRequest), typeof(HypothesisResponse),
-            CommandSurface.Released, AgentClass.Draft)
-        {
-            Cli = new CliCommandMetadata("Commands", "hypothesis", new[]
-            {
-                "hypothesis link <H-n> --project <fwdata> [--proposal <id,...>] [--guide <section-id> --guide-section <text> | --guide-none <reason>] [--json]",
-            })
-            {
-                Syntax = new CliCommandSyntax("hypothesis link",
-                [
-                    CliCommandSyntax.Pos("<H-n>", required: true),
-                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
-                    CliCommandSyntax.Opt("proposal", "<id,...>"),
-                    CliCommandSyntax.Opt("guide", "<section-id>"),
-                    CliCommandSyntax.Opt("guide-section", "<text>"),
-                    CliCommandSyntax.Opt("guide-none", "<reason>"),
-                ]),
-            },
-        },
-        new CommandDescriptor("hypothesis grade", typeof(GradeHypothesisRequest), typeof(HypothesisResponse),
-            CommandSurface.Released, AgentClass.Draft)
-        {
-            Cli = CliCommandMetadata.FromSyntax("Commands", "hypothesis", new CliCommandSyntax(
-                "hypothesis grade",
-                [
-                    CliCommandSyntax.Pos("<H-n>", required: true),
-                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
-                    CliCommandSyntax.Opt("sealed-verdict", "match|mismatch"),
-                    CliCommandSyntax.Opt("verdict-source", "<text>"),
-                    CliCommandSyntax.Opt("word-questions", "<n>"),
-                    CliCommandSyntax.Opt("objects-before", "<n>"),
-                    CliCommandSyntax.Opt("types-before", "<n>"),
-                    CliCommandSyntax.Opt("objects-after", "<n>"),
-                    CliCommandSyntax.Opt("types-after", "<n>"),
-                    CliCommandSyntax.Opt("agent-hours", "<x>"),
-                    CliCommandSyntax.Opt("alternative-hours", "<x>"),
-                ])),
-        },
-        new CommandDescriptor("hypothesis answer", typeof(AnswerHypothesisQuestionRequest), typeof(HypothesisResponse),
-            CommandSurface.Released, AgentClass.Draft)
-        {
-            Cli = CliCommandMetadata.FromSyntax("Commands", "hypothesis", new CliCommandSyntax(
-                "hypothesis answer",
-                [
-                    CliCommandSyntax.Pos("<H-n>", required: true),
-                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
-                    CliCommandSyntax.Opt("question", "<n>", required: true),
-                    CliCommandSyntax.Opt("answer", "<text>", required: true),
-                ])),
-        },
-        new CommandDescriptor("hypothesis neighbours", typeof(HypothesisNeighboursRequest),
-            typeof(HypothesisNeighboursResponse), CommandSurface.Released, AgentClass.Read)
-        {
-            Cli = CliCommandMetadata.FromSyntax("Commands", "hypothesis", new CliCommandSyntax(
-                "hypothesis neighbours",
-                [
-                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
-                    CliCommandSyntax.Opt("change", "<x>:<y>", required: true),
-                    CliCommandSyntax.Opt("environment", "<text>"),
-                    CliCommandSyntax.Opt("host-class", "<text>"),
-                    CliCommandSyntax.Opt("slot", "<text>"),
-                    CliCommandSyntax.Opt("limit", "<n>"),
-                    CliCommandSyntax.Opt("cursor", "<cursor>"),
-                    CliCommandSyntax.Nested(false,
-                        new CliOptionSpec("out", CliOptionKind.Value, Placeholder: "<file>"),
-                        new CliOptionSpec("force", CliOptionKind.Flag, AcceptsExplicitBool: true)),
-                ])),
-        },
-        new CommandDescriptor("hypothesis report", typeof(HypothesisReportRequest), typeof(HypothesisReportResponse),
-            CommandSurface.Released, AgentClass.Read)
-        {
-            Cli = CliCommandMetadata.FromSyntax("Commands", "hypothesis", new CliCommandSyntax(
-                "hypothesis report",
-                [
-                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
-                    CliCommandSyntax.Opt("kind", "decisions|questions", required: true),
-                    CliCommandSyntax.Nested(false,
-                        new CliOptionSpec("out", CliOptionKind.Value, Placeholder: "<file>"),
-                        new CliOptionSpec("force", CliOptionKind.Flag, AcceptsExplicitBool: true)),
-                ])),
-        },
-        new CommandDescriptor("list hypotheses", typeof(ListHypothesesRequest), typeof(HypothesisListResponse),
-            CommandSurface.Released, AgentClass.Read)
-        {
-            Cli = CliCommandMetadata.FromSyntax("Commands", "list", new CliCommandSyntax(
-                "list hypotheses",
-                [
-                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
-                    CliCommandSyntax.OneOf(required: false,
-                        new CliOptionSpec("id", CliOptionKind.Value, Placeholder: "<H-n>"),
-                        new CliOptionSpec("status", CliOptionKind.Value, Placeholder: "proposed|passed|failed|superseded")),
-                    CliCommandSyntax.Opt("cursor", "<c>"),
-                    CliCommandSyntax.Opt("limit", "<n>"),
-                ])),
         },
         // IssueCommands: issues and epics, Notebook records in the FieldWorks project (ADR 0047).
         new CommandDescriptor("issue add", typeof(AddIssueRequest), typeof(IssueResponse),

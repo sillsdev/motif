@@ -1,6 +1,6 @@
 # 0011. The hypothesis ledger lives in the Motif store; the CLI writes it
 
-**Status:** To be retired with #1684 (ADR 0046 D11), which removes `hypothesis` once the grammar skills are rewritten; until then it describes the shipping ledger. Accepted, 2026-11-14.
+**Status:** Superseded by [ADR 0046](0046-motif-builds-grammars-and-pangloss-diagnoses-the-parser.md) D11 (#1684): no command writes or reads the ledger. Its three tables stay until upgrade 98 drops them. Accepted, 2026-11-14.
 
 ## Context
 

@@ -94,7 +94,7 @@ same change.
 Some `Category=SlowScale` tests are deliberately not required. `slow.yml` selects the whole trait in the Worker and
 Contract projects, so they run, but a skip or a missing result does not fail the run: `QuerySourceStoreTests`,
 `AlloRepeatedFormTests`, `EntryDuplicateTests`, `FieldWorksTextsIndexScaleTests`, the `ProgressCapacityTests`
-measurement and `ProgressSourceIdentityTests` in Worker, and `HypothesisQueryScaleTests` in Contract. They are
+measurement and `ProgressSourceIdentityTests` in Worker. They are
 cost measurements or need an external data switch (`MOTIF_PROGRESS_BENCHMARK_FWDATA`) that the hosted runner does
 not set, so requiring them would fail every run. A test whose pass the run must prove belongs in the list.
 

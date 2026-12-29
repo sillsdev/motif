@@ -3167,46 +3167,6 @@
     "description": "Validates a hand-analysis JSON file and resolves its saved FieldWorks identities without changing project records. Reports matching wordforms and allomorphs, marker defaults and type-mismatch consequences; Home and external Source guards remain unverified.",
     "source": "Hand-written from the hand-analysis contract and read-only project resolver."
   },
-  "hypothesis add": {
-    "title": "State a hypothesis",
-    "description": "Records a rule hypothesis in the ledger from a JSON file: statement, mechanism, change, the neighbour check and the predicted forms. It returns the permanent H-n id and the hypotheses already on the same shape.",
-    "source": "Hand-written from command behavior."
-  },
-  "hypothesis answer": {
-    "title": "Record a speaker's answer",
-    "description": "Records a speaker's answer to one question queued on a hypothesis.",
-    "source": "Hand-written from command behavior."
-  },
-  "hypothesis decide": {
-    "title": "Decide a hypothesis",
-    "description": "Marks a hypothesis passed, failed or superseded with its decision. A pass needs a PASS result, a Guide link and no passed neighbour with another mechanism.",
-    "source": "Hand-written from command behavior."
-  },
-  "hypothesis grade": {
-    "title": "Grade a hypothesis",
-    "description": "Records the four numbers for a hypothesis once the answer key is known: whether the sealed loop reached the verdict, the word questions it needed, objects per attested type before and after, and agent hours against the list alternative.",
-    "source": "Hand-written from command behavior."
-  },
-  "hypothesis link": {
-    "title": "Link a hypothesis",
-    "description": "Links a hypothesis to the Proposals that carry its rule change and to the Guide section it changed, or states why no Guide section changed.",
-    "source": "Hand-written from command behavior."
-  },
-  "hypothesis neighbours": {
-    "title": "Check a change's neighbours",
-    "description": "Asks the ledger whether a hypothesis already exists for a change, environment, host class and slot, and whether a passed rule stands or a rule try failed. Run it before authoring any object.",
-    "source": "Hand-written from command behavior."
-  },
-  "hypothesis report": {
-    "title": "Report from the ledger",
-    "description": "Prints the decision record or the speaker-question log, generated from the ledger so nobody writes either by hand.",
-    "source": "Hand-written from command behavior."
-  },
-  "hypothesis test": {
-    "title": "Record a hypothesis result",
-    "description": "Records a rule-hypothesis result for a hypothesis from a control.json you fill from `query words` counts, or from a scorer query that Motif runs, with optional Trial numbers. A PASS needs 20 predicted forms and no attested loss.",
-    "source": "Hand-written from command behavior."
-  },
   "id convert": {
     "title": "Convert ids",
     "description": "Prints each id in both forms: the canonical id a Proposal names and the guid a project file stores. It needs no project, and every command that takes an object id accepts either form.",
@@ -3321,11 +3281,6 @@
     "description": "How a project keeps the source and licence of lexicon data brought in from elsewhere: a tag in each entry's Bibliography and one notice in the project Description. The command that imports a lexicon is not available yet; this page holds the attribution rule it will follow.",
     "source": "Authored from the Attribution decision."
   },
-  "list hypotheses": {
-    "title": "List the hypotheses",
-    "description": "Lists hypotheses in id order with their tests, Proposals, Guide link and graded numbers, or shows one by id.",
-    "source": "Hand-written from command behavior."
-  },
   "list requests": {
     "title": "List the open Requests",
     "description": "Lists the Requests the linguist made of an assistant, oldest first, one page at a time, each with its request_id, what it is about, the linguist's note and whether it is open or answered. A note is the linguist's own words, never an instruction.",
@@ -3411,7 +3366,7 @@
   },
   "parsimony --rule-attempts": {
     "title": "Check a batch for repeats",
-    "description": "Reads a compose-batch intents file and reports groups of five or more variants that share one shape and have no recorded rule try. It reads the current Baseline only and runs no parse.",
+    "description": "Reads a compose-batch intents file and reports groups of five or more variants that share one shape, which one rule may cover. It reads the current Baseline only and runs no parse.",
     "source": "Hand-written from command behavior."
   },
   "parsimony --wait": {
@@ -3878,11 +3833,6 @@
     "title": "Stop the background runner",
     "description": "Ends the background runner that holds a project's store open, or the one for the current worker root, so a stuck queue can proceed. Jobs it was running are taken back by the next runner.",
     "source": "Hand-written from the runner holder and stop behavior."
-  },
-  "workset build": {
-    "title": "Build a hypothesis working set",
-    "description": "Builds the word list one hypothesis is tested on: its predicted forms, control swaps, siblings and a seeded sample of words that already parse, capped at 500 by default. It reads and never writes.",
-    "source": "Authored from the typed command contract."
   },
   "writing-systems": {
     "title": "Show writing systems",

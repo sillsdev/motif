@@ -34,7 +34,6 @@ public sealed class GdrSyncCheckerTests(PristineProjectFixture pristine)
 
     private static readonly GdrExampleReading NoParse = new("A-1", false, true, []);
 
-    private static readonly IReadOnlyList<GdrLedgerLink> NoLedger = [];
 
     private static (IPhRegularRule Rule, ILexEntry Entry, IMoAffixProcess Process) SeedGrammar(LcmCache cache)
     {
@@ -155,7 +154,7 @@ public sealed class GdrSyncCheckerTests(PristineProjectFixture pristine)
         using var cache = pristine.NewScratch();
         SeedGrammar(cache);
 
-        var result = GdrSyncChecker.Check(cache, new Rows(), NoLedger);
+        var result = GdrSyncChecker.Check(cache, new Rows());
 
         Assert.False(result.InSync);
         Assert.Equal(GdrSyncCodes.NoRecords, result.Findings[0].Code);
@@ -173,7 +172,7 @@ public sealed class GdrSyncCheckerTests(PristineProjectFixture pristine)
         AddRecord(cache, "GDR-18", "Allomorph selection", Heading("Analysis"),
             [Prose("One rule, "), Cite("Nasal assimilation", rule.Guid), Prose(" and the prefix "), Cite("mang-", entry.Guid)]);
 
-        var result = GdrSyncChecker.Check(cache, new Rows(), NoLedger);
+        var result = GdrSyncChecker.Check(cache, new Rows());
 
         Assert.True(result.InSync, string.Join("; ", result.Findings.Select(finding => finding.Message)));
         Assert.Contains(result.Coverage, kind => kind is { Kind: "Phonological rule", Objects: 1, Covered: 1 });
@@ -195,7 +194,7 @@ public sealed class GdrSyncCheckerTests(PristineProjectFixture pristine)
         });
         AddRecord(cache, "GDR-8", "Sound processes", Heading("Analysis"), [Cite("Nasal assimilation", rule.Guid)]);
 
-        var result = GdrSyncChecker.Check(cache, new Rows(), NoLedger);
+        var result = GdrSyncChecker.Check(cache, new Rows());
 
         var finding = Assert.Single(result.Findings, item => item.Kind == "Phonological rule");
         Assert.Equal(["Final devoicing"], finding.Subjects);
@@ -219,28 +218,11 @@ public sealed class GdrSyncCheckerTests(PristineProjectFixture pristine)
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => cache.DomainDataByFlid.DeleteObj(
             cache.ServiceLocator.ObjectRepository.GetObject(doomed).Hvo));
 
-        var result = GdrSyncChecker.Check(cache, new Rows(), NoLedger);
+        var result = GdrSyncChecker.Check(cache, new Rows());
 
         var finding = Assert.Single(result.Findings, item => item.Code == GdrSyncCodes.CitesMissingObject);
         Assert.Equal(("GDR-8", "Exceptions", 1), (finding.Gdr, finding.Section, finding.Count));
         Assert.Equal([doomed.ToString("D")], finding.Subjects);
-    }
-
-    [Fact]
-    public void APassedHypothesisMustNameAGdrAndSectionTheProjectStillHolds()
-    {
-        using var cache = pristine.NewScratch();
-        AddRecord(cache, "GDR-18", "Allomorph selection", Heading("Analysis"), [Prose("text")]);
-        GdrLedgerLink[] ledger =
-        [
-            new("H-1", "GDR-18", "analysis"), new("H-2", "gdr-18", null), new("H-3", "GDR-18", "Examples"),
-            new("H-4", "GDR-99", "Analysis"),
-        ];
-
-        var result = GdrSyncChecker.Check(cache, new Rows(), ledger);
-
-        var missing = result.Findings.Where(finding => finding.Code == GdrSyncCodes.LedgerLinkMissing).ToArray();
-        Assert.Equal(["H-3", "H-4"], missing.SelectMany(finding => finding.Subjects).Order());
     }
 
     [Fact]
@@ -263,7 +245,7 @@ public sealed class GdrSyncCheckerTests(PristineProjectFixture pristine)
             ("isda", Parsed([other])), ("mangisda", Parsed([other])),
             ("mamamalit", Parsed([other])));
 
-        var result = GdrSyncChecker.Check(cache, rows, NoLedger);
+        var result = GdrSyncChecker.Check(cache, rows);
 
         Assert.Equal(1, rows.Reads);
         Assert.DoesNotContain(rows.Asked, word => word.EndsWith('-') || word == "'buy'");
@@ -299,7 +281,7 @@ public sealed class GdrSyncCheckerTests(PristineProjectFixture pristine)
             [Prose("gloss: AV")]);
 
         var rows = new Rows();
-        var result = GdrSyncChecker.Check(cache, rows, NoLedger);
+        var result = GdrSyncChecker.Check(cache, rows);
 
         var unknown = Assert.Single(result.Findings, item => item.Code == GdrSyncCodes.InterlinearUnknownMorpheme);
         Assert.Equal(["palit"], unknown.Subjects);
@@ -319,7 +301,7 @@ public sealed class GdrSyncCheckerTests(PristineProjectFixture pristine)
         AddRecord(cache, "GDR-31", "Prefixes", Heading("How it works"),
             [Prose("word: "), Word("mang")], [Prose("morphemes: "), Word("-mang")], [Prose("gloss: AV")]);
 
-        var result = GdrSyncChecker.Check(cache, new Rows(), NoLedger);
+        var result = GdrSyncChecker.Check(cache, new Rows());
 
         Assert.DoesNotContain(result.Findings, item => item.Code.StartsWith("guide.interlinear", StringComparison.Ordinal));
     }
@@ -333,7 +315,7 @@ public sealed class GdrSyncCheckerTests(PristineProjectFixture pristine)
             [Cite("mang-", entry.Guid), Prose(" + "), Word("palit"), Prose("\t"), Word("mamalit")]);
         var rows = new Rows(("palit", Parsed([Guid.NewGuid()])), ("mamalit", Parsed([entry.Guid])));
 
-        var result = GdrSyncChecker.Check(cache, rows, NoLedger);
+        var result = GdrSyncChecker.Check(cache, rows);
 
         var finding = Assert.Single(result.Findings, item => item.Code == GdrSyncCodes.ExampleAnalysisChanged);
         Assert.Equal(["palit"], finding.Subjects);
@@ -348,7 +330,7 @@ public sealed class GdrSyncCheckerTests(PristineProjectFixture pristine)
             [Cite("mang-", entry.Guid), Prose(" + "), Word("palit"), Prose("\t"), Word("mamalit")]);
         var rows = new Rows(("palit", Parsed([Guid.NewGuid()])), ("mamalit", Parsed([process.Guid])));
 
-        var result = GdrSyncChecker.Check(cache, rows, NoLedger);
+        var result = GdrSyncChecker.Check(cache, rows);
 
         var finding = Assert.Single(result.Findings, item => item.Code == GdrSyncCodes.ExampleAnalysisChanged);
         Assert.Equal(["palit"], finding.Subjects);
@@ -370,7 +352,7 @@ public sealed class GdrSyncCheckerTests(PristineProjectFixture pristine)
         var rows = new Rows(("palit", Parsed([Guid.NewGuid()])), ("mamalit", Parsed([sense.Guid])),
             ("isda", Parsed([entry.Guid])));
 
-        var result = GdrSyncChecker.Check(cache, rows, NoLedger);
+        var result = GdrSyncChecker.Check(cache, rows);
 
         var finding = Assert.Single(result.Findings, item => item.Code == GdrSyncCodes.ExampleAnalysisChanged);
         Assert.Equal(["palit"], finding.Subjects);
@@ -398,7 +380,7 @@ public sealed class GdrSyncCheckerTests(PristineProjectFixture pristine)
             [Cite("buy", sense.Guid), Prose(" + "), Word("palit"), Prose("\t"), Word("mamalit")]);
         var rows = new Rows(("palit", Parsed([siblingMsa.Guid])), ("mamalit", Parsed([ownMsa.Guid])));
 
-        var result = GdrSyncChecker.Check(cache, rows, NoLedger);
+        var result = GdrSyncChecker.Check(cache, rows);
 
         var finding = Assert.Single(result.Findings, item => item.Code == GdrSyncCodes.ExampleAnalysisChanged);
         Assert.Equal(["palit"], finding.Subjects);
@@ -411,7 +393,7 @@ public sealed class GdrSyncCheckerTests(PristineProjectFixture pristine)
         AddRecord(cache, "GDR-1", "Scope", Heading("Examples"), [Word("palit")]);
         var rows = new Rows(("palit", new GdrExampleReading("A-1", false, false, [])));
 
-        var result = GdrSyncChecker.Check(cache, rows, NoLedger);
+        var result = GdrSyncChecker.Check(cache, rows);
 
         Assert.Equal(["palit"], Assert.Single(result.Findings, item => item.Code == GdrSyncCodes.ExampleUnverified).Subjects);
         Assert.Equal(0, result.Counts.ExamplesChecked);
@@ -424,7 +406,7 @@ public sealed class GdrSyncCheckerTests(PristineProjectFixture pristine)
         AddRecord(cache, "GDR-1", "Scope", Heading("Analysis"), [Word("palit"), Prose(" is a stem")]);
         var rows = new Rows();
 
-        var result = GdrSyncChecker.Check(cache, rows, NoLedger);
+        var result = GdrSyncChecker.Check(cache, rows);
 
         Assert.Equal(0, rows.Reads);
         Assert.Equal(0, result.Counts.Examples);
@@ -439,7 +421,7 @@ public sealed class GdrSyncCheckerTests(PristineProjectFixture pristine)
         AddRecord(cache, "GDR-1", "Sounds and spelling", Heading("Analysis"),
             [Cite("Nasal assimilation", rule.Guid), Cite("mang-", entry.Guid)]);
 
-        var result = GdrSyncChecker.Check(cache, new Rows(), NoLedger);
+        var result = GdrSyncChecker.Check(cache, new Rows());
 
         Assert.True(result.InSync);
         var finding = Assert.Single(result.Findings, item => item.Code == GdrSyncCodes.SoundRuleNoSource);
@@ -458,7 +440,7 @@ public sealed class GdrSyncCheckerTests(PristineProjectFixture pristine)
             [Cite("Nasal assimilation", rule.Guid), Cite("mang-", entry.Guid)],
             [Prose("Source: our own analysis, checked against corpus pairs.")]);
 
-        var ownAnalysis = GdrSyncChecker.Check(cache, new Rows(), NoLedger);
+        var ownAnalysis = GdrSyncChecker.Check(cache, new Rows());
         Assert.DoesNotContain(ownAnalysis.Findings, item => item.Code == GdrSyncCodes.SoundRuleNoSource);
 
         using var sourcedCache = pristine.NewScratch();
@@ -481,7 +463,7 @@ public sealed class GdrSyncCheckerTests(PristineProjectFixture pristine)
             [Cite("Nasal assimilation", rule2.Guid), Cite("mang-", entry2.Guid)],
             [Cite("Reference grammar", sourceGuid)]);
 
-        var cited = GdrSyncChecker.Check(sourcedCache, new Rows(), NoLedger);
+        var cited = GdrSyncChecker.Check(sourcedCache, new Rows());
         Assert.DoesNotContain(cited.Findings, item => item.Code == GdrSyncCodes.SoundRuleNoSource);
     }
 
@@ -491,7 +473,7 @@ public sealed class GdrSyncCheckerTests(PristineProjectFixture pristine)
         using var cache = pristine.NewScratch();
         AddRecord(cache, "GDR-1", "Frame", Heading("Notes"), [Prose("intro")]);
 
-        var result = GdrSyncChecker.Check(cache, new Rows(), NoLedger);
+        var result = GdrSyncChecker.Check(cache, new Rows());
 
         Assert.True(result.InSync);
         var finding = Assert.Single(result.Findings, item => item.Code == GdrSyncCodes.SoundsPartNotFirst);

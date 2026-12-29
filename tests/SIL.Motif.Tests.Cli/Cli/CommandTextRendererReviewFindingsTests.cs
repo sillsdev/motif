@@ -18,28 +18,13 @@ namespace SIL.Motif.Tests.Cli;
 public sealed class CommandTextRendererReviewFindingsTests
 {
     [Fact]
-    public void FormsQueryTextShowsEvidenceScoresAndIdsWithoutRowsGroupsOrItems()
+    public void FormsQueryTextShowsIdsWithoutRowsGroupsOrItems()
     {
-        var score = new QueryScore("tolerance", "tolerance/1", "stem",
-            new Dictionary<string, long> { ["hits"] = 2 },
-            new Dictionary<string, double?> { ["rate"] = 0.5 }, "productive", ["two examples"]);
-        var evidence = new QueryEvidence("stems", 2, 7,
-            [new QueryContext("category", "verb", 2, 1, 0.5, true, true, true, "yes", "holds", "A")],
-            0, [], [new QueryExample("member/one", "mala", 3)],
-            [new QueryQuestion("question/one", "Does this form share the pattern?")], null, ["held-out unavailable"]);
-        var result = new QueryResult([], [], ["object/one"])
-        {
-            Evidence = evidence,
-            Scores = [score],
-        };
+        var result = new QueryResult([], [], ["object/one"]);
         var response = new FormsQueryResponse("trial/one", "grammar/one", "bundle/one", false, 0, result);
 
         var text = CommandTextRenderer.Render(CommandOutcome<FormsQueryResponse>.Success(response), asJson: false).Output;
 
-        Assert.Contains("2 of 7", text, StringComparison.Ordinal);
-        Assert.Contains("category=verb", text, StringComparison.Ordinal);
-        Assert.Contains("tolerance", text, StringComparison.Ordinal);
-        Assert.Contains("Counts hits: 2", text, StringComparison.Ordinal);
         Assert.Contains("object/one", text, StringComparison.Ordinal);
         Assert.DoesNotContain("No matching forms.", text, StringComparison.Ordinal);
     }
@@ -143,13 +128,12 @@ public sealed class CommandTextRendererReviewFindingsTests
     }
 
     [Fact]
-    public void RuleAttemptSummaryTextBoundsGroups()
+    public void SameShapeSummaryTextBoundsGroups()
     {
-        var summary = new RuleAttemptSummary(5, 12,
-            Enumerable.Range(0, 12).Select(index => new RuleAttemptGroupRow($"shape-{index:D2}", 5, [], false)).ToArray(),
-            false, false);
+        var summary = new SameShapeSummary(5, 12,
+            Enumerable.Range(0, 12).Select(index => new SameShapeGroupRow($"shape-{index:D2}", 5, [])).ToArray());
 
-        var text = TrialReviewTextRenderer.RenderRuleAttempts(summary);
+        var text = TrialReviewTextRenderer.RenderSameShapes(summary);
 
         Assert.Contains("shape-00", text, StringComparison.Ordinal);
         Assert.Contains("and 2 more; use --json for all", text, StringComparison.Ordinal);

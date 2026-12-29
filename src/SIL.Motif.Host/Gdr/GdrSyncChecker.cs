@@ -28,9 +28,6 @@ public interface IGdrExampleEvidence
     IReadOnlyDictionary<string, GdrExampleReading> Read(IReadOnlyCollection<string> words, string writingSystem);
 }
 
-/// <summary>A passed hypothesis's link to a Guide section, from the ledger (ADR 0011).</summary>
-public sealed record GdrLedgerLink(string HypothesisId, string GdrId, string? Section);
-
 /// <summary>One <c>motif-query</c> block of the Guide, with the section it sits in and the problems the block parser found in it.</summary>
 /// <param name="Gdr">The section number of the record.</param>
 /// <param name="Section">The heading it sits under; null before the first heading.</param>
@@ -171,20 +168,19 @@ public static class GdrSyncChecker
             or GdrSyncCodes.SectionStale;
 
     /// <summary>Checks the records of <paramref name="cache"/>.</summary>
-    public static GdrCheckResponse Check(LcmCache cache, IGdrExampleEvidence evidence, IReadOnlyList<GdrLedgerLink> ledger)
+    public static GdrCheckResponse Check(LcmCache cache, IGdrExampleEvidence evidence)
     {
         ArgumentNullException.ThrowIfNull(evidence);
-        return Read(cache, ledger).Judge(evidence);
+        return Read(cache).Judge(evidence);
     }
 
     /// <summary>
     /// Everything the check takes from the project, so the example words can be judged after it is closed: by the
     /// candidate parse of a Trial, which starts once the scratch project is gone.
     /// </summary>
-    public static GdrSyncPlan Read(LcmCache cache, IReadOnlyList<GdrLedgerLink> ledger)
+    public static GdrSyncPlan Read(LcmCache cache)
     {
         ArgumentNullException.ThrowIfNull(cache);
-        ArgumentNullException.ThrowIfNull(ledger);
         var findings = new List<GdrSyncFinding>();
         var records = GdrReader.ReadStructure(cache);
         var vernacular = Vernacular(cache);
@@ -211,18 +207,6 @@ public static class GdrSyncChecker
                 "Remove the link or point it at the object that replaced it.",
                 group.Key.Gdr, group.Key.Title.Length == 0 ? null : group.Key.Title, null, missing.Length,
                 missing.Take(SubjectCap).Select(guid => guid.ToString("D")).ToArray()));
-        }
-
-        // The ledger's own links: a passed hypothesis names a Guide section and heading that must still exist.
-        foreach (var link in ledger)
-        {
-            var record = records.FirstOrDefault(candidate => string.Equals(candidate.Abbreviation, link.GdrId, StringComparison.OrdinalIgnoreCase));
-            if (record is not null && (string.IsNullOrWhiteSpace(link.Section) ||
-                SectionExists(record, sections.Where(section => section.Gdr == record.Label), link.Section!))) continue;
-            findings.Add(new GdrSyncFinding(GdrSyncCodes.LedgerLinkMissing, record is null
-                ? $"{link.HypothesisId} names {link.GdrId}, which the project does not hold. Link the hypothesis to a record that exists."
-                : $"{link.HypothesisId} names section '{link.Section}' of {record.Label}, which has no such heading. Add the section or relink.",
-                record?.Label ?? link.GdrId, record is null ? null : link.Section, null, 1, [link.HypothesisId]));
         }
 
         // (a) a rule or affix process no record links, directly or through its owner.
@@ -384,12 +368,6 @@ public static class GdrSyncChecker
     private static string Place(string gdr, string? section) => string.IsNullOrEmpty(section) ? gdr : $"{gdr}, {section}";
 
     private static string Plural(string kind) => kind.EndsWith('s') ? kind : kind + "s";
-
-    private static bool SectionExists(GdrStructure record, IEnumerable<Section> sections, string wanted)
-    {
-        var name = Normal(wanted);
-        return name == Normal(record.Title) || name == "abstract" || sections.Any(section => Normal(section.Title) == name);
-    }
 
     private static string Normal(string text) => text.Trim().TrimEnd(':').Trim().ToLowerInvariant();
 

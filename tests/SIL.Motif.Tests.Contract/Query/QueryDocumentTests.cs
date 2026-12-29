@@ -286,13 +286,14 @@ public sealed class QueryDocumentTests
         Assert.Equal("at", refusal!.Facts["use"]);
     }
 
-    [Fact]
-    public void AScorerKeyIsRefusedInAQueryAndReadInAHypothesisTestDocument()
+    [Theory]
+    [InlineData("score", "[\"tolerance\"]")]
+    [InlineData("change", "{}")]
+    public void ARemovedScorerKeyIsAnUnknownProperty(string key, string value)
     {
-        var json = "{\"version\":\"motif.query.v2\",\"from\":\"stems\",\"score\":[\"tolerance\"]}";
+        var json = "{\"version\":\"motif.query.v2\",\"from\":\"stems\",\"" + key + "\":" + value + "}";
         Assert.False(QueryDocument.TryParse(json, out _, out var refusal));
-        Assert.Equal("hypothesis test --file", refusal!.Facts["use"]);
-        Assert.True(QueryDocument.TryParse((System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(json)!, true, out var scored, out var scoredRefusal), scoredRefusal?.Message);
-        Assert.True(scored!.ToRecord().Score!.SequenceEqual(["tolerance"]));
+        Assert.Equal("query.document-invalid", refusal!.Code);
+        Assert.Equal(key, refusal.Facts["path"]);
     }
 }

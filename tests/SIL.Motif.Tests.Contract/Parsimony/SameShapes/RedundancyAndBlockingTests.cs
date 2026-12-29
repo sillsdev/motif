@@ -1,9 +1,9 @@
 using SIL.Motif.Contract.Parsimony;
-using SIL.Motif.Contract.Parsimony.RuleAttempts;
+using SIL.Motif.Contract.Parsimony.SameShapes;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
-namespace SIL.Motif.Tests.Contract.Parsimony.RuleAttempts;
+namespace SIL.Motif.Tests.Contract.Parsimony.SameShapes;
 
 public sealed class RedundancyAndBlockingTests
 {
@@ -32,24 +32,6 @@ public sealed class RedundancyAndBlockingTests
             new("6", "same")];
         Assert.Single(RedundancyMeasures.NearDuplicateLexemes(forms));
         Assert.Equal(2, RedundancyMeasures.NearDuplicateLexemes(forms, [new FoldRule("iy", "y")]).Count);
-    }
-
-    [Fact]
-    public void NothingBlocksByDefaultOrOutsideAutonomousMode()
-    {
-        var fired = new[] { (BlockingPolicy.RuleAttemptMeasureId, false), ("R-word-negative-accepted", true) };
-        Assert.False(BlockingPolicy.Advisory.Decide(true, fired).Blocked);
-        var optedIn = new BlockingPolicy([BlockingPolicy.RuleAttemptMeasureId, "P-adhoc-duplicate"]);
-        Assert.False(optedIn.Decide(false, fired).Blocked);
-        Assert.Equal([BlockingPolicy.RuleAttemptMeasureId], optedIn.Decide(true, fired).BlockingMeasureIds);
-    }
-
-    [Fact]
-    public void AWrongReadingMeasureBlocksOnlyWithAMeasuredWrongReading()
-    {
-        var policy = new BlockingPolicy(["R-word-negative-accepted"]);
-        Assert.False(policy.Decide(true, [("R-word-negative-accepted", false)]).Blocked);
-        Assert.True(policy.Decide(true, [("R-word-negative-accepted", true)]).Blocked);
     }
 
     [Fact]

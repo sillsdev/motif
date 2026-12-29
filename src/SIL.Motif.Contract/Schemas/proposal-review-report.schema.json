@@ -1161,7 +1161,7 @@
           "$ref": "#/$defs/GainSummary"
         },
         "ruleAttempts": {
-          "$ref": "#/$defs/RuleAttemptSummary"
+          "$ref": "#/$defs/SameShapeSummary"
         },
         "parseCost": {
           "$ref": "#/$defs/ParseCostSummary"
@@ -5148,27 +5148,24 @@
       ],
       "additionalProperties": false
     },
-    "RuleAttemptGroupRow": {
+    "SameShapeGroupRow": {
       "type": "object",
       "properties": {
         "shapeKey": { "type": "string", "minLength": 1 },
         "count": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
-        "sampleObjectIds": { "type": "array", "items": { "type": "string" } },
-        "attemptRecorded": { "type": "boolean" }
+        "sampleObjectIds": { "type": "array", "items": { "type": "string" } }
       },
-      "required": ["shapeKey", "count", "sampleObjectIds", "attemptRecorded"],
+      "required": ["shapeKey", "count", "sampleObjectIds"],
       "additionalProperties": false
     },
-    "RuleAttemptSummary": {
+    "SameShapeSummary": {
       "type": "object",
       "properties": {
         "threshold": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
         "shapesEvaluated": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
-        "groups": { "type": "array", "items": { "$ref": "#/$defs/RuleAttemptGroupRow" } },
-        "optedIn": { "type": "boolean" },
-        "hold": { "type": "boolean" }
+        "groups": { "type": "array", "items": { "$ref": "#/$defs/SameShapeGroupRow" } }
       },
-      "required": ["threshold", "shapesEvaluated", "groups", "optedIn", "hold"],
+      "required": ["threshold", "shapesEvaluated", "groups"],
       "additionalProperties": false
     },
     "GainSummary": {

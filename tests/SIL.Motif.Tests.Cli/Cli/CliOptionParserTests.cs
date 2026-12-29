@@ -349,12 +349,6 @@ public sealed class CliOptionParserTests : IDisposable
         Assert.True(disposeMany.GetFlag("replace"));
         Assert.Equal(CliPositionalArity.Unbounded, CliPositionalArity.MaxFor("wordform dispose"));
 
-        var hypSyntax = CommandCatalog.Find("list hypotheses")!.Cli!.Syntax!;
-        Assert.True(CliOptionParser.Parse(hypSyntax, ["hypotheses", "--project", "p.fwdata"], commandWordCount: 1).Ok);
-        Assert.False(CliOptionParser.Parse(hypSyntax, ["hypotheses", "--project", "p.fwdata", "--id", "H-1", "--status", "passed"], commandWordCount: 1).Ok);
-        Assert.True(CliOptionParser.Parse(hypSyntax, ["hypotheses", "--project", "p.fwdata", "--id", "H-1", "--status", "passed"],
-            commandWordCount: 1, enforceGroups: false).Ok);
-
         var checkSyntax = CommandCatalog.Find("grammar check")!.Cli!.Syntax!;
         Assert.False(CliOptionParser.Parse(checkSyntax, ["check", "--project", "p.fwdata", "--force"], commandWordCount: 1).Ok);
         Assert.True(CliOptionParser.Parse(checkSyntax, ["check", "--project", "p.fwdata", "--force"],
@@ -396,7 +390,7 @@ public sealed class CliOptionParserTests : IDisposable
             "hand-analysis check", "progress", "new", "find-composer", "label", "finalize", "discard-draft",
             "remove-operations", "defer", "undefer", "supersede", "log", "id convert",
             "source list", "source show", "source passage", "source where", "source set-folder", "source clear-folder", "source clear",
-            "difference produce", "group", "workset build", "warnings",
+            "difference produce", "group", "warnings",
             "delete --proposal", "reject --proposal", "reopen --proposal", "withdraw", "coverage",
         };
         foreach (var name in migrated)
@@ -607,8 +601,6 @@ public sealed class CliOptionParserTests : IDisposable
             "parsimony expectations", "parsimony record-types", "parsimony dispose",
             "selection show", "selection set-default", "selection set-limits",
             "phonology-examples save", "phonology-examples show", "phonology-examples check",
-            "hypothesis add", "hypothesis decide", "hypothesis grade",
-            "hypothesis answer", "hypothesis neighbours", "hypothesis report",
             "issue add", "issue list", "issue show", "issue edit",
             "issue label add", "issue label remove",
         ];
@@ -671,7 +663,6 @@ public sealed class CliOptionParserTests : IDisposable
             "selection set-parsimony", "word read-state",
             "dry-run", "trial",
             "proposals", "proposal picture show", "proposal link", "proposal unlink", "proposal black",
-            "hypothesis test", "hypothesis link",
             "issue close", "issue link", "issue unlink",
         ];
         string[] exactRendered =

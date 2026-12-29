@@ -129,30 +129,27 @@ Grammar warnings, linguistic preferences and ordinary Parsimony findings advise.
 rulings do not grant Readiness or Apply Authorization. Other Report kinds can have the configured
 regression policy of ADR 0020. Consultant-mode windows stay advisory.
 
-Only `R-word-disapproved-produced`, `R-word-negative-accepted` and `P-variant-same-shape` are block-capable,
-only in autonomous mode and only if listed in `[parsimony] block-on` in `<project>.motif.toml`. The first two
+Only `R-word-disapproved-produced` and `R-word-negative-accepted` are block-capable,
+only in autonomous mode and only if listed in `[parsimony] block-on` in `<project>.motif.toml`. Both
 need a Trial-measured wrong reading through disable/Trial/bisect/delete evidence; this policy does not add
 those callers' integration. Invalid block-on ids are configuration errors naming the line. Freeze the
-policy into Trial inputs. A missing table means advisory and no fold. A rule-attempt hold is a Trial report
-field, not an additional Readiness field or a universal direct Apply gate.
+policy into Trial inputs. A missing table means advisory and no fold.
 
 **Amendment 2026-12-28 ([ADR 0051](0051-each-words-result-is-decided-once.md) D6):** a `block-on` measure is one of the gate's holds, so in a project that
 declares it a person's Apply stops on it too, and may override with `--force`. The code follows in slices.
 
-### D7. Five same-shape additions need a recorded rule attempt
+### D7. Five same-shape additions are reported as one group
 
 A variant shape comprises variant type, environments, features and minimal string correspondence, with
 vowels replaced by V, initial/medial/final anchor and trailing-hyphen flag. Five or more added objects of one
-shape require a nonblank rule, prediction-test result and reason for failure. A reviewer holds a package
-without that complete attempt; opted-in autonomous policy reports `ruleAttempts.hold`. Shapes beyond this
-string-correspondence variant contract are undesigned.
+shape are reported as a plain hint that one rule may cover them. Motif looks nothing up and holds nothing:
+`P-variant-same-shape` cannot be named in `block-on`. Shapes beyond this string-correspondence variant
+contract are undesigned.
 
-The read-only `IRuleAttemptLedger.Find` uses ADR 0011's CLI-written hypothesis ledger, never another store.
-A tested passed/failed hypothesis clears a group if its change is the full shape key, or its correspondence
-with a blank or matching environment. Proposed/superseded hypotheses do not clear it. Lookup is one indexed
-seek per group. Freeze Baseline lexeme forms named by `createVariantRef` (one lookup per link) and policy in
-FrozenReviewInputs in the shared content-addressed `*.review-inputs/` catalog; group operations and publish `summary.ruleAttempts` without parsing. The same check runs
-over a compose-batch plan with `parsimony --rule-attempts --plan`. Apply does not consume that report line.
+Freeze Baseline lexeme forms named by `createVariantRef` (one lookup per link) in FrozenReviewInputs in the
+shared content-addressed `*.review-inputs/` catalog; group operations and publish `summary.ruleAttempts`
+without parsing. The key keeps that name until upgrade 98. The same check runs over a compose-batch plan with
+`parsimony --rule-attempts --plan`. Apply does not consume that report line.
 
 ### D8. Redundancy measures use bounded grammar queries
 

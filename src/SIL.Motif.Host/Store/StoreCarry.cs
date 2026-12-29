@@ -16,6 +16,7 @@ internal static class StoreCarry
         "Proposals", "ProposalRevisions", "ProposalRationaleRevisions", "ProposalComments", "ProposalPictures", "Receipts",
         "ProposalDifferences", "ProposalDifferenceCases", "ProposalDifferenceOccurrences", "ProposalDifferenceBuckets",
         "BacklogItems", "BacklogLabels", "BacklogOwnerLabels", "BacklogLinks",
+        // Waiting for upgrade 98 to drop them: no command writes these three.
         "Hypotheses", "HypothesisProposals", "HypothesisTests",
         "CorpusWordOpinions", "ReviewMarks", "WordTypeDispositions", "Requests", "StoreRelocations",
         "NamedSelections", "DefaultSelection", "ParsimonySelection",

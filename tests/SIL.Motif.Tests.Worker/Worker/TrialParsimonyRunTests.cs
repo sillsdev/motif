@@ -51,6 +51,14 @@ public sealed class TrialParsimonyRunTests
     }
 
     [Fact]
+    public void AnIdAStoredGateFrozeThatCanNoLongerBlockHoldsNothing()
+    {
+        Assert.Null(DeclaredTrialGateEvaluation.BlockOnReason(["P-variant-same-shape"], parsimony: null));
+        Assert.Equal("The opted-in Parsimony measure R-word-negative-accepted was not measured.",
+            DeclaredTrialGateEvaluation.BlockOnReason(["P-variant-same-shape", "R-word-negative-accepted"], parsimony: null));
+    }
+
+    [Fact]
     public void ChecksThatNeitherSideCouldRunAreCountedInOneWarning()
     {
         var compared = TrialParsimonyRun.Compare(Summary(ParsimonyMeasureStatus.NotAvailable, null),

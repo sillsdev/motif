@@ -104,18 +104,6 @@ public sealed class QuerySourcesTests
     }
 
     [Fact]
-    public void EverySavedQueryIsAClosedValidRecord()
-    {
-        Assert.Equal(["P-env-duplicate", "P-feature-few-carriers", "P-lexeme-near-duplicate", "P-msa-no-category", "P-statement-unused"], SavedQueries.Ids);
-        foreach (var id in SavedQueries.Ids)
-        {
-            Assert.True(SavedQueries.TryGet(id, out var query));
-            if (query.From == "forms") FormQuery.Run(query with { Fold = QueryFold.ResolveProject(query.Fold, []) }, [], []);
-            else FormQuery.RunRows(query, [], []);
-        }
-    }
-
-    [Fact]
     public void TheParserKeepsAColonInAColumnName()
     {
         var condition = QueryConditionParser.Parse("final:2~[aiu]d");

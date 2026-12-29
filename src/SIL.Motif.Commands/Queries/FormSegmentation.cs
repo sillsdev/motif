@@ -31,7 +31,7 @@ internal static class FormSegmentation
     }
 
     /// <summary>
-    /// Reads the project's vowel, consonant and natural-class segment groups in <paramref name="ws"/>
+    /// Reads the project's vowel and consonant segments in <paramref name="ws"/>
     /// (the default vernacular writing system when null). Priority for vowel/consonant classification:
     /// (1) natural classes named/abbreviated V / Vowel(s) or C / Consonant(s),
     /// (2) phonological features such as <c>+syllabic</c> / <c>+vowel</c> / <c>type: vowel</c>,
@@ -62,7 +62,6 @@ internal static class FormSegmentation
 
         var vowels = new HashSet<string>(StringComparer.Ordinal);
         var consonants = new HashSet<string>(StringComparer.Ordinal);
-        var groups = new List<IEnumerable<string>>();
 
         foreach (var naturalClass in data.NaturalClassesOS)
         {
@@ -77,8 +76,6 @@ internal static class FormSegmentation
                 if (codesByPhoneme.TryGetValue(member.Guid, out var codes))
                     memberCodes.UnionWith(codes);
             if (memberCodes.Count == 0) continue;
-            if (memberCodes.Count >= 2) groups.Add(memberCodes);
-
             var abbr = BestAnalysis(naturalClass.Abbreviation);
             var name = BestAnalysis(naturalClass.Name);
             if (IsVowelClass(abbr, name)) vowels.UnionWith(memberCodes);
@@ -92,9 +89,9 @@ internal static class FormSegmentation
             ClassifyFromIpa(phonemes, codesByPhoneme, vowels, consonants);
 
         consonants.ExceptWith(vowels);
-        return vowels.Count == 0 && consonants.Count == 0 && groups.Count == 0
+        return vowels.Count == 0 && consonants.Count == 0
             ? SegmentClasses.Empty
-            : new SegmentClasses(vowels, consonants, groups);
+            : new SegmentClasses(vowels, consonants);
     }
 
     private static void ClassifyFromFeatures(IPhPhoneme[] phonemes, Dictionary<Guid, List<string>> codesByPhoneme,

@@ -30,15 +30,16 @@ internal static class DeclaredTrialGateEvaluation
                 string.Join(", ", empty) + ". Add a word the new phoneme inventory can segment, or take the set out of [gate], " +
                 TrialGateEvaluation.NoLossWaiverRemedy;
         if (summary.Gains?.Gate.Hold == true) return "The project's declared gain gate holds this Trial.";
-        if (summary.RuleAttempts?.Hold == true) return "The opted-in Parsimony rule-attempt policy holds this Trial.";
         return BlockOnReason(inputs.ParsimonyBlockOn ?? [], parsimony);
     }
 
     /// <summary>Why an opted-in measure holds the Trial: it did not run, or it still reports a finding.</summary>
     internal static string? BlockOnReason(IReadOnlyList<string> blockOn, TrialReviewParsimonySnapshot? parsimony)
     {
-        foreach (var id in blockOn.Where(id => id != "P-variant-same-shape"))
+        foreach (var id in blockOn)
         {
+            // A Trial may have frozen this id while it could block; no measure of that name can hold now.
+            if (id == "P-variant-same-shape") continue;
             var measure = parsimony?.Findings.Measures.SingleOrDefault(item => item.MeasureId == id);
             if (measure is null || measure.Limitation is not null)
                 return "The opted-in Parsimony measure " + id + " was not measured.";

@@ -95,10 +95,6 @@ motif query wordforms --project "project.fwdata" --where spelling-status=incorre
 motif query forms --project "project.fwdata" --where 'final:2~[aiu]d' --group shape
 ```
 
-## Scorers
-
-Testing a hypothesised change, splitting a pattern, weighing its size, the one-screen evidence and the saved Measure queries are not forms of `query`. They are members of the document that [Record a hypothesis test](cmd:hypothesis%20test) reads with `--file`; a `--change`, `--score`, `--wordset` or other scorer flag, `query evidence` or `query saved` is refused with `query.invalid`, naming that command.
-
 ## Phonological patterns: `phon` and `env`
 
 `{"phon": "Stop V Stop V"}` keeps the forms the pattern matches somewhere; `{"env": "[Voiced] / # _ V"}` keeps the forms in which the target occurs between the left and right patterns. In text they are `phon(Stop V Stop V)` and `env(Voiced / # _ V)`, usable in `--where` and anywhere a predicate goes, with `and`, `or` and `not`. A pattern is items separated by spaces: a natural class by its token (`C`, `V`; listed by `motif query objects --where "class is natural_class"`, written in brackets when it has spaces, `[Nasal Stop]`) or by its full FieldWorks name (`[Vowels]` for `V`; the second column; case does not matter, and Motif resolves it to the token before it sends the pattern, refusing a name two classes share), a feature bundle `[+voice -nasal]`, an alpha variable `[αvoice]`, a literal segment `/p/` (a bare letter is not a segment), `( )` and `( )*`, `#` for the word edge and `+` for a morpheme boundary.

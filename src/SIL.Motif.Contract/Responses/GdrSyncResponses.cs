@@ -18,9 +18,6 @@ public static class GdrSyncCodes
     /// <summary>A link in a Grammar Guide section names an object that is no longer in the project.</summary>
     public const string CitesMissingObject = "guide.cites-missing-object";
 
-    /// <summary>A hypothesis names a Guide section that the project does not hold.</summary>
-    public const string LedgerLinkMissing = "guide.ledger-link-missing";
-
     /// <summary>An interlinear example names a morpheme that no lexical form matches.</summary>
     public const string InterlinearUnknownMorpheme = "guide.interlinear-unknown-morpheme";
 
@@ -264,7 +261,7 @@ public sealed record GdrClaimTouch(string Id, string? Gdr, string? Section, long
 /// <param name="Section">The section heading concerned; null when the finding is about the whole record or none.</param>
 /// <param name="Kind">The kind of object concerned, in a person's words; null for an example.</param>
 /// <param name="Count">How many objects or examples the finding stands for.</param>
-/// <param name="Subjects">The names of the objects, words or hypotheses concerned, at most ten.</param>
+/// <param name="Subjects">The names of the objects or words concerned, at most ten.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record GdrSyncFinding(
     string Code, string Message, string? Gdr, string? Section, string? Kind, int Count, IReadOnlyList<string> Subjects);

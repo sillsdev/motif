@@ -13,7 +13,7 @@ namespace SIL.Motif.Tests.Commands.Queries;
 public sealed class QuerySourcesCommandTests
 {
     [Fact]
-    public void StemsObjectsAndSavedQueriesRunThroughTheReadOnlyCommand()
+    public void StemsAndObjectsQueriesRunThroughTheReadOnlyCommand()
     {
         var root = MachineScope.Scratch(nameof(QuerySourcesCommandTests), Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);

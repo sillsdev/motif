@@ -219,11 +219,7 @@ The saved table of a query block (D2) is computed text, so no example is read fr
 written as the interlinear block of D10, whose word line is read as a positive example here and whose other lines
 are not read as example words.
 
-### D9. Hypothesis links and Trial review share the advisory check
-
-A passed hypothesis in [ADR 0011](0011-the-hypothesis-ledger-lives-in-the-motif-store-and-the-cli-writes-it.md)
-that names a Guide section must find its stable `GDR-n` ID and named heading, title or summary (`Abstract`
-in the stored checker contract). Missing targets are reported.
+### D9. Trial review shares the advisory check
 
 A Trial runs the check once on its post-Proposal scratch project, on the lane just after Dry Run, and keeps
 the response in its review ledger. Review summary field `GdrSync` and the text report carry advisory findings.
@@ -235,7 +231,7 @@ Every finding is advisory under [ADR 0004](0004-linguistic-decisions-follow-blac
 `InSync` means no findings; a warning never blocks a Proposal, Finalize, Apply or Trial success.
 The check adds at most one second, O(rules + sections + examples): one pass over objects, one over
 paragraphs/runs and one batched `(AssessmentId, Word)` lookup capped at 25 Assessments. It never scans the
-ledger text or corpus. Report Baseline-copy open time separately.
+Guide text or corpus. Report Baseline-copy open time separately.
 
 ### D10. An interlinear example is a labelled fenced div
 

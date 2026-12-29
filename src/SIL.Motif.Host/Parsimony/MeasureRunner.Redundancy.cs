@@ -1,6 +1,6 @@
 using System.Text.Json;
 using SIL.Motif.Contract.Parsimony;
-using SIL.Motif.Contract.Parsimony.RuleAttempts;
+using SIL.Motif.Contract.Parsimony.SameShapes;
 
 namespace SIL.Motif.Host.Parsimony;
 
@@ -57,7 +57,7 @@ public static partial class MeasureRunner
         foreach (var group in SameShapeGroups.Find(shapes))
         {
             var ids = group.ObjectIds.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
-            if (ids.Length < SameShapeGroups.RuleAttemptThreshold) continue;
+            if (ids.Length < SameShapeGroups.Threshold) continue;
             redundant += ids.Length - 1;
             var identity = ParsimonyFindingIdentity.VariantShapeIdentity(group.ShapeKey, ids);
             findings.Add(new ParsimonyFinding(
@@ -72,8 +72,7 @@ public static partial class MeasureRunner
                     allomorphOf[id])).ToArray(),
                 measure.RecipeLink,
                 [$"{ids.Length} variants share the shape {group.ShapeKey} (same variant type, environments and " +
-                 "spelling change). A rule may state them once.",
-                 "Name a rule attempt (the rule, its prediction test, why it failed) before adding more of this shape."],
+                 "spelling change). A rule may state them once."],
                 ParsimonyVerification.NotRun));
         }
         return Result(measure, ParsimonyMeasureStatus.Computed, input.Variants.Count, redundant,
