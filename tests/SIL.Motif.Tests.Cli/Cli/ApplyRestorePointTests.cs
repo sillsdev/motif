@@ -249,6 +249,58 @@ public sealed class ApplyRestorePointTests(PristineProjectFixture pristine) : Ap
         Assert.Contains("The restore point is used up and has been removed.", restored.Output, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ARestoreGivesAnAnchorBackOnlyToTheRevisionItWasMadeFor(bool finalizedAgain)
+    {
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_fwDataPath)).Succeeded);
+        var id = FinalizeGloss("later", () => Assert.True(ProposalCommands.New(
+            new NewDraftRequest(_fwDataPath, ProductVersion, "later", null), TestActors.Person).Succeeded));
+        var anchor = "{\"IntentDigest\":\"" + GetRecord(id).IntentDigest + "\"}";
+        using (var database = ProjectMotifDatabase.Open(_fwDataPath))
+            new ProposalRepository(database).SetAnchor(CanonicalId.Parse(id), anchor);
+        ApplyOne("restore-anchor");
+        Assert.Null(GetRecord(id).AnchorJson);
+        if (finalizedAgain)
+            FinalizeGloss("later-again", () => Assert.True(ProposalCommands.Reopen(
+                new ReopenRequest(_fwDataPath, ProductVersion, "later-again", id), TestActors.Person).Succeeded));
+
+        var restored = ApplyRestorePoint.Restore(new StoreRestorePointRequest(_fwDataPath));
+
+        Assert.True(restored.Succeeded, restored.Refusal?.Message);
+        Assert.Equal(finalizedAgain ? null : anchor, GetRecord(id).AnchorJson);
+    }
+
+    private string FinalizeGloss(string draft, Action open)
+    {
+        open();
+        Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, draft,
+            CanonicalId.FromGuid(_seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, draft + " gloss"), TestActors.Person).Succeeded);
+        DraftRationale.Author(_fwDataPath, draft, "Clarify the first sense gloss", "Exercise an anchor.");
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, draft));
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        return finalized.Value!.ProposalId;
+    }
+
+    [Fact]
+    public void ARestorePointOfAnotherShapeIsRefusedAsInvalidAndNamesItsProjectCopy()
+    {
+        ApplyOne("restore-old-shape");
+        var point = Assert.Single(ApplyRestorePoint.ListPoints(_fwDataPath));
+        var manifestPath = Path.Combine(point, "restore-point.json");
+        var manifest = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(manifestPath))!;
+        manifest["Version"] = 1;
+        File.WriteAllText(manifestPath, manifest.ToJsonString());
+        var applied = File.ReadAllBytes(_fwDataPath);
+
+        var restored = ApplyRestorePoint.Restore(new StoreRestorePointRequest(_fwDataPath));
+
+        Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.StoreRestorePointInvalid, restored.Refusal?.Code);
+        Assert.Contains(Path.Combine(point, "projectfile"), restored.Refusal!.Message, StringComparison.Ordinal);
+        Assert.Equal(applied, File.ReadAllBytes(_fwDataPath));
+    }
+
     // Finalize files an issue and saves the project.
     private void ApplyOneWithIssues(string draft)
     {
