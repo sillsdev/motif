@@ -19,6 +19,7 @@ public sealed class PanGlossGiveWayTests : IDisposable
     private readonly string _parser;
     private readonly string _release;
     private readonly SteppedLane _turns = new(DateTimeOffset.UnixEpoch);
+    private TimeSpan _perWord = TimeSpan.FromSeconds(1);
 
     public PanGlossGiveWayTests()
     {
@@ -45,6 +46,8 @@ public sealed class PanGlossGiveWayTests : IDisposable
     [Fact]
     public async Task ARunGivesWayWithItsWordsSavedAndEndsWithTheSameResult()
     {
+        // Past what the small lane takes, so a run whose admissions are collected still queues as whole-corpus work.
+        _perWord = TimeSpan.FromHours(1);
         Release(0, 1, 2, 3);
         using var alone = new Batch(this, "alone");
         var whole = await alone.FinishAsync();
@@ -75,7 +78,9 @@ public sealed class PanGlossGiveWayTests : IDisposable
         Assert.Equal(Rows(whole), Rows(shared));
         Assert.Contains(batch.Notices, notice => notice.Contains("2 words finished and saved, 2 to parse"));
         // The wait to get the slot back is time stood aside, not a wait for a parser slot.
-        Assert.All(admissions.Entries, entry => Assert.Equal(TimeSpan.Zero, entry.Waited));
+        var own = admissions.Entries.Where(entry => entry.JobId == "shared").ToArray();
+        Assert.Equal(2, own.Length);
+        Assert.All(own, entry => Assert.Equal(TimeSpan.Zero, entry.Waited));
     }
 
     [Fact]
@@ -366,7 +371,7 @@ public sealed class PanGlossGiveWayTests : IDisposable
             _resume = Path.Combine(test._root, name + "-resume");
             _queue = new MachinePanGlossQueue(test._slots);
             Invoker = new PanGlossInvoker(test._parser, _queue) { TurnLane = test._turns };
-            _request = new PanGlossRequest.Batch(test._project, FourWords, TimeSpan.FromSeconds(1),
+            _request = new PanGlossRequest.Batch(test._project, FourWords, test._perWord,
                 ArtifactDirectory: Path.Combine(test._root, name))
             {
                 CollectAnalyses = true,
