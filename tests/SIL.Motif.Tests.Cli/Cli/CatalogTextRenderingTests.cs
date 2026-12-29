@@ -421,6 +421,8 @@ public sealed class CatalogTextRenderingTests
     [InlineData(0, 20, 1, false,
         "Words from Trial job/0 were not taken over: 1 of 20 sampled words answered differently, so every word was parsed.")]
     [InlineData(0, 0, 0, true, "The words of Trial job/0 could not be read, so every word was parsed.")]
+    [InlineData(0, 20, 1, true, "The words of Trial job/0 could not be read. Words from the Before side were not " +
+        "taken over: 1 of 20 sampled words answered differently, so every word was parsed.")]
     [InlineData(0, 2, 0, false, null)]
     public void TrialTextSaysWhatWasTakenFromAnEarlierTrial(int words, int sampled, int differences, bool unreadable,
         string? expected)

@@ -85,7 +85,7 @@ public sealed record BatchInvocationEvidence(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SecondPassScreen? SecondPassScreen { get; init; }
 
-    /// <summary>The words of this list answered by an earlier Trial's parse instead of this invocation; null when none.</summary>
+    /// <summary>The words of this list answered by a stored parse instead of this invocation; null when none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public TakenOverParses? TakenOver { get; init; }
 
@@ -453,11 +453,16 @@ public sealed record BatchInputProfile(string WritingSystemId, string LdmlDigest
     public const string WholeWordLowercase = "fieldworks-whole-word-lowercase-1";
 }
 
-/// <summary>Words an earlier Trial parsed and this list took over.</summary>
-/// <param name="SourceTrialJobId">The Trial that parsed them.</param>
+/// <summary>Words parsed before this invocation that this list took over.</summary>
+/// <param name="SourceTrialJobId">The earlier Trial that parsed some of them; null when all came from the Before side.</param>
 /// <param name="Words">How many distinct words were taken.</param>
-public sealed record TakenOverParses(string SourceTrialJobId, int Words)
+public sealed record TakenOverParses(
+    string? SourceTrialJobId, int Words)
 {
+    /// <summary>How many of the words the Trial's own Before side parsed.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int WordsFromBefore { get; init; }
+
     /// <summary>The work limit of the second pass that settled any of the words; null when none needed one.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ParserWorkLimit? SecondPassWorkLimit { get; init; }

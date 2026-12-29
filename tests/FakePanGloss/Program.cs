@@ -574,6 +574,10 @@ internal static class Program
                     var fixedDigest = Path.Combine(AppContext.BaseDirectory, "_fake-pangloss-grammar-digest");
                     var digest = File.Exists(fixedDigest) ? File.ReadAllText(fixedDigest).Trim()
                         : Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(fwDataPath)));
+                    var whenHolding = Path.Combine(AppContext.BaseDirectory, "_fake-pangloss-grammar-digest-when");
+                    if (File.Exists(whenHolding) && File.ReadAllText(whenHolding).Split('\t') is [var held, var other] &&
+                        File.ReadAllText(fwDataPath).Contains(held, StringComparison.Ordinal))
+                        digest = other;
                     Console.WriteLine(JsonSerializer.Serialize(new { grammarDigest = "sha256:" + digest,
                         grammarDigestSemantics = "snapshot-grammar-sha256-v1", complete = true }));
                     return behaviour.ExitCode;
