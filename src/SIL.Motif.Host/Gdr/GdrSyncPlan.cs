@@ -9,7 +9,7 @@ namespace SIL.Motif.Host.Gdr;
 /// </summary>
 public sealed class GdrSyncPlan
 {
-    internal sealed record Example(string Word, Guid[][] Cited);
+    internal sealed record Example(string Word, string WritingSystem, Guid[][] Cited);
 
     internal sealed record ExampleGroup(string Gdr, string? Section, bool MustNotParse, IReadOnlyList<Example> Examples);
 
@@ -31,6 +31,9 @@ public sealed class GdrSyncPlan
         (_casing, _spellings, _groups, _findings, _examplesAt, _coverage, _records, _sections, _links) =
         (casing, spellings, groups, findings, examplesAt, coverage, records, sections, links);
 
+    /// <summary>The writing system a parse of no stated writing system was made in.</summary>
+    public string DefaultWritingSystem => _casing.WritingSystemId ?? "";
+
     /// <summary>
     /// The check, with each example word judged by <paramref name="evidence"/>. A Trial passes its candidate's results
     /// there and its Baseline's as <paramref name="before"/>, so a word the change breaks is told apart from one that
@@ -39,10 +42,13 @@ public sealed class GdrSyncPlan
     public GdrCheckResponse Judge(IGdrExampleEvidence evidence, IGdrExampleEvidence? before = null)
     {
         ArgumentNullException.ThrowIfNull(evidence);
-        var asked = _spellings.Values.SelectMany(form => _casing.LowercaseOf(form) is { } lower ? [form, lower] : new[] { form })
-            .Distinct(StringComparer.Ordinal).ToArray();
-        var after = Readings(evidence, asked);
-        var earlier = before is null ? null : Readings(before, asked);
+        var asked = _groups.SelectMany(group => group.Examples).GroupBy(example => example.WritingSystem)
+            .ToDictionary(system => system.Key, system => system.Select(example => _spellings[example.Word])
+                .SelectMany(form => _casing.LowercaseOf(form) is { } lower ? [form, lower] : new[] { form })
+                .Distinct(StringComparer.Ordinal).ToArray());
+        var afterBySystem = asked.ToDictionary(system => system.Key, system => evidence.Read(system.Value, system.Key));
+        var earlierBySystem = before is null ? null
+            : asked.ToDictionary(system => system.Key, system => before.Read(system.Value, system.Key));
         var found = new List<GdrSyncFinding>();
         var checkedWords = new HashSet<string>(StringComparer.Ordinal);
         var assessments = new List<string>();
@@ -58,7 +64,7 @@ public sealed class GdrSyncPlan
             foreach (var example in group.Examples)
             {
                 var word = example.Word;
-                var (verdict, reading) = Read(after, _spellings[word]);
+                var (verdict, reading) = Read(afterBySystem[example.WritingSystem], _spellings[word]);
                 if (verdict == Verdict.NotMeasured)
                 {
                     unverified.Add(word);
@@ -74,10 +80,10 @@ public sealed class GdrSyncPlan
                 {
                     if (!UsesCited(example.Cited, reading.Analyses)) changed.Add(word);
                 }
-                else if (earlier is null) notParsing.Add(word);
+                else if (earlierBySystem is null) notParsing.Add(word);
                 else
                 {
-                    var was = Read(earlier, _spellings[word]).Verdict;
+                    var was = Read(earlierBySystem[example.WritingSystem], _spellings[word]).Verdict;
                     (was == Verdict.Parses ? stops : was == Verdict.DoesNotParse ? neverDid : notBefore).Add(word);
                 }
             }
@@ -96,7 +102,8 @@ public sealed class GdrSyncPlan
             Add(GdrSyncCodes.ExampleNowParses, nowParses,
                 "word(s) listed as not parsing now parse. Update the section or the rule that lets them through.");
             Add(GdrSyncCodes.ExampleUnverified, unverified, before is null
-                ? "example word(s) have no conclusive Trial or Assessment row. Include them in the next Trial's words; nothing was parsed."
+                ? "example word(s) were not measured: no parse of them by this Baseline's grammar. Run " +
+                  "'assess <project> --words <file>' on them; nothing was parsed."
                 : "example word(s) were not measured by this Trial: not among its words, or the parser stopped before an answer.");
         }
         var findings = _findings.ToList();
@@ -105,10 +112,6 @@ public sealed class GdrSyncPlan
         return new GdrCheckResponse(true, findings.All(finding => GdrSyncChecker.IsAdvisoryOnly(finding.Code)),
             _coverage, findings, counts);
     }
-
-    private static IReadOnlyDictionary<string, GdrExampleReading> Readings(IGdrExampleEvidence evidence,
-        IReadOnlyCollection<string> words) =>
-        words.Count == 0 ? new Dictionary<string, GdrExampleReading>() : evidence.Read(words);
 
     // A word does not parse only when its own search and its lowercase form's both finished without an analysis.
     private (Verdict Verdict, GdrExampleReading? Reading) Read(IReadOnlyDictionary<string, GdrExampleReading> side,

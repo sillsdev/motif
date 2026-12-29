@@ -108,6 +108,24 @@ public sealed class TrialReviewRenderingTests
     }
 
     [Fact]
+    public void AGuideFindingNamesItsFirstTenWordsAfterItsCount()
+    {
+        var report = (ReportView)Create(typeof(ReportView));
+        string[] words = [.. Enumerable.Range(1, 12).Select(number => $"zzword{number:00}")];
+        var finding = new SIL.Motif.Contract.Responses.GdrSyncFinding("guide.example-stops-parsing",
+            "12 example word(s) stop parsing with this change.", "GDR-1", "Examples", null, 12, words);
+        var counts = new SIL.Motif.Contract.Responses.GdrSyncCounts(1, 1, 0, 12, 12, []);
+        var dirty = new SIL.Motif.Contract.Responses.GdrCheckResponse(true, false, [], [finding], counts);
+
+        var text = TrialReviewTextRenderer.Render(new AvailableTrialResult(report with
+            { Summary = report.Summary with { Flags = [], GdrSync = dirty } }));
+
+        Assert.Contains("zzword01, zzword02", text, StringComparison.Ordinal);
+        Assert.Contains("zzword10", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("zzword11", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ATrialPrintsOneAdvisoryLinePerTouchedClaimEvenWhenTheGuideIsInSync()
     {
         var report = (ReportView)Create(typeof(ReportView));

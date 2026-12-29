@@ -65,6 +65,9 @@
 - In the word decisions Motif composes for a project, a person's withdrawal now bars older decisions, a person's later decision takes back the Motif assistant's contrary evaluation, and a spelling a person set back stays (#1068).
 - `query words` runs its query once instead of up to four times to fit a page, and loads the project fewer times; its output is unchanged (#2088).
 - A Trial's Guide check now judges the example words by the candidate parse instead of the Baseline rows, tells a word the change stops from parsing (`guide.example-stops-parsing`) apart from one that did not parse before, and calls a word the Trial did not parse, or the parser stopped on, not measured. A capitalised example that parses only in lowercase now counts as parsing, here and in `guide check` (#2624).
+- `guide check` judges example words only by parses of the current Baseline's grammar, no longer by a Trial that was
+  never applied, and names the `assess` command for a word without one (#2635). A word with an unsegmentable sound does
+  not parse, a Trial reads each example in its own writing system, and its report names the first ten words.
 - A store upgrade keeps read marks, checks for free disk space first, and needs about a third of the memory it did (#2130). `word read-state --unread` without a current Baseline is now refused; it used to report success and change nothing.
 - The background runner no longer stops with an error when it knows more than eight projects (#2131). A Trial records the PanGloss version that measured it, and Apply refuses a Trial made with another one (#2128).
 - Motif runs with .NET tiered PGO off, which cost less CPU in every measured command; `DOTNET_TieredPGO=1` turns it on again (#2087).
