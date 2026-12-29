@@ -147,8 +147,12 @@ public static class CheckCommand
                     $"The Draft does not apply to a copy of the project ({exception.Code}): {exception.Message}");
             }
 
-            var after = Parse(invoker, proposed, forms.Union(casing.Expand(never).Words, StringComparer.Ordinal).ToArray(),
+            var added = AlreadyBuiltWords.Cap(AlreadyBuiltWords.Read(proposed.Cache, proposal),
+                MaxWords - words.Count - never.Count);
+            var after = Parse(invoker, proposed, forms.Union(casing.Expand(never).Words, StringComparer.Ordinal)
+                    .Union(casing.Expand(added.Where(word => word.NotJudged is null).Select(word => word.Form).ToArray()).Words, StringComparer.Ordinal).ToArray(),
                 limits, new ReadingNames(proposed.Cache, project), cancellationToken);
+            var (built, notTold) = AlreadyBuilt(proposed.Cache, casing, added, after);
             var declaredSets = (configuration.GateWordSets ?? []).ToHashSet(StringComparer.Ordinal);
             var compared = Compare(words, never, casing, before, after, cases, declaredSets, retargets, merges);
             var response = compared with
@@ -156,6 +160,8 @@ public static class CheckCommand
                 Draft = draft,
                 ParserWarnings = parserWarning is null ? compared.ParserWarnings : [parserWarning, .. compared.ParserWarnings],
                 GateSetsNotRead = unreadSets,
+                AlreadyBuilt = new(built.Count, built),
+                AlreadyBuiltNotTold = new(notTold.Count, notTold),
                 Revision = IntentDigest.Compute(proposal),
                 ComparedWith = baseline is null ? "saved-project" : "baseline",
                 BeforeFromStore = words.Count(word => casing.Expand([word]).Words.All(stored.ContainsKey)),
@@ -184,6 +190,35 @@ public static class CheckCommand
         {
             opened?.Dispose();
         }
+    }
+
+    // Advice only: the words compared and the verdict do not read these.
+    private static (IReadOnlyList<CheckAlreadyBuilt> Built, IReadOnlyList<CheckUnknown> NotTold) AlreadyBuilt(
+        LcmCache cache, LowercasePass casing, IReadOnlyList<AlreadyBuiltWords.Added> added,
+        IReadOnlyDictionary<string, Answer> after)
+    {
+        var built = new List<CheckAlreadyBuilt>();
+        var notTold = new List<CheckUnknown>();
+        foreach (var word in added)
+        {
+            if (word.NotJudged is { } reason)
+            {
+                notTold.Add(new CheckUnknown(word.Form, "after", reason));
+                continue;
+            }
+            var answers = casing.Expand([word.Form]).Words.Select(after.GetValueOrDefault).OfType<Answer>().ToArray();
+            var readings = answers.SelectMany(answer => answer.Readings).ToArray();
+            var (says, at) = AlreadyBuiltWords.Decide(cache, word, readings.Select(reading => reading.Analysis!).ToArray());
+            if (says == AlreadyBuiltWords.Judgement.Built)
+                built.Add(new CheckAlreadyBuilt(word.Form,
+                    word.Components.Select(entry => entry.HeadWord.Text).ToArray(), readings[at].Text));
+            else if (says != AlreadyBuiltWords.Judgement.NotBuilt)
+                notTold.Add(new CheckUnknown(word.Form, "after", says == AlreadyBuiltWords.Judgement.CategoryUnknown
+                    ? AlreadyBuiltWords.CategoryUnknown : AlreadyBuiltWords.RelatedCategory));
+            else if (AlreadyBuiltWords.Unfinished(answers.Select(answer => answer.Unknown)) is { } why)
+                notTold.Add(new CheckUnknown(word.Form, "after", why));
+        }
+        return (built, notTold);
     }
 
     // The frozen cases a Trial of these words would judge: identities, approvals and gold-set memberships.
