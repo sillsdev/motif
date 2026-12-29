@@ -1,4 +1,9 @@
 using System.Text.Json;
+using SIL.LCModel;
+using SIL.LCModel.Core.Text;
+using SIL.LCModel.Infrastructure;
+using SIL.Motif.Commands.Baselines;
+using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
@@ -278,9 +283,7 @@ public sealed partial class PendingTrialArgvTests
         var parser = shared.PrepareParser();
         var release = Path.Combine(root, "release");
         var wordsLog = Path.Combine(root, "killed-words.log");
-        // Gain targets are always parsed, so they give the run more than the one seeded word.
-        var targets = Path.Combine(root, "gain-targets.txt");
-        File.WriteAllText(targets, "zzz-one\nzzz-two\n");
+        AddWordformsAndCaptureAgain(path, root, "zzzone", "zzztwo");
         var plain = new { batchWordsLogPath = wordsLog, analysesWithRowsAsInPanGloss1823 = true };
         FakeParser.BehaveInPhasesBesideExecutable(parser, "batch", plain, new
         {
@@ -289,20 +292,20 @@ public sealed partial class PendingTrialArgvTests
         }, plain);
         var keptWords = InCommandJobs.CountWordsKeptFrom(path);
         using var child = InterruptibleCli.Start(CliProcess.CreateStartInfo(root, parser, true,
-            "trial", "--project", path, draftId, "--scope", "all", "--expect-gain", targets, "--json"));
+            "trial", "--project", path, draftId, "--scope", "all", "--json"));
         await Wait.UntilAsync(() => child.HasExited || BatchLines(wordsLog).Length > 1,
             "the Trial to start its After side", TimeSpan.FromMinutes(5));
         File.WriteAllText(release + ".0", string.Empty);
         // A running parse is checkpointed every half minute.
         await Wait.UntilAsync(() => child.HasExited || keptWords() == 1,
             "the finished word to be kept", TimeSpan.FromMinutes(5));
-        Assert.False(child.HasExited, child.ReadStderr());
+        Assert.False(child.HasExited, child.ReadStdout() + child.ReadStderr());
         var held = BatchLines(wordsLog)[^1].Trim().Split(',');
 
         child.Stop();
         await child.WaitForExitAsync();
         var again = CliInProcess.Run(root, parser, true, "trial", "--project", path, draftId, "--scope", "all",
-            "--expect-gain", targets, "--json");
+            "--json");
 
         Assert.True(StoredJob(path, JobCommands.TrialKind).Status == JobStatus.Completed, again.Error + again.Output);
         var resent = BatchLines(wordsLog)[^1].Trim().Split(',');
@@ -401,6 +404,23 @@ public sealed partial class PendingTrialArgvTests
         });
         return InterruptibleCli.Start(CliProcess.CreateStartInfo(root, parser, true,
             "trial", "--project", path, draftId, "--json"));
+    }
+
+    // Gives a Trial of every word more than one to parse, which the Baseline must hold too.
+    private static void AddWordformsAndCaptureAgain(string path, string root, params string[] words)
+    {
+        using (var lease = ProjectApplyLease.TryAcquire(path)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(path, lease))
+        {
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var factory = cache.ServiceLocator.GetInstance<IWfiWordformFactory>();
+                foreach (var word in words) factory.Create(TsStringUtils.MakeString(word, cache.DefaultVernWs));
+            });
+            new FwDataProjectLoader().Save(cache);
+        }
+        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root);
+        Assert.True(captured.Succeeded, captured.Refusal?.Message);
     }
 
     private static string[] BatchLines(string wordsLog)
