@@ -59,14 +59,11 @@ internal static class ScreenCostRule
         TrialScreenCost Cost(string decision, string line) =>
             new(decision, line, parseSeconds, last?.Seconds) { Class = markClass };
 
+        MarkedScreenRun Skip(TrialScreenCost cost) =>
+            new([], [], AffectedFallbacks.ScreenSkippedCost, "none (cost)", 0) { Cost = cost };
+
         if (parse is not { } full)
-        {
-            var uncapped = source.Screen(input, notice ?? (_ => { }), cancellationToken);
-            return uncapped with
-            {
-                Cost = Cost(TrialScreenCost.Screened, "Screened with no time limit: this project has no recorded parse times."),
-            };
-        }
+            return Skip(Cost(TrialScreenCost.Skipped, "No screen: this project has no recorded parse times to judge its cost by."));
 
         var cap = full * Share;
         var parsing = $"parsing everything takes about {Seconds(full.TotalSeconds)}";
@@ -79,11 +76,8 @@ internal static class ScreenCostRule
         {
             var left = SkipsBeforeRetry - last.Skips - 1;
             var again = left == 0 ? "the next one tries again" : $"tried again after {left} more {(left == 1 ? "Trial" : "Trials")}";
-            return new MarkedScreenRun([], [], AffectedFallbacks.ScreenSkippedCost, "none (cost)", 0)
-            {
-                Cost = Cost(TrialScreenCost.Skipped, $"Parsed everything: the last look-up for {changes} {outcome}; {again}.")
-                    with { Share = last.Share, Skips = last.Skips + 1 },
-            };
+            return Skip(Cost(TrialScreenCost.Skipped, $"Parsed everything: the last look-up for {changes} {outcome}; {again}.")
+                with { Share = last.Share, Skips = last.Skips + 1 });
         }
 
         var screen = source.Screen(input with { CostCap = cap }, notice ?? (_ => { }), cancellationToken);

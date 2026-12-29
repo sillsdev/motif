@@ -104,15 +104,17 @@ public sealed class ScreenCostRuleTests
     }
 
     [Fact]
-    public void WithNoRecordedParseTimeTheScreenRunsWithNoTimeLimit()
+    public void WithNoRecordedParseTimeNothingScreens()
     {
         var source = new FakeSource();
 
-        var run = Run(source, null, new RecordedScreen(1000, 0.9));
+        var run = Run(source, null, new RecordedScreen(1, 0.1));
 
-        Assert.Equal([null], source.Screens);
-        Assert.Equal(TrialScreenCost.Screened, run.Cost!.Decision);
+        Assert.Empty(source.Screens);
+        Assert.Equal("screen-skipped:cost", run.WholeCorpusReason);
+        Assert.Equal("No screen: this project has no recorded parse times to judge its cost by.", run.Cost!.Line);
         Assert.False(run.Cost.ParseSeconds.HasValue);
+        Assert.False(run.Cost.Skips.HasValue);
     }
 
     [Fact]
