@@ -840,7 +840,7 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
             BeforeRejected = before, AfterRejected = after, Lowercase = ([1, 2], kept),
         }], Gold("Alpha"));
 
-        Assert.Equal(held ? ["Alpha"] : [], Holding(report).SelectMany(cause => cause.Words).Distinct());
+        Assert.Equal(held ? new[] { "Alpha" } : [], Holding(report).SelectMany(cause => cause.Words).Distinct());
     }
 
     [Fact]
@@ -894,7 +894,7 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
 
         var losses = ReadHeld(fixture.Project, proposal).Report.Losses!;
 
-        Assert.Equal(merged ? [] : ["w"], losses.NewApprovedLossWords);
+        Assert.Equal(merged ? [] : new[] { "w" }, losses.NewApprovedLossWords);
     }
 
     [Fact]
