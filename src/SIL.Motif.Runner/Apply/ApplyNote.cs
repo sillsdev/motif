@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Core.Text;
@@ -27,6 +28,13 @@ public static class ApplyNoteWriter
     /// <summary>The name of the record type the notes carry, created under the Notebook's record types on first use.</summary>
     public const string RecordTypeName = "Motif change";
 
+    /// <summary>How the paragraph holding the Apply's message begins; it follows the receipt line.</summary>
+    public const string MessagePrefix = "Message: ";
+
+    /// <summary>Whether a paragraph is a note's receipt line.</summary>
+    public static bool IsReceipt(string? paragraph) => paragraph is not null && Regex.IsMatch(paragraph,
+        @"^Receipt: Proposal \S+, applied \d{8}T\d{6}Z, intent [0-9a-f]{12}, [a-z]+\.\z");
+
     /// <summary>Whether the project has a Research Notebook to hold the note.</summary>
     public static bool CanWrite(LcmCache cache) => cache.LangProject.ResearchNotebookOA is not null;
 
@@ -43,7 +51,7 @@ public static class ApplyNoteWriter
                 .Select(line => line.TrimEnd('\r')).Where(line => line.Length > 0));
         paragraphs.Add($"Receipt: Proposal {CanonicalId.FromGuid(entry.ProposalId).Value}, applied " +
                        $"{entry.TimestampUtc}, intent {entry.IntentDigest[..12]}, {entry.Mode}.");
-        if (!string.IsNullOrWhiteSpace(message)) paragraphs.Add($"Message: {message}");
+        if (!string.IsNullOrWhiteSpace(message)) paragraphs.Add(MessagePrefix + message);
 
         var recordId = CanonicalId.Mint();
         var notebookId = CanonicalId.FromGuid(notebook.Guid);

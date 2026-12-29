@@ -1234,11 +1234,18 @@ public static class CommandTextRenderer
             sb.AppendLine($"  Check before publishing: {mention.Issue} names {string.Join(", ", mention.Names)}, left out.");
         foreach (var links in r.Links)
             sb.AppendLine($"  Check before publishing: {links.Issue} links to {string.Join(", ", links.Targets)}");
+        if (r.Cleaned.Count > 0) sb.AppendLine("  Cut from the copy only:");
+        foreach (var cleaned in r.Cleaned)
+        {
+            sb.AppendLine($"    {cleaned.Kind}: {cleaned.Count}");
+            foreach (var place in cleaned.Places) sb.AppendLine($"      {place}");
+        }
         if (r.Warnings.Count > 0) sb.AppendLine("  May name a person or machine; read before publishing (all with --json):");
         foreach (var warning in r.Warnings)
         {
             sb.AppendLine($"    {warning.Kind}: {warning.Count}");
-            foreach (var place in warning.Places.Take(3)) sb.AppendLine($"      {place}");
+            var shown = warning.Kind == "look-before-publishing" ? TextListLimit : 3;
+            foreach (var place in warning.Places.Take(shown)) sb.AppendLine($"      {place}");
         }
         sb.AppendLine("  The copy's linked files folder is its own LinkedFiles folder; " +
             $"{r.UnresolvedMediaLinks} media link(s) will not resolve, since linked files are not copied.");

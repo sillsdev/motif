@@ -45,7 +45,7 @@ limits in the LCM source apply to custom-field metadata rather than to model pro
 nonetheless capped at 256 characters total. Overlong, multi-line, or control-character input is
 rejected at validation rather than truncated.
 
-The description is human-facing only. It is subject to LibLCM's ordinary Unicode handling and must
+The description is human-facing only. `project publish` empties it, and a user that is not a marker, in the copy it writes. It is subject to LibLCM's ordinary Unicode handling and must
 never be used for matching.
 
 ## Applier identity

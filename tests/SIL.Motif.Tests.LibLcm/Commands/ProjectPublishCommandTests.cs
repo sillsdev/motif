@@ -1,4 +1,6 @@
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using SIL.LCModel;
 using SIL.LCModel.Core.Cellar;
@@ -6,15 +8,21 @@ using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
+using SIL.Motif.Cli.Rendering;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.LiveHost.HumanJudgments;
 using SIL.Motif.LiveHost.Issues;
+using SIL.Motif.Runner.Apply;
+using SIL.Motif.Runner.AppliedLog;
+using SIL.Motif.Runner.Operations;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -254,6 +262,7 @@ public sealed class ProjectPublishCommandTests : IDisposable
     [InlineData(@"D:\zzaudio\a.wav")]
     [InlineData(@"\\zzserver\share\a.wav")]
     [InlineData("/mnt/d/zzaudio/a.wav")]
+    [InlineData(@"\\\\\\\\zzserver\\\\zzshare\\\\a.wav")]
     public void AnotherAbsolutePathShipsAndIsListedWithItsRecord(string path)
     {
         AddPersonRecord(path);
@@ -499,6 +508,341 @@ public sealed class ProjectPublishCommandTests : IDisposable
         Assert.True(start.Success);
         File.WriteAllText(path, text.Insert(start.Index + start.Length, inner));
     }
+
+    [Theory]
+    [InlineData(CellarPropertyType.String)]
+    [InlineData(CellarPropertyType.MultiString)]
+    public void AHomeFolderSourcePathIsCutToItsFileNameInTheCopyOnly(CellarPropertyType type)
+    {
+        var item = Guid.Empty;
+        var field = 0;
+        Edit((cache, _) =>
+        {
+            field = ((IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor).AddCustomField(
+                "CmPossibility", "MotifSourcePath", type, 0, "Path", WritingSystemServices.kwsAnal, Guid.Empty);
+            var possibility = cache.ServiceLocator.GetInstance<ICmPossibilityFactory>().Create();
+            (cache.LangProject.GenreListOA ??= cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().Create())
+                .PossibilitiesOS.Add(possibility);
+            item = possibility.Guid;
+            var path = Ts(cache, "/home/zzperson/zz docs/zz file.docx");
+            if (type == CellarPropertyType.String) cache.DomainDataByFlid.SetString(possibility.Hvo, field, path);
+            else cache.DomainDataByFlid.SetMultiStringAlt(possibility.Hvo, field, cache.DefaultAnalWs, path);
+        });
+        var source = SourceHash();
+
+        Publish();
+
+        Assert.Equal(source, SourceHash());
+        using var copy = new FwDataProjectLoader().LoadCache(Copy);
+        var held = copy.ServiceLocator.GetInstance<ICmPossibilityRepository>().GetObject(item);
+        var flid = copy.MetaDataCacheAccessor.GetFieldId("CmPossibility", "MotifSourcePath", false);
+        var data = copy.DomainDataByFlid;
+        Assert.Equal("zz file.docx", type == CellarPropertyType.String
+            ? data.get_StringProp(held.Hvo, flid).Text
+            : data.get_MultiStringAlt(held.Hvo, flid, copy.DefaultAnalWs).Text);
+    }
+
+    [Fact]
+    public void APathInASegmentNoteIsCutAndEveryOtherCharacterAndRunStays()
+    {
+        var note = Guid.Empty;
+        Edit((cache, _) =>
+        {
+            var added = AddNote(cache);
+            note = added.Guid;
+            var builder = Ts(cache, NoteBefore).GetBldr();
+            var bold = NoteBefore.IndexOf("zzjudgment", StringComparison.Ordinal);
+            builder.SetIntPropValues(bold, bold + "zzjudgment".Length, (int)FwTextPropType.ktptBold,
+                (int)FwTextPropVar.ktpvEnum, (int)FwTextToggleVal.kttvForceOn);
+            added.Content.set_String(cache.DefaultAnalWs, builder.GetString());
+            added.Content.set_String(cache.DefaultVernWs,
+                TsStringUtils.MakeString(@"zzsee D:\zzaudio\zz.wav", cache.DefaultVernWs));
+        });
+        var runs = RunCount(Project, note);
+        var source = SourceHash();
+
+        Publish();
+
+        Assert.Equal(source, SourceHash());
+        using var copy = new FwDataProjectLoader().LoadCache(Copy);
+        var content = copy.ServiceLocator.GetInstance<INoteRepository>().GetObject(note).Content;
+        var analysis = content.get_String(copy.DefaultAnalWs);
+        Assert.Equal(NoteAfter, analysis.Text);
+        Assert.Equal(runs, analysis.RunCount);
+        var run = analysis.get_RunAt(NoteAfter.IndexOf("zzjudgment", StringComparison.Ordinal));
+        Assert.Equal("zzjudgment", analysis.get_RunText(run));
+        Assert.Equal((int)FwTextToggleVal.kttvForceOn,
+            analysis.get_Properties(run).GetIntPropValues((int)FwTextPropType.ktptBold, out _));
+        Assert.Equal("zzsee zz.wav", content.get_String(copy.DefaultVernWs).Text);
+    }
+
+    private const string NoteBefore = "zzprose first\u2028Source judgment: [" +
+        "{\"file\": \"/home/zzperson/zz docs/zzone.docx\", \"judgment\": \"zzjudgment\", \"path\": [[null, null]]}, " +
+        "{\"file\": \"C:\\\\Users\\\\zzperson\\\\zztwo.txt\"}, {\"file\": \"file:///home/zzperson/zzthree.txt\"}]" +
+        "\u2028zzprose last, and/or more.";
+
+    private const string NoteAfter = "zzprose first\u2028Source judgment: [" +
+        "{\"file\": \"zzone.docx\", \"judgment\": \"zzjudgment\", \"path\": [[null, null]]}, " +
+        "{\"file\": \"zztwo.txt\"}, {\"file\": \"zzthree.txt\"}]" +
+        "\u2028zzprose last, and/or more.";
+
+    [Fact]
+    public void TheMessageAndANameAreCutFromEveryApplyRecordAndTheRecordStillReads()
+    {
+        var digest = new string('a', 64);
+        Edit((cache, _) =>
+        {
+            foreach (var name in new[]
+            {
+                $"Motif|2|20260101T000000Z||{digest}|autonomous|zzmessage one | zzmessage two",
+                $"Motif|2|20260101T000001Z|zzaccount|{digest}|person|zzmessage",
+                $"Motif|2|20260101T000002Z|external-host|{digest}|autonomous|",
+                $"Motif|1|20260101T000003Z|zzaccount|{digest}|zzmessage",
+                "zzforeign resource",
+            })
+            {
+                var resource = cache.ServiceLocator.GetInstance<ICmResourceFactory>().Create();
+                cache.LangProject.LexDbOA.ResourcesOC.Add(resource);
+                resource.Name = name;
+                resource.Version = Guid.NewGuid();
+            }
+        });
+        var source = SourceHash();
+
+        Publish();
+
+        Assert.Equal(source, SourceHash());
+        using var copy = new FwDataProjectLoader().LoadCache(Copy);
+        Assert.Equal(new[]
+        {
+            $"Motif|1|20260101T000003Z||{digest}|",
+            $"Motif|2|20260101T000000Z||{digest}|autonomous|",
+            $"Motif|2|20260101T000001Z||{digest}|person|",
+            $"Motif|2|20260101T000002Z|external-host|{digest}|autonomous|",
+            "zzforeign resource",
+        }, copy.LangProject.LexDbOA.ResourcesOC.Select(resource => resource.Name)
+            .Where(name => name.StartsWith("Motif", StringComparison.Ordinal) || name.StartsWith("zz", StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal));
+        Assert.Equal(4, ProjectAppliedLog.ReadAll(copy).Count);
+    }
+
+    [Fact]
+    public void ManyFaultsInOneFieldAreOneRefusalWithACountAndTheFirstTen()
+    {
+        for (var index = 0; index < 12; index++) AddPersonRecord($"/home/zzme/zz{index}.txt");
+
+        var message = Refused().Message;
+
+        Assert.Contains("field Title of RnGenericRec, 12 records", message, StringComparison.Ordinal);
+        Assert.Equal(10, Regex.Matches(message, "[0-9a-f]{8}-[0-9a-f]{4}-").Count);
+    }
+
+    [Fact]
+    public void TheCutListGivesEachKindsCountAndTenPlacesAndNothingCutStaysInTheFile()
+    {
+        var notes = new List<Guid>();
+        Guid target = Guid.Empty;
+        Edit((cache, _) =>
+        {
+            for (var index = 0; index < 12; index++)
+            {
+                var note = AddNote(cache);
+                notes.Add(note.Guid);
+                note.Content.set_String(cache.DefaultAnalWs, Ts(cache, $"zzsee /home/zzperson/zz{index}.txt"));
+            }
+            var person = cache.ServiceLocator.GetInstance<IRnGenericRecFactory>().Create(Guid.NewGuid());
+            cache.LangProject.ResearchNotebookOA.RecordsOC.Add(person);
+            target = person.Guid;
+            var broken = cache.ServiceLocator.GetInstance<ICmResourceFactory>().Create();
+            cache.LangProject.LexDbOA.ResourcesOC.Add(broken);
+            broken.Name = "Motif|2|zzbrokenaccount zzbrokenmessage";
+            broken.Version = Guid.NewGuid();
+        });
+        var written = ApplyWithNote(target, "zzaccount", "zzapplymessage");
+        var source = SourceHash();
+
+        var published = Publish();
+
+        Assert.Equal(source, SourceHash());
+        Assert.Equal(new[]
+        {
+            ("note-path", 12), ("apply-record-unreadable", 1), ("apply-note", 1), ("apply-message", 1), ("apply-user", 1),
+        }, published.Cleaned.Select(cut => (cut.Kind, cut.Count)));
+        var places = published.Cleaned[0].Places;
+        Assert.Equal(10, places.Distinct().Count());
+        Assert.Subset(notes.Select(note => $"field Content of Note record {note}").ToHashSet(), places.ToHashSet());
+        Assert.Equal($"field Description of RnGenericRec record {written}", Assert.Single(published.Cleaned[2].Places));
+        Assert.DoesNotContain(published.Warnings, warning => warning.Kind == "apply-note-unsure");
+
+        var text = CommandTextRenderer.Render(CommandOutcome<ProjectPublishedResponse>.Success(published), asJson: false)
+            .Output.ReplaceLineEndings("\n");
+        var list = "  Cut from the copy only:\n" + string.Concat(published.Cleaned.Select(cut =>
+            $"    {cut.Kind}: {cut.Count}\n" + string.Concat(cut.Places.Select(place => $"      {place}\n"))));
+        Assert.Contains(list, text, StringComparison.Ordinal);
+
+        var file = File.ReadAllText(Copy);
+        var working = File.ReadAllText(Project);
+        foreach (var secret in new[] { "zzperson", "zzaccount", "zzapplymessage", "zzbrokenaccount", "zzbrokenmessage" })
+        {
+            Assert.Contains(secret, working, StringComparison.Ordinal);
+            Assert.DoesNotContain(secret, file, StringComparison.Ordinal);
+        }
+        Assert.Contains("Receipt: Proposal ", file, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ARecordThatOnlyLooksLikeAnApplyNoteIsLeftAndListed(bool keepsType)
+    {
+        var target = Guid.Empty;
+        Edit((cache, _) =>
+        {
+            var person = cache.ServiceLocator.GetInstance<IRnGenericRecFactory>().Create(Guid.NewGuid());
+            cache.LangProject.ResearchNotebookOA.RecordsOC.Add(person);
+            target = person.Guid;
+        });
+        var written = ApplyWithNote(target, "", "zzapplymessage");
+        Edit((cache, _) =>
+        {
+            var record = cache.ServiceLocator.GetInstance<IRnGenericRecRepository>().GetObject(written);
+            if (!keepsType) record.TypeRA = null;
+            else record.DescriptionOA.ParagraphsOS.RemoveAt(record.DescriptionOA.ParagraphsOS.Count - 2);
+        });
+
+        var published = Publish();
+
+        Assert.DoesNotContain(published.Cleaned, cut => cut.Kind == "apply-note");
+        var unsure = Assert.Single(published.Warnings, warning => warning.Kind == "apply-note-unsure");
+        Assert.Equal($"field Description of RnGenericRec record {written}", Assert.Single(unsure.Places));
+        Assert.Contains("Message: zzapplymessage", File.ReadAllText(Copy), StringComparison.Ordinal);
+    }
+
+    // A real Apply with a note, changing the title of one record; returns the note's record.
+    private Guid ApplyWithNote(Guid target, string user, string message)
+    {
+        var loader = new FwDataProjectLoader();
+        using var cache = FwDataProjectLoader.AdoptPrivateProject(loader.LoadCache(Project));
+        var records = cache.ServiceLocator.GetInstance<IRnGenericRecRepository>();
+        var before = records.AllInstances().Select(record => record.Guid).ToHashSet();
+        using var after = JsonDocument.Parse(JsonSerializer.Serialize(
+            new { ws = cache.ServiceLocator.WritingSystems.DefaultAnalysisWritingSystem.Id, text = "zzretitled" }));
+        var operation = new OperationEnvelope(CanonicalId.Mint(), RnGenericRecTitleOperationKinds.Set,
+            target: CanonicalId.FromGuid(target), after: after.RootElement.Clone());
+        var proposal = new Proposal(new Dictionary<string, string> { ["lexical"] = "1.0" }, CanonicalId.Mint(), null,
+            new[] { operation });
+        ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, user, message,
+            ApplyModes.Person, new ApplyNote("zznotetitle", "zzrationale"));
+        loader.Save(cache, Project);
+        return records.AllInstances().Single(record => !before.Contains(record.Guid)).Guid;
+    }
+
+    [Fact]
+    public void AHomeFolderPathThatStaysInANoteRefusesThePublish()
+    {
+        var note = Guid.Empty;
+        Edit((cache, _) =>
+        {
+            var added = AddNote(cache);
+            note = added.Guid;
+            added.Content.set_String(cache.DefaultAnalWs, Ts(cache, "zzfirst\u2028/home/zzperson"));
+        });
+
+        var message = Refused().Message;
+
+        Assert.Contains($"field Content of Note record {note} holds a home folder path", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PhonemicTextIsNotListedAsAPath()
+    {
+        AddPersonRecord("zz /a:/e/ alternation");
+
+        Assert.DoesNotContain(Publish().Warnings, warning => warning.Kind == "absolute-path");
+    }
+
+    [Theory]
+    [InlineData("/Volumes/Macintosh HD/Users/zzme/x.txt")]
+    [InlineData("/run/media/My Disk/Users/zzme/x.txt")]
+    [InlineData(@"{""c"": ""see\u2028/home/zzme/zz.txt""}")]
+    [InlineData("zz/home/hom/")]
+    [InlineData("/home/zzme/zz.txt,/zzdir/zzother")]
+    public void ATextThePatternsDoNotSettleIsPublishedAndListed(string text)
+    {
+        var note = AddNotes(text, 1)[0];
+
+        var looked = Assert.Single(Publish().Warnings, warning => warning.Kind == "look-before-publishing");
+
+        Assert.Equal((1, $"field Content of Note record {note}"), (looked.Count, Assert.Single(looked.Places)));
+    }
+
+    [Fact]
+    public void TheTextsToLookAtAreCountedAndTenArePrinted()
+    {
+        AddNotes("zz/home/hom/", 12);
+
+        var published = Publish();
+
+        var looked = Assert.Single(published.Warnings, warning => warning.Kind == "look-before-publishing");
+        Assert.Equal((12, 10), (looked.Count, looked.Places.Count));
+        var text = CommandTextRenderer.Render(CommandOutcome<ProjectPublishedResponse>.Success(published), asJson: false).Output;
+        Assert.Contains("look-before-publishing: 12", text, StringComparison.Ordinal);
+        Assert.All(looked.Places, place => Assert.Contains(place, text, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("\u2018/data/zz ", 32_000)]
+    [InlineData("zz/home/zz", 16_000)]
+    public void ATextThatTakesTooLongToReadIsLeftAsItIsAndListed(string piece, int times)
+    {
+        var content = string.Concat(Enumerable.Repeat(piece, times));
+        var note = AddNotes(content, 1)[0];
+
+        var looked = Assert.Single(Publish().Warnings, warning => warning.Kind == "look-before-publishing");
+
+        Assert.Equal($"field Content of Note record {note}", Assert.Single(looked.Places));
+        using var copy = new FwDataProjectLoader().LoadCache(Copy);
+        Assert.Equal(content, copy.ServiceLocator.GetInstance<INoteRepository>().GetObject(note).Content
+            .get_String(copy.DefaultAnalWs).Text);
+    }
+
+    private List<Guid> AddNotes(string content, int count)
+    {
+        var notes = new List<Guid>();
+        Edit((cache, _) =>
+        {
+            for (var index = 0; index < count; index++)
+            {
+                var note = AddNote(cache);
+                notes.Add(note.Guid);
+                note.Content.set_String(cache.DefaultAnalWs, Ts(cache, content));
+            }
+        });
+        return notes;
+    }
+
+    private static INote AddNote(LcmCache cache)
+    {
+        var services = cache.ServiceLocator;
+        var text = services.GetInstance<ITextFactory>().Create();
+        text.ContentsOA = services.GetInstance<IStTextFactory>().Create();
+        var paragraph = services.GetInstance<IStTxtParaFactory>().Create();
+        text.ContentsOA.ParagraphsOS.Add(paragraph);
+        paragraph.Contents = TsStringUtils.MakeString("zzsentence", cache.DefaultVernWs);
+        var segment = services.GetInstance<ISegmentFactory>().Create();
+        paragraph.SegmentsOS.Add(segment);
+        var note = services.GetInstance<INoteFactory>().Create();
+        segment.NotesOS.Add(note);
+        return note;
+    }
+
+    private int RunCount(string project, Guid note)
+    {
+        using var cache = new FwDataProjectLoader().LoadCache(project);
+        return cache.ServiceLocator.GetInstance<INoteRepository>().GetObject(note).Content.get_String(cache.DefaultAnalWs).RunCount;
+    }
+
+    private string SourceHash() => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Project)));
 
     // BI-1 is the parent; BI-2 carries the label, is closed and names BI-1. A person's record points at BI-1.
     private List<string> SeedTwoIssues(out List<Guid> removedGuids)

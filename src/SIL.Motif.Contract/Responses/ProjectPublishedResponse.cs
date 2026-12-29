@@ -9,6 +9,9 @@ public sealed record PublishedLinks(string Issue, IReadOnlyList<string> Targets)
 /// <summary>One kind of thing in the copy that may name a person or a machine, with every place it is.</summary>
 public sealed record PublishWarning(string Kind, int Count, IReadOnlyList<string> Places);
 
+/// <summary>One kind of thing that was cut from the copy, with the first ten places it was cut.</summary>
+public sealed record PublishCleaned(string Kind, int Count, IReadOnlyList<string> Places);
+
 /// <summary>A copy of a project that may be published. Each list holds at most 100 items.</summary>
 /// <param name="SourcePath">The full path of the working project.</param>
 /// <param name="FwDataPath">The full path of the copy's <c>.fwdata</c>.</param>
@@ -22,6 +25,7 @@ public sealed record PublishWarning(string Kind, int Count, IReadOnlyList<string
 /// <param name="Warnings">What to read before publishing, by kind.</param>
 /// <param name="UnresolvedMediaLinks">Linked files the copy names and does not hold.</param>
 /// <param name="LinksRemoved">How many hyperlinks to left-out issues were taken out of the copy; their text stays.</param>
+/// <param name="Cleaned">What was cut from the copy, by kind; the working project keeps it.</param>
 /// <param name="CopiedFiles">Every file in the copy's folder, as paths relative to it.</param>
 /// <param name="NotCopied">What lies beside a project that the copy does not take.</param>
 public sealed record ProjectPublishedResponse(
@@ -37,6 +41,7 @@ public sealed record ProjectPublishedResponse(
     IReadOnlyList<PublishWarning> Warnings,
     int UnresolvedMediaLinks,
     int LinksRemoved,
+    IReadOnlyList<PublishCleaned> Cleaned,
     IReadOnlyList<string> CopiedFiles,
     string NotCopied);
 
