@@ -146,9 +146,10 @@ public sealed class ParseMorphEvidenceTests
         Assert.Single(analysis.Morphs);
         Assert.Equal("covered", MorphologyCorrectness.Compare(row, [Expected(Analysis(Form, Msa))]).Status);
         var stored = JsonSerializer.Serialize(analysis, ParseMorphEvidence.StoredJsonOptions);
-        Assert.Contains("\"occurrences\":[[", stored, StringComparison.Ordinal);
-        Assert.DoesNotContain("ccurrences", JsonSerializer.Serialize(analysis, ParseMorphEvidence.JsonOptions),
-            StringComparison.Ordinal);
+        using var kept = JsonDocument.Parse(stored);
+        Assert.Equal(2, kept.RootElement.GetProperty("occurrences").GetArrayLength());
+        using var compared = JsonDocument.Parse(JsonSerializer.Serialize(analysis, ParseMorphEvidence.JsonOptions));
+        Assert.Equal(["morphs"], compared.RootElement.EnumerateObject().Select(member => member.Name));
     }
 
     private static ParseAnalysis Analysis(string form, string msa) => new([new(form, msa, null, null)]);
