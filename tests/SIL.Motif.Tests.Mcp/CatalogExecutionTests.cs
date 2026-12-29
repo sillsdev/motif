@@ -69,7 +69,7 @@ public sealed class CatalogExecutionTests
             Assert.True(JsonNode.DeepEquals(generated.InputSchema, actual.InputSchema));
         }
         var list = AgentTools.All.Single(tool => tool.Name == "motif_disposition_list").InputSchema["properties"]!;
-        Assert.Equal(["name", "loan", "other-language", "abbreviation", "numeral", "non-word", "misspelling"],
+        Assert.Equal(["other-language", "abbreviation", "numeral", "non-word", "misspelling"],
             list["category"]!["enum"]!.AsArray().Select(item => item!.GetValue<string>()).ToArray());
         Assert.Equal((1, 200), (list["limit"]!["minimum"]!.GetValue<int>(), list["limit"]!["maximum"]!.GetValue<int>()));
         // One default, in the command: no limit means the page fills the read budget, over MCP as over the CLI.

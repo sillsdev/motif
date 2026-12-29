@@ -410,20 +410,16 @@ public sealed class AnswerRouteTests(
     }
 
     [Fact]
-    public void AMisspelledAnswerOnAWordTheProjectDoesNotHoldIsCarriedAsANonWordAndAgainChangesNothing()
+    public void AMisspelledAnswerOnAWordTheProjectDoesNotHoldStagesADecisionParagraphAndCarryWritesNoStoreRow()
     {
         var (proposal, draft) = Setup();
         Assert.True(Route("verb", draft, Intent("misspelled"), autonomous: false).Succeeded);
         var envelope = Envelope(draft);
 
+        Assert.Contains(envelope.Operations, op => op.Kind == SIL.Motif.Runner.Operations.LangProjectTextsOperationKinds.Create);
+        Assert.Contains(envelope.Operations, op => op.Kind == SIL.Motif.Runner.Operations.LangProjectTextsTagOperationKinds.Add);
         Store(database => AnswerStoreWriter.Carry(database, proposal, envelope));
-        Store(database => AnswerStoreWriter.Carry(database, proposal, envelope));
-
-        Store(database =>
-        {
-            var standing = new WordTypeDispositionRepository(database).Get(Word);
-            Assert.Equal(DispositionCategories.Wire(DispositionCategory.NonWord), standing!.Category);
-        });
+        Store(database => Assert.Null(new WordTypeDispositionRepository(database).Get(Word)));
     }
 
     [Fact]
@@ -444,15 +440,26 @@ public sealed class AnswerRouteTests(
             new CorpusWordOpinionRepository(database).Standing([WordTypeKey.Of(Word)])[WordTypeKey.Of(Word)]).Decision));
     }
 
-    private void Disposition(DispositionCategory category, string? intended, string by) =>
-        Store(database => new WordTypeDispositionRepository(database).Record([Word], category, "seed", intended, by, replace: true));
-
-    private WordTypeDisposition? Standing()
+    private void Disposition(DispositionCategory category, string? intended, string by)
     {
-        WordTypeDisposition? standing = null;
-        Store(database => standing = new WordTypeDispositionRepository(database).Get(Word));
-        return standing;
+        var draft = "seed-" + Guid.NewGuid().ToString("N")[..8];
+        var actor = by == CorpusWordOpinionAgents.Assistant ? TestActors.Mcp : TestActors.Person;
+        Assert.True(ProposalCommands.New(new NewDraftRequest(_project!, Version, draft, "seed"), actor).Succeeded);
+        var staged = WordTypeDispositionCommands.Record(new DisposeWordFormsRequest(_project!, Version, [Word],
+            DispositionCategories.Wire(category), "seed", intended, Replace: true, RecordedBy: by, DraftName: draft), actor);
+        Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        Assert.True(DraftRationale.Write(_project!, Version, draft, "Seed disposition.").Succeeded);
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(_project!, Version, draft));
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        var dried = InCommandJobs.DryRun(new EnqueueDryRunRequest(_project!, Version, finalized.Value!.ProposalId),
+            new InCommandRun(Path.Combine(Path.GetDirectoryName(_project!)!, "managed"), null), CancellationToken.None);
+        Assert.True(dried.Succeeded, dried.Refusal?.Message);
+        var applied = ProposalCommands.Apply(new ApplyRequest(_project!, Version, finalized.Value!.ProposalId, TestActors.Person, Force: true));
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
     }
+
+    private WordTypeDisposition? Standing() =>
+        WordTypeDispositionCommands.Show(new ShowDispositionRequest(_project!, Version, Word)).Value?.Current;
 
     [Fact]
     public void AnAssistantsMisspelledAnswerNeverEndsAPersonsMisspellingOrItsIntendedForm()
@@ -471,33 +478,35 @@ public sealed class AnswerRouteTests(
     }
 
     [Fact]
-    public void AnAssistantsMisspelledAnswerAgainstAPersonsNameIsACorrectionAndBlocksApply()
+    public void AnAssistantsMisspelledAnswerAgainstAPersonsAbbreviationIsACorrectionAndBlocksApply()
     {
         var (proposal, draft) = Setup();
-        Disposition(DispositionCategory.Name, null, "person");
+        Disposition(DispositionCategory.Abbreviation, null, "person");
 
         var bare = Route("compose", draft, Intent("misspelled"), autonomous: true);
         Assert.Equal(RefusalCodes.AnalysisDecisionRationaleRequired, bare.Refusal!.Code);
-        Assert.True(Route("compose", draft, Intent("misspelled", "it is not a name"), autonomous: true).Succeeded);
+        Assert.True(Route("compose", draft, Intent("misspelled", "it is not an abbreviation"), autonomous: true).Succeeded);
 
         var envelope = Envelope(draft);
         Assert.Equal(RefusalCodes.ApplyPendingCorrections, ApplyAuthorization.PendingCorrectionsRefusal(envelope)!.Code);
+        Assert.DoesNotContain(envelope.Operations, op => op.Kind == SIL.Motif.Runner.Operations.LangProjectTextsOperationKinds.Create);
         Store(database => AnswerStoreWriter.Carry(database, proposal, envelope));
-        Assert.Equal(DispositionCategories.Wire(DispositionCategory.Name), Standing()!.Category);
+        Assert.Equal(DispositionCategories.Wire(DispositionCategory.Abbreviation), Standing()!.Category);
     }
 
     [Fact]
-    public void AnAutonomousCarryNeverEndsAPersonsRowWhateverTheAssistantRecorded()
+    public void AnAutonomousCarryNeverWritesWordTypeDispositionsToTheStore()
     {
         var (proposal, _) = Setup();
-        Disposition(DispositionCategory.Loan, null, "person");
+        Disposition(DispositionCategory.OtherLanguage, null, "person");
         var assistant = new AnswerRecord(Word, "c1", null, AnswerDecisions.Misspelled, AnswerAuthors.Assistant, false, "{}");
         var envelope = new Proposal(new Dictionary<string, string>(), CanonicalId.Mint(), null, [new OperationEnvelope(CanonicalId.Mint(),
             AnswerOperations.RecordKind, target: CanonicalId.Mint(), after: assistant.ToPayload())]);
 
         Store(database => AnswerStoreWriter.Carry(database, proposal, envelope));
 
-        Assert.Equal((DispositionCategories.Wire(DispositionCategory.Loan), "person"), (Standing()!.Category, Standing()!.RecordedBy));
+        Assert.Equal((DispositionCategories.Wire(DispositionCategory.OtherLanguage), "person"), (Standing()!.Category, Standing()!.RecordedBy));
+        Store(database => Assert.Null(new WordTypeDispositionRepository(database).Get(Word)));
     }
 
     [Fact]
@@ -533,41 +542,44 @@ public sealed class AnswerRouteTests(
     [Fact]
     public void APersonsMisspelledAnswerKeepsTheIntendedFormOfAStandingMisspelling()
     {
-        var (proposal, draft) = Setup();
+        var (_, draft) = Setup();
         Disposition(DispositionCategory.Misspelling, "kitu", "person");
         Assert.True(Route("compose", draft, Intent("misspelled"), autonomous: false).Succeeded);
 
-        Store(database => AnswerStoreWriter.Carry(database, proposal, Envelope(draft)));
-
-        var standing = Standing()!;
-        Assert.Equal((DispositionCategories.Wire(DispositionCategory.Misspelling), "kitu"), (standing.Category, standing.Intended));
+        var note = Envelope(draft).Operations
+            .First(op => op.Kind == SIL.Motif.Runner.Operations.LangProjectTextsAppendOperationKinds.Append)
+            .After!.Value.GetProperty("paragraphs")[0].GetProperty("segments")[0].GetProperty("notes")[0].GetProperty("text").GetString()!;
+        Assert.Contains("Intended form: kitu", note, StringComparison.Ordinal);
     }
 
     [Fact]
     public void APersonsMisspelledAnswerDoesNotInheritTheIntendedFormOfAnAssistantsRow()
     {
-        var (proposal, draft) = Setup();
-        Disposition(DispositionCategory.Misspelling, "kitu", "Motif assistant");
-        Assert.True(Route("compose", draft, Intent("misspelled"), autonomous: false).Succeeded);
+        var (_, draft) = Setup();
+        Disposition(DispositionCategory.Misspelling, "kitu", CorpusWordOpinionAgents.Assistant);
+        var routed = Route("compose", draft, Intent("misspelled"), autonomous: false);
+        Assert.True(routed.Succeeded, routed.Refusal?.Message);
 
-        Store(database => AnswerStoreWriter.Carry(database, proposal, Envelope(draft)));
-
-        var standing = Standing()!;
-        Assert.Equal((DispositionCategories.Wire(DispositionCategory.NonWord), null, "person"), (standing.Category, standing.Intended, standing.RecordedBy));
+        var note = Envelope(draft).Operations
+            .First(op => op.Kind == SIL.Motif.Runner.Operations.LangProjectTextsAppendOperationKinds.Append)
+            .After!.Value.GetProperty("paragraphs")[0].GetProperty("segments")[0].GetProperty("notes")[0].GetProperty("text").GetString()!;
+        Assert.DoesNotContain("Intended form:", note, StringComparison.Ordinal);
+        Assert.Contains("Decided by: a person", note, StringComparison.Ordinal);
     }
 
     [Fact]
     public void AnAssistantsAgreeingRationaleOnAPersonsRowIsMarkedAsTheAssistants()
     {
-        var (proposal, draft) = Setup();
+        var (_, draft) = Setup();
         Disposition(DispositionCategory.Misspelling, "kitu", "person");
-        Assert.True(Route("compose", draft, Intent("misspelled", "the corpus spells it kitu"), autonomous: true).Succeeded);
+        var routed = Route("compose", draft, Intent("misspelled", "the corpus spells it kitu"), autonomous: true);
+        Assert.True(routed.Succeeded, routed.Refusal?.Message);
 
-        Store(database => AnswerStoreWriter.Carry(database, proposal, Envelope(draft)));
-
-        var standing = Standing()!;
-        Assert.Equal("person", standing.RecordedBy);
-        Assert.Contains("Motif assistant: the corpus spells it kitu", standing.Evidence);
+        var note = Envelope(draft).Operations
+            .First(op => op.Kind == SIL.Motif.Runner.Operations.LangProjectTextsAppendOperationKinds.Append)
+            .After!.Value.GetProperty("paragraphs")[0].GetProperty("segments")[0].GetProperty("notes")[0].GetProperty("text").GetString()!;
+        Assert.Contains("Decided by: an agent", note, StringComparison.Ordinal);
+        Assert.Contains("the corpus spells it kitu", note, StringComparison.Ordinal);
     }
 
     [Theory]

@@ -11,6 +11,7 @@ using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host.Analysis;
+using SIL.Motif.Host.HandAnalysis;
 using SIL.Motif.Runner.Composers;
 using SIL.Motif.Runner.Operations;
 
@@ -52,13 +53,15 @@ internal static class AnswerComposer
     /// <param name="storedPerson">A person's standing decision on the change's word and Reading in the Motif store, or null.</param>
     /// <param name="storedAssistant">The assistant's standing decision on the change's word and Reading in the Motif store, or null.</param>
     /// <param name="isTaken">Says whether an id is already used outside the project.</param>
-    /// <param name="standing">The word's standing disposition in the Motif store, or null.</param>
+    /// <param name="standing">The word's standing disposition in the project, or null.</param>
     /// <param name="personApprovesAny">Whether a person's standing decision in the Motif store approves any Reading of the change's word, or null.</param>
     /// <param name="pendingCorrection">The assistant's pending Correction of the change in the Draft, which a person's Answer settles and records.</param>
+    /// <param name="stageMisspelled">Stages a <c>misspelled</c> decision paragraph into the project's Decisions Text, keeping the standing intended form when given.</param>
     internal static ComposedAnswer Build(LcmCache cache, TrialChange change, AnswerIntent intent, bool assistant,
         Func<TrialChange, string?> storedPerson, Func<TrialChange, string?> storedAssistant, Func<CanonicalId, bool>? isTaken,
-        Func<TrialChange, AnswerRecord?>? pendingCorrection = null, Func<TrialChange, WordTypeDisposition?>? standing = null,
-        Func<TrialChange, bool>? personApprovesAny = null)
+        Func<TrialChange, AnswerRecord?>? pendingCorrection = null, Func<TrialChange, ProjectDisposition?>? standing = null,
+        Func<TrialChange, bool>? personApprovesAny = null,
+        Func<TrialChange, string?, string?, IReadOnlyList<OperationEnvelope>>? stageMisspelled = null)
     {
         var by = assistant ? AnswerAuthors.Assistant : AnswerAuthors.Person;
         var wordform = FindWordform(cache, change.Word);
@@ -69,21 +72,30 @@ internal static class AnswerComposer
         var decision = intent.Decision!;
         var held = wordform is not null;
         var operations = new List<OperationEnvelope>();
+        var extra = new List<OperationEnvelope>();
         var correction = false;
         if (decision == AnswerDecisions.Misspelled)
         {
-            if (held && !assistant)
+            // When staging into a Decisions Text, MotifDecisionComposer emits the person's SetSpellingStatus too.
+            if (held && !assistant && stageMisspelled is null)
                 operations.AddRange(AnalysisChangeComposer.Build(cache,
                     new AnalysisChangeIntent(AnalysisChangeKinds.IncorrectSpelling, CanonicalId.FromGuid(wordform!.Guid), null)));
+            var standingRow = standing?.Invoke(change);
+            var personRow = standingRow is { ByAgent: false } ? standingRow : null;
             if (assistant)
             {
                 // A person's other disposition of the word, or approval of any Reading, makes it a Correction.
-                var person = standing?.Invoke(change) is { } row && row.RecordedBy != CorpusWordOpinionAgents.Assistant ? row : null;
                 var human = HumanDecision(cache, wordform, reading) ?? (held ? null : storedPerson(change));
                 var approvesOther = human is null && ((held && HumanApprovesAny(cache, wordform!)) || personApprovesAny?.Invoke(change) == true);
-                correction = (person is not null && person.Category != DispositionCategories.Wire(DispositionCategory.Misspelling) &&
-                    person.Category != DispositionCategories.Wire(DispositionCategory.NonWord)) || human == AnswerDecisions.Approve || approvesOther;
-                if (correction) RequireRationale(intent, change, human ?? (approvesOther ? AnswerDecisions.Approve : person!.Category));
+                correction = (personRow is not null && personRow.Category != DispositionCategories.Wire(DispositionCategory.Misspelling) &&
+                    personRow.Category != DispositionCategories.Wire(DispositionCategory.NonWord)) || human == AnswerDecisions.Approve || approvesOther;
+                if (correction) RequireRationale(intent, change, human ?? (approvesOther ? AnswerDecisions.Approve : personRow!.Category));
+            }
+            if (!(assistant && correction) && stageMisspelled is not null)
+            {
+                var intended = !assistant && personRow?.Category == DispositionCategories.Wire(DispositionCategory.Misspelling)
+                    ? personRow.Intended : null;
+                extra.AddRange(stageMisspelled(change, intended, intent.Rationale));
             }
         }
         else
@@ -100,7 +112,7 @@ internal static class AnswerComposer
         var record = new AnswerRecord(change.Word.Normalize(NormalizationForm.FormC), change.Id, intent.Group, decision, by, held, signature,
             intent.Rationale, correction);
         if (!assistant) record = Settled(record, change, pendingCorrection);
-        return Finish(cache, change, record, wordform, operations);
+        return Finish(cache, change, record, wordform, operations, extra);
     }
 
     private static void RequireRationale(AnswerIntent intent, TrialChange change, string standing)
@@ -160,7 +172,7 @@ internal static class AnswerComposer
             new Dictionary<string, string> { ["change"] = change.Id, ["word"] = change.Word });
 
     private static ComposedAnswer Finish(LcmCache cache, TrialChange change, AnswerRecord record, IWfiWordform? wordform,
-        List<OperationEnvelope> operations)
+        List<OperationEnvelope> operations, List<OperationEnvelope>? extra = null)
     {
         var marker = JsonSerializer.SerializeToElement(new
         {
@@ -172,7 +184,8 @@ internal static class AnswerComposer
         var recordOperation = new OperationEnvelope(DerivedIdentity.Derive("answer-record", change.Id, record.By + "\n" + record.Decision),
             AnswerOperationKinds.Record, target: target, after: record.ToPayload(),
             dependsOn: [], extensions: marker);
-        return new ComposedAnswer([recordOperation, .. operations.Select(operation => Marked(operation, marker))], record);
+        // Decisions Text operations stay unmarked so replacing one Answer never drops the shared Text creation.
+        return new ComposedAnswer([recordOperation, .. operations.Select(operation => Marked(operation, marker)), .. extra ?? []], record);
     }
 
     private static OperationEnvelope Marked(OperationEnvelope operation, JsonElement marker) =>

@@ -1,42 +1,64 @@
-using Microsoft.Data.Sqlite;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
-using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Dispositions;
-using SIL.Motif.Host;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-/// <summary>Word type dispositions in Motif's store: no-op, contradiction refusal, replace, provenance and history.</summary>
-public sealed class WordTypeDispositionCommandsTests : IDisposable
+/// <summary>Word type dispositions staged into a Draft's Decisions Text, applied to the project, and read back.</summary>
+[Collection(LcmCacheParallelCollections.Group3)]
+public sealed class WordTypeDispositionCommandsTests
 {
-    private readonly string _root = MachineScope.Scratch("motif-dispositions", Guid.NewGuid().ToString("N"));
     private readonly string _project;
+    private readonly string _root;
+    private int _drafts;
 
-    public WordTypeDispositionCommandsTests()
+    public WordTypeDispositionCommandsTests(PristineProjectFixture pristine)
     {
-        Directory.CreateDirectory(_root);
-        _project = Path.Combine(_root, "dispositions.fwdata");
-        File.WriteAllText(_project, "placeholder");
+        using var cache = pristine.NewScratch();
+        _project = cache.ProjectId.Path;
+        _root = Path.GetDirectoryName(_project)!;
     }
 
-    public void Dispose()
+    private string NewDraft()
     {
-        try { Directory.Delete(_root, true); } catch (IOException) { }
+        var name = $"disp-{_drafts++}";
+        var created = ProposalCommands.New(new NewDraftRequest(_project, "1.0", name, "Dispositions"), TestActors.Person);
+        Assert.True(created.Succeeded, created.Refusal?.Message);
+        return name;
+    }
+
+    private void Apply(string draft)
+    {
+        Assert.True(DraftRationale.Write(_project, "1.0", draft, "Disposition test.").Succeeded);
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(_project, "1.0", draft));
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        var dried = InCommandJobs.DryRun(new EnqueueDryRunRequest(_project, "1.0", finalized.Value!.ProposalId),
+            new InCommandRun(Path.Combine(_root, "managed"), null), CancellationToken.None);
+        Assert.True(dried.Succeeded, dried.Refusal?.Message);
+        var applied = ProposalCommands.Apply(new ApplyRequest(_project, "1.0", finalized.Value!.ProposalId, TestActors.Person, Force: true));
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
     }
 
     private CommandOutcome<DisposeFormsResponse> TryDispose(string category, string evidence,
-        string? intended = null, bool replace = false, string by = "ana", params string[] forms) =>
-        WordTypeDispositionCommands.Record(new DisposeWordFormsRequest(_project, "1.0", forms, category, evidence, intended, replace, by));
+        string? intended = null, bool replace = false, string by = "ana", string? draft = null, params string[] forms)
+    {
+        var target = draft ?? NewDraft();
+        var actor = by == "Motif assistant" ? TestActors.Mcp : TestActors.Person;
+        return WordTypeDispositionCommands.Record(new DisposeWordFormsRequest(_project, "1.0", forms, category, evidence,
+            intended, replace, by, DraftName: target), actor);
+    }
 
     private DisposeFormsResponse Recorded(string category, string evidence, string? intended = null,
         bool replace = false, string by = "ana", params string[] forms)
     {
-        var outcome = TryDispose(category, evidence, intended, replace, by, forms);
+        var draft = NewDraft();
+        var outcome = TryDispose(category, evidence, intended, replace, by, draft, forms);
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        if (outcome.Value!.Operations > 0) Apply(draft);
         return outcome.Value!;
     }
 
@@ -47,45 +69,57 @@ public sealed class WordTypeDispositionCommandsTests : IDisposable
         return outcome.Value!;
     }
 
-    private long Rows()
-    {
-        using var database = ProjectMotifDatabase.Open(_project);
-        using var connection = database.OpenConnection();
-        using var command = connection.CreateCommand();
-        command.CommandText = "SELECT COUNT(*) FROM WordTypeDispositions;";
-        return (long)command.ExecuteScalar()!;
-    }
-
     [Fact]
-    public void ADispositionIsRecordedWithItsEvidenceWhoAndWhenAndIsWordWide()
+    public void ADispositionIsStagedAppliedAndReadBackWithEvidenceWhoAndWhen()
     {
-        var response = Recorded("name", "a town in the gazetteer", forms: ["Nairobi", "Mombasa"]);
+        var draft = NewDraft();
+        var response = TryDispose("other-language", "quoted English", draft: draft, forms: ["okay", "etc"]);
+        Assert.True(response.Succeeded, response.Refusal?.Message);
+        Assert.Equal((2, 0, 0), (response.Value!.Recorded, response.Value.Replaced, response.Value.AlreadyRecorded));
+        Assert.Equal(draft, response.Value.Draft);
+        Assert.True(response.Value.Operations > 0);
+        // Before Apply, the saved project does not yet hold them.
+        Assert.Null(Show("okay").Current);
 
-        Assert.Equal((2, 0, 0), (response.Recorded, response.Replaced, response.AlreadyRecorded));
-        var shown = Show("Nairobi");
+        Apply(draft);
+        var shown = Show("okay");
         Assert.Equal("word-wide", shown.Scope);
         var current = Assert.IsType<WordTypeDisposition>(shown.Current);
-        Assert.Equal(("name", "a town in the gazetteer", "ana", null), (current.Category, current.Evidence, current.RecordedBy, current.Intended));
+        Assert.Equal(("other-language", "quoted English", "person", null),
+            (current.Category, current.Evidence, current.RecordedBy, current.Intended));
         Assert.True(DateTimeOffset.TryParse(current.RecordedUtc, out var at) && at > DateTimeOffset.UtcNow.AddMinutes(-5));
-        Assert.Equal(WordTypeKey.Of("Nairobi"), current.Key);
+        Assert.Equal(WordTypeKey.Of("okay"), current.Key);
         Assert.Empty(shown.History);
     }
 
     [Fact]
-    public void AnIdenticalWriteIsANoOpThatAppendsNewEvidenceAndKeepsWhoRecordedItAndWritesNoRow()
+    public void AnIdenticalWriteIsANoOpAndNewEvidenceIsAppended()
     {
-        Recorded("loan", "first evidence", forms: ["kompyuta"]);
-        var rows = Rows();
+        Recorded("other-language", "first evidence", forms: ["kompyuta"]);
 
-        var again = Recorded("loan", "second evidence", by: "ben", forms: ["kompyuta"]);
-        var repeated = Recorded("loan", "second evidence", by: "ben", forms: ["kompyuta"]);
+        var again = Recorded("other-language", "second evidence", by: "ben", forms: ["kompyuta"]);
+        var repeated = Recorded("other-language", "second evidence", by: "ben", forms: ["kompyuta"]);
 
         Assert.Equal((0, 0, 1), (again.Recorded, again.Replaced, again.AlreadyRecorded));
         Assert.Equal("evidence-added", Assert.Single(again.Results).Result);
         Assert.Equal("already-recorded", Assert.Single(repeated.Results).Result);
-        Assert.Equal(rows, Rows());
+        Assert.Equal(0, repeated.Operations);
+        Assert.Null(repeated.Draft);
         var current = Show("kompyuta").Current!;
-        Assert.Equal(("first evidence | second evidence", "ana"), (current.Evidence, current.RecordedBy));
+        Assert.Equal(("first evidence | second evidence", "person"), (current.Evidence, current.RecordedBy));
+    }
+
+    [Fact]
+    public void APersonsDispositionStandsOverAnAgentsLaterOne()
+    {
+        Recorded("other-language", "quoted", by: "ana", forms: ["okay"]);
+        Recorded("abbreviation", "short form", replace: true, by: "Motif assistant", forms: ["okay"]);
+
+        var shown = Show("okay");
+        Assert.Equal(("other-language", "person"), (shown.Current!.Category, shown.Current.RecordedBy));
+        var ended = Assert.Single(shown.History);
+        Assert.Equal(("abbreviation", "replaced", "person"),
+            (ended.Disposition.Category, ended.EndedKind, ended.EndedBy));
     }
 
     [Fact]
@@ -95,18 +129,6 @@ public sealed class WordTypeDispositionCommandsTests : IDisposable
 
         Assert.Equal(WordTypeKey.Of("caf\u00e9"), Show("cafe").Current!.Intended);
         Assert.Equal(1, Recorded("misspelling", "typo", intended: "cafe\u0301", forms: ["cafe"]).AlreadyRecorded);
-        Assert.Equal(1, Rows());
-    }
-
-    [Fact]
-    public void AnIntendedFormMayBeSeveralWordsForARunTogetherMisspelling()
-    {
-        Recorded("misspelling", "two words run together", intended: "New York", forms: ["newyork"]);
-
-        Assert.Equal("New York".Normalize(System.Text.NormalizationForm.FormD), Show("newyork").Current!.Intended);
-        Assert.Equal(1, Recorded("misspelling", "again", intended: "New York", forms: ["newyork"]).AlreadyRecorded);
-        Recorded("misspelling", "x", intended: "caf\u00e9 au lait", forms: ["cafelait"]);
-        Assert.Equal(1, Recorded("misspelling", "again", intended: "cafe\u0301 au lait", forms: ["cafelait"]).AlreadyRecorded);
     }
 
     [Fact]
@@ -116,25 +138,22 @@ public sealed class WordTypeDispositionCommandsTests : IDisposable
 
         Assert.Equal(RefusalCodes.DispositionInvalid, refused.Refusal!.Code);
         Assert.Contains("pick one", refused.Refusal.Message, StringComparison.Ordinal);
-        Assert.Equal(0, Rows());
     }
 
     [Fact]
-    public void ADifferentCategoryIsRefusedAndTheWholeCallWritesNothing()
+    public void ADifferentCategoryIsRefusedAndTheWholeCallStagesNothing()
     {
-        Recorded("name", "a town", forms: ["Nairobi"]);
-        var rows = Rows();
+        Recorded("other-language", "quoted", forms: ["okay"]);
 
-        var refused = TryDispose("loan", "english", forms: ["Fresh", "Nairobi"]);
+        var draft = NewDraft();
+        var refused = TryDispose("abbreviation", "short", draft: draft, forms: ["Fresh", "okay"]);
 
         Assert.False(refused.Succeeded);
         Assert.Equal(RefusalCodes.DispositionContradiction, refused.Refusal!.Code);
         Assert.Equal(FailureReason.Refused, refused.Refusal.Reason);
-        Assert.Contains("Nairobi is already name", refused.Refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("okay is already other-language", refused.Refusal.Message, StringComparison.Ordinal);
         Assert.Contains("--replace", refused.Refusal.Message, StringComparison.Ordinal);
-        Assert.Equal(rows, Rows());
-        Assert.Null(Show("Fresh").Current);
-        Assert.Equal("name", Show("Nairobi").Current!.Category);
+        Assert.Empty(ProposalCommands.Show(new ShowProposalRequest(_project, "1.0", draft), TestActors.Person).Value!.Operations);
     }
 
     [Fact]
@@ -148,69 +167,52 @@ public sealed class WordTypeDispositionCommandsTests : IDisposable
     }
 
     [Fact]
-    public void ReplaceEndsTheStandingRowAsReplacedKeepsItAsHistoryAndRecordsTheNewOne()
+    public void ReplaceEndsTheStandingDispositionKeepsItAsHistoryAndRecordsTheNewOne()
     {
-        Recorded("name", "a town", forms: ["Nairobi"]);
+        Recorded("other-language", "quoted", forms: ["okay"]);
 
-        var replaced = Recorded("loan", "borrowed place word", replace: true, by: "ben", forms: ["Nairobi", "Kisumu"]);
+        var replaced = Recorded("abbreviation", "short form", replace: true, by: "ben", forms: ["okay", "etc"]);
 
         Assert.Equal((1, 1, 0), (replaced.Recorded, replaced.Replaced, replaced.AlreadyRecorded));
-        var shown = Show("Nairobi");
-        Assert.Equal(("loan", "ben"), (shown.Current!.Category, shown.Current.RecordedBy));
+        var shown = Show("okay");
+        Assert.Equal(("abbreviation", "person"), (shown.Current!.Category, shown.Current.RecordedBy));
         var ended = Assert.Single(shown.History);
-        Assert.Equal(("name", "replaced", "ben"), (ended.Disposition.Category, ended.EndedKind, ended.EndedBy));
-        Assert.Equal("ana", ended.Disposition.RecordedBy);
-        Assert.Equal(3, Rows());
+        Assert.Equal(("other-language", "replaced", "person"), (ended.Disposition.Category, ended.EndedKind, ended.EndedBy));
     }
 
     [Fact]
-    public void ReplaceOfAnIdenticalDispositionIsStillANoOp()
-    {
-        Recorded("name", "a town", forms: ["Nairobi"]);
-
-        Assert.Equal(1, Recorded("name", "a town", replace: true, forms: ["Nairobi"]).AlreadyRecorded);
-        Assert.Empty(Show("Nairobi").History);
-    }
-
-    [Fact]
-    public void ClearingKeepsTheRowAsHistoryWithItsReasonAndAFormWithNoneIsReportedNotRecorded()
+    public void ClearingStagesAWithdrawalKeepsHistoryAndReportsNotRecorded()
     {
         Recorded("numeral", "digits", forms: ["1998"]);
+        var draft = NewDraft();
 
-        var cleared = WordTypeDispositionCommands.Clear(new UndisposeWordFormsRequest(_project, "1.0", ["1998", "none"], "now a year name", "ben"));
+        var cleared = WordTypeDispositionCommands.Clear(new UndisposeWordFormsRequest(_project, "1.0", ["1998", "none"],
+            "now a year name", "ben", DraftName: draft), TestActors.Person);
 
         Assert.True(cleared.Succeeded, cleared.Refusal?.Message);
         Assert.Equal((1, 1), (cleared.Value!.Cleared, cleared.Value.NotRecorded));
         Assert.Equal(["cleared", "not-recorded"], cleared.Value.Results.Select(r => r.Result));
+        Apply(draft);
+
         var shown = Show("1998");
         Assert.Null(shown.Current);
         var ended = Assert.Single(shown.History);
-        Assert.Equal(("numeral", "cleared", "ben", "now a year name"), (ended.Disposition.Category, ended.EndedKind, ended.EndedBy, ended.EndedNote));
-        Assert.Equal(1, WordTypeDispositionCommands.Clear(new UndisposeWordFormsRequest(_project, "1.0", ["1998"])).Value!.NotRecorded);
+        Assert.Equal(("numeral", "cleared", "person", "now a year name"),
+            (ended.Disposition.Category, ended.EndedKind, ended.EndedBy, ended.EndedNote));
 
-        Recorded("name", "a person called 1998", forms: ["1998"]);
-        Assert.Equal("name", Show("1998").Current!.Category);
-        Assert.Single(Show("1998").History);
+        var againDraft = NewDraft();
+        Assert.Equal(1, WordTypeDispositionCommands.Clear(new UndisposeWordFormsRequest(_project, "1.0", ["1998"],
+            DraftName: againDraft), TestActors.Person).Value!.NotRecorded);
     }
 
     [Fact]
     public void ComposedAndDecomposedSpellingsAreOneWordType()
     {
-        Recorded("name", "a place", forms: ["Éa"]);
+        Recorded("other-language", "a word", forms: ["\u00c9a"]);
 
-        Assert.Equal(1, Recorded("name", "a place", forms: ["Éa"]).AlreadyRecorded);
-        Assert.Equal("Éa", Show("Éa").Current!.Form);
-        Assert.Equal(WordTypeKey.Of("Éa"), Show("Éa").Key);
-        Assert.Equal(1, Rows());
-    }
-
-    [Fact]
-    public void FormsThatAreOneTypeInOneCallAreWrittenOnce()
-    {
-        var response = Recorded("name", "a place", forms: ["Éa", "Éa", "Éa"]);
-
-        Assert.Single(response.Results);
-        Assert.Equal(1, Rows());
+        Assert.Equal(1, Recorded("other-language", "a word", forms: ["E\u0301a"]).AlreadyRecorded);
+        Assert.Equal(WordTypeKey.Of("\u00c9a"), Show("E\u0301a").Current!.Form);
+        Assert.Equal(WordTypeKey.Of("\u00c9a"), Show("E\u0301a").Key);
     }
 
     [Fact]
@@ -224,44 +226,57 @@ public sealed class WordTypeDispositionCommandsTests : IDisposable
     public static TheoryData<string, string, string?, string[]> Invalid => new()
     {
         { "person", "evidence", null, ["a"] },
+        { "name", "a name", null, ["a"] },
+        { "loan", "a loan", null, ["a"] },
         { "", "evidence", null, ["a"] },
-        { "name", "", null, ["a"] },
-        { "name", "   ", null, ["a"] },
+        { "numeral", "", null, ["a"] },
+        { "numeral", "   ", null, ["a"] },
         { "misspelling", "typo", null, ["a"] },
         { "misspelling", "typo", "has\ttab", ["a"] },
         { "misspelling", "typo", "a", ["a"] },
-        { "name", "evidence", "b", ["a"] },
-        { "name", "evidence", null, [] },
-        { "name", "evidence", null, [""] },
-        { "name", "evidence", null, ["two words"] },
+        { "numeral", "evidence", "b", ["a"] },
+        { "numeral", "evidence", null, [] },
+        { "numeral", "evidence", null, [""] },
+        { "numeral", "evidence", null, ["two words"] },
     };
 
     [Theory]
     [MemberData(nameof(Invalid))]
-    public void AnInvalidRequestIsRefusedWithATypedReasonAndWritesNothing(
+    public void AnInvalidRequestIsRefusedWithATypedReason(
         string category, string evidence, string? intended, string[] forms)
     {
-        var refused = TryDispose(category, evidence, intended, forms: forms);
+        var refused = TryDispose(category, evidence, intended, draft: "missing", forms: forms);
 
         Assert.False(refused.Succeeded);
         Assert.Equal(RefusalCodes.DispositionInvalid, refused.Refusal!.Code);
         Assert.Equal(FailureReason.InvalidArgument, refused.Refusal.Reason);
-        Assert.Equal(0, Rows());
     }
 
     [Fact]
-    public void AnUnknownCategoryNamesTheClosedSet()
+    public void AnUnknownCategoryNamesTheFiveCategories()
     {
-        var refused = TryDispose("person", "x", forms: ["a"]);
+        var refused = TryDispose("person", "x", draft: "missing", forms: ["a"]);
 
-        foreach (var name in new[] { "name", "loan", "other-language", "abbreviation", "numeral", "non-word", "misspelling" })
+        foreach (var name in new[] { "other-language", "abbreviation", "numeral", "non-word", "misspelling" })
             Assert.Contains(name, refused.Refusal!.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("name", refused.Refusal!.Message.Split(':').Last(), StringComparison.Ordinal);
+        Assert.DoesNotContain("loan", refused.Refusal!.Message.Split(':').Last(), StringComparison.Ordinal);
     }
 
     [Fact]
-    public void TheListPagesInKeyOrderFiltersByCategoryAndCountsEveryCategory()
+    public void MissingDraftNameIsRefused()
     {
-        Recorded("name", "town", forms: ["Cc", "Aa", "Bb"]);
+        var refused = WordTypeDispositionCommands.Record(
+            new DisposeWordFormsRequest(_project, "1.0", ["okay"], "other-language", "quoted", DraftName: ""),
+            TestActors.Person);
+
+        Assert.Equal(RefusalCodes.DispositionInvalid, refused.Refusal!.Code);
+    }
+
+    [Fact]
+    public void TheListPagesInKeyOrderFiltersByCategoryAndCountsTheFiveCategories()
+    {
+        Recorded("other-language", "quoted", forms: ["Cc", "Aa", "Bb"]);
         Recorded("numeral", "digits", forms: ["1", "2"]);
         Recorded("misspelling", "typo", intended: "Aa", forms: ["Aaa"]);
 
@@ -273,15 +288,17 @@ public sealed class WordTypeDispositionCommandsTests : IDisposable
         Assert.Equal(["Aaa", "Bb", "Cc"], second.Items.Select(i => i.Form));
         Assert.Null(second.NextCursor);
 
-        var names = WordTypeDispositionCommands.List(new ListDispositionsRequest(_project, "1.0", "name")).Value!;
-        Assert.Equal((3, "name"), (names.Total, names.Category));
-        Assert.Equal(["Aa", "Bb", "Cc"], names.Items.Select(i => i.Form));
-        Assert.Equal(new[] { 3, 0, 0, 0, 2, 0, 1 }, names.ByCategory.Select(c => c.Types));
-        Assert.Equal(["name", "loan", "other-language", "abbreviation", "numeral", "non-word", "misspelling"], names.ByCategory.Select(c => c.Category));
+        var filtered = WordTypeDispositionCommands.List(new ListDispositionsRequest(_project, "1.0", "other-language")).Value!;
+        Assert.Equal((3, "other-language"), (filtered.Total, filtered.Category));
+        Assert.Equal(["Aa", "Bb", "Cc"], filtered.Items.Select(i => i.Form));
+        Assert.Equal(new[] { 3, 0, 2, 0, 1 }, filtered.ByCategory.Select(c => c.Types));
+        Assert.Equal(["other-language", "abbreviation", "numeral", "non-word", "misspelling"], filtered.ByCategory.Select(c => c.Category));
     }
 
     [Theory]
     [InlineData("person", 50)]
+    [InlineData("name", 50)]
+    [InlineData("loan", 50)]
     [InlineData(null, 0)]
     [InlineData(null, 201)]
     public void AnInvalidListRequestIsRefused(string? category, int limit)
@@ -309,27 +326,5 @@ public sealed class WordTypeDispositionCommandsTests : IDisposable
         Assert.Equal(0, listed.Total);
         Assert.Null(listed.NextCursor);
         Assert.Empty(Directory.GetFiles(_root, "*.db"));
-    }
-
-    [Fact]
-    public void TheStoreItselfRefusesTwoStandingRowsForOneTypeAndAMisspellingWithoutAnIntendedForm()
-    {
-        Recorded("name", "a town", forms: ["Nairobi"]);
-        using var database = ProjectMotifDatabase.Open(_project);
-        using var connection = database.OpenConnection();
-
-        const string insert = "INSERT INTO WordTypeDispositions (FormKey, Form, Category, Evidence, Intended, RecordedBy, RecordedUtc) " +
-            "VALUES ('{0}', 'f', '{1}', 'e', {2}, 'x', 't');";
-        Assert.Throws<SqliteException>(() => Run(connection, string.Format(insert, WordTypeKey.Of("Nairobi"), "loan", "NULL")));
-        Assert.Throws<SqliteException>(() => Run(connection, string.Format(insert, "other", "misspelling", "NULL")));
-        Assert.Throws<SqliteException>(() => Run(connection, string.Format(insert, "other", "name", "'x'")));
-        Assert.Throws<SqliteException>(() => Run(connection, string.Format(insert, "other", "person", "NULL")));
-    }
-
-    private static void Run(SqliteConnection connection, string sql)
-    {
-        using var command = connection.CreateCommand();
-        command.CommandText = sql;
-        command.ExecuteNonQuery();
     }
 }

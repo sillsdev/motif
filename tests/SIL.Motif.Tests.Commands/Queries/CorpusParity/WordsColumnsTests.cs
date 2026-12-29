@@ -20,7 +20,8 @@ namespace SIL.Motif.Tests.Commands;
 /// The words subject's stored-data columns (#1190 <c>disposition</c>, <c>+analyses</c>), its <c>final:n</c> group key, and the two #998 reads it answers:
 /// the words that use a morpheme (a null allomorph included) and a word list compared across two grammars in one call.
 /// </summary>
-public sealed class WordsColumnsTests
+[Collection(LcmCacheParallelCollections.Group3)]
+public sealed class WordsColumnsTests(PristineProjectFixture pristine)
 {
     private static SubjectQueryRequest Request(CorpusParityFixture f, string? project = null, string? at = null, string? where = null, string? select = null,
         string? group = null, string? vs = null, string? @in = null, int limit = 50) =>
@@ -38,14 +39,27 @@ public sealed class WordsColumnsTests
         return outcome.Value!;
     }
 
-    private static string Project(CorpusParityFixture f, params (string Category, string Evidence, string Form)[] disposed)
+    private string Project(CorpusParityFixture f, params (string Category, string Evidence, string Form)[] disposed)
     {
-        var project = Path.Combine(f.Folder, "words.fwdata");
-        File.WriteAllText(project, "placeholder");
+        string project;
+        using (var cache = pristine.NewScratch()) project = cache.ProjectId.Path;
+        var root = Path.GetDirectoryName(project)!;
+        Assert.True(ProposalCommands.New(new NewDraftRequest(project, "1.0", "d", "dispositions"), TestActors.Person).Succeeded);
         foreach (var (category, evidence, form) in disposed)
         {
-            var recorded = WordTypeDispositionCommands.Record(new DisposeWordFormsRequest(project, "1.0", [form], category, evidence, null, false, "ana"));
+            var recorded = WordTypeDispositionCommands.Record(new DisposeWordFormsRequest(project, "1.0", [form], category, evidence, null, false, "ana", DraftName: "d"), TestActors.Person);
             Assert.True(recorded.Succeeded, recorded.Refusal?.Message);
+        }
+        if (disposed.Length > 0)
+        {
+            Assert.True(DraftRationale.Write(project, "1.0", "d", "Dispositions for words test.").Succeeded);
+            var finalized = DraftRationale.Finalize(new FinalizeRequest(project, "1.0", "d"));
+            Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+            var dried = InCommandJobs.DryRun(new EnqueueDryRunRequest(project, "1.0", finalized.Value!.ProposalId),
+                new InCommandRun(Path.Combine(root, "managed"), null), CancellationToken.None);
+            Assert.True(dried.Succeeded, dried.Refusal?.Message);
+            var applied = ProposalCommands.Apply(new ApplyRequest(project, "1.0", finalized.Value!.ProposalId, TestActors.Person, Force: true));
+            Assert.True(applied.Succeeded, applied.Refusal?.Message);
         }
         return project;
     }
@@ -65,19 +79,19 @@ public sealed class WordsColumnsTests
     public void ADispositionIsAColumnAWhereFieldAndAGroupKeyJoinedToTheParse()
     {
         using var f = new CorpusParityFixture();
-        var project = Project(f, ("loan", "borrowed", "solo"), ("non-word", "typo", "nothing"));
+        var project = Project(f, ("other-language", "borrowed", "solo"), ("non-word", "typo", "nothing"));
 
-        // The swh lane's D1b question: a disposed type that now parses.
+        // A disposed type that now parses.
         var parsing = Ok(Run(f, Request(f, project, "file:" + f.Grammar("now"), "disposition exists and parse.state is parsed", "form,tokens,disposition")));
         var row = Assert.Single(parsing["rows"]!.AsArray());
-        Assert.Equal(("solo", "loan"), ((string)row!["form"]!, (string)row["disposition"]!));
+        Assert.Equal(("solo", "other-language"), ((string)row!["form"]!, (string)row["disposition"]!));
 
         var all = Ok(Run(f, Request(f, project, "file:" + f.Grammar("now"), select: "form,disposition", where: "tokens > 7")))["rows"]!.AsArray();
         Assert.Equal("non-word", (string?)all.Single(item => (string?)item!["form"] == "nothing")!["disposition"]);
         Assert.Null(all.Single(item => (string?)item!["form"] == "tofauti")!["disposition"]);
 
         var groups = Ok(Run(f, Request(f, project, group: "disposition")))["groups"]!.AsArray();
-        Assert.Equal([null, "loan", "non-word"], groups.Select(item => (string?)item!["disposition"]).OrderBy(name => name, StringComparer.Ordinal));
+        Assert.Equal([null, "non-word", "other-language"], groups.Select(item => (string?)item!["disposition"]).OrderBy(name => name, StringComparer.Ordinal));
         Assert.Equal(CorpusParityFixture.Words.Length, groups.Sum(item => (int)item!["types"]!));
     }
 
@@ -85,20 +99,20 @@ public sealed class WordsColumnsTests
     public void ADispositionKeyIsTheWordTypeKeySoACanonicallyEquivalentSpellingMatches()
     {
         using var f = new CorpusParityFixture();
-        var project = Project(f, ("loan", "borrowed", "cafe\u0301"));
+        var project = Project(f, ("other-language", "borrowed", "cafe\u0301"));
         var list = Path.Combine(f.Folder, "cafe.tsv");
         File.WriteAllText(list, "caf\u00e9\t3\nsolo\t2\n");
 
         var rows = Ok(Run(f, Request(f, project, where: "disposition exists", select: "form,disposition", @in: "file:" + list)))["rows"]!.AsArray();
 
-        Assert.Equal(("caf\u00e9", "loan"), ((string)Assert.Single(rows)!["form"]!, (string)rows[0]!["disposition"]!));
+        Assert.Equal(("caf\u00e9", "other-language"), ((string)Assert.Single(rows)!["form"]!, (string)rows[0]!["disposition"]!));
     }
 
     [Fact]
     public void ADispositionRowsAreUnchangedWhenTheQueryNeverNamesDisposition()
     {
         using var f = new CorpusParityFixture();
-        var project = Project(f, ("loan", "borrowed", "solo"));
+        var project = Project(f, ("other-language", "borrowed", "solo"));
 
         var withProject = Ok(Run(f, Request(f, project, where: "tokens > 5")));
         var without = Ok(Run(f, Request(f, null, where: "tokens > 5")));

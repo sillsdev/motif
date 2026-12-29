@@ -341,9 +341,9 @@ public sealed class CliOptionParserTests : IDisposable
     public void ParserHandlesVariadicPositionalsAndSlice3CommandsPreserveUsage()
     {
         var disposeSyntax = CommandCatalog.Find("wordform dispose")!.Cli!.Syntax!;
-        Assert.False(CliOptionParser.Parse(disposeSyntax, ["dispose", "--project", "p.fwdata", "--as", "name", "--evidence", "e"], commandWordCount: 1).Ok);
+        Assert.False(CliOptionParser.Parse(disposeSyntax, ["dispose", "--project", "p.fwdata", "--draft", "d", "--as", "other-language", "--evidence", "e"], commandWordCount: 1).Ok);
         var disposeMany = CliOptionParser.Parse(disposeSyntax,
-            ["dispose", "--replace", "Nairobi", "Mombasa", "--project", "p.fwdata", "--as", "name", "--evidence", "e"], commandWordCount: 1);
+            ["dispose", "--replace", "Nairobi", "Mombasa", "--project", "p.fwdata", "--draft", "d", "--as", "other-language", "--evidence", "e"], commandWordCount: 1);
         Assert.True(disposeMany.Ok, disposeMany.Error);
         Assert.Equal(["Nairobi", "Mombasa"], disposeMany.Positionals);
         Assert.True(disposeMany.GetFlag("replace"));

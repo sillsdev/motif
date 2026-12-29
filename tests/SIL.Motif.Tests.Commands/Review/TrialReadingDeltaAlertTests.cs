@@ -4,6 +4,7 @@ using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
+using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Dispositions;
@@ -458,16 +459,26 @@ public sealed partial class TrialReadingDeltaTests
     }
 
     [Fact]
-    public void AMotifStoreSpellingMarkMakesAGainedReadingARegression()
+    public void AProjectDecisionSpellingMarkMakesAGainedReadingARegression()
     {
         var project = pristine.CopyProjectFile();
+        var root = Path.GetDirectoryName(project)!;
         var gained = AddAnalysis(project, "unrelated", null, 0, 0, 1);
-        var recorded = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
-        {
-            new WordTypeDispositionRepository(database).Record(["stóred"], DispositionCategory.Misspelling, "test", "stored", "tester", false);
-            return CommandOutcome<string>.Success("");
-        });
+        Assert.True(ProposalCommands.New(new NewDraftRequest(project, MotifProductVersion.CurrentText, "spell", "Spelling mark"),
+            TestActors.Person).Succeeded);
+        var recorded = WordTypeDispositionCommands.Record(
+            new DisposeWordFormsRequest(project, MotifProductVersion.CurrentText, ["stóred"], "misspelling", "test",
+                "stored", DraftName: "spell"), TestActors.Person);
         Assert.True(recorded.Succeeded, recorded.Refusal?.Message);
+        Assert.True(DraftRationale.Write(project, MotifProductVersion.CurrentText, "spell", "Mark stóred misspelled.").Succeeded);
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(project, MotifProductVersion.CurrentText, "spell"));
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        var dried = InCommandJobs.DryRun(new EnqueueDryRunRequest(project, MotifProductVersion.CurrentText, finalized.Value!.ProposalId),
+            new InCommandRun(Path.Combine(root, "managed"), null), CancellationToken.None);
+        Assert.True(dried.Succeeded, dried.Refusal?.Message);
+        var applied = ProposalCommands.Apply(new ApplyRequest(project, MotifProductVersion.CurrentText,
+            finalized.Value!.ProposalId, TestActors.Person, Force: true));
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
         var job = PublishAndJob(project, Change("stóred", [], [gained]));
 
         Assert.Equal(["misspelled-gained"], Kinds(project, job, "stóred"));

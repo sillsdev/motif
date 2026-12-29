@@ -211,7 +211,13 @@ public sealed class WordDecisionCommandTests
             dispositions.Record(["tatu"], DispositionCategory.Numeral, "a number", null, "person", false);
             dispositions.Record(["nne"], DispositionCategory.Numeral, "a number", null, "zebedee", false);
             dispositions.Record(["kitu"], DispositionCategory.Misspelling, "typo", "kiti", "swh-lane", false);
-            dispositions.Record(["Juma"], DispositionCategory.Name, "a man", null, "Motif assistant", false);
+            using (var connection = database.OpenConnection())
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "INSERT INTO WordTypeDispositions (FormKey, Form, Category, Evidence, RecordedBy, RecordedUtc) " +
+                    "VALUES ('Juma', 'Juma', 'name', 'a man', 'Motif assistant', '2026-01-01T00:00:00Z');";
+                command.ExecuteNonQuery();
+            }
             dispositions.Record(["tano"], DispositionCategory.Numeral, "a number", null, "zebedee", false);
             dispositions.Clear(["tano"], "zebedee", null);
             dispositions.Record(["sita"], DispositionCategory.Numeral, "a number", null, "assistant", false);
@@ -587,11 +593,19 @@ public sealed class WordDecisionCommandTests
         var read = Dispositions();
 
         Assert.Equal(["kitu", "okay", "tatu"], read.Keys.Order(StringComparer.Ordinal));
-        Assert.Equal(("misspelling", "kiti", "slip", false),
-            (read["kitu"].Category, read["kitu"].Intended, read["kitu"].Evidence, read["kitu"].ByAgent));
+        Assert.Equal(("misspelling", "kiti", "slip", false, "2026-12-01T10:00:00Z"),
+            (read["kitu"].Category, read["kitu"].Intended, read["kitu"].Evidence, read["kitu"].ByAgent, read["kitu"].When));
         Assert.Equal(("numeral", true), (read["tatu"].Category, read["tatu"].ByAgent));
         // A person's decision stands over an agent's later one.
         Assert.Equal(("other-language", false), (read["okay"].Category, read["okay"].ByAgent));
+
+        var withHistory = DispositionsWithHistory();
+        var okayHistory = Assert.Single(withHistory.History["okay"]);
+        Assert.Equal(("abbreviation", "replaced", "person"),
+            (okayHistory.Disposition.Category, okayHistory.EndedKind, okayHistory.EndedBy));
+        var zzzHistory = Assert.Single(withHistory.History["zzz"]);
+        Assert.Equal(("non-word", "cleared", "person"),
+            (zzzHistory.Disposition.Category, zzzHistory.EndedKind, zzzHistory.EndedBy));
     }
 
     [Fact]
@@ -609,7 +623,11 @@ public sealed class WordDecisionCommandTests
             loader.Save(cache);
         }
 
-        Assert.DoesNotContain("kitu", Dispositions().Keys);
+        var withHistory = DispositionsWithHistory();
+        Assert.DoesNotContain("kitu", withHistory.Standing.Keys);
+        var ended = Assert.Single(withHistory.History["kitu"]);
+        Assert.Equal(("misspelling", "cleared", "person", "Marked correct in FieldWorks."),
+            (ended.Disposition.Category, ended.EndedKind, ended.EndedBy, ended.EndedNote));
     }
 
     private IReadOnlyDictionary<string, ProjectDisposition> Dispositions()
@@ -618,6 +636,14 @@ public sealed class WordDecisionCommandTests
         using var lease = ProjectApplyLease.TryAcquire(_project)!;
         using var cache = loader.LoadCacheForWrite(_project, lease);
         return ProjectDispositions.Read(cache);
+    }
+
+    private ProjectDispositionSet DispositionsWithHistory()
+    {
+        var loader = new FwDataProjectLoader();
+        using var lease = ProjectApplyLease.TryAcquire(_project)!;
+        using var cache = loader.LoadCacheForWrite(_project, lease);
+        return ProjectDispositions.ReadWithHistory(cache);
     }
 
     private void ChangeFirstText(Action<IText> change, string source = "LST")

@@ -46,7 +46,7 @@ public static partial class WordDecisionCommands
 
         var written = ProjectStoreCommand.ReadExisting(request.FwDataPath,
             CommandOutcome<Dictionary<CanonicalId, AppliedParagraph>>.Success(new(CanonicalId.ByGuid)),
-            (database, _) => CommandOutcome<Dictionary<CanonicalId, AppliedParagraph>>.Success(WrittenBy(database)));
+            (database, _) => CommandOutcome<Dictionary<CanonicalId, AppliedParagraph>>.Success(AppliedParagraphs.ReadFrom(database)));
         if (!written.Succeeded) return CommandOutcome<ImportWordDecisionsResponse>.Refused(written.Refusal!);
 
         if (request.ReportPath is { } asked && Unwritable(asked, request.FwDataPath, actor) is { } unwritable)
@@ -290,30 +290,4 @@ public static partial class WordDecisionCommands
         }
     }
 
-    // The paragraphs applied Proposals added, so one a person has since removed is not added again.
-    private static Dictionary<CanonicalId, AppliedParagraph> WrittenBy(MotifDatabase database)
-    {
-        var written = new Dictionary<CanonicalId, AppliedParagraph>(CanonicalId.ByGuid);
-        foreach (var record in new ProposalRepository(database).List(new ProposalListFilter(ProposalLifecycle.ToWire(ProposalStatus.Applied), IncludeArchived: true)))
-        {
-            Proposal proposal;
-            try { proposal = ProposalJsonParser.Parse(JobCommands.CanonicalProposalJson(record)); }
-            catch (ContractParseException) { continue; }
-            foreach (var operation in proposal.Operations)
-            {
-                var textId = operation.Kind == LangProjectTextsOperationKinds.Create ? operation.EntityId
-                    : operation.Kind == LangProjectTextsAppendOperationKinds.Append ? operation.Target : null;
-                if (textId is not { } text || operation.After is not { } after ||
-                    !after.TryGetProperty("genre", out _)) continue;
-                // Segment notes are only read with the writing system they are in.
-                var read = new Dictionary<string, JsonElement> { ["paragraphs"] = after.GetProperty("paragraphs") };
-                if (after.TryGetProperty("analysisWs", out var analysisWs)) read["analysisWs"] = analysisWs;
-                var payload = TextAppendPayload.Parse(JsonSerializer.SerializeToElement(read));
-                foreach (var paragraph in payload.Paragraphs)
-                    written[paragraph.Id] = new(text, new WrittenContent(paragraph.Text!, [], [],
-                        paragraph.Segments.SelectMany(segment => segment.Notes).Select(note => note.Text).ToArray()));
-            }
-        }
-        return written;
-    }
 }

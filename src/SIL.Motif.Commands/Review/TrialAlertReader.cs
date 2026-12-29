@@ -35,9 +35,10 @@ internal static class TrialAlertReader
             var canary = CanaryWords(database, jobId);
             if (changed.Length == 0)
                 return new(ReadingAlertTable.Evaluate(forms, parsedBefore, _ => WordOpinions.None, _ => false, slop, canaryWords: canary), null);
-            var marked = new WordTypeDispositionRepository(database)
-                .MisspelledKeys(changed.Select(form => form.Word.Normalize(NormalizationForm.FormD)));
-            var opinionsOf = OpinionsOf(database, project, changed.Select(form => form.Word.Normalize(NormalizationForm.FormD)).ToArray());
+            var words = changed.Select(form => form.Word.Normalize(NormalizationForm.FormD)).ToArray();
+            var (opinions, dispositions) = ProjectFacts(database, project);
+            var marked = ProjectDispositions.MisspelledKeys(dispositions, words);
+            var opinionsOf = SIL.Motif.Worker.Runtime.Review.AmbiguityPatternRule.OpinionsOf(database, opinions, words);
             var answeredWords = OpenAnswerWords(database, jobId);
             return new(ReadingAlertTable.Evaluate(forms, parsedBefore, opinionsOf, marked.Contains, slop, answeredWords: answeredWords, canaryWords: canary), null);
         }
@@ -45,6 +46,15 @@ internal static class TrialAlertReader
         {
             return new(null, "The project's approvals, spelling marks or configuration could not be read (" + exception.Message + "), so the Alerts are not raised.");
         }
+    }
+
+    private static (AnalysisOpinionSet Opinions, IReadOnlyDictionary<string, ProjectDisposition> Dispositions) ProjectFacts(
+        MotifDatabase database, ProjectLocator project)
+    {
+        if (TrialProjectRead.Current is { } shared)
+            return (shared.Opinions(database, project), shared.Dispositions(database, project));
+        using var reader = SavedProjectReader.Open(database, project, CancellationToken.None);
+        return (AnalysisOpinionSet.Read(reader.Cache), ProjectDispositions.Read(reader.Cache));
     }
 
     // The words the Trial measured only as its canary, in NFD; none for a Trial that froze no canary.

@@ -13,8 +13,19 @@ namespace SIL.Motif.Host.HandAnalysis;
 /// <param name="Evidence">The recorded reason, or where the disposition comes from.</param>
 /// <param name="Intended">The intended form of a misspelling.</param>
 /// <param name="ByAgent">Whether an agent decided.</param>
+/// <param name="When">When the Note recorded the decision, in UTC ISO-8601 format, or empty for FieldWorks spelling status.</param>
 public sealed record ProjectDisposition(string Key, string Form, string Category, string Evidence, string? Intended,
-    bool ByAgent);
+    bool ByAgent, string When = "")
+{
+    /// <summary>The wire disposition shape for <c>disposition show</c> and <c>list</c>.</summary>
+    public WordTypeDisposition ToWire() => new(Key, Form, Category, Evidence, Intended,
+        ByAgent ? ProjectDispositions.AgentName : ProjectDispositions.PersonName, When);
+}
+
+/// <summary>The standing dispositions and ended history read from a saved project.</summary>
+public sealed record ProjectDispositionSet(
+    IReadOnlyDictionary<string, ProjectDisposition> Standing,
+    IReadOnlyDictionary<string, IReadOnlyList<EndedWordTypeDisposition>> History);
 
 /// <summary>
 /// The word type dispositions of the saved project: the decisions Motif's Notes record, and FieldWorks' spelling status.
@@ -22,14 +33,48 @@ public sealed record ProjectDisposition(string Key, string Form, string Category
 /// </summary>
 public static class ProjectDispositions
 {
-    private sealed record Said(long When, ProjectDisposition? Disposition);
+    /// <summary>The recorder label for a person's decision.</summary>
+    public const string PersonName = "person";
+
+    /// <summary>The recorder label for an agent's decision.</summary>
+    public const string AgentName = "Motif assistant";
+
+    private sealed record Said(long When, int Order, ProjectDisposition? Disposition, string WhenText, string? Reason, bool ByAgent);
 
     /// <summary>Every word type that has a disposition, by its key.</summary>
-    public static IReadOnlyDictionary<string, ProjectDisposition> Read(LcmCache cache)
+    public static IReadOnlyDictionary<string, ProjectDisposition> Read(LcmCache cache) =>
+        ReadCore(cache, withHistory: false).Standing;
+
+    /// <summary>Every word type's standing disposition and the earlier notes that no longer stand, newest first.</summary>
+    public static ProjectDispositionSet ReadWithHistory(LcmCache cache) =>
+        ReadCore(cache, withHistory: true);
+
+    /// <summary>The keys of <paramref name="forms"/> whose standing disposition is a misspelling or a non-word.</summary>
+    public static HashSet<string> MisspelledKeys(IReadOnlyDictionary<string, ProjectDisposition> dispositions,
+        IEnumerable<string> forms)
+    {
+        ArgumentNullException.ThrowIfNull(dispositions);
+        ArgumentNullException.ThrowIfNull(forms);
+        var misspelling = DispositionCategories.Wire(DispositionCategory.Misspelling);
+        var nonWord = DispositionCategories.Wire(DispositionCategory.NonWord);
+        var marked = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var form in forms)
+        {
+            var key = WordTypeKey.Of(form);
+            if (dispositions.TryGetValue(key, out var standing) &&
+                (standing.Category == misspelling || standing.Category == nonWord))
+                marked.Add(key);
+        }
+        return marked;
+    }
+
+    private static ProjectDispositionSet ReadCore(LcmCache cache, bool withHistory)
     {
         ArgumentNullException.ThrowIfNull(cache);
         var people = new Dictionary<string, Said>(StringComparer.Ordinal);
         var agents = new Dictionary<string, Said>(StringComparer.Ordinal);
+        var notes = withHistory ? new Dictionary<string, List<Said>>(StringComparer.Ordinal) : null;
+        var order = 0;
         foreach (var note in MotifNote.All(cache))
         {
             if (MotifNote.Fields(note) is not { } field || field("Word") is not { } word ||
@@ -41,30 +86,83 @@ public static class ProjectDispositions
             if (category is null && (!withdrawn || field("Reading") is not null)) continue;
             var byAgent = field("Decided by") == "an agent";
             var key = WordTypeKey.Of(word);
-            var said = new Said(time.ToUnixTimeSeconds(), withdrawn ? null : new(key, word,
+            var whenText = field("When")!;
+            var reason = field("Reason");
+            var said = new Said(time.ToUnixTimeSeconds(), order++, withdrawn ? null : new(key, word,
                 DispositionCategories.Wire(category!.Value),
-                field("Reason") ?? "Recorded in the project on " + field("When") + ".",
-                field("Intended form"), byAgent));
+                reason ?? "Recorded in the project on " + whenText + ".",
+                field("Intended form"), byAgent, whenText), whenText, reason, byAgent);
             Keep(byAgent ? agents : people, key, said);
+            if (notes is not null)
+            {
+                if (!notes.TryGetValue(key, out var list)) notes[key] = list = [];
+                list.Add(said);
+            }
         }
 
         var result = new Dictionary<string, ProjectDisposition>(StringComparer.Ordinal);
+        var winners = withHistory ? new Dictionary<string, Said>(StringComparer.Ordinal) : null;
         foreach (var key in people.Keys.Union(agents.Keys, StringComparer.Ordinal))
         {
             var person = people.GetValueOrDefault(key);
             var agent = agents.GetValueOrDefault(key);
             // A person's withdrawal also takes back what an agent had said by then.
-            var standing = person?.Disposition ?? (person is null || agent?.When > person.When ? agent?.Disposition : null);
-            if (standing is not null) result[key] = standing;
+            var winner = person is not null && (person.Disposition is not null || agent is null || agent.When <= person.When)
+                ? person : agent;
+            if (winners is not null && winner is not null) winners[key] = winner;
+            if (winner?.Disposition is { } standing) result[key] = standing;
         }
-        Spelling(cache, result);
-        return result;
+        var clearedBySpelling = Spelling(cache, result, withHistory);
+        if (!withHistory) return new(result, new Dictionary<string, IReadOnlyList<EndedWordTypeDisposition>>());
+
+        var history = new Dictionary<string, IReadOnlyList<EndedWordTypeDisposition>>(StringComparer.Ordinal);
+        foreach (var (key, list) in notes!)
+        {
+            var ended = BuildHistory(list, winners![key], clearedBySpelling?.Contains(key) == true);
+            if (ended.Count > 0) history[key] = ended;
+        }
+        return new(result, history);
+    }
+
+    private static List<EndedWordTypeDisposition> BuildHistory(List<Said> notes, Said winner, bool clearedBySpelling)
+    {
+        var ended = new List<(long When, int Order, EndedWordTypeDisposition Item)>();
+        var personWinner = notes.Where(note => !note.ByAgent).MaxBy(note => (note.When, note.Order));
+        var agentWinner = notes.Where(note => note.ByAgent).MaxBy(note => (note.When, note.Order));
+        foreach (var note in notes)
+        {
+            if (note.Disposition is not { } disposition) continue;
+            if (ReferenceEquals(note, winner))
+            {
+                if (clearedBySpelling)
+                    ended.Add((long.MaxValue, int.MaxValue, new(disposition.ToWire(), "cleared", "", PersonName,
+                        "Marked correct in FieldWorks.")));
+                continue;
+            }
+            var (kind, by, at, reason) = EndOf(note, winner, personWinner, agentWinner);
+            ended.Add((note.When, note.Order, new(disposition.ToWire(), kind, at, by, reason)));
+        }
+        ended.Sort((a, b) => b.When != a.When ? b.When.CompareTo(a.When) : b.Order.CompareTo(a.Order));
+        return [.. ended.Select(entry => entry.Item)];
+    }
+
+    private static (string Kind, string By, string At, string? Reason) EndOf(Said note, Said winner,
+        Said? personWinner, Said? agentWinner)
+    {
+        var sameAuthor = note.ByAgent ? agentWinner : personWinner;
+        // A withdrawal by the same author or a person's withdrawal that overrides an agent counts as cleared.
+        if (winner.Disposition is null && (winner.ByAgent == note.ByAgent || !winner.ByAgent))
+            return ("cleared", winner.ByAgent ? AgentName : PersonName, winner.WhenText, winner.Reason);
+        if (sameAuthor is { Disposition: null } && !ReferenceEquals(sameAuthor, note) && sameAuthor.When >= note.When)
+            return ("cleared", sameAuthor.ByAgent ? AgentName : PersonName, sameAuthor.WhenText, sameAuthor.Reason);
+        return ("replaced", winner.ByAgent ? AgentName : PersonName, winner.WhenText, null);
     }
 
     // A person's mark in FieldWorks: incorrect is a misspelling, and correct takes one back.
-    private static void Spelling(LcmCache cache, Dictionary<string, ProjectDisposition> result)
+    private static HashSet<string>? Spelling(LcmCache cache, Dictionary<string, ProjectDisposition> result, bool trackCleared)
     {
         var misspelling = DispositionCategories.Wire(DispositionCategory.Misspelling);
+        HashSet<string>? cleared = trackCleared ? new HashSet<string>(StringComparer.Ordinal) : null;
         foreach (var wordform in cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances())
         {
             var status = wordform.SpellingStatus;
@@ -76,9 +174,13 @@ public static class ProjectDispositions
                 if (status == (int)SpellingStatusStates.incorrect)
                     result.TryAdd(key, new(key, text, misspelling, "Marked incorrect in FieldWorks.", null, false));
                 else if (result.GetValueOrDefault(key)?.Category == misspelling)
+                {
                     result.Remove(key);
+                    cleared?.Add(key);
+                }
             }
         }
+        return cleared;
     }
 
     private static DispositionCategory? CategoryOf(string? decision) =>

@@ -3861,17 +3861,17 @@
   },
   "wordform dispose": {
     "title": "Give word types a disposition",
-    "description": "Records that word types are names, loans, other-language words, abbreviations, numerals, non-words or misspellings, with the evidence, so Coverage can count them as accounted for. It writes Motif's store only, never the FieldWorks project.",
+    "description": "Stages decision paragraphs into a Draft's Decisions Text saying word types are other-language words, abbreviations, numerals, non-words or misspellings, with the evidence, so Coverage reads them back from the saved project after Apply.",
     "source": "Hand-written from command behavior."
   },
   "wordform dispose --from-file": {
     "title": "Dispose word types from a file",
-    "description": "Reads word types and their dispositions from a TSV, a JSONL file or a grammar lane ledger and records them in one transaction. Rows that contradict a standing disposition or are invalid are reported with their line numbers and a reason, and the rest are still recorded; it exits 2 when any row is, with the results on stdout. --dry-run reports the same results and writes nothing.",
+    "description": "Reads word types and their dispositions from a TSV, a JSONL file or a grammar lane ledger and stages them into a Draft's Decisions Text. Rows that contradict a standing disposition or are invalid are reported with their line numbers and a reason, and the rest are still staged; it exits 2 when any row is, with the results on stdout. --dry-run reports the same results and stages nothing.",
     "source": "Hand-written from command behavior."
   },
   "wordform undispose": {
     "title": "Clear word type dispositions",
-    "description": "Removes the standing disposition of each word type. The removed disposition stays in the type's history, and a type that had none is reported and left alone.",
+    "description": "Stages word-level withdrawal paragraphs into a Draft's Decisions Text for each standing word type. Earlier Notes stay in the type's history, and a type that had none is reported and left alone.",
     "source": "Hand-written from command behavior."
   },
   "worker stop": {
