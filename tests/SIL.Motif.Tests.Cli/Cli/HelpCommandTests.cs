@@ -119,17 +119,6 @@ public sealed class HelpCommandTests : HelpTestBase
         Assert.Contains(names, name => IsPlainMultiWord(name) && names.Contains(name[..name.LastIndexOf(' ')], StringComparer.Ordinal));
     }
 
-    [Theory]
-    [InlineData("suffix")]
-    [InlineData("prefix")]
-    public void HelpForAGroupSubcommandShowsTheGroupHelp(string subcommand)
-    {
-        var result = Run("help", "group", subcommand);
-
-        Assert.Equal(0, result.ExitCode);
-        Assert.Contains("Group words by stem", result.Output, StringComparison.Ordinal);
-    }
-
     [Fact]
     public void HelpForTheTrialListsVerbose()
     {

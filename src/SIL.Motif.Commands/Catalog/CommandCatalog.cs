@@ -1624,43 +1624,6 @@ public static class CommandCatalog
             Cli = CliCommandMetadata.FromSyntax("Project", "overview", new CliCommandSyntax(
                 "overview", [CliCommandSyntax.Opt("project", "<fwdata>", required: true), CliCommandSyntax.Opt("proposal", "<id>")])),
         },
-        new CommandDescriptor("difference produce", typeof(ProposalDifferenceProduceRequest), typeof(ProposalDifferenceProduceResponse), CommandSurface.Released, AgentClass.Evaluate)
-        {
-            Cli = CliCommandMetadata.FromSyntax("Project", "difference", new CliCommandSyntax(
-                "difference produce",
-                [
-                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
-                    CliCommandSyntax.Opt("proposal", "<id>", required: true),
-                    CliCommandSyntax.Opt("text", "<guid>", required: true),
-                    CliCommandSyntax.Opt("job", "<id>"),
-                    CliCommandSyntax.Opt("reference", "human|source-validated"),
-                    CliCommandSyntax.Opt("limit", "<n>"),
-                    CliCommandSyntax.Opt("cursor", "<cursor>"),
-                    CliCommandSyntax.OneOf(required: false,
-                        new CliOptionSpec("word", CliOptionKind.Value, Placeholder: "<word>"),
-                        new CliOptionSpec("saved", CliOptionKind.Flag)),
-                ])),
-        },
-        new CommandDescriptor("group", typeof(GroupRequest), typeof(GroupResponse), CommandSurface.Released, AgentClass.Read)
-        {
-            Cli = CliCommandMetadata.FromSyntax("Commands", "group", new CliCommandSyntax(
-                "group",
-                [
-                    CliCommandSyntax.Pos("<suffix|prefix>", required: true),
-                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
-                    CliCommandSyntax.OneOf(required: true,
-                        new CliOptionSpec("ending", CliOptionKind.Value, Placeholder: "<text>"),
-                        new CliOptionSpec("start", CliOptionKind.Value, Placeholder: "<text>"),
-                        new CliOptionSpec("pattern", CliOptionKind.Value, Placeholder: "<regex>")),
-                    CliCommandSyntax.Opt("parse-state", "parsed|unparsed|approved|all"),
-                    CliCommandSyntax.Opt("limit", "<1-200>"),
-                    CliCommandSyntax.Opt("cursor", "<c>"),
-                    CliCommandSyntax.Opt("min-stem", "<N>"),
-                    CliCommandSyntax.Opt("fold", "<set>"),
-                    CliCommandSyntax.Opt("as-of", "baseline|<proposalId>"),
-                    CliCommandSyntax.Opt("format", "table|json"),
-                ])),
-        },
         new CommandDescriptor("proposal trial", typeof(ProposalTrialRequest), typeof(ProposalTrialAnswer), CommandSurface.Released, AgentClass.Evaluate)
         {
             Cli = new CliCommandMetadata("Commands", "proposal trial", new[] { "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] [--limit <1-200>] [--json]",

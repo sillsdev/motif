@@ -503,18 +503,6 @@ public sealed class ScriptExpectAndQueryTests(PristineProjectFixture pristine) :
         Assert.False(contextBad.Succeeded);
         Assert.Equal(RefusalCodes.SelectionWordsUnresolved, contextBad.Refusal!.Code);
 
-        var diffOk = ProposalDifferenceCommands.ProduceRead(
-            new ProposalDifferenceProduceRequest(path, "not-a-proposal", Guid.NewGuid().ToString("D"), Word: ScriptWord),
-            ProposalDifferenceReferences.Human);
-        Assert.False(diffOk.Succeeded);
-        Assert.Equal("difference.invalid-proposal", diffOk.Refusal!.Code);
-
-        var diffBad = ProposalDifferenceCommands.ProduceRead(
-            new ProposalDifferenceProduceRequest(path, "not-a-proposal", Guid.NewGuid().ToString("D"), Word: ScriptOnly),
-            ProposalDifferenceReferences.Human);
-        Assert.False(diffBad.Succeeded);
-        Assert.Equal(RefusalCodes.SelectionWordsUnresolved, diffBad.Refusal!.Code);
-
         var invoker = new RecordingInvoker();
         RejectionTraceQuery.Parse(new ParseTraceRequest(path, ScriptWord), invoker, CancellationToken.None);
         Assert.Equal([DefaultWord], invoker.Words);

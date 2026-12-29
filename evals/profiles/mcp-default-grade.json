@@ -58,7 +58,6 @@
     { "name": "motif_list_projects", "class": "Read" },
     { "name": "motif_assess", "class": "Evaluate" },
     { "name": "motif_proposal_trial", "class": "Evaluate" },
-    { "name": "motif_difference_produce", "class": "Evaluate" },
     { "name": "motif_add_feature_value", "class": "Draft" }
   ],
   "hiddenTools": ["motif_apply", "motif_discard_draft", "motif_discard_proposal", "motif_store_delete"]

@@ -233,23 +233,4 @@ public sealed class EvidenceCommandsTests : IDisposable
         Assert.Equal(new DecisionEvidenceAgent(agent.Value, "Source validation", "swh-2026-10", "disapproves"), row.Agent);
         Assert.False(row.Human);
     }
-
-    [Theory]
-    [InlineData("gold")]
-    [InlineData("both")]
-    public void DifferenceProduceRefusesAnInvalidReferenceWithItsCodeAndTheTwoValidOnes(string reference)
-    {
-        var root = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "machine");
-
-        var result = CliInProcess.Run(root, null, true, "difference", "produce", "--project", _fwDataPath,
-            "--proposal", CanonicalId.Mint().Value, "--text", Guid.NewGuid().ToString("D"), "--reference", reference,
-            "--json");
-
-        Assert.NotEqual(0, result.ExitCode);
-        Assert.Equal("", result.Output.Trim());
-        using var failure = JsonDocument.Parse(result.Error);
-        Assert.Equal("difference.invalid-reference", failure.RootElement.GetProperty("code").GetString());
-        Assert.Contains("human or source-validated", failure.RootElement.GetProperty("message").GetString(),
-            StringComparison.Ordinal);
-    }
 }

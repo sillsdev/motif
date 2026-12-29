@@ -16,17 +16,6 @@ namespace SIL.Motif.Tests.Mcp;
 public sealed class UnreadableProposalToolTests
 {
     [Fact]
-    public async Task ProducingTheDifferenceOfAnUnreadableProposalIsRefusedWithTheProposalCode()
-    {
-        using var project = UnreadableProposalProject.Create();
-
-        var result = await CallAsync(project, "motif_difference_produce",
-            ("proposal", project.ProposalId), ("text", Guid.NewGuid().ToString("D")));
-
-        AssertRefused(result);
-    }
-
-    [Fact]
     public async Task TryingAWordInAnUnreadableProposalIsRefusedWithTheProposalCode()
     {
         using var project = UnreadableProposalProject.Create();

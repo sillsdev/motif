@@ -475,7 +475,7 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
     {
         var result = GdrQueryBlockCheck.Check([Source("g", "motif group suffix s"), Source("v1", "motif query forms")],
             Path.Combine(Directory.CreateTempSubdirectory("gdr-check-v1").FullName, "none.fwdata"), true, TimeSpan.FromSeconds(30), TestActors.Person, null);
-        Assert.Equal("guide-query.run-invalid", result.Runs[0].Code);
+        Assert.Equal("guide-query.run-not-read-only", result.Runs[0].Code);
         Assert.Equal(GdrQueryBlockStatus.Refused, result.Runs[1].Status);
         Assert.NotNull(result.Runs[1].Code);
     }

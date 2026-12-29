@@ -607,9 +607,6 @@ internal static class TestHygiene
     /// <summary>Remaining test-side sleeps and delays (samplers, flock contention, lock holds, retries).</summary>
     private static readonly (string File, string[] Tokens, string Reason)[] TestSleepExemptions =
     [
-        ("tests/SIL.Motif.Tests.Commands/Commands/ProposalDifferenceCommandsTests.Scale.cs",
-            ["Thread.Sleep(20);"],
-            "background memory sampler polling working set and GC heap during scale benchmark"),
         ("tests/SIL.Motif.Tests.Commands/Review/ReviewScaleBudgetTests.cs",
             ["Thread.Sleep(2);"],
             "background memory sampler polling peak GC heap during scale benchmark"),

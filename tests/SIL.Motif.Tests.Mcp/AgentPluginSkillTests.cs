@@ -251,17 +251,6 @@ public sealed class AgentPluginSkillTests
     }
 
     [Fact]
-    public void NoSkillCallsAReleasedCommandUnavailable()
-    {
-        var skills = Path.Combine(FindRepositoryRoot(), "plugin", "skills");
-        var stale = Directory.GetFiles(skills, "*.md", SearchOption.AllDirectories)
-            .Where(file => File.ReadAllText(file).Contains("`motif group` is not available yet", StringComparison.Ordinal))
-            .ToArray();
-
-        Assert.Empty(stale);
-    }
-
-    [Fact]
     public void BundledManifestsExposeTheLocalServerWithoutAProjectArgument()
     {
         var repository = FindRepositoryRoot();

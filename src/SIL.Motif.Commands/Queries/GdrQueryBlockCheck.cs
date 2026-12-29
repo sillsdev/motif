@@ -195,7 +195,7 @@ public static class GdrQueryBlockCheck
         if (line.Corpus is not null) return null;
         if (line.Verb != QueryRunLine.QueryVerb || line.Query is null)
             return new Outcome(GdrQueryBlockStatus.Refused, RefusalCodes.GuideQueryRunInvalid,
-                "a motif group line is not run by the check; use a motif query line.");
+                "only motif query lines are run by the check.");
         return line.At is not null
             ? new Outcome(GdrQueryBlockStatus.Refused, RefusalCodes.GuideQueryRunInvalid, "a Guide query reads the Baseline and takes no --at of its own.")
             : null;
@@ -226,7 +226,7 @@ public static class GdrQueryBlockCheck
         }
         if (line.Verb != QueryRunLine.QueryVerb || line.Query is null)
             return new Outcome(GdrQueryBlockStatus.Refused, RefusalCodes.GuideQueryRunInvalid,
-                "a motif group line is not run by the check; use a motif query line.");
+                "only motif query lines are run by the check.");
         if (line.At is not null)
             return new Outcome(GdrQueryBlockStatus.Refused, RefusalCodes.GuideQueryRunInvalid, "a Guide query reads the Baseline and takes no --at of its own.");
         if (!QueryRunLine.TryParseRun(query.Run.Trim() + " --at baseline", out var based, out var baseRefusal) || based.Query is null)

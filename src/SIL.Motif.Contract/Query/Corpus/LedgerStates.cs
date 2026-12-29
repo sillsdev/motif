@@ -13,6 +13,6 @@ public static class LedgerStates
     public static bool IsLedgerState(string text) => All.Contains(text, StringComparer.Ordinal);
 
     /// <summary>The parse states and ledger states a state column may hold, for refusals.</summary>
-    public static string ValidList => "parse states " + string.Join(", ", WordGrouping.Approved, WordGrouping.Parsed, WordGrouping.Unparsed) +
+    public static string ValidList => "parse states " + string.Join(", ", CorpusParseStates.Approved, CorpusParseStates.Parsed, CorpusParseStates.Unparsed) +
         "; ledger states " + string.Join(", ", All);
 }

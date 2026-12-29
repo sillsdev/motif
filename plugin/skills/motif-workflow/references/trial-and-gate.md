@@ -12,8 +12,7 @@
 4. Read the report with `motif proposal trial --project <p>.fwdata <proposalId>` (an 8 KB summary: red flags,
    Incomplete evidence, limitations, named losses). No red flags means only not bad, never good. An incomplete
    search is not a rejection. `--out <file.jsonl>` writes every list and word to a file; `--limit` sizes the summary lists.
-5. Page failures and retained cases, unchanged ones included: `motif query readings --project <p>.fwdata --in trial:<jobId> --at trial:<jobId> --vs baseline` for Reading changes;
-   `motif difference produce --project <p>.fwdata --proposal <id> --text <guid>` against FieldWorks decisions.
+5. Page failures and retained cases, unchanged ones included: `motif query readings --project <p>.fwdata --in trial:<jobId> --at trial:<jobId> --vs baseline` for Reading changes.
    MCP `motif_proposal_trial` (default). Trace a lost word with `motif explain --project <p>.fwdata --word <word> --at <proposalId> --vs baseline` only when it would help, and
    keep that diagnostic apart from batch evidence.
 6. Measure a word list against the Baseline: `motif assess <p>.fwdata --words work.tsv`. MCP `motif_assess` (default).

@@ -49,7 +49,7 @@ public sealed class MotifTextsNotEvidenceTests(PristineProjectFixture pristine)
         Assert.Contains(seeded.TextId, summary.Texts.Select(text => text.TextId));
         var named = Compose(cache, new SelectionRequest(false, [added.Guid], [], false, null));
         Assert.Contains(OnlyInTheNewText, named);
-        Assert.Contains(GroupQueryCommand.ReadCorpus(cache, out _, new HashSet<Guid> { added.Guid }),
+        Assert.Contains(CorpusWordReader.ReadCorpus(cache, out _, new HashSet<Guid> { added.Guid }),
             word => word.Form == OnlyInTheNewText);
 
         Do(cache, () => added.GenresRC.Clear());
@@ -212,7 +212,7 @@ public sealed class MotifTextsNotEvidenceTests(PristineProjectFixture pristine)
             // Names no Text and excludes one that does not exist, so it measures every Text.
             EveryText = Compose(cache, new SelectionRequest(false, [], [], false, null)
                 { ExcludedTextIds = [Guid.Parse("00000000-0000-0000-0000-000000000001")] }),
-            Corpus = GroupQueryCommand.ReadCorpus(cache, out _).Select(word => new { word.Form, word.Tokens })
+            Corpus = CorpusWordReader.ReadCorpus(cache, out _).Select(word => new { word.Form, word.Tokens })
                 .OrderBy(word => word.Form, StringComparer.Ordinal),
             Progress = ProgressProjectionBuilder.Aggregate(ProgressProjectionBuilder.Build(projection).Texts).Tokens.Total,
         });

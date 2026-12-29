@@ -33,15 +33,6 @@ public sealed class UnreadableProposalRefusalCliTests : IDisposable
     }
 
     [Fact]
-    public void DifferenceProduceOfAnUnreadableProposalIsRefusedInJson()
-    {
-        var result = Run("difference", "produce", "--project", _project.ProjectPath, "--proposal", _project.ProposalId,
-            "--text", Guid.NewGuid().ToString("D"), "--json");
-
-        AssertRefusal(result);
-    }
-
-    [Fact]
     public void TrialOfAnUnreadableDraftIsRefusedInJson()
     {
         Directory.CreateDirectory(_workerRoot);
