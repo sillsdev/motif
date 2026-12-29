@@ -43,9 +43,9 @@ public enum PanGlossJobClass
 public sealed class MachinePanGlossQueue : IDisposable
 {
 
-    // Locks raise no events, so a freed slot is found by looking; a waiter behind another looks less often.
-    private static readonly TimeSpan SlotPollInterval = TimeSpan.FromMilliseconds(50);
-    private const int QueuedPollSteps = 5;
+    // Locks raise no events. Older builds look this often; only a waiter shown behind another looks less often.
+    private static readonly TimeSpan SlotPollInterval = TimeSpan.FromMilliseconds(10);
+    private const int QueuedPollSteps = 25;
 
     // One or two missed looks are another waiter's probe; this many in a row are a holder.
     private const int MissesThatMeanHeld = 5;
@@ -420,6 +420,21 @@ public sealed class MachinePanGlossQueue : IDisposable
         var acquired = new List<int>(needed);
         IReadOnlyList<string> OtherHolderPaths() =>
             lane.HolderPaths.Where((_, index) => index != recorded).ToArray();
+        void GiveUpPlace()
+        {
+            try { place?.Dispose(); }
+            catch (InvalidOperationException exception)
+            {
+                NotifyWarning("PanGloss slot line place not released cleanly: " + exception.Message, output);
+            }
+            place = null;
+        }
+        // An unusable line is left alone for the rest of the wait, and its place given up, or others would defer.
+        void LeaveLine()
+        {
+            line = null;
+            GiveUpPlace();
+        }
         void ReleaseAcquired()
         {
             if (recorded is { } slot)
@@ -449,8 +464,7 @@ public sealed class MachinePanGlossQueue : IDisposable
                 if (line is not null && (free || place is not null))
                 {
                     ahead = line.Ahead(place, out var failed);
-                    // A line this user cannot use is left alone for the rest of the wait, as a build without one would.
-                    if (failed) line = null;
+                    if (failed) LeaveLine();
                 }
                 var deferred = false;
                 if (free)
@@ -490,11 +504,11 @@ public sealed class MachinePanGlossQueue : IDisposable
                 if (line is not null && place is null)
                 {
                     place = line.Join(out var failed);
-                    if (failed) line = null;
+                    if (failed) LeaveLine();
                     if (line is not null && place is not null)
                     {
                         ahead = line.Ahead(place, out failed);
-                        if (failed) line = null;
+                        if (failed) LeaveLine();
                     }
                 }
                 // Only a line that was read and shows nobody ahead makes a waiter first; an unread one never does.
@@ -538,19 +552,14 @@ public sealed class MachinePanGlossQueue : IDisposable
                     throw new PanGlossSlotsBusyException(PanGlossSlotsBusyException.MessageFor(
                         Waited(), PanGlossSlotHolder.ReadAny(OtherHolderPaths()), DateTime.UtcNow,
                         callerSetTheWait: given is not null, waiter));
-                // A lane with no line has no queue to be behind.
-                var soon = lane.Line is null || head || reserved;
-                await Task.Delay(SlotPollInterval * (soon ? 1 : QueuedPollSteps), clock, cancellationToken)
+                var furtherBack = line is not null && ahead > 0;
+                await Task.Delay(SlotPollInterval * (furtherBack ? QueuedPollSteps : 1), clock, cancellationToken)
                     .ConfigureAwait(false);
             }
         }
         finally
         {
-            try { place?.Dispose(); }
-            catch (InvalidOperationException exception)
-            {
-                NotifyWarning("PanGloss slot line place not released cleanly: " + exception.Message, output);
-            }
+            GiveUpPlace();
             if (waitReported)
             {
                 NotifyAdmissionWait(onAdmissionWait, waiting: false, output);

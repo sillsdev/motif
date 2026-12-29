@@ -145,18 +145,21 @@ public sealed class PanGlossParallelBatchesTests : IDisposable
     [Fact]
     public async Task TwoRunsThatNeedBothSlotsFinishWhenTheTicketFileIsDeletedBetweenThem()
     {
+        // A number already drawn lets the second run take number one again, below the place the first still holds.
+        new PanGlossSlotLine(_slots).Join(out _)?.Dispose();
         using var blocker = new WorkerMutexOwner(_slots[0], machineWide: true);
         Assert.True(blocker.TryAcquire());
-        using var first = new Run(_slots, "1");
-        await Wait.Bound(first.Waiting, "the first run waits");
-        await Wait.UntilAsync(() => !SlotIsFree(_slots[1]), "it keeps the slot that was free");
+        using var olderLane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var newerLane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var first = await KeepingOneSlotAsync(olderLane);
         File.Delete(TicketFile());
-        using var second = new Run(_slots, "1");
-        await Wait.Bound(second.Waiting, "the second run waits");
+        using var second = await WaitingAsync(newerLane);
 
         blocker.Release();
+        await LookAgainAsync(newerLane);
 
-        await FinishBothAsync(first, second);
+        Assert.True(SlotIsFree(_slots[0]), "the second run keeps no slot while it waits");
+        await FinishBothAsync(first, second, olderLane, newerLane);
     }
 
     [Fact]
@@ -164,15 +167,42 @@ public sealed class PanGlossParallelBatchesTests : IDisposable
     {
         using var blocker = new WorkerMutexOwner(_slots[0], machineWide: true);
         Assert.True(blocker.TryAcquire());
-        using var locked = new FileStream(TicketFile(), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        using var first = new Run(_slots, "1");
-        await Wait.Bound(first.Waiting, "the first run waits");
-        using var second = new Run(_slots, "1");
-        await Wait.Bound(second.Waiting, "the second run waits");
+        using var olderLane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var newerLane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var first = await KeepingOneSlotAsync(olderLane);
+        using var second = await WaitingAsync(newerLane);
+        using var locked = new FileStream(TicketFile(), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
 
         blocker.Release();
+        await LookAgainAsync(newerLane);
 
-        await FinishBothAsync(first, second);
+        Assert.True(SlotIsFree(_slots[0]), "the second run keeps no slot while it waits");
+        await FinishBothAsync(first, second, olderLane, newerLane);
+    }
+
+    // A run that needs both slots, looking only when its own clock is stepped.
+    private async Task<Run> WaitingAsync(SteppedLane lane)
+    {
+        Run run;
+        using (TimingLanes.Use(lane)) run = new Run(_slots, "1");
+        await Wait.Bound(run.Waiting, "the run waits");
+        await lane.Clock.WaitForTimersAsync(1);
+        return run;
+    }
+
+    private async Task<Run> KeepingOneSlotAsync(SteppedLane lane)
+    {
+        var run = await WaitingAsync(lane);
+        Assert.False(SlotIsFree(_slots[1]), "the run keeps the slot that was free");
+        return run;
+    }
+
+    // One whole look: the next timer is armed only when the look is over.
+    private static async Task LookAgainAsync(SteppedLane lane)
+    {
+        var armed = lane.Clock.TimersCreated;
+        lane.Advance(TimeSpan.FromMilliseconds(250));
+        await lane.Clock.WaitForTimersAsync(armed + 1);
     }
 
     [Fact]
@@ -207,12 +237,16 @@ public sealed class PanGlossParallelBatchesTests : IDisposable
     private string TicketFile() => PanGlossSlotHolder.PathFor(_slots) + ".line";
 
     // Whichever takes the slots first is finished first, so that the other can follow.
-    private static async Task FinishBothAsync(Run first, Run second)
+    private static async Task FinishBothAsync(Run first, Run second, SteppedLane firstLane, SteppedLane secondLane)
     {
-        await Wait.Bound(Task.WhenAny(first.Started, second.Started), "one of the runs takes both slots");
+        SteppedClock[] clocks = [firstLane.Clock, secondLane.Clock];
+        var step = TimeSpan.FromMilliseconds(250);
+        await SteppedClock.StepUntilAsync(clocks, step,
+            () => first.Started.IsCompleted || second.Started.IsCompleted, "one of the runs takes both slots");
         var (leader, follower) = first.Started.IsCompleted ? (first, second) : (second, first);
         await leader.FinishAsync();
-        await Wait.Bound(follower.Started, "the other run takes them next");
+        await SteppedClock.StepUntilAsync(clocks, step, () => follower.Started.IsCompleted,
+            "the other run takes them next");
         await follower.FinishAsync();
     }
 
