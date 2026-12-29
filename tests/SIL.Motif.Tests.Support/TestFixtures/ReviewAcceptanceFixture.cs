@@ -109,7 +109,7 @@ public sealed class ReviewAcceptanceFixture : IDisposable
             var baseline = new BaselineToken(ProjectKey, digest, "v1", "2026-01-01T00:00:00Z", digest);
             var inputRef = ReviewInputArtifacts.Store(database, new ReviewInputArtifact(inputs, new Dictionary<string, byte[]>()) { Baseline = baseline });
             var proposalJson = JsonSerializer.Serialize(new { contractVersions = new Dictionary<string, string>(), proposalId = Proposal, operations = Array.Empty<object>() });
-            var input = new TrialJobInput(proposalJson, null, ReviewInputs: inputRef);
+            var input = new TrialJobInput(StoredProposalRevision.Content(database, proposalJson), null, ReviewInputs: inputRef);
             const string job = "job/acceptance";
             new JobRepository(database).RecordInterrupted(job, ProjectKey, "trial", JsonSerializer.Serialize(input, MotifJson.CreateOptions()),
                 "{}", "2026-01-01T00:00:00Z", JobStatus.Failed);
@@ -163,7 +163,7 @@ public sealed class ReviewAcceptanceFixture : IDisposable
                 [new ReviewPlannedCase("work", "work-key", "work", "ws", null, [], [])]);
             var reference = ReviewInputArtifacts.Store(database, new ReviewInputArtifact(inputs, new Dictionary<string, byte[]>()) { Baseline = baseline });
             var proposalJson = JsonSerializer.Serialize(new { contractVersions = new Dictionary<string, string>(), proposalId = Proposal, operations = Array.Empty<object>() });
-            var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference,
+            var input = new TrialJobInput(StoredProposalRevision.Content(database, proposalJson), null, ReviewInputs: reference,
                 ReviewBaselines: [new ReviewBaselinePartition("ws", ["work"], ["assessment/work-before"])], ReviewCounterSemantics: 1);
             var selection = SIL.Motif.Host.Corpus.Selection.Create("work", ["work"]);
             var invocation = new SIL.Motif.Host.PanGloss.BatchInvocationEvidence("parser", "source", "source-hash", "parser-hash", "words", "words-hash",

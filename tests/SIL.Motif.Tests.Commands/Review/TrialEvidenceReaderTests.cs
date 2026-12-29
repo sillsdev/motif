@@ -141,7 +141,7 @@ public sealed class TrialEvidenceReaderTests
         var s2 = Sig(2);
         var reference = new ReviewInputReference(new string('a', 64));
         var planned = Inputs("scope-1", Case("c1", "shared", "ws1"), Case("c2", "shared", "ws2"), Case("c3", "partial", "ws1"));
-        var input = new TrialJobInput("{}", null, ReviewInputs: reference);
+        var input = new TrialJobInput(null, null, ReviewInputs: reference);
         var reader = new InMemoryTrialEvidenceReader()
             .AddPartition(TrialEvidenceSide.Before, "ws1", "b1", [Word("shared", "analysed", [AnalysisOf(s1)])])
             .AddPartition(TrialEvidenceSide.Before, "ws2", "b2", [Word("shared", "analysed", [AnalysisOf(s1)]), Word("onlyws1", "analysed", [AnalysisOf(s1)])])

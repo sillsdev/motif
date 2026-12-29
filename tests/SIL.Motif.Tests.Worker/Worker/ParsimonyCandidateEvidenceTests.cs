@@ -105,7 +105,7 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
 
         StoredProposalRevision.Save(_database, Proposal(prerequisiteId, Guid.NewGuid(), "later revision"));
 
-        var content = DryRunJobInput.Parse(serialized).Load(new ProposalRepository(_database));
+        var content = DryRunJobInput.Parse(serialized).Load(_database);
         var plan = content.BuildExecutionPlan([]);
 
         Assert.Equal(prerequisiteJson, content.Prerequisites.Single().ProposalJson);
@@ -426,7 +426,7 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
         BaselineToken? measured = null)
     {
         var options = SIL.Motif.Contract.MotifJson.CreateOptions();
-        var input = new TrialJobInput(proposalJson, null, ["word"], false, []);
+        var input = new TrialJobInput(StoredProposalRevision.Content(_database, proposalJson), null, ["word"], false, []);
         var trial = _jobs.Create(CanonicalId.Mint("job/").Value, _projectKey, "trial",
             JsonSerializer.Serialize(input, options), "2026-10-07T00:00:30Z");
         var claim = Claim(trial.JobId);

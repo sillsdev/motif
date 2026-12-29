@@ -147,7 +147,7 @@ public sealed class ProposalShowAppliedTests(PristineProjectFixture pristine)
         using (var database = ProjectMotifDatabase.Open(path))
         {
             var key = ProjectWorkspaceKey.Compute(new ProjectLocator(path, Path.GetFileNameWithoutExtension(path)));
-            var input = new TrialJobInput(new ProposalRepository(database).Get(CanonicalId.Parse(id)).ProposalJson!, null)
+            var input = new TrialJobInput(StoredProposalRevision.Content(database, new ProposalRepository(database).Get(CanonicalId.Parse(id)).ProposalJson!), null)
             {
                 Affected = new TrialAffected("auto", TrialUniverse.Affected, 1, 2, "sha256:d", null, [],
                     new TrialAffectedMarks(1, 1, 0), new TrialAffectedScreen(ScreenRecords.Backend, 1)),

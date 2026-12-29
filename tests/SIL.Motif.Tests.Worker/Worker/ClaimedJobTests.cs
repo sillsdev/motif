@@ -143,7 +143,7 @@ public sealed class ClaimedJobTests : IDisposable
         var jobs = new JobRepository(_database);
         var claims = new JobClaims(_database);
         var jobId = CanonicalId.Mint("job/").Value;
-        var input = JsonSerializer.Serialize(new TrialJobInput("{}", null, ["cat"]), MotifJson.CreateOptions());
+        var input = JsonSerializer.Serialize(new TrialJobInput(null, null, ["cat"]), MotifJson.CreateOptions());
         jobs.Create(jobId, Project, "trial", input, Now());
 
         var first = claims.Claim(Project, "runner-original", Now(), TimeSpan.FromSeconds(1));

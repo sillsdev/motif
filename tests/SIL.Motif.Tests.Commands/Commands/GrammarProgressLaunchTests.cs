@@ -1,3 +1,4 @@
+using SIL.Motif.Tests.TestFixtures;
 using System.Text.Json;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Grammar;
@@ -67,7 +68,7 @@ public sealed class GrammarProgressLaunchTests : IDisposable
         };
         var input = JsonSerializer.Serialize(new
         {
-            proposalJson = ProposalCommands.BuildProposalJson(draft),
+            proposal = StoredProposalRevision.Content(fixture.Database, ProposalCommands.BuildProposalJson(draft)),
             scope = (string?)null,
             words = new[] { "cat" },
             allWords = false,

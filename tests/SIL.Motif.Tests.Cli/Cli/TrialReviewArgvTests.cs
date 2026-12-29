@@ -207,7 +207,7 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
                     proposalId = meta.Proposal,
                     operations = Array.Empty<object>(),
                 });
-                var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference, ReviewBeforePartial: meta.BeforePartial);
+                var input = new TrialJobInput(StoredProposalRevision.Content(database, proposalJson), null, ReviewInputs: reference, ReviewBeforePartial: meta.BeforePartial);
                 var inputNode = JsonSerializer.SerializeToNode(input, MotifJson.CreateOptions())!.AsObject();
                 inputNode["expectedLosses"] = null;
                 var after = meta.Words.Skip(1).Select(word => new TrialReviewObservation("case-" + word, word, "analysed", Analysed(word)))
@@ -817,7 +817,7 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
                 revision.IntentDigest, revision.ProposalJson, "proposed", null, null, null), TestActors.Person.Identity);
             var (before, after) = observe("");
             var beforePartial = before.Length > 0 ? TrialReviewEvidence.StoreBefore(database, before) : null;
-            var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference, ReviewBeforePartial: beforePartial);
+            var input = new TrialJobInput(StoredProposalRevision.Content(database, proposalJson), null, ReviewInputs: reference, ReviewBeforePartial: beforePartial);
             var inputNode = JsonSerializer.SerializeToNode(input, MotifJson.CreateOptions())!.AsObject();
             inputNode["expectedLosses"] = JsonSerializer.SerializeToNode(expectedLosses);
             if (expectedGoldDoubled is not null) inputNode["expectedGoldDoubled"] = JsonSerializer.SerializeToNode(expectedGoldDoubled);

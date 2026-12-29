@@ -95,6 +95,8 @@ public sealed class BaselineDryRunIntegrationTests : IDisposable
             },
             (scratch, plan, _) => Task.FromResult(ProposalDryRunner.Run(scratch!, plan)));
 
+        // Queued before the directories are listed: queueing stores the Proposal content beside the store.
+        var input = DryRunTestSupport.CreateDryRunInput(_database, _baselines, ProjectWorkspaceKey.Compute(_project), _proposalJson);
         var directoriesBefore = DirectoriesUnder(_root);
         var manifestBefore = ManifestOf(_publishedRoot);
         string? firstEffectDigest = null;
@@ -103,7 +105,7 @@ public sealed class BaselineDryRunIntegrationTests : IDisposable
         for (var iteration = 0; iteration < 20; iteration++)
         {
             var job = _jobs.Create(Guid.NewGuid().ToString("N"), ProjectWorkspaceKey.Compute(_project),
-                "dry-run", DryRunTestSupport.CreateDryRunInput(_database, _baselines, ProjectWorkspaceKey.Compute(_project), _proposalJson),
+                "dry-run", input,
                 "2026-08-24T00:00:00Z");
             var claim = DryRunJobTestHarness.Claim(_jobs, job.JobId);
 
@@ -649,27 +651,24 @@ public sealed class BaselineDryRunSchedulingTests : IDisposable
     }
 
     [Fact]
-    public async Task ADryRunOfAProposalTheStoreNoLongerHoldsFailsWithQueueItAgain()
+    public async Task ADryRunWhoseProposalContentIsGoneFailsForGoodWithQueueItAgain()
     {
         using var context = Context("gone");
         var job = context.CreateJob("gone");
-        var named = DryRunJobInput.Parse(job.InputJson).Proposal;
-        var absent = named with { IntentDigest = "sha256:" + new string('0', 64) };
-        var missing = context.Jobs.Create(Guid.NewGuid().ToString("N"), context.WorkspaceKey, "dry-run",
-            job.InputJson.Replace(named.IntentDigest, absent.IntentDigest, StringComparison.Ordinal),
-            "2026-08-23T00:00:00Z");
+        var content = Assert.Single(Directory.GetFiles(context.Database.FullPath + ".job-inputs", "*.proposal.json.gz"));
+        File.Delete(content);
         using var lanes = new ProjectLaneRegistry(_ => throw new Xunit.Sdk.XunitException("No lane should be created."));
         var handler = new DryRunJobHandler(context.Baselines, new ProposalRepository(context.Database), lanes,
             _ => null,
             (_, _) => throw new Xunit.Sdk.XunitException("Applied ids must never be read."),
             (_, _, _) => throw new Xunit.Sdk.XunitException("The scratch must never open."));
-        var claim = DryRunJobTestHarness.Claim(context.Jobs, missing.JobId);
+        var claim = DryRunJobTestHarness.Claim(context.Jobs, job.JobId);
 
         var outcome = await handler.RunAsync(claim, context.Project, CancellationToken.None);
 
         Assert.Equal(JobStatus.Failed, outcome!.Status);
         using var result = JsonDocument.Parse(outcome.ResultJson!);
-        Assert.Equal("draft.revision-conflict", result.RootElement.GetProperty("code").GetString());
+        Assert.Equal("job.proposal-content-unavailable", result.RootElement.GetProperty("code").GetString());
         Assert.Contains("Queue it again", result.RootElement.GetProperty("message").GetString(),
             StringComparison.Ordinal);
     }

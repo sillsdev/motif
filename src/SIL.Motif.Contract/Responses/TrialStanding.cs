@@ -33,6 +33,8 @@ public enum TrialStaleReason
     ParserChanged,
     /// <summary>The current inputs could not all be matched to the Trial's evidence.</summary>
     EvidenceUnverified,
+    /// <summary>The Trial's Proposal content cannot be read, so it can't be compared or applied.</summary>
+    ContentUnreadable,
 }
 
 /// <summary>
@@ -99,6 +101,8 @@ public sealed record TrialStanding(
                 NeedsAnotherTry(TrialStaleReason.BaselineMoved),
             TrialFreshness.ProposalChanged when status == JobStatus.Completed =>
                 NeedsAnotherTry(TrialStaleReason.ProposalChanged),
+            TrialFreshness.ContentUnreadable when status == JobStatus.Completed =>
+                NeedsAnotherTry(TrialStaleReason.ContentUnreadable),
             TrialFreshness.ParserChanged when status == JobStatus.Completed =>
                 NeedsAnotherTry(TrialStaleReason.ParserChanged),
             TrialFreshness.Historical or TrialFreshness.Unknown when status == JobStatus.Completed =>

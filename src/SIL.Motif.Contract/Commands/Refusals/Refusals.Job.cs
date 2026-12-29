@@ -33,6 +33,8 @@ public static partial class RefusalCodes
     public const string JobParserUnavailable = "job.parser-unavailable";
     /// <summary>A Dry Run could not hard-link its Baseline into a private staging folder on the same volume.</summary>
     public const string JobBaselineStagingUnavailable = "job.baseline-staging-unavailable";
+    /// <summary>The Proposal content a job was queued with is missing or damaged, or another build queued it.</summary>
+    public const string JobProposalContentUnavailable = "job.proposal-content-unavailable";
     /// <summary>The job recorded no Assessments.</summary>
     public const string JobNoAssessments = "job.no-assessments";
     /// <summary>The job is still running, so it cannot be requeued.</summary>
@@ -65,6 +67,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.JobInvalidWords, FailureReason.InvalidArgument),
         Spec(RefusalCodes.JobMoveTargetNotFound, FailureReason.NotFound),
         Spec(RefusalCodes.JobNoAssessments, FailureReason.Refused),
+        Spec(RefusalCodes.JobProposalContentUnavailable, FailureReason.Refused),
         Spec(RefusalCodes.JobNotFinished, FailureReason.Refused),
         Spec(RefusalCodes.JobNotFound, FailureReason.NotFound),
     ];

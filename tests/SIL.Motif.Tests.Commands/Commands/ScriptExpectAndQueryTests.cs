@@ -579,7 +579,7 @@ public sealed class ScriptExpectAndQueryTests(PristineProjectFixture pristine) :
         var baseline = new BaselineToken(wsKey, digest, "v1", "2026-01-01T00:00:00Z", digest);
         var reference = ReviewInputArtifacts.Store(db, new ReviewInputArtifact(inputs, new Dictionary<string, byte[]>()) { Baseline = baseline });
         var proposalJson = JsonSerializer.Serialize(new { contractVersions = new Dictionary<string, string>(), proposalId = proposal.Value, operations = Array.Empty<object>() });
-        var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference);
+        var input = new TrialJobInput(StoredProposalRevision.Content(db, proposalJson), null, ReviewInputs: reference);
         var resultJson = JsonSerializer.Serialize(new { build = TrialBuildCheck.Running(null) }, MotifJson.CreateOptions());
         new JobRepository(db).RecordInterrupted(jobId, wsKey, "trial", JsonSerializer.Serialize(input, MotifJson.CreateOptions()),
             resultJson, "2026-01-01T00:00:00Z", JobStatus.Failed);

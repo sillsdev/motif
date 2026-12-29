@@ -40,6 +40,9 @@ public static class EvidenceSets
         if (job is null || job.Kind != SIL.Motif.Worker.Jobs.TrialJobHandler.TrialKind ||
             job.ProjectKey != ProjectWorkspaceKey.Compute(project))
             throw new InvalidOperationException("A Trial evidence set must belong to the requested project.");
+        if (trial.Freshness == TrialFreshness.ContentUnreadable)
+            return CommandOutcome<EvidenceSet?>.Refused(
+                Trials.ContentUnreadableRefusal(project.FullFwDataPath, trial.ProposalId));
         return CommandOutcome<EvidenceSet?>.Success(EvidenceSet.FromTrial(trial));
     }
 

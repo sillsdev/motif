@@ -40,6 +40,64 @@ public sealed class TrialsTests : IDisposable
     public TrialsTests() => Directory.CreateDirectory(_root);
 
     [Theory]
+    [InlineData("missing")]
+    [InlineData("damaged")]
+    [InlineData("older-build")]
+    public void ACompletedTrialWhoseContentCannotBeReadIsShownAndRefusesApply(string cause)
+    {
+        using var fixture = new ProjectFixture(_root);
+        var proposal = fixture.SaveProposal();
+        fixture.RecordAssessment(proposal, "after", AssessmentKinds.Coverage);
+        fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", ["after"]);
+        MakeContentUnreadable(fixture, proposal.Id.Value, cause);
+
+        var trial = Trials.LatestFor(fixture.Database, fixture.Project, proposal.Id.Value);
+
+        Assert.NotNull(trial);
+        Assert.Equal(("trial", proposal.Id.Value, proposal.Digest, JobStatus.Completed),
+            (trial.JobId, trial.ProposalId, trial.IntentDigest, trial.Status));
+        Assert.Equal("after", trial.AssessmentIds[AssessmentKinds.Coverage]);
+        Assert.NotNull(trial.CompletedUtc);
+        Assert.Equal("ContentUnreadable", trial.Freshness.ToString());
+        Assert.Equal(TrialStandingKind.NeedsAnotherTry, TrialStanding.Of(trial).Kind);
+        Assert.False(trial.HasComparableNumbers);
+        Assert.Single(Trials.ListFor(fixture.Database, fixture.Project, proposal.Id.Value));
+        Assert.Equal("trial.content-unreadable",
+            PendingChangesWorkflow.CheckTrial(fixture.Database, fixture.Project, proposal.Id, null)?.Code);
+    }
+
+    [Fact]
+    public void AWorkingSetTrialWhoseContentIsGoneStillCannotStandAsEvidence()
+    {
+        using var fixture = new ProjectFixture(_root);
+        var proposal = fixture.SaveProposal();
+        fixture.RecordAssessment(proposal, "after", AssessmentKinds.Coverage);
+        fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", ["after"],
+            sample: TrialSampleKind.WorkingSet);
+        MakeContentUnreadable(fixture, proposal.Id.Value, "missing");
+
+        Assert.Contains("after",
+            Trials.WorkingSetAssessmentIds(fixture.Database, fixture.Project, proposal.Id));
+    }
+
+    private static void MakeContentUnreadable(ProjectFixture fixture, string proposalId, string cause)
+    {
+        if (cause == "older-build")
+        {
+            var input = JsonSerializer.Serialize(new { proposalJson = JsonSerializer.Serialize(new { proposalId }) });
+            using var connection = fixture.Database.OpenConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "UPDATE JobPayloads SET InputJson = $input;";
+            command.Parameters.AddWithValue("$input", input);
+            Assert.Equal(1, command.ExecuteNonQuery());
+            return;
+        }
+        var file = Assert.Single(Directory.GetFiles(fixture.Database.FullPath + ".job-inputs", "*.proposal.json.gz"));
+        if (cause == "missing") File.Delete(file);
+        else File.WriteAllText(file, "not the content");
+    }
+
+    [Theory]
     [InlineData("matching", true)]
     [InlineData("token-format", true)]
     [InlineData("assessor", false)]
@@ -959,10 +1017,17 @@ public sealed class TrialsTests : IDisposable
         public JobRecord CreateRunningJob(string proposalJson, string createdUtc, string jobId,
             IReadOnlyList<string>? words, bool allWords = false, IReadOnlyList<string>? baselineAssessmentIds = null,
             string? sample = null)
+            => CreateRunningJobNaming(StoredProposalRevision.Content(Database, proposalJson), createdUtc, jobId,
+                words, allWords, baselineAssessmentIds, sample);
+
+        /// <summary>A running Trial whose input names exactly this, which the store may not be able to supply.</summary>
+        public JobRecord CreateRunningJobNaming(ProposalRevisionReference? proposal, string createdUtc, string jobId,
+            IReadOnlyList<string>? words = null, bool allWords = false,
+            IReadOnlyList<string>? baselineAssessmentIds = null, string? sample = null)
         {
             var input = JsonSerializer.Serialize(new
             {
-                proposalJson,
+                proposal,
                 scope = (string?)null,
                 words,
                 allWords,

@@ -935,7 +935,7 @@ public static class TrialReadingDelta
             var proposalId = Trials.ProposalOf(job);
             if (request.ProposalId is not null && proposalId != request.ProposalId)
                 return $"The Trial belongs to Proposal {proposalId}, not {request.ProposalId}.";
-            var used = IntentDigest.Compute(ProposalJsonParser.Parse(TrialJobInput.Parse(job.InputJson).ProposalJson));
+            var used = TrialJobInput.Parse(job.InputJson).RequireProposal().IntentDigest;
             var record = new SIL.Motif.Worker.Store.ProposalRepository(database).Get(CanonicalId.Parse(proposalId));
             var current = Trials.ReadCurrentIntentDigest(record);
             if (current is null) return "The Proposal's current revision cannot be read, so the Trial cannot be compared with it.";
@@ -963,7 +963,7 @@ public static class TrialReadingDelta
         {
             if (handle.Provenance.EntryMerges is { } recorded) return EntryMergeMap.From(recorded);
             var job = new JobRepository(database).Get(handle.JobId) ?? throw new InvalidDataException("The Trial job is gone.");
-            var proposal = ProposalJsonParser.Parse(TrialJobInput.Parse(job.InputJson).ProposalJson);
+            var proposal = TrialJobInput.Parse(job.InputJson).Load(database).Proposal.Validate();
             if (proposal.Operations.Any(operation => operation.Kind is SIL.Motif.Runner.Operations.LexEntryMergeOperationKinds.Merge
                 or SIL.Motif.Runner.Operations.LexSenseMergeOperationKinds.Merge))
                 limitations.Add("entry-merges-unrecorded");

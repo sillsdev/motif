@@ -84,7 +84,7 @@ public sealed partial class TrialReadingDeltaTests
             }
             foreach (var (jobId, capped) in new[] { (fullJob, words), (sparseJob, null) })
             {
-                var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
+                var input = new TrialJobInput(StoredProposalRevision.Content(database, proposalJson), null, ReviewInputs: reference)
                 {
                     BaselineAssessmentIds = ["nows-b"],
                     ReviewCounterSemantics = 1,

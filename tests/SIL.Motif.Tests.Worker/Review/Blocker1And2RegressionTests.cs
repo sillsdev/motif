@@ -222,7 +222,7 @@ public sealed class Blocker1And2RegressionTests : IDisposable
             Baseline = baseline,
         });
         var proposalJson = ProposalCompareExports.OtherProposalJson(_proposal.Value);
-        var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
+        var input = new TrialJobInput(StoredProposalRevision.Content(_database, proposalJson), null, ReviewInputs: reference)
         {
             BaselineAssessmentIds = ["m-before"],
             ReviewCounterSemantics = 1,
@@ -432,7 +432,7 @@ public sealed class Blocker1And2RegressionTests : IDisposable
             Baseline = baseline,
         });
         var proposalJson = ProposalCompareExports.OtherProposalJson(_proposal.Value);
-        var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
+        var input = new TrialJobInput(StoredProposalRevision.Content(_database, proposalJson), null, ReviewInputs: reference)
         {
             BaselineAssessmentIds = ["reg-before"],
             ReviewCounterSemantics = 1,

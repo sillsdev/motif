@@ -19,6 +19,8 @@ using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
 using Xunit;
 
+using SIL.Motif.Tests.TestFixtures;
+
 namespace SIL.Motif.Tests.Mcp;
 
 [Trait("MotifTestLevel", "Unit")]
@@ -129,17 +131,17 @@ public sealed class TrialReviewToolTests
             var kind = mismatch == "kind" ? "baseline-refresh" : expectedKind;
             var ownedProposal = mismatch == "proposal" ? CanonicalId.Mint("proposal/").Value : proposal;
             var proposalJson = JsonSerializer.Serialize(new { proposalId = ownedProposal, contractVersions = new JsonObject(), operations = Array.Empty<object>() });
-            var input = kind switch
-            {
-                "trial" => JsonSerializer.Serialize(new TrialJobInput(proposalJson, null), MotifJson.CreateOptions()),
-                "dry-run" => JsonSerializer.Serialize(new DryRunJobInput(DryRunJobInput.CurrentSchemaVersion,
-                    ProposalRevisionReference.Of(FrozenProposalRevision.Create(proposalJson)), [], null),
-                    MotifJson.CreateOptions()),
-                _ => "{}",
-            };
             Assert.True(ProjectStoreCommand.Run(path, version, (database, project) =>
             {
                 var key = mismatch == "project" ? "a-different-project" : ProjectWorkspaceKey.Compute(project);
+                var input = kind switch
+                {
+                    "trial" => JsonSerializer.Serialize(new TrialJobInput(StoredProposalRevision.Content(database, proposalJson), null), MotifJson.CreateOptions()),
+                    "dry-run" => JsonSerializer.Serialize(new DryRunJobInput(DryRunJobInput.CurrentSchemaVersion,
+                        ProposalRevisionReference.Of(FrozenProposalRevision.Create(proposalJson)), [], null),
+                        MotifJson.CreateOptions()),
+                    _ => "{}",
+                };
                 new JobRepository(database).Create(jobId, key, kind, input, JobTimestamp.FormatUtc(DateTimeOffset.UtcNow));
                 return CommandOutcome<string>.Success(jobId);
             }).Succeeded);

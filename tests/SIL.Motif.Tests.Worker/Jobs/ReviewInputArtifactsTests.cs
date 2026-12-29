@@ -19,6 +19,8 @@ using SIL.Motif.Worker.Store;
 using Xunit;
 using Xunit.Abstractions;
 
+using SIL.Motif.Tests.TestFixtures;
+
 namespace SIL.Motif.Tests.Jobs;
 
 public sealed class ReviewInputArtifactsTests : IDisposable
@@ -523,13 +525,13 @@ public sealed class ReviewInputArtifactsTests : IDisposable
         var proposalJson = JsonSerializer.Serialize(new { contractVersions = new Dictionary<string, string>(), proposalId = proposal.Value, operations = Array.Empty<object>() });
         var repo = new JobRepository(_database);
         repo.Create("job-1", "project", "trial",
-            JsonSerializer.Serialize(new TrialJobInput(proposalJson, null, ReviewInputs: ref1), MotifJson.CreateOptions()),
+            JsonSerializer.Serialize(new TrialJobInput(StoredProposalRevision.Content(_database, proposalJson), null, ReviewInputs: ref1), MotifJson.CreateOptions()),
             "2026-11-07T00:01:00Z");
         repo.Create("job-2", "project", "trial",
-            JsonSerializer.Serialize(new TrialJobInput(proposalJson, null, ReviewInputs: ref2), MotifJson.CreateOptions()),
+            JsonSerializer.Serialize(new TrialJobInput(StoredProposalRevision.Content(_database, proposalJson), null, ReviewInputs: ref2), MotifJson.CreateOptions()),
             "2026-11-07T00:02:00Z");
         repo.Create("job-3", "project", "trial",
-            JsonSerializer.Serialize(new TrialJobInput(proposalJson, null, ReviewInputs: ref3), MotifJson.CreateOptions()),
+            JsonSerializer.Serialize(new TrialJobInput(StoredProposalRevision.Content(_database, proposalJson), null, ReviewInputs: ref3), MotifJson.CreateOptions()),
             "2026-11-07T00:03:00Z");
         ExecSql("UPDATE Jobs SET Status = 'completed' WHERE JobId IN ('job-1', 'job-2');");
         ExecSql("UPDATE Jobs SET TrialProposalId = $pid WHERE JobId IN ('job-1', 'job-2', 'job-3');", ("$pid", proposal.Value));
@@ -565,10 +567,10 @@ public sealed class ReviewInputArtifactsTests : IDisposable
         var proposalJson = JsonSerializer.Serialize(new { contractVersions = new Dictionary<string, string>(), proposalId = proposal.Value, operations = Array.Empty<object>() });
         var repo = new JobRepository(_database);
         repo.Create("job-1", "project", "trial",
-            JsonSerializer.Serialize(new TrialJobInput(proposalJson, null, ReviewInputs: ref1), MotifJson.CreateOptions()),
+            JsonSerializer.Serialize(new TrialJobInput(StoredProposalRevision.Content(_database, proposalJson), null, ReviewInputs: ref1), MotifJson.CreateOptions()),
             "2026-11-07T00:01:00Z");
         repo.Create("job-2", "project", "trial",
-            JsonSerializer.Serialize(new TrialJobInput(proposalJson, null, ReviewInputs: ref2), MotifJson.CreateOptions()),
+            JsonSerializer.Serialize(new TrialJobInput(StoredProposalRevision.Content(_database, proposalJson), null, ReviewInputs: ref2), MotifJson.CreateOptions()),
             "2026-11-07T00:02:00Z");
         ExecSql("UPDATE Jobs SET Status = 'completed', TrialProposalId = $pid WHERE JobId IN ('job-1', 'job-2');",
             ("$pid", proposal.Value));
@@ -707,7 +709,7 @@ public sealed class ReviewInputArtifactsTests : IDisposable
     {
         var proposalJson = JsonSerializer.Serialize(new { contractVersions = new Dictionary<string, string>(), proposalId = proposalId.Value, operations = Array.Empty<object>() });
         new JobRepository(_database).RecordInterrupted(jobId, "project", "trial",
-            JsonSerializer.Serialize(new TrialJobInput(proposalJson, null, ReviewInputs: reference), MotifJson.CreateOptions()),
+            JsonSerializer.Serialize(new TrialJobInput(StoredProposalRevision.Content(_database, proposalJson), null, ReviewInputs: reference), MotifJson.CreateOptions()),
             "{}", "2026-11-07T00:00:00Z", JobStatus.Failed);
     }
 

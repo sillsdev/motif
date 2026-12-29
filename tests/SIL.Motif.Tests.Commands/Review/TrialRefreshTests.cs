@@ -127,7 +127,7 @@ public sealed class TrialRefreshTests(PristineProjectFixture pristine)
                 proposalId, revision.IntentDigest, revision.ProposalJson, "proposed", null, null, null), "test");
             var caseKeys = cases.Select(item => item.CaseKey).ToArray();
             new JobRepository(database).Create(jobId, projectKey, "trial",
-                JsonSerializer.Serialize(new TrialJobInput(proposalJson, null, ReviewInputs: reference,
+                JsonSerializer.Serialize(new TrialJobInput(StoredProposalRevision.Content(database, proposalJson), null, ReviewInputs: reference,
                     ReviewBaselines: [new ReviewBaselinePartition(null, caseKeys, [beforeId])]), MotifJson.CreateOptions()),
                 "2026-01-01T00:00:00Z");
             using (var connection = database.OpenConnection())

@@ -206,7 +206,7 @@ public sealed class TrialWriteBudgetTests : IClassFixture<TrialWriteBudgetTests.
                 invocation with { InvocationId = "inv/wc-a" }, afterWords,
                 proposalId: CanonicalId.Parse(proposalId), intentDigest: IntentDigest.Compute(ProposalJsonParser.Parse(proposalJson))));
 
-            var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
+            var input = new TrialJobInput(StoredProposalRevision.Content(database, proposalJson), null, ReviewInputs: reference)
             {
                 BaselineAssessmentIds = ["wc-before"],
                 ReviewCounterSemantics = 1,
@@ -385,7 +385,7 @@ public sealed class TrialWriteBudgetTests : IClassFixture<TrialWriteBudgetTests.
                 invocation with { InvocationId = $"inv/{label}-after" }, afterWords,
                 proposalId: CanonicalId.Parse(proposalId), intentDigest: IntentDigest.Compute(ProposalJsonParser.Parse(proposalJson))));
 
-            var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
+            var input = new TrialJobInput(StoredProposalRevision.Content(database, proposalJson), null, ReviewInputs: reference)
             {
                 BaselineAssessmentIds = [baseAssessmentId],
                 ReviewCounterSemantics = 1,

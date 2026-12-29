@@ -763,7 +763,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         var dryRunInput = DryRunJobInput.Parse(job.InputJson);
         using (var database = ProjectMotifDatabase.Open(_projectPath))
             Assert.Equal(ReadFinalizedProposalJson(proposal.ProposalId),
-                dryRunInput.Load(new SIL.Motif.Worker.Store.ProposalRepository(database)).Proposal.ProposalJson);
+                dryRunInput.Load(database).Proposal.ProposalJson);
         Assert.Equal(ReadFinalizedIntentDigest(proposal.ProposalId), dryRunInput.Proposal.IntentDigest);
         Assert.Equal(SIL.Motif.Contract.Canonicalization.IntentDigest.Compute(proposal),
             dryRunInput.Proposal.IntentDigest);

@@ -142,7 +142,7 @@ public sealed partial class TrialReadingDeltaTests
             var reference = ReviewInputArtifacts.Store(database, new ReviewInputArtifact(
                 new FrozenReviewInputs(projectKey, proposalId, "scope", "manifest", null, [], [], planned) { ParserDigest = parserSha },
                 new Dictionary<string, byte[]>()) { Baseline = stored, BeforeExpansionForms = expansions });
-            var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
+            var input = new TrialJobInput(StoredProposalRevision.Content(database, proposalJson), null, ReviewInputs: reference)
             {
                 BaselineAssessmentIds = ["text-before", "earlier-after"],
                 ReviewCounterSemantics = 1,

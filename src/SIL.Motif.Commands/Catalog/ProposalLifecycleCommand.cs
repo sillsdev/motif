@@ -187,24 +187,9 @@ public static class ProposalLifecycleCommand
         return reasons.Count == 0 ? result : result with { Warning = string.Join(" ", reasons) };
     }
 
-    private static string? JobProposalId(JobRecord job)
-    {
-        try
-        {
-            return job.Kind switch
-            {
-                JobCommands.DryRunKind => DryRunJobInput.ParseWithoutSourceCheck(job.InputJson).Proposal.ProposalId,
-                JobCommands.TrialKind => ProposalJsonParser.Parse(TrialJobInput.Parse(job.InputJson).ProposalJson)
-                    .ProposalId.Value,
-                _ => null,
-            };
-        }
-        catch (Exception exception) when (exception is InvalidDataException or JsonException or FormatException
-            or ArgumentException or InvalidOperationException)
-        {
-            return null;
-        }
-    }
+    private static string? JobProposalId(JobRecord job) =>
+        job.Kind is JobCommands.DryRunKind or JobCommands.TrialKind
+            ? ProposalRevisionReference.ProposalIdOf(job.InputJson) : null;
 
     private static CommandOutcome<ProposalStatusChangedResponse> CloseCore(string projectPath, string proposalId,
         string status, Actor actor, string? reason = null)

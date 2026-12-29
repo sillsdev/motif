@@ -655,6 +655,28 @@ public sealed class ProposalLifecycleTests(
     }
 
     [Fact]
+    public void DecliningAProposalCancelsATrialAnotherBuildQueuedForIt()
+    {
+        var (path, id) = Finalized("older-build-jobs");
+        var trial = Queue(JobCommands.EnqueueTrial(new EnqueueTrialRequest(path, Version, id, Words: ["word"])));
+        var older = System.Text.Json.JsonSerializer.Serialize(new { proposalJson = $$"""{"proposalId":"{{id}}"}""" });
+        using (var database = ProjectMotifDatabase.Open(path))
+        {
+            using var connection = database.OpenConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "UPDATE JobPayloads SET InputJson = $input WHERE JobId = $job;";
+            command.Parameters.AddWithValue("$input", older);
+            command.Parameters.AddWithValue("$job", trial);
+            Assert.Equal(1, command.ExecuteNonQuery());
+        }
+
+        var result = ProposalLifecycleCommand.Decline(new DeclineProposalRequest(path, id, "No."), TestActors.Person);
+
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        Assert.Equal(trial, Assert.Single(result.Value!.CancelledJobIds!));
+    }
+
+    [Fact]
     public void AWithdrawnProposalsRunningTrialIsReportedAsAskedToStopNotCancelled()
     {
         var (path, id) = SeededDraft();

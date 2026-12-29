@@ -528,7 +528,7 @@ public sealed class StaleTrialCopyVerbTests(
             var jobs = new JobRepository(database);
             var json = JsonSerializer.Serialize(new
             {
-                proposalJson = JobCommands.CanonicalProposalJson(record), scope = (string?)null, words = new[] { Word },
+                proposal = StoredProposalRevision.Content(database, JobCommands.CanonicalProposalJson(record)), scope = (string?)null, words = new[] { Word },
                 allWords = false, baselineAssessmentIds = (string[]?)null, sample = (string?)null, limits,
             }, MotifJson.CreateOptions());
             var job = jobs.Create(jobId, ProjectWorkspaceKey.Compute(project), TrialJobHandler.TrialKind, json,
@@ -761,8 +761,11 @@ public sealed class StaleTrialCopyVerbTests(
             var jobs = new JobRepository(database);
             var input = JsonSerializer.Serialize(new
             {
-                proposalJson, scope = (string?)null, words = new[] { Word }, allWords = false,
-                prerequisites = prerequisite is null ? null : new[] { prerequisite },
+                proposal = StoredProposalRevision.Content(database, proposalJson), scope = (string?)null, words = new[] { Word }, allWords = false,
+                prerequisites = prerequisite is null ? null : new[]
+                {
+                    StoredProposalRevision.Content(database, prerequisite.ProposalJson),
+                },
                 baselineAssessmentIds = new[] { jobId + "-before" }, sample = (string?)null, limits = (TrialLimits?)null,
             }, MotifJson.CreateOptions());
             var job = jobs.Create(jobId, ProjectWorkspaceKey.Compute(project), TrialJobHandler.TrialKind, input,
@@ -866,7 +869,11 @@ public sealed class StaleTrialCopyVerbTests(
     {
         var (path, proposalId) = MutablePlainProjectWithStaleRecord();
         var prerequisiteId = ProposalThatWillBeRedrafted(path);
-        var frozen = new FrozenProposalRevision(prerequisiteId, "sha256:" + new string('f', 64), "{}", "sha256:" + new string('e', 64));
+        var frozen = FrozenProposalRevision.Create(JsonSerializer.Serialize(new
+        {
+            contractVersions = new Dictionary<string, string>(), proposalId = prerequisiteId,
+            operations = Array.Empty<object>(),
+        }));
         var (jobId, copy, scratch) = CompletedTrial(path, proposalId, OtherParser(), frozen);
         using var _ = scratch;
 

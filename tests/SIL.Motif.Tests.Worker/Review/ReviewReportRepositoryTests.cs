@@ -17,6 +17,8 @@ using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Runtime.Review;
 using Xunit;
 
+using SIL.Motif.Tests.TestFixtures;
+
 namespace SIL.Motif.Tests.Worker.Review;
 
 public sealed class ReviewReportRepositoryTests : IDisposable
@@ -52,7 +54,7 @@ public sealed class ReviewReportRepositoryTests : IDisposable
                 "2026-11-07T00:00:00Z", "sha256:" + new string('b', 64))
         };
         var reference = ReviewInputArtifacts.Store(_database, artifact);
-        var input = new TrialJobInput(proposalJson, null, Words: ["word"], ReviewInputs: reference);
+        var input = new TrialJobInput(StoredProposalRevision.Content(_database, proposalJson), null, Words: ["word"], ReviewInputs: reference);
         var jobs = new JobRepository(_database);
         var now = DateTimeOffset.UtcNow.ToString("O");
         jobs.Create("trial", "project", "trial", JsonSerializer.Serialize(input, SIL.Motif.Contract.MotifJson.CreateOptions()), now);
@@ -95,7 +97,7 @@ public sealed class ReviewReportRepositoryTests : IDisposable
                 "2026-11-07T00:00:00Z", "sha256:" + new string('b', 64))
         });
         var before = TrialReviewEvidence.StoreBefore(_database, []);
-        var input = new TrialJobInput(proposalJson, null, Words: ["word"], ReviewInputs: reference, ReviewBeforePartial: before);
+        var input = new TrialJobInput(StoredProposalRevision.Content(_database, proposalJson), null, Words: ["word"], ReviewInputs: reference, ReviewBeforePartial: before);
         var jobs = new JobRepository(_database);
         var now = DateTimeOffset.UtcNow.ToString("O");
         jobs.Create("trial", "project", "trial", JsonSerializer.Serialize(input, SIL.Motif.Contract.MotifJson.CreateOptions()), now);

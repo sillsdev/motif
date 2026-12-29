@@ -87,11 +87,11 @@ internal sealed class DryRunJobHandler
             throw new InvalidOperationException("The job does not address this project's Dry Run.");
 
         DryRunJobInput input;
-        DryRunContent content;
+        JobProposalContent content;
         try
         {
             input = DryRunJobInput.Parse(claim.Job.InputJson);
-            content = input.Load(_proposals);
+            content = input.Load(_proposals.Database);
         }
         catch (ProposalRefusalException exception)
         {
