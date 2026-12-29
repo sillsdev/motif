@@ -16,6 +16,7 @@ using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Store;
 using SIL.Motif.Commands.Requests;
@@ -200,7 +201,7 @@ public sealed class SourceApprovalTests(PristineProjectFixture pristine, SourceA
         await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(Root(world.Path), parser));
 
         // Linux restarts the peak working set here, so the figure is the Trial's and not the staging's.
-        if (OperatingSystem.IsLinux()) File.WriteAllText("/proc/self/clear_refs", "5");
+        if (HostPlatform.IsLinux) File.WriteAllText("/proc/self/clear_refs", "5");
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var before = GC.GetTotalAllocatedBytes();
         var jobId = await DraftTrials.RunAsync(world.Path, draftId, ["lamp"], runner);
