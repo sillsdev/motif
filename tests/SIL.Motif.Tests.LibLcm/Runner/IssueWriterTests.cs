@@ -59,6 +59,9 @@ public sealed class IssueWriterTests : IDisposable
         return outcome.Refusal?.Code;
     }
 
+    // The test names and ids hold no backslash of their own.
+    private static string Unescaped(string markdown) => markdown.Replace("\\", "", StringComparison.Ordinal);
+
     private IssueView Add(string project, string title, string? parent = null) =>
         Ok(IssueCommands.Add(new AddIssueRequest(project, V, title, Parent: parent), As));
 
@@ -348,7 +351,7 @@ public sealed class IssueWriterTests : IDisposable
 
         var shown = Ok(IssueCommands.Link(new LinkIssueRequest(project, V, "BI-1", ResolvedBy: "plural"), As));
 
-        Assert.Contains(shown.Comments, c => c.Contains("resolved-by Proposal plural", StringComparison.Ordinal) && c.Contains(id.Value, StringComparison.Ordinal));
+        Assert.Contains(shown.Comments.Select(Unescaped), c => c.Contains("resolved-by Proposal plural", StringComparison.Ordinal) && c.Contains(id.Value, StringComparison.Ordinal));
         Assert.Contains(shown.Links, l => l.Kind == "resolves" && l.Ref == id.Value);
     }
 
@@ -375,7 +378,8 @@ public sealed class IssueWriterTests : IDisposable
         var stored = cache.LangProject.ResearchNotebookOA.RecordsOC.Single().DiscussionOA.ParagraphsOS.OfType<IStTxtPara>().Single().Contents;
         Assert.EndsWith(sentence, stored.Text, StringComparison.Ordinal);
         Assert.Equal(1, stored.RunCount);
-        Assert.EndsWith(sentence, shown.Comments.Single(), StringComparison.Ordinal);
+        // The comment is read back as Markdown, so a mark in a name or id comes with a backslash before it.
+        Assert.EndsWith(sentence, Unescaped(shown.Comments.Single()), StringComparison.Ordinal);
         Assert.Contains(shown.Links, l => l.Kind == "resolves" && l.Ref == proposalId);
     }
 
