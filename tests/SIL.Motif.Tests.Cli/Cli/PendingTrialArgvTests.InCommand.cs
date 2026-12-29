@@ -11,6 +11,7 @@ using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Settings;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Baselines;
@@ -249,6 +250,44 @@ public sealed partial class PendingTrialArgvTests
 
         await Wait.UntilAsync(() => UnixNative.Kill(-group, 0) != 0, "the parser's process group to end",
             TimeSpan.FromSeconds(10));
+    }
+
+    [RequiresUnixFact]
+    public async Task ATrialWaitingForAParserSlotHasAPlaceInTheLineAndCtrlCGivesItUp()
+    {
+        var (path, root, draftId) = shared.RestorePending(pristine);
+        // More words than the small lane takes, so the Trial needs a whole-corpus slot.
+        AddWordformsAndCaptureAgain(path, root, [.. Enumerable.Range(0, PanGlossInvoker.SmallBatchWordLimit + 1)
+            .Select(i => "zz" + new string((char)('a' + i / 26), 1) + (char)('a' + i % 26))]);
+        var parser = shared.PrepareParser();
+        IReadOnlyList<string> slots;
+        using (AmbientEnvironment.Push(new Dictionary<string, string?> { [MotifSettings.WorkerRoot] = root }))
+            slots = MachinePanGlossQueue.GetDefaultSlotNames(MachineScope.SlotScope);
+        var scratch = MachineScope.UniqueScratch("MotifTrialLine-");
+        Directory.CreateDirectory(scratch);
+        var release = Path.Combine(scratch, "release");
+        var holders = slots.Select((slot, i) =>
+            LockHolderProcess.Start(slot, Path.Combine(scratch, "ready-" + i), release)).ToArray();
+        try
+        {
+            foreach (var holder in holders) await holder.WaitUntilHeldAsync();
+            var line = new PanGlossSlotLine(slots);
+            using var child = InterruptibleCli.Start(CliProcess.CreateStartInfo(root, parser, true,
+                "trial", "--project", path, draftId, "--scope", "all", "--json"));
+            await Wait.UntilAsync(() => child.HasExited || line.Ahead(null, out _) == 1,
+                "the Trial to take its place in the line", TimeSpan.FromMinutes(5));
+            Assert.False(child.HasExited, child.ReadStdout() + child.ReadStderr());
+
+            Assert.True(child.Interrupt());
+            await child.WaitForExitAsync();
+
+            Assert.Equal(0, line.Ahead(null, out _));
+        }
+        finally
+        {
+            File.WriteAllText(release, string.Empty);
+            foreach (var holder in holders) holder.Dispose();
+        }
     }
 
     [RequiresUnixFact]
