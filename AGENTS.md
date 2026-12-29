@@ -33,10 +33,7 @@ The rules are in [docs/testing-changed-files.md](docs/testing-changed-files.md).
 `.github/workflows/slow.yml` (daily and by manual dispatch) sets `MOTIF_SLOW_SCALE=1` and runs them;
 `tools/Assert-SlowScaleRan.ps1` names the ones it must prove, and `-All` reports them as skipped. This is the one
 deliberate exception to landing whole projects: do not filter in or out to cover it, and a green `-All` does not mean
-those tests passed. The Commands project's 688,000-word
-`ProposalDifferenceCommandsTests.ProducingADifferenceOverALargeWordListReportsMemoryAndRows` also skips without the
-variable and is in no run: it is hand-only until a quiet-machine run shows it fits a hosted runner. The list, what
-each proves and how to run it by hand are in
+those tests passed. The list, what each proves and how to run it by hand are in
 [docs/testing-slow-run.md](docs/testing-slow-run.md).
 
 A `-All` run also leaves out `PortableWorkerPackageTests`, which needs a complete package built first. The package
