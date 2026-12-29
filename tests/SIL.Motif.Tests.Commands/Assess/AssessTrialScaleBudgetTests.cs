@@ -378,8 +378,9 @@ public sealed class AssessTrialScaleBudgetTests(PristineProjectFixture pristine,
         return MotifDatabase.OpenOwned(ProjectDatabaseCatalog.DatabasePathFor(project), project, MotifSchema.CurrentSchema, new Version(1, 0));
     }
 
-    private sealed class SyntheticStreamingBatchInvoker(
-        IReadOnlyList<string> words, string formGuid, string msaGuid, string executablePath) : IPanGlossInvoker
+    internal sealed class SyntheticStreamingBatchInvoker(
+        IReadOnlyList<string> words, string formGuid, string msaGuid, string executablePath,
+        Func<int, int>? readingsOf = null) : IPanGlossInvoker
     {
         public Task<PanGlossOutcome> RunAsync(PanGlossRequest request, string label,
             CancellationToken cancellationToken, TimeSpan? wallClockCap = null)
@@ -412,8 +413,9 @@ public sealed class AssessTrialScaleBudgetTests(PristineProjectFixture pristine,
                 for (var i = 0; i < words.Count; i++)
                 {
                     tsvWriter.WriteLine($"{i}\t{words[i]}\t2\tok\tsig-{i % 50}\t120");
+                    var analyses = string.Join(',', Enumerable.Repeat(analysisJson, readingsOf?.Invoke(i) ?? 2));
                     jsonlWriter.WriteLine(
-                        $$"""{"schema":"pangloss.parse-analysis","schemaVersion":1,"index":{{i}},"word":"{{words[i]}}","elapsedMs":2,"capped":false,"timedOut":false,"invalidShape":false,"analyses":[{{analysisJson}},{{analysisJson}}],"unavailable":[]}""");
+                        $$"""{"schema":"pangloss.parse-analysis","schemaVersion":1,"index":{{i}},"word":"{{words[i]}}","elapsedMs":2,"capped":false,"timedOut":false,"invalidShape":false,"analyses":[{{analyses}}],"unavailable":[]}""");
                 }
             }
 

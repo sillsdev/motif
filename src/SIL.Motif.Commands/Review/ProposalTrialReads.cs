@@ -5,6 +5,7 @@ using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host;
+using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
 
 namespace SIL.Motif.Commands.Review;
@@ -160,23 +161,51 @@ public static class ProposalTrialReads
             if (!read.Succeeded) return Refuse(read.Refusal!);
             capped = read.Value;
         }
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        var phases = new TrialPhaseLog();
+        // The publication and the Alerts need the same patterns and opinions.
+        using var reads = TrialProjectRead.Begin();
         var produced = ProjectStoreCommand.Run<TrialReviewResult>(request.ProjectPath, ProductVersionOf(), (database, project) =>
-            TrialReviewReads.WithDroppedGrammar(new TrialReviewCommands(database, parserPath).ProduceAsync(new ReviewProduceRequest(
+            TrialReviewReads.WithDroppedGrammar(new TrialReviewCommands(database, parserPath)
+            {
+                Phases = phases,
+                Reads = new(() => reads.PatternsThenRelease(database, ProjectWorkspaceKey.Compute(project)),
+                    () => reads.Opinions(database, database.Project)),
+            }.ProduceAsync(new ReviewProduceRequest(
                 ProjectWorkspaceKey.Compute(project), request.ProposalId, review.JobId, review.ReportId, declared,
                 request.ExpectDeclaredSets, goldDoubled, capped, actor.Identity, open, request.ExpectWork,
                 lostReadings)).GetAwaiter().GetResult(), database));
         if (!produced.Succeeded) return Refuse(produced.Refusal!);
+        // The refresh's own times replace the Trial's, which the saved report still holds.
+        AvailableTrialResult? Timed()
+        {
+            if (produced.Value is not AvailableTrialResult available) return null;
+            var times = TrialTimes.Totalled(phases.Recorded(TrialPhaseNames.Refresh), TrialPhaseLog.Since(started), null);
+            return available with { TotalSeconds = times.TotalSeconds, Phases = times.Phases, BeforeParsedAgain = null };
+        }
+        AlertRead Alerts()
+        {
+            var mark = System.Diagnostics.Stopwatch.GetTimestamp();
+            var alerts = AlertsFor(request.ProjectPath, produced.Value!);
+            phases.Add(TrialPhaseNames.Alerts, TrialPhaseLog.Since(mark));
+            return alerts;
+        }
         if (request.Out is null)
         {
-            var summary = SummaryOf(produced.Value!, request.Limit ?? ProposalTrialRequest.DefaultLimit, null, AlertsFor(request.ProjectPath, produced.Value!));
+            var alerts = Alerts();
+            var summary = SummaryOf(Timed() ?? produced.Value!, request.Limit ?? ProposalTrialRequest.DefaultLimit, null, alerts);
             return summary.Refusal is not null ? Refuse(summary.Refusal) : Answer(summary.Json!);
         }
         var refreshedId = ReportIdOf(produced.Value!);
-        // The declarations are in the refreshed report; left on the request they would read as a check.
-        var written = Out(request with { RefreshReport = false, ExpectGoldDoubled = null, JobId = null, ReportId = refreshedId },
+        var writing = System.Diagnostics.Stopwatch.GetTimestamp();
+        // Rows are large, so only asked for; declarations left on the request would read as a check.
+        var written = Out(request with { RefreshReport = false, ExpectGoldDoubled = null, JobId = null, ReportId = refreshedId,
+                Select = request.Select ?? "report" },
             review with { JobId = null, ReportId = refreshedId }, actor, parserPath);
         if (!written.Succeeded) return written;
-        var compact = SummaryOf(produced.Value!, request.Limit ?? ProposalTrialRequest.DefaultLimit, null, AlertsFor(request.ProjectPath, produced.Value!));
+        phases.Add(TrialPhaseNames.WriteOut, TrialPhaseLog.Since(writing));
+        var raised = Alerts();
+        var compact = SummaryOf(Timed() ?? produced.Value!, request.Limit ?? ProposalTrialRequest.DefaultLimit, null, raised);
         return compact.Refusal is not null ? written : Answer(compact.Json!);
     }
 

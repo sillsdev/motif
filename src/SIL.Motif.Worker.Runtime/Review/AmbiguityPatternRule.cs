@@ -116,8 +116,11 @@ internal static class AmbiguityPatternRule
     }
 }
 
+/// <summary>The patterns and opinions a command reading the project more than once has loaded for all its parts.</summary>
+internal sealed record SharedProjectReads(Func<(GuidePatternMatcher? Patterns, bool Failed)> Patterns, Func<AnalysisOpinionSet> Opinions);
+
 /// <summary>Asks <see cref="AmbiguityPatternRule"/> about one word at a time, reading patterns and opinions only when needed.</summary>
-internal sealed class PatternExcuses(MotifDatabase database, string projectKey)
+internal sealed class PatternExcuses(MotifDatabase database, string projectKey, SharedProjectReads? shared = null)
 {
     private (GuidePatternMatcher? Patterns, bool Failed)? _patterns;
     private AnalysisOpinionSet? _opinions;
@@ -129,13 +132,14 @@ internal sealed class PatternExcuses(MotifDatabase database, string projectKey)
     internal ReadingPatternCover? For(string word, string caseKey, ParseWordEvidence? after)
     {
         if (!TrialReviewEvidence.TryReadLexiconReadings(after, out var readings) || readings.Count < 2) return null;
-        var (patterns, failed) = _patterns ??= AmbiguityPatternRule.Load(database, projectKey);
+        var (patterns, failed) = _patterns ??= shared?.Patterns() ?? AmbiguityPatternRule.Load(database, projectKey);
         if (failed) { Unavailable = true; return null; }
         if (patterns is null) return null;
         var form = ReadingDeltaBuilder.Compute([new ReadingDeltaInput(word, caseKey, false, [], readings)]).Single();
         if (AmbiguityPatternRule.Excuse(form, patterns, disapproved: false) is null) return null;
         try
         {
+            _opinions ??= shared?.Opinions();
             if (_opinions is null)
             {
                 using var reader = SavedProjectReader.Open(database, database.Project, CancellationToken.None);
