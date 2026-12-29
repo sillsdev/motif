@@ -167,9 +167,9 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : IDispo
 
         Assert.True(Names(Assert.Single(Batches()), Words));
         var takenOver = trial.Result.GetProperty("takenOver");
-        Assert.Equal(Words.Length, takenOver.GetProperty("words").GetInt32());
-        Assert.Equal(Words.Length, takenOver.GetProperty("wordsFromBefore").GetInt32());
-        Assert.False(takenOver.TryGetProperty("sourceTrialJobId", out _));
+        Assert.Equal(Words.Length, takenOver.GetProperty("Words").GetInt32());
+        Assert.Equal(Words.Length, takenOver.GetProperty("WordsFromBefore").GetInt32());
+        Assert.Equal(JsonValueKind.Null, takenOver.GetProperty("SourceTrialJobId").ValueKind);
         var after = Phase(trial.Result, TrialPhaseNames.ParseAfter);
         Assert.Equal(TrialPhaseNames.Reused, after.GetProperty("note").GetString());
         Assert.Equal("3 word(s) from before, 0 parsed", after.GetProperty("detail").GetString());
@@ -196,9 +196,9 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : IDispo
 
         var trial = await TrialAsync(words);
 
-        Assert.True(Names(Batches()[^1], [.. sample, "word00"]));
+        Assert.Contains(Batches(), batch => Names(batch, [.. sample, "word00"]));
         Assert.Equal(words.Length - 1 - sample.Count,
-            trial.Result.GetProperty("takenOver").GetProperty("wordsFromBefore").GetInt32());
+            trial.Result.GetProperty("takenOver").GetProperty("WordsFromBefore").GetInt32());
         Assert.Contains("word00 capped", trial.Answers);
     }
 

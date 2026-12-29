@@ -17,19 +17,31 @@ public sealed class StoredParses
     private readonly Dictionary<string, SharedParses.Parsed> _words = new(StringComparer.Ordinal);
     private readonly HashSet<string> _taken = new(StringComparer.Ordinal);
     private readonly Dictionary<string, BatchInvocationEvidence> _secondPass = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _fromBefore = new(StringComparer.Ordinal);
     private readonly string _grammarDigest;
 
     /// <param name="grammarDigest">The whole-grammar digest both runs share, which chooses the sample.</param>
-    /// <param name="sourceTrialJobId">The Trial the words come from.</param>
+    /// <param name="sourceTrialJobId">The earlier Trial the words come from, or null for the Trial's own Before side.</param>
     /// <param name="words">
     /// Each settled word with the evidence of the run that parsed it. They are read once, and only a row and, where one
     /// applies, a second-pass limit are kept of each.
     /// </param>
-    public StoredParses(string grammarDigest, string sourceTrialJobId,
+    public StoredParses(string grammarDigest, string? sourceTrialJobId,
         IEnumerable<(AssessedWord Word, BatchInvocationEvidence Run)> words)
     {
         _grammarDigest = grammarDigest;
         SourceTrialJobId = sourceTrialJobId;
+        Add(words, fromBefore: sourceTrialJobId is null);
+    }
+
+    /// <summary>Offers the Before side's words for those no earlier Trial's words cover.</summary>
+    public void AddFromBefore(IEnumerable<(AssessedWord Word, BatchInvocationEvidence Run)> words) =>
+        Add(words, fromBefore: true);
+
+    private void Add(IEnumerable<(AssessedWord Word, BatchInvocationEvidence Run)> words, bool fromBefore)
+    {
+        // A source that fails partway offers none of its words.
+        var added = new Dictionary<string, (SharedParses.Parsed Parsed, bool SecondPass)>(StringComparer.Ordinal);
         foreach (var (word, run) in words)
         {
             if (word.Morphology is not { } morphology || !word.Outcome.TryParseStoredOutcome(out var outcome)) continue;
@@ -40,13 +52,21 @@ public sealed class StoredParses
                 ParserWork = word.ParserWork,
                 Screened = morphology.Screened,
             };
-            if (_words.TryAdd(word.Word, new SharedParses.Parsed(row, run)) && run.SecondPassWorkLimit is not null &&
-                (morphology.Screened || !run.SettledByFirstPass(morphology.ElapsedMs, word.ParserWork)))
-                _secondPass[word.Word] = run;
+            added.TryAdd(word.Word, (new SharedParses.Parsed(row, run), run.SecondPassWorkLimit is not null &&
+                (morphology.Screened || !run.SettledByFirstPass(morphology.ElapsedMs, word.ParserWork))));
+        }
+        foreach (var (word, (parsed, secondPass)) in added)
+        {
+            if (!_words.TryAdd(word, parsed)) continue;
+            if (secondPass) _secondPass[word] = parsed.Evidence;
+            if (fromBefore) _fromBefore.Add(word);
         }
     }
 
-    public string SourceTrialJobId { get; }
+    public string? SourceTrialJobId { get; }
+
+    /// <summary>Whether any offered word is an earlier Trial's rather than the Before side's.</summary>
+    public bool OffersEarlierTrial => _words.Count > _fromBefore.Count;
 
     /// <summary>Whether some word of the run is offered none, so a batch runs that a sample can ride along with.</summary>
     public bool BatchRunsAnyway { get; set; }
@@ -55,6 +75,9 @@ public sealed class StoredParses
 
     /// <summary>How many distinct words were answered from the earlier run.</summary>
     public int Taken => Rejected ? 0 : _taken.Count;
+
+    /// <summary>How many of the taken words came from the Before side.</summary>
+    public int TakenFromBefore => Rejected ? 0 : _taken.Count(_fromBefore.Contains);
 
     /// <summary>How many sampled words were parsed anyway and compared.</summary>
     public int Compared { get; private set; }
@@ -78,8 +101,10 @@ public sealed class StoredParses
     {
         if (words.Count == 0) return null;
         var second = words.Select(word => _secondPass.GetValueOrDefault(word)).FirstOrDefault(run => run is not null);
-        return new TakenOverParses(SourceTrialJobId, words.Count)
+        var fromBefore = words.Count(_fromBefore.Contains);
+        return new TakenOverParses(fromBefore == words.Count ? null : SourceTrialJobId, words.Count)
         {
+            WordsFromBefore = fromBefore,
             SecondPassWorkLimit = second?.SecondPassWorkLimit,
             SecondPassTimeLimitMs = second?.SecondPassTimeLimitMs,
         };

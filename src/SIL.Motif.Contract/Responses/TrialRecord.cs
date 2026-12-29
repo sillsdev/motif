@@ -233,15 +233,22 @@ public sealed record TrialRecord(
 }
 
 /// <summary>
-/// Words a Trial took from the latest completed Trial of its Proposal in place of parsing them. Both had the same
-/// grammar, parser and limits, and the Trial still measured the words under the present Baseline.
+/// Words a Trial's After side took in place of parsing them: from its own Before side, or from the latest completed
+/// Trial of its Proposal. The source had the same grammar, parser and limits, and the Trial still measured the words
+/// under the present Baseline.
 /// </summary>
 /// <param name="Words">Distinct words taken without parsing; none when the sample dropped the take-over.</param>
-/// <param name="SourceTrialJobId">The earlier Trial the words came from.</param>
+/// <param name="SourceTrialJobId">The earlier Trial some words came from; null when none did.</param>
 /// <param name="SampledWords">Words parsed anyway and compared; none when no batch ran for other words.</param>
 /// <param name="SampleDifferences">Sampled words that answered differently; any one drops the take-over.</param>
-public sealed record TrialTakenOver(int Words, string SourceTrialJobId, int SampledWords, int SampleDifferences)
+public sealed record TrialTakenOver(int Words,
+    string? SourceTrialJobId,
+    int SampledWords, int SampleDifferences)
 {
+    /// <summary>How many of <see cref="Words"/> came from this Trial's Before side.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int WordsFromBefore { get; init; }
+
     /// <summary>The source's stored words could not be read, so none were taken.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool SourceUnreadable { get; init; }

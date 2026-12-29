@@ -698,21 +698,27 @@ internal sealed class TrialJobHandler
             try
             {
                 var completedEarlier = 0;
-                EarlierTrialParses.Found? earlier = null;
+                TrialStoredParses.Found? earlier = null;
                 string? candidateGrammarDigest = null;
                 try
                 {
                     using var sharedParses = SharedParses.Begin();
                     var parsedEarlier = new HashSet<string>(StringComparer.Ordinal);
                     if (assessor is PanGlossAssessor)
-                        earlier = await EarlierTrialParses.FindAsync(claim.Database, claim.JobId,
+                        earlier = await TrialStoredParses.FindAsync(claim.Database, claim.JobId,
                             proposal.ProposalId.Value, candidate.Scope,
                             candidate.Partitions.SelectMany(partition => partition.Scope.ParsedWords)
                                 .ToHashSet(StringComparer.Ordinal),
                             candidate.GrammarPath, _parserPath,
                             async () => candidateGrammarDigest = await PanGlossGrammarDigest.ReadAsync(_parserPath,
                                 candidate.GrammarPath, "trial-after-grammar-digest", cancellationToken)
-                                .ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+                                .ConfigureAwait(false),
+                            candidate.Partitions.SelectMany(partition => BaselineHeadersForPartition(input, partition))
+                                .DistinctBy(header => header.AssessmentId).ToArray(),
+                            baseline.FwDataPath,
+                            () => PanGlossGrammarDigest.ReadAsync(_parserPath, baseline.FwDataPath,
+                                "trial-before-grammar-digest", cancellationToken),
+                            cancellationToken).ConfigureAwait(false);
                     var stored = earlier?.Parses;
                     // A partition that parses goes first, so the sample is compared before any takes every word.
                     var ordered = stored is null ? candidate.Partitions : candidate.Partitions
@@ -808,6 +814,12 @@ internal sealed class TrialJobHandler
                         completedEarlier += freshWords;
                         parsedEarlier.UnionWith(partition.Scope.ParsedWords);
                         phases.Add(TrialPhaseNames.Report, TrialPhaseLog.Since(reportStarted));
+                    }
+                    if (stored is { TakenFromBefore: > 0 })
+                    {
+                        var parsedNow = Math.Max(0, totalWords - stored.Taken);
+                        phases.Add(TrialPhaseNames.ParseAfter, 0, parsedNow == 0 ? TrialPhaseNames.Reused : null,
+                            $"{stored.TakenFromBefore:N0} word(s) from before, {parsedNow:N0} parsed");
                     }
                 }
                 finally
@@ -918,13 +930,7 @@ internal sealed class TrialJobHandler
                         hasReview ? PanGlossInterfaceVersions.StatsCounterSemanticsVersion : null)
                         {
                             Phases = phases.Snapshot(),
-                            TakenOver = earlier switch
-                            {
-                                { Parses: null } => new TrialTakenOver(0, earlier.JobId, 0, 0) { SourceUnreadable = true },
-                                { Parses: { } taken } when taken.Taken > 0 || taken.Compared > 0 =>
-                                    new TrialTakenOver(taken.Taken, earlier.JobId, taken.Compared, taken.Differences),
-                                _ => null,
-                            },
+                            TakenOver = earlier?.TakenOver(),
                             Build = runner,
                             ReviewBeforeWarnings = review?.Ledger.BeforeWarnings,
                             ReviewAfterWarnings = review?.Ledger.AfterWarnings,

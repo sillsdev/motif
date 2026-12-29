@@ -70,7 +70,7 @@ public sealed class DecisionTrialReusesBeforeTests(PristineProjectFixture pristi
         command.Parameters.AddWithValue("$id", job);
         using var result = JsonDocument.Parse((string)command.ExecuteScalar()!);
         var takenOver = result.RootElement.GetProperty("takenOver");
-        Assert.Equal(words.Length, takenOver.GetProperty("wordsFromBefore").GetInt32());
+        Assert.Equal(words.Length, takenOver.GetProperty("WordsFromBefore").GetInt32());
         var after = result.RootElement.GetProperty("phases").EnumerateArray()
             .Single(phase => phase.GetProperty("name").GetString() == TrialPhaseNames.ParseAfter);
         Assert.Equal(TrialPhaseNames.Reused, after.GetProperty("note").GetString());
