@@ -348,7 +348,8 @@ public static class TrialReviewTextRenderer
     {
         if (!gdr.InSync)
             foreach (var finding in gdr.Findings)
-                text.AppendLine("Guide check (advisory, incomplete until fixed): " + finding.Message);
+                text.AppendLine("Guide check (advisory, incomplete until fixed): " + finding.Message +
+                    (finding.Subjects.Count == 0 ? "" : " First: " + string.Join(", ", finding.Subjects.Take(10)) + "."));
         foreach (var touched in gdr.ClaimsTouched ?? [])
             text.AppendLine("Guide claim (advisory): " + touched.Line);
         if (gdr.ClaimsTouchedMore > 0)
