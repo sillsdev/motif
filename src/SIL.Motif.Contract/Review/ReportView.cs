@@ -318,6 +318,32 @@ public sealed record ReportView(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? StoppedWordsTotal { get; init; }
 
+    /// <summary>How many words stopped at a limit Apply would refuse although the gate is green.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? StoppedRefusedWords { get; init; }
+
+    /// <summary>How many of <see cref="StoppedRefusedWords"/> <c>--expect-capped</c> would excuse.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? StoppedDeclarableWords { get; init; }
+
+    /// <summary>The line a green Trial's answer carries when Apply will still refuse stopped words, or null.</summary>
+    public string? StoppedUnheldLine()
+    {
+        if (Gate?.State != TrialGateState.Green || StoppedRefusedWords is not { } refused) return null;
+        var declarable = StoppedDeclarableWords ?? 0;
+        return $"Apply will refuse this Proposal ({Commands.RefusalCodes.ApplyNotReady}): {refused} word(s) were stopped " +
+            "at a limit and the gate does not hold them." +
+            (declarable > 0
+                ? $" For {declarable} of them, declare an intended stop with " +
+                  "`motif proposal trial --refresh-report --expect-capped <file>`."
+                : "") +
+            (refused > declarable
+                ? $" --expect-capped does not excuse {refused - declarable} of them, stopped by time or without a usable " +
+                  "result before or after: raise per-word-limit-ms in .motif.toml, or run the Trial again when the " +
+                  "machine is quieter."
+                : "");
+    }
+
     /// <summary>The most stopped cases a report summary names; a bound on an unbounded list.</summary>
     public const int StoppedWordsShown = 25;
 
@@ -1486,6 +1512,10 @@ public sealed record AppliedTrialResult(
 {
     [JsonRequired]
     public string State { get; init; } = "proposal-applied";
+
+    /// <summary>What <c>--force</c> went past at Apply; absent when the Apply was not forced.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SIL.Motif.Contract.Responses.AppliedForce? Forced { get; init; }
 
     void IJsonOnDeserialized.OnDeserialized() => Validate();
     void IJsonOnSerializing.OnSerializing() => Validate();

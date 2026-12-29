@@ -14,7 +14,9 @@ namespace SIL.Motif.Commands;
 /// <param name="Mode">person, autonomous or unknown.</param>
 /// <param name="Tried">Whether a Trial had been queued before the Apply.</param>
 /// <param name="Trial">The Trial as it stood at the Apply, or null when the Receipt holds none.</param>
-internal sealed record AppliedLogRead(string By, string Utc, string Mode, bool Tried, AppliedTrial? Trial);
+/// <param name="Forced">What --force went past, or null when the Apply was not forced.</param>
+internal sealed record AppliedLogRead(string By, string Utc, string Mode, bool Tried, AppliedTrial? Trial,
+    AppliedForce? Forced);
 
 /// <summary>
 /// Reads back what Apply saved for a Proposal: the Receipt's observed effects and the Difference summaries that were
@@ -75,7 +77,7 @@ internal static class ProposalAppliedRecord
                 var root = document.RootElement;
                 found[reader.GetString(0)] = new AppliedLogRead(entry.GetProperty("User").GetString()!,
                     entry.GetProperty("TimestampUtc").GetString()!, ReadMode(entry), root.TryGetProperty("firstTrialUtc", out _),
-                    root.TryGetProperty("trial", out var trial) ? trial.Deserialize<AppliedTrial>() : null);
+                    root.TryGetProperty("trial", out var trial) ? trial.Deserialize<AppliedTrial>() : null, ForceOf(root));
             }
             catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
             {
@@ -89,6 +91,7 @@ internal static class ProposalAppliedRecord
     {
         string? receiptId = null, appliedUtc = null;
         KeptTrial? kept = null;
+        AppliedForce? forced = null;
         using (var connection = database.OpenConnection())
         using (var command = connection.CreateCommand())
         {
@@ -108,6 +111,7 @@ internal static class ProposalAppliedRecord
                     using var document = JsonDocument.Parse(reader.GetString(2));
                     var root = document.RootElement;
                     appliedUtc = root.GetProperty("AppliedLogEntry").GetProperty("TimestampUtc").GetString();
+                    forced = ForceOf(root);
                     if (root.TryGetProperty("trial", out var json) && json.Deserialize<AppliedTrial>() is { } trial)
                         kept = new KeptTrial(trial.JobId, trial.Standing.ToString(), trial.Reason?.ToString(), trial.Gate,
                             trial.CompletedUtc);
@@ -121,7 +125,8 @@ internal static class ProposalAppliedRecord
             ? "The Proposal was applied. Its Receipt keeps no Trial facts, and an applied Proposal's Trial rows are released."
             : "The Proposal was applied; these are the Trial facts its Receipt kept.";
         return new AppliedTrialResult(proposalId, appliedUtc, receiptId, kept, note,
-            [new ReadTarget(TargetKind.Tool, "Read the Receipt", null, "motif_proposals", new ReadArguments(Proposal: proposalId))]);
+            [new ReadTarget(TargetKind.Tool, "Read the Receipt", null, "motif_proposals", new ReadArguments(Proposal: proposalId))])
+            { Forced = forced };
     }
 
     /// <summary>The refusal of a read that needs Trial rows an applied Proposal no longer answers from.</summary>
@@ -180,8 +185,11 @@ internal static class ProposalAppliedRecord
         return new AppliedRecordView(entry.GetProperty("TimestampUtc").GetString()!,
             ReadMode(entry),
             entry.GetProperty("Description").GetString()!, entry.GetProperty("User").GetString()!,
-            root.GetProperty("IntentDigest").GetString()!, effects, []) { Composers = ComposersOf(root) };
+            root.GetProperty("IntentDigest").GetString()!, effects, []) { Composers = ComposersOf(root), Forced = ForceOf(root) };
     }
+
+    private static AppliedForce? ForceOf(JsonElement receipt) =>
+        receipt.TryGetProperty("forced", out var forced) ? forced.Deserialize<AppliedForce>() : null;
 
     private static string ReadMode(JsonElement entry) =>
         entry.TryGetProperty("Mode", out var mode) && mode.ValueKind == JsonValueKind.String &&

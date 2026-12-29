@@ -16,7 +16,7 @@
   },
   "apply --proposal": {
     "title": "Apply one Proposal",
-    "description": "Applies one Proposal to the FieldWorks project as one unit of work, using its latest Trial; a person or an agent (--autonomous) may Apply, and an agent needs a green Trial, declared expectations, and a cited Grammar Guide section (Proposals holding a person's approvals are refused with apply.person-approvals-need-person). The optional --message must be one line of at most 128 characters; it is stored in the project, and project publish cuts it from the copy; --force applies the bound Dry Run and skips Readiness (refused in Autonomous mode); MCP never applies. Text summarizes counts and points to the full effects file; --effects prints it and --json keeps the full effects array.",
+    "description": "Applies one Proposal to the FieldWorks project as one unit of work, using its latest Trial; a person or an agent (--autonomous) may Apply, and an agent needs a green Trial, declared expectations, and a cited Grammar Guide section (Proposals holding a person's approvals are refused with apply.person-approvals-need-person). The optional --message must be one line of at most 128 characters; it is stored in the project, and project publish cuts it from the copy; --force applies the bound Dry Run and skips Readiness and the declared gate, which the Receipt records (refused in Autonomous mode); MCP never applies. Text summarizes counts and points to the full effects file; --effects prints it and --json keeps the full effects array.",
     "source": "Hand-written from command behavior."
   },
   "assess": {

@@ -274,7 +274,9 @@ public static class ProposalApplier
             var listed = RemovedObjects.ListedIn(reviewed ?? []);
             var unlisted = RemovedObjects.Unlisted(cache, removed, removedByName, listed);
             if (unlisted.Count > 0) throw new RemovedObjects.Found(unlisted);
-            var kept = listed.Count(cache.ServiceLocator.ObjectRepository.IsValidObjectId);
+            // An object recreated under its own id was removed, so it was not kept.
+            var gone = removed.Select(item => item.Id).ToHashSet();
+            var kept = listed.Count(id => !gone.Contains(id) && cache.ServiceLocator.ObjectRepository.IsValidObjectId(id));
             if (kept > 0) removalNote = $" {kept} object(s) the Dry Run listed as removed were kept.";
 
             // Compared without Answers, which a Dry Run leaves out; removals were judged above, by inclusion.

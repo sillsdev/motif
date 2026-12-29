@@ -453,6 +453,8 @@ public sealed class ApplyReconciliationTests(
         Assert.Contains("recorded", recovered.Value.ResultNote, StringComparison.Ordinal);
         // A Receipt recorded from the applied log still says the Proposal was tried.
         Assert.Equal(tried, ReceiptValue(projectPath, proposalId, "$.firstTrialUtc"));
+        // Whether the Apply that saved the project was forced is not known, and the Receipt says so.
+        Assert.Contains("notRecorded", ReceiptValue(projectPath, proposalId, "$.forced") ?? "", StringComparison.Ordinal);
         Assert.False(ProjectReconciliationMarker.Exists(projectPath));
         Assert.Equal("applied", StoredStatus(projectPath, proposalId));
         AssertGlossOnDisk(projectPath, seed.FirstSenseId, NewLangProjFixture.AnalysisTag, gloss);

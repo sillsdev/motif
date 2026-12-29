@@ -189,6 +189,20 @@ public sealed class RegressionCheckerTests
         Assert.False(decision.IsRegression);
     }
 
+    [Fact]
+    public void AGatedCheckThatCouldNotRunStillMakesAProposalNotReady()
+    {
+        const string composed = "\u0BAA\u0BCA\u0BA9\u0BCD";
+        var decomposed = composed.Normalize(System.Text.NormalizationForm.FormD);
+        var current = Build("current", (decomposed, true));
+        var candidate = Build("candidate", (composed, true), (decomposed, true));
+
+        var decision = Readiness.Evaluate(candidate, current, "token", "token", gateOnRegression: true,
+            gateJudgesWords: true);
+
+        Assert.StartsWith("its regression check could not run", Assert.Single(decision.Reasons));
+    }
+
     private static CorrectnessAssessment Build(
         string assessmentId, params (string Word, bool Analysed)[] words) =>
         Build(assessmentId, "pangloss", words);

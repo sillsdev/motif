@@ -1,5 +1,6 @@
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Jobs;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host.Assess;
@@ -17,25 +18,31 @@ public static class TrialReviewReads
 {
     /// <summary>Reads a saved report without creating or upgrading the project's store.</summary>
     public static CommandOutcome<TrialReviewResult> ReadStored(string projectPath, ReviewReadRequest request,
-        string? parserPath = null)
+        string? parserPath = null, Actor? asker = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         return ProjectStoreCommand.ReadExisting(projectPath, Absent(request), (database, project) =>
             TrialRetirementPaging.Apply(
-                WithGuideSections(ReadReport(database, parserPath,
-                    request with { ProjectKey = ProjectWorkspaceKey.Compute(project) }), database, project),
+                WithGuideSections(Refused(ReadReport(database, parserPath,
+                    request with { ProjectKey = ProjectWorkspaceKey.Compute(project) }),
+                    database, parserPath, asker), database, project),
                 request.EffectiveDetail == DetailLevel.Full ? null : request.Cursor,
                 request.EffectiveDetail == DetailLevel.Full ? null : request.Limit));
     }
 
     /// <summary>Reads a saved report with every retirement row, unpaged, for a caller that writes them to a file.</summary>
     public static CommandOutcome<TrialReviewResult> ReadStoredWhole(string projectPath, ReviewReadRequest request,
-        string? parserPath = null)
+        string? parserPath = null, Actor? asker = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         return ProjectStoreCommand.ReadExisting(projectPath, Absent(request), (database, project) =>
-            ReadReport(database, parserPath, request with { ProjectKey = ProjectWorkspaceKey.Compute(project) }));
+            Refused(ReadReport(database, parserPath, request with { ProjectKey = ProjectWorkspaceKey.Compute(project) }),
+                database, parserPath, asker));
     }
+
+    private static CommandOutcome<TrialReviewResult> Refused(CommandOutcome<TrialReviewResult> read,
+        SIL.Motif.Host.Store.MotifDatabase database, string? parserPath, Actor? asker) =>
+        asker is null ? read : ApplyAuthorization.WithRefusedStops(read, database, asker, parserPath);
 
     // Only the summary names the Guide sections the Proposal affects (#1282).
     private static CommandOutcome<TrialReviewResult> WithGuideSections(CommandOutcome<TrialReviewResult> read,

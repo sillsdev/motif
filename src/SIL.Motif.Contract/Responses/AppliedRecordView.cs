@@ -45,4 +45,8 @@ public sealed record AppliedRecordView(
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<AppliedComposerView>? Composers { get; init; }
+
+    /// <summary>What <c>--force</c> went past; absent when the Apply was not forced.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public AppliedForce? Forced { get; init; }
 }

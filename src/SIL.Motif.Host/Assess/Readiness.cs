@@ -24,7 +24,13 @@ public static class Readiness
     {
         /// <summary>The approved analyses whose bundles lack a Morph or MSA, one per analysis, when that is why evidence is incomplete.</summary>
         public IReadOnlyList<OrphanApproval> Orphans { get; init; } = [];
+
+        /// <summary>The words stopped at a limit that are among the reasons.</summary>
+        public IReadOnlyList<RefusedStop> RefusedStops { get; init; } = [];
     }
+
+    /// <summary>A stopped word among the reasons, and whether declaring it expected-capped would excuse it.</summary>
+    public sealed record RefusedStop(string Word, bool ExpectCappedExcuses);
 
     /// <summary>One approved analysis no parse can match, and what its bundles lack.</summary>
     /// <param name="Word">The word the analysis belongs to.</param>
@@ -71,7 +77,9 @@ public static class Readiness
         DroppedGrammar? droppedGrammar = null,
         Func<string, string?>? lowercaseOf = null,
         DeclaredRetargets? retargets = null,
-        IReadOnlySet<string>? expectedCappedWords = null)
+        IReadOnlySet<string>? expectedCappedWords = null,
+        bool gateJudgesWords = false,
+        IReadOnlySet<string>? gateHeldWords = null)
     {
         if (!string.IsNullOrWhiteSpace(correctnessAssessmentExemptionReason))
             return new Decision([], false, false, correctnessAssessmentExemptionReason);
@@ -116,13 +124,14 @@ public static class Readiness
         var excusedCapped = expectedCappedWords is { Count: > 0 }
             ? expectedCappedWords.Select(Nfd).ToHashSet(StringComparer.Ordinal)
             : null;
+        var beforeByWord = current?.Words.ToLookup(word => Nfd(word.Word), StringComparer.Ordinal);
+        bool Excuses(AssessedWord word, IReadOnlySet<string> declared) => IsExpectedCapped(word, declared) &&
+            (beforeByWord is null || beforeByWord[Nfd(word.Word)].All(BeforeAllowsExpectedCapped));
         if (excusedCapped is not null)
-        {
-            var beforeByWord = current?.Words.ToLookup(word => Nfd(word.Word), StringComparer.Ordinal);
-            lacking = lacking.Where(word => !IsExpectedCapped(word, excusedCapped) ||
-                (beforeByWord is not null && beforeByWord[Nfd(word.Word)].Any(before => !BeforeAllowsExpectedCapped(before))))
-                .ToArray();
-        }
+            lacking = lacking.Where(word => !Excuses(word, excusedCapped)).ToArray();
+        // A stopped word the gate holds is named by its refusal, not a second time here.
+        if (gateHeldWords is { Count: > 0 })
+            lacking = lacking.Where(word => !(StoppedAtALimit(word) && gateHeldWords.Contains(Nfd(word.Word)))).ToArray();
         var unavailable = lacking.Length > 0;
         foreach (var cause in lacking.GroupBy(LackCause))
         {
@@ -158,7 +167,8 @@ public static class Readiness
             try
             {
                 var finding = RegressionChecker.Check(current, candidate, retargets, excusedCapped);
-                if (finding is { IsRegression: true })
+                // A declared gate judges lost readings itself; a check that cannot run is still a reason.
+                if (!gateJudgesWords && finding is { IsRegression: true })
                 {
                     reasons.Add($"it would be a regression: {finding.Describe()}");
                     isRegression = true;
@@ -180,7 +190,13 @@ public static class Readiness
         if (droppedReason is not null) reasons.Add(droppedReason);
         return new Decision(reasons, isRegression, HasDroppedGrammar: hasDroppedGrammar,
             DroppedGrammarReason: droppedReason, Dropped: hasDroppedGrammar ? droppedGrammar : null)
-        { Orphans = orphans };
+        {
+            Orphans = orphans,
+            RefusedStops = lacking.Where(StoppedAtALimit).GroupBy(word => Nfd(word.Word), StringComparer.Ordinal)
+                .Select(group => new RefusedStop(group.Key,
+                    group.All(word => Excuses(word, new HashSet<string>(StringComparer.Ordinal) { group.Key }))))
+                .ToArray(),
+        };
     }
 
     /// <summary>Why changed words that no Assessment measured stop Apply.</summary>
@@ -238,6 +254,10 @@ public static class Readiness
 
     private static bool IsCappedOutcome(AssessedWord word, ParseWordEvidence morphology) =>
         word.Outcome is "capped" or "memory-capped" || (string.IsNullOrEmpty(word.Outcome) && morphology.Capped);
+
+    private static bool StoppedAtALimit(AssessedWord word) =>
+        word.Correctness is not null && word.Morphology is { InvalidShape: false } morphology &&
+        (word.Outcome == "memory-capped" || morphology.Capped || morphology.TimedOut);
 
     // Names why one word lacks complete evidence, so the fix matches the cause.
     private static bool Lacks(AssessedWord word) => word.Correctness is null || word.Morphology is null ||

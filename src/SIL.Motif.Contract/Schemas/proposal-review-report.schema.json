@@ -584,6 +584,8 @@
         "build": { "$ref": "#/$defs/TrialBuild" },
         "stoppedWords": { "type": "array", "items": { "$ref": "#/$defs/TrialStoppedWord" } },
         "stoppedWordsTotal": { "type": "integer", "minimum": 0 },
+        "stoppedRefusedWords": { "type": "integer", "minimum": 1 },
+        "stoppedDeclarableWords": { "type": "integer", "minimum": 0 },
         "heldWords": { "type": "array", "items": { "type": "string" } },
         "heldWaivedWords": { "type": "array", "items": { "type": "string" } },
         "doubledWords": { "type": "array", "items": { "type": "string" } },
@@ -4098,6 +4100,37 @@
           "items": {
             "$ref": "#/$defs/ReadTarget"
           }
+        },
+        "forced": {
+          "type": "object",
+          "properties": {
+            "reasons": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "notRecorded": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "reasons"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [

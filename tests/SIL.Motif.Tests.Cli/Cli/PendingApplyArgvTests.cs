@@ -454,6 +454,39 @@ public sealed class PendingApplyArgvTests(
     }
 
     [Fact]
+    public async Task APersonsApplyOfThePendingChangesAndTheirReviewSayNoGateWasJudged()
+    {
+        var (path, wordformId) = ReleasedProjectWithWord("review-word", out _);
+        var root = Path.Combine(Path.GetDirectoryName(path)!, "no-gate-worker");
+        var parser = FakeParser.Copy(root);
+        FakeParser.WriteGrammarDigest(parser, new string('b', 64));
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
+        var added = PendingChanges.Put(new PutPendingChangeRequest(path, "1.0",
+            PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Revision,
+            new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
+                CanonicalId.FromGuid(wordformId).Value, "review-word", OriginPage: "Texts")), TestActors.Person);
+        Assert.True(added.Succeeded, added.Refusal?.Message);
+        await using var runner = NewInProcessRunner(root, parser);
+        await DraftTrials.RunAsync(path, added.Value!.DraftId!, ["review-word"], runner);
+        File.WriteAllText(Path.ChangeExtension(path, ".motif.toml"),
+            "[gate]\nword-sets = [\"gold\"]\n[[review-word-set]]\nid = \"gold\"\nname = \"Gold\"\n" +
+            "role = \"regression\"\nmanifest = \"gold.jsonl\"\n");
+        using (var database = ProjectMotifDatabase.Open(path))
+        {
+            var review = SIL.Motif.Commands.Review.ProposalReview.Read(database, database.Project,
+                added.Value.DraftId!, TestActors.Person, parser);
+            Assert.True(review.Succeeded, review.Refusal?.Message);
+            Assert.Contains("No gate was judged", JsonSerializer.Serialize(review.Value), StringComparison.Ordinal);
+        }
+
+        var applied = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person),
+            dryRunTimeout: TimeSpan.FromMinutes(2), runnerLauncher: runner);
+
+        Assert.True(applied.Succeeded, applied.Refusal?.Code + ": " + applied.Refusal?.Message);
+        Assert.Contains("No gate was judged", applied.Value!.Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task AfterMotifsOwnApplyTheCliDryRunAndTrialRecaptureByThemselvesButAnOutsideSaveIsRefused()
     {
         var (path, wordformId) = ReleasedProjectWithWord("review-word", out var senseId);

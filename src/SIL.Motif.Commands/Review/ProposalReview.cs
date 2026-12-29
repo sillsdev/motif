@@ -311,8 +311,16 @@ public static class ProposalReview
             IsDraft = isDraft,
             DraftName = record.DraftName,
             IsPendingChanges = isPending,
+            GateNote = isPending && !actor.IsAgent && DeclaresAGate(project) ? ApplyAuthorizationWords.NoGateJudged : null,
             SavedProjectNotice = savedProjectNotice,
         };
+    }
+
+    // A configuration that cannot be read declares nothing here; Apply is where it is refused.
+    private static bool DeclaresAGate(ProjectLocator project)
+    {
+        try { return new ProjectConfigurationReader().Read(project).GateWordSets is not null; }
+        catch (ProjectConfigurationException) { return false; }
     }
 
     // "cat: add a gloss" when the change edits an entry, so a person can find the word without the operation id.
@@ -343,7 +351,8 @@ public static class ProposalReview
         try
         {
             return ApplyAuthorization.Evaluate(database, project, record, content, manifest, actor, parserPath, trial,
-                ApplyAdmissionPhase.Readiness, saved).ToProjection(false);
+                ApplyAdmissionPhase.Readiness, saved, judgeGate: actor.IsAgent || !record.IsPendingChanges)
+                .ToProjection(false);
         }
         catch (ProjectSavingException)
         {
@@ -351,7 +360,7 @@ public static class ProposalReview
             const string reason = "The saved project could not be read (FieldWorks may be saving it), so its Guide sections were not checked. Review again in a moment.";
             notice ??= reason;
             var partial = ApplyAuthorization.Evaluate(database, project, record, content, manifest, actor, parserPath, trial,
-                ApplyAdmissionPhase.Standing).ToProjection(false);
+                ApplyAdmissionPhase.Standing, judgeGate: false).ToProjection(false);
             return partial with { IsReady = false, Reasons = [.. partial.Reasons, reason] };
         }
     }

@@ -389,6 +389,8 @@ public sealed class AgentApplyPersonApprovalsTests : ApplyPromotionGatingFixture
     public void APersonAppliesAProposalHoldingTheirOwnApproval()
     {
         var proposalId = ProposalWithPersonApproval();
+        // This fixture's Trial has no gate verdict, which would hold a person too.
+        File.Delete(Path.ChangeExtension(_fwDataPath, ".motif.toml"));
 
         var result = Apply(proposalId, TestActors.Person);
 
@@ -400,6 +402,8 @@ public sealed class AgentApplyPersonApprovalsTests : ApplyPromotionGatingFixture
     public void APersonAppliesAProposalWithNoApproval()
     {
         var proposalId = ProposalWithoutApproval();
+        // This fixture's Trial has no gate verdict, which would hold a person too.
+        File.Delete(Path.ChangeExtension(_fwDataPath, ".motif.toml"));
 
         var result = Apply(proposalId, TestActors.Person);
 

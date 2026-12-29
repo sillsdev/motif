@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Xml;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Responses;
@@ -142,7 +143,7 @@ internal static class RemovedObjects
             {
                 ["count"] = unlisted.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ["classes"] = string.Join(", ", classes),
-                ["ids"] = string.Join(", ", unlisted.Select(item => CanonicalId.FromGuid(item.Id).Value)),
+                ["ids"] = RefusalText.JsonArray(unlisted.Select(item => CanonicalId.FromGuid(item.Id).Value)),
             });
     }
 

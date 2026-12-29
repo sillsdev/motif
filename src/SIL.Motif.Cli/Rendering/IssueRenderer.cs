@@ -104,6 +104,7 @@ internal static class IssueRenderer
             (proposal.TrialCompletedUtc is { } finished ? $", finished {Minute(finished)}" : "");
         var applied = proposal.AppliedUtc is null ? "" : $", {AppliedBy(proposal)} at {ReadableTime(proposal.AppliedUtc)}";
         text.AppendLine($"{indent}Proposal {name} ({proposal.Id}): {state}, {trial}{applied}");
+        if (proposal.Forced is { } force) text.Append(SIL.Motif.Projection.Rendering.CommandTextRenderer.ForcedText(force, indent + "  "));
     }
 
     private static string AppliedBy(IssueProposalItem proposal)

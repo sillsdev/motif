@@ -85,7 +85,9 @@ public sealed partial class AutonomousApplyGateMatrixTests
         Assert.NotNull(refusal);
         Assert.Equal("apply.trial-gate", refusal!.Code);
         Assert.Contains("Trial", refusal.Message, StringComparison.Ordinal);
-        Assert.Contains("--expect-loss", refusal.Message, StringComparison.Ordinal);
+        // A Trial still queued is waited for, so nothing about its losses is offered yet.
+        Assert.Contains(scenario == "pending-latest" ? "motif jobs wait " : "--expect-loss", refusal.Message,
+            StringComparison.Ordinal);
         Assert.Equal("proposed", proposals.Get(CanonicalId.Parse(proposalId)).Status);
         if (scenario == "unknown-hold-kind")
             Assert.Contains("could not be read", refusal.Message, StringComparison.Ordinal);

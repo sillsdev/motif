@@ -236,7 +236,7 @@ public static partial class IssueCommands
                 items[id] = new IssueProposalItem(id, record.DraftName, record.Label, StateOf(record.Status), record.Status,
                     kept is not null ? new TrialStanding(kept.Standing, kept.Reason) : released ? null : TrialStanding.Of(trial),
                     kept?.JobId ?? trial?.JobId, kept?.CompletedUtc ?? trial?.CompletedUtc, log?.By, log?.Utc, log?.Mode,
-                    kept?.Gate) { TrialFromReceipt = kept is not null };
+                    kept?.Gate) { TrialFromReceipt = kept is not null, Forced = log?.Forced };
             }
             return CommandOutcome<string>.Success("");
         });

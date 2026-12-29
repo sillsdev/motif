@@ -52,6 +52,10 @@ public sealed record IssueProposalItem(
     /// <summary>Whether the Trial fields above came from the Proposal's Receipt at Apply rather than a live Trial job.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool TrialFromReceipt { get; init; }
+
+    /// <summary>What <c>--force</c> went past at Apply; absent when the Apply was not forced.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public AppliedForce? Forced { get; init; }
 }
 
 /// <summary>One issue as a front end shows it, with its state read from its linked Proposals.</summary>

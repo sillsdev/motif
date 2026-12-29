@@ -27,12 +27,12 @@ public static class ProposalTrialReads
         var review = new ReviewReadRequest("project", request.ProposalId, request.JobId, request.ReportId, Latest: request.Latest);
         if (request.Latest)
         {
-            var latest = TrialReviewReads.ReadStored(request.ProjectPath, review, parserPath);
+            var latest = TrialReviewReads.ReadStored(request.ProjectPath, review, parserPath, asker: actor);
             return latest.Succeeded ? Answer(Compact(latest.Value!)) : Refuse(latest.Refusal!);
         }
         if (request.RefreshReport) return Refresh(request, review, actor, parserPath);
         if (request.Out is not null) return Out(request, review, actor, parserPath);
-        return Summary(request, review, parserPath, request.Limit ?? ProposalTrialRequest.DefaultLimit);
+        return Summary(request, review, actor, parserPath, request.Limit ?? ProposalTrialRequest.DefaultLimit);
     }
 
     /// <summary>The bounded summary of a Trial result already read, for a caller that holds the result and not the request.</summary>
@@ -157,7 +157,7 @@ public static class ProposalTrialReads
         // The publication and the Alerts need the same patterns and opinions.
         using var reads = TrialProjectRead.Begin();
         var produced = ProjectStoreCommand.Run<TrialReviewResult>(request.ProjectPath, ProductVersionOf(), (database, project) =>
-            TrialReviewReads.WithDroppedGrammar(new TrialReviewCommands(database, parserPath)
+            ApplyAuthorization.WithRefusedStops(TrialReviewReads.WithDroppedGrammar(new TrialReviewCommands(database, parserPath)
             {
                 Phases = phases,
                 Reads = new(() => reads.PatternsThenRelease(database, ProjectWorkspaceKey.Compute(project)),
@@ -165,7 +165,7 @@ public static class ProposalTrialReads
             }.ProduceAsync(new ReviewProduceRequest(
                 ProjectWorkspaceKey.Compute(project), request.ProposalId, review.JobId, review.ReportId, declared,
                 request.ExpectDeclaredSets, goldDoubled, capped, actor.Identity, open, request.ExpectWork,
-                lostReadings)).GetAwaiter().GetResult(), database));
+                lostReadings)).GetAwaiter().GetResult(), database), database, actor, parserPath));
         if (!produced.Succeeded) return Refuse(produced.Refusal!);
         // The refresh's own times replace the Trial's, which the saved report still holds.
         AvailableTrialResult? Timed()
@@ -201,9 +201,9 @@ public static class ProposalTrialReads
         return compact.Refusal is not null ? written : Answer(compact.Json!);
     }
 
-    private static CommandOutcome<ProposalTrialAnswer> Summary(ProposalTrialRequest request, ReviewReadRequest review, string? parserPath, int limit)
+    private static CommandOutcome<ProposalTrialAnswer> Summary(ProposalTrialRequest request, ReviewReadRequest review, Actor actor, string? parserPath, int limit)
     {
-        var read = TrialReviewReads.ReadStoredWhole(request.ProjectPath, review, parserPath);
+        var read = TrialReviewReads.ReadStoredWhole(request.ProjectPath, review, parserPath, asker: actor);
         if (!read.Succeeded) return Refuse(read.Refusal!);
         var (alerts, facts) = AlertsAndFacts(request.ProjectPath, read.Value!, limit);
         var summary = SummaryOf(read.Value!, limit, facts, alerts);
@@ -367,6 +367,7 @@ public static class ProposalTrialReads
         };
         foreach (var key in new[] { "jobStatus", "exportPath", "exportSha256", "latestWorkingSetTrial" })
             if (whole[key] is { } value) summary[key] = value.DeepClone();
+        if (((AvailableTrialResult)result).Report.StoppedUnheldLine() is { } unheld) summary["applyWillRefuse"] = unheld;
         if (facts?.ComparisonComplete is { } comparisonComplete) summary["comparisonComplete"] = comparisonComplete;
         summary["next"] = new JsonArray(
             JsonValue.Create("motif proposal trial --project <fwdata> " + pins?["proposalId"] + " --job " + pins?["trialJobId"] + " --out <file.jsonl> --select report"));

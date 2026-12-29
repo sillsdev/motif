@@ -1512,10 +1512,10 @@ public static partial class ProposalCommands
     }
 
     internal static CommandOutcome<ApplyProjection> ApplyWithinLease(ApplyRequest request, ProjectApplyLease? lease,
-        CancellationToken cancellationToken = default) =>
+        CancellationToken cancellationToken = default, bool gatesPerson = true) =>
         ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
             BuildApplyProjection(database, project, request.ProposalId, request.Actor, lease, request.Force, request.Attribution,
-                request.NoBackground, cancellationToken));
+                request.NoBackground, cancellationToken, gatesPerson));
 
     /// <summary>Lets a test give the calling flow its own loader to control the save; other flows are unaffected.</summary>
     internal static AsyncLocal<Func<FwDataProjectLoader>?> ApplyLoaderOverride { get; } = new();
@@ -1633,6 +1633,50 @@ public static partial class ProposalCommands
         return receipt with { Composers = composers };
     }
 
+    private const int ForcedReasonsKept = 10;
+    private const int ForcedReasonLimit = 1000;
+
+    // What --force went past, for the Receipt; read before the project changes, or the Trial would read as stale.
+    private static AppliedForce ForcedPast(MotifDatabase database, ProjectLocator project, CanonicalId proposal,
+        SIL.Motif.Contract.Model.Proposal envelope, ApplyAuthorizationDecision authorization,
+        AutonomousTrialGate.GateStop? gateStop)
+    {
+        var refusals = new List<Refusal?>();
+        try
+        {
+            if (!AutonomousTrialGate.ExemptOperations(project, envelope.Operations))
+                refusals.Add(PendingChangesWorkflow.CheckTrial(database, project, proposal, parserPath: null));
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            System.Diagnostics.Trace.TraceWarning("The Trial of '{0}' could not be read: {1}", proposal.Value, exception.Message);
+        }
+        refusals.Add(authorization.BuildRefusal);
+        var readiness = authorization.Readiness;
+        // One entry per hold, without the refusal's wording about an Apply that did not happen.
+        var held = gateStop is null ? []
+            : gateStop.Holds.Count == 0 ? [(gateStop.Code, Reason: gateStop.Reason)]
+            : gateStop.Holds.Select(hold => (gateStop.Code,
+                Reason: AutonomousTrialGate.Describe(hold, ForcedReasonLimit))).ToArray();
+        var reasons = refusals.OfType<Refusal>().DistinctBy(refusal => refusal.Code)
+            .Select(refusal => (refusal.Code, Reason: refusal.Message))
+            .Concat(held)
+            .Concat(readiness.Reasons.Select(reason => (
+                Code: reason == readiness.DroppedGrammarReason ? RefusalCodes.ApplyDroppedGrammar
+                    : readiness.IsRegression ? RefusalCodes.ApplyRegression : RefusalCodes.ApplyNotReady,
+                Reason: reason)))
+            .ToList();
+        if (reasons.Count > ForcedReasonsKept)
+        {
+            var left = reasons.Count - (ForcedReasonsKept - 1);
+            var code = reasons[ForcedReasonsKept - 1].Code;
+            reasons.RemoveRange(ForcedReasonsKept - 1, left);
+            reasons.Add((code, left + " more reason(s) this Receipt does not keep"));
+        }
+        return new AppliedForce(reasons
+            .Select(item => new OverriddenReason(item.Code, RefusalText.Bound(item.Reason, ForcedReasonLimit))).ToArray());
+    }
+
     /// <summary>The gating Trial's result, which Apply records before it releases the jobs.</summary>
     private static SIL.Motif.Model.Receipts.AppliedTrial? TrialAtApply(MotifDatabase database, ProjectLocator project,
         CanonicalId proposal, (string JobId, string Gate)? checkedTrial)
@@ -1706,7 +1750,9 @@ public static partial class ProposalCommands
         ProposalRepository repository,
         ProjectLocator project, string id, SIL.Motif.Contract.Model.Proposal envelope, LcmCache cache)
     {
-        if (ProposalApplier.FindAlreadyApplied(cache, envelope) is not { } receipt) return null;
+        if (ProposalApplier.FindAlreadyApplied(cache, envelope) is not { } found) return null;
+        // The Apply that saved the project recorded nothing, so whether it was forced is not known.
+        var receipt = found with { Forced = new AppliedForce([]) { NotRecorded = true } };
         try { repository.RecordAppliedReceipt(WithFirstTrial(database, project, CanonicalId.Parse(id), receipt)); }
         catch (Exception ex)
         {
@@ -1975,7 +2021,8 @@ public static partial class ProposalCommands
         string proposalJson,
         ManifestDocument manifest,
         SIL.Motif.Contract.Model.Proposal proposal,
-        out bool digestStale)
+        out bool digestStale,
+        ICollection<string>? unreadable = null)
     {
         digestStale = false;
         if (manifest.CurrentIntentDigest is not { } currentIntentDigest || manifest.Anchor is not { } boundAnchor ||
@@ -1984,7 +2031,7 @@ public static partial class ProposalCommands
 
         // Matches share the bound anchor, so they are one Dry Run in substance; bind the newest.
         return FindNewestDryRun(database, project, proposal.ProposalId.Value, currentIntentDigest, proposalJson,
-            boundAnchor, out digestStale);
+            boundAnchor, out digestStale, unreadable);
     }
 
     /// <summary>
@@ -1998,7 +2045,8 @@ public static partial class ProposalCommands
         string currentIntentDigest,
         string? proposalJson,
         SIL.Motif.Model.DryRun.BoundDryRunAnchor? boundAnchor,
-        out bool digestStale)
+        out bool digestStale,
+        ICollection<string>? unreadable = null)
     {
         digestStale = false;
         var workspaceKey = ProjectWorkspaceKey.Compute(project);
@@ -2061,7 +2109,7 @@ public static partial class ProposalCommands
                                                InvalidDataException or IOException or UnauthorizedAccessException or
                                                NotSupportedException)
             {
-                return null;
+                unreadable?.Add(header.JobId);
             }
         }
 
@@ -2386,7 +2434,7 @@ public static partial class ProposalCommands
     internal static CommandOutcome<ApplyProjection> BuildApplyProjection(
         MotifDatabase database, ProjectLocator project, string proposalId, Actor actor, ProjectApplyLease? lease,
         bool force = false, ApplyAttribution? attribution = null, bool noBackground = false,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, bool gatesPerson = true)
     {
         LcmCache? cache = null;
         var receiptRecorded = false;
@@ -2460,12 +2508,16 @@ public static partial class ProposalCommands
             var configuration = new ProjectConfigurationReader().Read(project);
             var assessments = new AssessmentRepository(database);
 
-            // Checked before loading the project, same as the anchor check above.
-            var authorization = ApplyAuthorization.Evaluate(database, project, record, envelope, manifest, actor);
+            // Checked before loading the project; an agent's gate was already judged by the admission rules above.
+            var authorization = ApplyAuthorization.Evaluate(database, project, record, envelope, manifest, actor, null, null,
+                judgeGate: gatesPerson || actor.IsAgent, gateAlreadyAdmitted: actor.IsAgent);
             if (authorization.PendingRefusal is { } authorizationRefusal)
                 return CommandOutcome<ApplyProjection>.Refused(authorizationRefusal);
             if (!force && authorization.BuildRefusal is { } buildRefusal)
                 return CommandOutcome<ApplyProjection>.Refused(buildRefusal);
+            if (authorization.GateRefusal is { } heldByGate &&
+                (!force || authorization.GateStop is { Unmeasured: true }))
+                return CommandOutcome<ApplyProjection>.Refused(heldByGate);
             var candidate = authorization.Candidate;
             var readiness = authorization.Readiness;
             // An applied Proposal's evidence is released at Apply; its repeat records nothing new, so it needs none.
@@ -2524,8 +2576,12 @@ public static partial class ProposalCommands
                     return WithWarning(recordedFromLog, ClearMarkerIfNothingOutstanding(database, repository, project, cache));
                 }
                 // Apply releases a Proposal's Trial evidence, so a repeat of its Apply has no gate Trial to read.
-                if (actor.IsAgent && record.Status != ManifestStatus.Applied &&
-                    AutonomousTrialGate.Check(database, project, record, out gateWaiver, out checkedTrial, cache) is { } liveGateRefusal)
+                Refusal? liveGateRefusal = null;
+                AutonomousTrialGate.GateStop? liveStop = null;
+                if ((actor.IsAgent || authorization.GatesApply) && record.Status != ManifestStatus.Applied)
+                    liveGateRefusal = AutonomousTrialGate.Check(database, project, record, out gateWaiver, out checkedTrial,
+                        cache, forPerson: !actor.IsAgent, onStop: stop => liveStop = stop);
+                if (liveGateRefusal is not null && (!force || liveStop is { Unmeasured: true }))
                     return CommandOutcome<ApplyProjection>.Refused(liveGateRefusal);
                 if (loadedSidecars?.Current(project.FullFwDataPath) != true) loadedSidecars = null;
                 var loadedSource = originalIdentity is null ? null : ProgressSourceIdentity.Capture(project.FullFwDataPath);
@@ -2583,6 +2639,9 @@ public static partial class ProposalCommands
                 var patternsBefore = ApplyStaleLinks.Snapshot(cache);
                 // Read before the project changes, or the Trial that admitted this Apply would read as stale.
                 var trialAtApply = record.Status == ManifestStatus.Applied ? null : TrialAtApply(database, project, canonicalId, checkedTrial);
+                var forced = force && record.Status != ManifestStatus.Applied
+                    ? ForcedPast(database, project, canonicalId, envelope, authorization,
+                        liveStop ?? authorization.GateStop) : null;
                 // The anchored Dry Run's list stays what was reviewed after the Baseline moves.
                 var reviewed = authorization.BoundDryRun ?? FindAnchoredDryRun(database, project, manifest);
                 var receipt = ProposalApplier.Apply(cache, envelope, manifest.Anchor, string.Empty, description,
@@ -2624,7 +2683,7 @@ public static partial class ProposalCommands
                         throw new IOException("Injected receipt write failure.", unchecked((int)0x80070020));
                     if (IsTestTarget(TestPoints.BusyReceiptWriteFor, project.FullFwDataPath))
                         throw new Microsoft.Data.Sqlite.SqliteException("database is locked", 5);
-                    repository.RecordAppliedReceipt(WithFirstTrial(database, project, canonicalId, WithComposers(WithRecordFiles(gateWaiver is null ? receipt : receipt with { TrialGateWaiver = gateWaiver }, envelope, cache), envelope)) with { Trial = trialAtApply });
+                    repository.RecordAppliedReceipt(WithFirstTrial(database, project, canonicalId, WithComposers(WithRecordFiles(gateWaiver is null ? receipt : receipt with { TrialGateWaiver = gateWaiver }, envelope, cache), envelope)) with { Trial = trialAtApply, Forced = forced });
                 }
                 catch (Exception ex)
                 {

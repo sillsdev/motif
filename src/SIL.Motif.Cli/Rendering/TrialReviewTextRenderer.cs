@@ -20,6 +20,7 @@ public static class TrialReviewTextRenderer
         AppliedTrialResult applied => applied.Note + "\n" +
             (applied.AppliedUtc is null ? "" : $"Applied {applied.AppliedUtc}, Receipt {applied.ReceiptId}\n") +
             (applied.Trial is not { } kept ? "" : $"Trial {kept.JobId}: {kept.Standing}, gate {kept.Gate ?? "none"}\n") +
+            (applied.Forced is not { } force ? "" : SIL.Motif.Projection.Rendering.CommandTextRenderer.ForcedText(force, "")) +
             $"Read the Receipt: motif show --project <fwdata> {applied.ProposalId}\n",
         PendingTrialResult pending => $"Trial {pending.JobId}: {pending.JobState}\n",
         TrialJobResult job => $"Trial {job.JobId}: {JobStatusJson.ToWire(job.JobStatus)}" +
@@ -60,6 +61,7 @@ public static class TrialReviewTextRenderer
             text.AppendLine("Gate: " + gate.State.Name() + (gate.Reason is null ? "" : "; " + gate.Reason));
             if (gate.ExpectedLosses.Count > 0) text.AppendLine("Expected losses: " + Capped(gate.ExpectedLosses));
             if (gate.UnexpectedLosses.Count > 0) text.AppendLine("Unexpected losses: " + Capped(gate.UnexpectedLosses));
+            if (report.StoppedUnheldLine() is { } unheld) text.AppendLine(unheld);
         }
         if (report.Affected?.MaxWords is { Limited: true } maxWords)
             text.AppendLine($"Limited Trial (max-words {maxWords.Limit}; seed {maxWords.Seed}): {maxWords.Parsed} parsed, {maxWords.NotParsed} not-parsed of {maxWords.Total}.");

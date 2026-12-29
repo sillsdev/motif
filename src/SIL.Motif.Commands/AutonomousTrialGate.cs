@@ -14,6 +14,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Projects;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Model.Receipts;
@@ -60,10 +61,107 @@ internal static class AutonomousTrialGate
     }
 
     /// <summary>Adds to a gate refusal of an Apply that asked for no Trial that asking does not lift the gate.</summary>
-    internal static Refusal ExplainNoTrial(Refusal refusal) => refusal.Code != RefusalCodes.ApplyTrialGate ? refusal :
-        new Refusal(refusal.Code, refusal.Reason, refusal.Message +
-            " --no-trial only chooses which Dry Run is applied; it does not lift this gate for an agent.",
-            refusal.Facts, refusal.ParserDiagnostic);
+    internal static Refusal ExplainNoTrial(Refusal refusal, Actor actor) => refusal.Code != RefusalCodes.ApplyTrialGate
+        ? refusal
+        : new Refusal(refusal.Code, refusal.Reason, refusal.Message +
+            " --no-trial only chooses which Dry Run is applied; it does not lift this gate" +
+            (actor.IsAgent ? " for an agent." : "."), refusal.Facts, refusal.ParserDiagnostic);
+
+    private const int HeldWordsShown = 10;
+
+    /// <summary>What a gate stopped an Apply for.</summary>
+    /// <param name="Reason">The refusal's reason, without what a person is told to do about it.</param>
+    /// <param name="Holds">The Trial's holds; empty when the gate could not judge the Trial.</param>
+    /// <param name="Unmeasured">The Trial was killed, interrupted or left cases unmeasured, so no one can force past it.</param>
+    internal sealed record GateStop(string Reason, IReadOnlyList<TrialHold> Holds, bool Unmeasured)
+    {
+        /// <summary>The refusal code the stop carries.</summary>
+        public string Code { get; } = RefusalCodes.ApplyTrialGate;
+    }
+
+    // A word that stopped at a limit was measured, so the stopped holds are not among these.
+    private static bool LeavesUnmeasured(TrialHoldKind kind) => kind is TrialHoldKind.NoBaselineParse or
+        TrialHoldKind.MaxWords or TrialHoldKind.NoMeasuredWords or TrialHoldKind.NotMeasuredCases or
+        TrialHoldKind.RunInterrupted;
+
+    private const string UnmeasuredCannotBeForced =
+        "A Trial that was killed or interrupted, or left required cases unmeasured, cannot be forced; " +
+        "a word stopped at a limit counts as measured and can be forced.";
+
+    /// <summary>How to wait for a Trial that has not ended, without cancelling it when the wait does.</summary>
+    internal static string WaitAdvice(string fwdata, string jobId) => "Wait for it with `motif jobs wait " + jobId +
+        " --project " + Queries.TrialAdvice.ProjectArg(fwdata) + " --wait-timeout-ms <ms>`, then apply again.";
+
+    // What a person is told: what is held, then both ways on and what --force does not cover.
+    private static string PersonMessage(ProjectLocator project, string id, string reason, IReadOnlyList<TrialHold>? holds,
+        bool unmeasured, string? waitFor)
+    {
+        var projectArg = Queries.TrialAdvice.ProjectArg(project.FullFwDataPath);
+        var held = holds is { Count: > 0 }
+            ? "Held: " + string.Join("; ", holds.Select(hold => Describe(hold))) + "."
+            : reason;
+        var options = (holds ?? []).Select(hold => hold.Waiver).OfType<string>().Distinct(StringComparer.Ordinal)
+            .Select(option => option + (option == "--expect-work" ? " <reason>" : " <file>")).ToArray();
+        var first = options.Length > 0
+            ? "declare what is intended with `motif proposal trial --project " + projectArg + " " + id +
+              " --refresh-report " + string.Join(" ", options) + "` (or change the Proposal and run a fresh Trial)"
+            : holds is { Count: > 0 }
+                ? "put it right (" + string.Join(" ", holds.Select(hold => hold.Remedy).Distinct(StringComparer.Ordinal)) + ")"
+                : "put that right and apply again";
+        var start = "Proposal " + id + " is held by this project's gate, so nothing was applied. " + held;
+        if (waitFor is not null)
+            return start + " " + waitFor + " --force does not pass this. " + UnmeasuredCannotBeForced;
+        if (unmeasured)
+            return start + " Run a complete Trial (`" + Queries.TrialAdvice.Command(project.FullFwDataPath, id) +
+                "`), then apply again. --force does not pass this. " + UnmeasuredCannotBeForced;
+        return start + " Either " + first + ", or apply it anyway with `motif apply --proposal " + id + " --project " +
+            projectArg + " --force`, which the Receipt records. --force does not cover removing an object the Dry Run " +
+            "did not list, a missing Dry Run, a Trial limited by --max-words, or a Correction no person has recorded. " +
+            UnmeasuredCannotBeForced;
+    }
+
+    /// <summary>One hold in plain words: its count, what it is, and as many of its first words as fit in <paramref name="limit"/>.</summary>
+    internal static string Describe(TrialHold hold, int limit = int.MaxValue)
+    {
+        var what = hold.Kind switch
+        {
+            TrialHoldKind.LostWords => "word(s) would lose their analysis or a confirmed reading",
+            TrialHoldKind.UnnamedLostWords => "word(s) would lose their analysis, not named by this report",
+            TrialHoldKind.NoCorpusWords => "no corpus words to measure",
+            TrialHoldKind.NoBaselineParse => "word(s) have no Baseline parse",
+            TrialHoldKind.MaxWords => "word(s) were left out by --max-words",
+            TrialHoldKind.NoMeasuredWords => "no words were measured",
+            TrialHoldKind.NotMeasuredCases => "case(s) were not measured",
+            TrialHoldKind.RunInterrupted => "interruption(s) left the measurement incomplete",
+            TrialHoldKind.ChangedCanaryWords => "canary word(s) changed",
+            TrialHoldKind.StoppedWords => "word(s) were stopped before they finished",
+            TrialHoldKind.StoppedCases => "case(s) were stopped before they finished",
+            TrialHoldKind.UncomparableCanaryWords => "canary word(s) could not be compared",
+            TrialHoldKind.HeldWords => "approved word(s) gain a second reading",
+            TrialHoldKind.DoubledWords => "word(s) gain a second reading",
+            TrialHoldKind.UnidentifiedReading => "reading(s) could not be identified",
+            TrialHoldKind.GatePolicy => "gate policy finding(s)",
+            TrialHoldKind.UnjudgedOpenWords => "word(s) without a reading were not judged",
+            TrialHoldKind.OpenWords => "approved or gold word(s) have no reading",
+            TrialHoldKind.ParserWork => "rise in parser work above the limit",
+            TrialHoldKind.DroppedGrammar => "finding(s) of grammar the parser dropped",
+            TrialHoldKind.UncheckedGrammar => "dropped grammar was not checked",
+            TrialHoldKind.LostGoldReadings => "gold word(s) lose a reading",
+            _ => "other hold(s)",
+        };
+        var words = hold.Words.Take(HeldWordsShown).ToList();
+        string Text()
+        {
+            var text = (hold.Count > 0 ? hold.Count + " " : "") + what;
+            if (hold.Words.Count == 0) return text;
+            var more = hold.Count - words.Count;
+            return words.Count == 0 ? text + ": " + more + " too long to list here"
+                : text + ": " + string.Join(", ", words) + (more > 0 ? " and " + more + " more" : "");
+        }
+        // Words are dropped whole and counted, so a bound never cuts the list in silence.
+        while (words.Count > 0 && Text().Length > limit) words.RemoveAt(words.Count - 1);
+        return Text();
+    }
 
     /// <summary>Whether the loaded live project still has the semantic state a Baseline recorded.</summary>
     internal static bool LiveMatchesBaseline(LcmCache live, SIL.Motif.Contract.Baselines.BaselineToken baseline) =>
@@ -154,21 +252,29 @@ internal static class AutonomousTrialGate
     /// the lost words that a declared expected loss excused and the report they were judged in, for the Apply to record.
     /// </summary>
     internal static Refusal? Check(MotifDatabase database, ProjectLocator project, ProposalRecord proposal,
-        out TrialGateWaiver? waived, LcmCache? live = null) =>
-        Check(database, project, proposal, out waived, out _, live);
+        out TrialGateWaiver? waived, LcmCache? live = null, bool forPerson = false, Action<GateStop>? onStop = null) =>
+        Check(database, project, proposal, out waived, out _, live, forPerson, onStop);
 
     /// <summary>
-    /// Same as <see cref="Check(MotifDatabase, ProjectLocator, ProposalRecord, out TrialGateWaiver?, LcmCache?)"/>, also
+    /// Same as <see cref="Check(MotifDatabase, ProjectLocator, ProposalRecord, out TrialGateWaiver?, LcmCache?, bool, Action{GateStop}?)"/>, also
     /// returning the exact Trial job id and gate verdict that admitted the Apply so the Receipt records that Trial.
     /// </summary>
     internal static Refusal? Check(MotifDatabase database, ProjectLocator project, ProposalRecord proposal,
-        out TrialGateWaiver? waived, out (string JobId, string Gate)? checkedTrial, LcmCache? live = null)
+        out TrialGateWaiver? waived, out (string JobId, string Gate)? checkedTrial, LcmCache? live = null,
+        bool forPerson = false, Action<GateStop>? onStop = null)
     {
         waived = null;
         checkedTrial = null;
         var key = ProjectWorkspaceKey.Compute(project);
         string? jobId = null, declaredSets = null;
-        Refusal Refuse(string reason, bool remedyGiven = false) => new(RefusalCodes.ApplyTrialGate, FailureReason.Refused,
+        var unmeasured = false;
+        string? waitFor = null;
+        Refusal Refuse(string reason, bool remedyGiven = false, IReadOnlyList<TrialHold>? holds = null)
+        {
+            onStop?.Invoke(new GateStop(reason, holds ?? [], unmeasured));
+            return new Refusal(
+            RefusalCodes.ApplyTrialGate, FailureReason.Refused,
+            forPerson ? PersonMessage(project, proposal.ProposalId.Value, reason, holds, unmeasured, waitFor) :
             "Autonomous Apply requires the newest gating Trial of this Proposal revision and project state to have a green gate. " +
             reason + (declaredSets is null ? "" : " The Trial gated declared sets " + declaredSets + ".") +
             (remedyGiven ? "" :
@@ -177,6 +283,7 @@ internal static class AutonomousTrialGate
                 "which rebuilds the gate from the retained evidence without a new parse and excuses only what is named. " +
                 "Otherwise change the Proposal and run a fresh Trial."),
             new Dictionary<string, string> { ["proposalId"] = proposal.ProposalId.Value, ["jobId"] = jobId ?? "" });
+        }
         try
         {
             if (ExemptProposal(project, proposal)) return null;
@@ -204,16 +311,27 @@ internal static class AutonomousTrialGate
             if (Trials.SelectGateJob(database, key, proposal.ProposalId.Value) is { } job)
             {
                 jobId = job.JobId;
-                if (job.Status != JobStatus.Completed)
-                    return Refuse("The newest Trial is " + JobStatusJson.ToWire(job.Status) + ".");
+                unmeasured = job.Status != JobStatus.Completed;
+                if (unmeasured)
+                {
+                    var status = "The newest Trial is " + JobStatusJson.ToWire(job.Status) + ".";
+                    if (job.Status is not (JobStatus.Queued or JobStatus.Running)) return Refuse(status);
+                    waitFor = WaitAdvice(project.FullFwDataPath, job.JobId);
+                    return Refuse(status + " " + waitFor, remedyGiven: true);
+                }
                 var read = new TrialReviewCommands(database).Read(new ReviewReadRequest(key, proposal.ProposalId.Value, JobId: job.JobId));
                 if (!read.Succeeded || read.Value is not AvailableTrialResult { Gate: { } gate } available)
                     return Refuse("The newest Trial has no retained gate verdict; older evidence cannot authorize this Apply.");
                 declaredSets = available.Report.DeclaredGate?.DeclaredSets.Summary();
+                // Read before the freshness checks, so a stale Trial that measured too little cannot be forced either.
+                unmeasured = gate.Holds?.Any(hold => LeavesUnmeasured(hold.Kind)) == true;
                 // An unreadable parser is left to freshness below, whose refusal says which path failed.
                 if (!available.Report.Freshness.Reasons.Contains("parser-unavailable") &&
                     TrialBuildCheck.RefuseJob(database, project.FullFwDataPath, proposal.ProposalId.Value, job.JobId) is { } differs)
+                {
+                    onStop?.Invoke(new GateStop(differs.Message, gate.Holds ?? [], unmeasured));
                     return differs;
+                }
                 if (available.Report.Pins.IntentDigest != proposal.IntentDigest ||
                     available.Report.Freshness.Relation != FreshnessRelation.Current)
                     return Refuse(NotCurrentReason(job, available.Report.Pins.IntentDigest != proposal.IntentDigest,
@@ -238,7 +356,7 @@ internal static class AutonomousTrialGate
                     available.Report.LaterDeclarations is { Count: > 0 })) waived = WaiverOf(available.Report, gate);
                 if (gate.State != TrialGateState.Green)
                     return Refuse("The newest Trial's gate is " + gate.State.Name() + ": " + (gate.Reason ?? "Read the Trial report."),
-                        TrialGateEvaluation.ReasonGivesItsRemedy(gate));
+                        TrialGateEvaluation.ReasonGivesItsRemedy(gate), gate.Holds);
                 checkedTrial = (job.JobId, gate.State.Name());
                 return null;
             }

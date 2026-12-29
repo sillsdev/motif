@@ -16,6 +16,7 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Host.Analysis;
 using SIL.Motif.Host.Assess;
+using SIL.Motif.Host.Config;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host;
@@ -90,7 +91,7 @@ public static class PendingChangesWorkflow
             request.LockWait),
             cancellationToken, null, null);
         return request.NoTrial && outcome.Refusal is { } refused
-            ? CommandOutcome<ApplyPendingResult>.Refused(AutonomousTrialGate.ExplainNoTrial(refused))
+            ? CommandOutcome<ApplyPendingResult>.Refused(AutonomousTrialGate.ExplainNoTrial(refused, request.Actor))
             : outcome;
     }
 
@@ -198,9 +199,9 @@ public static class PendingChangesWorkflow
         {
             var retry = ApplyLeased(new ApplyRequest(target.ProjectPath, version,
                 identity.ProposalId, target.Actor, target.Force, target.Attribution, target.NoBackground), lease,
-                cancellationToken);
+                cancellationToken, target.DryRun != DryRunSource.Fresh);
             return retry.Succeeded
-                ? CommandOutcome<ApplyPendingResult>.Success(ApplyPendingResult.AppliedWith(retry.Value!, identity.Summary!))
+                ? CommandOutcome<ApplyPendingResult>.Success(ApplyPendingResult.AppliedWith(retry.Value!, Summarize(target, identity.Summary!)))
                 : CommandOutcome<ApplyPendingResult>.Refused(retry.Refusal!);
         }
 
@@ -243,20 +244,31 @@ public static class PendingChangesWorkflow
         if (unbound is not null) return ReopenAfterRefusal(target.ProjectPath, identity, unbound);
 
         var applied = ApplyLeased(new ApplyRequest(target.ProjectPath, version, proposalId, target.Actor, target.Force,
-            target.Attribution, target.NoBackground), lease, cancellationToken);
+            target.Attribution, target.NoBackground), lease, cancellationToken, target.DryRun != DryRunSource.Fresh);
         if (applied.Succeeded)
             return CommandOutcome<ApplyPendingResult>.Success(ApplyPendingResult.AppliedWith(applied.Value!,
-                identity.Summary!));
+                Summarize(target, identity.Summary!)));
         if (applied.Refusal?.Code == "apply.reconciliation-needed")
             return CommandOutcome<ApplyPendingResult>.Refused(applied.Refusal!);
         return ReopenAfterRefusal(target.ProjectPath, identity, applied.Refusal!);
     }
 
+    // A person's apply --all-pending has no Trial, so where a gate is declared the answer says none was judged.
+    private static string Summarize(ApplyTarget target, string summary)
+    {
+        if (target.DryRun != DryRunSource.Fresh || target.Actor.IsAgent) return summary;
+        var path = SIL.Motif.Host.MachineScope.FullPath(target.ProjectPath);
+        var project = new ProjectLocator(path, Path.GetFileNameWithoutExtension(path));
+        return new ProjectConfigurationReader().Read(project).GateWordSets is null
+            ? summary
+            : summary + " " + ApplyAuthorizationWords.NoGateJudged;
+    }
+
     // A store handle used after it closed is a Motif defect; the caller gets the CLI's unexpected-error refusal.
     private static CommandOutcome<ApplyProjection> ApplyLeased(ApplyRequest request, ProjectApplyLease? lease,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool gatesPerson)
     {
-        try { return ProposalCommands.ApplyWithinLease(request, lease, cancellationToken); }
+        try { return ProposalCommands.ApplyWithinLease(request, lease, cancellationToken, gatesPerson); }
         catch (ObjectDisposedException ex)
         {
             return CommandOutcome<ApplyProjection>.Refused(new Refusal(HostRefusalCodes.CliUnexpected,
@@ -379,6 +391,10 @@ public static class PendingChangesWorkflow
 
     private static Refusal? CheckTrial(TrialRecord? trial, string projectPath, string proposalId, string? parserPath = null)
     {
+        if (trial is { Status: JobStatus.Queued or JobStatus.Running })
+            return new Refusal("apply.trial-missing", FailureReason.Refused,
+                "The newest Trial of this Proposal is " + JobStatusJson.ToWire(trial.Status) + ". " +
+                AutonomousTrialGate.WaitAdvice(projectPath, trial.JobId));
         if (trial is null || trial.Status != JobStatus.Completed) return TrialMissing(projectPath, proposalId);
         if (trial.Freshness == TrialFreshness.ContentUnreadable)
             return Trials.ContentUnreadableRefusal(projectPath, proposalId);

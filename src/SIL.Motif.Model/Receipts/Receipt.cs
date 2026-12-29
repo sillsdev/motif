@@ -116,6 +116,11 @@ public sealed record Receipt(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public AppliedTrial? Trial { get; init; }
 
+    /// <summary>What <c>--force</c> went past; null when the Apply was not forced, and on an older Receipt.</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("forced")]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SIL.Motif.Contract.Responses.AppliedForce? Forced { get; init; }
+
     /// <summary>How the Proposal was applied: <c>person</c>, <c>autonomous</c>, or <c>unknown</c> for legacy entries without a mode.</summary>
     public string Mode => AppliedLogEntry.Mode;
 
