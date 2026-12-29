@@ -1474,6 +1474,7 @@ try
                 using var slotWait = SIL.Motif.Host.PanGloss.PanGlossSlotWait.Begin("trial before-assess", trialProject,
                     trialParsed.HasOption("wait-timeout-ms") ? trialWaitTimeout : null);
                 var keptWords = InCommandJobs.CountWordsKeptFrom(trialProject);
+                using var sharedLoad = InCommandJobs.ShareBaselineLoad();
                 var queued = InCommandJobs.Trial(
                     new EnqueueTrialRequest(
                         trialProject, CliProductVersion(), trialProposalId, trialParsed.GetValue("scope"))

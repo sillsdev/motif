@@ -4,8 +4,12 @@ using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Projects;
+using SIL.Motif.Commands.Review;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.Installation;
+using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Jobs;
@@ -155,6 +159,83 @@ public sealed partial class PendingTrialArgvTests
         var discarded = ProposalCommands.DiscardDraft(new DiscardDraftRequest(path, MotifProductVersion.CurrentText,
             PendingChanges.DraftName), TestActors.Person);
         Assert.True(discarded.Succeeded, discarded.Refusal?.Message);
+    }
+
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 2)]
+    public void AProjectSavedWhileItsTrialRunsIsNoticedByTheAnswer(bool savedDuringTheRun, int expectedLoads)
+    {
+        var (path, root, draftId) = shared.RestorePending(pristine);
+        var loads = 0;
+        TimeSpan? patience = null;
+        using var sharedLoad = InCommandJobs.ShareBaselineLoad();
+
+        var outcome = InCommandJobs.Trial(
+            new EnqueueTrialRequest(path, MotifProductVersion.CurrentText, draftId),
+            new InCommandRun(root, shared.PrepareParser()), BaselineMode.BestEffort, CancellationToken.None,
+            onQueued: _ =>
+            {
+                patience = PanGlossSlotWait.Patience;
+                // The Trial is frozen and has not parsed: a save here changes the file and nothing it measures.
+                if (savedDuringTheRun) File.AppendAllText(path, "\n");
+            });
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Equal(PanGlossSlotWait.JobPatience, patience);
+
+        BaselineReadCache.LoadedForTests.Value = () => loads++;
+        try
+        {
+            var read = TrialReviewReads.ReadJobAfterWait(path, MotifProductVersion.CurrentText, draftId,
+                outcome.Value!.Job.JobId, TimeSpan.FromMinutes(1), withAlerts: true);
+
+            Assert.IsType<AvailableTrialResult>(read.Value);
+            Assert.Equal(expectedLoads, loads);
+        }
+        finally { BaselineReadCache.LoadedForTests.Value = null; }
+    }
+
+    [Fact]
+    public async Task AHardKilledTrialKeepsItsFinishedWordsAndLeavesNoLock()
+    {
+        var (path, root, draftId) = shared.RestorePending(pristine);
+        var parser = shared.PrepareParser();
+        var release = Path.Combine(root, "release");
+        var wordsLog = Path.Combine(root, "killed-words.log");
+        var list = Path.Combine(root, "more-words.txt");
+        File.WriteAllText(list, "zzz-one\nzzz-two\n");
+        var added = CliInProcess.Run(root, parser, true, "source", "add", "more", "--name", "More", "--kind",
+            "word-list", "--path", list, "--project", path, "--apply", "--json");
+        Assert.True(added.ExitCode == 0, added.Error + added.Output);
+        var plain = new { batchWordsLogPath = wordsLog, analysesWithRowsAsInPanGloss1823 = true };
+        FakeParser.BehaveInPhasesBesideExecutable(parser, "batch", plain, new
+        {
+            batchWordsLogPath = wordsLog, streamProgress = true, holdEachWordUntil = release,
+            analysesWithRowsAsInPanGloss1823 = true,
+        }, plain);
+        var keptWords = InCommandJobs.CountWordsKeptFrom(path);
+        using var child = InterruptibleCli.Start(CliProcess.CreateStartInfo(root, parser, true,
+            "trial", "--project", path, draftId, "--scope", "all", "--json"));
+        await Wait.UntilAsync(() => child.HasExited || BatchLines(wordsLog).Length > 1,
+            "the Trial to start its After side", TimeSpan.FromMinutes(5));
+        File.WriteAllText(release + ".0", string.Empty);
+        // A running parse is checkpointed every half minute.
+        await Wait.UntilAsync(() => child.HasExited || keptWords() == 1,
+            "the finished word to be kept", TimeSpan.FromMinutes(5));
+        Assert.False(child.HasExited, child.ReadStderr());
+        var held = BatchLines(wordsLog)[^1].Trim().Split(',');
+
+        child.Stop();
+        await child.WaitForExitAsync();
+        var again = CliInProcess.Run(root, parser, true, "trial", "--project", path, draftId, "--scope", "all",
+            "--json");
+
+        Assert.True(again.ExitCode == 0, again.Error + again.Output);
+        Assert.Equal(JobStatus.Completed, StoredJob(path, JobCommands.TrialKind).Status);
+        var resent = BatchLines(wordsLog)[^1].Trim().Split(',');
+        Assert.Equal(held.Length - 1, resent.Length);
+        using var update = MotifUpdateGate.TryAcquireForUpdate();
+        Assert.NotNull(update);
     }
 
     [Fact]

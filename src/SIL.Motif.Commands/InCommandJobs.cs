@@ -6,6 +6,7 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.Installation;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
@@ -53,11 +54,19 @@ public static class InCommandJobs
         // Held until the job ends: both sides run the installed parser an update replaces.
         using var update = MotifUpdateGate.TryAcquire();
         if (update is null) return UpdateInProgress<TrialEnqueued>("Trial");
+        // Both sides of a command's own Trial wait for the parser as long as a job does.
+        using var patience = PanGlossSlotWait.Waiter == PanGlossWaiter.Command ? PanGlossSlotWait.WaitAsJob() : null;
         return Run<TrialEnqueued>(request.FwDataPath, request.ProductVersion, run,
             claim => TrialWorkflow.Enqueue(request with { Claim = claim, NoBackground = true }, run.Root,
                 run.ParserPath!, mode, cancellationToken, onProgress: onProgress),
             onQueued, cancellationToken);
     }
+
+    /// <summary>
+    /// Shares one Baseline load between a job's report and the answer its command gives, until disposed. Only the load
+    /// is shared: whether the saved project is still that Baseline is decided by the answer's own read, after the job.
+    /// </summary>
+    public static IDisposable ShareBaselineLoad() => BaselineReadScope.Begin();
 
     /// <summary>
     /// Starts counting the finished words kept for a rerun. The answer it returns is how many words have been
@@ -145,6 +154,8 @@ public static class InCommandJobs
             if (!created.Succeeded) return created;
             onCreated?.Invoke(created.Value!);
             if (claim.Claimed is not { } claimed) return created;
+            // Nothing loaded while queuing is held through the parse.
+            BaselineReadScope.ReleaseActiveCache();
             var ran = ProjectStoreCommand.Run(fwDataPath, productVersion, (database, located) =>
             {
                 Execute(database, located, run, claim, claimed, execution, cancellationToken);
