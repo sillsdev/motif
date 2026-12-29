@@ -18,7 +18,6 @@ public sealed class ReopenedRenderTests
         var result = CommandTextRenderer.Render(outcome, asJson: false);
 
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal(ProposalCommandRenderer.Render(outcome, asJson: false).Output, result.Output);
         Assert.Contains("Reopened Proposal proposal/abc for editing as draft 'review/proposal/abc'.",
             result.Output, StringComparison.Ordinal);
         Assert.Contains("currentIntentDigest: sha256:deadbeef", result.Output, StringComparison.Ordinal);

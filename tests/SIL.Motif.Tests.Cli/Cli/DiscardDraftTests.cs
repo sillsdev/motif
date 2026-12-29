@@ -160,8 +160,8 @@ public sealed class DiscardDraftTests : IDisposable
         var shownAfter = ShowProposal(Project, ProductVersion, proposalId);
         Assert.True(shownAfter.Succeeded);
         Assert.Equal(
-            ProposalCommandRenderer.Render(shownBefore, asJson: false).Output,
-            ProposalCommandRenderer.Render(shownAfter, asJson: false).Output);
+            CommandTextRenderer.Render(shownBefore, asJson: false).Output,
+            CommandTextRenderer.Render(shownAfter, asJson: false).Output);
     }
 
     /// <summary>Drives the real executable, since this is a new verb on the published argv surface.</summary>

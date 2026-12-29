@@ -17,7 +17,7 @@ public sealed class ComposedOperationsRenderingTests
             new OperationSummary("op-name", "lists/cmPossibility/setName"),
         ], 2);
 
-        var output = ProposalCommandRenderer.Render(CommandOutcome<ComposedOperationsResponse>.Success(response),
+        var output = CommandTextRenderer.Render(CommandOutcome<ComposedOperationsResponse>.Success(response),
             asJson: false).Output;
 
         Assert.Contains("op-create  (lists/cmPossibilityList/createPossibilities) creates new-category", output,
@@ -36,7 +36,7 @@ public sealed class ComposedOperationsRenderingTests
             CreatedObjects = [new CreatedObject("new-category", "lists/cmPossibilityList/createPossibilities")],
         };
 
-        var output = ProposalCommandRenderer.Render(CommandOutcome<ComposedOperationsResponse>.Success(response),
+        var output = CommandTextRenderer.Render(CommandOutcome<ComposedOperationsResponse>.Success(response),
             asJson: true).Output;
         using var json = JsonDocument.Parse(output);
         var created = Assert.Single(json.RootElement.GetProperty("createdObjects").EnumerateArray());
@@ -51,7 +51,7 @@ public sealed class ComposedOperationsRenderingTests
         var response = new ComposedOperationsResponse("d", "AuthorLexicalEntry", [new OperationSummary("op", "k")], 1,
             [new ComposedRelatedObject("derivation", "adj-id", "Adjective -> Noun")]);
 
-        var output = ProposalCommandRenderer.Render(CommandOutcome<ComposedOperationsResponse>.Success(response),
+        var output = CommandTextRenderer.Render(CommandOutcome<ComposedOperationsResponse>.Success(response),
             asJson: false).Output;
 
         Assert.Contains("Derivation: Adjective -> Noun", output, StringComparison.Ordinal);

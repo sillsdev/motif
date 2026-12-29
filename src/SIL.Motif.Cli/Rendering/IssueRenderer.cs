@@ -98,7 +98,7 @@ internal static class IssueRenderer
             {
                 null => "tried, result not kept",
                 { Kind: TrialStandingKind.NotTried } when applying => "none recorded",
-                var standing => CommandTextRenderer.TrialStandingText(standing),
+                var standing => AssessmentTextRenderer.TrialStandingText(standing),
             }) +
             (proposal.TrialGate is { } gate ? $", gate {gate}" : "") +
             (proposal.TrialCompletedUtc is { } finished ? $", finished {Minute(finished)}" : "");

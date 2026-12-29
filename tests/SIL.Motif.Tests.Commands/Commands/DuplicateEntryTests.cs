@@ -229,8 +229,8 @@ public sealed class DuplicateEntryTests(PristineProjectFixture pristine)
         Assert.True(Compose(grammar.Path, "a", Affix(grammar, "inflectional")).Succeeded);
         var near = Compose(grammar.Path, "b", Affix(grammar, "unclassified"));
 
-        var text = ProposalCommandRenderer.Render(near, asJson: false).Output;
-        var json = ProposalCommandRenderer.Render(near, asJson: true).Output;
+        var text = CommandTextRenderer.Render(near, asJson: false).Output;
+        var json = CommandTextRenderer.Render(near, asJson: true).Output;
 
         Assert.Contains("Advisory " + ComposeAdvisoryCodes.NearDuplicateEntry, text);
         Assert.Contains("differs in kind", text);

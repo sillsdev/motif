@@ -15,7 +15,19 @@ namespace SIL.Motif.Tests.Cli;
 [Trait("MotifTestLevel", "Unit")]
 public sealed class CommandResponseTextRenderingCoverageTests
 {
-    private static readonly Type[] Renderers = [typeof(CommandTextRenderer), typeof(ProposalCommandRenderer)];
+    [Fact]
+    public void OnlyCommandTextRendererExposesAGenericCommandOutcomeRenderer()
+    {
+        var genericRenderers = typeof(CommandTextRenderer).Assembly.GetTypes()
+            .Where(type => type.Namespace == typeof(CommandTextRenderer).Namespace && type.IsPublic)
+            .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Static)
+                .Where(method => method.Name == nameof(CommandTextRenderer.Render) && method.IsGenericMethodDefinition)
+                .Select(_ => type))
+            .Distinct()
+            .ToArray();
+
+        Assert.Equal([typeof(CommandTextRenderer)], genericRenderers);
+    }
 
     [Fact]
     public void UnknownAbstractResponseTypesFailInsteadOfBeingTreatedAsConcrete()
@@ -39,7 +51,7 @@ public sealed class CommandResponseTextRenderingCoverageTests
         Assert.All(responseTypes, responseType => Assert.False(responseType.IsAbstract || responseType.IsInterface));
 
         var missing = responseTypes
-            .Where(responseType => !Renderers.Any(renderer => HasTextRenderer(renderer, responseType)))
+            .Where(responseType => !HasTextRenderer(typeof(CommandTextRenderer), responseType))
             .Select(responseType => responseType.Name)
             .OrderBy(name => name, StringComparer.Ordinal)
             .ToArray();

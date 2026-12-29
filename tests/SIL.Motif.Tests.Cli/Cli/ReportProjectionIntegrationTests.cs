@@ -155,8 +155,8 @@ public sealed class ReportProjectionIntegrationTests
         Assert.True(showJson.Succeeded);
         Assert.Contains(showJson.Value!.Operations, operation => operation.Target == canonicalId.Value);
         FigureAudit.AssertEveryTextFigureAppearsInJson(
-            ProposalCommandRenderer.Render(showText, asJson: false).Output,
-            ProposalCommandRenderer.Render(showJson, asJson: true).Output);
+            CommandTextRenderer.Render(showText, asJson: false).Output,
+            CommandTextRenderer.Render(showJson, asJson: true).Output);
 
         // Dry Run is a job; the helper drains it and returns the typed result.
         var dryRunText = DryRunJobRunner.Run(_fwDataPath, ProductVersion, proposalId);

@@ -1390,11 +1390,11 @@ public sealed class ProposalWorkflowTests : IDisposable
         Assert.True(Assert.Single(sameReadingOpinion.Value!.Changes).Analyses[1].Touched);
         Assert.False(sameReadingOpinion.Value.Changes[0].Analyses[0].Touched);
         Assert.NotEqual(candidateChange.Value.Revision, sameReadingOpinion.Value.Revision);
-        var replacementJson = JsonNode.Parse(SIL.Motif.Cli.Rendering.ProposalCommandRenderer
+        var replacementJson = JsonNode.Parse(SIL.Motif.Cli.Rendering.CommandTextRenderer
             .Render(sameReadingOpinion, asJson: true).Output)!;
         Assert.Equal(candidateChange.Value.Changes[0].ChangeId,
             replacementJson["replacedChangeId"]?.GetValue<string>());
-        Assert.Contains("Replaced pending change", SIL.Motif.Cli.Rendering.ProposalCommandRenderer
+        Assert.Contains("Replaced pending change", SIL.Motif.Cli.Rendering.CommandTextRenderer
             .Render(sameReadingOpinion, asJson: false).Output);
         var bulk = PendingChanges.Put(new PutPendingChangeRequest(_fwDataPath, ProductVersion,
             sameReadingOpinion.Value.Revision, new ChangeIntent(CanonicalId.Mint().Value, "add-candidate",
@@ -1403,7 +1403,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         Assert.Equal(sameReadingOpinion.Value.Revision, bulk.Value!.Revision);
         Assert.Equal("approve", Assert.Single(bulk.Value.Changes).Kind);
         Assert.Equal(word, bulk.Value.SkippedWord);
-        Assert.Contains("Skipped", SIL.Motif.Cli.Rendering.ProposalCommandRenderer
+        Assert.Contains("Skipped", SIL.Motif.Cli.Rendering.CommandTextRenderer
             .Render(bulk, asJson: false).Output);
         var returned = PendingChanges.Put(new PutPendingChangeRequest(_fwDataPath, ProductVersion,
             bulk.Value.Revision, new ChangeIntent(CanonicalId.Mint().Value, "candidate",
@@ -1414,11 +1414,11 @@ public sealed class ProposalWorkflowTests : IDisposable
         Assert.NotEqual(bulk.Value.Revision, returned.Value.Revision);
         Assert.Equal(sameReadingOpinion.Value.Changes[0].ChangeId, returned.Value.CancelledChangeId);
         Assert.Null(returned.Value.ReplacedChangeId);
-        var cancellationJson = JsonNode.Parse(SIL.Motif.Cli.Rendering.ProposalCommandRenderer
+        var cancellationJson = JsonNode.Parse(SIL.Motif.Cli.Rendering.CommandTextRenderer
             .Render(returned, asJson: true).Output)!;
         Assert.Equal(returned.Value.CancelledChangeId,
             cancellationJson["cancelledChangeId"]?.GetValue<string>());
-        Assert.Contains("Cancelled pending change", SIL.Motif.Cli.Rendering.ProposalCommandRenderer
+        Assert.Contains("Cancelled pending change", SIL.Motif.Cli.Rendering.CommandTextRenderer
             .Render(returned, asJson: false).Output);
         var afterReturn = returned.Value;
         foreach (var kind in new[] { "reject", "add-candidate" })
