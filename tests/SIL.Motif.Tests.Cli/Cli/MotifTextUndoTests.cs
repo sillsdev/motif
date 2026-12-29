@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Requests;
