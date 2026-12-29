@@ -498,12 +498,16 @@ public sealed class MachinePanGlossQueue : IDisposable
                 {
                     var taken = acquired.Select(index => owners[index]).ToArray();
                     foreach (var unused in owners.Except(taken)) unused.Dispose();
+                    // A both-slot run always records on slot 0, where readers look for it, even if slot 1 opened first.
+                    var leaseSlot = acquired.Min();
                     var lease = new MachineSlotLease(taken, acquired, jobId,
                         lane.JobClass == PanGlossJobClass.Batch ? released => _slotOwnership.TryRemove(released, out _) : null)
-                        { HolderPath = lane.HolderPaths[acquired[0]] };
+                        { HolderPath = lane.HolderPaths[leaseSlot] };
                     if (lane.JobClass == PanGlossJobClass.Batch)
                         foreach (var index in acquired) _slotOwnership[index] = jobId;
                     PanGlossSlotHolder.Record(lease.HolderPath, scope?.Purpose ?? jobId, scope?.ProjectPath ?? "");
+                    if (recorded is { } previous && previous != leaseSlot)
+                        PanGlossSlotHolder.Delete(lane.HolderPaths[previous], Environment.ProcessId, text => NotifyWarning(text, output));
                     recorded = null;
                     transferred = true;
                     if (waitReported)
