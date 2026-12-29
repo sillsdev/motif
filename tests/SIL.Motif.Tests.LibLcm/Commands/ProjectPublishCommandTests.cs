@@ -187,7 +187,7 @@ public sealed class ProjectPublishCommandTests : IDisposable
 
         var refusal = Refused();
 
-        Assert.Contains(path ? "a home folder path" : "this machine's name", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains(path ? "a home folder path" : "as a word, which is this machine's name", refusal.Message, StringComparison.Ordinal);
         Assert.False(Directory.Exists(Path.GetDirectoryName(Copy)!));
     }
 
@@ -197,11 +197,57 @@ public sealed class ProjectPublishCommandTests : IDisposable
     [InlineData(@"D:\Users\zzme\a.wav")]
     [InlineData(@"\\zzserver\Users\zzme\a.wav")]
     [InlineData("/HOME/zzme/a.wav")]
+    [InlineData("/export/home/zzme/a.wav")]
+    [InlineData(@"\Users\zzme\a.wav")]
+    [InlineData(@"D:\home\zzme\a.wav")]
+    [InlineData("file:///C%3A/Users/zzme/a.wav")]
     public void AHomeFolderPathInAnySpellingIsRefused(string path)
     {
         AddPersonRecord(path);
 
         Assert.Contains("field Title of RnGenericRec record", Refused().Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("zz:/{0}/{1}/a.wav")]
+    [InlineData(@"see zz\{0}\{1}")]
+    [InlineData("zz%2F{0}%2F{1}%2Fa.wav")]
+    public void ThisUsersOwnFolderIsRefusedAfterAnyPrefix(string spelling)
+    {
+        var parts = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+            .Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries).TakeLast(2).ToArray();
+        AddPersonRecord(string.Format(spelling, parts[0].ToUpperInvariant(), parts[^1]));
+
+        Assert.Contains("holds a home folder path", Refused().Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("and/or /users/ guide")]
+    [InlineData("https://example.org/users/zzme")]
+    [InlineData("docs/home/zzpage")]
+    public void WordsAboutUsersAreNoHomeFolder(string words)
+    {
+        AddPersonRecord(words);
+
+        Publish();
+    }
+
+    [Fact]
+    public void AMediaLinkIntoAHomeFolderSaysWhatToDo()
+    {
+        Edit((cache, _) =>
+        {
+            var folder = cache.ServiceLocator.GetInstance<ICmFolderFactory>().Create();
+            cache.LangProject.PicturesOC.Add(folder);
+            var file = cache.ServiceLocator.GetInstance<ICmFileFactory>().Create();
+            folder.FilesOC.Add(file);
+            file.InternalPath = "/home/zzme/zzpicture.png";
+        });
+
+        var message = Refused().Message;
+
+        Assert.Contains("field InternalPath of CmFile record", message, StringComparison.Ordinal);
+        Assert.Contains("remove the link", message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -235,7 +281,10 @@ public sealed class ProjectPublishCommandTests : IDisposable
 
         Assert.Contains(warnings["person"].Places, place => place.EndsWith("zzresearcher", StringComparison.Ordinal));
         Assert.Equal(1, warnings["link-to-left-out-issue"].Count);
-        Assert.Contains(warnings["linked-files-folder"].Places, place => place.EndsWith("zzlinked", StringComparison.Ordinal));
+        var copy = File.ReadAllText(Copy);
+        Assert.DoesNotContain("zzlinked", copy, StringComparison.Ordinal);
+        Assert.Contains("%proj%", copy, StringComparison.Ordinal);
+        Assert.Contains("zzlinked", File.ReadAllText(Project), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -260,8 +309,10 @@ public sealed class ProjectPublishCommandTests : IDisposable
             cache.DomainDataByFlid.SetString(record.Hvo, field, Ts(cache, """{"actor":{"name":"zzactor"}}"""));
         });
 
-        var warnings = Publish().Warnings.ToDictionary(warning => warning.Kind);
+        var published = Publish();
+        var warnings = published.Warnings.ToDictionary(warning => warning.Kind);
 
+        Assert.Equal(1, published.UnresolvedMediaLinks);
         Assert.Contains(warnings["media-path"].Places, place => place.EndsWith("zzpicture.png", StringComparison.Ordinal));
         Assert.Contains(warnings["motif-record"].Places, place => place.EndsWith("zzactor", StringComparison.Ordinal));
     }

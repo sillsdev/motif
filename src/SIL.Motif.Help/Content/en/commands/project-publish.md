@@ -12,11 +12,13 @@ The result counts the issues left out and kept, names the kept issues whose pare
 
 `--to` is a `.fwdata` path in a folder that is missing or empty, outside the working project's folder (an agent may name one only inside the worker root or the `motif-out` folder of the system temp folder); otherwise it refuses with `project.copy-destination-exists` or `project.copy-same-project`. The folder gets the project file, its `WritingSystemStore/*.ldml` files and `SharedSettings/LexiconSettings.plsx`. A user's own settings file, the Motif store, `.motif.toml`, corpora, backups and linked files are not copied.
 
+Linked files are not copied. The copy's linked files folder is set to its own `LinkedFiles` folder, and the result counts the media links that will not resolve. The working project keeps its setting.
+
 The result lists the file, web and FieldWorks links in the kept issues; read them before publishing. When FieldWorks has the project open it says so, since the copy holds the last saved state.
 
-Before the copy gets its name it is checked from its XML as `project publish-check` does, against the issues the project held. A home folder path anywhere, or this machine's name, refuses; so does the user name in a file name or a settings file.
+Before the copy gets its name it is checked from its XML as `project publish-check` does, against the issues the project held. A home folder path anywhere (yours in any spelling, after any prefix), or this machine's name as a word, even an ordinary one, refuses; so does the user name in a file name or a settings file.
 
-The result also lists what ships and may name a person or a machine, to read before publishing: people, the linked files folder, media and picture paths, other absolute paths, Motif's judgement records with their actor names, the user name in the project's words, and links of a person's to left-out issues, whose words stay. The text output gives each kind's count and first three places; `--json` gives all.
+The result also lists what ships and may name a person or a machine, to read before publishing: people, media and picture paths, other absolute paths, Motif's judgement records with their actor names, the user name in the project's words, and links of a person's to left-out issues, whose words stay. The text output gives each kind's count and first three places; `--json` gives all.
 
 `project.publish-unsafe` means nothing was published because the copy could hold an issue's text or lose a person's: issue fields that are incompatible or ambiguous; an issue with records below it or itself below a record; a record with issue fields and no number; a kept closed issue with no paragraph beginning `Closure (`; a kept issue that links to a left-out one or quotes its title exactly (titles of 12 characters or more); a removed record still named other than by a hyperlink; or a finished copy that failed the check. The message names the record and field. A record typed `Motif issue` without issue fields is left out and counted.
 

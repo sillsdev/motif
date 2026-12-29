@@ -1,3 +1,4 @@
+using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
@@ -80,6 +81,9 @@ public static class ProjectPublishCommand
             using (var cache = new ScratchCacheFactory(loader).OpenPrivateCopy(copy.Copy, source))
             {
                 publication = MotifIssuePublisher.LeaveOut(cache, keepLabel);
+                // The linked files are not copied, and the folder's path may name a person: LCModel writes its own placeholder.
+                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => cache.LangProject.LinkedFilesRootDir =
+                    Path.Combine(cache.ProjectId.ProjectFolder, "LinkedFiles"));
                 loader.Save(cache);
             }
             // Read before the links are taken out, which would hide one that a kept issue still held.
@@ -112,6 +116,7 @@ public static class ProjectPublishCommand
             var shipped = saved.Shipped.Concat(Verify(placed, publication, before))
                 .Distinct().GroupBy(item => item.Kind, StringComparer.Ordinal).OrderBy(group => group.Key, StringComparer.Ordinal)
                 .Select(group => new PublishWarning(group.Key, group.Count(), group.Select(item => item.Place).ToList())).ToList();
+            var media = MotifPublicationCheck.MediaLinks(partial);
             File.Move(partial, destination);
             finished = true;
 
@@ -121,7 +126,7 @@ public static class ProjectPublishCommand
                 publication.Mentions.Take(ListLimit).Select(mention => new PublishedMention(mention.Issue, mention.Names)).ToList(),
                 publication.Links.Take(ListLimit)
                     .Select(links => new PublishedLinks(links.Issue, links.Targets.Take(ListLimit).ToList())).ToList(),
-                held, shipped, removedLinks, placed.Select(file => file.Relative).ToList(), NotCopied));
+                held, shipped, media, removedLinks, placed.Select(file => file.Relative).ToList(), NotCopied));
         }
         catch (MotifPublishUnsafeException exception)
         {

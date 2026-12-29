@@ -20,6 +20,7 @@ public sealed record PublishWarning(string Kind, int Count, IReadOnlyList<string
 /// <param name="Links">The file, web and FieldWorks links in the kept issues.</param>
 /// <param name="FieldWorksOpen">Whether FieldWorks had the project open, so that only its last saved state is in the copy.</param>
 /// <param name="Warnings">What to read before publishing, by kind.</param>
+/// <param name="UnresolvedMediaLinks">Linked files the copy names and does not hold.</param>
 /// <param name="LinksRemoved">How many hyperlinks to left-out issues were taken out of the copy; their text stays.</param>
 /// <param name="CopiedFiles">Every file in the copy's folder, as paths relative to it.</param>
 /// <param name="NotCopied">What lies beside a project that the copy does not take.</param>
@@ -34,6 +35,7 @@ public sealed record ProjectPublishedResponse(
     IReadOnlyList<PublishedLinks> Links,
     bool FieldWorksOpen,
     IReadOnlyList<PublishWarning> Warnings,
+    int UnresolvedMediaLinks,
     int LinksRemoved,
     IReadOnlyList<string> CopiedFiles,
     string NotCopied);

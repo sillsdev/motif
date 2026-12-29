@@ -124,6 +124,10 @@ public static class MotifPublicationCheck
 
     private static string Guid(XElement element) => (string?)element.Attribute("guid") ?? "";
 
+    /// <summary>The files the project links to, none of which a published copy brings along.</summary>
+    public static int MediaLinks(string fwDataPath) => Elements(fwDataPath).Count(element =>
+        (string?)element.Attribute("class") == "CmFile" && element.Element("InternalPath")?.Value.Trim().Length > 0);
+
     internal static IEnumerable<XElement> Elements(string fwDataPath)
     {
         var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
