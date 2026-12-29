@@ -6,7 +6,7 @@
 
 Use it after reviewing a Proposal and trying it. The Proposal's latest Trial must be current: neither the Proposal nor the project may have changed since. Close the project in FieldWorks first, and reload it afterwards. A project saved by an older FieldWorks is refused with `project.unloadable` and left untouched: open it once in FieldWorks, then apply again.
 
-Apply removes only what was reviewed. When it would remove an object that the Dry Run did not list and that no delete operation names, FieldWorks' library's own cleanup included, it stops with `apply.precondition-failed` (`unlisted-removal`), changes nothing, and names the count, the classes and up to ten ids; `--force` does not override this. Run a new Dry Run, which lists them under `motif/removedObjects`, then apply again; the Trial stays current. A Dry Run does not run Answers, so an Apply in which an Answer would remove something is refused.
+Apply removes only what was reviewed. When it would remove an object that the Dry Run did not list and that no delete operation names, FieldWorks' library's own cleanup included, it stops with `apply.precondition-failed` (`unlisted-removal`), changes nothing, and says how many objects there are and what up to ten of them are, with their ids; the refusal's `ids` fact holds every id. `--force` does not override this. Run a new Dry Run, which lists them under `motif/removedObjects`, then apply again: the Trial stays current, and Apply takes the newest Dry Run of the same Proposal revision and Baseline. If it still stops, capture a new Baseline and try the Proposal again. A Dry Run does not run Answers, so it cannot list what an Answer removes: take that Answer out of the Proposal with [`remove-operations`](cmd:remove-operations).
 
 ## Example
 

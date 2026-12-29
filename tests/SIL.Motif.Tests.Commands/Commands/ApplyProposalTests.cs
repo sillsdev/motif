@@ -16,6 +16,7 @@ using SIL.Motif.Host.Analysis;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Model.AppliedLog;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Store;
 using Xunit;
@@ -680,6 +681,32 @@ public sealed class ApplyProposalTests(
             parserPath: template.ParserPath)), "Apply to finish", StepBound);
 
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
+    }
+
+    [Fact]
+    public async Task ApplyTakesADryRunMadeSinceTheTrial()
+    {
+        var (path, pending) = await TriedPendingChange("newer-dry-run");
+        // Anchors are stamped to the second, so the Dry Run waits for one the Trial did not use.
+        var tried = AppliedLogFormat.FormatTimestamp(DateTime.UtcNow);
+        await Wait.UntilAsync(() => AppliedLogFormat.FormatTimestamp(DateTime.UtcNow) != tried);
+        var dryRun = DryRunJobRunner.Run(path, ProductVersion, pending.DraftId!);
+        Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
+        var newest = AnchorOf(path, pending.DraftId!);
+        Assert.NotNull(newest);
+
+        var applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
+            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person),
+            parserPath: template.ParserPath)), "Apply to finish", StepBound);
+
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+        Assert.Equal(newest, AnchorOf(path, pending.DraftId!));
+    }
+
+    private static string? AnchorOf(string path, string proposalId)
+    {
+        using var database = ProjectMotifDatabase.Open(path);
+        return new ProposalRepository(database).Get(CanonicalId.Parse(proposalId)).AnchorJson;
     }
 
     [Fact]

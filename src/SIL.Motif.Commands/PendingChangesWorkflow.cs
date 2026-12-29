@@ -358,7 +358,12 @@ public static class PendingChangesWorkflow
                 return CommandOutcome<string>.Refused(TrialMissing(projectPath, proposalId));
             if (dryRun.IntentDigest != read.Record.IntentDigest)
                 return CommandOutcome<string>.Refused(TrialStale());
-            new ProposalRepository(database).SetAnchor(canonical, JsonSerializer.Serialize(dryRun.Anchor));
+            // A Dry Run run since the Trial is newer evidence of the same revision and Baseline, so Apply takes it.
+            var newer = ProposalCommands.FindNewestDryRun(database, project, canonical.Value, read.Record.IntentDigest,
+                proposalJson: null, boundAnchor: null, out _);
+            var bound = newer is not null &&
+                string.CompareOrdinal(newer.Anchor.DryRunAtUtc, dryRun.Anchor.DryRunAtUtc) >= 0 ? newer : dryRun;
+            new ProposalRepository(database).SetAnchor(canonical, JsonSerializer.Serialize(bound.Anchor));
             return CommandOutcome<string>.Success("bound");
         });
 

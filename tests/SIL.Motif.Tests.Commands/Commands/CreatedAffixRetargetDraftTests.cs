@@ -3,14 +3,13 @@ using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Retirement;
 using SIL.Motif.Host.LcmUtils;
-using SIL.Motif.Runner.Apply;
-using SIL.Motif.Runner.DryRun;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Runner.Retirement;
 using SIL.Motif.Tests.TestFixtures;
@@ -115,12 +114,20 @@ public sealed class CreatedAffixRetargetDraftTests(PristineProjectFixture pristi
             var adhoc = Assert.Single(proposal.Operations, op => op.Kind == AllomorphRetargetOperationKinds.RetargetAdhocReferences);
             Assert.Contains(adhoc.DependsOn, dependency => dependency.OperationId == createId);
         }
-        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCopy(path), "created affix retirement");
-        var dry = ProposalDryRunner.Run(scratch, proposal);
-        ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
-        Assert.Equal(createdId, bundle.MorphRA!.Guid);
-        if (includeAdhoc) Assert.Equal(createdId, rule!.FirstAllomorphRA!.Guid);
-        Assert.False(retired.IsValidObject);
+        var (bundleId, retiredId, ruleId) = (bundle.Guid, retired.Guid, rule?.Guid);
+        cache.Dispose();
+        var dry = DryRunJobRunner.Run(path, Version, finalized.Value!.ProposalId);
+        Assert.True(dry.Succeeded, dry.Refusal?.Message);
+        var applied = ProposalCommands.Apply(new ApplyRequest(
+            path, Version, finalized.Value.ProposalId, TestActors.Person, Force: true));
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+
+        using var after = new FwDataProjectLoader().LoadScratchCopy(path);
+        var read = after.ServiceLocator;
+        Assert.Equal(createdId, read.GetInstance<IWfiMorphBundleRepository>().GetObject(bundleId).MorphRA!.Guid);
+        if (ruleId is { } adhocId)
+            Assert.Equal(createdId, read.GetInstance<IMoAlloAdhocProhibRepository>().GetObject(adhocId).FirstAllomorphRA!.Guid);
+        Assert.False(read.GetInstance<ICmObjectRepository>().IsValidObjectId(retiredId));
     }
 
     private static string Id(Guid id) => CanonicalId.FromGuid(id).Value;

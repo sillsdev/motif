@@ -219,10 +219,11 @@ public static class ProposalApplier
         var actionHandler = cache.ServiceLocator.GetInstance<IActionHandler>();
 
         // One outer unit of work for the whole Proposal; see the remarks above for the failure-recovery contract.
-        using (var undoHelper = new UndoableUnitOfWorkHelper(actionHandler, "Motif apply", "Motif apply"))
+        var removedByAnswers = new HashSet<Guid>();
+        try
         {
+            using var undoHelper = new UndoableUnitOfWorkHelper(actionHandler, "Motif apply", "Motif apply");
             var removedByName = RemovedObjects.NamedBy(cache, proposal);
-            var removedByAnswers = new HashSet<Guid>();
             var processBefore = AffixProcessSnapshots.Read(cache);
             var segmentsBefore = RemovedSegmentEffects.Read(cache, proposal);
             var ruleTextBefore = PhonologicalRuleTextEffects.Read(cache);
@@ -271,10 +272,8 @@ public static class ProposalApplier
             BeforeRemovalCheckForTest.Value?.Invoke(cache);
             var removed = RemovedObjects.Read(cache);
             var listed = RemovedObjects.ListedIn(reviewed ?? []);
-            var allowed = new HashSet<Guid>(listed);
-            allowed.UnionWith(removedByName);
-            var unlisted = RemovedObjects.Unlisted(cache, removed, allowed);
-            if (unlisted.Count > 0) throw RemovedObjects.Refusal(unlisted, removedByAnswers);
+            var unlisted = RemovedObjects.Unlisted(cache, removed, removedByName, listed);
+            if (unlisted.Count > 0) throw new RemovedObjects.Found(unlisted);
             var kept = listed.Count(cache.ServiceLocator.ObjectRepository.IsValidObjectId);
             if (kept > 0) removalNote = $" {kept} object(s) the Dry Run listed as removed were kept.";
 
@@ -299,6 +298,11 @@ public static class ProposalApplier
 
             // Success: commit instead of rollback-on-Dispose. Never Save here — that is the host's job after this closes.
             undoHelper.RollBack = false;
+        }
+        catch (RemovedObjects.Found found)
+        {
+            // The unit of work has rolled back by now, so the objects can be read and named.
+            throw RemovedObjects.Refusal(cache, found.Unlisted, removedByAnswers);
         }
 
         var effectDigest = ExpectedEffectSetDigest.Compute(effects);
