@@ -33,11 +33,6 @@ public sealed class QueryRefusalException(Refusal refusal) : ArgumentException(r
             ["allowedKeys"] = RefusalText.JsonArray(keys),
         }));
 
-    internal static QueryRefusalException ScorerInDocument(string name) => new(new Refusal(
-        RefusalCodes.QueryDocumentInvalid, FailureReason.InvalidArgument,
-        $"{name} is a field of a hypothesis test document, not of a query; put it in the query member of a file for hypothesis test --file.",
-        new Dictionary<string, string>(StringComparer.Ordinal) { ["path"] = name, ["use"] = "hypothesis test --file" }));
-
     internal static QueryRefusalException UnknownGroupColumns(IReadOnlyList<string> unknown, string source) => new(new Refusal(
         RefusalCodes.QueryInvalid, FailureReason.InvalidArgument,
         $"{string.Join(", ", unknown)} {(unknown.Count == 1 ? "is not a column" : "are not columns")} of the {source} source, so a group cannot use {(unknown.Count == 1 ? "it" : "them")}. " +

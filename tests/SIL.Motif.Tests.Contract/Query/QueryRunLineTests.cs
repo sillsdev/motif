@@ -44,28 +44,6 @@ public sealed class QueryRunLineTests
     }
 
     [Fact]
-    public void SavedQueriesAndEvidenceAreRefusedNamingTheHypothesisDocument()
-    {
-        Assert.False(QueryRunLine.TryParse("motif query saved P-msa-no-category --examples 2", out _, out var saved));
-        Assert.Equal("query.invalid", saved.Code);
-        Assert.Contains("hypothesis test", saved.Facts["next"]);
-        Assert.False(QueryRunLine.TryParse("motif query evidence forms --where kind=alternate", out _, out var evidence));
-        Assert.Equal("query.invalid", evidence.Code);
-    }
-
-    [Theory]
-    [InlineData("--change", "d_r")]
-    [InlineData("--score", "tolerance")]
-    [InlineData("--wordset", "union")]
-    [InlineData("--members", "ids.txt")]
-    public void AScorerFlagIsRefusedNamingTheHypothesisDocument(string flag, string value)
-    {
-        Assert.False(QueryRunLine.TryParse($"motif query forms {flag} {value}", out _, out var refusal));
-        Assert.Equal("query.invalid", refusal.Code);
-        Assert.Contains("hypothesis test", refusal.Facts["next"]);
-    }
-
-    [Fact]
     public void AtIsReadFromQueryAndGroupLines()
     {
         Assert.True(QueryRunLine.TryParseRun("motif query forms --at baseline", out var query, out _));

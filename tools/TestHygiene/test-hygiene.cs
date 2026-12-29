@@ -468,8 +468,6 @@ internal static class TestHygiene
             "the sentence lists literal member names m0 to m10"),
         new("tests/SIL.Motif.Tests.Commands/Commands/GdrEditCommandsTests.cs", "DoesNotContain(\"p128\"",
             "the markdown carries fixed GDR ids and literal paragraph text"),
-        new("tests/SIL.Motif.Tests.Contract/Parsimony/HypothesisQueryTests.cs", "DoesNotContain(\"xqz\"",
-            "the serialized result holds literal fixture hypotheses; xqz is not hex"),
         new("tests/SIL.Motif.Tests.LibLcm/Composers/MergeDisjunctiveWarningTests.cs", "DoesNotContain(\"mot\"",
             "the warning is composed from literal fixture names"),
         new("tests/SIL.Motif.Tests.LibLcm/Parser/GrammarCoverageFigureTests.cs", "DoesNotContain(\"was\"",

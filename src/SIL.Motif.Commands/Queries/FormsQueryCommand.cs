@@ -155,8 +155,6 @@ public static class FormsQueryCommand
                 return CommandOutcome<FormsQueryResponse>.Refused(new Refusal(RefusalCodes.QueryNoTrialRows, FailureReason.NotFound,
                     NoTrialRowsMessage(request.FwDataPath)));
             }
-            var formEntries = request.Query.Change is null ? null
-                : (IReadOnlyCollection<(string Form, string Entry)>?)QuerySnapshotStore.ReadFormEntries(connection, transaction);
             CommandOutcome<FormsQueryResponse> Evaluate(QuerySnapshotStore.Stored snapshot)
             {
                 try
@@ -168,7 +166,6 @@ public static class FormsQueryCommand
                     if (NotMeasuredRefusal(query, coverage) is { } notMeasured)
                         return CommandOutcome<FormsQueryResponse>.Refused(notMeasured);
                     QueryResult result;
-                    IReadOnlyList<string> hypothesisNotes = [];
                     var classes = NeedsSegmentClasses(query) ? ReadSegmentClasses(database, project) : null;
                     if (query.From == QuerySources.Forms)
                     {
@@ -186,15 +183,6 @@ public static class FormsQueryCommand
                             phon = new PhonSession(matcher.Value!, segmentTest: PhonSegmentTest.Normalize(query.SegmentTest));
                         }
                         result = FormQuery.Run(query, snapshot.Snapshot.Forms, snapshot.Snapshot.Graphemes, phon, classes);
-                    }
-                    else if (query.Change is not null)
-                    {
-                        if (query.From != QuerySources.Stems)
-                            return CommandOutcome<FormsQueryResponse>.Refused(new Refusal(RefusalCodes.QueryInvalid,
-                                FailureReason.InvalidArgument, "A hypothesised change applies to the stems source."));
-                        var inputs = QueryHypothesisInputsReader.Read(query, project, database, formEntries, classes);
-                        result = FormQuery.RunHypothesis(query, snapshot.Snapshot.Stems ?? [], snapshot.Snapshot.Graphemes, inputs);
-                        hypothesisNotes = result.Notes ?? [];
                     }
                     else
                     {
@@ -215,7 +203,7 @@ public static class FormsQueryCommand
                         (File.Exists(project.FullFwDataPath) &&
                          File.GetLastWriteTimeUtc(project.FullFwDataPath).Ticks > snapshot.SourceWriteTicks);
                     return CommandOutcome<FormsQueryResponse>.Success(new(snapshot.TrialId, snapshot.GrammarHash,
-                        snapshot.BundleId, stale, snapshot.Snapshot.UnresolvedVariants, result) { NotMeasured = [.. NotMeasuredNotes(query.From, coverage), .. hypothesisNotes] });
+                        snapshot.BundleId, stale, snapshot.Snapshot.UnresolvedVariants, result) { NotMeasured = NotMeasuredNotes(query.From, coverage) });
                 }
                 catch (QueryRefusalException error)
                 {
@@ -224,16 +212,6 @@ public static class FormsQueryCommand
                 catch (QueryTooManyGroupsException error)
                 {
                     return CommandOutcome<FormsQueryResponse>.Refused(new Refusal(RefusalCodes.QueryTooManyGroups,
-                        FailureReason.InvalidArgument, error.Message));
-                }
-                catch (QueryMixedUnitsException error)
-                {
-                    return CommandOutcome<FormsQueryResponse>.Refused(new Refusal(RefusalCodes.QueryMixedUnits,
-                        FailureReason.InvalidArgument, error.Message));
-                }
-                catch (QueryNotMeasuredException error)
-                {
-                    return CommandOutcome<FormsQueryResponse>.Refused(new Refusal(RefusalCodes.QueryNotMeasured,
                         FailureReason.InvalidArgument, error.Message));
                 }
                 catch (ArgumentException error)
@@ -314,11 +292,6 @@ public static class FormsQueryCommand
             ?.Value.Split(',', StringSplitOptions.TrimEntries);
 
     internal static bool NeedsSegmentClasses(QueryRecord query) =>
-        query.Change is not null ||
-        query.Evidence ||
-        query.Score?.Count > 0 ||
-        query.Exceptions?.Count > 0 ||
-        query.Context?.Count > 0 ||
         (query.From is QuerySources.Forms or QuerySources.Stems &&
          ((query.Where ?? []).Any(c => c?.Col is "shape" or "syllables") ||
           (query.Group ?? []).Any(g => g is "shape" or "syllables") ||

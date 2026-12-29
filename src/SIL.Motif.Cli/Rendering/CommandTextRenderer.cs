@@ -264,81 +264,12 @@ public static class CommandTextRenderer
         AppendTextListOverflow(text, result.Items?.Count ?? 0, TextListLimit);
         foreach (var id in result.Ids.Take(TextListLimit)) text.AppendLine("  Id: " + id);
         AppendTextListOverflow(text, result.Ids.Count, TextListLimit);
-        foreach (var score in (result.Scores ?? []).Take(TextListLimit)) RenderQueryScore(text, score, "Score");
-        AppendTextListOverflow(text, result.Scores?.Count ?? 0, TextListLimit);
-        if (result.Evidence is { } evidence) RenderQueryEvidence(text, evidence);
-        foreach (var note in (result.Notes ?? []).Take(TextListLimit)) text.AppendLine("Note: " + note);
-        AppendTextListOverflow(text, result.Notes?.Count ?? 0, TextListLimit);
         if (result.Truncated is { } cutRows)
             text.AppendLine($"TRUNCATED: --limit left out {cutRows.Rows:N0} of {cutRows.Total:N0} rows. Next: raise --limit or drop it to read them all.");
         if (result.Rows.Count == 0 && result.Groups.Count == 0 && (result.Items is null || result.Items.Count == 0) &&
-            result.Ids.Count == 0 && (result.Scores is null || result.Scores.Count == 0) &&
-            result.Evidence is null && (result.Notes is null || result.Notes.Count == 0))
+            result.Ids.Count == 0)
             text.AppendLine("No matching forms.");
         return text.ToString();
-    }
-
-    private static void RenderQueryEvidence(StringBuilder text, QueryEvidence evidence)
-    {
-        text.AppendLine($"Evidence: {evidence.Source}, {evidence.Members:N0} of {evidence.Universe:N0} member(s); " +
-            $"{evidence.Shared.Count:N0} shared context(s), {evidence.Examples.Count:N0} example(s), " +
-            $"{evidence.Questions.Count:N0} question(s), {evidence.TooFew:N0} context(s) too small to judge.");
-        foreach (var context in evidence.Shared.Take(TextListLimit))
-            text.AppendLine($"  Context {context.Label}: {context.Deviants:N0}/{context.Scope:N0} deviant(s); " +
-                $"status {context.Status}; expressible {context.Expressible}; held-out {context.HeldOut}.");
-        AppendTextListOverflow(text, evidence.Shared.Count, TextListLimit);
-        foreach (var score in evidence.Scores.Take(TextListLimit)) RenderQueryScore(text, score, "Evidence score");
-        AppendTextListOverflow(text, evidence.Scores.Count, TextListLimit);
-        foreach (var example in evidence.Examples.Take(TextListLimit))
-            text.AppendLine($"  Example {example.Id}: {example.Text}" +
-                (example.Tokens is { } tokens ? $" ({tokens:N0} tokens)" : string.Empty));
-        AppendTextListOverflow(text, evidence.Examples.Count, TextListLimit);
-        foreach (var question in evidence.Questions.Take(TextListLimit))
-            text.AppendLine($"  Question {question.Id}: {question.Text}");
-        AppendTextListOverflow(text, evidence.Questions.Count, TextListLimit);
-        if (evidence.SameShape is { } sameShape)
-            text.AppendLine($"  Same shape {sameShape.Key}: {sameShape.Count:N0} members share {sameShape.Change}" +
-                (sameShape.OneRuleMayCover ? "; one rule may cover them." : "."));
-        foreach (var note in evidence.NotMeasured.Take(TextListLimit)) text.AppendLine("  Not measured: " + note);
-        AppendTextListOverflow(text, evidence.NotMeasured.Count, TextListLimit);
-    }
-
-    private static void RenderQueryScore(StringBuilder text, QueryScore score, string label)
-    {
-        text.AppendLine($"{label} {score.Scorer} ({score.Version}, {score.Unit}): {score.Verdict ?? "no verdict"}.");
-        RenderQueryValues(text, "  Counts", score.Counts);
-        RenderQueryValues(text, "  Numbers", score.Numbers);
-        if (score.Controls is { Count: > 0 }) RenderQueryValues(text, "  Controls", score.Controls);
-        foreach (var context in (score.Contexts ?? []).Take(TextListLimit))
-            text.AppendLine($"  Context {context.Label}: {context.Deviants:N0}/{context.Scope:N0}; " +
-                $"status {context.Status}; expressible {context.Expressible}; held-out {context.HeldOut}.");
-        AppendTextListOverflow(text, score.Contexts?.Count ?? 0, TextListLimit);
-        foreach (var note in score.Notes.Take(TextListLimit)) text.AppendLine("  Note: " + note);
-        AppendTextListOverflow(text, score.Notes.Count, TextListLimit);
-    }
-
-    private static void RenderQueryValues<T>(StringBuilder text, string label, IReadOnlyDictionary<string, T> values)
-    {
-        if (values.Count == 0)
-        {
-            text.AppendLine(label + ": none.");
-            return;
-        }
-        foreach (var pair in values.Take(TextListLimit))
-            text.AppendLine($"{label} {pair.Key}: {pair.Value}.");
-        AppendTextListOverflow(text, values.Count, TextListLimit);
-    }
-
-    private static void RenderQueryValues(StringBuilder text, string label, IReadOnlyDictionary<string, double?> values)
-    {
-        if (values.Count == 0)
-        {
-            text.AppendLine(label + ": none.");
-            return;
-        }
-        foreach (var pair in values.Take(TextListLimit))
-            text.AppendLine($"{label} {pair.Key}: {pair.Value?.ToString("G", CultureInfo.CurrentCulture) ?? "not available"}.");
-        AppendTextListOverflow(text, values.Count, TextListLimit);
     }
 
     private static void AppendTextListOverflow(StringBuilder text, int total, int shown)

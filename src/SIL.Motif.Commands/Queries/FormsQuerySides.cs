@@ -85,10 +85,6 @@ internal static class FormsQuerySides
         {
             return Refuse(RefusalCodes.QueryTooManyGroups, FailureReason.InvalidArgument, error.Message);
         }
-        catch (QueryMixedUnitsException error)
-        {
-            return Refuse(RefusalCodes.QueryMixedUnits, FailureReason.InvalidArgument, error.Message);
-        }
         catch (ArgumentException error)
         {
             return Refuse(RefusalCodes.QueryInvalid, FailureReason.InvalidArgument, error.Message);
@@ -101,9 +97,6 @@ internal static class FormsQuerySides
             return "--at takes a conjunction of is, not, in, has, <, > and ~ selectors; or, not and the other v2 ops read the latest Trial.";
         if (query.From != QuerySources.Forms)
             return "--at reads the forms source; stems, uses and objects read the latest Trial's evidence.";
-        if (query.Change is not null || query.Score is { Count: > 0 } || query.Evidence || query.Members is { Count: > 0 } ||
-            query.Context is { Count: > 0 } || query.Exceptions is { Count: > 0 } || query.Unit is not null)
-            return "--at reads rows; it does not combine with the hypothesis scorer fields.";
         if (query.Vs is not null && (query.Group.Count > 0 || query.Distinct is not null || query.Ids))
             return "--vs lists rows; grouping, --distinct and --ids belong to a single state.";
         return null;

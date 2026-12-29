@@ -53,7 +53,7 @@ public sealed class FormSegmentationClassesTests(PristineProjectFixture pristine
     }
 
     [Fact]
-    public void ReadsNaturalClassesForNonLatinVowelsConsonantsAndGroups()
+    public void ReadsNaturalClassesForNonLatinVowelsAndConsonants()
     {
         var file = SeedProject((cache, data, set, analWs, vernWs) =>
         {
@@ -100,7 +100,6 @@ public sealed class FormSegmentationClassesTests(PristineProjectFixture pristine
             Assert.True(classes.HasConsonants);
             Assert.Contains("ο", classes.Vowels);
             Assert.Contains("λ", classes.Consonants);
-            Assert.Equal(["γ", "λ"], classes.Groups[0].Order(StringComparer.Ordinal));
             Assert.Equal("CVCVC", SIL.Motif.Contract.Query.FormShape.Get("λογος", SIL.Motif.Contract.Query.FormShape.Index([]), "shape", classes));
         }
 
@@ -187,16 +186,11 @@ public sealed class FormSegmentationClassesTests(PristineProjectFixture pristine
     }
 
     [Fact]
-    public void FormsQueryCommandLoadsSegmentClassesForEvidenceAndSplitQueries()
+    public void FormsQueryCommandLoadsSegmentClassesForShapeQueries()
     {
-        var splitQuery = new QueryRecord(QuerySources.Stems, [], [], Score: ["split"]);
-        var evidenceQuery = new QueryRecord(QuerySources.Stems, [new("category", "is", "V")], [], Evidence: true);
-        var exceptionsQuery = new QueryRecord(QuerySources.Stems, [], [], Exceptions: [new("category", "is", "V")]);
-        var contextQuery = new QueryRecord(QuerySources.Stems, [], [], Context: [new("category", "is", "V")]);
-        Assert.True(FormsQueryCommand.NeedsSegmentClasses(splitQuery));
-        Assert.True(FormsQueryCommand.NeedsSegmentClasses(evidenceQuery));
-        Assert.True(FormsQueryCommand.NeedsSegmentClasses(exceptionsQuery));
-        Assert.True(FormsQueryCommand.NeedsSegmentClasses(contextQuery));
+        Assert.True(FormsQueryCommand.NeedsSegmentClasses(new QueryRecord(QuerySources.Stems, [new("shape", "is", "CV")], [])));
+        Assert.True(FormsQueryCommand.NeedsSegmentClasses(new QueryRecord(QuerySources.Stems, [], ["syllables"])));
+        Assert.False(FormsQueryCommand.NeedsSegmentClasses(new QueryRecord(QuerySources.Stems, [new("category", "is", "V")], [])));
 
         var root = SIL.Motif.Host.MachineScope.Scratch(nameof(FormSegmentationClassesTests), Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -240,26 +234,12 @@ public sealed class FormSegmentationClassesTests(PristineProjectFixture pristine
                 transaction.Commit();
             }
 
-            // Split and evidence judge shape/syllables; Greek vowels {α, ο} split VCVCV/3 from CVCVC/2.
-            var splitOutcome = FormsQueryCommand.Run(
-                new(fixture.Project.FullFwDataPath, "1.0",
-                    new QueryRecord(QuerySources.Stems, [], [], Score: ["split"],
-                        Exceptions: [new("id", "in", string.Join(',', deviants.Select(d => d.Id)))])),
+            // Greek vowels {α, ο} split VCVCV from CVCVC; the Latin fallback would read every letter as a consonant.
+            var outcome = FormsQueryCommand.Run(
+                new(fixture.Project.FullFwDataPath, "1.0", new QueryRecord(QuerySources.Stems, [], ["shape"])),
                 TestActors.Person);
-            Assert.True(splitOutcome.Succeeded, splitOutcome.Refusal?.Message);
-            var splitContexts = splitOutcome.Value!.Result.Scores!.Single(s => s.Scorer == "split").Contexts!;
-            Assert.DoesNotContain(splitContexts, c => c.Column == "shape" && c.Value == "CCCCC");
-            Assert.Contains(splitContexts, c => c.Column == "shape" && c.Value == "VCVCV");
-            Assert.Contains(splitContexts, c => c.Column == "syllables" && c.Value == "3");
-
-            var evidenceOutcome = FormsQueryCommand.Run(
-                new(fixture.Project.FullFwDataPath, "1.0",
-                    new QueryRecord(QuerySources.Stems, [], [], Evidence: true, Members: [.. deviants.Select(d => d.Id)])),
-                TestActors.Person);
-            Assert.True(evidenceOutcome.Succeeded, evidenceOutcome.Refusal?.Message);
-            var evidenceContexts = evidenceOutcome.Value!.Result.Evidence!.Shared;
-            Assert.DoesNotContain(evidenceContexts, c => c.Column == "shape" && c.Value == "CCCCC");
-            Assert.Contains(evidenceContexts, c => c.Column == "shape" && c.Value == "VCVCV");
+            Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+            Assert.Equal(["CVCVC", "VCVCV"], outcome.Value!.Result.Groups.Select(g => g.Key[0]).Order(StringComparer.Ordinal));
         }
         finally
         {

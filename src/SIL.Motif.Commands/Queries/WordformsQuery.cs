@@ -25,8 +25,7 @@ internal static class WordformsQuery
         if (query.At is not null && query.At.Trim() != QuerySideNames.Baseline)
             return Refuse(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
                 "The wordforms source reads the Baseline; use --at baseline or leave --at out.");
-        if (query.Vs is not null || query.Sort is not null || query.Change is not null || query.Evidence ||
-            query.Score is { Count: > 0 } || query.Members is { Count: > 0 } || query.Unit is not null)
+        if (query.Vs is not null || query.Sort is not null)
             return Refuse(RefusalCodes.QueryInvalid, FailureReason.InvalidArgument,
                 "The wordforms source takes selectors, --group, --limit and --examples only.");
         return ProjectStoreCommand.ReadExisting(request.FwDataPath,

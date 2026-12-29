@@ -40,10 +40,8 @@ public static partial class FormQuery
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(graphemes);
         if (query.From != QuerySources.Forms) throw new ArgumentException("Invalid forms query.");
-        RejectHypothesisFields(query, "the forms source");
         var fold = QueryFold.Compile(query.Fold);
         var segmentIndex = Index(query.RawLetters ? [] : graphemes);
-        if (QueryAnalysis.Wants(query)) return AnalyseForms(query, rows, graphemes, segmentIndex, fold, classes);
         var outcome = QueryEngine.Execute(query, rows.Select(row => (IQueryRowView)new FormValues(row, segmentIndex, fold, classes)), FormSpec,
             phon: phon);
         QueryForm Project(IQueryRowView view)
@@ -69,55 +67,15 @@ public static partial class FormQuery
         ArgumentNullException.ThrowIfNull(graphemes);
         var source = query.From;
         if (source is not (QuerySources.Stems or QuerySources.Uses or QuerySources.Objects or QuerySources.Wordforms)) throw new ArgumentException("Invalid query source.");
-        RejectHypothesisFields(query, "this query");
         var fold = QueryFold.Compile(query.Fold);
         var segmentIndex = Index(query.RawLetters ? [] : graphemes);
         var stored = QuerySources.StoredColumns(source);
         var spec = new QuerySpec(c => QuerySources.IsColumn(source, c), c => QuerySources.IsStoredSet(source, c),
             c => QuerySources.IsNumeric(source, c), source);
-        if (QueryAnalysis.Wants(query)) return AnalyseStems(query, rows, graphemes, segmentIndex, fold, stored, spec, classes);
         var outcome = QueryEngine.Execute(query, rows.Select(row => (IQueryRowView)new StoredValues(source, stored, row, segmentIndex, fold, classes)), spec);
         QueryItem Item(IQueryRowView view) => ((StoredValues)view).Project();
         return new QueryResult([], [.. outcome.Groups.Select(g => new QueryGroup(g.Key, g.Count, g.Tokens, [])
             { Samples = [.. g.Examples.Select(Item)] })], outcome.Ids) { Items = [.. outcome.Selected.Select(Item)] };
-    }
-
-    private static QueryResult AnalyseForms(QueryRecord query, IReadOnlyList<QueryForm> rows, IReadOnlyList<string> graphemes,
-        IReadOnlyDictionary<char, string[]> segmentIndex, Func<string, string> fold, SegmentClasses? classes)
-    {
-        var views = rows.Select(row => (IQueryRowView)new FormValues(row, segmentIndex, fold, classes)).ToList();
-        var spec = FormSpec;
-        var matched = new List<IQueryRowView>();
-        QueryAnalysis.Select(query, views, spec, matched);
-        var setup = new AnalysisSetup(QuerySources.Forms, QueryAnalysis.FormColumns, QueryAnalysis.ExpressibleFor(graphemes, query.RawLetters),
-            c => QueryEngine.Compile(c, spec), null, null, null, null, "forms carry no held-out evidence.",
-            v => v.Tokens, v => ((FormValues)v).Row.Form, null, "forms carry no word evidence, so no row is undecided.",
-            QueryAnalysis.FormShape, null);
-        if (query.Evidence)
-            return new QueryResult([], [], []) { Evidence = QueryAnalysis.Evidence(query, views, matched, setup) };
-        var scores = QueryAnalysis.Scores(query, matched, setup);
-        return new QueryResult([.. matched.OrderBy(v => v.SortKey, StringComparer.Ordinal).ThenBy(v => v.Id, StringComparer.Ordinal)
-            .Take(query.Examples).Select(v => ((FormValues)v).Project())], [], []) { Scores = scores };
-    }
-
-    private static QueryResult AnalyseStems(QueryRecord query, IReadOnlyList<QueryRow> rows, IReadOnlyList<string> graphemes,
-        IReadOnlyDictionary<char, string[]> segmentIndex, Func<string, string> fold, IReadOnlyList<string> stored, QuerySpec spec,
-        SegmentClasses? classes)
-    {
-        if (query.From != QuerySources.Stems)
-            throw new ArgumentException("Split, size and evidence read the stems or forms source.");
-        var views = rows.Select(row => (IQueryRowView)new StoredValues(QuerySources.Stems, stored, row, segmentIndex, fold, classes)).ToList();
-        var matched = new List<IQueryRowView>();
-        QueryAnalysis.Select(query, views, spec, matched);
-        var setup = new AnalysisSetup(QuerySources.Stems, QueryAnalysis.StemColumns, QueryAnalysis.ExpressibleFor(graphemes, query.RawLetters),
-            c => QueryEngine.Compile(c, spec), null, null, null, null, "no hypothesised change, so no held-out evidence.",
-            null, v => v.SortKey, null, "needs --change and --wordset on the stems source.", null, null)
-        { Unit = query.Unit ?? "stem", UnitKey = v => query.Unit == "msa" ? v.Id : fold(v.Get("form")[0]) };
-        if (query.Evidence)
-            return new QueryResult([], [], []) { Evidence = QueryAnalysis.Evidence(query, views, matched, setup) };
-        var scores = QueryAnalysis.Scores(query, matched, setup);
-        return new QueryResult([], [], []) { Items = [.. matched.OrderBy(v => v.SortKey, StringComparer.Ordinal)
-            .ThenBy(v => v.Id, StringComparer.Ordinal).Take(query.Examples).Select(v => ((StoredValues)v).Project())], Scores = scores };
     }
 
     internal static IReadOnlyDictionary<char, string[]> Index(IReadOnlyList<string> graphemes) => graphemes
