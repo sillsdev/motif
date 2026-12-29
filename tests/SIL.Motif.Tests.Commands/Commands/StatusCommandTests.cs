@@ -2,6 +2,7 @@ using System.Text.Json;
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host;
+using SIL.Motif.Host.LcmUtils;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
@@ -137,6 +138,26 @@ public sealed class StatusCommandTests : IDisposable
         {
             activeJob = new { id = "job-apply", step = 1, totalSteps = 2, safeToClose = true },
         }));
+
+        var outcome = StatusCommand.Read(new StatusRequest(fwData));
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.NotNull(outcome.Value!.ActiveJob);
+        Assert.False(outcome.Value.ActiveJob!.SafeToClose);
+    }
+
+    [Fact]
+    public void MarksActiveJobUnsafeToCloseWhenProjectApplyLeaseIsHeld()
+    {
+        var fwData = CreateFakeProject("Leased");
+        var motifDir = StatusCommand.MotifDirFor(fwData);
+        Directory.CreateDirectory(motifDir);
+        File.WriteAllText(StatusCommand.ActiveStatePathFor(fwData), JsonSerializer.Serialize(new
+        {
+            activeJob = new { id = "job-during-apply", step = 1, totalSteps = 2, safeToClose = true },
+        }));
+
+        using var lease = ProjectApplyLease.TryAcquire(fwData);
+        Assert.NotNull(lease);
 
         var outcome = StatusCommand.Read(new StatusRequest(fwData));
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);

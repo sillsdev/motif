@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
@@ -8,6 +9,7 @@ using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
+using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Jobs;
@@ -67,13 +69,13 @@ public static class StatusCommand
         DateTimeOffset? lastKnownWriteUtc = null;
 
         var storePath = ProjectDatabaseCatalog.DatabasePathFor(project);
-        if (!MotifDatabase.Exists(storePath, project))
+        try
         {
-            cacheState = "rebuilt";
-        }
-        else
-        {
-            try
+            if (!MotifDatabase.Exists(storePath, project))
+            {
+                cacheState = "rebuilt";
+            }
+            else
             {
                 using var database = MotifDatabase.OpenExistingReadOnly(storePath, project);
                 var workspaceKey = ProjectWorkspaceKey.Compute(project);
@@ -94,10 +96,10 @@ public static class StatusCommand
                 if (jobs.Count > 0)
                     activeJob = ToActiveJob(jobs[0], reconciliationNeeded || HasApplyLock(fwDataPath));
             }
-            catch (Exception ex) when (ex is SqliteException or InvalidDataException or IOException or MotifStoreVersionException)
-            {
-                cacheState = "rebuilt";
-            }
+        }
+        catch (Exception ex) when (ex is SqliteException or InvalidDataException or IOException or UnauthorizedAccessException or NotSupportedException or MotifStoreVersionException or MotifStoreLockException)
+        {
+            cacheState = "rebuilt";
         }
 
         if (activeState is not null)
@@ -150,7 +152,17 @@ public static class StatusCommand
 
         var cleared = 0;
         var now = DateTime.UtcNow;
-        foreach (var file in Directory.EnumerateFiles(motifDir, "*.lock"))
+        IEnumerable<string> lockFiles;
+        try
+        {
+            lockFiles = Directory.EnumerateFiles(motifDir, "*.lock").ToArray();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return 0;
+        }
+
+        foreach (var file in lockFiles)
         {
             var name = Path.GetFileName(file);
             if (!IsTrialLockFileName(name)) continue;
@@ -178,10 +190,20 @@ public static class StatusCommand
 
     private static bool HasApplyLock(string fwDataPath)
     {
+        if (ProjectApplyLease.ReadHolder(fwDataPath) is not null)
+            return true;
+
         var motifDir = MotifDirFor(fwDataPath);
         if (!Directory.Exists(motifDir)) return false;
-        return Directory.EnumerateFiles(motifDir, "*.lock")
-            .Any(file => Path.GetFileName(file).Contains("apply", StringComparison.OrdinalIgnoreCase));
+        try
+        {
+            return Directory.EnumerateFiles(motifDir, "*.lock")
+                .Any(file => Path.GetFileName(file).Contains("apply", StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     private static bool IsStaleLockFile(string path, DateTime nowUtc)
@@ -240,6 +262,11 @@ public static class StatusCommand
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
             return false;
+        }
+        catch (Exception ex) when (ex is Win32Exception or NotSupportedException)
+        {
+            // Fail safe: if we cannot inspect a process, treat it as alive rather than deleting its lock.
+            return true;
         }
     }
 
@@ -312,10 +339,14 @@ public static class StatusCommand
         }
 
         var name = string.IsNullOrWhiteSpace(label) ? proposalId : label;
+        // Use post-save RecordedUtc so clean Applies taking >1s do not look stale.
         DateTimeOffset? parsedTimestamp = DateTimeOffset.TryParse(
-            timestamp, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var dt)
-            ? dt
-            : null;
+            recordedUtc, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var recordedDt)
+            ? recordedDt
+            : DateTimeOffset.TryParse(
+                timestamp, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var dt)
+                ? dt
+                : null;
         return (new StatusSavedChange(name, timestamp, applied), parsedTimestamp);
     }
 

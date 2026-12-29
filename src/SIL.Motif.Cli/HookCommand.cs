@@ -101,7 +101,7 @@ internal static partial class HookCommand
             return eventName switch
             {
                 "pre-tool" => HandlePreTool(format, root, stdout, stderr),
-                "post-tool" => HandlePostTool(format, rawInput, projectArg, activeStatePath, stdout, environment),
+                "post-tool" => HandlePostTool(format, rawInput, ResolveProjectPath(projectArg, root), activeStatePath, stdout, environment),
                 "session-start" => HandleBanner(format, "SessionStart", activeStatePath, stdout),
                 "post-compact" => HandleBanner(format, "PostCompact", activeStatePath, stdout),
                 "pre-compress" => HandlePreCompress(format, activeStatePath, stdout),
@@ -232,19 +232,21 @@ internal static partial class HookCommand
     {
         if (activeStatePath is not null && File.Exists(activeStatePath))
         {
+            var tempPath = activeStatePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
                 var node = JsonNode.Parse(File.ReadAllText(activeStatePath)) as JsonObject;
                 if (node is not null)
                 {
                     node["lastPreCompressUtc"] = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
-                    var tempPath = activeStatePath + ".tmp";
                     File.WriteAllText(tempPath, node.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
                     File.Move(tempPath, activeStatePath, overwrite: true);
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
             {
+                try { if (File.Exists(tempPath)) File.Delete(tempPath); }
+                catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException) { }
             }
         }
 
@@ -464,6 +466,15 @@ internal static partial class HookCommand
         return -1;
     }
 
+    private static string? ResolveProjectPath(string? projectArg, JsonElement? root)
+    {
+        if (!string.IsNullOrWhiteSpace(projectArg))
+            return projectArg;
+        if (root is { ValueKind: JsonValueKind.Object } obj)
+            return TryGetString(obj, "projectPath") ?? TryGetString(obj, "project_path") ?? TryGetNestedString(obj, "project", "projectPath", "project_path");
+        return null;
+    }
+
     private static string? ResolveActiveStatePath(string? projectArg, JsonElement? root)
     {
         if (!string.IsNullOrWhiteSpace(projectArg))
@@ -544,7 +555,7 @@ internal static partial class HookCommand
     private static void WriteJson(TextWriter writer, JsonObject payload) =>
         writer.WriteLine(payload.ToJsonString());
 
-    [GeneratedRegex(@"(?:^|[;&|]\s*)(?:rm|del|erase|mv|move|cp|copy|sed\s+-i|perl\s+-i|truncate|tee|Set-Content|Out-File|Add-Content|Remove-Item)\b[^\r\n]*\.fwdata\b|>\s*['""]?[^\s'""]+\.fwdata\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:^|[;&|]\s*)(?:rm|del|erase|mv|move|cp|copy|sed\s+-i|perl\s+-i|truncate|tee|Set-Content|Out-File|Add-Content|Remove-Item)\b[^\r\n]*\.fwdata\b|>\s*(?:""[^""\r\n]*\.fwdata""|'[^'\r\n]*\.fwdata'|[^\s'""]+\.fwdata\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex DirectFwDataMutationRegex();
 
     [GeneratedRegex(@"\bsqlite3\b[^\r\n]*(?:\.motif\.db|motif\.db)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

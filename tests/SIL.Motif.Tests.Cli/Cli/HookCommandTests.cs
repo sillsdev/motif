@@ -50,6 +50,8 @@ public sealed class HookCommandTests : IDisposable
     [InlineData("rm -f /proj/Koro.fwdata")]
     [InlineData("sed -i 's/a/b/' Koro.fwdata")]
     [InlineData("sqlite3 /proj/motif.db \"DELETE FROM Proposals\"")]
+    [InlineData("echo x > \"My Project/Koro.fwdata\"")]
+    [InlineData("echo x > 'C:/My Project/Koro.fwdata'")]
     public void ClaudePreToolDeniesDirectMutationsWithHookEventName(string command)
     {
         var stdin = JsonSerializer.Serialize(new { tool_name = "Bash", tool_input = new { command } });
@@ -225,6 +227,23 @@ public sealed class HookCommandTests : IDisposable
         Assert.DoesNotContain(Canary, traceContent, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("secret", traceContent, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(_root, traceContent, StringComparison.OrdinalIgnoreCase);
+
+        // Also test resolved projectPath from stdin JSON with unlisted response keys (no --project arg).
+        var unlistedPayload = JsonSerializer.Serialize(new
+        {
+            tool_name = "motif_query",
+            projectPath = fwData,
+            tool_response = new { citationForm = Canary, surface_form = "kapaloma", speaker_name = "elena_speaker" },
+        });
+        var (uExit, uOut, _) = RunHook(["post-tool", "--format", "claude"], unlistedPayload,
+            new Dictionary<string, string?> { ["MOTIF_HOOK_CAPTURE"] = "1" });
+        Assert.Equal(0, uExit);
+        Assert.Equal("{}", uOut.Trim());
+        var updatedTrace = File.ReadAllText(tracePath);
+        Assert.DoesNotContain(Canary, updatedTrace, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("kapaloma", updatedTrace, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("elena_speaker", updatedTrace, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(_root, updatedTrace, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]

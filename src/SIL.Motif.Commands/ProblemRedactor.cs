@@ -14,14 +14,22 @@ public static partial class ProblemRedactor
     public const string UserPlaceholder = "<user>";
     public const string RedactedPlaceholder = "<redacted>";
 
-    private static readonly HashSet<string> SensitiveJsonKeys = new(StringComparer.OrdinalIgnoreCase)
+    // Strict allowlist for RedactJson: every non-allowlisted string value is replaced with <redacted>.
+    private static readonly HashSet<string> AllowedTelemetryScalarKeys = new(StringComparer.OrdinalIgnoreCase)
     {
-        "vernacular", "gloss", "glosses", "scripture", "verse", "verses", "passage", "passages",
-        "speaker", "speakers", "consultant", "surface", "form", "forms", "wordform", "wordforms",
-        "word", "words", "text", "texts", "definition", "definitions", "citation", "citations",
-        "example", "examples", "note", "notes", "rationale", "comment", "comments", "title", "label",
-        "freeTranslation", "free_translation", "literal", "content", "message", "body", "prompt",
-        "response", "transcript", "canary",
+        "event", "hookEventName", "tool_name", "toolName", "tool", "status", "code", "decision",
+        "permissionDecision", "cacheState", "timestamp", "timestampUtc", "exitCode", "exit_code",
+        "ok", "invocationNum", "continuationActive", "durationMs", "duration_ms", "step",
+        "totalSteps", "steps", "etaSeconds", "safeToClose", "flexOpen", "externalChangeDetected",
+        "pendingUndoCount", "reconciliationNeeded", "staleLocksCleared", "applied", "preview",
+        "sent", "count", "limit", "id",
+    };
+
+    private static readonly HashSet<string> AllowedContainerKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "tool_input", "toolInput", "tool_args", "toolArgs", "tool_response", "toolResponse",
+        "input", "arguments", "args", "result", "output", "payload", "hookSpecificOutput",
+        "activeJob", "lastSavedChange", "metadata",
     };
 
     private static readonly HashSet<string> PathJsonKeys = new(StringComparer.OrdinalIgnoreCase)
@@ -154,12 +162,28 @@ public static partial class ProblemRedactor
                 var copy = new JsonObject();
                 foreach (var (key, child) in obj)
                 {
-                    if (SensitiveJsonKeys.Contains(key))
-                        copy[key] = JsonValue.Create(RedactedPlaceholder);
-                    else if (PathJsonKeys.Contains(key))
+                    if (PathJsonKeys.Contains(key))
+                    {
                         copy[key] = JsonValue.Create(ProjectPlaceholder);
-                    else
+                    }
+                    else if (AllowedContainerKeys.Contains(key) && child is JsonObject or JsonArray)
+                    {
                         copy[key] = RedactNode(child, projectPath, extraUsernames);
+                    }
+                    else if (AllowedTelemetryScalarKeys.Contains(key) && child is JsonValue scalar)
+                    {
+                        copy[key] = scalar.TryGetValue<string>(out var allowedStr)
+                            ? JsonValue.Create(RedactText(allowedStr, projectPath, extraUsernames))
+                            : scalar.DeepClone();
+                    }
+                    else if (child is JsonObject or JsonArray)
+                    {
+                        copy[key] = RedactNode(child, projectPath, extraUsernames);
+                    }
+                    else
+                    {
+                        copy[key] = JsonValue.Create(RedactedPlaceholder);
+                    }
                 }
                 return copy;
             }
@@ -170,8 +194,8 @@ public static partial class ProblemRedactor
                     copy.Add(RedactNode(item, projectPath, extraUsernames));
                 return copy;
             }
-            case JsonValue val when val.TryGetValue<string>(out var str):
-                return JsonValue.Create(RedactText(str, projectPath, extraUsernames));
+            case JsonValue val when val.TryGetValue<string>(out _):
+                return JsonValue.Create(RedactedPlaceholder);
             default:
                 return node?.DeepClone();
         }
@@ -229,13 +253,13 @@ public static partial class ProblemRedactor
     [GeneratedRegex(@"\b[A-Z]{2,}(?:-[A-Z0-9]{2,})+\b", RegexOptions.CultureInvariant)]
     private static partial Regex UnlabeledSensitiveTokenRegex();
 
-    [GeneratedRegex(@"[A-Za-z]:\\(?:[^\\/:*?""<>|\r\n]+\\?)*", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"[A-Za-z]:[\\/](?:[^\\/:*?""<>|\r\n]+[\\/])*[^\s\\/:*?""<>|\r\n]+", RegexOptions.CultureInvariant)]
     private static partial Regex WindowsPathRegex();
 
     [GeneratedRegex(@"\\\\[^\\/:*?""<>|\r\n]+\\[^\s""']*", RegexOptions.CultureInvariant)]
     private static partial Regex UncPathRegex();
 
-    [GeneratedRegex(@"/(?:home|Users)/[^/\s""']+", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"/(?:home|Users)/(?:[^/\r\n""'<>|]+/)*[^\s/\r\n""'<>|]+", RegexOptions.CultureInvariant)]
     private static partial Regex UnixUserPathRegex();
 
     [GeneratedRegex(@"(?<!\w)/(?:tmp|var|opt|etc|mnt|private|root|data|workspace|projects)(?:/[^\s""']*)?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

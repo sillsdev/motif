@@ -92,4 +92,42 @@ public sealed class ReportProblemPrivacyTests : IDisposable
         Assert.DoesNotContain(@"C:\Users", redacted, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("/home/", redacted, StringComparison.OrdinalIgnoreCase);
     }
+
+    [Fact]
+    public void RedactJsonAllowlistStripsUnlistedKeysAndSpacedCrossPlatformPaths()
+    {
+        var raw = JsonSerializer.Serialize(new
+        {
+            tool_name = "motif_query",
+            tool_response = new
+            {
+                citationForm = Canary,
+                surface_form = "kapaloma",
+                speaker_name = "elena_speaker",
+                command = "cat /home/alice_tester/My Project/SecretLang.fwdata",
+                error = "Failed reading C:/Users/alice_tester/My Project/SecretLang.fwdata",
+                custom_field = "lowercase unpublished gloss",
+            },
+        });
+
+        var redacted = ProblemRedactor.RedactJson(raw, null, ["alice_tester"]);
+        Assert.DoesNotContain(Canary, redacted, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("kapaloma", redacted, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("elena_speaker", redacted, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("alice_tester", redacted, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("My Project", redacted, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("SecretLang", redacted, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("unpublished", redacted, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("motif_query", redacted, StringComparison.Ordinal);
+
+        var textRedacted = ProblemRedactor.RedactText(
+            "Read C:/Users/alice_tester/My Project/SecretLang.fwdata and /home/alice_tester/My Project/SecretLang.fwdata",
+            null,
+            ["alice_tester"]);
+        Assert.DoesNotContain("alice_tester", textRedacted, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("My Project", textRedacted, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("SecretLang", textRedacted, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("C:/", textRedacted, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("/home/", textRedacted, StringComparison.OrdinalIgnoreCase);
+    }
 }
