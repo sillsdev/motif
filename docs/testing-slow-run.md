@@ -16,6 +16,7 @@ The two named Commands tests:
 | Test | What it pins |
 |---|---|
 | `SourcePassageQueryTests.CebSizedIndexReportsWarmPageAndPendingPublicationCosts` | page and publication costs of a CEB-sized Source index |
+| `ProposalListScaleTests.ListingAProjectWithManyLargeProposalsFinishes` | `motif proposals` over 64 large Proposals and their Trials, each list in its own process: it prints peak memory and time and warns over a limit |
 | `SourceApprovalTests.TenThousandApprovalsInOneApplyDoLinearWork` | staging, Dry Run and Apply of 10,000 approvals grow linearly in allocated bytes against a quarter-size run |
 | `SourceApprovalTests.ATrialOfTenThousandApprovalsIsQueuedAndRunWithoutCopyingTheProposal` | queueing and running a Trial of 10,000 approvals: the job input stays small; running out of memory fails it |
 | `PrerequisiteFootprintTests.ADryRunOfTwentyThousandCreatingOperationsDoesLinearWork` | a Dry Run of 2,000 and 20,000 operations that create objects reads the Proposal a fixed number of times; it prints time and peak memory |
