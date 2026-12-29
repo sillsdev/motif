@@ -410,7 +410,8 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
             byMorphs ? ShapeOf(morphs) : null, analysis.Problem is null && analysis.Unattributed is { } unowned
                 ? unowned.Select(run => new UnattributedSpan(run.Start, run.Start + run.Text.Length, run.Reason)).ToList() : null,
             Occurrences: analysis.Occurrences?.Select(list => (IReadOnlyList<ShownMorph>)list
-                .Select(morph => new ShownMorph(morph.Form, morph.Msa, morph.InflType, morph.GuessedString)).ToList()).ToList());
+                .Select(morph => new ShownMorph(morph.Form, morph.Msa, morph.InflType, morph.GuessedString)).ToList()).ToList(),
+            OccurrenceForms: OtherForms(analysis));
         return catalog?.IsApproved(word, reading, foldCase) == true ? reading with { Approved = true } : reading;
     }
 
@@ -432,6 +433,16 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
             spans is null ? new MorphPlace.Unplaced(reason!) : new MorphPlace.Placed(spans), morph.InflType,
             morph.Entry, null, catalog?.Lexicon(morph.Msa), morph.Signature, morph.Slot, catalog?.ListedForm(morph.Form),
             morph.GuessedString);
+    }
+
+    private IReadOnlyDictionary<string, string>? OtherForms(IndexedAnalysis analysis)
+    {
+        if (catalog is null || analysis.Occurrences is null) return null;
+        Dictionary<string, string>? forms = null;
+        foreach (var morph in analysis.Occurrences.SelectMany(list => list))
+            if (analysis.Morphs.All(named => named.Form != morph.Form) && catalog.ListedForm(morph.Form) is { } listed)
+                (forms ??= new(StringComparer.Ordinal))[morph.Form] = listed;
+        return forms;
     }
 
     // A missing occurrence list otherwise reads like a reading with no repeat.

@@ -55,7 +55,7 @@ public static class ReadingColumns
     {
         if (word is null) return [];
         if (column == MorphSeq)
-            return [.. word.Readings.Where(reading => keepReading?.Invoke(reading) ?? true).Select(reading => string.Join(MorphSeparator, reading.Morphs.Select(Label))).Distinct(StringComparer.Ordinal)];
+            return [.. word.Readings.Where(reading => keepReading?.Invoke(reading) ?? true).Select(Once).Distinct(StringComparer.Ordinal)];
         if (column is Stem or StemAllomorph or StemNext or StemPrev)
             return [.. word.Readings.Where(reading => keepReading?.Invoke(reading) ?? true).SelectMany(reading => StemValues(reading, column)).Distinct(StringComparer.Ordinal)];
         if (word.Readings.Count < 2) return [];
@@ -70,31 +70,66 @@ public static class ReadingColumns
     /// <see cref="Values"/>, which names a repeated ending once.
     /// </summary>
     public static IReadOnlyList<string> ShownSequences(WordReadings? word) => word is null ? [] :
-        [.. word.Readings.SelectMany(reading => reading.Occurrences is { Count: > 0 } lists
-                ? lists.Select(list => string.Join(MorphSeparator, list.Select(shown => Label(Held(reading, shown)))))
-                : [string.Join(MorphSeparator, reading.Morphs.Select(Label))])
-            .Distinct(StringComparer.Ordinal)];
+        [.. word.Readings.SelectMany(Sequences).Distinct(StringComparer.Ordinal)];
 
-    private static ReadingMorph Held(WordReading reading, ShownMorph shown) =>
-        reading.Morphs.FirstOrDefault(morph =>
-            morph.Form == shown.Allomorph && morph.Msa == shown.Msa && morph.InflType == shown.InflType)
-        ?? new ReadingMorph(shown.Allomorph, shown.Msa, "", MorphPlace.NotRecorded);
+    private static IEnumerable<string> Sequences(WordReading reading)
+    {
+        if (reading.Occurrences is not { Count: > 0 } lists) return [Once(reading)];
+        var repeated = Repeated(reading);
+        return lists.Select(list => string.Join(MorphSeparator, list.Select(shown => Applied(reading, shown, repeated))));
+    }
+
+    private static string Once(WordReading reading)
+    {
+        var repeated = Repeated(reading);
+        return string.Join(MorphSeparator, reading.Morphs.Select(morph => Named(morph, repeated)));
+    }
+
+    // PanGloss joins the text of every application into the one morph it names for a morpheme.
+    private static HashSet<string> Repeated(WordReading reading) =>
+    [
+        .. (reading.Occurrences ?? []).SelectMany(list => list.GroupBy(shown => shown.Msa, StringComparer.Ordinal)
+            .Where(applications => applications.Count() > 1).Select(applications => applications.Key)),
+    ];
+
+    private static string Named(ReadingMorph morph, HashSet<string> repeated) =>
+        repeated.Contains(morph.Msa) ? Listed(morph, morph.ListedForm ?? morph.GuessedString) : Label(morph);
+
+    private static string Applied(WordReading reading, ShownMorph shown, HashSet<string> repeated)
+    {
+        var named = reading.Morphs.FirstOrDefault(morph =>
+            morph.Form == shown.Allomorph && morph.Msa == shown.Msa && morph.InflType == shown.InflType);
+        if (named is not null && !repeated.Contains(shown.Msa)) return Label(named);
+        var morpheme = named ?? reading.Morphs.FirstOrDefault(morph => morph.Msa == shown.Msa)
+            ?? new ReadingMorph(shown.Allomorph, shown.Msa, "", MorphPlace.NotRecorded);
+        return Listed(morpheme, named?.ListedForm ?? reading.OccurrenceForms?.GetValueOrDefault(shown.Allomorph) ?? shown.Guessed);
+    }
+
+    // With no surface text: the listed form of the allomorph, else the gloss, and an id only for an unknown one.
+    private static string Listed(ReadingMorph morph, string? form)
+    {
+        var gloss = morph.Lexicon?.GlossLabel;
+        if (string.IsNullOrEmpty(form))
+            return string.IsNullOrEmpty(gloss) ? Label(morph with { Text = "" }) : gloss;
+        return string.IsNullOrEmpty(gloss) ? form : form + "/" + gloss;
+    }
 
     // One value per stem morph; an unlisted allomorph form shows as ~ and the surface text.
     private static IEnumerable<string> StemValues(WordReading reading, string column)
     {
+        var repeated = Repeated(reading);
         for (var at = 0; at < reading.Morphs.Count; at++)
         {
             var morph = reading.Morphs[at];
             if (morph.KindId != MorphKinds.Stem) continue;
-            var stem = (morph.Lexicon?.Headword is { Length: > 0 } headword ? headword : morph.EntryId ?? Label(morph)) + (morph.Lexicon is { GlossLabel: { Length: > 0 } label } ? "/" + label : "");
+            var stem = (morph.Lexicon?.Headword is { Length: > 0 } headword ? headword : morph.EntryId ?? Named(morph, repeated)) + (morph.Lexicon is { GlossLabel: { Length: > 0 } label } ? "/" + label : "");
             if (column == Stem) { yield return stem; continue; }
-            var allomorph = stem + ":" + (morph.ListedForm is { Length: > 0 } listed ? listed : "~" + (morph.Text.Length > 0 ? morph.Text : morph.Form));
+            var allomorph = stem + ":" + (morph.ListedForm is { Length: > 0 } listed ? listed : "~" + (morph.Text.Length > 0 && !repeated.Contains(morph.Msa) ? morph.Text : morph.Form));
             yield return column switch
             {
                 StemAllomorph => allomorph,
-                StemPrev => (at > 0 ? Label(reading.Morphs[at - 1]) : "(start)") + MorphSeparator + allomorph,
-                _ => allomorph + MorphSeparator + (at + 1 < reading.Morphs.Count ? Label(reading.Morphs[at + 1]) : "(end)"),
+                StemPrev => (at > 0 ? Named(reading.Morphs[at - 1], repeated) : "(start)") + MorphSeparator + allomorph,
+                _ => allomorph + MorphSeparator + (at + 1 < reading.Morphs.Count ? Named(reading.Morphs[at + 1], repeated) : "(end)"),
             };
         }
     }

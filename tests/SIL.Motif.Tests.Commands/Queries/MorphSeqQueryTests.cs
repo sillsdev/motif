@@ -116,6 +116,46 @@ public sealed class MorphSeqQueryTests : IDisposable
             entryOfForm: item => item.Value == "fany" ? Entries[0] : item.Value == "ish" ? Entries[1] : null);
     }
 
+    [Theory]
+    [InlineData("tatdada", "tat/do + da/CAUS + da/CAUS")]
+    [InlineData("tatdadada", "tat/do + da/CAUS + da/CAUS + da/CAUS")]
+    [InlineData("tatdat", "tat/do + da/CAUS + t/CAUS")]
+    public void ARepeatedSuffixIsShownWithItsOwnTextEveryTime(string word, string expected)
+    {
+        var row = Assert.Single(RepeatedSuffixRow(word, groupBy: null).Value!.Rows);
+
+        Assert.Equal([expected], row.MorphSeq!);
+    }
+
+    [Fact]
+    public void AGroupOfARepeatedSuffixNamesItOnceAndNeverAsOneJoinedText()
+    {
+        var groups = GroupsOf(RepeatedSuffixRow("tatdada", groupBy: "morph-seq"));
+
+        Assert.Equal("tat/do + da/CAUS", Assert.Single(groups).Key);
+    }
+
+    private CommandOutcome<CorpusFormsResponse> RepeatedSuffixRow(string word, string? groupBy)
+    {
+        var words = Path.Combine(_folder, "words.tsv");
+        File.WriteAllText(words, word + "\t1\n");
+        var grammarPath = Path.Combine(_folder, "grammar.json");
+        File.WriteAllText(grammarPath, "grammar");
+        var catalog = MorphCatalog.From(new (string, string, string, string?)[]
+        {
+            (RepeatedSuffixRecording.Root, Entries[0], MorphKinds.Stem, "do"),
+            (RepeatedSuffixRecording.Suffix, Entries[1], MorphKinds.Derivational, "CAUS"),
+        }).WithListedForms(new Dictionary<string, string?>
+        {
+            [RepeatedSuffixRecording.RootForm] = "tat", [RepeatedSuffixRecording.Da] = "da", [RepeatedSuffixRecording.T] = "t",
+        });
+        var outcome = CorpusQueryCommand.Forms(
+            new CorpusFormsRequest(words, null, GrammarPath: grammarPath, ProjectPath: "p.fwdata", GroupBy: groupBy) { WithMorphSeq = groupBy is null },
+            TestActors.Person, null, default, new Recorded(RepeatedSuffixRecording.Of(word), true), Path.Combine(_folder, "cache-repeat"), catalog: catalog);
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
+        return outcome;
+    }
+
     private sealed class ByGrammar(string baseRecording, string nowRecording) : IRealizesIndexBuilder
     {
         public string Identity { get; } = "seq-by-grammar".PadRight(16, '0');

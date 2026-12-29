@@ -552,6 +552,26 @@ public sealed class CatalogTextRenderingTests
         Assert.Contains("Analysis: a (go) + dir (CAUS) + dir (CAUS)", output, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, true)]
+    public void ATriedWordsJsonListsEveryApplicationOnlyWhereOneRepeats(int times, bool listed)
+    {
+        var root = new TraceMorph(null, "a", null, "go", null, null, null, null, null, null);
+        var ending = new TraceMorph(null, "dir", null, "CAUS", null, null, null, null, null, null);
+        var reading = new WordTraceReading("adirdir", new TraceStep("success", "rule", null, null, null, []), [],
+            [new TraceAnalysis("a", 0, "adirdir", "available", [root, ending])
+                { Occurrences = [[root, .. Enumerable.Repeat(ending, times)]] }],
+            [], [], []);
+        var response = new WordTraceResponse("adirdir", true, false, null, 1, null, 1, reading);
+
+        var output = CommandTextRenderer.Render(CommandOutcome<WordTraceResponse>.Success(response), asJson: true).Output;
+
+        var analysis = JsonNode.Parse(output)!["analyses"]![0]!.AsObject();
+        Assert.Equal(listed, analysis.ContainsKey("occurrences"));
+        if (listed) Assert.Equal(times + 1, analysis["occurrences"]![0]!.AsArray().Count);
+    }
+
     private static string RenderTrial(DroppedGrammar? dropped) => CommandTextRenderer.Render(
         CommandOutcome<TrialRecord>.Success(new TrialRecord("job/1", "p/1", "sha256:x",
             new BaselineToken("project", "sha256:" + new string('a', 64), "1", "2026-10-05T00:00:00Z",

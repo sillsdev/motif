@@ -185,10 +185,12 @@ public sealed record ShownMorph(string Allomorph, string Msa,
 /// Every morph list of the reading with each repeated ending kept; null when the parse did not record them, so
 /// <paramref name="Morphs"/> may name a repeated ending once.
 /// </param>
+/// <param name="OccurrenceForms">By allomorph id, the listed form of an allomorph that <paramref name="Occurrences"/> names and <paramref name="Morphs"/> does not.</param>
 public sealed record WordReading(IReadOnlyList<ReadingMorph> Morphs, string? Signature = null, string? Identity = null,
     [property: JsonIgnore] string? Shape = null, [property: JsonIgnore] IReadOnlyList<UnattributedSpan>? Unattributed = null,
     [property: JsonIgnore] bool Approved = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<ShownMorph>>? Occurrences = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<ShownMorph>>? Occurrences = null,
+    [property: JsonIgnore] IReadOnlyDictionary<string, string>? OccurrenceForms = null);
 
 /// <summary>What a reading's signature identifies each morph by when <c>--vs</c> compares two grammars (<c>--signature</c>).</summary>
 public enum SignatureForm
