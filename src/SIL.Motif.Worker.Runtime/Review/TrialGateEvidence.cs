@@ -71,13 +71,19 @@ internal sealed class TrialGateEvidence
 
     /// <param name="item">The judged case.</param>
     /// <param name="declaredSets">The word sets the gate names.</param>
-    /// <param name="lost">What each side gives to judge lost readings by (<see cref="LostReadingSides"/>); null judges none.</param>
+    /// <param name="lost">What each side gives to judge lost readings by (<see cref="LostReadingSides"/>); null judges the case's own readings.</param>
     internal void Add(ReviewCaseDelta item, IReadOnlySet<string>? declaredSets,
         (IReadOnlyList<ReadingRow>? Before, IReadOnlyList<ReadingRow>? After)? lost = null)
     {
         if (item.Before.Completion == Completion.Complete && item.After.Completion == Completion.Complete &&
             item.Readings is { } readings)
             AddSecondReadingEvidence(item, readings, declaredSets);
+        if (lost is null && item.Before.Completion == Completion.Complete && item.After.Completion == Completion.Complete &&
+            item.Readings is { } rows)
+        {
+            var now = rows.Where(row => row.Side == Side.After).ToArray();
+            lost = (rows.Where(row => row.Side == Side.Before).ToArray(), now.Length > 0 ? now : null);
+        }
         if (lost is ({ Count: > 0 } before, { } after)) NoteLostSides(item, before, after);
         if (item.NewNoParse) _noParse.Add(item.Word);
         if (item.NewApprovedLoss) _approved.Add(item.Word);
@@ -91,7 +97,9 @@ internal sealed class TrialGateEvidence
         NoteGainTarget(item);
         var declared = _declaredCapped.Contains(Key(item.Word));
         if (declared) _declaredSeen.Add(Key(item.Word));
-        var finishedBefore = item.Before.Parsed == true || item.Before.Completion == Completion.Complete;
+        // A lowercase form that gave readings is a finished parse of a word rejected as written.
+        var finishedBefore = item.Before.Parsed == true || item.Before.Completion == Completion.Complete ||
+            lost is ({ Count: > 0 }, _);
         // Inventory rejection sets Parsed == false with Stopped or Unavailable, not an unfinished search.
         var stoppedAfter = item.After.Completion is Completion.Stopped or Completion.Unavailable && item.After.Parsed != false;
         if (declared && CappedOnly(item.After)) NoteExpectedCapped(item);
