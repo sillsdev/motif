@@ -52,11 +52,12 @@ public static class LinkedFiles
     }
 
     /// <summary>Copies <paramref name="source"/>, waiting out a load of another of its names.</summary>
-    internal static void Copy(string source, string destination, bool overwrite = false) => Read(source, () =>
-    {
-        File.Copy(source, destination, overwrite);
-        return true;
-    });
+    internal static void Copy(string source, string destination, bool overwrite = false) =>
+        CostTally.Time("file-copy", () => Read(source, () =>
+        {
+            File.Copy(source, destination, overwrite);
+            return true;
+        }));
 
     /// <summary>Opens <paramref name="path"/> to read, waiting out a load of another of its names.</summary>
     public static FileStream OpenRead(string path, FileShare share = FileShare.Read, int bufferSize = 4096,

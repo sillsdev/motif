@@ -13,10 +13,16 @@ public enum PanGlossJobClass
     Batch,
 
     /// <summary>
-    /// A small word set (a Trial or Apply over an Affected Set), an explain, a trace or a warm-pool read. Takes
+    /// A small word set (a Trial or Apply over an Affected Set), a grammar health check or a warm-pool read. Takes
     /// only the small lane, so it never waits for a running <see cref="Batch"/> job.
     /// </summary>
     Small,
+
+    /// <summary>
+    /// A single-word diagnostic (<c>trace</c>, <c>rejection-trace</c>, <c>why-not</c>). Takes its own lane so it
+    /// never blocks or waits behind multi-word small-lane checks or Trials.
+    /// </summary>
+    Diagnostic,
 }
 
 /// <summary>
@@ -58,6 +64,7 @@ public sealed class MachinePanGlossQueue : IDisposable
     private readonly object _gate = new();
     private readonly Lane _batchLane;
     private readonly Lane _smallLane;
+    private readonly Lane _diagnosticLane;
     private readonly CancellationTokenSource _shutdown = new();
     private readonly TaskCompletionSource _heldJobsDrained = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int _activeHeldJobs;
@@ -80,8 +87,11 @@ public sealed class MachinePanGlossQueue : IDisposable
             { Line = new PanGlossSlotLine(slotNames) };
         IReadOnlyList<string> small = [MachineScope.PanGlossSmallLane(slotNames)];
         _smallLane = new Lane(small, PanGlossJobClass.Small, PanGlossSlotHolder.PathsFor(small));
+        IReadOnlyList<string> diagnostic = [MachineScope.PanGlossDiagnosticLane(slotNames)];
+        _diagnosticLane = new Lane(diagnostic, PanGlossJobClass.Diagnostic, PanGlossSlotHolder.PathsFor(diagnostic));
         _batchLane.Runner = RunLaneAsync(_batchLane);
         _smallLane.Runner = RunLaneAsync(_smallLane);
+        _diagnosticLane.Runner = RunLaneAsync(_diagnosticLane);
     }
 
     internal static IReadOnlyList<string> GetDefaultSlotNames(string? testProcessNamespace) =>
@@ -161,7 +171,12 @@ public sealed class MachinePanGlossQueue : IDisposable
             Scope = PanGlossSlotWait.Current,
             WaitObserver = PanGlossSlotWait.CurrentWaitObserver,
             Waiter = PanGlossSlotWait.Waiter,
-            Lane = jobClass == PanGlossJobClass.Small ? _smallLane : _batchLane,
+            Lane = jobClass switch
+            {
+                PanGlossJobClass.Small => _smallLane,
+                PanGlossJobClass.Diagnostic => _diagnosticLane,
+                _ => _batchLane,
+            },
             Words = words,
             OnSmallLane = onSmallLane,
             Log = PanGlossSlotWait.CurrentLog,
@@ -176,7 +191,7 @@ public sealed class MachinePanGlossQueue : IDisposable
         {
             if (jobClass == PanGlossJobClass.Batch)
                 return RunWithHeldLeaseAsync(job, held, completion, acquireIfMissing: true);
-            if (held.HasActiveLease)
+            if (jobClass == PanGlossJobClass.Small && held.HasActiveLease)
                 return RunWithHeldLeaseAsync(job, held, completion, acquireIfMissing: false);
         }
         lock (_gate)
@@ -264,20 +279,22 @@ public sealed class MachinePanGlossQueue : IDisposable
         {
             if (_disposed) return;
             _disposed = true;
-            queued = _batchLane.Queue.Concat(_smallLane.Queue).ToArray();
+            queued = _batchLane.Queue.Concat(_smallLane.Queue).Concat(_diagnosticLane.Queue).ToArray();
             _batchLane.Queue.Clear();
             _smallLane.Queue.Clear();
+            _diagnosticLane.Queue.Clear();
             if (_activeHeldJobs > 0) drain = _heldJobsDrained.Task;
         }
         _shutdown.Cancel();
         _batchLane.Signal.Release();
         _smallLane.Signal.Release();
+        _diagnosticLane.Signal.Release();
         foreach (var job in queued)
         {
             job.Registration.Dispose();
             job.Cancel(CancellationToken.None);
         }
-        foreach (var lane in new[] { _batchLane, _smallLane })
+        foreach (var lane in new[] { _batchLane, _smallLane, _diagnosticLane })
         {
             try { lane.Runner!.GetAwaiter().GetResult(); }
             catch (OperationCanceledException) { }
@@ -286,6 +303,7 @@ public sealed class MachinePanGlossQueue : IDisposable
         _shutdown.Dispose();
         _batchLane.Signal.Dispose();
         _smallLane.Signal.Dispose();
+        _diagnosticLane.Signal.Dispose();
     }
 
     private async Task RunLaneAsync(Lane lane)

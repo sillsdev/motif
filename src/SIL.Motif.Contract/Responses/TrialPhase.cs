@@ -24,6 +24,14 @@ public sealed record TrialPhase(
     /// <summary>Why a kept before side was refused and parsed again; only on <see cref="TrialPhaseNames.ParseBefore"/>.</summary>
     [JsonPropertyName("reason"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Reason { get; init; }
+
+    /// <summary>How many LibLCM project loads occurred during this phase; populated on <see cref="TrialPhaseNames.CliPrequeue"/>.</summary>
+    [JsonPropertyName("projectLoads"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? ProjectLoads { get; init; }
+
+    /// <summary>Schema-additive sub-stage wall timings in seconds; populated on <see cref="TrialPhaseNames.CliPrequeue"/>. Nested stages such as <c>liblcm-load</c> and <c>file-copy</c> may overlap enclosing stages.</summary>
+    [JsonPropertyName("stages"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, double>? Stages { get; init; }
 }
 
 /// <summary>The stable names of a Trial's phases, in the order they happen.</summary>

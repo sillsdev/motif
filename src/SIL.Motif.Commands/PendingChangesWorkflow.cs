@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using SIL.Motif.Commands.Review;
 using System.Text.Json;
 using SIL.Motif.Commands.Catalog;
@@ -134,16 +135,18 @@ public static class PendingChangesWorkflow
         cancellationToken.ThrowIfCancellationRequested();
         if (ApplyAttributionCheck.Refusal(target.Actor, target.Attribution, target.Force) is { } attributionRefusal)
             return CommandOutcome<ApplyPendingResult>.Refused(attributionRefusal);
+        var applyStarted = Stopwatch.GetTimestamp();
+        using var applyCost = CostTally.Start();
         // Let the project loader report a missing project without leaving a sidecar lease behind.
         if (!File.Exists(target.ProjectPath))
-            return ApplyLeased(target, lease: null, cancellationToken, runnerLauncher);
+            return WithApplyTimings(ApplyLeased(target, lease: null, cancellationToken, runnerLauncher), applyStarted, applyCost);
         CommandOutcome<ApplyPendingResult> outcome;
-        var leaseWait = Contention.Await(
+        var leaseWait = CostTally.Time("lock-wait", () => Contention.Await(
             ContentionResource.ApplyLock,
             Contention.Budgets.ApplyLock(target.LockWait),
             () => ProjectApplyLease.TryAcquire(target.ProjectPath),
             _ => ProjectLeaseRefusal.Busy(target.ProjectPath, offerWait: true, waited: target.LockWait),
-            cancellationToken);
+            cancellationToken));
         if (leaseWait is ContentionWait<ProjectApplyLease>.Refused refused)
             return CommandOutcome<ApplyPendingResult>.Refused(refused.Refusal);
         using (var lease = ((ContentionWait<ProjectApplyLease>.Held)leaseWait).Lease)
@@ -155,7 +158,18 @@ public static class PendingChangesWorkflow
             outcome = CommandOutcome<ApplyPendingResult>.Success(ApplyPendingResult.AppliedWith(
                 ProposalCommands.WithSourceIndexNote(receipt, target.ProjectPath, MotifProductVersion.CurrentText),
                 outcome.Value.Summary));
-        return outcome;
+        return WithApplyTimings(outcome, applyStarted, applyCost);
+    }
+
+    private static CommandOutcome<ApplyPendingResult> WithApplyTimings(
+        CommandOutcome<ApplyPendingResult> outcome, long applyStarted, CostTally applyCost)
+    {
+        if (!outcome.Succeeded) return outcome;
+        var timings = new ApplyTimings(
+            Math.Round(Stopwatch.GetElapsedTime(applyStarted).TotalSeconds, 3),
+            applyCost.ProjectLoads,
+            applyCost.SnapshotStages());
+        return CommandOutcome<ApplyPendingResult>.Success(outcome.Value! with { Timings = timings });
     }
 
     // Lets a test kill an Apply while it holds the lease, to show a dead process leaves no lock behind.
@@ -173,14 +187,14 @@ public static class PendingChangesWorkflow
         ProjectApplyLease? lease, CancellationToken cancellationToken, IJobRunnerLauncher? runnerLauncher)
     {
         var version = MotifProductVersion.CurrentText;
-        var read = ProjectStoreCommand.Run(target.ProjectPath, version, (database, project) =>
-            ReadApplyIdentity(database, project, target, runnerLauncher?.Options.ParserPath));
+        var read = CostTally.Time("store-read", () => ProjectStoreCommand.Run(target.ProjectPath, version, (database, project) =>
+            ReadApplyIdentity(database, project, target, runnerLauncher?.Options.ParserPath)));
         if (!read.Succeeded) return CommandOutcome<ApplyPendingResult>.Refused(read.Refusal!);
         var identity = read.Value!;
         if (identity.NothingToApply) return CommandOutcome<ApplyPendingResult>.Success(ApplyPendingResult.NothingPending);
 
         // FieldWorks' lock is refused here, before any Draft is finalized, checked or dry-run.
-        var released = ProjectStoreCommand.Run(target.ProjectPath, version, (database, project) =>
+        var released = CostTally.Time("live-read-check", () => ProjectStoreCommand.Run(target.ProjectPath, version, (database, project) =>
         {
             using var cache = new FwDataProjectLoader().LoadLiveReadCache(project.FullFwDataPath);
             if (identity.DraftName is null &&
@@ -192,7 +206,7 @@ public static class PendingChangesWorkflow
                 ProposalCommands.CheckGdrTitleExpectations(content, cache) is { } stale)
                 return CommandOutcome<ApplyIdentity>.Refused(stale);
             return CommandOutcome<ApplyIdentity>.Success(identity);
-        });
+        }));
         if (!released.Succeeded) return CommandOutcome<ApplyPendingResult>.Refused(released.Refusal!);
         if (released.Value!.AlreadyInAppliedLog || released.Value.AlreadyApplied)
         {
@@ -205,8 +219,8 @@ public static class PendingChangesWorkflow
         }
 
         // Every change is checked once, on the content as read, so a change that no longer fits finalizes nothing.
-        var fit = ProposalCommands.Preflight(new PreflightRequest(target.ProjectPath, version, identity.ProposalId),
-            identity.Content);
+        var fit = CostTally.Time("preflight", () => ProposalCommands.Preflight(new PreflightRequest(target.ProjectPath, version, identity.ProposalId),
+            identity.Content));
         if (!fit.Succeeded) return CommandOutcome<ApplyPendingResult>.Refused(fit.Refusal!);
         var uncertainOperations = fit.Value!.Changes
             .Where(operation => operation.Status == ChangeFitStatus.Uncertain)
@@ -221,8 +235,8 @@ public static class PendingChangesWorkflow
         string proposalId = identity.ProposalId;
         if (identity.DraftName is { } draftName)
         {
-            var finalized = ProposalCommands.Finalize(new FinalizeRequest(target.ProjectPath, version, draftName,
-                identity.Revision), target.Actor);
+            var finalized = CostTally.Time("finalize", () => ProposalCommands.Finalize(new FinalizeRequest(target.ProjectPath, version, draftName,
+                identity.Revision), target.Actor));
             if (!finalized.Succeeded)
             {
                 if (finalized.Refusal?.Code == "draft.revision-conflict")
@@ -232,14 +246,14 @@ public static class PendingChangesWorkflow
             proposalId = finalized.Value!.ProposalId;
         }
 
-        var unbound = target.DryRun switch
+        var unbound = CostTally.Time("dry-run", () => target.DryRun switch
         {
             DryRunSource.Fresh => RunFreshDryRun(target.ProjectPath, version, proposalId, cancellationToken,
                 runnerLauncher),
             DryRunSource.Trial => BindTrialDryRun(target.ProjectPath, version, proposalId, runnerLauncher?.Options.ParserPath,
                 cancellationToken),
             _ => null,
-        };
+        });
         if (unbound is not null) return ReopenAfterRefusal(target.ProjectPath, identity, unbound);
 
         var applied = ApplyLeased(new ApplyRequest(target.ProjectPath, version, proposalId, target.Actor, target.Force,

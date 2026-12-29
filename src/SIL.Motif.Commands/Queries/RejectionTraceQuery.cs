@@ -36,7 +36,7 @@ public static class RejectionTraceQuery
         ParseTraceRequest request, string? parserPath, CancellationToken cancellationToken = default, Action<string>? notice = null)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (Check(request.Word, request.At, request.MaxPaths) is { } invalid) return invalid;
+        if (Check(request.Word, request.At, request.MaxPaths, request.WordTimeoutMs) is { } invalid) return invalid;
         using var invoker = new PanGlossInvoker(parserPath);
         return Parse(request, invoker, cancellationToken, notice);
     }
@@ -44,7 +44,7 @@ public static class RejectionTraceQuery
     internal static CommandOutcome<RejectionTraceResponse> Parse(
         ParseTraceRequest request, IPanGlossInvoker invoker, CancellationToken cancellationToken, Action<string>? notice = null)
     {
-        if (Check(request.Word, request.At, request.MaxPaths) is { } invalid) return invalid;
+        if (Check(request.Word, request.At, request.MaxPaths, request.WordTimeoutMs) is { } invalid) return invalid;
         var maxPaths = request.MaxPaths ?? RejectionTraceLimits.DefaultMaxPaths;
         var proposalId = ProposalOf(request.At);
         return ProjectStoreCommand.ReadExisting(request.ProjectPath, TracedGrammar.NoBaseline<RejectionTraceResponse>(request.ProjectPath), (database, project) =>
@@ -69,8 +69,9 @@ public static class RejectionTraceQuery
                 return CommandOutcome<RejectionTraceResponse>.Refused(ProjectWorkLimit.InvalidConfiguration(project, exception));
             }
             parseLease.Release();
+            var wordTimeoutMs = request.WordTimeoutMs ?? PanGlossRequest.WhyNot.SequenceTimeoutMs;
             var answered = Run(invoker, traced.FwDataPath, request.ProjectPath, word, maxPaths,
-                traced.Described, cancellationToken, workLimit.Limit);
+                traced.Described, cancellationToken, workLimit.Limit, wordTimeoutMs);
             if (!answered.Succeeded) return answered;
             var noted = WithLimitNote(answered.Value!, workLimit);
             return CommandOutcome<RejectionTraceResponse>.Success(request.MorphLine ? MorphLineProjection.Add(noted, traced.FwDataPath) : noted);
@@ -185,7 +186,8 @@ public static class RejectionTraceQuery
     private static string? ProposalOf(string? at) =>
         string.IsNullOrWhiteSpace(at) || at == "baseline" ? null : at;
 
-    internal static CommandOutcome<RejectionTraceResponse>? Check(string subject, string? at, int? maxPaths)
+    internal static CommandOutcome<RejectionTraceResponse>? Check(string subject, string? at, int? maxPaths,
+        int? wordTimeoutMs = null)
     {
         if (string.IsNullOrWhiteSpace(subject) || subject.EnumerateRunes().Count() > MaxWordScalars)
             return Refuse(RefusalCodes.ExplainPathsInvalid, FailureReason.InvalidArgument,
@@ -193,6 +195,9 @@ public static class RejectionTraceQuery
         if (maxPaths is < 1 or > RejectionTraceLimits.MaximumPaths)
             return Refuse(RefusalCodes.ExplainPathsInvalid, FailureReason.InvalidArgument,
                 $"The cap on paths must be 1 to {RejectionTraceLimits.MaximumPaths}; it was {maxPaths!.Value.ToString(CultureInfo.InvariantCulture)}.");
+        if (wordTimeoutMs is <= 0)
+            return Refuse(RefusalCodes.ExplainPathsInvalid, FailureReason.InvalidArgument,
+                $"The word timeout must be a positive number of milliseconds; it was {wordTimeoutMs.Value.ToString(CultureInfo.InvariantCulture)}.");
         if (ProposalOf(at) is { } proposal && !CanonicalId.TryParse(proposal, out _))
             return Refuse(RefusalCodes.ExplainPathsUnsupported, FailureReason.Refused,
                 $"'{at}' is neither 'baseline' nor a Proposal id. Revision digests cannot be resolved yet.");

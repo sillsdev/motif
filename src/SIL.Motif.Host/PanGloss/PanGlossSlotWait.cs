@@ -221,7 +221,7 @@ public static class PanGlossSlotWait
     internal static string? DescribeProjectHolder(string projectPath, IReadOnlyList<string>? slotNames = null)
     {
         var slots = slotNames ?? MachinePanGlossQueue.GetDefaultSlotNames(MachineScope.SlotScope);
-        foreach (var names in new[] { slots, [MachineScope.PanGlossSmallLane(slots)] })
+        foreach (var names in new[] { slots, [MachineScope.PanGlossSmallLane(slots)], [MachineScope.PanGlossDiagnosticLane(slots)] })
         {
             if (PanGlossSlotHolder.Read(PanGlossSlotHolder.PathFor(names)) is { ProjectPath.Length: > 0 } holder &&
                 string.Equals(MachineScope.FullPath(holder.ProjectPath), MachineScope.FullPath(projectPath),
@@ -285,15 +285,27 @@ internal sealed class SlotWaitReporter
         if (_lastKey is not null && waited - _lastAt < (key == _lastKey ? StillWaiting : _repeat)) return null;
         _lastKey = key;
         _lastAt = waited;
-        return NoticeText(holder, nowUtc, lane);
+        return NoticeText(holder, nowUtc, lane, waited);
     }
 
     internal static string NoticeText(PanGlossSlotHolder? holder, DateTime nowUtc,
-        PanGlossJobClass lane = PanGlossJobClass.Batch) =>
-        (lane == PanGlossJobClass.Small
-            ? "motif: waiting for the machine's small PanGloss parser lane; holder: "
-            : "motif: waiting for the machine's PanGloss parser slots (whole-corpus lane); holder: ") +
-        (holder?.Describe(nowUtc) ?? UnknownHolder);
+        PanGlossJobClass lane = PanGlossJobClass.Batch, TimeSpan? waited = null)
+    {
+        var prefix = lane switch
+        {
+            PanGlossJobClass.Small => "motif: waiting for the machine's small PanGloss parser lane",
+            PanGlossJobClass.Diagnostic => "motif: waiting for the machine's diagnostic PanGloss parser lane",
+            _ => "motif: waiting for the machine's PanGloss parser slots (whole-corpus lane)",
+        };
+        if (waited is not { } elapsed)
+            return prefix + "; holder: " + (holder?.Describe(nowUtc) ?? UnknownHolder);
+        var waitedSeconds = Math.Max(0, (long)elapsed.TotalSeconds);
+        if (holder is null)
+            return string.Create(CultureInfo.InvariantCulture,
+                $"{prefix}; waited {waitedSeconds} s; holder: {UnknownHolder}");
+        return string.Create(CultureInfo.InvariantCulture,
+            $"{prefix}; waited {waitedSeconds} s (holder running {holder.HeldSeconds(nowUtc)} s); holder: {holder.DescribeIdentity()}");
+    }
 
     internal const string UnknownHolder = "unknown holder (an older Motif, or not Motif)";
 }

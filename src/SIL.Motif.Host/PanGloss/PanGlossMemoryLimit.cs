@@ -21,13 +21,19 @@ public static class PanGlossMemoryLimit
 {
 
     /// <summary>The share of physical memory used as the ceiling for a batch job when the variable is unset.</summary>
-    public const double DefaultFraction = 0.75;
+    public const double DefaultFraction = 0.70;
 
     /// <summary>
-    /// The share of physical memory used as the ceiling for a small-lane job when the variable is unset, so a small
-    /// job running beside a batch stays within 90% of available memory together.
+    /// The share of physical memory used as the ceiling for a small-lane job when the variable is unset, so batch,
+    /// small, and diagnostic runs together stay within 90% of available memory.
     /// </summary>
-    public const double SmallFraction = 0.15;
+    public const double SmallFraction = 0.10;
+
+    /// <summary>
+    /// The share of physical memory used as the ceiling for a single-word diagnostic job when the variable is unset,
+    /// leaving batch, small, and diagnostic runs together within 90% of available memory.
+    /// </summary>
+    public const double DiagnosticFraction = 0.10;
 
     /// <summary>
     /// How many whole-corpus runs the machine lets hold the parser at once: 1, or 2 when the operator says so. Throws
@@ -54,10 +60,15 @@ public static class PanGlossMemoryLimit
     /// <summary>The ceiling the environment asks for on <paramref name="jobClass"/>; null means none. Throws when the value is invalid.</summary>
     public static ulong? FromEnvironment(PanGlossJobClass jobClass)
     {
-        // Read for both lanes, so a wrong value stops any parser run. Two batches split one share.
+        // Read for all lanes, so a wrong value stops any parser run. Two batches split one share.
         var batches = ParallelBatches();
-        return Resolve(MotifSettings.Text(MotifSettings.ParserMemoryLimit), PhysicalMemoryBytes(),
-            jobClass == PanGlossJobClass.Small ? SmallFraction : DefaultFraction / batches);
+        var fraction = jobClass switch
+        {
+            PanGlossJobClass.Small => SmallFraction,
+            PanGlossJobClass.Diagnostic => DiagnosticFraction,
+            _ => DefaultFraction / batches,
+        };
+        return Resolve(MotifSettings.Text(MotifSettings.ParserMemoryLimit), PhysicalMemoryBytes(), fraction);
     }
 
     /// <summary>The memory the runtime reports as available to this process before Motif sets its own GC heap limit; total physical memory when unconfined.</summary>
@@ -89,7 +100,7 @@ public static class PanGlossMemoryLimit
         throw new PanGlossMemoryLimitSettingException(
             $"{MotifSettings.ParserMemoryLimit} is '{setting}', which is not a memory limit. Use a number of bytes such as 12884901888, " +
             "a number with a binary suffix such as 12GiB or 512MiB (KiB, MiB, GiB and TiB), or none to remove the " +
-            "limit. Unset, the limit is 75% of the memory available to Motif for a batch job (37.5% with two batches at once; 15% for a small-lane job).");
+            "limit. Unset, the limit is 70% of the memory available to Motif for a batch job (35% with two batches at once; 10% for a small-lane job; 10% for a diagnostic job).");
     }
 
     /// <summary>A byte count in gibibytes, for a message a person reads.</summary>

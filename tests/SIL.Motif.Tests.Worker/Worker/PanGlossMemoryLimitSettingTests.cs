@@ -16,22 +16,28 @@ public sealed class PanGlossMemoryLimitSettingTests
     [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]
-    public void UnsetDefaultsToThreeQuartersOfPhysicalMemory(string? setting)
+    public void UnsetDefaultsToSeventyPercentOfPhysicalMemory(string? setting)
     {
-        Assert.Equal(12 * GiB, PanGlossMemoryLimit.Resolve(setting, 16 * GiB));
+        Assert.Equal((ulong)(16 * GiB * PanGlossMemoryLimit.DefaultFraction),
+            PanGlossMemoryLimit.Resolve(setting, 16 * GiB));
     }
 
     [Fact]
-    public void BatchAndSmallDefaultsLeaveHeadroomTogether()
+    public void BatchSmallAndDiagnosticDefaultsLeaveHeadroomTogether()
     {
-        Assert.True(PanGlossMemoryLimit.DefaultFraction + PanGlossMemoryLimit.SmallFraction <= 0.90);
+        Assert.True(PanGlossMemoryLimit.DefaultFraction + PanGlossMemoryLimit.SmallFraction +
+            PanGlossMemoryLimit.DiagnosticFraction <= 0.90);
         Assert.Equal((ulong)(16 * GiB * PanGlossMemoryLimit.SmallFraction),
             PanGlossMemoryLimit.Resolve(null, 16 * GiB, PanGlossMemoryLimit.SmallFraction));
+        Assert.Equal((ulong)(16 * GiB * PanGlossMemoryLimit.DiagnosticFraction),
+            PanGlossMemoryLimit.Resolve(null, 16 * GiB, PanGlossMemoryLimit.DiagnosticFraction));
         Assert.Equal(6 * GiB, PanGlossMemoryLimit.Resolve("6GiB", 16 * GiB, PanGlossMemoryLimit.SmallFraction));
         using var env = MotifSettings.Push((MotifSettings.ParserMemoryLimit, null));
         var physical = PanGlossMemoryLimit.PhysicalMemoryBytes();
         Assert.Equal(PanGlossMemoryLimit.Resolve(null, physical, PanGlossMemoryLimit.SmallFraction),
             PanGlossMemoryLimit.FromEnvironment(PanGlossJobClass.Small));
+        Assert.Equal(PanGlossMemoryLimit.Resolve(null, physical, PanGlossMemoryLimit.DiagnosticFraction),
+            PanGlossMemoryLimit.FromEnvironment(PanGlossJobClass.Diagnostic));
         Assert.Equal(PanGlossMemoryLimit.Resolve(null, physical, PanGlossMemoryLimit.DefaultFraction),
             PanGlossMemoryLimit.FromEnvironment(PanGlossJobClass.Batch));
     }
@@ -84,12 +90,13 @@ public sealed class PanGlossMemoryLimitSettingTests
     }
 
     [Fact]
-    public void PhysicalMemoryIsReportedAndTheDefaultIsAQuarterBelowIt()
+    public void PhysicalMemoryIsReportedAndTheDefaultLeavesRoomBelowIt()
     {
         var physical = PanGlossMemoryLimit.PhysicalMemoryBytes();
 
         Assert.True(physical > 0);
-        Assert.Equal(physical / 4 * 3, PanGlossMemoryLimit.Resolve(null, physical));
+        Assert.Equal((ulong)(physical * PanGlossMemoryLimit.DefaultFraction),
+            PanGlossMemoryLimit.Resolve(null, physical));
     }
 
     [Fact]

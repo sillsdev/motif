@@ -1657,6 +1657,10 @@ public sealed record AvailableTrialResult(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? BeforeParsedAgain { get; init; }
 
+    /// <summary>Total non-overlapping seconds the Trial spent waiting for parser or small-lane slots.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? ParserWaitSeconds { get; init; }
+
     void IJsonOnDeserialized.OnDeserialized() => Validate();
     void IJsonOnSerializing.OnSerializing() => Validate();
 

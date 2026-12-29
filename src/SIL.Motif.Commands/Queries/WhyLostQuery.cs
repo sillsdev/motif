@@ -103,9 +103,11 @@ public static class WhyLostQuery
             parseLease.Release();
             var outcomes = invoker.RunAllAsync(
             [
-                (RejectionTraceQuery.TraceRequest(baselineGrammar.Value!.FwDataPath, request.Word, maxPaths, workLimit),
+                (RejectionTraceQuery.TraceRequest(baselineGrammar.Value!.FwDataPath, request.Word, maxPaths, workLimit,
+                    PanGlossRequest.WhyNot.SequenceTimeoutMs),
                     "why-lost-baseline:" + request.Word),
-                (RejectionTraceQuery.TraceRequest(trialGrammar.Value!.FwDataPath, request.Word, maxPaths, workLimit),
+                (RejectionTraceQuery.TraceRequest(trialGrammar.Value!.FwDataPath, request.Word, maxPaths, workLimit,
+                    PanGlossRequest.WhyNot.SequenceTimeoutMs),
                     "why-lost-after:" + request.Word),
             ], cancellationToken).GetAwaiter().GetResult();
             var baseline = RejectionTraceQuery.Describe(outcomes[0], request.ProjectPath, request.Word, maxPaths,

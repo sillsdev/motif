@@ -43,4 +43,40 @@ public sealed class TrialPhaseLogTests
         var record = JsonSerializer.Deserialize<TrialRecord>("{}", SIL.Motif.Contract.MotifJson.CreateOptions());
         Assert.Null(record?.Phases);
     }
+
+    [Fact]
+    public void AddRangePreservesProjectLoadsAndStagesThroughSnapshotJson()
+    {
+        var stages = new Dictionary<string, double>
+        {
+            ["store-open"] = 0.412,
+            ["liblcm-load"] = 14.25,
+            ["review-capture"] = 5.9,
+        };
+        var log = new TrialPhaseLog();
+        log.AddRange(
+        [
+            new TrialPhase(TrialPhaseNames.CliPrequeue, 20.562)
+            {
+                Detail = "store opens 2",
+                ProjectLoads = 8,
+                Stages = stages,
+            },
+            new TrialPhase(TrialPhaseNames.ParseBefore, 1.2) { Reason = "grammar changed" },
+        ]);
+
+        var json = JsonSerializer.Serialize(log.Snapshot());
+        using var document = JsonDocument.Parse(json);
+        var prequeue = document.RootElement.EnumerateArray()
+            .Single(element => element.GetProperty("name").GetString() == TrialPhaseNames.CliPrequeue);
+        Assert.Equal(8, prequeue.GetProperty("projectLoads").GetInt32());
+        Assert.Equal(14.25, prequeue.GetProperty("stages").GetProperty("liblcm-load").GetDouble());
+        Assert.Equal("store opens 2", prequeue.GetProperty("detail").GetString());
+
+        var parseBefore = document.RootElement.EnumerateArray()
+            .Single(element => element.GetProperty("name").GetString() == TrialPhaseNames.ParseBefore);
+        Assert.Equal("grammar changed", parseBefore.GetProperty("reason").GetString());
+        Assert.False(parseBefore.TryGetProperty("projectLoads", out _));
+        Assert.False(parseBefore.TryGetProperty("stages", out _));
+    }
 }

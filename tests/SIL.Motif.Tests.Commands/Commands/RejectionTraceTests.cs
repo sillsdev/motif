@@ -534,6 +534,18 @@ public sealed class RejectionTraceTests
         Assert.Equal(RefusalCodes.ExplainPathsCaptureLimit, result.Refusal!.Code);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void ANonPositiveWordTimeoutIsRefusedBeforeCallingTheParser(int timeoutMs)
+    {
+        var result = RejectionTraceQuery.Parse(new ParseTraceRequest("p", "word", WordTimeoutMs: timeoutMs));
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(RefusalCodes.ExplainPathsInvalid, result.Refusal!.Code);
+        Assert.Equal(FailureReason.InvalidArgument, result.Refusal.Reason);
+    }
+
     [Fact]
     public void TheTypedRefusalsAreInTheClosedCatalog()
     {

@@ -81,15 +81,26 @@ public sealed record EnqueueTrialRequest(
     /// <summary>The before side's second pass, when it ran one.</summary>
     internal SIL.Motif.Contract.Responses.TrialPhase? BeforeSecondPassPhase { get; init; }
 
+    /// <summary>Non-overlapping seconds the before-side parse waited for a parser or small-lane slot.</summary>
+    internal double? BeforeSlotWaitSeconds { get; init; }
+
     /// <summary>Where the time limit came from when an earlier measurement of this Baseline set it; null when the policy's own limit was used.</summary>
     internal string? AdoptedNetDetail { get; init; }
 
     /// <summary>Starts the pre-queue clock once, at the first entry point a Trial passes through.</summary>
     internal EnqueueTrialRequest WithPrequeueClock() => PrequeueStartedTimestamp != 0 ? this
-        : this with { PrequeueStartedTimestamp = System.Diagnostics.Stopwatch.GetTimestamp(), PrequeueStores = ProjectStoreCommand.BeginOpenTally() };
+        : this with
+        {
+            PrequeueStartedTimestamp = System.Diagnostics.Stopwatch.GetTimestamp(),
+            PrequeueStores = ProjectStoreCommand.BeginOpenTally(),
+            PrequeueCost = SIL.Motif.Host.CostTally.Current,
+        };
 
     /// <summary>The stores this Trial's pre-queue work opened; null before the pre-queue clock starts.</summary>
     internal ProjectStoreCommand.OpenTally? PrequeueStores { get; init; }
+
+    /// <summary>The LibLCM load count and sub-stage timings for this Trial's pre-queue work.</summary>
+    internal SIL.Motif.Host.CostTally? PrequeueCost { get; init; }
 
     internal SIL.Motif.Worker.Jobs.ReviewInputReference? ReviewInputs { get; init; }
     internal SIL.Motif.Worker.Store.ProposalRecord? ReviewProposal { get; init; }

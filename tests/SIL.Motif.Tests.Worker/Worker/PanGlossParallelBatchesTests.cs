@@ -147,6 +147,44 @@ public sealed class PanGlossParallelBatchesTests : IDisposable
     }
 
     [Fact]
+    public async Task PairedBatchesUnderTwoSlotsReuseTheTicketWithoutRequeueingUnlessYielded()
+    {
+        using var env = MotifSettings.Push((MotifSettings.ParserBatches, "2"));
+        using var leasing = new MachinePanGlossQueue(_slots);
+        var waitedSecond = false;
+        var log = PanGlossSlotWait.Collect();
+        try
+        {
+            await using (leasing.BeginBatchLeaseScope())
+            {
+                await leasing.RunAsync("batch-1", (_, _) => Task.FromResult(0), CancellationToken.None);
+                // Fill the second slot and park a third waiter behind both slots.
+                using var neighbor = new Run(_slots, "2");
+                await Wait.Bound(neighbor.Started, "neighbor takes the second slot");
+                using var waiter = new Run(_slots, "2");
+                await Wait.Bound(waiter.Waiting, "waiter queues behind both slots");
+
+                await Wait.Bound(leasing.RunAsync("batch-2", (_, _) => Task.FromResult(0), CancellationToken.None,
+                    waiting => { if (waiting) waitedSecond = true; }),
+                    "batch-2 reuses the held slot without waiting behind the queued run");
+                Assert.False(waitedSecond);
+                Assert.False(waiter.Started.IsCompleted);
+
+                // Explicit cooperative give-way still releases the held slot so the waiter runs.
+                await leasing.YieldHeldBatchLeaseAsync();
+                await Wait.Bound(waiter.Started, "waiter takes the slot after explicit yield");
+                await waiter.FinishAsync();
+                await neighbor.FinishAsync();
+            }
+            Assert.Equal(TimeSpan.Zero, log.Entries.Single(entry => entry.JobId == "batch-2").Waited);
+        }
+        finally
+        {
+            log.Dispose();
+        }
+    }
+
+    [Fact]
     public async Task ARunThatNeedsBothSlotsGetsThemBeforeALaterRunThatTakesOne()
     {
         var folder = Directory.CreateTempSubdirectory("motif-queue-run-").FullName;

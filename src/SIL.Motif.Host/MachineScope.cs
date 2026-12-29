@@ -201,6 +201,9 @@ public static class MachineScope
     /// <summary>The one lock the small PanGloss lane takes, named beside the capacity slots so a test scope isolates it.</summary>
     internal static string PanGlossSmallLane(IReadOnlyList<string> slotNames) => slotNames[0] + "-small";
 
+    /// <summary>The one lock single-word diagnostic explain/trace runs take, isolated from the shared small lane.</summary>
+    internal static string PanGlossDiagnosticLane(IReadOnlyList<string> slotNames) => slotNames[0] + "-diagnostic";
+
     /// <summary>The runner-ownership lock for one user, before any worker root.</summary>
     internal static string WorkerOwner(string userNamespace) => HostPlatform.IsWindows
         ? @"Local\SIL.Motif.Worker.Owner." + userNamespace

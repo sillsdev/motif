@@ -2627,7 +2627,7 @@ public static partial class ProposalCommands
                 if (record.Status != ManifestStatus.Applied)
                 {
                     // The point is written before anything changes and swapped in after the Receipt commits.
-                    try { restorePoint = ApplyRestorePoint.Stage(database, project, canonicalId.Value); }
+                    try { restorePoint = CostTally.Time("restore-point", () => ApplyRestorePoint.Stage(database, project, canonicalId.Value)); }
                     catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
                     {
                         restorePointFailure = exception;
@@ -2644,9 +2644,9 @@ public static partial class ProposalCommands
                         liveStop ?? authorization.GateStop) : null;
                 // The anchored Dry Run's list stays what was reviewed after the Baseline moves.
                 var reviewed = authorization.BoundDryRun ?? FindAnchoredDryRun(database, project, manifest);
-                var receipt = ProposalApplier.Apply(cache, envelope, manifest.Anchor, string.Empty, description,
+                var receipt = CostTally.Time("apply-ops", () => ProposalApplier.Apply(cache, envelope, manifest.Anchor, string.Empty, description,
                     ApplyModes.Of(actor), note, reviewed?.ExpectedEffects,
-                    checkAfterState: after => ApplyStaleLinks.Verify(id, patternsBefore, after));
+                    checkAfterState: after => ApplyStaleLinks.Verify(id, patternsBefore, after)));
                 if (receipt.AlreadyApplied) { restorePoint?.Discard(); restorePoint = null; }
 
                 // The core never saves; the host does, only after the unit of work has closed.
@@ -2655,7 +2655,7 @@ public static partial class ProposalCommands
                     try
                     {
                         ApplyRestorePoint.FaultForTest.Value?.Invoke("save");
-                        loader.Save(cache, project.FullFwDataPath);
+                        CostTally.Time("xml-save", () => loader.Save(cache, project.FullFwDataPath));
                     }
                     catch (Exception ex)
                     {
@@ -2671,7 +2671,7 @@ public static partial class ProposalCommands
                             ex);
                     }
                     // The save returned; confirm the file holds the change before anything is recorded.
-                    ApplySaveCheck.RequireOnDisk(project.FullFwDataPath, receipt.AppliedLogEntry.ProposalId);
+                    CostTally.Time("save-verify", () => ApplySaveCheck.RequireOnDisk(project.FullFwDataPath, receipt.AppliedLogEntry.ProposalId));
                 }
 
                 if (DisposedInApplyForTest.Value is { } disposedFor && IsSamePath(disposedFor, project.FullFwDataPath))
@@ -2683,7 +2683,7 @@ public static partial class ProposalCommands
                         throw new IOException("Injected receipt write failure.", unchecked((int)0x80070020));
                     if (IsTestTarget(TestPoints.BusyReceiptWriteFor, project.FullFwDataPath))
                         throw new Microsoft.Data.Sqlite.SqliteException("database is locked", 5);
-                    repository.RecordAppliedReceipt(WithFirstTrial(database, project, canonicalId, WithComposers(WithRecordFiles(gateWaiver is null ? receipt : receipt with { TrialGateWaiver = gateWaiver }, envelope, cache), envelope)) with { Trial = trialAtApply, Forced = forced });
+                    CostTally.Time("receipt-write", () => repository.RecordAppliedReceipt(WithFirstTrial(database, project, canonicalId, WithComposers(WithRecordFiles(gateWaiver is null ? receipt : receipt with { TrialGateWaiver = gateWaiver }, envelope, cache), envelope)) with { Trial = trialAtApply, Forced = forced }));
                 }
                 catch (Exception ex)
                 {

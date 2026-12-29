@@ -212,7 +212,9 @@ public sealed record WordTraceRequest(string ProjectPath, string Word, string? A
 /// <param name="At"><c>baseline</c> (the default) for the current published Baseline, or a Proposal id for the grammar after it: its Trial copy when current, otherwise a scratch build.</param>
 /// <param name="MaxPaths">The most terminal paths to show, 1 through 64; omitted shows 16.</param>
 /// <param name="MorphLine">Whether to read the traced grammar's lexicon and add a form, gloss and analysis line per output.</param>
-public sealed record ParseTraceRequest(string ProjectPath, string Word, string? At = null, int? MaxPaths = null, bool MorphLine = false);
+/// <param name="WordTimeoutMs">Optional per-word wall-clock limit in milliseconds; null uses <c>PanGlossRequest.WhyNot.SequenceTimeoutMs</c>.</param>
+public sealed record ParseTraceRequest(string ProjectPath, string Word, string? At = null, int? MaxPaths = null, bool MorphLine = false,
+    int? WordTimeoutMs = null);
 
 /// <summary>Which saved trace file to read: a PanGloss trace document, as the window's Save diagnostic writes it.</summary>
 /// <param name="DiagnosticPath">The saved parser diagnostic to read.</param>

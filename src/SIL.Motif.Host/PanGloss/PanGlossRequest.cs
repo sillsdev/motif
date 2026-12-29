@@ -377,6 +377,7 @@ public abstract record PanGlossRequest
             if (string.IsNullOrWhiteSpace(GrammarPath)) throw new ArgumentException("Required.", nameof(GrammarPath));
             if (string.IsNullOrEmpty(Word)) throw new ArgumentException("Required.", nameof(Word));
             if (MaxPaths is < 1 or > 64) throw new ArgumentOutOfRangeException(nameof(MaxPaths), "Must be 1 through 64.");
+            if (WordTimeoutMs is <= 0) throw new ArgumentOutOfRangeException(nameof(WordTimeoutMs), "Must be positive.");
             if (!File.Exists(GrammarPath))
                 throw new FileNotFoundException("The grammar the parser must read does not exist.", GrammarPath);
         }

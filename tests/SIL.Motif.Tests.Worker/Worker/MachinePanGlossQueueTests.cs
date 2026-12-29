@@ -332,7 +332,11 @@ public sealed class MachinePanGlossQueueTests
 
         Assert.Equal(PanGlossJobClass.Batch,
             PanGlossInvoker.JobClassFor(new PanGlossRequest.Batch("p.fwdata", Words(5), limit)));
-        Assert.Equal(PanGlossJobClass.Small, PanGlossInvoker.JobClassFor(new PanGlossRequest.Trace("g.json", "w")));
+        Assert.Equal(PanGlossJobClass.Diagnostic, PanGlossInvoker.JobClassFor(new PanGlossRequest.Trace("g.json", "w")));
+        Assert.Equal(PanGlossJobClass.Diagnostic, PanGlossInvoker.JobClassFor(new PanGlossRequest.RejectionTrace("g.json", "w", 16)));
+        Assert.Equal(PanGlossJobClass.Diagnostic,
+            PanGlossInvoker.JobClassFor(new PanGlossRequest.WhyNot("g.json", "w",
+                [new WhyNotCandidate([[new WhyNotChoice("m", null, null)]])])));
         Assert.Equal(PanGlossJobClass.Batch,
             PanGlossInvoker.JobClassFor(new PanGlossRequest.Import("p.fwdata", "g.json")));
         Assert.Equal(PanGlossJobClass.Batch,
@@ -341,6 +345,39 @@ public sealed class MachinePanGlossQueueTests
             PanGlossInvoker.JobClassFor(new PanGlossRequest.GenerateRequests("g.json", ["l"], "o")));
         Assert.Equal(PanGlossJobClass.Batch,
             PanGlossInvoker.JobClassFor(new PanGlossRequest.Facts("s.json", "{}")));
+    }
+
+    [Fact]
+    public async Task RunAsync_ADiagnosticJobRunsBesideBothABatchAndASmallJob()
+    {
+        using var queue = new MachinePanGlossQueue(UniqueSlotNames(2));
+        var release = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var batchStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var smallStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var batch = queue.RunAsync("batch", (_, _) =>
+        {
+            batchStarted.TrySetResult();
+            return release.Task;
+        }, CancellationToken.None, jobClass: PanGlossJobClass.Batch);
+        var small = queue.RunAsync("small", (_, _) =>
+        {
+            smallStarted.TrySetResult();
+            return release.Task;
+        }, CancellationToken.None, jobClass: PanGlossJobClass.Small);
+
+        await Wait.Bound(batchStarted.Task, "the batch job acquired its slots");
+        await Wait.Bound(smallStarted.Task, "the small job acquired its slot");
+
+        var diagnostic = await Wait.Bound(queue.RunAsync("diagnostic", (_, _) => Task.FromResult(7),
+            CancellationToken.None, jobClass: PanGlossJobClass.Diagnostic), "the diagnostic job ran beside batch and small");
+        Assert.Equal(7, diagnostic);
+
+        Assert.Equal(PanGlossMemoryLimit.FromEnvironment(PanGlossJobClass.Small),
+            PanGlossMemoryLimit.FromEnvironment(PanGlossJobClass.Diagnostic));
+
+        release.SetResult(1);
+        await Wait.Bound(Task.WhenAll(batch, small), "batch and small settled");
     }
 
     [RequiresUnixFact]

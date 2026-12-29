@@ -62,7 +62,25 @@
       },
       "resultNote": "\u003Cstring\u003E"
     },
-    "summary": "Marked 1 word as incorrectly spelled."
+    "summary": "Marked 1 word as incorrectly spelled.",
+    "timings": {
+      "projectLoads": "\u003Cnumber\u003E",
+      "stages": {
+        "apply-ops": "\u003Cnumber\u003E",
+        "dry-run": "\u003Cnumber\u003E",
+        "finalize": "\u003Cnumber\u003E",
+        "liblcm-load": "\u003Cnumber\u003E",
+        "live-read-check": "\u003Cnumber\u003E",
+        "lock-wait": "\u003Cnumber\u003E",
+        "preflight": "\u003Cnumber\u003E",
+        "receipt-write": "\u003Cnumber\u003E",
+        "restore-point": "\u003Cnumber\u003E",
+        "save-verify": "\u003Cnumber\u003E",
+        "store-read": "\u003Cnumber\u003E",
+        "xml-save": "\u003Cnumber\u003E"
+      },
+      "totalSeconds": "\u003Cnumber\u003E"
+    }
   },
   "stderr": null
 }

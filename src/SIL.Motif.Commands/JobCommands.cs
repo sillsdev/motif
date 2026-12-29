@@ -144,18 +144,19 @@ public static class JobCommands
         string? parserPath = null)
     {
         if (InvalidTrialWords(request) is { } invalid) return CommandOutcome<JobEnqueuedResponse>.Refused(invalid);
+        using var prequeueCost = CostTally.Start();
         return WithReviewInputLease(request.WithPrequeueClock(), (leased, onPinned) => EnqueueTrialCaptured(leased, parserPath, null, onPinned));
     }
 
     private static CommandOutcome<JobEnqueuedResponse> EnqueueTrialCaptured(EnqueueTrialRequest request,
         string? parserPath, ProjectParseLease? admission, Action<IDisposable>? onPinned = null)
     {
-        var frozen = FreezeTrialProposal(request);
+        var frozen = CostTally.Time("proposal-validation", () => FreezeTrialProposal(request));
         if (!frozen.Succeeded) return CommandOutcome<JobEnqueuedResponse>.Refused(frozen.Refusal!);
         request = frozen.Value!;
-        var words = ResolveTrialWords(request);
+        var words = CostTally.Time("words-resolve", () => ResolveTrialWords(request));
         if (!words.Succeeded) return CommandOutcome<JobEnqueuedResponse>.Refused(words.Refusal!);
-        var captured = ReviewTrialCapture.Capture(request, words.Value, parserPath, onPinned);
+        var captured = CostTally.Time("review-capture", () => ReviewTrialCapture.Capture(request, words.Value, parserPath, onPinned));
         return captured.Succeeded ? EnqueueTrialCore(captured.Value!, parserPath, null, admission)
             : CommandOutcome<JobEnqueuedResponse>.Refused(captured.Refusal!);
     }
@@ -217,14 +218,32 @@ public static class JobCommands
             snapshot[index].Dispose();
     }
 
-    // The CLI's time before the job exists, less the before-side parse.
+    // The CLI's time before the job exists, less the before-side parse and its slot wait.
     private static IReadOnlyList<TrialPhase>? CliPhases(EnqueueTrialRequest request)
     {
         if (request.PrequeueStartedTimestamp == 0) return null;
         var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(request.PrequeueStartedTimestamp).TotalSeconds;
-        var prequeue = new TrialPhase(TrialPhaseNames.CliPrequeue, Math.Round(Math.Max(0, elapsed - (request.BeforeParsePhase?.Seconds ?? 0)), 3))
-            { Detail = request.PrequeueStores?.Describe() };
-        TrialPhase?[] timed = [prequeue, request.BeforeParsePhase, request.BeforeSecondPassPhase];
+        var beforeWait = request.BeforeSlotWaitSeconds ?? 0;
+        var stages = new Dictionary<string, double>(StringComparer.Ordinal);
+        if (request.PrequeueStores is { } stores)
+            stages["store-open"] = Math.Round(stores.OpenSeconds, 3);
+        if (request.PrequeueCost is { } cost)
+            foreach (var (stage, seconds) in cost.SnapshotStages())
+                stages[stage] = seconds;
+        var detail = request.PrequeueStores?.Describe();
+        if (request.PrequeueCost is { } prequeueCost)
+            detail = detail is null ? prequeueCost.Describe() : detail + "; " + prequeueCost.Describe();
+        var prequeue = new TrialPhase(TrialPhaseNames.CliPrequeue,
+            Math.Round(Math.Max(0, elapsed - (request.BeforeParsePhase?.Seconds ?? 0) - beforeWait), 3))
+            {
+                Detail = detail,
+                ProjectLoads = request.PrequeueCost?.ProjectLoads,
+                Stages = stages.Count == 0 ? null : stages,
+            };
+        var waitPhase = beforeWait > 0
+            ? new TrialPhase(TrialPhaseNames.ParserSlotWait, Math.Round(beforeWait, 3)) { Note = "before" }
+            : null;
+        TrialPhase?[] timed = [prequeue, request.BeforeParsePhase, request.BeforeSecondPassPhase, waitPhase];
         return timed.OfType<TrialPhase>().ToArray();
     }
 
@@ -803,6 +822,7 @@ public static class JobCommands
             {
                 TotalSeconds = times?.TotalSeconds,
                 Phases = times?.Phases,
+                ParserWaitSeconds = times?.ParserWaitSeconds,
                 BeforeParsedAgain = times?.BeforeParsedAgain,
                 TrialProgress = trialProgress,
                 StageProgress = stageProgress,

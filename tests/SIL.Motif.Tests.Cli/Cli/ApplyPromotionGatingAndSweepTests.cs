@@ -1681,6 +1681,10 @@ public sealed class ApplyPromotionGatingAndSweepTests
         Assert.True(response.Applied);
         Assert.True(response.Receipt!.Readiness!.Forced);
         Assert.Equal(id, response.Receipt.ProposalId);
+        Assert.NotNull(response.Timings);
+        Assert.True(response.Timings!.TotalSeconds >= 0);
+        Assert.True(response.Timings.ProjectLoads >= 1);
+        Assert.True(response.Timings.Stages.ContainsKey("liblcm-load"));
         Assert.Equal("applied", GetRecord(id).Status);
     }
 

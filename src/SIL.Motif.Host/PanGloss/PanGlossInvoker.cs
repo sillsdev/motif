@@ -122,8 +122,8 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
             (log.SmallByList || batch.PerWordLimit is { } limit && batch.Words.Count <= SmallBatchWordLimit &&
                 limit.TotalMilliseconds * batch.Words.Count <= SmallBatchTimeLimit.TotalMilliseconds) =>
             PanGlossJobClass.Small,
-        PanGlossRequest.Trace or PanGlossRequest.RejectionTrace or PanGlossRequest.WhyNot or
-            PanGlossRequest.ImportDigest or PanGlossRequest.PhonologyExamples => PanGlossJobClass.Small,
+        PanGlossRequest.Trace or PanGlossRequest.RejectionTrace or PanGlossRequest.WhyNot => PanGlossJobClass.Diagnostic,
+        PanGlossRequest.ImportDigest or PanGlossRequest.PhonologyExamples => PanGlossJobClass.Small,
         PanGlossRequest.GrammarHealth { StoredAnalyses: not StoredAnalysisComparison.All } => PanGlossJobClass.Small,
         PanGlossRequest.GenerateRequests { Lines.Count: <= SmallBatchWordLimit } => PanGlossJobClass.Small,
         _ => PanGlossJobClass.Batch,
@@ -199,15 +199,18 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
     {
         ArgumentNullException.ThrowIfNull(requests);
         if (requests.Count == 0) return [];
-        var prepared = new List<(PanGlossRequest Request, TimeSpan Cap)>();
+        var prepared = new List<(PanGlossRequest Request, TimeSpan Cap, PanGlossJobClass JobClass)>();
         foreach (var (item, label) in requests)
         {
             var request = item;
             if (Prepare(ref request, label, null, out var cap) is { } early) return [early];
-            if (JobClassFor(request) != PanGlossJobClass.Small)
+            var jobClass = JobClassFor(request);
+            if (jobClass is not (PanGlossJobClass.Small or PanGlossJobClass.Diagnostic))
                 throw new ArgumentException("Only small requests share one admission.", nameof(requests));
-            prepared.Add((request, cap));
+            prepared.Add((request, cap, jobClass));
         }
+        var laneClass = prepared.All(item => item.JobClass == PanGlossJobClass.Diagnostic)
+            ? PanGlossJobClass.Diagnostic : PanGlossJobClass.Small;
         var labels = requests.Select(item => item.Label).ToArray();
         var cleanup = PanGlossCleanupScope.Current;
         var frame = PanGlossInvocationStore.Capture();
@@ -219,14 +222,14 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
                     var outcomes = new List<PanGlossOutcome>();
                     for (var index = 0; index < prepared.Count; index++)
                     {
-                        var (request, cap) = prepared[index];
+                        var (request, cap, _) = prepared[index];
                         var outcome = await ExecuteAsync(request, labels[index], cleanup, frame, containment, cap, token).ConfigureAwait(false);
                         outcomes.Add(outcome);
                         if (outcome is not PanGlossOutcome.Completed) break;
                     }
                     return (IReadOnlyList<PanGlossOutcome>)outcomes;
                 },
-                cancellationToken, prepared[0].Request.OnAdmissionWait, PanGlossJobClass.Small, 0).ConfigureAwait(false);
+                cancellationToken, prepared[0].Request.OnAdmissionWait, laneClass, 0).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {

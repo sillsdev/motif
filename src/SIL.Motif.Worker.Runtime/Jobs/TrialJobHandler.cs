@@ -616,11 +616,23 @@ internal sealed class TrialJobHandler
                 async Task<GrammarCheckResponse?> Check(string path, string name, Action<bool>? wait, CancellationToken token)
                 {
                     var checkStarted = Stopwatch.GetTimestamp();
-                    try { return await CheckTimed(path, name, wait, token).ConfigureAwait(false); }
+                    var checkWait = new SlotWaitTimer();
+                    using var observeCheckWait = PanGlossSlotWait.ObserveAdmissionWaits(checkWait.Observe);
+                    void ObserveWait(bool waiting)
+                    {
+                        checkWait.Observe(waiting);
+                        wait?.Invoke(waiting);
+                    }
+                    try { return await CheckTimed(path, name, ObserveWait, token).ConfigureAwait(false); }
                     finally
                     {
-                        phases.Add(path == baseline.FwDataPath ? TrialPhaseNames.GrammarHealthBaseline
-                            : TrialPhaseNames.GrammarHealthCandidate, TrialPhaseLog.Since(checkStarted));
+                        var waited = checkWait.ElapsedSeconds;
+                        var isBaseline = path == baseline.FwDataPath;
+                        phases.Add(isBaseline ? TrialPhaseNames.GrammarHealthBaseline
+                            : TrialPhaseNames.GrammarHealthCandidate, Math.Max(0, TrialPhaseLog.Since(checkStarted) - waited));
+                        if (waited > 0)
+                            phases.Add(TrialPhaseNames.ParserSlotWait, waited,
+                                isBaseline ? TrialPhaseNames.GrammarHealthBaseline : TrialPhaseNames.GrammarHealthCandidate);
                     }
                 }
                 async Task<GrammarCheckResponse?> CheckTimed(string path, string name, Action<bool>? wait, CancellationToken token)
@@ -724,6 +736,9 @@ internal sealed class TrialJobHandler
                     var ordered = stored is null ? candidate.Partitions : candidate.Partitions
                         .OrderByDescending(partition => stored.CountFromOtherFile(partition.Scope.ParsedWords))
                         .ThenBy(partition => partition.Scope.ParsedWords.All(stored.Offers)).ToArray();
+                    var trialBatchLease = (assessor as PanGlossAssessor)?.BeginBatchLeaseScope();
+                    try
+                    {
                     foreach (var partition in ordered)
                     {
                         var freshWords = partition.Scope.ParsedWords.Count(word => !parsedEarlier.Contains(word));
@@ -749,21 +764,25 @@ internal sealed class TrialJobHandler
                         }
                         var produceStarted = Stopwatch.GetTimestamp();
                         long? parserStarted = null;
+                        double? waitBeforeDispatch = null;
+                        var stoodAside = TimeSpan.Zero;
+                        long asideSinceTicks = 0;
+                        var partitionWait = new SlotWaitTimer(() => Interlocked.Read(ref asideSinceTicks) != 0);
+                        using var observePartitionWait = PanGlossSlotWait.ObserveAdmissionWaits(partitionWait.Observe);
                         using var batchBudgetWait = budget.CreateWaitScope();
                         void ObserveBatchWait(bool waiting)
                         {
+                            partitionWait.Observe(waiting);
                             batchBudgetWait.Observe(waiting);
                             batchWait.Observe(waiting);
                         }
-                        var stoodAside = TimeSpan.Zero;
-                        long? asideSince = null;
                         using var givingWay = PanGlossSlotWait.ObserveGiveWay(away =>
                         {
-                            if (away) asideSince = Stopwatch.GetTimestamp();
-                            else if (asideSince is { } since)
+                            if (away) Interlocked.Exchange(ref asideSinceTicks, Stopwatch.GetTimestamp());
+                            else
                             {
-                                stoodAside += Stopwatch.GetElapsedTime(since);
-                                asideSince = null;
+                                var since = Interlocked.Exchange(ref asideSinceTicks, 0);
+                                if (since != 0) stoodAside += Stopwatch.GetElapsedTime(since);
                             }
                         });
                         var produced = assessor is PanGlossAssessor panGloss
@@ -775,18 +794,27 @@ internal sealed class TrialJobHandler
                                     review.Add(partition.CaseKeys, partial);
                                 }, (forms, executable) =>
                                 {
-                                    parserStarted ??= Stopwatch.GetTimestamp();
+                                    if (parserStarted is null)
+                                    {
+                                        waitBeforeDispatch = partitionWait.ElapsedSeconds;
+                                        parserStarted = Stopwatch.GetTimestamp();
+                                    }
                                     progress.ParserStarted();
                                 }, stored)
                                 .ConfigureAwait(false)
                             : await assessor.ProduceAsync(partition.Scope, candidate.ExportedDirectory, WordProgress,
                                 ObserveBatchWait, cancellationToken).ConfigureAwait(false);
                         var produceEnded = Stopwatch.GetTimestamp();
-                        // Staging the candidate runs before the parser starts, so the parser's own time is what follows.
+                        var totalWait = partitionWait.ElapsedSeconds;
+                        var exportWait = parserStarted is not null ? Math.Min(totalWait, waitBeforeDispatch ?? 0) : totalWait;
+                        var parseAfterWait = parserStarted is not null ? Math.Max(0, totalWait - exportWait) : totalWait;
+                        // Work phases exclude slot waits and stand-aside time.
                         phases.Add(TrialPhaseNames.Export, parserStarted is { } started
-                            ? Stopwatch.GetElapsedTime(produceStarted, started).TotalSeconds : 0);
+                            ? Math.Max(0, Stopwatch.GetElapsedTime(produceStarted, started).TotalSeconds - exportWait) : 0);
                         phases.Add(TrialPhaseNames.ParseAfter,
-                            (Stopwatch.GetElapsedTime(parserStarted ?? produceStarted, produceEnded) - stoodAside).TotalSeconds);
+                            Math.Max(0, (Stopwatch.GetElapsedTime(parserStarted ?? produceStarted, produceEnded) - stoodAside).TotalSeconds - parseAfterWait));
+                        if (totalWait > 0)
+                            phases.Add(TrialPhaseNames.ParserSlotWait, totalWait);
                         if (stoodAside > TimeSpan.Zero)
                             phases.Add(TrialPhaseNames.ParserStoodAside, stoodAside.TotalSeconds);
                         if (BatchInvocationEvidence.SecondPassOf(produced.Select(item => item.Invocation)) is { } second)
@@ -816,6 +844,11 @@ internal sealed class TrialJobHandler
                         parsedEarlier.UnionWith(partition.Scope.ParsedWords);
                         phases.Add(TrialPhaseNames.Report, TrialPhaseLog.Since(reportStarted));
                     }
+                    }
+                    finally
+                    {
+                        if (trialBatchLease is not null) await trialBatchLease.DisposeAsync().ConfigureAwait(false);
+                    }
                     if (stored is not null &&
                         (stored.TakenFromBefore > 0 || stored.Compared > 0 || stored.TooFewCompared is not null))
                     {
@@ -835,7 +868,9 @@ internal sealed class TrialJobHandler
                 foreach (var admission in admissions.Entries)
                 {
                     var runNote = $"{admission.JobClass.ToString().ToLowerInvariant()} job={admission.JobId} words={admission.Words}";
-                    phases.Add(TrialPhaseNames.ParserSlotWait, admission.Waited.TotalSeconds, runNote);
+                    // Wait duration is tracked by SlotWaitTimer; keep per-run note only.
+                    if (admission.Waited > TimeSpan.Zero)
+                        phases.Add(TrialPhaseNames.ParserSlotWait, 0, runNote);
                     phases.Add(TrialPhaseNames.ParserOverlap, admission.Overlapped.TotalSeconds, runNote);
                 }
                 cancellationToken.ThrowIfCancellationRequested();

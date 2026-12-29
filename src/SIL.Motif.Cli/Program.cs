@@ -684,13 +684,13 @@ try
             var path = EffectsArtifactWriter.WriteApply(ResolveRoot(), projectPath, receipt.ProposalId,
                 receipt.EffectDigest, receipt.Effects);
             return CommandOutcome<ApplyPendingResult>.Success(ApplyPendingResult.AppliedWith(
-                receipt with { EffectsFile = path }, outcome.Value.Summary));
+                receipt with { EffectsFile = path }, outcome.Value.Summary) with { Timings = outcome.Value.Timings });
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             return CommandOutcome<ApplyPendingResult>.Success(ApplyPendingResult.AppliedWith(
                 receipt with { Warnings = receipt.Warnings.Append("The full effects file could not be written.").ToArray() },
-                outcome.Value.Summary));
+                outcome.Value.Summary) with { Timings = outcome.Value.Timings });
         }
     }
 
