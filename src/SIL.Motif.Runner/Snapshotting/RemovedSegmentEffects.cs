@@ -87,8 +87,7 @@ public static class RemovedSegmentEffects
         value.AvailableWritingSystemIds.Order()
             .Select(ws => (ws, value.get_String(ws).Text ?? "")).Where(item => item.Item2.Length > 0).ToArray();
 
-    // What each removed segment held that is gone, in the order of "removed". A word choice is counted across the
-    // paragraph, and a translation has moved only where a remaining segment's own one grew to contain it.
+    // In the order of "removed"; word choices are counted across the paragraph.
     private static List<string>[] Lost(IReadOnlyList<Segment> before, IReadOnlyList<Segment> removed,
         IReadOnlyList<Segment> remaining)
     {
@@ -118,7 +117,7 @@ public static class RemovedSegmentEffects
         }).ToArray();
     }
 
-    // The text of each remaining segment's translation that the operations changed, with what it read before.
+    // Remaining translations that the operations changed, with what each read before.
     private static List<(int Ws, string Was, string Now)> Arrivals(IReadOnlyList<Segment> before,
         IReadOnlyList<Segment> remaining, Func<Segment, IReadOnlyList<(int Ws, string Text)>> field)
     {
@@ -129,7 +128,7 @@ public static class RemovedSegmentEffects
             .Where(item => item.Was != item.Now).ToList();
     }
 
-    // Each arrival is used once, so two removed segments with the same words need them to arrive twice.
+    // Each arrival is used once: two removed segments with the same words need two arrivals.
     private static bool Arrived(IReadOnlyList<(int Ws, string Text)> had, List<(int Ws, string Was, string Now)> arrivals)
     {
         var all = true;
