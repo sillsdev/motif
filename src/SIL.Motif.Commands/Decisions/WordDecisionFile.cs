@@ -156,8 +156,7 @@ internal static class WordDecisionFile
     {
         guid = null;
         if (text is null) return true;
-        if (CanonicalId.TryParse(text, out var id)) guid = id.ToGuid().ToString("D");
-        else if (System.Guid.TryParse(text, out var parsed)) guid = parsed.ToString("D");
+        if (ObjectId.TryParse(text, out var id)) guid = ObjectId.ToGuidText(id);
         return guid is not null;
     }
 }

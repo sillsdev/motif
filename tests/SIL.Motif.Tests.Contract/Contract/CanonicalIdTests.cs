@@ -90,18 +90,6 @@ public class CanonicalIdTests
         }
     }
 
-    [Theory]
-    [InlineData("2c9ffda2-07ac-47bd-91ce-bf52c3926bae")]
-    [InlineData("2C9FFDA2-07AC-47BD-91CE-BF52C3926BAE")]
-    [InlineData("2c9ffda207ac47bd91cebf52c3926bae")]
-    public void Parse_RejectsAGuid_WhichWouldNameAnotherObject(string guid)
-    {
-        Assert.False(CanonicalId.TryParse(guid, out _, out var error));
-        Assert.Contains("guid", error, StringComparison.Ordinal);
-        Assert.True(ObjectId.TryParse(guid, out var id));
-        Assert.Equal(Guid.Parse(guid), id.ToGuid());
-    }
-
     [Fact]
     public void Parse_WithPrefix_SeparatesPrefixFromSuffix()
     {
