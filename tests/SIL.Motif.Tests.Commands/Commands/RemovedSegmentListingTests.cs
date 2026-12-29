@@ -1,5 +1,6 @@
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
+using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
@@ -161,6 +162,116 @@ public sealed class RemovedSegmentListingTests(PristineProjectFixture pristine) 
         Assert.Contains("and 15 more", text);
     }
 
+    [Fact]
+    public void AWordChoiceAlsoStandingInAKeptSentenceIsStillLost()
+    {
+        var paragraph = TextParagraph("Aa bb. Aa cc.");
+        var gloss = Gloss();
+        Put(paragraph, 0, gloss);
+        Put(paragraph, 1, gloss);
+
+        var warning = Assert.Single(Edit(paragraph, "Aa bb.", [1]).Warnings);
+
+        Assert.Contains("chosen analysis", warning);
+    }
+
+    [Fact]
+    public void ATranslationThatAKeptSentenceAlreadyContainsIsStillLost()
+    {
+        var paragraph = TextParagraph("Aa bb. Cc dd.");
+        Translate(paragraph, 0, "yes indeed");
+        Translate(paragraph, 1, "yes");
+
+        var warning = Assert.Single(Edit(paragraph, "Aa bb.", [1]).Warnings);
+
+        Assert.Contains("free translation", warning);
+    }
+
+    [Fact]
+    public void EveryLostWordChoicePastTheTenthSegmentIsStillShown()
+    {
+        var paragraph = TextParagraph("Aa bb. " + string.Join(" ", Enumerable.Repeat("Cc dd.", 14)));
+        var gloss = Gloss();
+        for (var index = 0; index < 15; index++) Put(paragraph, index, gloss);
+        var removed = paragraph.SegmentsOS.Skip(1).Select(segment => CanonicalId.FromGuid(segment.Guid).Value).ToArray();
+
+        var result = Edit(paragraph, "Aa bb.", Enumerable.Range(1, 14).ToArray());
+
+        var warning = Assert.Single(result.Warnings);
+        Assert.Contains("14 segments", warning);
+        Assert.Contains("and 4 more", warning);
+        var text = ProjectionText.Render(
+            DryRunProjectionBuilder.Build("proposal/shared", result.DryRun, result.Proposal), includeEffects: true);
+        Assert.All(removed, id => Assert.Contains($"{id} \"", text));
+        Assert.DoesNotContain("no work to lose", text);
+        Assert.Equal(14, text.Split("loses: chosen analysis").Length - 1);
+    }
+
+    [Fact]
+    public void JoiningParsedSentencesKeepsTheWordChoiceOfTheSecond()
+    {
+        var paragraph = TextParagraph("Aa bb. Cc dd.");
+        Parse(paragraph);
+        var chosen = ChooseParsed(paragraph, 1);
+
+        Assert.Empty(Edit(paragraph, "Aa bb Cc dd.", [1]).Warnings);
+
+        Assert.Contains(chosen, Assert.Single(paragraph.SegmentsOS).AnalysesRS);
+    }
+
+    [Fact]
+    public void ReplacingParsedTextSaysTheWordChoiceOfARemovedSentenceIsLost()
+    {
+        var paragraph = TextParagraph(Three);
+        Parse(paragraph);
+        var chosen = ChooseParsed(paragraph, 1);
+
+        var warning = Assert.Single(Edit(paragraph, "Aa bb. Zz yy! Ff.", [1]).Warnings);
+
+        Assert.Contains("chosen analysis", warning);
+        Assert.DoesNotContain(chosen, paragraph.SegmentsOS.SelectMany(segment => segment.AnalysesRS));
+    }
+
+    private void Parse(IStTxtPara paragraph) => NonUndo(() => ParagraphParser.ParseParagraph(paragraph));
+
+    // Chooses an analysis of the word the parser found first in the segment.
+    private IWfiAnalysis ChooseParsed(IStTxtPara paragraph, int index)
+    {
+        IWfiAnalysis analysis = null!;
+        NonUndo(() =>
+        {
+            var analyses = paragraph.SegmentsOS[index].AnalysesRS;
+            var wordform = Assert.IsAssignableFrom<IWfiWordform>(analyses[0]);
+            analysis = _cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
+            wordform.AnalysesOC.Add(analysis);
+            analyses[0] = analysis;
+        });
+        return analysis;
+    }
+
+    private IWfiGloss Gloss()
+    {
+        IWfiGloss gloss = null!;
+        NonUndo(() =>
+        {
+            var services = _cache.ServiceLocator;
+            var wordform = services.GetInstance<IWfiWordformFactory>().Create(
+                TsStringUtils.MakeString("shared", _cache.DefaultVernWs));
+            var analysis = services.GetInstance<IWfiAnalysisFactory>().Create();
+            wordform.AnalysesOC.Add(analysis);
+            gloss = services.GetInstance<IWfiGlossFactory>().Create();
+            analysis.MeaningsOC.Add(gloss);
+        });
+        return gloss;
+    }
+
+    private void Put(IStTxtPara paragraph, int index, IAnalysis choice) => NonUndo(() =>
+    {
+        var analyses = paragraph.SegmentsOS[index].AnalysesRS;
+        if (analyses.Count == 0) analyses.Add(choice);
+        else analyses[0] = choice;
+    });
+
     private sealed record Result(SIL.Motif.Model.DryRun.DryRun DryRun, Proposal Proposal, string[] Warnings);
 
     private Result Edit(IStTxtPara paragraph, string? text, int[] removed)
@@ -209,8 +320,9 @@ public sealed class RemovedSegmentListingTests(PristineProjectFixture pristine) 
         return paragraph;
     }
 
-    private void Translate(IStTxtPara paragraph, int index) => NonUndo(() => paragraph.SegmentsOS[index].FreeTranslation
-        .set_String(_cache.DefaultAnalWs, TsStringUtils.MakeString("translation", _cache.DefaultAnalWs)));
+    private void Translate(IStTxtPara paragraph, int index, string words = "translation") => NonUndo(() =>
+        paragraph.SegmentsOS[index].FreeTranslation
+            .set_String(_cache.DefaultAnalWs, TsStringUtils.MakeString(words, _cache.DefaultAnalWs)));
 
     private void Note(IStTxtPara paragraph, int index) => NonUndo(() =>
     {
@@ -219,17 +331,19 @@ public sealed class RemovedSegmentListingTests(PristineProjectFixture pristine) 
         note.Content.set_String(_cache.DefaultAnalWs, TsStringUtils.MakeString("check", _cache.DefaultAnalWs));
     });
 
-    private void Choose(IStTxtPara paragraph, int index) => NonUndo(() =>
+    private void Choose(IStTxtPara paragraph, int index)
     {
-        var services = _cache.ServiceLocator;
-        var wordform = services.GetInstance<IWfiWordformFactory>().Create(
-            TsStringUtils.MakeString($"chosen{index}", _cache.DefaultVernWs));
-        var analysis = services.GetInstance<IWfiAnalysisFactory>().Create();
-        wordform.AnalysesOC.Add(analysis);
-        var analyses = paragraph.SegmentsOS[index].AnalysesRS;
-        if (analyses.Count == 0) analyses.Add(analysis);
-        else analyses[0] = analysis;
-    });
+        IWfiAnalysis analysis = null!;
+        NonUndo(() =>
+        {
+            var services = _cache.ServiceLocator;
+            var wordform = services.GetInstance<IWfiWordformFactory>().Create(
+                TsStringUtils.MakeString($"chosen{index}", _cache.DefaultVernWs));
+            analysis = services.GetInstance<IWfiAnalysisFactory>().Create();
+            wordform.AnalysesOC.Add(analysis);
+        });
+        Put(paragraph, index, analysis);
+    }
 
     private static string Id(ICmObject item) => CanonicalId.FromGuid(item.Guid).Value;
 
