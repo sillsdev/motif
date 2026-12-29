@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Dispositions;
@@ -343,6 +344,34 @@ public sealed partial class TrialReadingDeltaTests
             BaselineReadCache.LoadedForTests.Value = null;
             AmbiguityPatternCover.PatternsForTests.Value = null;
         }
+    }
+
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 2)]
+    public void AWaitingAnswerLoadsEachStateOfTheProjectOnce(bool savedSinceTheBaseline, int expected)
+    {
+        var project = pristine.CopyProjectFile();
+        var added = AddAnalyses(project, ("first", null, [0, 1]), ("second", null, [1, 0]));
+        var proposal = Publish(project, Change("twice", [added[0]], [added[0], added[1]]), Change("gone", [added[1]], []));
+        var job = TrialReadingDelta.Read(new ReadTrialDeltaRequest(project, ProposalId: proposal)).Value!.JobId;
+        var root = MachineScope.Scratch("SIL.Motif.AlertLoads", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project), root);
+        Assert.True(captured.Succeeded, captured.Refusal?.Message);
+        if (savedSinceTheBaseline) AddAnalysis(project, "later", null, 0, 0);
+        var loads = 0;
+        BaselineReadCache.LoadedForTests.Value = () => loads++;
+        try
+        {
+            var read = TrialReviewReads.ReadJobAfterWait(project, MotifProductVersion.CurrentText, proposal, job,
+                TimeSpan.FromMinutes(1), withAlerts: true);
+
+            var available = Assert.IsType<AvailableTrialResult>(read.Value);
+            Assert.NotNull(available.Alerts);
+            Assert.Equal(expected, loads);
+        }
+        finally { BaselineReadCache.LoadedForTests.Value = null; }
     }
 
     private static readonly SIL.LCModel.Opinions Opinions_Disapproves = SIL.LCModel.Opinions.disapproves;

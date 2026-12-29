@@ -69,7 +69,8 @@ internal sealed record RegressionContext(IReadOnlyList<OperationObjects> Operati
         string? baselineLimit = null;
         try
         {
-            if (new BaselineRepository(database).GetCurrentPublished(projectKey) is { } baseline)
+            if ((TrialProjectRead.Current?.Baseline(database) ??
+                    new BaselineRepository(database).GetCurrentPublished(projectKey)) is { } baseline)
                 reader = TrialProjectRead.OpenBaseline(baseline.FwDataPath);
             else baselineLimit = "the project has no current Baseline";
         }

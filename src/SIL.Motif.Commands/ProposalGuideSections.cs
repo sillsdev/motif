@@ -201,18 +201,40 @@ internal static class ProposalGuideSections
         try
         {
             var baseline = new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
-            return ProjectReadCache.ReadCurrent(project, baseline, File.GetLastWriteTimeUtc(project.FullFwDataPath).Ticks, (cache, _) =>
-            {
-                var operations = SIL.Motif.Commands.Affected.AffectedRunner.OperationsOf(database, proposalId, cache);
-                return operations.Succeeded
-                    ? Summarize(Compute(GuideSubject.IndexOf(cache), cache, operations.Value!), proposalId, includeAll)
-                    : new GuideSectionsAffected(0, [], Unavailable: Bound(operations.Refusal!.Message));
-            });
+            return ProjectReadCache.ReadCurrent(project, baseline, File.GetLastWriteTimeUtc(project.FullFwDataPath).Ticks,
+                (cache, _) => Of(database, cache, proposalId, includeAll));
         }
         catch (Exception ex) when (IsReadFailure(ex))
         {
-            return new GuideSectionsAffected(0, [], Unavailable: "The saved project could not be read: " + Bound(ex.Message));
+            return Unreadable(ex);
         }
+    }
+
+    /// <summary><see cref="Read"/> from the saved project as <paramref name="reads"/> holds it.</summary>
+    internal static GuideSectionsAffected ReadShared(MotifDatabase database, ProjectLocator project, string proposalId,
+        SIL.Motif.Commands.Review.TrialProjectRead reads)
+    {
+        try
+        {
+            return reads.GuideSections ??
+                reads.ReadSaved(database, project, cache => Of(database, cache, proposalId, includeAll: false));
+        }
+        catch (Exception ex) when (IsReadFailure(ex))
+        {
+            return Unreadable(ex);
+        }
+    }
+
+    private static GuideSectionsAffected Unreadable(Exception ex) =>
+        new(0, [], Unavailable: "The saved project could not be read: " + Bound(ex.Message));
+
+    /// <summary>The sections of <paramref name="proposalId"/> from an open project.</summary>
+    internal static GuideSectionsAffected Of(MotifDatabase database, LcmCache cache, string proposalId, bool includeAll)
+    {
+        var operations = SIL.Motif.Commands.Affected.AffectedRunner.OperationsOf(database, proposalId, cache);
+        return operations.Succeeded
+            ? Summarize(Compute(GuideSubject.IndexOf(cache), cache, operations.Value!), proposalId, includeAll)
+            : new GuideSectionsAffected(0, [], Unavailable: Bound(operations.Refusal!.Message));
     }
 
     /// <summary>

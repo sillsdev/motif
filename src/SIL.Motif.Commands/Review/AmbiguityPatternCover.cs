@@ -33,7 +33,8 @@ internal static class AmbiguityPatternCover
         try
         {
             // No Baseline record means no patterns to read; a record whose copy is gone is a failed read.
-            if (new SIL.Motif.Worker.Baselines.BaselineRepository(database).GetCurrent(projectKey) is not { } baseline) return (null, false);
+            if ((TrialProjectRead.Current?.Baseline(database) ??
+                new SIL.Motif.Worker.Baselines.BaselineRepository(database).GetCurrent(projectKey)) is not { } baseline) return (null, false);
             if (!File.Exists(baseline.FwDataPath) && !Directory.Exists(baseline.FwDataPath)) return (null, true);
             using var reader = TrialProjectRead.OpenBaseline(baseline.FwDataPath);
             var patterns = GuidePatternMatcher.Build(reader.Cache, SIL.Motif.Commands.Queries.Subjects.GuideSubject.IndexOf(reader.Cache));

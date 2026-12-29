@@ -2,7 +2,6 @@ using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Host;
-using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Platform;
 using SIL.Motif.Tests.TestFixtures;
@@ -66,27 +65,6 @@ public sealed class SavedProjectReaderTests(PristineProjectFixture pristine) : I
         Assert.NotEqual(FileIdentity.Read(baseline)!.Value.Index, opened);
         Assert.Equal(before + 1, entries);
         Assert.Equal(1u, baselineLinks);
-    }
-
-    [Fact]
-    public void SharedReadsOfAnUnchangedProjectUseOneLoadAndOfASavedOneReadItAsSaved()
-    {
-        var (path, _) = Captured();
-        using var database = ProjectMotifDatabase.Open(path);
-        using var scope = BaselineReadScope.Begin();
-        LcmCache Shared()
-        {
-            using var lease = SavedProjectReader.OpenShared(database, database.Project, CancellationToken.None);
-            return lease.Cache;
-        }
-        var first = Shared();
-
-        Assert.Same(first, Shared());
-        var before = first.ServiceLocator.GetInstance<ILexEntryRepository>().Count;
-        AddEntry(path);
-        using var saved = SavedProjectReader.OpenShared(database, database.Project, CancellationToken.None);
-        Assert.Equal(before + 1, saved.Cache.ServiceLocator.GetInstance<ILexEntryRepository>().Count);
-        Assert.True(first.IsDisposed);
     }
 
     private (string Path, string BaselineFwData) Captured()
