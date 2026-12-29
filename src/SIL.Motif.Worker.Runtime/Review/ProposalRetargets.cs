@@ -108,7 +108,10 @@ internal static class ProposalRetargets
 
         void Add(CanonicalId? id)
         {
-            if (id is { } named) texts.Add(named.Value);
+            if (id is not { } named) return;
+            texts.Add(named.Value);
+            // Another spelling of the same GUID names the same object.
+            texts.Add(named.CanonicalSuffix);
         }
     }
 

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Runtime;
+using SIL.Motif.Contract;
 using SIL.Motif.Contract.Settings;
 using SIL.Motif.Host.Output;
 
@@ -359,7 +360,11 @@ public static class MemoryBudget
 
         public void Dispose()
         {
-            if (_flow is null) CurrentFlow.Value = _previousFlow;
+            if (_flow is null)
+            {
+                CurrentFlow.Value = _previousFlow;
+                RecentDocuments.ReleaseAll();
+            }
             else _flow.Operation = _previousOperation;
         }
     }

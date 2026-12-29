@@ -32,9 +32,6 @@ public static class ProposalJsonParser
         "after", "before",
     };
 
-    // One command reads a stored revision many times; the last one parsed is handed out again.
-    private static volatile Tuple<string, Proposal>? _last;
-
     /// <summary>Documents this thread has parsed, not handed out again, for work tests.</summary>
     [ThreadStatic] internal static int ParsedForTest;
 
@@ -43,12 +40,12 @@ public static class ProposalJsonParser
         if (json is null)
             throw new ArgumentNullException(nameof(json));
 
-        if (_last is { } last && string.Equals(last.Item1, json, StringComparison.Ordinal))
-            return last.Item2;
+        // One command reads a stored revision many times.
+        if (RecentDocuments.Shared.Find<Proposal>(json) is { } kept) return kept;
 
         var proposal = ParseDocument(json);
         IntentDigest.Remember(proposal);
-        _last = Tuple.Create(json, proposal);
+        RecentDocuments.Shared.Keep(json, proposal);
         return proposal;
     }
 

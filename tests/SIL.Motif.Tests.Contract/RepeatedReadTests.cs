@@ -1,3 +1,4 @@
+using SIL.Motif.Contract;
 using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
@@ -7,8 +8,37 @@ using Xunit;
 namespace SIL.Motif.Tests.Contract;
 
 /// <summary>A command reads one stored revision and one job row many times; each is worked out once.</summary>
+[Collection(Name)]
 public sealed class RepeatedReadTests
 {
+    private const string Name = "Recent documents";
+
+    // The kept documents are the process's, so no other test may parse in between.
+    [CollectionDefinition(Name, DisableParallelization = true)]
+    public sealed class Alone;
+
+    [Fact]
+    public void TheOldestDocumentsMakeRoomWithinTheByteAndCountLimits()
+    {
+        var recent = new RecentDocuments(byteLimit: 100, countLimit: 3);
+        var first = new string('a', 20);
+        var second = new string('b', 20);
+
+        recent.Keep(first, "1");
+        recent.Keep(second, "2");
+        recent.Keep(new string('c', 51), "larger than the limit");
+        Assert.Equal(80, recent.HeldBytes);
+        recent.Keep(new string('d', 20), "3");
+
+        Assert.Null(recent.Find<string>(first));
+        Assert.Equal("2", recent.Find<string>(second));
+        foreach (var text in new[] { "e", "f", "g" }) recent.Keep(text, text);
+        Assert.Null(recent.Find<string>(second));
+        recent.Clear();
+        Assert.Null(recent.Find<string>("g"));
+        Assert.Equal(0, recent.HeldBytes);
+    }
+
     [Fact]
     public void ReadingOneRevisionAgainParsesAndHashesItOnce()
     {

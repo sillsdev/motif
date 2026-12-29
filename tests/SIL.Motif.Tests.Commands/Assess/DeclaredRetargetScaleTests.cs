@@ -69,6 +69,25 @@ public sealed class DeclaredRetargetScaleTests
     }
 
     [Fact]
+    public void AnAnalysisNamedInAnotherSpellingOfItsIdIsLeftOut()
+    {
+        var (retargets, places) = Retargeting(analyses: 1);
+        var only = retargets.Where(operation => operation.Kind == AllomorphRetargetOperationKinds.SetBundleMorph);
+        var analysis = places.Values.Single().Analysis;
+        // The last character's low four bits are unused, so this is the same GUID written another way.
+        const string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        var other = CanonicalId.Parse(analysis.Value[..^1] + alphabet[alphabet.IndexOf(analysis.Value[^1]) + 1]);
+        Assert.Equal(analysis, other);
+        Assert.NotEqual(analysis.Value, other.Value);
+
+        var declared = ProposalRetargets.From(
+            [.. only, new OperationEnvelope(CanonicalId.Mint(), LexicalSenseOperationKinds.SetGloss, target: other)],
+            places.GetValueOrDefault);
+
+        Assert.Empty(declared.ByAnalysis);
+    }
+
+    [Fact]
     public void PlacingRetargetsDoesNotSerializeEveryOtherOperation()
     {
         var (operations, places) = Retargeting(analyses: 2_000);
