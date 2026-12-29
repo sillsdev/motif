@@ -77,6 +77,18 @@ public sealed class IssueWriteBaselineTests(PristineProjectFixture pristine) : A
         Assert.Null(DryRunRefusal(id));
     }
 
+    [Fact]
+    public void AnotherProgramsWriteAfterTheSaveIsNotTakenAsCurrent()
+    {
+        Prepare();
+        var id = Finalize("unlocked-writer");
+        Capture();
+
+        using (IssueCommands.BeforeBaselineMove.Set(() => File.AppendAllText(_fwDataPath, "\n"))) AddIssue("First");
+
+        Assert.Equal("change.refresh-required", DryRunRefusal(id));
+    }
+
     private void Prepare()
     {
         var loader = new FwDataProjectLoader();
