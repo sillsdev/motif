@@ -94,6 +94,21 @@ public sealed class JobVerbArgvTests(PristineProjectFixture pristine) : IDisposa
         Assert.Equal(JobStatus.Queued, new JobRepository(database).Get(id)!.Status);
     }
 
+    [Fact]
+    public void ATerminalWaitWithNoTimeoutIsRefusedNamingTheOptionAndLeavesTheJobAlone()
+    {
+        var id = Enqueue();
+
+        var result = Run($"jobs wait {id} --project \"{Project}\" --wait-terminal --json");
+
+        Assert.NotEqual(0, result.ExitCode);
+        var refusal = Envelope(result.Error);
+        Assert.Equal(FailureReason.InvalidArgument, refusal.Reason);
+        Assert.Contains("--wait-timeout-ms", refusal.Message, StringComparison.Ordinal);
+        using var database = ProjectMotifDatabase.Open(Project);
+        Assert.Equal(JobStatus.Queued, new JobRepository(database).Get(id)!.Status);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
